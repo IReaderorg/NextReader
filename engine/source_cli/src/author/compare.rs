@@ -100,6 +100,7 @@ fn details(id: &str, contract: Option<&Result<Contract>>) -> Value {
     .then_some(&manifest.lang);
     json!({
         "id":id, "language":language, "version":manifest.version, "nsfw":manifest.nsfw,
+        "supportedTypes":contract.supported_types,
         "origins":contract.origins,
         "accountOrigins":contract.account_origins,
         "packageVariant":contract.bundled, "discovery":contract.discovery,
@@ -214,6 +215,7 @@ fn compare(old: &Module, new: &Module, from: &str, to: &str) -> Value {
         "language",
         "version",
         "nsfw",
+        "supportedTypes",
         "origins",
         "enabled",
         "required",

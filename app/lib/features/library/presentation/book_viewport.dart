@@ -16,6 +16,8 @@ class BookViewport extends StatelessWidget {
     required this.itemBuilder,
     this.canDeferBuild,
     this.controller,
+    this.coverRatio,
+    this.header,
     this.footer,
   });
   final ShelfLayout layout;
@@ -26,7 +28,8 @@ class BookViewport extends StatelessWidget {
   /// Only opt in a cached book whose build starts no artwork or data request.
   final bool Function(int index)? canDeferBuild;
   final ScrollController? controller;
-  final Widget? footer;
+  final double? coverRatio;
+  final Widget? header, footer;
 
   static const _padding = EdgeInsets.fromLTRB(
     Space.shelfMargin,
@@ -39,12 +42,16 @@ class BookViewport extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final scaler = MediaQuery.textScalerOf(context);
-      final effective = scaler.scale(14) > 20 ? ShelfLayout.list : layout;
+      final effective =
+          scaler.scale(14) > 20 || (coverRatio != null && box.maxWidth < 200)
+          ? ShelfLayout.list
+          : layout;
       final grid = effective == ShelfLayout.list
           ? null
           : _grid(box.maxWidth, scaler);
       final canDefer =
           grid != null &&
+              header == null &&
               grid.crossAxisCount > 1 &&
               !MediaQuery.accessibleNavigationOf(context) &&
               !MediaQuery.disableAnimationsOf(context)
@@ -85,6 +92,7 @@ class BookViewport extends StatelessWidget {
         controller: controller,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
+          if (header != null) SliverToBoxAdapter(child: header),
           if (grid == null)
             SliverList(delegate: children)
           else
@@ -107,10 +115,20 @@ class BookViewport extends StatelessWidget {
   ) {
     const spacing = Space.shelfGap;
     final area = math.max(1.0, available - 2 * Space.shelfMargin);
-    final count = Space.gridColumns(available, columns);
-    final ratio = layout == ShelfLayout.compact
-        ? Space.compactCoverRatio
-        : Space.coverRatio;
+    final ratio =
+        coverRatio ??
+        (layout == ShelfLayout.compact
+            ? Space.compactCoverRatio
+            : Space.coverRatio);
+    var count = Space.gridColumns(available, columns);
+    if (coverRatio != null) {
+      // Wide covers need room for the shortcut and caption as well as art.
+      final minimum = layout == ShelfLayout.comfortable
+          ? Space.target
+          : Space.target + scaler.scale(60);
+      final fit = ((area + spacing) / (minimum / ratio + spacing)).floor();
+      count = fit.clamp(1, count);
+    }
     final width = (area - (count - 1) * spacing) / count;
     final caption = layout == ShelfLayout.comfortable
         ? 10 + scaler.scale(56)

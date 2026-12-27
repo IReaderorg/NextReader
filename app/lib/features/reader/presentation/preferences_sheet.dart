@@ -2,7 +2,10 @@ import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart' show notify;
+import 'package:nextreader/design/controls.dart'
+    show ActionTile, MetadataLabel, SettingsGroup, notify;
+import 'package:nextreader/design/navigation.dart' show SectionHeader;
+import 'package:nextreader/design/reader_tabs.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
@@ -176,32 +179,6 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     strings.readerFonts,
   ];
 
-  Widget _tabBar(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final labels = _tabNames(context.l10n);
-    return LayoutBuilder(
-      builder: (context, box) {
-        final scroll =
-            box.maxWidth < 360 ||
-            MediaQuery.textScalerOf(context).scale(14) > 17 ||
-            labels.any((label) => label.length > 10);
-        return TabBar(
-          isScrollable: scroll,
-          tabAlignment: scroll ? TabAlignment.start : TabAlignment.fill,
-          labelPadding: EdgeInsets.symmetric(
-            horizontal: scroll ? Space.md : Space.xs,
-          ),
-          labelColor: colors.onSurface,
-          unselectedLabelColor: colors.onSurfaceVariant,
-          indicatorColor: colors.primary,
-          indicatorSize: TabBarIndicatorSize.label,
-          indicatorWeight: 3,
-          tabs: [for (final label in labels) Tab(text: label)],
-        );
-      },
-    );
-  }
-
   List<Widget> _readerTab(BuildContext context) {
     final settings = widget.settings;
     final theme = Theme.of(context);
@@ -225,13 +202,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         fonts?.active?.name ??
         (settings.serif ? serifReaderFamily : sansReaderFamily);
     return [
-      Text(
-        strings.readerPresets,
-        style: theme.textTheme.titleSmall?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      const SizedBox(height: Space.sm),
+      SectionHeader(strings.readerPresets, color: colors.primary),
       SizedBox(
         height: Space.sm * 2 + 4 * scale,
         child: LayoutBuilder(
@@ -248,6 +219,9 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
               itemBuilder: (context, i) {
                 final preset = presets[i];
                 final selected = identical(preset, selectedPreset);
+                final ink = selected
+                    ? colors.onSecondaryContainer
+                    : colors.onSurface;
                 final (name, description) = switch (preset.id) {
                   ReaderPresetId.standard => (
                     strings.readerPresetDefault,
@@ -289,9 +263,9 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
                     selected: selected,
                     child: Material(
                       color: selected
-                          ? colors.primaryContainer.withValues(alpha: .62)
+                          ? colors.secondaryContainer
                           : colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: Space.control,
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         key: Key('reader-preset-${preset.id.name}'),
@@ -317,6 +291,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
                                       overflow: TextOverflow.ellipsis,
                                       style: theme.textTheme.labelLarge
                                           ?.copyWith(
+                                            color: ink,
                                             fontWeight: FontWeight.w600,
                                           ),
                                     ),
@@ -326,12 +301,12 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
                                     Icon(
                                       Icons.check_rounded,
                                       size: 16,
-                                      color: colors.primary,
+                                      color: ink,
                                     ),
                                   ],
                                 ],
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: Space.xs),
                               Flexible(
                                 child: Text(
                                   description,
@@ -339,7 +314,9 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
+                                    color: selected
+                                        ? ink
+                                        : colors.onSurfaceVariant,
                                   ),
                                 ),
                               ),
@@ -386,12 +363,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
             ),
             subtitle: suggested != null
                 ? Text(strings.presetFontHint)
-                : Text(
-                    active,
-                    textDirection: context.labelDirection(active),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                : MetadataLabel(active, maxLines: 2),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => _openFonts(context, suggested),
           ),
@@ -454,14 +426,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return [
-      Text(
-        strings.translationSettingsTitle,
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: colors.primary,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      const SizedBox(height: Space.sm),
+      SectionHeader(strings.translationSettingsTitle, color: colors.primary),
       _KeepSettings(child: readerTranslationControls()),
       SwitchListTile.adaptive(
         key: const Key('reader-save-translations'),
@@ -547,11 +512,9 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
           () => settings.update(readTranslatedAloud: enabled),
         ),
       ),
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.translate_rounded),
-        title: Text(strings.translationManage),
-        trailing: const Icon(Icons.chevron_right_rounded),
+      ActionTile(
+        icon: Icons.translate_rounded,
+        title: strings.translationManage,
         onTap: () => showTranslationSettings(
           context,
           bookId: widget.bookId,
@@ -560,31 +523,19 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       ),
       if (widget.bookId != null && widget.bookTitle != null)
         for (final glossary in [true, false])
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              glossary ? Icons.menu_book_rounded : Icons.find_replace_rounded,
-            ),
-            title: Text(
-              glossary ? strings.glossary : strings.manageTextReplacements,
-            ),
+          ActionTile(
+            icon: glossary
+                ? Icons.menu_book_rounded
+                : Icons.find_replace_rounded,
+            title: glossary ? strings.glossary : strings.manageTextReplacements,
             onTap: () => showReadingRuleEditor(
               context,
               bookId: widget.bookId!,
               bookTitle: widget.bookTitle!,
               glossary: glossary,
             ),
-            trailing: const Icon(Icons.chevron_right_rounded),
           ),
-      const Divider(height: 28),
-      Text(
-        strings.displaySettings,
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: colors.primary,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      const SizedBox(height: Space.xs),
+      SectionHeader(strings.displaySettings, color: colors.primary),
       if (widget.navigation != null)
         ...ReaderNavigationControls.displayOptions(context, settings),
       ...settings.displayControls(context, padding: EdgeInsets.zero),
@@ -599,9 +550,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         settings: settings,
       ).sections(context))
         if (row is ReaderBackdropChoice) _KeepSettings(child: row) else row,
-      const Divider(height: 28),
-      Text(context.l10n.theme, style: theme.textTheme.titleSmall),
-      const SizedBox(height: Space.sm),
+      SectionHeader(context.l10n.theme, color: theme.colorScheme.primary),
       AppearanceChoices(
         value: settings.palette,
         onChanged: (v) => settings.update(palette: v),
@@ -644,17 +593,21 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     final showCurrent =
         activeCustom != null ||
         !filteredBuiltins.any((font) => font.serif == settings.serif);
-    Widget name(String label, String family) => Text(
+    Widget name(String label, String family, {Color? color}) => MetadataLabel(
       label,
-      textDirection: context.labelDirection(label),
+      maxLines: 2,
       style: theme.textTheme.titleSmall?.copyWith(
+        color: color,
         fontFamily: family,
         fontWeight: FontWeight.w600,
       ),
     );
-    Widget sample(String family) => Text(
+    Widget sample(String family, {Color? color}) => Text(
       context.l10n.readerFontExample,
-      style: theme.textTheme.bodySmall?.copyWith(fontFamily: family),
+      style: theme.textTheme.bodySmall?.copyWith(
+        fontFamily: family,
+        color: color,
+      ),
     );
 
     Future<void> select(String family, bool serif) async {
@@ -681,6 +634,21 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       await savePreference(context, () => settings.update(serif: serif));
     }
 
+    Widget builtIn(String family, bool serif) {
+      final selected = activeCustom == null && settings.serif == serif;
+      final ink = selected ? colors.onSecondaryContainer : null;
+      return ListTile(
+        selected: selected,
+        selectedTileColor: colors.secondaryContainer,
+        selectedColor: ink,
+        title: name(family, family, color: ink),
+        subtitle: sample(family, color: ink),
+        trailing: selected ? Icon(Icons.check_rounded, color: ink) : null,
+        enabled: !(fonts?.busy ?? false),
+        onTap: fonts?.busy == true ? null : () => select(family, serif),
+      );
+    }
+
     return [
       TextField(
         controller: _fontSearch,
@@ -701,63 +669,32 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       ),
       const SizedBox(height: Space.md),
       if (showCurrent) ...[
-        Text(
+        SectionHeader(
           context.l10n.readingFlowActiveFont,
-          style: theme.textTheme.titleSmall,
+          color: colors.primary,
         ),
         ListTile(
           title: name(activeCustom?.name ?? activeFamily, activeFamily),
           subtitle: sample(activeFamily),
           trailing: Icon(Icons.check_rounded, color: colors.primary),
         ),
-        const Divider(),
       ],
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              context.l10n.readerPopularFonts,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Text(
-            context.l10n.formatNumber(filteredBuiltins.length),
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: colors.primary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
+      SectionHeader(
+        context.l10n.readerPopularFonts,
+        color: colors.primary,
+        count: filteredBuiltins.length,
       ),
-      const SizedBox(height: Space.sm),
-      if (filteredBuiltins.isEmpty) Text(context.l10n.noMatchesFound),
-      for (final font in filteredBuiltins)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Material(
-            color: activeCustom == null && settings.serif == font.serif
-                ? colors.primaryContainer.withValues(alpha: .55)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              selected: activeCustom == null && settings.serif == font.serif,
-              title: name(font.family, font.family),
-              subtitle: sample(font.family),
-              trailing: activeCustom == null && settings.serif == font.serif
-                  ? Icon(Icons.check_rounded, color: colors.primary)
-                  : null,
-              enabled: !(fonts?.busy ?? false),
-              onTap: fonts?.busy == true
-                  ? null
-                  : () => select(font.family, font.serif),
-            ),
-          ),
+      if (filteredBuiltins.isEmpty)
+        Text(context.l10n.noMatchesFound)
+      else
+        SettingsGroup(
+          children: [
+            for (final font in filteredBuiltins)
+              builtIn(font.family, font.serif),
+          ],
         ),
       if (fonts != null && fonts.catalog == null) ...[
-        const Divider(height: 24),
+        const SizedBox(height: Space.xl),
         ReaderFontChoice(fonts: fonts),
       ],
     ];
@@ -818,7 +755,13 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         children: [
           Row(
             children: [
-              Expanded(child: Builder(builder: _tabBar)),
+              Expanded(
+                child: ReaderTabs(
+                  tabs: [
+                    for (final name in _tabNames(context.l10n)) Tab(text: name),
+                  ],
+                ),
+              ),
               IconButton(
                 tooltip: context.l10n.searchSettings,
                 icon: const Icon(Icons.search_rounded),
@@ -827,6 +770,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
               const CloseButton(),
             ],
           ),
+          const Divider(height: 1),
           Expanded(
             child: TabBarView(
               physics: reduced ? const NeverScrollableScrollPhysics() : null,

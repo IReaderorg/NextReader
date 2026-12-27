@@ -19,6 +19,7 @@ import '../domain/subtitles.dart';
 import '../video_services.dart';
 import 'offline_media_page.dart';
 import 'subtitle_controls.dart';
+import 'video_redirect.dart';
 import 'video_timeline.dart';
 import 'video_storyboard.dart';
 import 'video_surface.dart';
@@ -35,6 +36,8 @@ part 'video_time_entry.dart';
 Future<void> showOfflineMedia(
   BuildContext context, {
   PlaybackLease? current,
+  ReviewVideoRedirect? reviewRedirect,
+  bool Function()? sourceCurrent,
   String? title,
   OfflineEpisode? episode,
   String? host,
@@ -53,6 +56,8 @@ Future<void> showOfflineMedia(
     MaterialPageRoute(
       builder: (shelf) => OfflineMediaPage(
         current: current,
+        reviewRedirect: reviewRedirect,
+        sourceCurrent: sourceCurrent,
         title: title,
         episode: episode,
         host: host,
@@ -113,6 +118,7 @@ typedef VideoEpisodeLinks = ({
 class VideoPlayerPage extends StatefulWidget {
   const VideoPlayerPage.local({super.key})
     : title = null,
+      redirectAccess = null,
       episode = null,
       episodeLinks = null,
       offlineSubtitle = null,
@@ -133,6 +139,7 @@ class VideoPlayerPage extends StatefulWidget {
     required String this.title,
     required PlaybackLease this.lease,
   }) : episode = null,
+       redirectAccess = null,
        episodeLinks = null,
        edition = null,
        editions = const [],
@@ -150,6 +157,7 @@ class VideoPlayerPage extends StatefulWidget {
     required this.switchEdition,
     required this.previewEdition,
     this.expandServer,
+    this.redirectAccess,
     required PlaybackLease this.lease,
   }) : offlineSubtitle = null,
        offlineTracks = null,
@@ -169,6 +177,7 @@ class VideoPlayerPage extends StatefulWidget {
   final Stream<List<PlaybackEdition>> Function(BuildContext, PlaybackEdition)?
   expandServer;
   final PlaybackLease? lease;
+  final ({bool Function() current, Stream<void> changes})? redirectAccess;
 
   @override
   State<VideoPlayerPage> createState() => _VideoPlayerPageState();
@@ -177,6 +186,8 @@ class VideoPlayerPage extends StatefulWidget {
 class _VideoPlayerPageState extends State<VideoPlayerPage>
     with WidgetsBindingObserver {
   final _controls = VideoControls();
+  final _redirect = VideoRedirectReview();
+  StreamSubscription<void>? _redirectChanges;
   late final _captions = SubtitleControls(_controls);
   late PlaybackLease? _lease = widget.lease;
   late PlaybackEdition? _edition = widget.edition;
@@ -230,6 +241,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     WidgetsBinding.instance.addObserver(this);
     _captions.addListener(_captionState);
     _controls.sleep.addListener(_sleepChanged);
+    _redirectChanges = widget.redirectAccess?.changes.listen((_) {
+      if (mounted && !_authorized) _redirect.cancel();
+    });
   }
 
   void _sleepChanged() {
@@ -525,6 +539,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   }
 
   Future<void> _release() async {
+    _redirect.cancel();
     _renewal?.cancel();
     // Pause before a cancelled decoder swap can restore its play intent.
     // Lock and decoder failure can retire a ticket without a route pop.
@@ -730,6 +745,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       SubtitlePanel(
         controls: _captions,
         lease: lease,
+        reviewRedirect: _reviewAction(),
         seekable: _edition?.seekable,
         canSelect: () =>
             mounted &&
@@ -807,9 +823,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         ModalRoute.isCurrentOf(context) == false) {
       return;
     }
+    final sameEdition = _editionSession();
     await showOfflineMedia(
       context,
       current: save ? lease : null,
+      reviewRedirect: save ? _reviewAction() : null,
+      sourceCurrent: !save
+          ? null
+          : () =>
+                sameEdition() &&
+                _authorized &&
+                edition?.expiresAt?.isAfter(DateTime.now()) != false,
       title: widget.title,
       episode: save ? widget.episode : null,
       host: save ? edition?.host : null,
@@ -839,10 +863,34 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       _lease?.closing != true &&
       videoPageFocused &&
       ModalRoute.of(context)?.isCurrent == true;
-  bool get _foreground => _onScreen && !_switching && !_sharing;
+  bool get _foreground =>
+      _onScreen && !_switching && !_sharing && !_redirect.busy;
+
+  bool get _authorized => widget.redirectAccess?.current() != false;
+
+  ReviewVideoRedirect? _reviewAction() {
+    final lease = _lease;
+    final edition = _edition;
+    if (lease == null || !lease.canReviewRedirect || edition == null) {
+      return null;
+    }
+    final valid = _editionSession();
+    return (owner, current) async {
+      bool active() => valid() && !_switching && _authorized && current();
+      final approved = await _redirect.review(
+        owner,
+        lease,
+        expiresAt: edition.expiresAt,
+        current: active,
+        explicit: true,
+      );
+      return approved == true && active();
+    };
+  }
 
   void _cancelTimeEntry() {
     ++_timeSession;
+    _redirect.cancel();
     final dialog = _timeDialog;
     _timeDialog = null;
     if (dialog == null) return;
@@ -1108,7 +1156,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   // The chooser covers the player, so check the owning lease and session
   // independently of route visibility. An interruption invalidates the
   // choice even if the same player is back in front when a dialog closes.
-  bool Function() _editionSession() {
+  bool Function() _editionSession({bool decoderFocus = false}) {
     final lease = _lease;
     final edition = _edition;
     final generation = _timeSession;
@@ -1120,7 +1168,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         lease?.closing == false &&
         identical(lease, _lease) &&
         edition == _edition &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        (decoderFocus
+            ? videoPageFocused
+            : WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed) &&
         identical(security, SecurityScope.maybeOf(context)) &&
         security?.coverSession == session &&
         security?.sealed != true;
@@ -1234,8 +1285,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         return;
       }
       setState(() => _backup = resolved);
-    } catch (_) {
-      if (mounted && reviewing()) notify(context, s.videoUnavailable);
+    } catch (error) {
+      if (mounted && reviewing()) notify(context, _failureLabel(s, error));
     } finally {
       if (mounted && identical(_changingEdition, request)) {
         setState(() {
@@ -1293,6 +1344,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
 
   void _discardEdition() {
     if (_changingEdition == null) return;
+    _redirect.cancel();
     _changingEdition = null;
     _switching = false;
     _controls.cancelQuality();
@@ -1303,13 +1355,55 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     unawaited(pending?.close().catchError((Object _) {}));
   }
 
-  void _failedStream() {
+  String _failureLabel(AppStrings s, Object error) => error is PlaybackFailure
+      ? playbackIssueLabel(s, error.issue)
+      : s.videoUnavailable;
+
+  Future<void> _failedStream() async {
     if (!_foreground) return;
+    final lease = _lease;
+    final edition = _edition;
+    if (lease != null && lease.canReviewRedirect && edition != null) {
+      final valid = _editionSession(decoderFocus: true);
+      bool current() =>
+          valid() && _authorized && _onScreen && !_sharing && !_switching;
+      if (!current()) return;
+      if (edition.expiresAt?.isAfter(DateTime.now()) == false) {
+        _recovery(edition, context.l10n.videoExpired);
+        return;
+      }
+      final approved = await _redirect.review(
+        context,
+        lease,
+        expiresAt: edition.expiresAt,
+        current: current,
+      );
+      if (!mounted || !current()) return;
+      if (approved == false) {
+        _renewal?.cancel();
+        _renewPending = _renew = false;
+        return;
+      }
+      if (approved == true) {
+        try {
+          await _controls.retryRedirect();
+        } catch (_) {
+          if (mounted && current()) {
+            _recovery(edition, context.l10n.videoUnavailable);
+          }
+        }
+        return;
+      }
+    }
     final backup = _backup;
     if (backup == null) {
       final current = _edition;
       if (current != null) {
-        _recovery(current, context.l10n.videoUnavailable);
+        // A decoder failure alone cannot distinguish expiry from a revoked
+        // grant. Only use the known deadline of the playing rendition.
+        final s = context.l10n;
+        final expired = current.expiresAt?.isAfter(DateTime.now()) == false;
+        _recovery(current, expired ? s.videoExpired : s.videoUnavailable);
       }
       return;
     }
@@ -1439,16 +1533,33 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         if (!current() || next.closing) return;
       }
       if (expired()) throw const PlaybackFailure(PlaybackIssue.expired, null);
-      final ready = await _controls.changeQuality(
+      Future<bool> change() => _controls.changeQuality(
         next.address,
         selected.format,
         selected.seekable,
         live: selected.live,
         keepTrack: old?.id == selected.id && old?.host == selected.host,
-        current: () => current() && !next.closing && !expired(),
+        current: () => current() && _authorized && !next.closing && !expired(),
       );
-      if (!ready) {
-        if (!current()) return;
+      while (!await change()) {
+        if (!mounted || !current() || !_authorized || next.closing) return;
+        if (!expired() && next.canReviewRedirect) {
+          bool active() =>
+              current() && _authorized && identical(next, _pendingLease);
+          final approved = await _redirect.review(
+            context,
+            next,
+            expiresAt: selected.expiresAt,
+            current: active,
+          );
+          if (!active()) return;
+          if (approved == false) {
+            if (renewal) _renew = false;
+            _renewPending = false;
+            return;
+          }
+          if (approved == true) continue;
+        }
         throw PlaybackFailure(
           expired() ? PlaybackIssue.expired : PlaybackIssue.unavailable,
           null,
@@ -1498,11 +1609,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       if (!identical(_changingEdition, request) || !valid()) return;
       if (renewal) _renew = false;
       if (mounted && !_sealed && !_leaving && !_retired) {
-        final message = switch (error) {
-          PlaybackFailure(issue: PlaybackIssue.expired) => s.videoExpired,
-          PlaybackFailure(issue: PlaybackIssue.permission) => s.videoPermission,
-          _ => s.videoUnavailable,
-        };
+        final message = _failureLabel(s, error);
         if (_onScreen &&
             !fallback &&
             error is PlaybackFailure &&
@@ -1575,6 +1682,72 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     }
   }
 
+  List<Widget> _toolbar(BuildContext context, bool ready) {
+    final s = context.l10n;
+    final compact = ready && MediaQuery.sizeOf(context).width < 420;
+    final busy = _switching || _sharing;
+    Widget action(
+      String label,
+      IconData icon,
+      VoidCallback? onPressed, {
+      bool? selected,
+    }) => compact
+        ? MenuItemButton(
+            leadingIcon: Icon(icon),
+            onPressed: onPressed,
+            child: Semantics(selected: selected, child: Text(label)),
+          )
+        : IconButton(
+            tooltip: label,
+            icon: Icon(icon),
+            isSelected: selected,
+            onPressed: onPressed,
+          );
+
+    final library = widget.lease == null
+        ? action(s.videoOffline, Icons.video_library_outlined, _downloads)
+        : null;
+    final tools = <Widget>[
+      if (!compact && library != null) library,
+      if (ready) ...[
+        action(
+          s.videoCaptions,
+          _showingCaptions
+              ? Icons.closed_caption_rounded
+              : Icons.closed_caption_outlined,
+          busy ? null : _subtitles,
+          selected: _showingCaptions,
+        ),
+        action(
+          s.videoRemoteControls,
+          Icons.tune_rounded,
+          busy ? null : _actions,
+        ),
+      ],
+      if (compact && library != null) library,
+    ];
+    return [
+      if (compact)
+        MenuAnchor(
+          menuChildren: tools,
+          builder: (context, controller, _) => IconButton(
+            tooltip: s.more,
+            icon: const Icon(Icons.more_vert),
+            onPressed: () =>
+                controller.isOpen ? controller.close() : controller.open(),
+          ),
+        )
+      else
+        ...tools,
+      if (ready)
+        IconButton(
+          tooltip: s.videoExpand,
+          onPressed: () => setState(() => _theater = true),
+          icon: const Icon(Icons.fullscreen_rounded),
+        ),
+    ];
+  }
+
   Widget _title(BuildContext context, bool unavailable) {
     final labels = context.l10n;
     final title = _offline && unavailable
@@ -1615,6 +1788,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
 
   @override
   void dispose() {
+    unawaited(_redirectChanges?.cancel());
     _cancelTimeEntry();
     _renewal?.cancel();
     _controls.disposeSleep();
@@ -1634,11 +1808,6 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     final captionSpace = _adjustingCaptions
         ? _captionSpace(context)
         : Size.zero;
-    final compact =
-        MediaQuery.sizeOf(context).width < 420 &&
-        _selected &&
-        !unavailable &&
-        !_leaving;
     // Keep a ticketed decoder attached for its final checkpoint, including
     // source playback after switching away from the launcher's first lease.
     final drain =
@@ -1665,68 +1834,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
             : AppBar(
                 titleSpacing: Space.xs,
                 title: _title(context, unavailable),
-                actions: [
-                  if (compact)
-                    MenuAnchor(
-                      menuChildren: [
-                        MenuItemButton(
-                          leadingIcon: Icon(
-                            _showingCaptions
-                                ? Icons.closed_caption_rounded
-                                : Icons.closed_caption_outlined,
-                          ),
-                          onPressed: _switching || _sharing ? null : _subtitles,
-                          child: Text(s.videoCaptions),
-                        ),
-                        MenuItemButton(
-                          leadingIcon: const Icon(Icons.tune_rounded),
-                          onPressed: _switching || _sharing ? null : _actions,
-                          child: Text(s.videoRemoteControls),
-                        ),
-                        if (widget.lease == null)
-                          MenuItemButton(
-                            leadingIcon: const Icon(
-                              Icons.video_library_outlined,
-                            ),
-                            onPressed: _downloads,
-                            child: Text(s.videoOffline),
-                          ),
-                      ],
-                      builder: (context, controller, _) => IconButton(
-                        tooltip: s.more,
-                        icon: const Icon(Icons.more_vert),
-                        onPressed: () => controller.isOpen
-                            ? controller.close()
-                            : controller.open(),
-                      ),
-                    ),
-                  if (!compact && widget.lease == null)
-                    IconButton(
-                      tooltip: s.videoOffline,
-                      icon: const Icon(Icons.video_library_outlined),
-                      onPressed: _downloads,
-                    ),
-                  if (!compact && _selected && !unavailable && !_leaving) ...[
-                    IconButton(
-                      tooltip: s.videoCaptions,
-                      isSelected: _showingCaptions,
-                      onPressed: _switching || _sharing ? null : _subtitles,
-                      icon: const Icon(Icons.closed_caption_outlined),
-                      selectedIcon: const Icon(Icons.closed_caption_rounded),
-                    ),
-                    IconButton(
-                      tooltip: s.videoRemoteControls,
-                      onPressed: _switching || _sharing ? null : _actions,
-                      icon: const Icon(Icons.tune_rounded),
-                    ),
-                  ],
-                  if (_selected && !unavailable && !_leaving)
-                    IconButton(
-                      tooltip: s.videoExpand,
-                      onPressed: () => setState(() => _theater = true),
-                      icon: const Icon(Icons.fullscreen_rounded),
-                    ),
-                ],
+                actions: _toolbar(
+                  context,
+                  _selected && !unavailable && !_leaving,
+                ),
               ),
         body: Focus(
           autofocus: true,

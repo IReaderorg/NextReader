@@ -1,17 +1,8 @@
 part of 'wasm_backend_native.dart';
 
-mixin _SavedMedia on _SourceRequests implements SavedMediaStore {
+mixin _SavedMedia on _SourceRequests
+    implements SavedMediaStore, SavedMediaArtwork {
   int get _accessGeneration;
-
-  SavedMedia _savedItem(wire.WasmSavedMedia row) => (
-    id: row.id,
-    sourceId: row.sourceId,
-    url: Uri.parse(row.bookUrl),
-    title: row.title,
-    kind: row.kind,
-    hasPosition: row.positionRevision > 0,
-    positionRevision: row.positionRevision,
-  );
 
   void _savedSession(int session, [bool Function()? approved]) {
     if (session != _accessGeneration || approved?.call() == false) {
@@ -75,7 +66,49 @@ mixin _SavedMedia on _SourceRequests implements SavedMediaStore {
         consent: true,
       );
       _savedSession(session);
-      return _savedItem(row);
+      return mapSavedMedia(row);
+    } on SourceFailure {
+      rethrow;
+    } catch (error, stack) {
+      _fail(SourceOperation.catalog, error, stack);
+    }
+  }
+
+  @override
+  Future<void> cacheSavedMediaArtwork(
+    Source source,
+    SavedMedia row,
+    Uri image, {
+    required bool Function() approved,
+  }) async {
+    if (source.adult ||
+        source.sha256.isEmpty ||
+        row.sourceId != source.id ||
+        !approved()) {
+      return;
+    }
+    final book = row.url;
+    final session = _accessGeneration;
+    try {
+      if (sourceUrl(book.toString(), origin: source.base) != book ||
+          sourceCover(source, image.toString()) != image) {
+        return;
+      }
+      final dir = await _dir();
+      final db = await EngineDatabase().path;
+      _savedSession(session, approved);
+      await api.wasmSavedMediaCacheArtwork(
+        db: db,
+        dir: dir,
+        selection: wasmSelection(source),
+        bookUrl: book.toString(),
+        savedId: row.id,
+        imageUrl: image.toString(),
+      );
+      _savedSession(session);
+    } on FormatException {
+      // Stale image candidates do not change the saved work.
+      return;
     } on SourceFailure {
       rethrow;
     } catch (error, stack) {
@@ -100,7 +133,7 @@ mixin _SavedMedia on _SourceRequests implements SavedMediaStore {
       );
       _savedSession(session);
       return (
-        items: List<SavedMedia>.unmodifiable(page.items.map(_savedItem)),
+        items: List<SavedMedia>.unmodifiable(page.items.map(mapSavedMedia)),
         hasMore: page.hasMore,
       );
     } on SourceFailure {

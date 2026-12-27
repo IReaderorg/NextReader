@@ -1,4 +1,4 @@
-//! Run the same public host operations against two compiled v1 modules.
+//! Run the same public host operations against two compiled ABI 1 modules.
 //! No fixture has a network fallback. Keep guest bytes and headers out of panics.
 use super::{BOOK, DETAILS, Pages, expect_challenge, expect_code, filter, verified_fixture};
 use nextreader_source_host::{
@@ -8,7 +8,7 @@ use nextreader_source_host::{
     runtime::{SourceContext, WasmSourceHost},
     webview::{WebViewChallengeCache, WebViewFetcher, WebViewResult},
 };
-use nextreader_source_sdk::protocol::{HostHttpRequest, HostWebViewRequest};
+use nextreader_source_sdk::protocol::{HostHttpRequest, HostWebViewRequest, SourceManifest};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 use std::time::Duration;
 use url::Url;
@@ -179,14 +179,23 @@ impl<'a> Guest<'a> {
     fn trace(&self) -> Vec<Call> {
         std::mem::take(&mut *self.fixture.calls.lock().expect("trace"))
     }
+
+    fn manifest(&mut self) -> SourceManifest {
+        self.host
+            .inspect_manifest(self.wasm, &mut self.ctx)
+            .unwrap_or_else(|_| panic!("expected successful ABI 1 manifest"))
+    }
 }
 
 struct Pair<'a>(Guest<'a>, Guest<'a>);
 
 impl<'a> Pair<'a> {
-    fn open(original: &'a [u8], candidate: &'a [u8]) -> (Self, String) {
+    fn open(original: &'a [u8], candidate: &'a [u8], release: u32) -> (Self, String) {
         let mut pair = Self(Guest::new(original), Guest::new(candidate));
-        let manifest = pair.ok(0, |h, w, c| h.inspect_manifest(w, c));
+        let manifest = pair.0.manifest();
+        let replacement = pair.1.manifest();
+        pair.compare_state(0);
+        super::expect_manifest(&manifest, &replacement, release);
         pair.ok(0, |h, w, c| h.listings(w, c));
         pair.ok(0, |h, w, c| h.filters(w, c));
         (pair, manifest.base_urls[0].clone())
@@ -201,10 +210,23 @@ impl<'a> Pair<'a> {
         let Self(a, b) = self;
         let expected = action(&a.host, a.wasm, &mut a.ctx);
         let got = action(&b.host, b.wasm, &mut b.ctx);
+        self.compare_state(calls);
+        assert!(expected == got, "v1 result or error changed");
+        expected
+    }
+
+    #[track_caller]
+    fn compare_state(&self, calls: usize) {
+        let Self(a, b) = self;
         let trace = a.trace();
         assert!(trace == b.trace(), "HTTP or WebView requests changed");
         assert_eq!(trace.len(), calls, "unexpected fixture traffic");
-        assert!(expected == got, "v1 result or error changed");
+        assert!(
+            a.ctx.policy.approved_origins == b.ctx.policy.approved_origins
+                && a.ctx.policy.cover_origins == b.ctx.policy.cover_origins
+                && a.ctx.policy.allow_loopback == b.ctx.policy.allow_loopback,
+            "origin grants changed"
+        );
         assert!(a.ctx.settings == b.ctx.settings, "settings changed");
         assert_eq!(
             a.ctx.http_cache.len(),
@@ -216,7 +238,6 @@ impl<'a> Pair<'a> {
                 == serde_json::to_vec(&b.ctx.cookies).expect("replacement fixture cookies"),
             "session changed"
         );
-        expected
     }
 
     #[track_caller]
@@ -244,8 +265,8 @@ impl<'a> Pair<'a> {
     }
 }
 
-pub(super) fn catalog(original: &[u8], candidate: &[u8]) {
-    let (mut pair, _) = Pair::open(original, candidate);
+pub(super) fn catalog(original: &[u8], candidate: &[u8], release: u32) {
+    let (mut pair, _) = Pair::open(original, candidate, release);
     let mut books = vec![];
     for listing in ["popular", "latest"] {
         for page in 0..=3 {
@@ -314,8 +335,8 @@ pub(super) fn catalog(original: &[u8], candidate: &[u8]) {
     );
 }
 
-pub(super) fn novels(original: &[u8], candidate: &[u8]) {
-    let (mut pair, origin) = Pair::open(original, candidate);
+pub(super) fn novels(original: &[u8], candidate: &[u8], release: u32) {
+    let (mut pair, origin) = Pair::open(original, candidate, release);
     let korean = |h: &WasmSourceHost, w: &[u8], c: &mut SourceContext| {
         h.book_list(w, "latest", 1, filter("region", "Korean"), c)
     };

@@ -13,6 +13,7 @@ pub const ID: &str = "source.content";
 pub const RESOLVE_ID: &str = "source.resolve";
 pub const ILLUSTRATED_ID: &str = "source.illustrated";
 pub const PLAYBACK_INDEX_ID: &str = "source.playback_index";
+pub const PLAYBACK_LINKS_ID: &str = "source.playback_links";
 pub const EXTRACTOR_ONLY_ID: &str = "source.extractor_only";
 pub const VERSION: u32 = 1;
 pub(crate) const MAX_REPLY_BYTES: usize = 2 * 1024 * 1024;
@@ -231,6 +232,15 @@ pub fn valid_extractor_key(key: &str) -> bool {
         && key
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+/// The namespace is reserved only for sources negotiating playback links v1.
+/// A server handle never carries the URL, request headers or another source.
+pub fn playback_handle(key: &str) -> bool {
+    valid_extractor_key(key)
+        && key
+            .strip_prefix("links.v1.")
+            .is_some_and(valid_extractor_key)
 }
 
 impl Lookup {

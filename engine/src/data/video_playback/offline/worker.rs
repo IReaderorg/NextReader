@@ -224,7 +224,9 @@ impl Job {
         let start = self.row.entry.item.received as u64;
         let end = (start + CHUNK).min(VideoStream::MAX_BYTES) - 1;
         let range = format!("bytes={start}-{end}");
-        let stream = self.asset.open(Some(&range), None)?;
+        let stream = self
+            .asset
+            .open_while(Some(&range), None, &|| self.active().is_ok())?;
         self.active()?;
         if !self.asset.still_allowed() {
             return Err(STALE.into());

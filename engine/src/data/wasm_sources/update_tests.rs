@@ -38,6 +38,69 @@ fn transfer(dir: &str, legacy: bool, during: impl FnOnce()) -> Result<WasmInstal
 }
 
 #[test]
+fn local_rollback_restores_the_retained_modules_labels_without_new_grants() {
+    let root = tempfile::tempdir().expect("profile");
+    let dir = root.path().to_str().expect("path");
+    let install = |bytes: &[u8]| {
+        install_from_bytes(dir, bytes, vec![ORIGIN.into()], vec![]).expect("local guest")
+    };
+    let profile = || {
+        list_source_profiles(dir)
+            .expect("read persisted profile")
+            .pop()
+            .expect("installed guest")
+    };
+
+    // Use the same compiled guest and grant for both digests. The tiny
+    // custom section has a one-byte name length and a one-byte payload size.
+    let plain = fixture();
+    let mut tagged = plain.clone();
+    let section = format!("\x0fomnira.types.v1{{\"{ID}\":[\"manhua\",\"movie\"]}}");
+    assert!(section.len() < 128);
+    tagged.extend_from_slice(&[0, section.len() as u8]);
+    tagged.extend_from_slice(section.as_bytes());
+    let old = install(&tagged);
+    let prior = profile();
+    assert_eq!(prior.source, old);
+    assert_eq!(
+        prior.supported_types.as_deref().expect("tags"),
+        ["manhua", "movie"]
+    );
+    assert_eq!(old.approved_origins, [ORIGIN]);
+    assert!(old.cover_origins.is_empty());
+
+    let active = install(&plain);
+    let current = profile();
+    assert_ne!(active.sha256, old.sha256);
+    assert_ne!(current.supported_types, prior.supported_types);
+    assert_eq!(current.content, prior.content);
+    assert_eq!(current.playback, prior.playback);
+    assert_eq!(current.discovery, prior.discovery);
+    assert_eq!(active.approved_origins, old.approved_origins);
+    assert_eq!(active.cover_origins, old.cover_origins);
+    let selection = WasmSourceSelection {
+        source_id: active.id,
+        expected_sha256: active.sha256,
+        expected_origins: active.approved_origins,
+        expected_cover_origins: active.cover_origins,
+    };
+    let reviewed = rollback_candidate(dir, &selection)
+        .expect("review previous guest")
+        .expect("retained predecessor");
+    assert_eq!(reviewed, old);
+    assert_eq!(
+        rollback_source(dir, &selection, reviewed.clone(), false).expect_err("no consent"),
+        "source.permission"
+    );
+    assert_eq!(profile().supported_types, current.supported_types);
+    let restored = rollback_source(dir, &selection, reviewed, true).expect("rollback");
+    assert_eq!(restored, old);
+    let reopened = profile();
+    assert_eq!(reopened.source, restored);
+    assert_eq!(reopened.supported_types, prior.supported_types);
+}
+
+#[test]
 fn removing_a_source_or_its_repository_wins_over_the_pending_transfer() {
     for legacy in [false, true] {
         let root = tempfile::tempdir().expect("profile");

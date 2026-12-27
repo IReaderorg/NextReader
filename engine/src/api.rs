@@ -1230,10 +1230,10 @@ use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
     self, WasmBookDetails, WasmBookPage, WasmBookPageReview, WasmBookPageSnapshot, WasmChapterPage,
     WasmChapterPageContent, WasmCookie, WasmFilterField, WasmFilterValue, WasmInstalledSource,
-    WasmLegacyMatch, WasmListing, WasmRepoEntry, WasmRepoIndex, WasmRequestAccess,
-    WasmRequestApproval, WasmSavedMedia, WasmSavedMediaPage, WasmSavedMediaReview,
-    WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter, WasmSourceInspect, WasmSourceProfile,
-    WasmSourceRecovery, WasmSourceSelection, approved,
+    WasmLegacyMatch, WasmLibraryMediaPage, WasmListing, WasmRepoEntry, WasmRepoIndex,
+    WasmRequestAccess, WasmRequestApproval, WasmSavedMedia, WasmSavedMediaPage,
+    WasmSavedMediaReview, WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter, WasmSourceInspect,
+    WasmSourceProfile, WasmSourceRecovery, WasmSourceSelection, approved,
 };
 
 use crate::data::plugins;
@@ -1556,6 +1556,32 @@ pub fn wasm_saved_media_page(
     before: Option<u32>,
 ) -> Result<WasmSavedMediaPage, String> {
     wasm_sources::saved::list(&db, &query, before)
+}
+
+/// Offline shelf projection. Does not open a source session or resolve media.
+pub fn wasm_library_media(
+    db: String,
+    mode: String,
+    search: String,
+    before: Option<u32>,
+    limit: u32,
+) -> Result<WasmLibraryMediaPage, String> {
+    wasm_sources::saved::shelf::page(&db, &mode, &search, before, limit)
+}
+
+/// Keep a thumbnail already seen in the current source session on an
+/// explicitly saved title. A miss never triggers a network request.
+pub fn wasm_saved_media_cache_artwork(
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    saved_id: u32,
+    image_url: String,
+) -> Result<(), String> {
+    wasm_sources::saved::shelf::cache_artwork(
+        &db, &dir, &selection, &book_url, saved_id, &image_url,
+    )
 }
 
 pub fn wasm_saved_media_remove(
@@ -2572,6 +2598,21 @@ pub fn video_destination_control(
 
 pub fn video_destination_revoke(handle: String) -> Result<(), String> {
     crate::data::video_playback::destinations::revoke_destination(&handle)
+}
+
+/// A single playback-scoped origin. Reading a request never contacts it.
+pub fn video_redirect_origin(dir: String, ticket: String) -> Result<Option<String>, String> {
+    crate::data::video_playback::redirect_origin(&dir, &ticket)
+}
+
+/// Resolve only a pending redirect for this profile and current ticket.
+pub fn video_redirect_decision(
+    dir: String,
+    ticket: String,
+    origin: String,
+    approved: bool,
+) -> Result<(), String> {
+    crate::data::video_playback::redirect_decision(&dir, &ticket, &origin, approved)
 }
 
 pub fn close_video(ticket: String) -> Result<(), String> {

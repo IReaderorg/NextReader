@@ -2387,6 +2387,83 @@ void main() {
   });
 
   test(
+    'redirect reviews send only the ticket and the exact decision',
+    () async {
+      const dir = 'private-client-directory';
+      const ticket = 'fixture-player';
+      const declined = 'https://alternate.example.test';
+      const origin = 'https://media.example.test:8443';
+      final calls = <_Call>[];
+      final replies = <Object?>[
+        null,
+        declined,
+        null,
+        origin,
+        null,
+        const _Failure('video.stale'),
+        const _Failure('video.expired'),
+      ];
+      api.configureHttpApi(
+        _client((_) => replies[calls.length - 1], log: calls),
+      );
+      Future<String?> pending() =>
+          api.videoRedirectOrigin(dir: dir, ticket: ticket);
+      Future<void> decide(String reviewed, bool approved) =>
+          api.videoRedirectDecision(
+            dir: dir,
+            ticket: ticket,
+            origin: reviewed,
+            approved: approved,
+          );
+
+      expect(await pending(), isNull);
+      expect(await pending(), declined);
+      await decide(declined, false);
+      expect(await pending(), origin);
+      await decide(origin, true);
+      await expectLater(
+        decide(origin, true),
+        throwsA(
+          isA<api.RpcFailure>().having((e) => e.message, 'code', 'video.stale'),
+        ),
+      );
+      await expectLater(
+        pending(),
+        throwsA(
+          isA<api.RpcFailure>().having(
+            (e) => e.message,
+            'code',
+            'video.expired',
+          ),
+        ),
+      );
+
+      const query = 'video_redirect_origin';
+      const decision = 'video_redirect_decision';
+      expect(calls.map((call) => call.method), [
+        query,
+        query,
+        decision,
+        query,
+        decision,
+        decision,
+        query,
+      ]);
+      const lookup = {'ticket': ticket};
+      const allow = {'ticket': ticket, 'origin': origin, 'approved': true};
+      expect(calls.map((call) => call.params), [
+        lookup,
+        lookup,
+        {'ticket': ticket, 'origin': declined, 'approved': false},
+        lookup,
+        allow,
+        allow,
+        lookup,
+      ]);
+    },
+  );
+
+  test(
     'media adapters send bytes as base64 and never expose local paths',
     () async {
       const db = 'client path';
@@ -3696,6 +3773,7 @@ void main() {
       coverOrigins: const ['https://images.example.test'],
       wasmUrl: 'https://repo.example.test/module.wasm',
       sha256: digest,
+      supportedTypes: const ['novel', 'movie'],
       iconUrl: null,
       description: '',
     );
@@ -3726,6 +3804,7 @@ void main() {
         'sha256': digest,
         'origins': ['https://books.example.test'],
         'coverOrigins': ['https://images.example.test'],
+        'supportedTypes': ['novel', 'movie'],
         'iconUrl': null,
         'description': '',
       },

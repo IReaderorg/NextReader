@@ -2,7 +2,13 @@
 
 Rust owns the public operation signatures in `engine/src/api.rs` and the serializable application types they reference. The reader chooses how to expose each capability. Server routes, the terminal allowlist, and the web adapter are explicit. The checks never generate or authorize an endpoint.
 
+### Local Library and source discovery
+
+`wasm_library_media` pages the active local database with at most 24 works, a stable cursor and a separate resume card. `wasm_saved_media_cache_artwork` copies an already approved and cached image for a matching saved work. Neither operation fetches content. Native and HTTP clients use the selected local profile. Both operations support Library presentation and have no terminal route. The source inspection and registry projections add display types and local health. These fields never authorize a capability or origin. The ABI 1 guest manifest remains unchanged.
+
 ### Media compatibility for 1.0
+
+`video_redirect_origin` exposes only the pending public HTTPS origin for an active playback ticket. `video_redirect_decision` accepts that exact origin and the reader's decision on the same ticket. A new host requires a new review. Both are local operations in the native and loopback HTTP player. Neither is exposed over LAN or through a terminal command. A decision cannot widen persistent source grants. Denial, ticket replacement, expiry and revocation must prevent transfer. Keep signed paths and queries out of messages and logs.
 
 `offline_media_save_caption`, `wasm_attachment_prepare_import`, `wasm_attachment_finish_import` and `wasm_video_resolve` retain the flat application signatures from `afa1ea31`. These four adapters alone use the approved `#[expect(clippy::too_many_arguments)]` for this restoration. They reassemble the reviewed values into `OfflineCaptionSave`, `AttachmentImportRequest` or `VideoResolutionRequest` at the typed engine boundary. The native signature tests pin argument order and types. Keep Clippy strict, including unfulfilled expectations.
 

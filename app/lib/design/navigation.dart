@@ -564,26 +564,27 @@ class SectionHeader extends StatelessWidget {
     return Semantics(
       header: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.lg,
+          vertical: Space.sm,
+        ),
         child: Row(
           children: [
             if (icon != null) ...[
               Icon(icon, size: 18, color: accent),
-              const SizedBox(width: 8),
+              const SizedBox(width: Space.sm),
             ],
-            Flexible(
+            Expanded(
               child: Text(
                 title,
-                style: theme.textTheme.labelLarge?.copyWith(
+                style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w600,
                   color: accent,
                 ),
               ),
             ),
-            const SizedBox(width: 10),
-            const Expanded(child: Divider()),
             if (count != null) ...[
-              const SizedBox(width: 10),
+              const SizedBox(width: Space.md),
               CountBadge(count!),
             ],
           ],

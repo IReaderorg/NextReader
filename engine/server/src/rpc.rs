@@ -1633,6 +1633,8 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         // client cannot use, and should never receive, a loopback ticket.
         "wasm_source_videos"
         | "wasm_source_play_video"
+        | "video_redirect_origin"
+        | "video_redirect_decision"
         | "close_video"
         | "video_source_subtitles"
         | "video_local_subtitles"
@@ -1703,6 +1705,16 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "video_source_subtitles" => encode(api::video_source_subtitles(
             string(params, "ticket")?,
             u32_of(params, "index")?,
+        )?),
+        "video_redirect_origin" => encode(api::video_redirect_origin(
+            dir(),
+            string(params, "ticket")?,
+        )?),
+        "video_redirect_decision" => encode(api::video_redirect_decision(
+            dir(),
+            string(params, "ticket")?,
+            string(params, "origin")?,
+            bool_of(params, "approved")?,
         )?),
         "close_video" => encode(api::close_video(string(params, "ticket")?)?),
         "plugin_list" => encode(api::plugin_list(dir())?),
@@ -1929,6 +1941,21 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             db(),
             string(params, "query")?,
             opt_u32(params, "before")?,
+        )?),
+        "wasm_library_media" => encode(api::wasm_library_media(
+            db(),
+            string(params, "mode")?,
+            string(params, "search")?,
+            opt_u32(params, "before")?,
+            u32_of(params, "limit")?,
+        )?),
+        "wasm_saved_media_cache_artwork" => encode(api::wasm_saved_media_cache_artwork(
+            db(),
+            dir(),
+            typed(params, "selection")?,
+            string(params, "bookUrl")?,
+            u32_of(params, "savedId")?,
+            string(params, "imageUrl")?,
         )?),
         "wasm_saved_media_remove" => encode(api::wasm_saved_media_remove(
             db(),

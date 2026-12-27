@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1803443540;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2099328361;
 
 // Section: executor
 
@@ -19556,6 +19556,81 @@ fn wire__crate__api__video_read_caption_impl(
         },
     )
 }
+fn wire__crate__api__video_redirect_decision_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "video_redirect_decision",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_dir = <String>::sse_decode(&mut deserializer);
+            let api_ticket = <String>::sse_decode(&mut deserializer);
+            let api_origin = <String>::sse_decode(&mut deserializer);
+            let api_approved = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::video_redirect_decision(
+                        api_dir,
+                        api_ticket,
+                        api_origin,
+                        api_approved,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__video_redirect_origin_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "video_redirect_origin",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_dir = <String>::sse_decode(&mut deserializer);
+            let api_ticket = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::video_redirect_origin(api_dir, api_ticket)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__video_save_position_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -21323,6 +21398,45 @@ fn wire__crate__api__wasm_legacy_match_impl(
         },
     )
 }
+fn wire__crate__api__wasm_library_media_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "wasm_library_media",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_mode = <String>::sse_decode(&mut deserializer);
+            let api_search = <String>::sse_decode(&mut deserializer);
+            let api_before = <Option<u32>>::sse_decode(&mut deserializer);
+            let api_limit = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::wasm_library_media(
+                        api_db, api_mode, api_search, api_before, api_limit,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__wasm_list_repositories_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -21844,6 +21958,52 @@ fn wire__crate__api__wasm_saved_media_add_impl(
                         api_book_url,
                         api_reviewed,
                         api_consent,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__wasm_saved_media_cache_artwork_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "wasm_saved_media_cache_artwork",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_dir = <String>::sse_decode(&mut deserializer);
+            let api_selection =
+                <crate::data::wasm_sources::WasmSourceSelection>::sse_decode(&mut deserializer);
+            let api_book_url = <String>::sse_decode(&mut deserializer);
+            let api_saved_id = <u32>::sse_decode(&mut deserializer);
+            let api_image_url = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::wasm_saved_media_cache_artwork(
+                        api_db,
+                        api_dir,
+                        api_selection,
+                        api_book_url,
+                        api_saved_id,
+                        api_image_url,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -28648,6 +28808,18 @@ impl SseDecode for Vec<crate::data::wasm_sources::WasmInstalledSource> {
     }
 }
 
+impl SseDecode for Vec<crate::data::wasm_sources::WasmLibraryMediaItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::data::wasm_sources::WasmLibraryMediaItem>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::data::wasm_sources::WasmListing> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -30066,6 +30238,19 @@ impl SseDecode for Option<crate::data::wasm_sources::WasmLegacyMatch> {
             return Some(<crate::data::wasm_sources::WasmLegacyMatch>::sse_decode(
                 deserializer,
             ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::data::wasm_sources::WasmLibraryMediaItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(
+                <crate::data::wasm_sources::WasmLibraryMediaItem>::sse_decode(deserializer),
+            );
         } else {
             return None;
         }
@@ -31980,6 +32165,7 @@ impl SseDecode for crate::domain::repositories::RepositoryRelease {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_lang = <String>::sse_decode(deserializer);
+        let mut var_supportedTypes = <Option<Vec<String>>>::sse_decode(deserializer);
         let mut var_version = <u32>::sse_decode(deserializer);
         let mut var_abi = <u32>::sse_decode(deserializer);
         let mut var_nsfw = <bool>::sse_decode(deserializer);
@@ -32005,6 +32191,7 @@ impl SseDecode for crate::domain::repositories::RepositoryRelease {
             id: var_id,
             name: var_name,
             lang: var_lang,
+            supported_types: var_supportedTypes,
             version: var_version,
             abi: var_abi,
             nsfw: var_nsfw,
@@ -32352,6 +32539,7 @@ impl SseDecode for crate::domain::shelf_query::ShelfInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_isLocal = <bool>::sse_decode(deserializer);
+        let mut var_nextChapter = <Option<u32>>::sse_decode(deserializer);
         let mut var_sourceId = <Option<String>>::sse_decode(deserializer);
         let mut var_sourceLanguage = <Option<String>>::sse_decode(deserializer);
         let mut var_fetchedAt = <f64>::sse_decode(deserializer);
@@ -32359,6 +32547,7 @@ impl SseDecode for crate::domain::shelf_query::ShelfInfo {
         let mut var_lastUpdated = <f64>::sse_decode(deserializer);
         return crate::domain::shelf_query::ShelfInfo {
             is_local: var_isLocal,
+            next_chapter: var_nextChapter,
             source_id: var_sourceId,
             source_language: var_sourceLanguage,
             fetched_at: var_fetchedAt,
@@ -34043,6 +34232,40 @@ impl SseDecode for crate::data::wasm_sources::WasmLegacyMatch {
     }
 }
 
+impl SseDecode for crate::data::wasm_sources::WasmLibraryMediaItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_media = <crate::data::wasm_sources::WasmSavedMedia>::sse_decode(deserializer);
+        let mut var_artwork = <Option<Vec<u8>>>::sse_decode(deserializer);
+        let mut var_progress = <Option<f64>>::sse_decode(deserializer);
+        let mut var_positionTitle = <Option<String>>::sse_decode(deserializer);
+        let mut var_nextTitle = <Option<String>>::sse_decode(deserializer);
+        return crate::data::wasm_sources::WasmLibraryMediaItem {
+            media: var_media,
+            artwork: var_artwork,
+            progress: var_progress,
+            position_title: var_positionTitle,
+            next_title: var_nextTitle,
+        };
+    }
+}
+
+impl SseDecode for crate::data::wasm_sources::WasmLibraryMediaPage {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_items =
+            <Vec<crate::data::wasm_sources::WasmLibraryMediaItem>>::sse_decode(deserializer);
+        let mut var_hasMore = <bool>::sse_decode(deserializer);
+        let mut var_resume =
+            <Option<crate::data::wasm_sources::WasmLibraryMediaItem>>::sse_decode(deserializer);
+        return crate::data::wasm_sources::WasmLibraryMediaPage {
+            items: var_items,
+            has_more: var_hasMore,
+            resume: var_resume,
+        };
+    }
+}
+
 impl SseDecode for crate::data::wasm_sources::WasmListing {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -34061,6 +34284,7 @@ impl SseDecode for crate::data::wasm_sources::WasmRepoEntry {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_lang = <String>::sse_decode(deserializer);
+        let mut var_supportedTypes = <Option<Vec<String>>>::sse_decode(deserializer);
         let mut var_version = <u32>::sse_decode(deserializer);
         let mut var_abi = <u32>::sse_decode(deserializer);
         let mut var_nsfw = <bool>::sse_decode(deserializer);
@@ -34074,6 +34298,7 @@ impl SseDecode for crate::data::wasm_sources::WasmRepoEntry {
             id: var_id,
             name: var_name,
             lang: var_lang,
+            supported_types: var_supportedTypes,
             version: var_version,
             abi: var_abi,
             nsfw: var_nsfw,
@@ -34257,6 +34482,7 @@ impl SseDecode for crate::data::wasm_sources::WasmSourceInspect {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_lang = <String>::sse_decode(deserializer);
+        let mut var_supportedTypes = <Option<Vec<String>>>::sse_decode(deserializer);
         let mut var_version = <u32>::sse_decode(deserializer);
         let mut var_nsfw = <bool>::sse_decode(deserializer);
         let mut var_baseUrls = <Vec<String>>::sse_decode(deserializer);
@@ -34267,6 +34493,7 @@ impl SseDecode for crate::data::wasm_sources::WasmSourceInspect {
             id: var_id,
             name: var_name,
             lang: var_lang,
+            supported_types: var_supportedTypes,
             version: var_version,
             nsfw: var_nsfw,
             base_urls: var_baseUrls,
@@ -34282,6 +34509,8 @@ impl SseDecode for crate::data::wasm_sources::WasmSourceProfile {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_listings =
             <Option<Vec<crate::data::wasm_sources::WasmListing>>>::sse_decode(deserializer);
+        let mut var_supportedTypes = <Option<Vec<String>>>::sse_decode(deserializer);
+        let mut var_healthState = <Option<String>>::sse_decode(deserializer);
         let mut var_source =
             <crate::data::wasm_sources::WasmInstalledSource>::sse_decode(deserializer);
         let mut var_extractor = <bool>::sse_decode(deserializer);
@@ -34292,6 +34521,8 @@ impl SseDecode for crate::data::wasm_sources::WasmSourceProfile {
         let mut var_discovery = <Option<bool>>::sse_decode(deserializer);
         return crate::data::wasm_sources::WasmSourceProfile {
             listings: var_listings,
+            supported_types: var_supportedTypes,
+            health_state: var_healthState,
             source: var_source,
             extractor: var_extractor,
             extractor_only: var_extractorOnly,
@@ -34994,156 +35225,162 @@ fn pde_ffi_dispatcher_primary_impl(
         525 => wire__crate__api__video_local_subtitles_impl(port, ptr, rust_vec_len, data_len),
         526 => wire__crate__api__video_position_impl(port, ptr, rust_vec_len, data_len),
         527 => wire__crate__api__video_read_caption_impl(port, ptr, rust_vec_len, data_len),
-        528 => wire__crate__api__video_save_position_impl(port, ptr, rust_vec_len, data_len),
-        529 => wire__crate__api__video_source_subtitles_impl(port, ptr, rust_vec_len, data_len),
-        530 => wire__crate__api__video_storyboard_frame_impl(port, ptr, rust_vec_len, data_len),
-        531 => wire__crate__api__video_timeline_impl(port, ptr, rust_vec_len, data_len),
-        532 => wire__crate__api__wasm_add_repository_impl(port, ptr, rust_vec_len, data_len),
-        533 => wire__crate__api__wasm_attachment_cancel_impl(port, ptr, rust_vec_len, data_len),
-        534 => wire__crate__api__wasm_attachment_catalog_impl(port, ptr, rust_vec_len, data_len),
-        535 => wire__crate__api__wasm_attachment_fetch_impl(port, ptr, rust_vec_len, data_len),
-        536 => {
+        528 => wire__crate__api__video_redirect_decision_impl(port, ptr, rust_vec_len, data_len),
+        529 => wire__crate__api__video_redirect_origin_impl(port, ptr, rust_vec_len, data_len),
+        530 => wire__crate__api__video_save_position_impl(port, ptr, rust_vec_len, data_len),
+        531 => wire__crate__api__video_source_subtitles_impl(port, ptr, rust_vec_len, data_len),
+        532 => wire__crate__api__video_storyboard_frame_impl(port, ptr, rust_vec_len, data_len),
+        533 => wire__crate__api__video_timeline_impl(port, ptr, rust_vec_len, data_len),
+        534 => wire__crate__api__wasm_add_repository_impl(port, ptr, rust_vec_len, data_len),
+        535 => wire__crate__api__wasm_attachment_cancel_impl(port, ptr, rust_vec_len, data_len),
+        536 => wire__crate__api__wasm_attachment_catalog_impl(port, ptr, rust_vec_len, data_len),
+        537 => wire__crate__api__wasm_attachment_fetch_impl(port, ptr, rust_vec_len, data_len),
+        538 => {
             wire__crate__api__wasm_attachment_finish_import_impl(port, ptr, rust_vec_len, data_len)
         }
-        537 => {
+        539 => {
             wire__crate__api__wasm_attachment_prepare_import_impl(port, ptr, rust_vec_len, data_len)
         }
-        538 => wire__crate__api__wasm_book_page_apply_impl(port, ptr, rust_vec_len, data_len),
-        539 => wire__crate__api__wasm_book_page_close_impl(port, ptr, rust_vec_len, data_len),
-        540 => wire__crate__api__wasm_book_page_discard_impl(port, ptr, rust_vec_len, data_len),
-        541 => wire__crate__api__wasm_book_page_open_impl(port, ptr, rust_vec_len, data_len),
-        542 => wire__crate__api__wasm_book_page_prepare_impl(port, ptr, rust_vec_len, data_len),
-        543 => wire__crate__api__wasm_compare_cancel_impl(port, ptr, rust_vec_len, data_len),
-        544 => wire__crate__api__wasm_compare_poll_impl(port, ptr, rust_vec_len, data_len),
-        545 => wire__crate__api__wasm_compare_start_impl(port, ptr, rust_vec_len, data_len),
-        546 => wire__crate__api__wasm_discovery_cancel_impl(port, ptr, rust_vec_len, data_len),
-        547 => wire__crate__api__wasm_discovery_query_impl(port, ptr, rust_vec_len, data_len),
-        548 => wire__crate__api__wasm_discovery_schema_impl(port, ptr, rust_vec_len, data_len),
-        549 => {
+        540 => wire__crate__api__wasm_book_page_apply_impl(port, ptr, rust_vec_len, data_len),
+        541 => wire__crate__api__wasm_book_page_close_impl(port, ptr, rust_vec_len, data_len),
+        542 => wire__crate__api__wasm_book_page_discard_impl(port, ptr, rust_vec_len, data_len),
+        543 => wire__crate__api__wasm_book_page_open_impl(port, ptr, rust_vec_len, data_len),
+        544 => wire__crate__api__wasm_book_page_prepare_impl(port, ptr, rust_vec_len, data_len),
+        545 => wire__crate__api__wasm_compare_cancel_impl(port, ptr, rust_vec_len, data_len),
+        546 => wire__crate__api__wasm_compare_poll_impl(port, ptr, rust_vec_len, data_len),
+        547 => wire__crate__api__wasm_compare_start_impl(port, ptr, rust_vec_len, data_len),
+        548 => wire__crate__api__wasm_discovery_cancel_impl(port, ptr, rust_vec_len, data_len),
+        549 => wire__crate__api__wasm_discovery_query_impl(port, ptr, rust_vec_len, data_len),
+        550 => wire__crate__api__wasm_discovery_schema_impl(port, ptr, rust_vec_len, data_len),
+        551 => {
             wire__crate__api__wasm_fetch_repository_index_impl(port, ptr, rust_vec_len, data_len)
         }
-        550 => wire__crate__api__wasm_fetch_repository_index_for_preview_impl(
+        552 => wire__crate__api__wasm_fetch_repository_index_for_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        551 => {
+        553 => {
             wire__crate__api__wasm_illustrated_cancel_lookup_impl(port, ptr, rust_vec_len, data_len)
         }
-        552 => wire__crate__api__wasm_illustrated_catalog_impl(port, ptr, rust_vec_len, data_len),
-        553 => wire__crate__api__wasm_illustrated_close_impl(port, ptr, rust_vec_len, data_len),
-        554 => {
+        554 => wire__crate__api__wasm_illustrated_catalog_impl(port, ptr, rust_vec_len, data_len),
+        555 => wire__crate__api__wasm_illustrated_close_impl(port, ptr, rust_vec_len, data_len),
+        556 => {
             wire__crate__api__wasm_illustrated_close_index_impl(port, ptr, rust_vec_len, data_len)
         }
-        555 => wire__crate__api__wasm_illustrated_image_impl(port, ptr, rust_vec_len, data_len),
-        556 => wire__crate__api__wasm_illustrated_index_impl(port, ptr, rust_vec_len, data_len),
-        557 => wire__crate__api__wasm_illustrated_owner_impl(port, ptr, rust_vec_len, data_len),
-        558 => wire__crate__api__wasm_illustrated_plan_impl(port, ptr, rust_vec_len, data_len),
-        559 => wire__crate__api__wasm_illustrated_progress_impl(port, ptr, rust_vec_len, data_len),
-        560 => wire__crate__api__wasm_illustrated_read_page_impl(port, ptr, rust_vec_len, data_len),
-        561 => {
+        557 => wire__crate__api__wasm_illustrated_image_impl(port, ptr, rust_vec_len, data_len),
+        558 => wire__crate__api__wasm_illustrated_index_impl(port, ptr, rust_vec_len, data_len),
+        559 => wire__crate__api__wasm_illustrated_owner_impl(port, ptr, rust_vec_len, data_len),
+        560 => wire__crate__api__wasm_illustrated_plan_impl(port, ptr, rust_vec_len, data_len),
+        561 => wire__crate__api__wasm_illustrated_progress_impl(port, ptr, rust_vec_len, data_len),
+        562 => wire__crate__api__wasm_illustrated_read_page_impl(port, ptr, rust_vec_len, data_len),
+        563 => {
             wire__crate__api__wasm_illustrated_resolve_index_impl(port, ptr, rust_vec_len, data_len)
         }
-        562 => {
+        564 => {
             wire__crate__api__wasm_illustrated_resolve_plan_impl(port, ptr, rust_vec_len, data_len)
         }
-        563 => wire__crate__api__wasm_illustrated_save_impl(port, ptr, rust_vec_len, data_len),
-        564 => wire__crate__api__wasm_inspect_bytes_impl(port, ptr, rust_vec_len, data_len),
-        565 => wire__crate__api__wasm_inspect_variants_impl(port, ptr, rust_vec_len, data_len),
-        566 => wire__crate__api__wasm_install_from_bytes_impl(port, ptr, rust_vec_len, data_len),
-        567 => wire__crate__api__wasm_install_from_url_impl(port, ptr, rust_vec_len, data_len),
-        568 => wire__crate__api__wasm_install_from_url_for_source_impl(
+        565 => wire__crate__api__wasm_illustrated_save_impl(port, ptr, rust_vec_len, data_len),
+        566 => wire__crate__api__wasm_inspect_bytes_impl(port, ptr, rust_vec_len, data_len),
+        567 => wire__crate__api__wasm_inspect_variants_impl(port, ptr, rust_vec_len, data_len),
+        568 => wire__crate__api__wasm_install_from_bytes_impl(port, ptr, rust_vec_len, data_len),
+        569 => wire__crate__api__wasm_install_from_url_impl(port, ptr, rust_vec_len, data_len),
+        570 => wire__crate__api__wasm_install_from_url_for_source_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        569 => wire__crate__api__wasm_install_variant_impl(port, ptr, rust_vec_len, data_len),
-        570 => wire__crate__api__wasm_legacy_match_impl(port, ptr, rust_vec_len, data_len),
-        571 => wire__crate__api__wasm_list_repositories_impl(port, ptr, rust_vec_len, data_len),
-        572 => wire__crate__api__wasm_list_source_profiles_impl(port, ptr, rust_vec_len, data_len),
-        573 => wire__crate__api__wasm_list_sources_impl(port, ptr, rust_vec_len, data_len),
-        574 => wire__crate__api__wasm_pause_access_impl(port, ptr, rust_vec_len, data_len),
-        575 => wire__crate__api__wasm_remove_repository_impl(port, ptr, rust_vec_len, data_len),
-        576 => wire__crate__api__wasm_repository_configure_impl(port, ptr, rust_vec_len, data_len),
-        577 => wire__crate__api__wasm_repository_icon_impl(port, ptr, rust_vec_len, data_len),
-        578 => wire__crate__api__wasm_repository_install_impl(port, ptr, rust_vec_len, data_len),
-        579 => {
+        571 => wire__crate__api__wasm_install_variant_impl(port, ptr, rust_vec_len, data_len),
+        572 => wire__crate__api__wasm_legacy_match_impl(port, ptr, rust_vec_len, data_len),
+        573 => wire__crate__api__wasm_library_media_impl(port, ptr, rust_vec_len, data_len),
+        574 => wire__crate__api__wasm_list_repositories_impl(port, ptr, rust_vec_len, data_len),
+        575 => wire__crate__api__wasm_list_source_profiles_impl(port, ptr, rust_vec_len, data_len),
+        576 => wire__crate__api__wasm_list_sources_impl(port, ptr, rust_vec_len, data_len),
+        577 => wire__crate__api__wasm_pause_access_impl(port, ptr, rust_vec_len, data_len),
+        578 => wire__crate__api__wasm_remove_repository_impl(port, ptr, rust_vec_len, data_len),
+        579 => wire__crate__api__wasm_repository_configure_impl(port, ptr, rust_vec_len, data_len),
+        580 => wire__crate__api__wasm_repository_icon_impl(port, ptr, rust_vec_len, data_len),
+        581 => wire__crate__api__wasm_repository_install_impl(port, ptr, rust_vec_len, data_len),
+        582 => {
             wire__crate__api__wasm_repository_install_set_impl(port, ptr, rust_vec_len, data_len)
         }
-        580 => wire__crate__api__wasm_repository_policy_impl(port, ptr, rust_vec_len, data_len),
-        581 => wire__crate__api__wasm_repository_review_impl(port, ptr, rust_vec_len, data_len),
-        582 => wire__crate__api__wasm_repository_screenshot_impl(port, ptr, rust_vec_len, data_len),
-        583 => wire__crate__api__wasm_revoke_access_impl(port, ptr, rust_vec_len, data_len),
-        584 => wire__crate__api__wasm_saved_media_add_impl(port, ptr, rust_vec_len, data_len),
-        585 => wire__crate__api__wasm_saved_media_page_impl(port, ptr, rust_vec_len, data_len),
-        586 => wire__crate__api__wasm_saved_media_position_impl(port, ptr, rust_vec_len, data_len),
-        587 => wire__crate__api__wasm_saved_media_remove_impl(port, ptr, rust_vec_len, data_len),
-        588 => wire__crate__api__wasm_saved_media_review_impl(port, ptr, rust_vec_len, data_len),
-        589 => wire__crate__api__wasm_set_source_enabled_impl(port, ptr, rust_vec_len, data_len),
-        590 => wire__crate__api__wasm_source_access_impl(port, ptr, rust_vec_len, data_len),
-        591 => wire__crate__api__wasm_source_begin_sign_in_impl(port, ptr, rust_vec_len, data_len),
-        592 => wire__crate__api__wasm_source_begin_webview_impl(port, ptr, rust_vec_len, data_len),
-        593 => wire__crate__api__wasm_source_book_details_impl(port, ptr, rust_vec_len, data_len),
-        594 => wire__crate__api__wasm_source_book_list_impl(port, ptr, rust_vec_len, data_len),
-        595 => wire__crate__api__wasm_source_cache_webview_impl(port, ptr, rust_vec_len, data_len),
-        596 => wire__crate__api__wasm_source_cache_webview_checked_impl(
+        583 => wire__crate__api__wasm_repository_policy_impl(port, ptr, rust_vec_len, data_len),
+        584 => wire__crate__api__wasm_repository_review_impl(port, ptr, rust_vec_len, data_len),
+        585 => wire__crate__api__wasm_repository_screenshot_impl(port, ptr, rust_vec_len, data_len),
+        586 => wire__crate__api__wasm_revoke_access_impl(port, ptr, rust_vec_len, data_len),
+        587 => wire__crate__api__wasm_saved_media_add_impl(port, ptr, rust_vec_len, data_len),
+        588 => {
+            wire__crate__api__wasm_saved_media_cache_artwork_impl(port, ptr, rust_vec_len, data_len)
+        }
+        589 => wire__crate__api__wasm_saved_media_page_impl(port, ptr, rust_vec_len, data_len),
+        590 => wire__crate__api__wasm_saved_media_position_impl(port, ptr, rust_vec_len, data_len),
+        591 => wire__crate__api__wasm_saved_media_remove_impl(port, ptr, rust_vec_len, data_len),
+        592 => wire__crate__api__wasm_saved_media_review_impl(port, ptr, rust_vec_len, data_len),
+        593 => wire__crate__api__wasm_set_source_enabled_impl(port, ptr, rust_vec_len, data_len),
+        594 => wire__crate__api__wasm_source_access_impl(port, ptr, rust_vec_len, data_len),
+        595 => wire__crate__api__wasm_source_begin_sign_in_impl(port, ptr, rust_vec_len, data_len),
+        596 => wire__crate__api__wasm_source_begin_webview_impl(port, ptr, rust_vec_len, data_len),
+        597 => wire__crate__api__wasm_source_book_details_impl(port, ptr, rust_vec_len, data_len),
+        598 => wire__crate__api__wasm_source_book_list_impl(port, ptr, rust_vec_len, data_len),
+        599 => wire__crate__api__wasm_source_cache_webview_impl(port, ptr, rust_vec_len, data_len),
+        600 => wire__crate__api__wasm_source_cache_webview_checked_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        597 => wire__crate__api__wasm_source_cancel_sign_in_impl(port, ptr, rust_vec_len, data_len),
-        598 => wire__crate__api__wasm_source_catalog_impl(port, ptr, rust_vec_len, data_len),
-        599 => {
+        601 => wire__crate__api__wasm_source_cancel_sign_in_impl(port, ptr, rust_vec_len, data_len),
+        602 => wire__crate__api__wasm_source_catalog_impl(port, ptr, rust_vec_len, data_len),
+        603 => {
             wire__crate__api__wasm_source_chapter_content_impl(port, ptr, rust_vec_len, data_len)
         }
-        600 => wire__crate__api__wasm_source_chapters_impl(port, ptr, rust_vec_len, data_len),
-        601 => wire__crate__api__wasm_source_clear_session_impl(port, ptr, rust_vec_len, data_len),
-        602 => wire__crate__api__wasm_source_cover_preview_impl(port, ptr, rust_vec_len, data_len),
-        603 => {
+        604 => wire__crate__api__wasm_source_chapters_impl(port, ptr, rust_vec_len, data_len),
+        605 => wire__crate__api__wasm_source_clear_session_impl(port, ptr, rust_vec_len, data_len),
+        606 => wire__crate__api__wasm_source_cover_preview_impl(port, ptr, rust_vec_len, data_len),
+        607 => {
             wire__crate__api__wasm_source_edit_preference_impl(port, ptr, rust_vec_len, data_len)
         }
-        604 => wire__crate__api__wasm_source_fetch_cover_impl(port, ptr, rust_vec_len, data_len),
-        605 => wire__crate__api__wasm_source_filter_fields_impl(port, ptr, rust_vec_len, data_len),
-        606 => wire__crate__api__wasm_source_filtered_books_impl(port, ptr, rust_vec_len, data_len),
-        607 => wire__crate__api__wasm_source_filters_impl(port, ptr, rust_vec_len, data_len),
-        608 => wire__crate__api__wasm_source_finish_sign_in_impl(port, ptr, rust_vec_len, data_len),
-        609 => wire__crate__api__wasm_source_forget_sign_in_impl(port, ptr, rust_vec_len, data_len),
-        610 => wire__crate__api__wasm_source_get_settings_impl(port, ptr, rust_vec_len, data_len),
-        611 => wire__crate__api__wasm_source_health_impl(port, ptr, rust_vec_len, data_len),
-        612 => wire__crate__api__wasm_source_icon_impl(port, ptr, rust_vec_len, data_len),
-        613 => wire__crate__api__wasm_source_identity_impl(port, ptr, rust_vec_len, data_len),
-        614 => wire__crate__api__wasm_source_listings_impl(port, ptr, rust_vec_len, data_len),
-        615 => wire__crate__api__wasm_source_merge_cookies_impl(port, ptr, rust_vec_len, data_len),
-        616 => wire__crate__api__wasm_source_play_video_impl(port, ptr, rust_vec_len, data_len),
-        617 => wire__crate__api__wasm_source_preferences_impl(port, ptr, rust_vec_len, data_len),
-        618 => wire__crate__api__wasm_source_recovery_set_impl(port, ptr, rust_vec_len, data_len),
-        619 => wire__crate__api__wasm_source_renew_sign_in_impl(port, ptr, rust_vec_len, data_len),
-        620 => wire__crate__api__wasm_source_rollback_impl(port, ptr, rust_vec_len, data_len),
-        621 => {
+        608 => wire__crate__api__wasm_source_fetch_cover_impl(port, ptr, rust_vec_len, data_len),
+        609 => wire__crate__api__wasm_source_filter_fields_impl(port, ptr, rust_vec_len, data_len),
+        610 => wire__crate__api__wasm_source_filtered_books_impl(port, ptr, rust_vec_len, data_len),
+        611 => wire__crate__api__wasm_source_filters_impl(port, ptr, rust_vec_len, data_len),
+        612 => wire__crate__api__wasm_source_finish_sign_in_impl(port, ptr, rust_vec_len, data_len),
+        613 => wire__crate__api__wasm_source_forget_sign_in_impl(port, ptr, rust_vec_len, data_len),
+        614 => wire__crate__api__wasm_source_get_settings_impl(port, ptr, rust_vec_len, data_len),
+        615 => wire__crate__api__wasm_source_health_impl(port, ptr, rust_vec_len, data_len),
+        616 => wire__crate__api__wasm_source_icon_impl(port, ptr, rust_vec_len, data_len),
+        617 => wire__crate__api__wasm_source_identity_impl(port, ptr, rust_vec_len, data_len),
+        618 => wire__crate__api__wasm_source_listings_impl(port, ptr, rust_vec_len, data_len),
+        619 => wire__crate__api__wasm_source_merge_cookies_impl(port, ptr, rust_vec_len, data_len),
+        620 => wire__crate__api__wasm_source_play_video_impl(port, ptr, rust_vec_len, data_len),
+        621 => wire__crate__api__wasm_source_preferences_impl(port, ptr, rust_vec_len, data_len),
+        622 => wire__crate__api__wasm_source_recovery_set_impl(port, ptr, rust_vec_len, data_len),
+        623 => wire__crate__api__wasm_source_renew_sign_in_impl(port, ptr, rust_vec_len, data_len),
+        624 => wire__crate__api__wasm_source_rollback_impl(port, ptr, rust_vec_len, data_len),
+        625 => {
             wire__crate__api__wasm_source_rollback_candidate_impl(port, ptr, rust_vec_len, data_len)
         }
-        622 => wire__crate__api__wasm_source_rollback_set_impl(port, ptr, rust_vec_len, data_len),
-        623 => wire__crate__api__wasm_source_search_impl(port, ptr, rust_vec_len, data_len),
-        624 => wire__crate__api__wasm_source_set_access_impl(port, ptr, rust_vec_len, data_len),
-        625 => wire__crate__api__wasm_source_set_setting_impl(port, ptr, rust_vec_len, data_len),
-        626 => wire__crate__api__wasm_source_user_agent_impl(port, ptr, rust_vec_len, data_len),
-        627 => wire__crate__api__wasm_source_video_options_impl(port, ptr, rust_vec_len, data_len),
-        628 => wire__crate__api__wasm_source_video_preview_impl(port, ptr, rust_vec_len, data_len),
-        629 => wire__crate__api__wasm_source_videos_impl(port, ptr, rust_vec_len, data_len),
-        630 => wire__crate__api__wasm_uninstall_source_impl(port, ptr, rust_vec_len, data_len),
-        631 => wire__crate__api__wasm_video_catalog_impl(port, ptr, rust_vec_len, data_len),
-        632 => wire__crate__api__wasm_video_resolution_plan_impl(port, ptr, rust_vec_len, data_len),
-        633 => wire__crate__api__wasm_video_resolve_impl(port, ptr, rust_vec_len, data_len),
-        634 => wire__crate__api__wasm_video_resolve_cancel_impl(port, ptr, rust_vec_len, data_len),
-        635 => wire__crate__api__wasm_video_resolve_catalog_impl(port, ptr, rust_vec_len, data_len),
-        636 => wire__crate__api__webdav_finish_impl(port, ptr, rust_vec_len, data_len),
-        637 => wire__crate__api__webdav_preview_impl(port, ptr, rust_vec_len, data_len),
-        638 => wire__crate__api__webdav_source_impl(port, ptr, rust_vec_len, data_len),
-        639 => wire__crate__api__webdav_target_impl(port, ptr, rust_vec_len, data_len),
-        640 => wire__crate__api__webdav_upload_impl(port, ptr, rust_vec_len, data_len),
+        626 => wire__crate__api__wasm_source_rollback_set_impl(port, ptr, rust_vec_len, data_len),
+        627 => wire__crate__api__wasm_source_search_impl(port, ptr, rust_vec_len, data_len),
+        628 => wire__crate__api__wasm_source_set_access_impl(port, ptr, rust_vec_len, data_len),
+        629 => wire__crate__api__wasm_source_set_setting_impl(port, ptr, rust_vec_len, data_len),
+        630 => wire__crate__api__wasm_source_user_agent_impl(port, ptr, rust_vec_len, data_len),
+        631 => wire__crate__api__wasm_source_video_options_impl(port, ptr, rust_vec_len, data_len),
+        632 => wire__crate__api__wasm_source_video_preview_impl(port, ptr, rust_vec_len, data_len),
+        633 => wire__crate__api__wasm_source_videos_impl(port, ptr, rust_vec_len, data_len),
+        634 => wire__crate__api__wasm_uninstall_source_impl(port, ptr, rust_vec_len, data_len),
+        635 => wire__crate__api__wasm_video_catalog_impl(port, ptr, rust_vec_len, data_len),
+        636 => wire__crate__api__wasm_video_resolution_plan_impl(port, ptr, rust_vec_len, data_len),
+        637 => wire__crate__api__wasm_video_resolve_impl(port, ptr, rust_vec_len, data_len),
+        638 => wire__crate__api__wasm_video_resolve_cancel_impl(port, ptr, rust_vec_len, data_len),
+        639 => wire__crate__api__wasm_video_resolve_catalog_impl(port, ptr, rust_vec_len, data_len),
+        640 => wire__crate__api__webdav_finish_impl(port, ptr, rust_vec_len, data_len),
+        641 => wire__crate__api__webdav_preview_impl(port, ptr, rust_vec_len, data_len),
+        642 => wire__crate__api__webdav_source_impl(port, ptr, rust_vec_len, data_len),
+        643 => wire__crate__api__webdav_target_impl(port, ptr, rust_vec_len, data_len),
+        644 => wire__crate__api__webdav_upload_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -41257,6 +41494,7 @@ impl flutter_rust_bridge::IntoDart for crate::domain::repositories::RepositoryRe
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.lang.into_into_dart().into_dart(),
+            self.supported_types.into_into_dart().into_dart(),
             self.version.into_into_dart().into_dart(),
             self.abi.into_into_dart().into_dart(),
             self.nsfw.into_into_dart().into_dart(),
@@ -41726,6 +41964,7 @@ impl flutter_rust_bridge::IntoDart for crate::domain::shelf_query::ShelfInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.is_local.into_into_dart().into_dart(),
+            self.next_chapter.into_into_dart().into_dart(),
             self.source_id.into_into_dart().into_dart(),
             self.source_language.into_into_dart().into_dart(),
             self.fetched_at.into_into_dart().into_dart(),
@@ -43907,6 +44146,52 @@ impl flutter_rust_bridge::IntoIntoDart<crate::data::wasm_sources::WasmLegacyMatc
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::data::wasm_sources::WasmLibraryMediaItem {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.media.into_into_dart().into_dart(),
+            self.artwork.into_into_dart().into_dart(),
+            self.progress.into_into_dart().into_dart(),
+            self.position_title.into_into_dart().into_dart(),
+            self.next_title.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::data::wasm_sources::WasmLibraryMediaItem
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::data::wasm_sources::WasmLibraryMediaItem>
+    for crate::data::wasm_sources::WasmLibraryMediaItem
+{
+    fn into_into_dart(self) -> crate::data::wasm_sources::WasmLibraryMediaItem {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::data::wasm_sources::WasmLibraryMediaPage {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.items.into_into_dart().into_dart(),
+            self.has_more.into_into_dart().into_dart(),
+            self.resume.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::data::wasm_sources::WasmLibraryMediaPage
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::data::wasm_sources::WasmLibraryMediaPage>
+    for crate::data::wasm_sources::WasmLibraryMediaPage
+{
+    fn into_into_dart(self) -> crate::data::wasm_sources::WasmLibraryMediaPage {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::data::wasm_sources::WasmListing {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -43934,6 +44219,7 @@ impl flutter_rust_bridge::IntoDart for crate::data::wasm_sources::WasmRepoEntry 
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.lang.into_into_dart().into_dart(),
+            self.supported_types.into_into_dart().into_dart(),
             self.version.into_into_dart().into_dart(),
             self.abi.into_into_dart().into_dart(),
             self.nsfw.into_into_dart().into_dart(),
@@ -44180,6 +44466,7 @@ impl flutter_rust_bridge::IntoDart for crate::data::wasm_sources::WasmSourceInsp
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.lang.into_into_dart().into_dart(),
+            self.supported_types.into_into_dart().into_dart(),
             self.version.into_into_dart().into_dart(),
             self.nsfw.into_into_dart().into_dart(),
             self.base_urls.into_into_dart().into_dart(),
@@ -44206,6 +44493,8 @@ impl flutter_rust_bridge::IntoDart for crate::data::wasm_sources::WasmSourceProf
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.listings.into_into_dart().into_dart(),
+            self.supported_types.into_into_dart().into_dart(),
+            self.health_state.into_into_dart().into_dart(),
             self.source.into_into_dart().into_dart(),
             self.extractor.into_into_dart().into_dart(),
             self.extractor_only.into_into_dart().into_dart(),
@@ -47452,6 +47741,16 @@ impl SseEncode for Vec<crate::data::wasm_sources::WasmInstalledSource> {
     }
 }
 
+impl SseEncode for Vec<crate::data::wasm_sources::WasmLibraryMediaItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::data::wasm_sources::WasmLibraryMediaItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::data::wasm_sources::WasmListing> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -48520,6 +48819,16 @@ impl SseEncode for Option<crate::data::wasm_sources::WasmLegacyMatch> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::data::wasm_sources::WasmLegacyMatch>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::data::wasm_sources::WasmLibraryMediaItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::data::wasm_sources::WasmLibraryMediaItem>::sse_encode(value, serializer);
         }
     }
 }
@@ -49784,6 +50093,7 @@ impl SseEncode for crate::domain::repositories::RepositoryRelease {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.lang, serializer);
+        <Option<Vec<String>>>::sse_encode(self.supported_types, serializer);
         <u32>::sse_encode(self.version, serializer);
         <u32>::sse_encode(self.abi, serializer);
         <bool>::sse_encode(self.nsfw, serializer);
@@ -50049,6 +50359,7 @@ impl SseEncode for crate::domain::shelf_query::ShelfInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_local, serializer);
+        <Option<u32>>::sse_encode(self.next_chapter, serializer);
         <Option<String>>::sse_encode(self.source_id, serializer);
         <Option<String>>::sse_encode(self.source_language, serializer);
         <f64>::sse_encode(self.fetched_at, serializer);
@@ -51206,6 +51517,29 @@ impl SseEncode for crate::data::wasm_sources::WasmLegacyMatch {
     }
 }
 
+impl SseEncode for crate::data::wasm_sources::WasmLibraryMediaItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::data::wasm_sources::WasmSavedMedia>::sse_encode(self.media, serializer);
+        <Option<Vec<u8>>>::sse_encode(self.artwork, serializer);
+        <Option<f64>>::sse_encode(self.progress, serializer);
+        <Option<String>>::sse_encode(self.position_title, serializer);
+        <Option<String>>::sse_encode(self.next_title, serializer);
+    }
+}
+
+impl SseEncode for crate::data::wasm_sources::WasmLibraryMediaPage {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::data::wasm_sources::WasmLibraryMediaItem>>::sse_encode(self.items, serializer);
+        <bool>::sse_encode(self.has_more, serializer);
+        <Option<crate::data::wasm_sources::WasmLibraryMediaItem>>::sse_encode(
+            self.resume,
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::data::wasm_sources::WasmListing {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -51220,6 +51554,7 @@ impl SseEncode for crate::data::wasm_sources::WasmRepoEntry {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.lang, serializer);
+        <Option<Vec<String>>>::sse_encode(self.supported_types, serializer);
         <u32>::sse_encode(self.version, serializer);
         <u32>::sse_encode(self.abi, serializer);
         <bool>::sse_encode(self.nsfw, serializer);
@@ -51339,6 +51674,7 @@ impl SseEncode for crate::data::wasm_sources::WasmSourceInspect {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.lang, serializer);
+        <Option<Vec<String>>>::sse_encode(self.supported_types, serializer);
         <u32>::sse_encode(self.version, serializer);
         <bool>::sse_encode(self.nsfw, serializer);
         <Vec<String>>::sse_encode(self.base_urls, serializer);
@@ -51355,6 +51691,8 @@ impl SseEncode for crate::data::wasm_sources::WasmSourceProfile {
             self.listings,
             serializer,
         );
+        <Option<Vec<String>>>::sse_encode(self.supported_types, serializer);
+        <Option<String>>::sse_encode(self.health_state, serializer);
         <crate::data::wasm_sources::WasmInstalledSource>::sse_encode(self.source, serializer);
         <bool>::sse_encode(self.extractor, serializer);
         <bool>::sse_encode(self.extractor_only, serializer);

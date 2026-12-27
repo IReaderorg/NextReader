@@ -1,0 +1,32 @@
+{
+  "videoRedirect.review": {
+    "en": "Review redirect",
+    "es": "Revisar redirección",
+    "fa": "بررسی تغییر مسیر",
+    "ar": "مراجعة إعادة التوجيه"
+  },
+  "videoRedirect.consent": {
+    "en": "Allow this site to receive requests for the selected playback, including subtitles and permitted downloads? It will see your IP address. Permission lasts only for this playback session.\n\n{0}",
+    "es": "¿Permitir que este sitio reciba solicitudes para la reproducción seleccionada, incluidos los subtítulos y las descargas permitidas? El sitio verá tu dirección IP. El permiso solo dura esta sesión de reproducción.\n\n{0}",
+    "fa": "به این سایت اجازه می‌دهید درخواست‌های پخش انتخاب‌شده، از جمله زیرنویس‌ها و دانلودهای مجاز را دریافت کند؟ این سایت نشانی IP شما را می‌بیند. اجازه فقط برای همین نشست پخش معتبر است.\n\n{0}",
+    "ar": "هل تسمح لهذا الموقع بتلقّي طلبات التشغيل المحدد، بما فيها الترجمات والتنزيلات المسموح بها؟ سيرى الموقع عنوان IP الخاص بك. يسري الإذن خلال جلسة التشغيل هذه فقط.\n\n{0}"
+  },
+  "videoRedirect.allow": {
+    "en": "Allow for this session",
+    "es": "Permitir durante esta sesión",
+    "fa": "اجازه برای این نشست",
+    "ar": "السماح لهذه الجلسة"
+  },
+  "videoRedirect.none": {
+    "en": "No redirect is waiting for approval.",
+    "es": "No hay redirecciones pendientes de aprobación.",
+    "fa": "هیچ تغییر مسیری در انتظار تأیید نیست.",
+    "ar": "لا توجد إعادة توجيه بانتظار الموافقة."
+  },
+  "videoRedirect.retry": {
+    "en": "Redirect approved. Try the action again.",
+    "es": "Redirección aprobada. Vuelve a intentarlo.",
+    "fa": "تغییر مسیر تأیید شد. دوباره تلاش کنید.",
+    "ar": "تمت الموافقة على إعادة التوجيه. حاول مرة أخرى."
+  }
+}

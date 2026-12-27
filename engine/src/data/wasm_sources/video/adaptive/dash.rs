@@ -176,7 +176,7 @@ fn reference(
         None if window.is_some() => base.clone(),
         None => return Err(UNSUPPORTED.into()),
     };
-    if url == build.session.root {
+    if url == build.session.root || build.effective_root.as_ref() == Some(&url) {
         return Err(INVALID.into());
     }
     build.register(url, audio, Kind::Fragment(window))

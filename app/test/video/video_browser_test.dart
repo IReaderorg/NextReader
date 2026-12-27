@@ -37,6 +37,32 @@ extension type _Event._(JSObject _) implements JSObject {
 }
 
 void main() {
+  testWidgets('a redirect retry keeps the stream, position and play intent', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final html = playerDocument(
+      tester.element(find.byType(Scaffold)),
+      'http://127.0.0.1:1234/${'a' * 64}',
+      resumeMs: 12500,
+    );
+    final reply = await tester.runAsync(
+      () => _probe(
+        html
+            .replaceAll('http://127.0.0.1:*', '')
+            .replaceFirst('<script>', '<script>$_fakeDecoder</script><script>')
+            .replaceFirst('</body>', '<script>$_redirectProbe</script></body>'),
+        'nextreader.status:',
+      ),
+    );
+    expect(reply, [
+      'nextreader.status:0',
+      'nextreader.status:resumed',
+      'nextreader.status:0',
+      'nextreader.status:paused',
+    ]);
+  });
+
   testWidgets('sandboxed personal player answers a timing request', (
     tester,
   ) async {
@@ -135,6 +161,59 @@ Future<List<String>> _probe(
     frame.remove();
   }
 }
+
+// Intercept the synthetic element before src is assigned. The frame's CSP
+// also has no loopback permission. Only the decoder commands are real.
+const _fakeDecoder = r'''
+const fake = {src:'', loads:0, plays:0, at:0, error:null};
+const element = document.getElementById('video');
+Object.defineProperties(element, {
+  src:{set(value) {fake.src = value;}},
+  currentSrc:{get() {return fake.src;}},
+  currentTime:{get() {return fake.at;}, set(value) {fake.at = value;}},
+  duration:{value:90},
+  error:{get() {return fake.error;}},
+  load:{value() {fake.loads++; fake.error = null; fake.at = 0;}},
+  play:{value() {fake.plays++; return Promise.resolve();}},
+  pause:{value() {}}
+});
+''';
+
+const _redirectProbe = r'''
+try {
+  const send = (action, value) => window.nextReaderMedia({action, value});
+  const fail = () => {
+    fake.error = {};
+    element.dispatchEvent(new Event('error'));
+  };
+  const stream = fake.src;
+  fail();
+  // The initial error can precede the platform handoff. Repeated view
+  // updates and another error for this load must not cause a second offer.
+  send('view', {active:true, onStage:true});
+  send('view', {active:true, onStage:true});
+  fail();
+  send('retryRedirect', 3);
+  if (!stream || fake.loads !== 1) throw Error();
+  send('retryRedirect', 0);
+  send('retryRedirect', 0);
+  element.dispatchEvent(new Event('loadedmetadata'));
+  if (fake.src !== stream || fake.loads !== 2 || fake.plays !== 1 ||
+      fake.at !== 12.5) throw Error();
+  parent.postMessage('nextreader.status:resumed', '*');
+  send('pause');
+  fail();
+  send('retryRedirect', 0);
+  element.dispatchEvent(new Event('loadedmetadata'));
+  if (fake.src !== stream || fake.loads !== 3 || fake.plays !== 1 ||
+      fake.at !== 12.5) throw Error();
+  parent.postMessage('nextreader.status:paused', '*');
+} catch (_) {
+  parent.postMessage('nextreader.status:failed', '*');
+} finally {
+  parent.postMessage('nextreader.status:end', '*');
+}
+''';
 
 const _wavSetup = r'''
   const by = id => document.getElementById(id);

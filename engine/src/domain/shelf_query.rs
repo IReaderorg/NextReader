@@ -25,6 +25,9 @@ pub enum ShelfOrder {
 #[serde(rename_all = "camelCase")]
 pub struct ShelfInfo {
     pub is_local: bool,
+    /// Only supplied for visible books whose immediate successor can open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_chapter: Option<u32>,
     pub source_id: Option<String>,
     pub source_language: Option<String>,
     /// Last chapter addition, in seconds since the epoch. Zero means unknown.

@@ -253,11 +253,31 @@
     "fa": "پاک کردن حافظهٔ موقت جلدها و تصاویر",
     "ar": "مسح ذاكرة الأغلفة والصور المؤقتة"
   },
+  "storageHub.cachedImages": {
+    "en": {
+      "one": "{0} cached image",
+      "other": "{0} cached images"
+    },
+    "es": {
+      "one": "{0} imagen en caché",
+      "other": "{0} imágenes en caché"
+    },
+    "fa": {
+      "other": "{0} تصویر در حافظهٔ موقت"
+    },
+    "ar": {
+      "zero": "لا صور في الذاكرة المؤقتة",
+      "one": "صورة واحدة في الذاكرة المؤقتة",
+      "two": "صورتان في الذاكرة المؤقتة",
+      "few": "{0} صور في الذاكرة المؤقتة",
+      "other": "{0} صورة في الذاكرة المؤقتة"
+    }
+  },
   "storageHub.imageCacheDetail": {
-    "en": "{0} cached images · {1} KB in memory",
-    "es": "{0} imágenes en caché · {1} KB en memoria",
-    "fa": "{0} تصویر در حافظهٔ موقت · {1} کیلوبایت در حافظه",
-    "ar": "{0} صورة في الذاكرة المؤقتة · {1} كيلوبايت في الذاكرة"
+    "en": "{0} · {1} KB in memory",
+    "es": "{0} · {1} KB en memoria",
+    "fa": "{0} · {1} کیلوبایت در حافظه",
+    "ar": "{0} · {1} كيلوبايت في الذاكرة"
   },
   "storageHub.imageCacheCleared": {
     "en": "Cover and image cache cleared.",

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 
 /// Shared frame for remote and local books. Callers own the cover loader,
@@ -18,22 +19,42 @@ class BookTile extends StatelessWidget {
     this.focusNode,
     this.badges,
     this.trailing,
+    this.coverRatio,
+    this.progress,
     this.selected = false,
   });
   final String title, author;
   final ShelfLayout layout;
   final Widget cover;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final FocusNode? focusNode;
   final Widget? badges, trailing;
+  final double? coverRatio, progress;
   final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final list = layout == ShelfLayout.list;
-    const coverWidth = 54.0;
+    final ratio =
+        coverRatio ??
+        (layout == ShelfLayout.compact
+            ? Space.compactCoverRatio
+            : Space.coverRatio);
+    final bar = progress == null
+        ? null
+        : Align(
+            alignment: Alignment.bottomCenter,
+            child: LinearProgressIndicator(
+              value: progress!.clamp(0.0, 1.0),
+              semanticsLabel: context.l10n.progress,
+              backgroundColor: colors.surfaceContainerHighest,
+              color: colors.primary,
+              minHeight: Space.xs,
+            ),
+          );
+    final coverWidth = ratio < 1 ? Space.target / ratio : 54.0;
     const gap = 12.0;
     const listPadding = EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8);
     final captionWidth = list && badges != null
@@ -68,8 +89,13 @@ class BookTile extends StatelessWidget {
         children: [
           SizedBox(
             width: coverWidth,
-            height: coverWidth * Space.coverRatio,
-            child: ClipRRect(borderRadius: Space.book, child: cover),
+            height: coverWidth * ratio,
+            child: ClipRRect(
+              borderRadius: Space.book,
+              child: bar == null
+                  ? cover
+                  : Stack(fit: StackFit.expand, children: [cover, bar]),
+            ),
           ),
           const SizedBox(width: gap),
           Expanded(
@@ -103,6 +129,7 @@ class BookTile extends StatelessWidget {
 
     return Semantics(
       button: true,
+      enabled: onTap == null ? false : null,
       selected: selected,
       label: layout == ShelfLayout.cover ? title : null,
       child: InkWell(
@@ -119,11 +146,7 @@ class BookTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   AspectRatio(
-                    aspectRatio:
-                        1 /
-                        (layout == ShelfLayout.compact
-                            ? Space.compactCoverRatio
-                            : Space.coverRatio),
+                    aspectRatio: 1 / ratio,
                     child: ClipRRect(
                       borderRadius: Space.book,
                       child: Stack(
@@ -153,6 +176,7 @@ class BookTile extends StatelessWidget {
                               alignment: AlignmentDirectional.topEnd,
                               child: trailing!,
                             ),
+                          ?bar,
                           if (selected)
                             DecoratedBox(
                               decoration: BoxDecoration(

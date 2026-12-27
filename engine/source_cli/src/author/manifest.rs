@@ -1,7 +1,7 @@
 use super::{Options, Result, USAGE, module, read};
 use nextreader_source_host::capabilities::{Capability, Negotiation, SUPPORTED};
 use nextreader_source_host::dependencies::{self, Requirement};
-use nextreader_source_host::media::ManifestReview;
+use nextreader_source_host::media::{ManifestReview, SourceTypes};
 use nextreader_source_host::policy::NetworkPolicy;
 use nextreader_source_host::preferences::Schema;
 use nextreader_source_host::protocol::ABI_VERSION;
@@ -23,11 +23,14 @@ const CONTRACT: &str =
 const INDEX: &str = "invalid release index. Check the schema, channels, assets, ordered dependency IDs and --repo-url";
 const MISMATCH: &str =
     "release does not match the module identity, version, permissions, size or digest";
+const TYPES: &str =
+    "release supportedTypes differ from the selected guest. Match the ordered media labels";
 const REQUIREMENTS: &str = "release requirements differ from the selected guest. Match the ordered IDs, version ranges and SHA-256 pins in the release metadata";
 const UTILITIES: &str = "Prefer host.utilities v1 for JSON paths, XML, regex, encoding, dates, images, archives and playlists. Keep parsers and codecs out of the guest.";
 
 pub(super) struct Contract {
     pub listings: Option<Vec<nextreader_source_host::protocol::Listing>>,
+    pub supported_types: Vec<String>,
     pub ireader_ids: Vec<i64>,
     pub review: ManifestReview,
     pub origins: Vec<String>,
@@ -42,7 +45,7 @@ pub(super) struct Contract {
 }
 
 pub(super) fn inspect(host: &WasmSourceHost, bytes: &[u8]) -> Result<Contract> {
-    let InstallationReview { listings, ireader_ids, review, features, settings, accounts, discovery, dependencies, bundled } =
+    let installation =
         host.installation_review(bytes).map_err(|(operation, error)| match (operation, error.as_str()) {
             ("source.ireader", _) => "invalid source.ireader migration IDs. Use one to eight distinct positive integers",
             (nextreader_source_host::preferences::ID, _) => "invalid guest preferences schema",
@@ -53,6 +56,18 @@ pub(super) fn inspect(host: &WasmSourceHost, bytes: &[u8]) -> Result<Contract> {
             (_, "source.incompatible") => "this guest needs an unsupported capability version",
             _ => CONTRACT,
         })?;
+    let InstallationReview {
+        listings,
+        supported_types,
+        ireader_ids,
+        review,
+        features,
+        settings,
+        accounts,
+        dependencies,
+        discovery,
+        bundled,
+    } = installation;
     if !is_valid_source_id(&review.manifest.id) {
         return Err(CONTRACT);
     }
@@ -80,6 +95,7 @@ pub(super) fn inspect(host: &WasmSourceHost, bytes: &[u8]) -> Result<Contract> {
         manifest_origins(&review.manifest.base_urls).map_err(|_| "invalid public source origin")?;
     Ok(Contract {
         listings,
+        supported_types,
         ireader_ids,
         review,
         origins,
@@ -240,6 +256,13 @@ pub(super) fn run(command: &str, options: &Options<'_>) -> Result<()> {
                 if row.requirements != contract.dependencies {
                     return Err(REQUIREMENTS);
                 }
+                // Older indexes make no type claim. Use the installer's ordered
+                // display labels for declared rows, independently of grants.
+                if let Some(types) = &row.supported_types
+                    && SourceTypes::labels(Some(types), None) != contract.supported_types
+                {
+                    return Err(TYPES);
+                }
                 verify_release_requirements(&host, &bytes, &row.entry, &row.requirements)
                     .map_err(|_| MISMATCH)?;
                 verified.push(
@@ -279,6 +302,7 @@ pub(super) fn run(command: &str, options: &Options<'_>) -> Result<()> {
 fn report(contract: &Contract) -> Value {
     let mut result = json!(contract.review);
     result["origins"] = json!(contract.origins);
+    result["supportedTypes"] = json!(contract.supported_types);
     if let Some(listings) = &contract.listings {
         result["listings"] = json!(listings);
     }
@@ -376,6 +400,9 @@ fn docs(contracts: &[Contract], digest: &str, size: usize) {
         println!("- ID {}", label(&m.id));
         println!("- Version {}", m.version);
         println!("- Language {}", label(&m.lang));
+        if !contract.supported_types.is_empty() {
+            println!("- Media types {}", contract.supported_types.join(", "));
+        }
         println!("- Adult content {}", m.nsfw);
         println!("- Latest listing {}", m.supports_latest);
         println!("- Page actions {}", contract.review.page_actions.len());

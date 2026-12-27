@@ -101,11 +101,14 @@ extension StorageHubStrings on AppStrings {
       _text('storageHub.maintenance', 'Cache & maintenance');
   String get storageHubClearImageCache =>
       _text('storageHub.clearImageCache', 'Clear cover & image cache');
-  String storageHubImageCacheDetail(int count, int kilobytes) => _text(
-    'storageHub.imageCacheDetail',
-    '{0} cached images · {1} KB in memory',
-    [formatNumber(count), formatNumber(kilobytes)],
-  );
+  String storageHubImageCacheDetail(int count, int kilobytes) =>
+      _text('storageHub.imageCacheDetail', '{0} · {1} KB in memory', [
+        _plural('storageHub.cachedImages', count, const {
+          'one': '{0} cached image',
+          'other': '{0} cached images',
+        }),
+        formatNumber(kilobytes),
+      ]);
   String get storageHubImageCacheCleared =>
       _text('storageHub.imageCacheCleared', 'Cover and image cache cleared.');
   String get storageHubResetReader =>

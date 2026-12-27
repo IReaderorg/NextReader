@@ -6,6 +6,8 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/controls.dart'
+    show ActionTile, MetadataLabel, SettingsGroup;
 import 'package:nextreader/design/motion.dart' show LoadingBar, LoadingSpinner;
 import 'package:nextreader/design/navigation.dart'
     show HomeToolbar, SectionHeader;
@@ -213,20 +215,23 @@ class ReaderTopBar extends StatelessWidget {
                 ),
               )
             : null);
+    final bar = theme.appBarTheme;
+    final viewport = MediaQuery.sizeOf(context);
+    final titleStyle = subtitle == null && viewport.width >= Space.tablet
+        ? bar.titleTextStyle ?? theme.textTheme.titleLarge
+        : theme.textTheme.titleMedium;
+    final minimum = viewport.height < 460
+        ? kToolbarHeight
+        : bar.toolbarHeight ?? kToolbarHeight;
     final height =
-        (MediaQuery.textScalerOf(context).scale(16) *
+        (MediaQuery.textScalerOf(context).scale(titleStyle?.fontSize ?? 16) *
                     (subtitle == null ? 1.5 : 3) +
                 Space.sm)
-            .clamp(kToolbarHeight, 104.0)
+            .clamp(minimum, 104.0)
             .toDouble();
-    final heading = Text(
+    final heading = MetadataLabel(
       title,
-      textDirection: context.labelDirection(title),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.titleMedium?.copyWith(
-        color: theme.appBarTheme.foregroundColor,
-      ),
+      style: titleStyle?.copyWith(color: bar.foregroundColor),
     );
     final caption = subtitle == null
         ? heading
@@ -238,6 +243,9 @@ class ReaderTopBar extends StatelessWidget {
               // A long page counter can otherwise wrap below the AppBar's
               // hit area when the edition selector shares the title slot.
               DefaultTextStyle.merge(
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: bar.foregroundColor,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 child: subtitle,
@@ -760,11 +768,11 @@ class _ReaderActionSheetState extends State<ReaderActionSheet> {
     );
     Widget action((String, IconData, String) entry) {
       final (id, icon, label) = entry;
-      return ListTile(
+      return ActionTile(
         key: ValueKey('reader-action-$id'),
-        shape: const RoundedRectangleBorder(borderRadius: Space.control),
-        leading: Icon(icon),
-        title: Text(label),
+        icon: icon,
+        title: label,
+        showChevron: false,
         onTap: () => _select(id),
       );
     }
@@ -792,19 +800,23 @@ class _ReaderActionSheetState extends State<ReaderActionSheet> {
               ),
             for (final (label, items) in groups) ...[
               SectionHeader(label, color: theme.colorScheme.primary),
-              if (columns == 1)
-                for (final item in items) action(item)
-              else
-                for (var i = 0; i < items.length; i += 2)
-                  Row(
-                    children: [
-                      Expanded(child: action(items[i])),
-                      if (i + 1 < items.length)
-                        Expanded(child: action(items[i + 1]))
-                      else
-                        const Spacer(),
-                    ],
-                  ),
+              SettingsGroup(
+                children: [
+                  if (columns == 1)
+                    for (final item in items) action(item)
+                  else
+                    for (var i = 0; i < items.length; i += 2)
+                      Row(
+                        children: [
+                          Expanded(child: action(items[i])),
+                          if (i + 1 < items.length)
+                            Expanded(child: action(items[i + 1]))
+                          else
+                            const Spacer(),
+                        ],
+                      ),
+                ],
+              ),
             ],
           ],
         );
@@ -917,13 +929,19 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     final chapters = canSwitch && !_withinChapter;
     final last = widget.count - 1;
     int preview(double value) => (value * last).round().clamp(0, last).toInt();
+    Widget step(String label, IconData icon, VoidCallback? turn) =>
+        SizedBox.square(
+          dimension: Space.target,
+          child: IconButton(
+            onPressed: turn,
+            icon: Icon(icon, size: 20),
+            tooltip: label,
+          ),
+        );
+
     late final progressSlider = Row(
       children: [
-        IconButton(
-          onPressed: widget.previous,
-          icon: const Icon(Icons.arrow_back_rounded, size: 20),
-          tooltip: labels.previousChapter,
-        ),
+        step(labels.previousChapter, Icons.arrow_back_rounded, widget.previous),
         Expanded(
           child: SliderTheme(
             data: SliderTheme.of(context).copyWith(trackHeight: 6),
@@ -994,11 +1012,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
             ),
           ),
         ),
-        IconButton(
-          onPressed: widget.next,
-          icon: const Icon(Icons.arrow_forward_rounded, size: 20),
-          tooltip: labels.nextChapter,
-        ),
+        step(labels.nextChapter, Icons.arrow_forward_rounded, widget.next),
       ],
     );
 
@@ -1007,12 +1021,16 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
       valueListenable: _headingIndex,
       builder: (context, target, _) {
         final name = widget.titleAt?.call(target) ?? widget.chapterTitle;
+        final ink = canSwitch
+            ? colors.onSecondaryContainer
+            : colors.onSurfaceVariant;
+        final positionStyle = theme.textTheme.labelMedium?.copyWith(color: ink);
         final ratio = Text(
           labels.chapterRatio(target + 1, widget.count),
           semanticsLabel: labels.chapterPosition(target + 1, widget.count),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.labelMedium,
+          style: positionStyle,
         );
         final position = chapters
             ? ratio
@@ -1026,7 +1044,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelMedium,
+                    style: positionStyle,
                   );
                 },
               );
@@ -1035,15 +1053,10 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
           child: Row(
             children: [
               Expanded(
-                child: Text(
+                child: MetadataLabel(
                   name.isNotEmpty
                       ? name
                       : labels.bookOrdinal(labels.formatNumber(target + 1)),
-                  textDirection: name.isEmpty
-                      ? null
-                      : context.labelDirection(name),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall,
                 ),
               ),
@@ -1058,6 +1071,14 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                         ? labels.readerSeekText
                         : labels.readerSeekChapter,
                     child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: ink,
+                        backgroundColor: colors.secondaryContainer,
+                        visualDensity: VisualDensity.standard,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: Space.md,
+                        ),
+                      ),
                       onPressed: () {
                         autoScroll?.stop();
                         setState(() {
@@ -1131,6 +1152,8 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                 ? colors.onSecondaryContainer
                 : colors.onSurface,
             backgroundColor: active == true ? colors.secondaryContainer : null,
+            // Desktop density otherwise subtracts from the minimum itself.
+            visualDensity: VisualDensity.standard,
             minimumSize: const Size.square(Space.target),
             padding: const EdgeInsets.symmetric(
               vertical: Space.xs,

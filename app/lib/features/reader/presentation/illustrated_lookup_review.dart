@@ -104,7 +104,7 @@ class _IllustratedLookupProgress extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const CircularProgressIndicator(),
+          const LoadingSpinner(),
           const SizedBox(height: Space.lg),
           Semantics(
             liveRegion: true,

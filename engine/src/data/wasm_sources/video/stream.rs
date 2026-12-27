@@ -1,12 +1,13 @@
-//! One authenticated TLS hop with no ambient credentials or response forwarding.
+//! Explicitly authorized HTTPS hops. No ambient credentials or header forwarding.
 use super::{DENIED, INVALID, LIMIT, UNSUPPORTED, extension};
 use crate::data::service_http::PublicResolver;
+use nextreader_source_host::http::DEFAULT_MAX_REDIRECTS;
 use reqwest::{
     StatusCode,
-    blocking::{Client, Response},
+    blocking::{Client, Request, Response},
     header::{
         ACCEPT, ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE,
-        ETAG, HeaderMap, HeaderName, RANGE, TRANSFER_ENCODING,
+        ETAG, HeaderMap, HeaderName, LOCATION, RANGE, TRANSFER_ENCODING, USER_AGENT,
     },
 };
 use std::io::{self, Cursor, Read};
@@ -21,6 +22,10 @@ const CAPTION_BYTES: u64 = 2 * 1024 * 1024;
 const FRAGMENT_BYTES: u64 = 32 * 1024 * 1024;
 const BUFFERED_BYTES: usize = 2 * 1024 * 1024;
 pub(super) const MANIFEST_BYTES: usize = 512 * 1024;
+type Redirect<'a> = dyn Fn(&Url) -> Result<(), String> + 'a;
+
+#[cfg(test)]
+mod redirect_tests;
 
 pub struct VideoStream {
     pub body: Box<dyn Read + Send>,
@@ -196,6 +201,7 @@ pub(super) fn open(
     hint: Option<&str>,
     audio: bool,
     live: bool,
+    redirect: &Redirect<'_>,
 ) -> Result<VideoStream, String> {
     let suffix = extension(&url);
     let kind = if subtitle {
@@ -218,7 +224,7 @@ pub(super) fn open(
         )
     };
     if live && !subtitle {
-        return broadcast(url, mime, range);
+        return broadcast(url, mime, range, redirect);
     }
     let accept = if subtitle {
         "text/vtt, application/x-subrip, text/x-ssa, text/x-ass, text/plain, application/octet-stream"
@@ -232,7 +238,7 @@ pub(super) fn open(
     // Progressive playback and downloads can keep a single response open
     // for hours. The blocking client still bounds connection and idle reads.
     let deadline = subtitle.then_some(Duration::from_secs(45));
-    let response = get(&client, url, accept, range, deadline)?;
+    let response = get(&client, url.clone(), accept, range, deadline, redirect)?;
     let headers = response.headers();
     let supplied = content_type(headers)?;
     if headers.contains_key(TRANSFER_ENCODING)
@@ -245,10 +251,30 @@ pub(super) fn open(
     {
         return Err(UNSUPPORTED.into());
     }
-    bounded_stream(response, mime, limit, range, None)
+    // A strong validator is scoped to its resource. Two servers may use the
+    // same ETag for different bytes. Preserve existing direct-file identities.
+    let final_url = response.url();
+    let moved = (final_url.origin() != url.origin() || final_url.path() != url.path()).then(|| {
+        (
+            final_url.origin().ascii_serialization(),
+            final_url.path().to_owned(),
+        )
+    });
+    let mut stream = bounded_stream(response, mime, limit, range, None)?;
+    if let (Some((origin, path)), Some(tag)) = (moved, &stream.validator) {
+        stream.validator = Some(super::sha256_hex(
+            format!("media-redirect/v1\0{origin}\0{path}\0{tag}").as_bytes(),
+        ));
+    }
+    Ok(stream)
 }
 
-fn broadcast(url: Url, mime: &str, range: Option<&str>) -> Result<VideoStream, String> {
+fn broadcast(
+    url: Url,
+    mime: &str,
+    range: Option<&str>,
+    redirect: &Redirect<'_>,
+) -> Result<VideoStream, String> {
     // Some HTML media decoders probe a stream with bytes=0-. A 200 reply
     // without Accept-Ranges never expands this into arbitrary upstream seeks.
     if !matches!(range, None | Some("bytes=0-")) {
@@ -263,7 +289,7 @@ fn broadcast(url: Url, mime: &str, range: Option<&str>) -> Result<VideoStream, S
     // The blocking transport's timeout bounds connection and individual
     // reads. A whole-request deadline would cut every healthy station short.
     let client = transport(Duration::from_secs(12))?;
-    let response = get(&client, url, accept, None, None)?;
+    let response = get(&client, url, accept, None, None, redirect)?;
     let headers = response.headers();
     let supplied = content_type(headers)?;
     if !accept.split(", ").any(|s| s == supplied)
@@ -323,27 +349,94 @@ fn transport(timeout: Duration) -> Result<Client, String> {
         .map_err(|_| NETWORK.into())
 }
 
+fn redirect_target(from: &Url, headers: &HeaderMap) -> Result<Url, String> {
+    let location = single(headers, LOCATION).map_err(|_| DENIED)?;
+    let url = super::redirect::destination(from, location)?;
+    if from.origin() != url.origin() && from.query().is_some() && from.query() == url.query() {
+        // Never replay an original request's signed query at another origin.
+        return Err(DENIED.into());
+    }
+    Ok(url)
+}
+
+fn request_chain(
+    client: &Client,
+    mut url: Url,
+    accept: &str,
+    range: Option<&str>,
+    timeout: Option<Duration>,
+    redirect: &Redirect<'_>,
+    mut send: impl FnMut(Request) -> reqwest::Result<Response>,
+) -> Result<Response, String> {
+    if let Some(value) = range {
+        Requested::parse(value, VIDEO_BYTES)?;
+    }
+    let started = Instant::now();
+    let mut seen = vec![url.clone()];
+    loop {
+        // Always construct a fresh GET. Cookies, authorization, referrers and
+        // upstream response headers never enter the next request.
+        let mut request = client
+            .get(url.clone())
+            .header(
+                USER_AGENT,
+                "Omnira/1.0 (+https://github.com/IReaderorg/NextReader)",
+            )
+            .header(ACCEPT, accept)
+            .header(ACCEPT_ENCODING, "identity");
+        if let Some(timeout) = timeout {
+            let remaining = timeout.saturating_sub(started.elapsed());
+            if remaining.is_zero() {
+                return Err(NETWORK.into());
+            }
+            request = request.timeout(remaining);
+        } else if started.elapsed() >= Duration::from_secs(45) {
+            return Err(NETWORK.into());
+        }
+        if let Some(value) = range {
+            request = request.header(RANGE, value);
+        }
+        let response = send(request.build().map_err(|_| NETWORK)?).map_err(|_| NETWORK)?;
+        if !matches!(
+            response.status(),
+            StatusCode::MOVED_PERMANENTLY
+                | StatusCode::FOUND
+                | StatusCode::SEE_OTHER
+                | StatusCode::TEMPORARY_REDIRECT
+                | StatusCode::PERMANENT_REDIRECT
+        ) {
+            return Ok(response);
+        }
+        if seen.len() > DEFAULT_MAX_REDIRECTS {
+            return Err(LIMIT.into());
+        }
+        let next = redirect_target(&url, response.headers())?;
+        drop(response);
+        if seen.iter().any(|prior| {
+            prior == &next
+                || (prior.origin() != next.origin()
+                    && prior.query().is_some()
+                    && prior.query() == next.query())
+        }) {
+            return Err(DENIED.into());
+        }
+        redirect(&next)?;
+        seen.push(next.clone());
+        url = next;
+    }
+}
+
 fn get(
     client: &Client,
     url: Url,
     accept: &str,
     range: Option<&str>,
     timeout: Option<Duration>,
+    redirect: &Redirect<'_>,
 ) -> Result<Response, String> {
-    if let Some(value) = range {
-        Requested::parse(value, VIDEO_BYTES)?;
-    }
-    let mut request = client
-        .get(url)
-        .header(ACCEPT, accept)
-        .header(ACCEPT_ENCODING, "identity");
-    if let Some(timeout) = timeout {
-        request = request.timeout(timeout);
-    }
-    if let Some(value) = range {
-        request = request.header(RANGE, value);
-    }
-    let response = request.send().map_err(|_| NETWORK)?;
+    let response = request_chain(client, url, accept, range, timeout, redirect, |request| {
+        client.execute(request)
+    })?;
     let headers = response.headers();
     match response.status() {
         StatusCode::OK if range.is_none() && !headers.contains_key(CONTENT_RANGE) => {}
@@ -449,6 +542,7 @@ pub(super) fn webvtt(
     limit: usize,
     timeout: Duration,
     active: &dyn Fn() -> bool,
+    redirect: &Redirect<'_>,
 ) -> Result<String, String> {
     if !active() {
         return Err(super::STALE.into());
@@ -456,7 +550,14 @@ pub(super) fn webvtt(
     if limit == 0 || timeout.is_zero() {
         return Err(LIMIT.into());
     }
-    let response = get(client, url, "text/vtt, text/plain", None, Some(timeout))?;
+    let response = get(
+        client,
+        url,
+        "text/vtt, text/plain",
+        None,
+        Some(timeout),
+        redirect,
+    )?;
     if !matches!(
         content_type(response.headers())?.as_str(),
         "text/vtt" | "text/plain" | "application/octet-stream"
@@ -473,13 +574,15 @@ pub(super) fn manifest(
     hls: bool,
     timeout: Duration,
     active: &dyn Fn() -> bool,
-) -> Result<String, String> {
+    redirect: &Redirect<'_>,
+) -> Result<(Url, String), String> {
     let accept = if hls {
         "application/vnd.apple.mpegurl, application/x-mpegURL, audio/mpegurl, text/plain"
     } else {
         "application/dash+xml, application/xml, text/xml"
     };
-    let response = get(client, url, accept, None, Some(timeout))?;
+    let response = get(client, url, accept, None, Some(timeout), redirect)?;
+    let effective = response.url().clone();
     let mime = content_type(response.headers())?;
     let supported = match mime.as_str() {
         "application/vnd.apple.mpegurl"
@@ -494,7 +597,7 @@ pub(super) fn manifest(
         return Err(UNSUPPORTED.into());
     }
     let data = collect(response, MANIFEST_BYTES, active)?;
-    String::from_utf8(data).map_err(|_| INVALID.into())
+    Ok((effective, String::from_utf8(data).map_err(|_| INVALID)?))
 }
 
 fn portion(range: Option<&str>, total: u64) -> Result<(u64, u64, Option<String>), String> {
@@ -594,6 +697,7 @@ pub(super) fn fragment(
     window: Option<Window>,
     range: Option<&str>,
     active: &dyn Fn() -> bool,
+    redirect: &Redirect<'_>,
 ) -> Result<VideoStream, String> {
     let (upstream, local_range) = if let Some(span) = window {
         let (first, last, local) = portion(range, span.length)?;
@@ -621,6 +725,7 @@ pub(super) fn fragment(
         "*/*",
         upstream.as_deref(),
         Some(Duration::from_secs(30)),
+        redirect,
     )?;
     let mime = match content_type(response.headers())?.as_str() {
         "video/mp2t" => "video/mp2t",
@@ -687,4 +792,91 @@ pub(super) fn fragment(
         result.body = Box::new(Cursor::new(prefix).chain(result.body));
     }
     Ok(result)
+}
+
+#[cfg(test)]
+fn loopback_reply(reply: &str) -> (Url, std::thread::JoinHandle<Vec<String>>) {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("loopback");
+    let address = listener.local_addr().expect("address");
+    let timeout = Duration::from_secs(5);
+    let reply = reply.to_owned();
+    let server = std::thread::spawn(move || {
+        let (mut socket, _) = listener.accept().expect("media request");
+        socket.set_read_timeout(Some(timeout)).expect("timeout");
+        let headers: Vec<_> = BufReader::new(&socket)
+            .lines()
+            .map(|line| line.expect("request line"))
+            .take_while(|line| !line.is_empty())
+            .collect();
+        socket.write_all(reply.as_bytes()).expect("reply");
+        headers
+    });
+    let url = Url::parse(&format!("http://{address}/episode.webm")).expect("url");
+    (url, server)
+}
+
+#[cfg(test)]
+fn range_reply(reply: &str) -> (Result<Response, String>, Vec<String>) {
+    let (url, server) = loopback_reply(reply);
+    let local = Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(5))
+        .build()
+        .expect("loopback client");
+    let response = get(&local, url, "video/webm", Some("bytes=1-2"), None, &|_| {
+        Err(DENIED.into())
+    });
+    (response, server.join().expect("loopback server"))
+}
+
+#[test]
+fn media_range_request_identifies_omnira() {
+    let (response, headers) = range_reply(
+        "HTTP/1.1 206 Partial Content\r\nContent-Type: video/webm\r\n\
+          Content-Range: bytes 1-2/4\r\nContent-Length: 2\r\nConnection: close\r\n\r\nbc",
+    );
+    let response = response.expect("range response");
+    let mut stream = bounded_stream(response, "video/webm", VIDEO_BYTES, Some("bytes=1-2"), None)
+        .expect("validated partial response");
+    assert_eq!(stream.content_range.as_deref(), Some("bytes 1-2/4"));
+    assert_eq!(stream.length, 2);
+    let mut body = Vec::new();
+    stream.body.read_to_end(&mut body).expect("range bytes");
+    assert_eq!(body, b"bc");
+
+    let values = |key: &str| {
+        headers
+            .iter()
+            .filter_map(|line| line.split_once(':'))
+            .filter(|(name, _)| name.eq_ignore_ascii_case(key))
+            .map(|(_, value)| value.trim())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(values("range"), ["bytes=1-2"]);
+    assert_eq!(values("accept-encoding"), ["identity"]);
+    assert_eq!(
+        values("user-agent"),
+        ["Omnira/1.0 (+https://github.com/IReaderorg/NextReader)"]
+    );
+}
+
+#[test]
+fn media_range_failures_keep_distinct_recovery_codes() {
+    for (status, expected) in [
+        ("401 Unauthorized", super::EXPIRED),
+        ("403 Forbidden", super::EXPIRED),
+        ("410 Gone", super::EXPIRED),
+        ("416 Range Not Satisfiable", BAD_RANGE),
+        ("200 OK", BAD_RANGE),
+        ("302 Found", DENIED),
+        ("503 Service Unavailable", NETWORK),
+    ] {
+        let reply = format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        let (response, _) = range_reply(&reply);
+        assert_eq!(response.err().as_deref(), Some(expected), "{status}");
+    }
 }

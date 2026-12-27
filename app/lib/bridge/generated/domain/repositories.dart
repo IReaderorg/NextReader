@@ -154,6 +154,7 @@ class RepositoryRelease {
   final String id;
   final String name;
   final String lang;
+  final List<String>? supportedTypes;
   final int version;
   final int abi;
   final bool nsfw;
@@ -179,6 +180,7 @@ class RepositoryRelease {
     required this.id,
     required this.name,
     required this.lang,
+    this.supportedTypes,
     required this.version,
     required this.abi,
     required this.nsfw,
@@ -206,6 +208,7 @@ class RepositoryRelease {
       id.hashCode ^
       name.hashCode ^
       lang.hashCode ^
+      supportedTypes.hashCode ^
       version.hashCode ^
       abi.hashCode ^
       nsfw.hashCode ^
@@ -235,6 +238,7 @@ class RepositoryRelease {
           id == other.id &&
           name == other.name &&
           lang == other.lang &&
+          supportedTypes == other.supportedTypes &&
           version == other.version &&
           abi == other.abi &&
           nsfw == other.nsfw &&

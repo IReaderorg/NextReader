@@ -535,6 +535,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmLegacyMatch dco_decode_box_autoadd_wasm_legacy_match(dynamic raw);
 
   @protected
+  WasmLibraryMediaItem dco_decode_box_autoadd_wasm_library_media_item(
+    dynamic raw,
+  );
+
+  @protected
   WasmRepoEntry dco_decode_box_autoadd_wasm_repo_entry(dynamic raw);
 
   @protected
@@ -1371,6 +1376,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WasmInstalledSource> dco_decode_list_wasm_installed_source(dynamic raw);
 
   @protected
+  List<WasmLibraryMediaItem> dco_decode_list_wasm_library_media_item(
+    dynamic raw,
+  );
+
+  @protected
   List<WasmListing> dco_decode_list_wasm_listing(dynamic raw);
 
   @protected
@@ -1720,6 +1730,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmLegacyMatch? dco_decode_opt_box_autoadd_wasm_legacy_match(dynamic raw);
+
+  @protected
+  WasmLibraryMediaItem? dco_decode_opt_box_autoadd_wasm_library_media_item(
+    dynamic raw,
+  );
 
   @protected
   WasmSavedMediaReview? dco_decode_opt_box_autoadd_wasm_saved_media_review(
@@ -2349,6 +2364,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmLegacyMatch dco_decode_wasm_legacy_match(dynamic raw);
+
+  @protected
+  WasmLibraryMediaItem dco_decode_wasm_library_media_item(dynamic raw);
+
+  @protected
+  WasmLibraryMediaPage dco_decode_wasm_library_media_page(dynamic raw);
 
   @protected
   WasmListing dco_decode_wasm_listing(dynamic raw);
@@ -3034,6 +3055,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmLegacyMatch sse_decode_box_autoadd_wasm_legacy_match(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmLibraryMediaItem sse_decode_box_autoadd_wasm_library_media_item(
     SseDeserializer deserializer,
   );
 
@@ -4140,6 +4166,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<WasmLibraryMediaItem> sse_decode_list_wasm_library_media_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WasmListing> sse_decode_list_wasm_listing(SseDeserializer deserializer);
 
   @protected
@@ -4613,6 +4644,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmLegacyMatch? sse_decode_opt_box_autoadd_wasm_legacy_match(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmLibraryMediaItem? sse_decode_opt_box_autoadd_wasm_library_media_item(
     SseDeserializer deserializer,
   );
 
@@ -5350,6 +5386,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmLegacyMatch sse_decode_wasm_legacy_match(SseDeserializer deserializer);
+
+  @protected
+  WasmLibraryMediaItem sse_decode_wasm_library_media_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmLibraryMediaPage sse_decode_wasm_library_media_page(
+    SseDeserializer deserializer,
+  );
 
   @protected
   WasmListing sse_decode_wasm_listing(SseDeserializer deserializer);
@@ -6227,6 +6273,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_wasm_legacy_match(
     WasmLegacyMatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_wasm_library_media_item(
+    WasmLibraryMediaItem self,
     SseSerializer serializer,
   );
 
@@ -7653,6 +7705,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_wasm_library_media_item(
+    List<WasmLibraryMediaItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_wasm_listing(
     List<WasmListing> self,
     SseSerializer serializer,
@@ -8246,6 +8304,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_wasm_legacy_match(
     WasmLegacyMatch? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_wasm_library_media_item(
+    WasmLibraryMediaItem? self,
     SseSerializer serializer,
   );
 
@@ -9260,6 +9324,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_wasm_legacy_match(
     WasmLegacyMatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_library_media_item(
+    WasmLibraryMediaItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_library_media_page(
+    WasmLibraryMediaPage self,
     SseSerializer serializer,
   );
 

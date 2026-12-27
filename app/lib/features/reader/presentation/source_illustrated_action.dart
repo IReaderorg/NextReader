@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/chapter_body.dart'
     show ChapterBody, ReaderPaper, ReadingScope;
 import '../../../design/controls.dart';
+import '../../../design/motion.dart' show LoadingSpinner;
 import '../../../design/reading_bottom_bar.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -30,6 +31,7 @@ import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
 import 'image_page_jump.dart';
 import 'image_viewer.dart' hide ImagePageJump;
+import 'reader_load_view.dart';
 import 'reader_navigation.dart' show ReaderTouchSurface;
 import 'volume_keys.dart';
 

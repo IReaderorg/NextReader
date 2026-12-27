@@ -169,6 +169,25 @@ pub fn record(
     windows.push_back(window);
 }
 
+/// Take one bounded snapshot for the installed list. A later operation
+/// replaces the earlier state for this profile and module digest only.
+pub(super) fn latest(dir: &str) -> impl Fn(&str, &str) -> Option<String> + '_ {
+    let mut states = std::collections::HashMap::new();
+    if let Ok(mut windows) = RECENT.lock() {
+        expire(&mut windows, Instant::now());
+        for window in windows.iter() {
+            states.insert(
+                (window.source, window.digest.to_ascii_lowercase()),
+                window.state,
+            );
+        }
+    }
+    move |id: &str, digest: &str| {
+        let key = (scope(dir, id)?, digest.to_ascii_lowercase());
+        states.get(&key).map(|state| (*state).to_owned())
+    }
+}
+
 /// Most recently observed first. Missing operations have no observations.
 pub fn history(dir: &str, selection: &WasmSourceSelection) -> Result<Vec<SourceHealth>, String> {
     let source = scope(dir, &selection.source_id).ok_or("source.invalid")?;
@@ -213,5 +232,38 @@ pub fn clear(dir: &str, source_id: &str) {
     };
     if let Ok(mut windows) = RECENT.lock() {
         windows.retain(|window| window.source != source);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installed_snapshot_uses_latest_non_cancelled_result_for_this_profile_and_build() {
+        let dir = "health-list-profile";
+        let source = "org.example.snapshot";
+        let digest = "a".repeat(64);
+        let event = |operation, error| {
+            record(
+                dir,
+                source,
+                &digest,
+                operation,
+                error,
+                Duration::from_millis(42),
+            );
+        };
+        event("source_search", Some("source.verification"));
+        let before = latest(dir);
+        event("source_book_details", None);
+        event("source_search", Some("source.cancelled"));
+        event("unknown", Some("source.rate_limited"));
+        assert_eq!(before(source, &digest).as_deref(), Some("verification"));
+        assert_eq!(latest(dir)(source, &digest).as_deref(), Some("healthy"));
+        assert_eq!(latest(dir)(source, &"b".repeat(64)), None);
+        assert_eq!(latest("other-profile")(source, &digest), None);
+        clear(dir, source);
+        assert_eq!(latest(dir)(source, &digest), None);
     }
 }

@@ -1,9 +1,43 @@
 part of 'native_library.dart';
 
 mixin _NativeShelf
-    implements ShelfMutations, ShelfQueries, ShelfAuthorQueries, BookOrganizer {
+    implements
+        ShelfMutations,
+        ShelfQueries,
+        ShelfAuthorQueries,
+        BookOrganizer,
+        LibraryMediaQueries {
   Future<String> get _db;
   Book _book(wire.BookSummary row);
+
+  @override
+  Future<LibraryMediaPage> queryLibraryMedia({
+    required String mode,
+    required String search,
+    int? before,
+    int limit = 24,
+  }) async {
+    final page = await api.wasmLibraryMedia(
+      db: await _db,
+      mode: mode,
+      search: search,
+      before: before,
+      limit: limit,
+    );
+    LibraryMediaItem item(wire.WasmLibraryMediaItem row) => (
+      media: mapSavedMedia(row.media),
+      artwork: row.artwork,
+      progress: row.progress,
+      positionTitle: row.positionTitle,
+      nextTitle: row.nextTitle,
+    );
+    final resume = page.resume;
+    return (
+      items: List<LibraryMediaItem>.unmodifiable(page.items.map(item)),
+      hasMore: page.hasMore,
+      resume: resume == null ? null : item(resume),
+    );
+  }
 
   @override
   Future<({bool archived, bool pinned})> bookOrganization(int bookId) async {

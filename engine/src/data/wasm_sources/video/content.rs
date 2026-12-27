@@ -200,6 +200,7 @@ pub(super) struct Query<'a> {
     pub selected: Option<&'a str>,
     pub previews: Option<(u32, &'a mut VideoQualityPage)>,
     pub metadata_only: bool,
+    pub playback_links: bool,
     pub network: bool,
     pub lookup: &'a mut super::Lookup,
 }
@@ -385,6 +386,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
         selected,
         mut previews,
         metadata_only,
+        playback_links,
         network,
         lookup,
     } = query;
@@ -457,6 +459,15 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         Err(error) if error == UNSUPPORTED => continue,
                         Err(error) => return Err(error),
                     };
+                    let links = track
+                        .deferred_key
+                        .as_deref()
+                        .filter(|key| playback_links && key.starts_with("links.v1."));
+                    if links
+                        .is_some_and(|key| !nextreader_source_host::content::playback_handle(key))
+                    {
+                        return Err(INVALID.into());
+                    }
                     count += 1;
                     if count > MAX_CHOICES {
                         return Err(LIMIT.into());
@@ -514,6 +525,40 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                             }
                             picked =
                                 Some((playable(id, segment, track, guide.as_ref(), None)?, None));
+                        } else if let Some(handle) = links {
+                            if !network {
+                                return Err(super::DENIED.into());
+                            }
+                            if !lookup.inspect(grant, grant, &id, true)? {
+                                let result = extract_choice(
+                                    &grant.revision,
+                                    OriginalTrack {
+                                        rights: &rights,
+                                        segment,
+                                        guide: guide.as_ref(),
+                                    },
+                                    target,
+                                    previews.take(),
+                                    |page, cursor| {
+                                        let request = Request {
+                                            work_key: handle.to_owned(),
+                                            cursor,
+                                            ..Request::default()
+                                        };
+                                        lookup.load(
+                                            grant,
+                                            grant,
+                                            &id,
+                                            page,
+                                            request.cursor.as_deref(),
+                                            |cancelled| {
+                                                grant.selected_page(wasm, &request, cancelled)
+                                            },
+                                        )
+                                    },
+                                )?;
+                                picked = result.map(|choice| (choice, None));
+                            }
                         } else if let Some(extractor) =
                             Extraction::from_reference(dir, grant, track.deferred_key.as_deref())?
                         {
@@ -689,7 +734,7 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
 
     // One import-free ABI 1 binary with two different sets of static replies.
     // Each invocation has fresh memory. alloc returns 4096, after the data.
-    // The three commands start with {"op":"m, {"op":"l or {"op":"c.
+    // Dispatch manifest, listings, content and resolve by their initial.
     // call loads the corresponding packed response from the table:
     //   local.get 0; i32.load8_u offset=7; i32.const 3; i32.shl; i64.load
     const MODULE: &[u8] = b"\0asm\x01\0\0\0\
@@ -703,44 +748,65 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
 
     let root = tempfile::tempdir().expect("isolated installations");
     let dir = root.path().to_str().expect("fixture directory");
-    let install =
-        |id: &str, origin: &str, work: &str, roles: &[&str], tracks: serde_json::Value| {
-            let capabilities = roles
-                .iter()
-                .map(|role| json!({"id":role,"version":1,"required":true}))
-                .collect::<Vec<_>>();
-            let manifest = json!({
-                "kind":"manifest",
-                "manifest":{"id":id,"name":"Fixture","lang":"en","version":1,"base_urls":[origin]},
-                "extensions":{"capabilities":capabilities}
-            });
-            let content = json!({
-                "kind":"content","version":1,
-                "work":{"key":work,"kind":"mixed","title":"Edition","parts":[{
-                    "key":"episode","kind":"episode","title":"First","segments":[{
-                        "key":"media","kind":"video","tracks":tracks
-                    }]
-                }]}
-            });
-            let mut data = [0u8; 4096];
-            let mut offset = 2048;
-            for (op, reply) in [
-                (b'm', manifest),
-                (b'l', json!({"kind":"listings","listings":[]})),
-                (b'c', content),
-            ] {
-                let bytes = serde_json::to_vec(&reply).expect("static reply");
-                let end = offset + bytes.len();
-                assert!(end <= data.len());
-                data[offset..end].copy_from_slice(&bytes);
-                let slot = usize::from(op) * 8;
-                let packed = pack_ptr_len(offset as i32, bytes.len() as i32);
-                data[slot..slot + 8].copy_from_slice(&packed.to_le_bytes());
-                offset = end;
-            }
-            install_from_bytes(dir, &[MODULE, &data].concat(), vec![origin.into()], vec![])
-                .expect("install reviewed fixture")
-        };
+    let install = |id: &str,
+                   origin: &str,
+                   work: &str,
+                   roles: &[&str],
+                   tracks: serde_json::Value| {
+        let capabilities = roles
+            .iter()
+            .map(|role| json!({"id":role,"version":1,"required":true}))
+            .collect::<Vec<_>>();
+        let manifest = json!({
+            "kind":"manifest",
+            "manifest":{"id":id,"name":"Fixture","lang":"en","version":1,"base_urls":[origin]},
+            "extensions":{"capabilities":capabilities}
+        });
+        let content = json!({
+            "kind":"content","version":1,
+            "work":{"key":work,"kind":"mixed","title":"Edition","parts":[{
+                "key":"episode","kind":"episode","title":"First","segments":[{
+                    "key":"media","kind":"video","tracks":tracks
+                }]
+            }]}
+        });
+        let mut data = [0u8; 4096];
+        let mut offset = 2048;
+        let mut commands = vec![
+            (b'm', manifest),
+            (b'l', json!({"kind":"listings","listings":[]})),
+            (b'c', content),
+        ];
+        if roles.contains(&"source.playback_links") {
+            commands.push((b'r', json!({
+                    "kind":"content","version":1,
+                    "work":{"key":"links.v1.episode.a","kind":"series","title":"Series","parts":[{
+                        "key":"selected","kind":"episode","title":"First","segments":[{
+                            "key":"renditions","kind":"video","tracks":[
+                                {"key":"low","kind":"video","label":"360p","seekable":true,"download":true,
+                                 "url":format!("{origin}/low.mp4")},
+                                {"key":"high","kind":"video","label":"720p","seekable":true,"cast":true,
+                                 "url":format!("{origin}/high.mp4")},
+                                {"key":"captions","kind":"subtitle","label":"English","language":"en",
+                                 "url":format!("{origin}/one.vtt")}
+                            ]
+                        }]
+                    }]}
+                })));
+        }
+        for (op, reply) in commands {
+            let bytes = serde_json::to_vec(&reply).expect("static reply");
+            let end = offset + bytes.len();
+            assert!(end <= data.len());
+            data[offset..end].copy_from_slice(&bytes);
+            let slot = usize::from(op) * 8;
+            let packed = pack_ptr_len(offset as i32, bytes.len() as i32);
+            data[slot..slot + 8].copy_from_slice(&packed.to_le_bytes());
+            offset = end;
+        }
+        install_from_bytes(dir, &[MODULE, &data].concat(), vec![origin.into()], vec![])
+            .expect("install reviewed fixture")
+    };
 
     let provider = install(
         "test.fixture.metadata",
@@ -834,6 +900,49 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
     assert!(matches!(select(&fresh_hd.id), Err(code) if code == STALE));
     assert!(!active.still_allowed() && !active.destination_allowed());
     assert!(matches!(select(&fresh.id), Err(code) if code == STALE));
+
+    // One provider can also offer multiple renditions lazily. A catalog
+    // read alone grants nothing, even when the same guest resolves the URL.
+    let direct_provider = install(
+        "test.fixture.playback",
+        PROVIDER,
+        "book/1",
+        &["source.content", "source.resolve", "source.playback_links"],
+        json!([{"key":"default","kind":"video","label":"Server","seekable":true,
+                "deferred_key":"links.v1.episode.a"}]),
+    );
+    let selection = WasmSourceSelection::from(&direct_provider);
+    let catalog = super::catalog(dir, &selection, BOOK).expect("offline metadata");
+    let id = &catalog[0].choices[0].id;
+    assert!(super::options(dir, &selection, BOOK, id, 0).is_err());
+    let review = super::resolver::review(dir, &selection, BOOK, id)
+        .expect("preview")
+        .expect("approval required");
+    assert_eq!(review.origins, [PROVIDER]);
+    let request = crate::domain::video::VideoResolutionRequest {
+        book_url: BOOK.into(),
+        choice_id: id.clone(),
+        page: 0,
+        token: review.token,
+        operation_id: "fixture.links.one".into(),
+    };
+    assert!(super::resolver::fetch(dir, &selection, request.clone(), false).is_err());
+    let result = super::resolver::fetch(dir, &selection, request, true).expect("approved response");
+    assert_eq!(result.choices.len(), 2);
+    let selected = |index: usize| {
+        let quality = &result.choices[index];
+        assert!(quality.seekable && !quality.download_allowed && !quality.cast_allowed);
+        assert_eq!(quality.subtitles, ["en"]);
+        super::select(dir, &selection, BOOK, &quality.id).expect("reviewed rendition")
+    };
+    let low = selected(0);
+    let high = selected(1);
+    assert_eq!(low.quality().label, "360p");
+    assert_eq!(high.quality().label, "720p");
+    assert_eq!(low.progress_key(), high.progress_key());
+    clear_session(dir, &direct_provider.id, &direct_provider.sha256).expect("withdraw decision");
+    assert!(!low.still_allowed() && !high.still_allowed());
+    assert!(super::select(dir, &selection, BOOK, &result.choices[0].id).is_err());
 }
 
 #[test]

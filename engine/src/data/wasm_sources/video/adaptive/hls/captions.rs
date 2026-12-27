@@ -38,7 +38,7 @@ impl Renditions {
 
     pub(super) fn offer(&mut self, build: &Build<'_>, base: &Url, fields: &Fields<'_>) {
         if self.rows.len() >= MAX_TRACKS
-            || base != &build.session.root
+            || base != build.effective_root.as_ref().unwrap_or(&build.session.root)
             || build.asset.quality.live
             || build.asset.quality.replay
             || fields.keys().any(|key| {
@@ -239,7 +239,7 @@ fn load(build: &mut Build<'_>, url: &Url) -> Result<String, String> {
         return Err(STALE.into());
     }
     build.asset.check()?;
-    build.session.authorize(build.asset, url)?;
+    build.asset.media_origin(url, false)?;
     let limit = MAX_OUTPUT
         .checked_sub(build.input_bytes)
         .filter(|n| *n > 0)
@@ -254,6 +254,7 @@ fn load(build: &mut Build<'_>, url: &Url) -> Result<String, String> {
         limit,
         remaining.min(Duration::from_secs(10)),
         build.active,
+        &|target| build.asset.redirect(target, build.active),
     )?;
     if !(build.active)() {
         return Err(STALE.into());
@@ -276,8 +277,8 @@ pub(in super::super) fn caption_cues(
     build: &mut Build<'_>,
     row: &Caption,
 ) -> Result<Vec<VideoCue>, String> {
-    let source = build.load(&row.url)?;
-    let plan = playlist(build, &row.url, &source)?;
+    let (effective, source) = build.load(&row.url)?;
+    let plan = playlist(build, &effective, &source)?;
     let header = match &plan.header {
         Some(url) => Some(timing::initialization(&load(build, url)?)?),
         None => None,

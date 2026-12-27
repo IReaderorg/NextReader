@@ -1,0 +1,44 @@
+{
+  "globalSearch.title": {
+    "en": "Search library and sources",
+    "es": "Buscar en la biblioteca y las fuentes",
+    "fa": "جست‌وجو در کتابخانه و منابع",
+    "ar": "البحث في المكتبة والمصادر"
+  },
+  "globalSearch.online": {
+    "en": "Search online",
+    "es": "Buscar en línea",
+    "fa": "جست‌وجوی آنلاین",
+    "ar": "البحث عبر الإنترنت"
+  },
+  "globalSearch.hint": {
+    "en": "Search your library offline. To search online, choose which sources receive your search.",
+    "es": "Busca en tu biblioteca sin conexión. Para buscar en línea, elige a qué fuentes enviar tu consulta.",
+    "fa": "کتابخانه‌تان را آفلاین جست‌وجو کنید. برای جست‌وجوی آنلاین، منابعی را انتخاب کنید که عبارت جست‌وجو را دریافت می‌کنند.",
+    "ar": "ابحث في مكتبتك دون اتصال. للبحث عبر الإنترنت، اختر المصادر التي ستتلقى عبارة البحث."
+  },
+  "globalSearch.consent": {
+    "en": "Send this search to the selected sources?",
+    "es": "¿Enviar esta consulta a las fuentes seleccionadas?",
+    "fa": "این عبارت جست‌وجو به منابع انتخاب‌شده فرستاده شود؟",
+    "ar": "هل تريد إرسال عبارة البحث هذه إلى المصادر المحددة؟"
+  },
+  "globalSearch.private": {
+    "en": "In incognito mode, this search only looks for books in your library.",
+    "es": "En modo incógnito, esta búsqueda solo incluye los libros de tu biblioteca.",
+    "fa": "در حالت ناشناس، این جست‌وجو فقط کتاب‌های کتابخانه‌تان را نشان می‌دهد.",
+    "ar": "في وضع التصفح المتخفي، يقتصر البحث على كتب مكتبتك."
+  },
+  "globalSearch.changed": {
+    "en": "Source access changed. Choose your sources again.",
+    "es": "Cambió el acceso a las fuentes. Vuelve a elegirlas.",
+    "fa": "دسترسی به منابع تغییر کرده است. منابع را دوباره انتخاب کنید.",
+    "ar": "تغيّر الوصول إلى المصادر. اختر مصادرك من جديد."
+  },
+  "globalSearch.stop": {
+    "en": "Stop online search",
+    "es": "Detener búsqueda en línea",
+    "fa": "توقف جست‌وجوی آنلاین",
+    "ar": "إيقاف البحث عبر الإنترنت"
+  }
+}

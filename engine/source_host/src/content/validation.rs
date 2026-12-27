@@ -193,18 +193,7 @@ pub fn image_origin_for_review(segment: &Segment) -> Result<Option<String>, Stri
     let domain = url.domain().ok_or(PERMISSION)?;
     // Compare the original bytes as well as the parsed URL. A noncanonical
     // authority, path normalization or hidden separator changes what is sent.
-    if domain.len() > 253
-        || !domain.contains('.')
-        || domain.split('.').any(|label| {
-            !(1..=63).contains(&label.len())
-                || label.starts_with('-')
-                || label.ends_with('-')
-                || !label
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || c == b'-')
-        })
-        || url.port().is_some()
-        || url.query().is_some()
+    if url.query().is_some()
         || url.path() == "/"
         || url.path().contains("//")
         || !share_path(url.path())
@@ -212,7 +201,7 @@ pub fn image_origin_for_review(segment: &Segment) -> Result<Option<String>, Stri
     {
         return Err(PERMISSION.into());
     }
-    NetworkPolicy::canonical_origin(&url)
+    NetworkPolicy::reviewable_origin(&url)
         .map(Some)
         .map_err(|_| PERMISSION.into())
 }

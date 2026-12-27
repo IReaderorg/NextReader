@@ -285,6 +285,42 @@ fn request_and_response_limits_reject_bad_identities_and_oversize_payloads() {
 }
 
 #[test]
+fn playback_links_require_resolve_and_fall_back_only_when_optional() {
+    let chain =
+        ["source.playback_links", "source.resolve", "source.content"].map(|id| Capability {
+            id: id.to_owned(),
+            version: 1,
+            required: false,
+        });
+    let active = capabilities::negotiate(chain.clone()).expect("supported v1");
+    assert_eq!(active.enabled, chain);
+    let optional =
+        capabilities::negotiate([chain[0].clone(), chain[2].clone()]).expect("older fallback");
+    assert_eq!(optional.skipped, chain[..1]);
+    let mut required = chain;
+    required[0].required = true;
+    let granted = capabilities::negotiate(required.clone()).expect("known capability");
+    assert!(
+        !granted
+            .restricted_to(|name, _| name != "source.playback_links")
+            .compatible()
+    );
+    required[0].version = 2;
+    assert_eq!(
+        capabilities::negotiate(required).expect_err("future required"),
+        capabilities::INCOMPATIBLE
+    );
+    for invalid in [
+        "links.v1.",
+        "links.v1...",
+        "links.v2.a",
+        "links.v1.https://example.org",
+    ] {
+        assert!(!crate::content::playback_handle(invalid));
+    }
+}
+
+#[test]
 fn illustrated_language_requires_the_complete_v1_chain() {
     // Declare children first so losing content requires transitive pruning.
     let chain = [

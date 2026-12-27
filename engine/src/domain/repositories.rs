@@ -38,6 +38,7 @@ pub struct RepositoryRelease {
     pub id: String,
     pub name: String,
     pub lang: String,
+    pub supported_types: Option<Vec<String>>,
     pub version: u32,
     pub abi: u32,
     pub nsfw: bool,

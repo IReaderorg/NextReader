@@ -130,6 +130,32 @@ class SourceRegistry {
 
   Future<void> load() => _loading ??= _load();
 
+  /// Read local observations in one pass, without publishing new installations.
+  /// A missing key means no matching profile. A null value clears an old state.
+  Future<Map<InstalledSource, String?>> readHealth() async {
+    final visible = _entries;
+    final loading = _loading;
+    if (visible.isEmpty || _writing) return const {};
+    final profiles = await repository.load();
+    if (_writing ||
+        !identical(_loading, loading) ||
+        !identical(_entries, visible)) {
+      return const {};
+    }
+    final byId = {for (final entry in visible) entry.source.id: entry};
+    final health = Map<InstalledSource, String?>.identity();
+    for (final profile in profiles) {
+      final entry = byId[profile.source.id];
+      if (entry != null &&
+          _sameInstallation(profile, entry) &&
+          profile.source.base == entry.source.base &&
+          profile.source.language == entry.source.language) {
+        health[entry] = profile.source.healthState;
+      }
+    }
+    return health;
+  }
+
   Future<void> reload() async {
     _loading = null;
     await load();

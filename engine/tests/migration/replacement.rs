@@ -436,6 +436,36 @@ fn failed_refresh_rolls_back_metadata_and_concurrent_retries_count_only_once() {
 }
 
 #[test]
+fn repeated_reader_save_keeps_the_same_sqlite_body_and_rechecks_its_identity() {
+    use nextreader_engine::domain::migration::store_linked_download;
+
+    let (_tmp, db, id) = seed();
+    let mut repo = open(&db).expect("open");
+    let url = "https://first.example/one";
+    store_linked_download(&mut repo, id, 0, 0, url, "A new dawn.").expect("first open");
+    api::release_idle_library(db.clone());
+    let conn = rusqlite::Connection::open(&db).expect("reopen");
+    conn.execute_batch(
+        "CREATE TRIGGER observe_duplicate_body BEFORE UPDATE OF body ON chapters
+         WHEN OLD.available=1 AND OLD.body=NEW.body
+         BEGIN SELECT RAISE(ABORT, 'unexpected duplicate write'); END;",
+    )
+    .expect("protect existing body");
+    drop(conn);
+    let mut reopened = open(&db).expect("reopen repository");
+    store_linked_download(&mut reopened, id, 0, 0, url, "A new dawn.").expect("duplicate");
+    assert!(store_linked_download(&mut reopened, id, 1, 0, url, "A new dawn.").is_err());
+    assert!(store_linked_download(&mut reopened, id, 0, 1, url, "Quiet sea.").is_err());
+    assert_eq!(
+        api::read_chapter(db.clone(), id, 0)
+            .expect("local text")
+            .text,
+        "A new dawn."
+    );
+    assert_eq!(api::list_books(db).expect("summary")[0].downloaded, 2);
+}
+
+#[test]
 fn guarded_operations_reject_stale_callbacks_and_refresh_appends_after_all_ordinals() {
     use nextreader_engine::domain::migration::{
         evict_linked_chapters, refresh_linked_book, store_linked_download,

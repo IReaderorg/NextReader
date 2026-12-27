@@ -57,18 +57,46 @@ class WebBuild(unittest.TestCase):
         self.assertIn("reused", output.getvalue())
         self.assertEqual(self.built, 1)
 
+    def test_ordinary_builds_never_read_or_forward_local_community_defaults(self):
+        defaults = self.cache.community_defaults()
+        defaults.parent.mkdir(parents=True, exist_ok=True)
+        defaults.write_text('{"example":"synthetic"}', encoding="utf-8")
+        with patch("web_build.Artifacts", return_value=self.cache), \
+                patch.object(self.cache, "community_defaults", side_effect=AssertionError("unexpected config access")), \
+                patch("web_build.subprocess.run", side_effect=lambda *a, **k: self.compile()) as run, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["ensure"]), 0)
+            self.assertFalse(any("--dart-define-from-file" in arg for arg in run.call_args.args[0]))
+            defaults.write_text('{"example":"changed"}', encoding="utf-8")
+            self.assertEqual(main(["check"]), 0)
+            self.assertEqual(main(["ensure"]), 0)
+            self.assertEqual(self.built, 1)
+
     def test_configured_web_build_keeps_json_output_separate(self):
         output = io.StringIO()
         defaults = self.cache.community_defaults()
         defaults.parent.mkdir(parents=True, exist_ok=True)
         defaults.write_text("{}", encoding="utf-8")
-        with patch("web_build.Artifacts", return_value=self.cache), \
+        with patch("web_build.Artifacts", side_effect=lambda **opts: Artifacts(self.root, **opts)), \
                 patch("web_build.subprocess.run", side_effect=lambda *a, **k: self.compile()) as run, \
                 contextlib.redirect_stdout(output):
-            self.assertEqual(main(["ensure", "--json"]), 0)
+            self.assertEqual(main(["ensure", "--community-defaults", "--json"]), 0)
         self.assertEqual(json.loads(output.getvalue())["action"], "built")
         self.assertIn("--dart-define-from-file=../.local/ireader-community.json", run.call_args.args[0])
         self.assertIs(run.call_args.kwargs["stdout"], sys.stderr)
+        configured = Artifacts(self.root, community_defaults=True)
+        self.assertTrue(configured.status()["reusable"])
+        self.assertFalse(self.cache.status()["reusable"])
+        defaults.write_text('{"example":"changed"}', encoding="utf-8")
+        self.assertFalse(configured.status()["reusable"])
+        self.assertEqual(self.cache.ensure(self.compile), "built")
+        self.assertFalse(configured.status()["reusable"])
+
+    def test_explicit_community_build_requires_its_input_before_compiling(self):
+        configured = Artifacts(self.root, community_defaults=True)
+        with self.assertRaisesRegex(BuildError, "local configuration"):
+            configured.ensure(self.compile)
+        self.assertEqual(self.built, 0)
 
     def test_prepares_verified_variants_without_changing_the_web_output(self):
         def compile_web():

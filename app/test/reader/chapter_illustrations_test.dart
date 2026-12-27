@@ -215,6 +215,7 @@ class _OnlinePictures extends Store implements IllustratedSource {
 
   final String origin;
   final reads = <String>[];
+  Completer<void>? nextPlan;
   static const chapters = <IllustratedChapter>[
     (key: 'a', title: 'Uno', direction: null),
     (key: 'b', title: 'Dos', direction: null),
@@ -231,23 +232,28 @@ class _OnlinePictures extends Store implements IllustratedSource {
     Source source,
     Uri book,
     String chapter,
-  ) async => (
-    chapter: chapters.singleWhere((row) => row.key == chapter),
-    origins: [origin],
-    pages: [
-      (
-        id: chapter,
-        key: chapter,
-        width: 1,
-        height: 1,
-        alt: null,
-        beforeText: const <String>[],
-        afterText: const <String>[],
-      ),
-    ],
-    textOmitted: false,
-    download: null,
-  );
+  ) async {
+    final pending = nextPlan;
+    nextPlan = null;
+    if (pending != null) await pending.future;
+    return (
+      chapter: chapters.singleWhere((row) => row.key == chapter),
+      origins: [origin],
+      pages: [
+        (
+          id: chapter,
+          key: chapter,
+          width: 1,
+          height: 1,
+          alt: null,
+          beforeText: const <String>[],
+          afterText: const <String>[],
+        ),
+      ],
+      textOmitted: false,
+      download: null,
+    );
+  }
 
   @override
   Future<Uint8List> illustratedImage(
@@ -440,7 +446,17 @@ void main() {
         await tapVisible(tester, approve);
         await tester.pumpAndSettle();
         expect(backend.reads, ['a']);
+        _viewer(tester).onAction(ReadingAction.controls);
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBar), findsNothing);
+        final loading = backend.nextPlan = Completer<void>();
         _viewer(tester).onBoundary(ReadingAction.forward);
+        await tester.pump();
+        expect(find.byType(AppBar), findsNothing);
+        expect(find.byType(BackButton).hitTestable(), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(backend.reads, ['a']);
+        loading.complete();
         await tester.pumpAndSettle();
         if (temporary) {
           first();
@@ -451,6 +467,7 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(backend.reads, ['a', 'b']);
+        expect(find.byType(AppBar), findsNothing);
       },
     );
   }

@@ -840,6 +840,7 @@ class Book {
     required this.count,
     this.unread,
     this.downloaded,
+    this.nextChapter,
     this.chapter = 0,
     this.progress = 0,
     this.lastRead = 0,
@@ -860,6 +861,7 @@ class Book {
   final int count;
   final int? unread;
   final int? downloaded;
+  final int? nextChapter;
   final int chapter;
   final double progress;
   final double lastRead;

@@ -559,6 +559,24 @@ impl MigrationRepository for MigrationStore {
         text: &str,
     ) -> Result<(), String> {
         self.write(|conn| {
+            // Preloading, an interactive open and the queue can finish in
+            // either order. Do not fire the body/asset triggers twice for the
+            // same download. A stale callback must still fail its link check.
+            let stored: bool = conn
+                .query_row(
+                    "SELECT EXISTS(
+                       SELECT 1 FROM chapters c
+                       JOIN linked_chapters l USING(book_id,ordinal)
+                       JOIN books b ON b.id=c.book_id
+                       WHERE c.book_id=?1 AND c.ordinal=?2 AND b.link_revision=?3
+                         AND l.chapter_url=?4 AND c.available=1 AND c.body=?5)",
+                    params![id, index, expected, url, text],
+                    |row| row.get(0),
+                )
+                .map_err(db_error)?;
+            if stored {
+                return Ok(());
+            }
             super::linked::set_download(conn, id, expected, Some(index), url, Some(text))
         })
     }

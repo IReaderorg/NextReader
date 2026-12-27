@@ -181,6 +181,17 @@ fn with_info(
     } else {
         "0"
     };
+    // One indexed successor lookup on the visible page only. An unmatched
+    // chapter restored without its text is not a valid navigation target.
+    let next = if scan.is_none() {
+        "(SELECT c.ordinal FROM chapters c
+          WHERE c.book_id=b.id AND c.ordinal=b.chapter+1
+            AND (c.available=1 OR EXISTS(
+                SELECT 1 FROM linked_chapters l
+                WHERE l.book_id=c.book_id AND l.ordinal=c.ordinal)))"
+    } else {
+        "NULL"
+    };
     let join = if status || updated {
         "JOIN books metadata USING(id)"
     } else {
@@ -198,7 +209,8 @@ fn with_info(
     };
     Ok(format!(
         "SELECT b.*, {publication} AS publication_status, {last_updated} AS last_updated,
-        {linked} AS linked_source, {legacy} AS legacy_source, {fetched} AS fetched_at
+        {linked} AS linked_source, {legacy} AS legacy_source, {fetched} AS fetched_at,
+        {next} AS next_chapter
         FROM ({sql}) b {join}"
     ))
 }
@@ -212,6 +224,7 @@ fn shelf_summary(
     let old: Option<i64> = row.get("legacy_source")?;
     book.shelf = Some(ShelfInfo {
         is_local: link.is_none() && old.is_none_or(|id| id == LOCAL_SOURCE),
+        next_chapter: row.get("next_chapter")?,
         source_language: link.as_deref().and_then(language),
         source_id: link.or_else(|| old.map(|id| id.to_string())),
         fetched_at: row.get("fetched_at")?,

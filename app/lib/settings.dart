@@ -17,6 +17,8 @@ import 'features/reader/domain/reader_options.dart';
 import 'features/reader/fonts.dart';
 import 'features/translation/domain/shared_translation.dart';
 
+part 'features/library/presentation/library_preferences.dart';
+
 enum AppTypeface { roboto, lora, reader }
 
 enum ShelfLayout { compact, comfortable, cover, list }
@@ -800,6 +802,46 @@ class ReadingPreferences extends ChangeNotifier {
 
   int columnsFor(Orientation orientation) =>
       orientation == Orientation.landscape ? landscapeColumns : columns;
+
+  static const _libraryModesKey = 'libraryModes.v1';
+  late LibraryModes _libraryModes = _readLibraryModes();
+  LibraryModes get libraryModes => _libraryModes;
+
+  LibraryModes _readLibraryModes() {
+    final value = _store?.get(_libraryModesKey);
+    if (value is! String || value.length > 8192) return LibraryModes();
+    try {
+      final record = jsonDecode(value);
+      if (record is! Map<String, Object?>) return LibraryModes();
+      final tabs = record['visible'];
+      final styles = record['styles'];
+      final initial = LibraryMode.values.asNameMap()[record['initial']];
+      if (tabs is! List || initial == null) return LibraryModes();
+      return LibraryModes(
+        enabled: record['enabled'] == true,
+        initial: initial,
+        visible: LibraryMode.values.where((mode) => tabs.contains(mode.name)),
+        styles: {
+          if (styles is Map<String, Object?>)
+            for (final mode in LibraryMode.values)
+              if (styles[mode.name] case final Map<String, Object?> style)
+                mode: LibraryStyle._restore(style),
+        },
+      );
+    } on FormatException {
+      return LibraryModes();
+    }
+  }
+
+  Future<void> saveLibraryModes(LibraryModes value) async {
+    final store = _store;
+    if (store != null &&
+        !await store.setString(_libraryModesKey, jsonEncode(value._record()))) {
+      throw StateError('Could not save the library display.');
+    }
+    _libraryModes = value;
+    notifyListeners();
+  }
 
   Future<void> update({
     Palette? palette,

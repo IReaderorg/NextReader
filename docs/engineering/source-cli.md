@@ -85,7 +85,24 @@ Use `--mode server` to require an existing registered server. Auto mode can dele
 
 ## Standalone source authoring
 
-**Implementation draft, unverified.** Source authors use `AUTHORING.md` at the root of `nextreader-sources`. That checkout owns the direct SDK, the optional factory, templates, two sets of synthetic cases and `tools/source.py`. The app checkout owns the sandbox, validation, installer and the standalone executable. Existing `nextreader source` commands still operate on an app profile.
+**Implementation draft, unverified.** Source authors use `AUTHORING.md` at the root of `nextreader-sources`. That checkout owns the direct SDK, the optional factory, templates, synthetic cases and `tools/source.py`. The app checkout owns the sandbox, validation, installer and the standalone executable. Existing `nextreader source` commands still operate on an app profile.
+
+Run the following commands in the source checkout with the locked dependencies available offline. The two example crates live in `sources/novels/en/testsource/` and `sources/novels/en/freewebnovel/`. Both keep their original Cargo package names and ABI 1 identities.
+
+```sh
+python tools/source.py list
+python tools/source.py build novels/en/testsource --wasm-only
+python tools/source.py build novels/en/freewebnovel --wasm-only
+```
+
+The helper also accepts a unique `language/slug` or slug, the Cargo package name or an exact source ID. Use the exact ID for a bundled variant. Illustrated guests use `manga/<language>/<slug>` and films use `video/movies/<language>/<slug>`. A directory groups source code. The package supplies its display types and the reader approves access separately.
+
+With an authenticated compatible standalone CLI, the same selectors choose the guest for offline replay. Keep the existing case files under `tools/cases/` for these two packages.
+
+```sh
+python tools/source.py test novels/en/testsource --cases tools/cases/testsource.json
+python tools/source.py test novels/en/freewebnovel --cases tools/cases/freewebnovel.json
+```
 
 The new `nextreader-source` author protocol uses `--version --json` with tool name, version, protocol 1, ABI 1 and command names. The additive `hostContracts` list comes from the embedded sandbox. It describes recognized feature versions only. It grants no permissions and provides no evidence of app or replay coverage. `new` and `build` run from the source checkout. `run` and `test` are offline, with explicit case selection, tracing and watch mode. `selector` handles local synthetic HTML. `inspect`, `docs`, `validate` and `package` accept existing local artifacts. Use `nextreader-source compare PREVIOUS.wasm PROPOSED.wasm` to review both offline manifests, origins, capabilities, versions and setting changes. Add `--source ID` for one variant and `--previous-source OLD_ID` for a renamed identity. Add `--cases FILE` to run the same synthetic responses on both modules, optionally with `--case NAME`. Use the proposed ID in the fixture. The command returns a failure for changed behavior or an unmet expectation. A comparison cannot certify an upgrade, preservation of saved data or rollback. A valid digest alone says nothing about a particular site's behavior. Only an independently supplied trusted key and signature can authorize the signature result. The app profile additionally enforces previously accepted index sequences.
 
@@ -97,14 +114,49 @@ Replay accepts isolated synthetic per-origin decisions, non-secret preference ed
 
 Offline cases can use `reader_catalog`, `reader_filters` and `reader_chapter` for the reader’s own pagination, publication, filter and chapter projections. Page references are checked without downloading images. `build PACKAGE --watch` follows the selected package, its local dependencies, workspace inputs and any selected cases in the source checkout. Data read by a custom build script outside these trees requires an explicit rebuild.
 
-For a mixed-role module, a synthetic replay case can use
+### Replay a selected server
+
+For a guest declaring `source.content`, `source.resolve` and
+`source.playback_links` v1, copy the chosen track's synthetic `deferred_key`
+into `work_key`. Use the complete `links.v1.<stable-key>` handle. Omit `role`,
+`part_key` and `asset_key`. For a later page add the previous response's
+`next_cursor` as `cursor` on the same request.
+
+This `cases.json` matches the [offline CLI fixture](../../engine/source_cli/tests/playback_links.rs).
+Use your module's source ID, declared origins and synthetic expectations.
+
+```json
+{
+  "version": 1,
+  "source": "test.fixture.links",
+  "cases": [
+    {
+      "name": "server",
+      "request": {"op": "resolve", "version": 1, "work_key": "links.v1.episode.private-example"},
+      "grants": ["https://media.example.test"],
+      "expect": {"kind": "content", "work": {"key": "links.v1.episode.private-example"}}
+    },
+    {
+      "name": "noGrant",
+      "request": {"op": "resolve", "version": 1, "work_key": "links.v1.episode.private-example"},
+      "expectError": "source.permission"
+    }
+  ]
+}
+```
+
+Run `nextreader-source test <module.wasm> --cases cases.json --trace`.
+Add `--case server` to isolate the selection. The report gives counts and
+result digests. Put expected fields in the fixture to check private results.
+An HTTP lookup needs matching ordered synthetic `responses`. Only response
+origins and explicit `grants` from the selected manifest apply to that case.
+Omit `access`, `preferences` and `webview` for anonymous resolution.
+
+For an episode catalog in a mixed-role guest, use
 `{"op":"resolve","version":1,"role":"playback_index","work_key":"series-1"}`
-and an optional cursor. Omit part and asset selectors. Run
-`nextreader-source run <module.wasm> --cases <cases.json> --case episodes`.
-The role selects the host validator and is not sent to the guest. Keep
-fixture origins explicit. The resolver is anonymous and excludes browser
-state, credentials and supplied preferences. Individual CLI responses do
-not demonstrate app review, cancellation, multi-page limits or playback.
+with an optional cursor and no part or asset selector. The host consumes this
+role before dispatch. Replay alone cannot establish app consent, cancellation,
+multi-page limits or actual playback.
 
 ### Maintainer distribution gate
 
@@ -120,10 +172,15 @@ The app stops requesting pages from each installed guest when that guest reports
 
 The separate `nextreader-source` developer utility retains its raw `inspect`, `popular`, `search`, `details`, `chapters` and `chapter` commands. It continues to operate directly on an explicit file and origin, independently of the installed registry. Its HTTP test exception is restricted to the exact loopback hosts used by controlled fixtures. Raw output may include module payloads. Keep it out of diagnostics.
 
-The CLI process tests use the repository's existing compiled fixture and synthetic cached pages in temporary libraries. The raw utility exercises a loopback server. Build the fixture first using the Rust verification plan in [smart tests](smart-tests.md). Run the focused tests from `engine/`.
+Run the focused tests from `engine/`. The `playback_links` test supplies its own
+import-free WASM replies and needs no server. The legacy `wasm` test uses a
+loopback server and the compiled novel fixture. Build that fixture first using
+the Rust verification plan in [smart tests](smart-tests.md). The library
+tests use synthetic cached pages in temporary libraries.
 
 ```sh
 cargo test --locked -p nextreader_source_cli --test wasm
+cargo test --locked -p nextreader_source_cli --test playback_links
 cargo test --locked -p nextreader_engine --lib data::downloads
 cargo test --locked -p nextreader_cli --test sources --test downloads
 ```

@@ -424,6 +424,65 @@ class WasmLegacyMatch {
           bookUrl == other.bookUrl;
 }
 
+class WasmLibraryMediaItem {
+  final WasmSavedMedia media;
+  final Uint8List? artwork;
+  final double? progress;
+  final String? positionTitle;
+  final String? nextTitle;
+
+  const WasmLibraryMediaItem({
+    required this.media,
+    this.artwork,
+    this.progress,
+    this.positionTitle,
+    this.nextTitle,
+  });
+
+  @override
+  int get hashCode =>
+      media.hashCode ^
+      artwork.hashCode ^
+      progress.hashCode ^
+      positionTitle.hashCode ^
+      nextTitle.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmLibraryMediaItem &&
+          runtimeType == other.runtimeType &&
+          media == other.media &&
+          artwork == other.artwork &&
+          progress == other.progress &&
+          positionTitle == other.positionTitle &&
+          nextTitle == other.nextTitle;
+}
+
+class WasmLibraryMediaPage {
+  final List<WasmLibraryMediaItem> items;
+  final bool hasMore;
+  final WasmLibraryMediaItem? resume;
+
+  const WasmLibraryMediaPage({
+    required this.items,
+    required this.hasMore,
+    this.resume,
+  });
+
+  @override
+  int get hashCode => items.hashCode ^ hasMore.hashCode ^ resume.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmLibraryMediaPage &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          hasMore == other.hasMore &&
+          resume == other.resume;
+}
+
 class WasmListing {
   final String id;
   final String label;
@@ -446,6 +505,7 @@ class WasmRepoEntry {
   final String id;
   final String name;
   final String lang;
+  final List<String>? supportedTypes;
   final int version;
   final int abi;
   final bool nsfw;
@@ -460,6 +520,7 @@ class WasmRepoEntry {
     required this.id,
     required this.name,
     required this.lang,
+    this.supportedTypes,
     required this.version,
     required this.abi,
     required this.nsfw,
@@ -476,6 +537,7 @@ class WasmRepoEntry {
       id.hashCode ^
       name.hashCode ^
       lang.hashCode ^
+      supportedTypes.hashCode ^
       version.hashCode ^
       abi.hashCode ^
       nsfw.hashCode ^
@@ -494,6 +556,7 @@ class WasmRepoEntry {
           id == other.id &&
           name == other.name &&
           lang == other.lang &&
+          supportedTypes == other.supportedTypes &&
           version == other.version &&
           abi == other.abi &&
           nsfw == other.nsfw &&
@@ -799,6 +862,7 @@ class WasmSourceInspect {
   final String id;
   final String name;
   final String lang;
+  final List<String>? supportedTypes;
   final int version;
   final bool nsfw;
   final List<String> baseUrls;
@@ -810,6 +874,7 @@ class WasmSourceInspect {
     required this.id,
     required this.name,
     required this.lang,
+    this.supportedTypes,
     required this.version,
     required this.nsfw,
     required this.baseUrls,
@@ -823,6 +888,7 @@ class WasmSourceInspect {
       id.hashCode ^
       name.hashCode ^
       lang.hashCode ^
+      supportedTypes.hashCode ^
       version.hashCode ^
       nsfw.hashCode ^
       baseUrls.hashCode ^
@@ -838,6 +904,7 @@ class WasmSourceInspect {
           id == other.id &&
           name == other.name &&
           lang == other.lang &&
+          supportedTypes == other.supportedTypes &&
           version == other.version &&
           nsfw == other.nsfw &&
           baseUrls == other.baseUrls &&
@@ -849,6 +916,8 @@ class WasmSourceInspect {
 /// An absent capability hint is unknown on installs predating role negotiation.
 class WasmSourceProfile {
   final List<WasmListing>? listings;
+  final List<String>? supportedTypes;
+  final String? healthState;
   final WasmInstalledSource source;
   final bool extractor;
   final bool extractorOnly;
@@ -859,6 +928,8 @@ class WasmSourceProfile {
 
   const WasmSourceProfile({
     this.listings,
+    this.supportedTypes,
+    this.healthState,
     required this.source,
     required this.extractor,
     required this.extractorOnly,
@@ -871,6 +942,8 @@ class WasmSourceProfile {
   @override
   int get hashCode =>
       listings.hashCode ^
+      supportedTypes.hashCode ^
+      healthState.hashCode ^
       source.hashCode ^
       extractor.hashCode ^
       extractorOnly.hashCode ^
@@ -885,6 +958,8 @@ class WasmSourceProfile {
       other is WasmSourceProfile &&
           runtimeType == other.runtimeType &&
           listings == other.listings &&
+          supportedTypes == other.supportedTypes &&
+          healthState == other.healthState &&
           source == other.source &&
           extractor == other.extractor &&
           extractorOnly == other.extractorOnly &&

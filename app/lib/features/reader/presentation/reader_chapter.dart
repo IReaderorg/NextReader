@@ -197,8 +197,9 @@ class ReaderCounter extends StatelessWidget {
       child: Text(
         strings.chapterRatio(current, total),
         key: active && !reserveSpace ? const Key('reader-position') : null,
+        // The toolbar and the inline counter sit on different surfaces.
         style: Theme.of(context).textTheme.labelLarge
-            ?.copyWith(color: Theme.of(context).colorScheme.primary),
+            ?.copyWith(color: DefaultTextStyle.of(context).style.color),
         semanticsLabel: page == null
             ? strings.chapterPosition(current, total)
             : strings.setupPosition(current, total),

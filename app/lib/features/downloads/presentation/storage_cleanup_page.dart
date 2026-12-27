@@ -796,6 +796,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
             ActionTile(
               icon: Icons.photo_library_outlined,
               title: strings.storageHubClearImageCache,
+              showChevron: false,
               subtitle: strings.storageHubImageCacheDetail(
                 cache.currentSize,
                 kb,
@@ -806,6 +807,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
               ActionTile(
                 icon: Icons.collections_outlined,
                 title: strings.maintenanceCovers,
+                showChevron: false,
                 subtitle: strings.maintenanceCoverHint,
                 onTap: _locked ? null : () => _coverCache(store),
               ),
@@ -818,17 +820,20 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
               ActionTile(
                 icon: Icons.menu_book_outlined,
                 title: strings.maintenanceEpub,
+                showChevron: false,
                 onTap: _locked ? null : () => _import(store, 'epub'),
               ),
               ActionTile(
                 icon: Icons.collections_bookmark_outlined,
                 title: strings.appHomeComicImport,
+                showChevron: false,
                 subtitle: strings.appHomeComicHint,
                 onTap: _locked ? null : () => _import(store, 'cbz'),
               ),
               ActionTile(
                 icon: Icons.picture_as_pdf_outlined,
                 title: strings.maintenancePdf,
+                showChevron: false,
                 subtitle: strings.maintenancePdfHint,
                 onTap: _locked ? null : () => _import(store, 'pdf'),
               ),
@@ -850,12 +855,14 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 ActionTile(
                   icon: Icons.storage_rounded,
                   title: strings.maintenanceChapters,
+                  showChevron: false,
                   subtitle: strings.maintenanceChapterHint,
                   onTap: _locked ? null : () => _reindex(store, false),
                 ),
                 ActionTile(
                   icon: Icons.category_outlined,
                   title: strings.maintenanceCategories,
+                  showChevron: false,
                   subtitle: strings.maintenanceCategoryHint,
                   onTap: _locked ? null : () => _reindex(store, true),
                 ),
@@ -904,6 +911,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 ActionTile(
                   icon: Icons.delete_forever_outlined,
                   title: strings.libraryClearTitle,
+                  showChevron: false,
                   subtitle: strings.libraryClearHint,
                   onTap: _locked || _page?.books == 0
                       ? null
@@ -913,6 +921,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 ActionTile(
                   icon: Icons.delete_sweep_outlined,
                   title: strings.maintenanceClearDownloads,
+                  showChevron: false,
                   subtitle: strings.maintenanceClearDownloadsHint,
                   onTap: _locked
                       ? null
@@ -925,12 +934,14 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 ActionTile(
                   icon: Icons.category_outlined,
                   title: strings.filingReset,
+                  showChevron: false,
                   subtitle: strings.filingResetHint,
                   onTap: _locked ? null : () => _resetCategories(store),
                 ),
               ActionTile(
                 icon: Icons.restart_alt_rounded,
                 title: strings.storageHubResetReader,
+                showChevron: false,
                 subtitle: strings.storageHubResetReaderHint,
                 onTap: _locked ? null : () => _resetReaderDefaults(settings),
               ),
@@ -938,6 +949,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 ActionTile(
                   icon: Icons.palette_outlined,
                   title: strings.storageHubResetThemes,
+                  showChevron: false,
                   subtitle: strings.storageHubResetThemesHint,
                   onTap: _locked ? null : () => _resetCustomThemes(settings),
                 ),
@@ -945,12 +957,14 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 ActionTile(
                   icon: Icons.undo_rounded,
                   title: strings.maintenanceUndoThemes,
+                  showChevron: false,
                   subtitle: strings.maintenanceUndoHint,
                   onTap: _locked ? null : () => _undoThemes(settings),
                 ),
               ActionTile(
                 icon: Icons.view_quilt_outlined,
                 title: strings.storageHubResetLibrary,
+                showChevron: false,
                 subtitle: strings.storageHubResetLibraryHint,
                 onTap: _locked ? null : () => _resetLibraryLayout(settings),
               ),
@@ -964,11 +978,12 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Card(
+      margin: EdgeInsets.zero,
       color: colors.surfaceContainerLow,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      shape: const RoundedRectangleBorder(borderRadius: Space.card),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(Space.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

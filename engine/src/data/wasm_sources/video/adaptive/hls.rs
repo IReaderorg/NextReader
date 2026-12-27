@@ -356,16 +356,16 @@ pub(super) fn render(
             continue;
         }
         let nested;
-        let playlist = if master {
+        let (playlist_base, playlist) = if master {
             nested = build.load(&row.url)?;
-            if validate(&nested)? {
+            if validate(&nested.1)? {
                 return Err(UNSUPPORTED.into());
             }
-            &nested
+            (&nested.0, nested.1.as_str())
         } else {
-            text
+            (&row.url, text)
         };
-        let mut media = media::parse(build, &row.url, playlist, row.audio)?;
+        let mut media = media::parse(build, playlist_base, playlist, row.audio)?;
         if media.live && !build.asset.quality.live {
             return Err(DENIED.into());
         }

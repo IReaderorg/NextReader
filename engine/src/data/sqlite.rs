@@ -273,7 +273,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 54;
+pub const SCHEMA_VERSION: u32 = 55;
 
 // A recovery database can have a lower version while retaining later objects.
 // Run the original DDL on ordinary upgrades. On a collision, require the entire
@@ -957,6 +957,12 @@ impl SqliteLibrary {
                      END;",
                 )?;
                 txn.pragma_update(None, "user_version", 54)
+                    .map_err(db_error)?;
+            }
+            if current < 55 {
+                // Derived shelf metadata. No inferred history for old profiles.
+                install_group(&txn, super::wasm_sources::saved::shelf::SCHEMA)?;
+                txn.pragma_update(None, "user_version", 55)
                     .map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;

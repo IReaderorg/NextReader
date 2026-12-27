@@ -50,8 +50,9 @@ def files(folder):
 
 
 class Artifacts:
-    def __init__(self, root=ROOT):
+    def __init__(self, root=ROOT, *, community_defaults=False):
         self.root = root
+        self.include_community = community_defaults
         self.app = root / "app"
         self.output = self.app / "build/web"
         self.stamp = root / ".local/build/web.json"
@@ -87,8 +88,10 @@ class Artifacts:
         if overrides.exists():
             watched.append(overrides)
         flags = [os.getenv(key) for key in ("FLUTTER_WEB_CANVASKIT_URL", "DART_DEFINES")]
-        defaults = self.community_defaults()
-        if defaults.is_file():
+        if self.include_community:
+            defaults = self.community_defaults()
+            if not plain(defaults.parent, directory=True) or not plain(defaults):
+                raise BuildError("Explicit community defaults require a local configuration file.")
             flags.append(hashlib.sha256(defaults.read_bytes()).hexdigest())
         signature = [OWNER, BUILD, flags, fingerprint(self.app, watched)]
         return hashlib.sha256(json.dumps(signature).encode()).hexdigest()
@@ -155,14 +158,15 @@ def main(args):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["status", "invalidate", "ensure", "check"])
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--community-defaults", action="store_true")
     options = parser.parse_args(args)
     start = time.monotonic()
-    cache = Artifacts()
+    cache = Artifacts(community_defaults=options.community_defaults)
     try:
         if options.action == "ensure":
             def compile_web():
                 build_args = BUILD[1:]
-                if cache.community_defaults().is_file():
+                if cache.include_community:
                     build_args.append("--dart-define-from-file=../.local/ireader-community.json")
                 subprocess.run([shutil.which("flutter") or "flutter", *build_args], cwd=cache.app, check=True,
                                stdout=sys.stderr if options.json else None)

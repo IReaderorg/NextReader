@@ -597,6 +597,11 @@ void main() {
     await linked.readNow(book.id, 1, () => true);
     expect(catalog.calls, ['Summer', 'Summer']);
     expect((await library.read(book.id, 1)).text, 'Read Summer');
+    await registry.enable(source.id, false);
+    await linked.readNow(book.id, 1, () => true);
+    expect(catalog.calls, ['Summer', 'Summer']);
+    expect((await library.read(book.id, 1)).text, 'Read Summer');
+    await registry.enable(source.id, true);
     await linked.save(
       source,
       catalog.current,

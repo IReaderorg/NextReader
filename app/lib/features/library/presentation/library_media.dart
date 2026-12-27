@@ -1,0 +1,452 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../design/controls.dart';
+import '../../../design/motion.dart';
+import '../../../design/navigation.dart';
+import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
+import '../../../settings.dart';
+import '../../sources/domain/registry.dart';
+import '../../sources/domain/saved_media.dart' show SavedMedia;
+import '../../sources/presentation/saved_media_access.dart';
+import '../domain/shelf/shelf_media.dart';
+import 'book_cover.dart';
+import 'book_tile.dart';
+import 'book_viewport.dart';
+import 'library_modes.dart';
+import 'library_resume.dart';
+
+/// One local installation snapshot for the rendered shelf. Label and source
+/// changes can redraw visible tiles without re-querying book IDs or positions.
+class LibrarySourceNames extends StatefulWidget {
+  const LibrarySourceNames({
+    super.key,
+    required this.registry,
+    required this.builder,
+  });
+  final SourceRegistry registry;
+  final WidgetBuilder builder;
+
+  @override
+  State<LibrarySourceNames> createState() => _LibrarySourceNamesState();
+}
+
+class _LibrarySourceNamesState extends State<LibrarySourceNames> {
+  late Stream<void> _changes = _watch(widget.registry);
+
+  Stream<void> _watch(SourceRegistry registry) async* {
+    try {
+      await registry.load();
+    } catch (_) {
+      // Books stay usable if the local installation list cannot be read.
+    }
+    yield null;
+    yield* registry.changes;
+  }
+
+  @override
+  void didUpdateWidget(LibrarySourceNames oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.registry, oldWidget.registry)) {
+      _changes = _watch(widget.registry);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream: _changes,
+    builder: (context, _) => widget.builder(context),
+  );
+}
+
+/// The repository owns filtering, cursor order, cached thumbnails and progress.
+/// The universal shelf hosts a horizontal page in its existing scroll view.
+/// Dedicated modes use the same lazy viewport and frames as the book shelf.
+class LibraryMediaView extends StatefulWidget {
+  const LibraryMediaView({
+    super.key,
+    required this.queries,
+    required this.registry,
+    required this.settings,
+    required this.mode,
+    required this.style,
+    required this.search,
+    required this.showResume,
+    required this.onSources,
+    required this.openItem,
+    this.emptyBooks,
+  });
+
+  final LibraryMediaQueries queries;
+  final SourceRegistry registry;
+  final ReadingPreferences settings;
+  final LibraryMode mode;
+  final LibraryStyle style;
+  final String? search;
+  final bool showResume;
+  final VoidCallback onSources;
+  final Future<void> Function(BuildContext context, SavedMedia item) openItem;
+  final Widget? emptyBooks;
+
+  @override
+  State<LibraryMediaView> createState() => _LibraryMediaViewState();
+}
+
+class _LibraryMediaViewState extends State<LibraryMediaView> {
+  final _cursors = <int?>[null];
+  Future<LibraryMediaPage>? _page;
+  Timer? _debounce;
+  bool _opening = false;
+
+  bool get _rail =>
+      widget.mode == LibraryMode.universal && widget.emptyBooks == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  @override
+  void didUpdateWidget(LibraryMediaView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mode != widget.mode ||
+        (oldWidget.emptyBooks == null) != (widget.emptyBooks == null) ||
+        oldWidget.search != widget.search ||
+        !identical(oldWidget.queries, widget.queries) ||
+        !identical(oldWidget.registry, widget.registry)) {
+      _cursors.length = 1;
+      _start();
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _start() {
+    _debounce?.cancel();
+    _page = null;
+    if (widget.search?.isNotEmpty == true) {
+      _debounce = Timer(const Duration(milliseconds: 180), _refresh);
+    } else {
+      _page = _load();
+    }
+  }
+
+  Future<LibraryMediaPage> _load() async {
+    return widget.queries.queryLibraryMedia(
+      mode: widget.mode.name,
+      search: widget.search ?? '',
+      before: _cursors.last,
+      limit: _rail ? 8 : 24,
+    );
+  }
+
+  void _refresh() {
+    if (!mounted || widget.settings.incognito) return;
+    _debounce?.cancel();
+    final page = _load();
+    setState(() {
+      _page = page;
+    });
+  }
+
+  Future<void> _open(LibraryMediaItem row) async {
+    if (_opening || ModalRoute.isCurrentOf(context) != true) return;
+    final page = _page;
+    _opening = true;
+    try {
+      await widget.openItem(context, row.media);
+    } catch (_) {
+      if (mounted &&
+          identical(page, _page) &&
+          savedMediaAccess(context) != null) {
+        notify(context, context.l10n.savedMediaFailed);
+      }
+    } finally {
+      _opening = false;
+      if (mounted &&
+          identical(page, _page) &&
+          savedMediaAccess(context) != null) {
+        _refresh();
+      }
+    }
+  }
+
+  Widget _art(LibraryMediaItem row, ShelfLayout layout) {
+    final item = row.media;
+    final (icon, _) = savedMediaKind(context.l10n, item.kind);
+    final bytes = row.artwork;
+    return BookArtwork(
+      identity: (item.id, bytes),
+      seed: item.id,
+      width: null,
+      load: bytes == null ? null : () async => bytes,
+      missingLabel: layout == ShelfLayout.cover
+          ? BookCaption(title: item.title, author: '', overlay: true)
+          : Center(
+              child: Icon(icon, color: Theme.of(context).colorScheme.onSurface),
+            ),
+    );
+  }
+
+  Widget _tile(LibraryMediaItem row, ShelfLayout layout, double? ratio) {
+    final item = row.media;
+    final style = widget.style;
+    final s = context.l10n;
+    final (_, kind) = savedMediaKind(s, item.kind);
+    final source = savedMediaSourceName(context, item);
+    final noSource = source == null;
+    final mark = style.progress && item.hasPosition && row.progress == null;
+    final colors = Theme.of(context).colorScheme;
+    final details = [
+      if (source == null) s.savedMediaUnavailable,
+      if (style.progress && row.positionTitle != null)
+        row.positionTitle!
+      else if (style.progress && item.hasPosition && row.progress == null)
+        s.savedMediaPosition,
+      if (style.metadata) kind,
+      if (style.source && source != null) source,
+    ];
+    return BookTile(
+      key: ValueKey(item.id),
+      title: item.title,
+      author: details.join(' · '),
+      layout: layout,
+      coverRatio: ratio,
+      progress: style.progress ? row.progress : null,
+      badges: layout == ShelfLayout.cover && (noSource || mark)
+          ? Tooltip(
+              message: noSource
+                  ? s.savedMediaUnavailable
+                  : s.savedMediaPosition,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: Space.book,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.xs),
+                  child: Icon(
+                    noSource ? Icons.block_rounded : Icons.bookmark_rounded,
+                    size: 18,
+                    color: colors.onSurface,
+                  ),
+                ),
+              ),
+            )
+          : null,
+      cover: _art(row, layout),
+      onTap: source == null ? null : () => unawaited(_open(row)),
+    );
+  }
+
+  Widget? _resume(LibraryMediaItem? row) {
+    if (row == null ||
+        !widget.showResume ||
+        !widget.style.resume ||
+        widget.search != null ||
+        _cursors.length > 1) {
+      return null;
+    }
+    final source = savedMediaSourceName(context, row.media);
+    if (source == null) return null;
+    final style = widget.style;
+    return LibraryResume(
+      art: _art(row, ShelfLayout.list),
+      ratio: _ratio(row) ?? Space.coverRatio,
+      title: row.media.title,
+      label: context.l10n.resume,
+      details: [
+        if (style.progress && row.positionTitle != null) row.positionTitle!,
+        if (style.source) source,
+      ].join(' · '),
+      progress: style.progress ? row.progress : null,
+      nextTitle: style.metadata ? row.nextTitle : null,
+      nextLabel: switch (row.media.kind) {
+        'series' ||
+        'anime' ||
+        'serial' ||
+        'tv' => context.l10n.libraryModesNextEpisode,
+        'manga' ||
+        'manhua' ||
+        'manhwa' ||
+        'comic' ||
+        'cbz' => context.l10n.nextChapter,
+        _ => null,
+      },
+      onOpen: () => unawaited(_open(row)),
+    );
+  }
+
+  double? _ratio(LibraryMediaItem row) {
+    if (!_rail) return widget.style.ratioFor(widget.mode);
+    // Only the presentation shape is inferred here. The engine decides
+    // membership, including records outside the named media groups.
+    final mode = switch (row.media.kind) {
+      'audiobook' || 'podcast' || 'radio' => LibraryMode.audio,
+      'series' || 'serial' || 'anime' || 'tv' => LibraryMode.series,
+      _ => LibraryMode.universal,
+    };
+    return widget.style.ratioFor(mode);
+  }
+
+  Widget? _pager(LibraryMediaPage page) {
+    if (!page.hasMore && _cursors.length == 1) return null;
+    final s = context.l10n;
+    return Row(
+      children: [
+        IconButton(
+          tooltip: s.imageReaderPrevious,
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: _cursors.length == 1
+              ? null
+              : () {
+                  _cursors.removeLast();
+                  _refresh();
+                },
+        ),
+        Expanded(
+          child: Text(
+            s.savedMediaPage(_cursors.length),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        IconButton(
+          tooltip: s.nextPage,
+          icon: const Icon(Icons.arrow_forward_rounded),
+          onPressed: !page.hasMore || page.items.isEmpty
+              ? null
+              : () {
+                  _cursors.add(page.items.last.media.id);
+                  _refresh();
+                },
+        ),
+      ],
+    );
+  }
+
+  Widget _horizontal(LibraryMediaPage page) {
+    final s = context.l10n;
+    final scaler = MediaQuery.textScalerOf(context);
+    final large = scaler.scale(14) > 20;
+    final height = large ? 104.0 : 148.0;
+    final caption = 10 + scaler.scale(56);
+    final resume = _resume(page.resume);
+    final pager = _pager(page);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?resume,
+        SectionHeader(s.savedMediaTitle),
+        SizedBox(
+          height: height + caption,
+          child: ListView.separated(
+            key: ValueKey(_cursors.last),
+            primary: false,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: Space.shelfMargin),
+            itemCount: page.items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: Space.shelfGap),
+            itemBuilder: (context, index) {
+              final row = page.items[index];
+              final ratio = _ratio(row) ?? Space.coverRatio;
+              final width = large ? 224.0 : height / ratio;
+              return SizedBox(
+                width: width,
+                child: _tile(
+                  row,
+                  ShelfLayout.comfortable,
+                  large ? height / width : ratio,
+                ),
+              );
+            },
+          ),
+        ),
+        ?pager,
+      ],
+    );
+  }
+
+  Widget _results(LibraryMediaPage page) {
+    final s = context.l10n;
+    if (page.items.isEmpty) {
+      if (_cursors.length > 1) return _pager(page)!;
+      if (widget.emptyBooks != null) return widget.emptyBooks!;
+      if (_rail) return const SizedBox.shrink();
+      final searching = widget.search?.isNotEmpty == true;
+      return EmptyPanel(
+        icon: widget.mode.icon,
+        title: searching ? s.savedMediaNoResults : s.libraryModesNoMedia,
+        message: searching ? s.savedMediaTrySearch : s.savedMediaHint,
+        action: searching
+            ? null
+            : FilledButton.icon(
+                onPressed: widget.onSources,
+                icon: const Icon(Icons.explore_rounded),
+                label: Text(s.shelfBrowseSources),
+              ),
+      );
+    }
+    if (_rail) return _horizontal(page);
+    final settings = widget.settings;
+    final style = widget.style;
+    final ratio = style.ratioFor(widget.mode);
+    return BookViewport(
+      key: ValueKey((widget.mode, _cursors.last)),
+      layout: style.layout ?? settings.layout,
+      columns: style.columnsFor(settings, MediaQuery.orientationOf(context)),
+      coverRatio: ratio,
+      itemCount: page.items.length,
+      header: _resume(page.resume),
+      footer: _pager(page),
+      itemBuilder: (_, index, layout) =>
+          _tile(page.items[index], layout, ratio),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (savedMediaAccess(context) == null) return const SizedBox.shrink();
+    return FutureBuilder<LibraryMediaPage>(
+      future: _page,
+      builder: (context, state) {
+        if (state.connectionState != ConnectionState.done) {
+          return _rail
+              ? const LoadingBar()
+              : const Center(child: LoadingSpinner());
+        }
+        if (state.hasError) {
+          final s = context.l10n;
+          if (!_rail) {
+            return EmptyPanel(
+              icon: widget.mode.icon,
+              title: s.savedMediaFailed,
+              message: s.savedMediaHint,
+              action: TextButton(onPressed: _refresh, child: Text(s.retry)),
+            );
+          }
+          return Center(
+            child: TextButton.icon(
+              onPressed: _refresh,
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(s.savedMediaFailed),
+            ),
+          );
+        }
+        final page = state.requireData;
+        if (page.items.isEmpty) return _results(page);
+        return LibrarySourceNames(
+          registry: widget.registry,
+          builder: (_) => _results(page),
+        );
+      },
+    );
+  }
+}

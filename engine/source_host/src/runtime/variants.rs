@@ -282,7 +282,15 @@ impl WasmSourceHost {
                     .map_err(manifest_error)?,
                 Directory::Bundle(_)
             );
+        let supported_types = if features.extractor_only() {
+            Vec::new()
+        } else {
+            media::PackageTypes::read(&module)
+                .map_err(manifest_error)?
+                .for_source(&review.manifest.id, review.media.as_ref())
+        };
         Ok(InstallationReview {
+            supported_types,
             listings,
             ireader_ids,
             review,

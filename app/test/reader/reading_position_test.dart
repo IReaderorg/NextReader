@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
+import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
 import 'package:nextreader/features/translation/domain/saved_translation.dart';
 import 'package:nextreader/features/translation/translation.dart';
@@ -284,12 +285,18 @@ void main() {
       expect(library.headings, [0]);
       final next = library.blockedHeadings[1] = Completer<void>();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(find.byType(ReaderTopBar), findsNothing);
+      expect(find.byType(ReaderNavigationBar), findsNothing);
+      expect(find.byType(BackButton).hitTestable(), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       expect(library.headings, [0, 1]);
       expect(library.openings, [0]);
       next.complete();
       await tester.pumpAndSettle();
       expect(library.openings, [0, 1]);
+      expect(find.byType(ReaderTopBar), findsOneWidget);
+      expect(find.byType(ReaderNavigationBar), findsOneWidget);
 
       final lateTurn = library.blockedHeadings[2] = Completer<void>();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);

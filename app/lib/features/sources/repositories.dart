@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'data/repositories/preferences.dart';
 import 'domain/repositories/directory.dart';
 import 'domain/repositories/releases.dart';
+import 'domain/source.dart' show SaveSelection;
 import 'presentation/add_source_page.dart';
 import 'presentation/repositories/repositories_page.dart';
 import 'source_services.dart';
@@ -56,7 +57,10 @@ Future<void> syncInstalledRepositories() async {
   }
 }
 
-Future<void> showRepositories(BuildContext context) async {
+Future<void> showRepositories(
+  BuildContext context, {
+  SaveSelection? onSave,
+}) async {
   await syncInstalledRepositories();
   if (!context.mounted) return;
   await Navigator.of(context).push<void>(
@@ -66,7 +70,11 @@ Future<void> showRepositories(BuildContext context) async {
         registry: sourceRegistry,
         review: (context, url, index) => Navigator.of(context).push<bool>(
           MaterialPageRoute(
-            builder: (_) => AddSourcePage(repository: url, initialIndex: index),
+            builder: (_) => AddSourcePage(
+              repository: url,
+              initialIndex: index,
+              onSave: onSave,
+            ),
           ),
         ),
       ),

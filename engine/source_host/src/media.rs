@@ -10,6 +10,9 @@ use serde::{Deserialize, Deserializer};
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod source_types;
+pub use source_types::{PackageTypes, SourceTypes};
+
 const MAX_ENRICHED_MANIFEST: usize = 64 * 1024;
 pub(crate) const MAX_REPLY_BYTES: usize = 256 * 1024;
 const INVALID: &str = "media.invalid";

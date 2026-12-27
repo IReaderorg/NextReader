@@ -20,6 +20,18 @@ typedef SavedMediaReview = ({
 });
 typedef SavedMediaPage = ({List<SavedMedia> items, bool hasMore});
 
+/// Optional capability for attaching a thumbnail already present in the
+/// current session. The image locator is transient and must never be fetched
+/// or persisted by this operation.
+abstract interface class SavedMediaArtwork {
+  Future<void> cacheSavedMediaArtwork(
+    Source source,
+    SavedMedia row,
+    Uri image, {
+    required bool Function() approved,
+  });
+}
+
 abstract interface class SavedMediaStore {
   Future<SavedMediaReview?> reviewMedia(Source source, Uri book);
   Future<SavedMedia> saveMedia(

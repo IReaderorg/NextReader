@@ -1646,6 +1646,39 @@ Future<WasmSavedMediaPage> wasmSavedMediaPage({
   before: before,
 );
 
+/// Offline shelf projection. Does not open a source session or resolve media.
+Future<WasmLibraryMediaPage> wasmLibraryMedia({
+  required String db,
+  required String mode,
+  required String search,
+  int? before,
+  required int limit,
+}) => RustLib.instance.api.crateApiWasmLibraryMedia(
+  db: db,
+  mode: mode,
+  search: search,
+  before: before,
+  limit: limit,
+);
+
+/// Keep a thumbnail already seen in the current source session on an
+/// explicitly saved title. A miss never triggers a network request.
+Future<void> wasmSavedMediaCacheArtwork({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required int savedId,
+  required String imageUrl,
+}) => RustLib.instance.api.crateApiWasmSavedMediaCacheArtwork(
+  db: db,
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  savedId: savedId,
+  imageUrl: imageUrl,
+);
+
 Future<void> wasmSavedMediaRemove({
   required String db,
   required WasmSavedMedia item,
@@ -2762,6 +2795,26 @@ Future<void> videoDestinationControl({
 
 Future<void> videoDestinationRevoke({required String handle}) =>
     RustLib.instance.api.crateApiVideoDestinationRevoke(handle: handle);
+
+/// A single playback-scoped origin. Reading a request never contacts it.
+Future<String?> videoRedirectOrigin({
+  required String dir,
+  required String ticket,
+}) =>
+    RustLib.instance.api.crateApiVideoRedirectOrigin(dir: dir, ticket: ticket);
+
+/// Resolve only a pending redirect for this profile and current ticket.
+Future<void> videoRedirectDecision({
+  required String dir,
+  required String ticket,
+  required String origin,
+  required bool approved,
+}) => RustLib.instance.api.crateApiVideoRedirectDecision(
+  dir: dir,
+  ticket: ticket,
+  origin: origin,
+  approved: approved,
+);
 
 Future<void> closeVideo({required String ticket}) =>
     RustLib.instance.api.crateApiCloseVideo(ticket: ticket);

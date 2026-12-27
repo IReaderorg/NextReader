@@ -243,7 +243,6 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     setState(() {
       _issue = SourceIssue.cancelled;
       _approved = null;
-      _chrome = true;
     });
   }
 
@@ -577,7 +576,6 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
           _activate(plan);
         } else {
           _approved = null;
-          _chrome = true;
         }
       });
     } catch (error) {
@@ -598,7 +596,6 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         }
         _issue = issue;
         _approved = null;
-        _chrome = true;
       });
     }
     _syncDisplay();
@@ -763,7 +760,6 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
           _storyStorage = null;
           _approved = null;
           _issue = failure.issue;
-          _chrome = true;
         });
         _syncDisplay();
       }
@@ -867,6 +863,11 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final s = context.l10n;
     final pictures = _pictures;
     final plan = _plan;
+    final loading =
+        !_expired &&
+        pictures == null &&
+        (_cancelLookup != null ||
+            (!_needsReview && _issue == null && plan == null));
     final copy = plan?.download;
     final title = _expired || _lookingUp || _chapter >= _chapters.length
         ? s.imageReaderOnline
@@ -877,7 +878,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
           ? null
           : Theme.of(context).colorScheme.surfaceContainerLowest,
       extendBodyBehindAppBar: pictures != null && !_readingStory,
-      appBar: _chrome || pictures == null
+      appBar: !loading && _chrome
           ? AppBar(
               leading: const BackButton(),
               title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -947,9 +948,35 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
               marks: _marks,
               onSelect: _selectChapter,
             ),
-      body: pictures == null
+      body: pictures != null
+          ? _viewerBody(pictures)
+          : !loading && _chrome
           ? SafeArea(child: _review(context))
-          : _viewerBody(pictures),
+          : CallbackShortcuts(
+              bindings: {
+                const SingleActivator(
+                  LogicalKeyboardKey.escape,
+                  includeRepeats: false,
+                ): () =>
+                    Navigator.maybePop(context),
+              },
+              child: Focus(
+                autofocus: true,
+                skipTraversal: true,
+                child: ReaderLoadView(
+                  child: !loading
+                      ? _review(context)
+                      : _cancelLookup == null
+                      ? null
+                      : _IllustratedLookupProgress(
+                          label: _needsReview
+                              ? s.imageReaderLoadingChapters
+                              : s.imageReaderLoadingPages,
+                          onCancel: _interrupt,
+                        ),
+                ),
+              ),
+            ),
     );
   }
 
@@ -961,14 +988,6 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       if (_tickerEnabled && !_drawer && _canLookup(revision)) action();
     };
 
-    if (!_expired && _cancelLookup != null) {
-      return _IllustratedLookupProgress(
-        label: _needsReview
-            ? s.imageReaderLoadingChapters
-            : s.imageReaderLoadingPages,
-        onCancel: _interrupt,
-      );
-    }
     if (!_expired && _needsReview) {
       return _IllustratedLookupReview(
         selection: widget.selection,
@@ -980,18 +999,28 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       return EmptyPanel(
         title: s.imageReaderOnline,
         message: _expired ? s.imageReaderAccessExpired : issue!.label(s),
-        action: TextButton(
-          onPressed: _expired
-              ? () => Navigator.pop(context)
-              : reviewed(
-                  () => _open(_chapter, position: _position, saved: _restoring),
-                ),
-          child: Text(_expired ? s.close : s.retry),
+        action: Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            TextButton(
+              onPressed: _expired
+                  ? () => Navigator.pop(context)
+                  : reviewed(
+                      () => _open(
+                        _chapter,
+                        position: _position,
+                        saved: _restoring,
+                      ),
+                    ),
+              child: Text(_expired ? s.close : s.retry),
+            ),
+            if (!_chrome && !_expired && !_lookingUp && _chapters.length > 1)
+              TextButton(onPressed: _showChapters, child: Text(s.chapters)),
+          ],
         ),
       );
     }
-    final plan = _plan;
-    if (plan == null) return const Center(child: CircularProgressIndicator());
+    final plan = _plan!;
     final theme = Theme.of(context);
     return Align(
       alignment: Alignment.topCenter,

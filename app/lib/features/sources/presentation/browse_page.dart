@@ -14,8 +14,16 @@ import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';
+import '../../library/domain/library.dart' show Book;
+import '../../library/domain/shelf/shelf_media.dart';
+import '../../library/domain/shelf/shelf_view.dart';
+import '../../library/presentation/book_cover.dart' show BookCover;
+import '../../library/presentation/book_lookup.dart';
 import '../../library/presentation/book_tile.dart';
 import '../../library/presentation/book_viewport.dart';
+import '../../library/presentation/library_media.dart' show LibraryMediaView;
+import '../../library/presentation/open_library_book.dart';
+import '../../library/presentation/shelf_pages.dart';
 import '../../preferences/presentation/library_display.dart';
 import '../../security/security_controller.dart';
 import '../domain/browse_feed.dart';
@@ -25,10 +33,14 @@ import '../domain/use_cases.dart';
 import 'browse_filters.dart';
 import 'details_page.dart';
 import 'catalog_cover.dart';
+import 'saved_media.dart' show SavedMediaShelf;
 import 'shared.dart';
 import 'source_discovery.dart';
 import 'source_recovery.dart';
 import 'source_settings_page.dart';
+
+part 'global_search.dart';
+part 'global_library_results.dart';
 
 List<Source> searchableSources(SourceRegistry registry) => [
   for (final entry in registry.entries)
@@ -85,23 +97,61 @@ Future<void> showSourceSearch(
   );
 }
 
-class BrowsePage extends StatefulWidget {
+class BrowsePage extends StatelessWidget {
   const BrowsePage({
     super.key,
     required this.sources,
     required this.onSave,
     this.searchOnly = false,
     this.draft,
-  });
+  }) : _includeLibrary = false;
+
+  const BrowsePage.global({super.key, required this.onSave})
+    : sources = const [],
+      draft = null,
+      searchOnly = true,
+      _includeLibrary = true;
+
+  final bool _includeLibrary;
   final bool searchOnly;
   final ({String text, bool Function() active})? draft;
   final List<Source> sources;
   final SaveSelection onSave;
+
   @override
-  State<BrowsePage> createState() => _BrowsePageState();
+  Widget build(BuildContext context) => _includeLibrary
+      ? _GlobalSearch(onSave: onSave)
+      : _SourceBrowse(
+          sources: sources,
+          onSave: onSave,
+          searchOnly: searchOnly,
+          draft: draft,
+        );
 }
 
-class _BrowsePageState extends State<BrowsePage> {
+abstract class _CatalogPage extends StatefulWidget {
+  const _CatalogPage({required this.onSave});
+
+  final SaveSelection onSave;
+}
+
+class _SourceBrowse extends _CatalogPage {
+  const _SourceBrowse({
+    required super.onSave,
+    required this.sources,
+    required this.searchOnly,
+    required this.draft,
+  });
+
+  final List<Source> sources;
+  final bool searchOnly;
+  final ({String text, bool Function() active})? draft;
+
+  @override
+  State<_SourceBrowse> createState() => _BrowsePageState();
+}
+
+class _BrowsePageState extends _CatalogState<_SourceBrowse> {
   // Only an explicit submission sends the editable title to the sources.
   late final _input = TextEditingController(
     text: widget.draft?.text.characters
@@ -109,12 +159,10 @@ class _BrowsePageState extends State<BrowsePage> {
         .toString(),
   );
   final _scroll = ScrollController();
-  final _saving = <(String, Uri)>{};
-  final _saved = <(String, Uri)>{};
-  late final SourceLibrary _downloads;
   late final BrowseFeed _feed;
   late final StreamSubscription<void> _changes;
   late bool _searching;
+  @override
   bool _expired = false;
   int _catalogRequest = 0;
 
@@ -154,13 +202,15 @@ class _BrowsePageState extends State<BrowsePage> {
 
   ShelfLayout? _localLayout;
   String? _resultSource;
+  @override
+  bool get _fromSearch => _feed.query.isNotEmpty;
+  @override
   bool get _globalSearch => widget.searchOnly || widget.sources.length > 1;
 
   @override
   void initState() {
     super.initState();
     catalogSession.addListener(_permissionChanged);
-    _downloads = DownloadScope.of(context);
     _feed = BrowseFeed(
       widget.sources,
       FindBooks(_downloads.catalog),
@@ -183,6 +233,7 @@ class _BrowsePageState extends State<BrowsePage> {
     }
   }
 
+  @override
   bool _allowed(Source source) {
     if (!mounted || widget.draft?.active() == false) return false;
     final item = _downloads.registry.find(source.id);
@@ -258,57 +309,6 @@ class _BrowsePageState extends State<BrowsePage> {
     _searching = false;
     _input.clear();
     _load(query: '');
-  }
-
-  Future<void> _add(BookMatch match) async {
-    final key = (match.source.id, match.book.url);
-    if (_saving.contains(key) || !_allowed(match.source) || _expired) return;
-    if (_feed.query.isEmpty &&
-        ReadingScope.maybeOf(context)?.onlyUpdateOnFinding == true) {
-      notify(context, context.l10n.readerOnlyUpdateHint);
-      return;
-    }
-    setState(() => _saving.add(key));
-    try {
-      final visit = await _downloads.visitCatalog(match);
-      final linked = await visit.lookup();
-      if (!mounted || !_allowed(match.source) || _expired) return;
-      if (linked != null) {
-        _saved.add(key);
-        notify(context, context.l10n.inLibrary);
-        return;
-      }
-      _saved.remove(key);
-      final media = !match.source.adult && match.source.mayHaveContent;
-      final BookDetails details;
-      try {
-        details = await visit.details;
-      } catch (error) {
-        if (!media ||
-            !const {
-              SourceIssue.noMatch,
-              SourceIssue.unsupportedFormat,
-              SourceIssue.illustratedChapter,
-            }.contains(SourceFailure.reason(error))) {
-          rethrow;
-        }
-        await _details(match, visit: visit);
-        return;
-      }
-      if (!mounted || !_allowed(match.source) || _expired) return;
-      if (details.chapters.isEmpty) {
-        if (!media) throw const SourceFailure(SourceIssue.noMatch);
-        await _details(match, visit: visit);
-        return;
-      }
-      await widget.onSave(visit.source, details, const []);
-      _saved.add(key);
-      if (mounted) notify(context, context.l10n.addedToLibrary);
-    } catch (e) {
-      if (mounted) notify(context, sourceMessage(context.l10n, e));
-    } finally {
-      if (mounted) setState(() => _saving.remove(key));
-    }
   }
 
   Future<void> _layout(ShelfLayout next) async {
@@ -624,6 +624,79 @@ class _BrowsePageState extends State<BrowsePage> {
       },
     ),
   );
+}
+
+/// The catalog, title search and reviewed global results share the same
+/// details, membership and long-press actions. Local hits never enter here.
+abstract class _CatalogState<T extends _CatalogPage> extends State<T> {
+  final _saving = <(String, Uri)>{};
+  final _saved = <(String, Uri)>{};
+  late final SourceLibrary _downloads = DownloadScope.of(context);
+
+  bool get _expired;
+  bool get _globalSearch;
+  bool get _fromSearch;
+  bool _allowed(Source source);
+  Object? get _review => null;
+
+  Future<void> _add(BookMatch match) async {
+    final key = (match.source.id, match.book.url);
+    if (_saving.contains(key) || !_allowed(match.source) || _expired) return;
+    if (!_fromSearch &&
+        ReadingScope.maybeOf(context)?.onlyUpdateOnFinding == true) {
+      notify(context, context.l10n.readerOnlyUpdateHint);
+      return;
+    }
+    final review = _review;
+    bool current() =>
+        mounted &&
+        identical(review, _review) &&
+        !_expired &&
+        _allowed(match.source);
+    setState(() => _saving.add(key));
+    try {
+      final visit = await _downloads.visitCatalog(match);
+      if (!current()) return;
+      final linked = await visit.lookup();
+      if (!mounted || !current()) return;
+      if (linked != null) {
+        _saved.add(key);
+        notify(context, context.l10n.inLibrary);
+        return;
+      }
+      _saved.remove(key);
+      final media = !match.source.adult && match.source.mayHaveContent;
+      final BookDetails details;
+      try {
+        details = await visit.details;
+      } catch (error) {
+        if (!media ||
+            !const {
+              SourceIssue.noMatch,
+              SourceIssue.unsupportedFormat,
+              SourceIssue.illustratedChapter,
+            }.contains(SourceFailure.reason(error))) {
+          rethrow;
+        }
+        if (current()) await _details(match, visit: visit);
+        return;
+      }
+      if (!current()) return;
+      if (details.chapters.isEmpty) {
+        if (!media) throw const SourceFailure(SourceIssue.noMatch);
+        await _details(match, visit: visit);
+        return;
+      }
+      await widget.onSave(visit.source, details, const []);
+      if (!mounted || !current()) return;
+      _saved.add(key);
+      notify(context, context.l10n.addedToLibrary);
+    } catch (e) {
+      if (mounted && current()) notify(context, sourceMessage(context.l10n, e));
+    } finally {
+      if (mounted) setState(() => _saving.remove(key));
+    }
+  }
 
   Future<void> _details(BookMatch match, {CatalogVisit? visit}) async {
     if (!mounted ||
@@ -634,7 +707,8 @@ class _BrowsePageState extends State<BrowsePage> {
     }
     final key = (match.source.id, match.book.url);
     if (visit == null && _saving.contains(key)) return;
-    final fromSearch = _feed.query.isNotEmpty;
+    final fromSearch = _fromSearch;
+    final review = _review;
     bool? saved;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -651,6 +725,8 @@ class _BrowsePageState extends State<BrowsePage> {
     // through a catalog must never request one lookup per book.
     if (!mounted ||
         _expired ||
+        !identical(review, _review) ||
+        !_allowed(match.source) ||
         saved == null ||
         (visit == null && _saving.contains(key))) {
       return;

@@ -10,6 +10,79 @@ import '../domain/repositories/releases.dart';
 import '../domain/source.dart';
 import 'repositories/release_review.dart';
 import 'shared.dart' show SourceIssueLabel, sourceRoleLabel;
+import 'source_list_filters.dart' show sourceTypesLabel;
+
+// Leave room for the package title and origin at large text sizes.
+bool stackSourceAction(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 360 ||
+    MediaQuery.textScalerOf(context).scale(14) > 18;
+
+class SourceInstallProgress extends StatelessWidget {
+  const SourceInstallProgress(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    label: label,
+    excludeSemantics: true,
+    child: Padding(
+      padding: const EdgeInsets.all(Space.sm),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: Space.xs),
+          const LinearProgressIndicator(),
+        ],
+      ),
+    ),
+  );
+}
+
+class SourceInstallError extends StatelessWidget {
+  const SourceInstallError(this.message, {super.key, this.retry, this.action});
+
+  final String message;
+  final VoidCallback? retry;
+  final String? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Material(
+        color: colors.errorContainer,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .32,
+          ),
+          child: SingleChildScrollView(
+            primary: false,
+            padding: const EdgeInsets.all(Space.sm),
+            child: Wrap(
+              spacing: Space.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(message, style: TextStyle(color: colors.onErrorContainer)),
+                if (retry != null)
+                  TextButton(
+                    onPressed: retry,
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.onErrorContainer,
+                    ),
+                    child: Text(action ?? context.l10n.tryAgain),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Only known engine codes may affect installation feedback. Provider errors can
 /// contain paths, credentials or URLs, so never retain them in widget state.
@@ -123,6 +196,7 @@ String _rollbackDetails(AppStrings s, InstalledSource item, bool enabled) {
   return [
     s.sourceInstallSummary(source.name, source.language, source.version),
     ?sourceRoleLabel(s, source),
+    ?sourceTypesLabel(s, source.supportedTypes),
     s.sourceReportId(source.id),
     s.sourceReportStatus(enabled ? s.enabled : s.disabled),
     [s.rating, source.adult ? s.sourceHubAdult : s.general].join(' · '),
@@ -257,6 +331,7 @@ String _approvalDetails(AppStrings s, WasmRepoEntry entry) => [
   s.sourceReportId(entry.id),
   s.sourceReportVersion(entry.version),
   s.sourceReportLanguage(entry.language),
+  ?sourceTypesLabel(s, entry.supportedTypes),
   s.sourceRecoveryAbi(entry.abi),
   for (final origin in entry.origins) s.sourceReportApproved(origin),
   for (final origin in entry.coverOrigins) s.sourceReportCover(origin),

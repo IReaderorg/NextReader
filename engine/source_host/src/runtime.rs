@@ -175,6 +175,7 @@ impl ResourceLimiter for StoreLimiter {
 /// These fields carry no saved credentials, profile values or network grants.
 pub struct InstallationReview {
     pub listings: Option<Vec<crate::protocol::Listing>>,
+    pub supported_types: Vec<String>,
     /// Collision-prone hints. Never substitute these for a source ID or grant.
     pub ireader_ids: Vec<i64>,
     pub review: ManifestReview,
@@ -957,7 +958,14 @@ impl WasmSourceHost {
                 return Err("source.unsupported".into());
             }
             content::Lookup::ResolvePlayback
-        } else if features.extractor_only() {
+        } else if features.extractor_only()
+            || enabled(content::PLAYBACK_LINKS_ID)
+                && content::playback_handle(&request.work_key)
+                && request.part_key.is_none()
+                && request.asset_key.is_none()
+        {
+            // A same-source links callback has the same terminal-only output
+            // contract as an independent extractor. It has no ambient account.
             content::Lookup::extractor(request)?
         } else if request.asset_key.is_some() || enabled("source.extractor") {
             content::Lookup::Standard

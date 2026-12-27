@@ -84,10 +84,20 @@ class PlaybackFailure implements Exception {
 
 /// A single in-memory decoder lease. Do not persist or log its address.
 class PlaybackLease {
-  PlaybackLease(this.address, this._release);
+  PlaybackLease(
+    this.address,
+    this._release, {
+    this.redirectOrigin,
+    this.redirectDecision,
+  });
 
   final String address;
   final Future<void> Function() _release;
+  final Future<String?> Function()? redirectOrigin;
+  final Future<void> Function(String origin, {required bool approved})?
+  redirectDecision;
+  bool get canReviewRedirect =>
+      !closing && redirectOrigin != null && redirectDecision != null;
   Future<void>? _closing;
 
   /// Drain the decoder's final checkpoint before the launching page revokes

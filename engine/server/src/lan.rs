@@ -130,6 +130,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn remote_player_redirects_are_denied_before_reading_ticket_or_decision() {
+        use crate::{ServerConfig as AppConfig, rpc};
+        use serde_json::json;
+
+        let temp = tempfile::tempdir().expect("isolated profile");
+        let mut state = ServerState::new(AppConfig::new(temp.path())).expect("state");
+        // Exercise the real dispatch guard. No socket or certificate is needed,
+        // and this empty resolver cannot complete a TLS handshake.
+        let tls = ServerConfig::builder_with_provider(Arc::new(
+            nextreader_source_host::http::tls_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .expect("protocols")
+        .with_no_client_auth()
+        .with_cert_resolver(Arc::new(rustls::server::ResolvesServerCertUsingSni::new()));
+        state.lan_tls = Some(LanTls(Arc::new(tls)));
+        for method in ["video_redirect_origin", "video_redirect_decision"] {
+            for params in [
+                json!({}),
+                json!({"ticket":false}),
+                json!({"ticket":"forged","origin":"https://cdn.example.test","approved":true}),
+            ] {
+                assert_eq!(
+                    rpc::envelope(&state, method, &params),
+                    json!({"ok":false,"error":"video.unsupported"}),
+                    "{method}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn restricts_listeners_and_peers_to_local_networks() {
         for value in [
             "127.0.0.1:0",

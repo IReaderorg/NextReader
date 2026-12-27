@@ -3610,6 +3610,38 @@ Future<WasmSavedMediaPage> wasmSavedMediaPage({
   WasmSavedMediaPage.fromJson,
 );
 
+Future<WasmLibraryMediaPage> wasmLibraryMedia({
+  required String db,
+  required String mode,
+  required String search,
+  int? before,
+  required int limit,
+}) async => _one(
+  await httpApiClient.call('wasm_library_media', {
+    'mode': mode,
+    'search': search,
+    'before': ?before,
+    'limit': limit,
+  }),
+  WasmLibraryMediaPage.fromJson,
+);
+
+Future<void> wasmSavedMediaCacheArtwork({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required int savedId,
+  required String imageUrl,
+}) async {
+  await httpApiClient.call('wasm_saved_media_cache_artwork', {
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
+    'savedId': savedId,
+    'imageUrl': imageUrl,
+  });
+}
+
 Future<void> wasmSavedMediaRemove({
   required String db,
   required WasmSavedMedia item,
@@ -4795,6 +4827,26 @@ Future<List<VideoCue>> videoSourceSubtitles({
   }),
   VideoCue.fromJson,
 );
+
+Future<String?> videoRedirectOrigin({
+  required String dir,
+  required String ticket,
+}) async =>
+    await httpApiClient.call('video_redirect_origin', {'ticket': ticket})
+        as String?;
+
+Future<void> videoRedirectDecision({
+  required String dir,
+  required String ticket,
+  required String origin,
+  required bool approved,
+}) async {
+  await httpApiClient.call('video_redirect_decision', {
+    'ticket': ticket,
+    'origin': origin,
+    'approved': approved,
+  });
+}
 
 Future<void> closeVideo({required String ticket}) async {
   await httpApiClient.call('close_video', {'ticket': ticket});

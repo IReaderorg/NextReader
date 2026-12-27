@@ -14,6 +14,20 @@ mod build_watch;
 const ROOT: &str = "run this command from the root of a trusted nextreader-sources checkout";
 const TEMPLATE: &str = "missing or incompatible source template in tools/templates";
 const CREATE: &str = "could not create the new source. Check workspace access and existing files";
+const EXISTS: &str = "the source directory already exists. No files replaced";
+const CATEGORIES: [&str; 8] = [
+    "novels",
+    "manga",
+    "video/movies",
+    "video/series",
+    "video/anime",
+    "video/multi",
+    "audio",
+    "universal",
+];
+const TYPES: [&str; 8] = [
+    "novel", "manga", "manhwa", "manhua", "movie", "series", "anime", "audio",
+];
 
 fn linked(info: &Metadata) -> bool {
     #[cfg(windows)]
@@ -113,6 +127,57 @@ fn create(path: &Path, text: &str) -> Result<()> {
         .map_err(|_| CREATE)
 }
 
+fn supported_types(value: Option<&str>) -> Result<String> {
+    let Some(value) = value else {
+        return Ok(String::new());
+    };
+    let mut types = Vec::new();
+    for token in value.split(',') {
+        if !TYPES.contains(&token) || types.contains(&token) {
+            return Err(
+                "use distinct comma-separated --supported-types from nextreader-source --help",
+            );
+        }
+        types.push(token);
+    }
+    Ok(format!("supported_types = {}\n", json!(types)))
+}
+
+// Category is deliberately absent from the source ID and package name.
+// Protect existing language/slug pairs in both the old and typed layouts.
+fn reserve_source(category: &str, lang: &str, slug: &str) -> Result<PathBuf> {
+    'layout: for layout in std::iter::once("").chain(CATEGORIES) {
+        let mut path = PathBuf::from("sources");
+        for part in layout.split_terminator('/').chain([lang, slug]) {
+            path.push(part);
+            match path.symlink_metadata() {
+                Err(e) if e.kind() == ErrorKind::NotFound => continue 'layout,
+                Ok(info) if info.is_dir() && !linked(&info) => {}
+                _ => return Err(ROOT),
+            }
+        }
+        return Err(EXISTS);
+    }
+
+    // Create one level at a time so an existing symlink or Windows junction
+    // cannot redirect a nested category outside the checkout.
+    let mut path = PathBuf::from("sources");
+    for part in category.split('/').chain([lang]) {
+        path.push(part);
+        match fs::create_dir(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => require(&path, true)?,
+            Err(_) => return Err(CREATE),
+        }
+    }
+    path.push(slug);
+    fs::create_dir(&path).map_err(|e| match e.kind() {
+        ErrorKind::AlreadyExists => EXISTS,
+        _ => CREATE,
+    })?;
+    Ok(path)
+}
+
 pub(super) fn scaffold(options: &Options<'_>) -> Result<()> {
     let [lang, slug, name, origin] = options.args.as_slice() else {
         return Err(USAGE);
@@ -146,6 +211,11 @@ pub(super) fn scaffold(options: &Options<'_>) -> Result<()> {
         );
     }
 
+    let category = options.get("--category").unwrap_or("novels");
+    if !CATEGORIES.contains(&category) {
+        return Err("choose a --category listed by nextreader-source --help");
+    }
+    let types = supported_types(options.get("--supported-types"))?;
     workspace()?;
     let kind = options.get("--template").unwrap_or("simple_html");
     let id = format!("org.nextreader.{lang}.{slug}");
@@ -162,38 +232,29 @@ pub(super) fn scaffold(options: &Options<'_>) -> Result<()> {
         ],
     )?;
     let metadata = format!(
-        "id = {}\nname = {}\nlang = {}\nversion = 1\nabi = {ABI_VERSION}\nnsfw = {nsfw}\norigins = [{}]\ncover_origins = []\ndescription = \"\"\n",
+        "id = {}\nname = {}\nlang = {}\n{types}version = 1\nabi = {ABI_VERSION}\nnsfw = {nsfw}\norigins = [{}]\ncover_origins = []\ndescription = \"\"\n",
         json!(id),
         json!(name),
         json!(lang),
         json!(origin),
     );
+    let directory = reserve_source(category, &lang, &slug)?;
     let dependency = if kind == "simple_html" {
-        "nextreader_template_simple_html = { path = \"../../../templates/simple_html\" }\n"
+        let root = "../".repeat(directory.components().count());
+        format!("nextreader_template_simple_html = {{ path = \"{root}templates/simple_html\" }}\n")
     } else {
-        ""
+        String::new()
     };
     let cargo = format!(
         "[package]\nname = \"{package}\"\nversion = \"1.0.0\"\nedition.workspace = true\nlicense.workspace = true\npublish = false\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\nnextreader_source_sdk.workspace = true\n{dependency}\n[lints]\nworkspace = true\n"
     );
-    let parent = Path::new("sources").join(lang);
-    match fs::create_dir(&parent) {
-        Ok(()) => {}
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => require(&parent, true)?,
-        Err(_) => return Err(CREATE),
-    }
-    let directory = parent.join(slug);
-    fs::create_dir(&directory).map_err(|e| match e.kind() {
-        ErrorKind::AlreadyExists => "the source directory already exists. No files replaced",
-        _ => CREATE,
-    })?;
     fs::create_dir(directory.join("src")).map_err(|_| CREATE)?;
     create(&directory.join("src/lib.rs"), &code)?;
     create(&directory.join("source.toml"), &metadata)?;
     create(&directory.join("Cargo.toml"), &cargo)?;
     println!("{}", json!({"id":id,"package":package,"template":kind}));
     eprintln!(
-        "For this new local package, refresh Cargo.lock with cargo metadata --offline --format-version 1"
+        "If the package is not already covered, add \"sources/{category}/{lang}/{slug}\" to the members array in [workspace] in Cargo.toml.\nThen refresh Cargo.lock with cargo metadata --offline --format-version 1"
     );
     Ok(())
 }

@@ -284,7 +284,7 @@ pub fn save(
     book_url: &str,
     edit: &IllustratedEdit,
 ) -> Result<u32, String> {
-    save_position(&LINKED, db, dir, selection, book_url, edit)
+    save_position(&LINKED, db, dir, selection, book_url, edit, false)
 }
 
 /// The edit must refer to the same saved_media row returned by load_media.
@@ -295,7 +295,7 @@ pub fn save_media(
     book_url: &str,
     edit: &IllustratedEdit,
 ) -> Result<u32, String> {
-    save_position(&MEDIA, db, dir, selection, book_url, edit)
+    save_position(&MEDIA, db, dir, selection, book_url, edit, true)
 }
 
 fn save_position(
@@ -305,6 +305,7 @@ fn save_position(
     selection: &WasmSourceSelection,
     book_url: &str,
     edit: &IllustratedEdit,
+    saved_media: bool,
 ) -> Result<u32, String> {
     if edit.offset > SCALE || !matches!(edit.action.as_str(), "resume" | "bookmark" | "remove") {
         return Err(INVALID.into());
@@ -358,6 +359,15 @@ fn save_position(
         .map_err(|_| STORAGE)
     };
     store("")?;
+    if saved_media {
+        crate::data::wasm_sources::saved::shelf::reading(
+            &tx,
+            book_id,
+            session.pages.len(),
+            &session.chapter_title,
+            session.next_title.as_deref(),
+        )?;
+    }
     match edit.action.as_str() {
         "bookmark" => {
             store(&edit.chapter_key)?;

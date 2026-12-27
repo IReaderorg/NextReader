@@ -155,6 +155,12 @@ impl Cache {
         self.changed.notify_all();
     }
 
+    // The caller holds the source guard. A save must never start a request
+    // or wait on a download which did not finish while browsing.
+    pub(super) fn cached(&self, key: &Key) -> Option<Arc<[u8]>> {
+        self.lock().get(key, Instant::now())
+    }
+
     pub(super) fn preview(&self, request: &Request<'_>, db: &str) -> Outcome {
         let trace = trace_scope::begin(db, Layer::Cache, "cover_preview");
         let mut metrics = Metrics::default();

@@ -9,6 +9,7 @@ param(
     [string] $DataDir,
     [switch] $Lan,
     [switch] $SkipWebBuild,
+    [switch] $CommunityDefaults,
     [switch] $Release,
     [switch] $Changed,
     [string[]] $Feature,
@@ -61,6 +62,14 @@ if (($instrumentation -or $DownloadProbe) -and ($Task -ne 'native' -or !$Device 
 }
 if ($ShowProgress -and $Task -notin @('test','verify')) { throw '-ShowProgress requires test or verify.' }
 if ($Lan -and $Task -ne 'serve') { throw '-Lan requires the serve task.' }
+if ($CommunityDefaults) {
+    if ($Release -or $Lan -or $Name -or $Task -notin @('preview','windows','android','web','serve','app','apk')) {
+        throw 'Community defaults are available only for explicit local development runs.'
+    }
+    if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot '../.local/ireader-community.json') -PathType Leaf)) {
+        throw 'Explicit community defaults require a local configuration file.'
+    }
+}
 if ($Release -and $Task -notin @('app','serve','apk','windows')) {
     throw '-Release requires app, serve, apk or windows.'
 }
@@ -83,8 +92,7 @@ if (!(Get-Command nuget -ErrorAction SilentlyContinue) -and (Test-Path (Join-Pat
 function Invoke-ReaderTool {
     param([string] $Executable, [string[]] $Arguments)
     # Public client defaults only. Keep keys and local paths out of command output.
-    if ($Executable -eq 'flutter' -and $Arguments[0] -in @('run','build') -and
-        (Test-Path -LiteralPath (Join-Path $PSScriptRoot '../.local/ireader-community.json') -PathType Leaf)) {
+    if ($CommunityDefaults -and $Executable -eq 'flutter' -and $Arguments[0] -in @('run','build')) {
         $Arguments += '--dart-define-from-file=../.local/ireader-community.json'
     }
     $releaseBuild = $Executable -eq 'flutter' -and $Arguments[0] -in @('run','build') -and $Arguments -contains '--release'
@@ -227,7 +235,9 @@ try {
     }
     if ($Task -in @('serve','app')) {
         $action = if ($SkipWebBuild) { 'check' } else { 'ensure' }
-        Invoke-ReaderTool python @('-B',(Join-Path $PSScriptRoot 'dev.py'),'cache',$action)
+        $webArgs = @('-B',(Join-Path $PSScriptRoot 'dev.py'),'cache',$action)
+        if ($CommunityDefaults) { $webArgs += '--community-defaults' }
+        Invoke-ReaderTool python $webArgs
     }
     switch ($Task) {
         preview { Invoke-ReaderTool flutter @('run','--no-pub','-d','chrome') }
@@ -290,7 +300,7 @@ try {
         }
         android {
             if (!$Device) { throw 'Choose a device with flutter devices, then pass -Device <id>.' }
-            & "$PSScriptRoot/install-android.ps1" -Device $Device
+            & "$PSScriptRoot/install-android.ps1" -Device $Device -CommunityDefaults:$CommunityDefaults
             Invoke-ReaderTool adb @('-s',$Device,'shell','am','start','-W','-n','dev.nextreader.app/.MainActivity')
             Invoke-ReaderTool flutter @('attach','-d',$Device,'--app-id','dev.nextreader.app')
         }

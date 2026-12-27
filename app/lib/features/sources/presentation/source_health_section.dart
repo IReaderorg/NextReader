@@ -7,6 +7,19 @@ import '../../security/security_controller.dart';
 import '../domain/registry.dart';
 import '../domain/source_diagnostics.dart';
 
+String sourceHealthLabel(AppStrings s, String value) => switch (value) {
+  'healthy' => s.sourceHealthHealthy,
+  'degraded' => s.sourceHealthDegraded,
+  'authentication' => s.sourceHealthAuth,
+  'verification' => s.sourceHealthVerify,
+  'rateLimited' => s.sourceHealthLimited,
+  'outdated' => s.sourceHealthOutdated,
+  'unavailable' => s.sourceHealthUnavailable,
+  'deprecated' => s.sourceHealthDeprecated,
+  'incompatible' => s.sourceHealthIncompatible,
+  _ => s.unknown,
+};
+
 /// Loading this panel reads the engine's observations. It never requests a
 /// page from the source or starts a periodic probe.
 class SourceHealthSection extends StatefulWidget {
@@ -69,19 +82,6 @@ class _SourceHealthSectionState extends State<SourceHealthSection> {
     _ => s.unknown,
   };
 
-  String _status(AppStrings s, String value) => switch (value) {
-    'healthy' => s.sourceHealthHealthy,
-    'degraded' => s.sourceHealthDegraded,
-    'authentication' => s.sourceHealthAuth,
-    'verification' => s.sourceHealthVerify,
-    'rateLimited' => s.sourceHealthLimited,
-    'outdated' => s.sourceHealthOutdated,
-    'unavailable' => s.sourceHealthUnavailable,
-    'deprecated' => s.sourceHealthDeprecated,
-    'incompatible' => s.sourceHealthIncompatible,
-    _ => s.unknown,
-  };
-
   Widget _observation(BuildContext context, SourceHealth row) {
     final s = context.l10n;
     final local = MaterialLocalizations.of(context);
@@ -89,7 +89,7 @@ class _SourceHealthSectionState extends State<SourceHealthSection> {
       title: Text(_operation(s, row.operation)),
       subtitle: Text(
         [
-          _status(s, row.state),
+          sourceHealthLabel(s, row.state),
           s.sourceHealthStats(row.attempts, row.failures, row.lastMs),
           s.optionsUpdatedAt(
             local.formatMediumDate(row.updatedAt),

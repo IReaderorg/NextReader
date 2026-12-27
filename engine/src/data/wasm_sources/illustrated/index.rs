@@ -12,7 +12,7 @@ use super::{
 use crate::domain::illustrated::IllustratedIndex;
 use std::{
     cell::Cell,
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashSet, VecDeque},
     sync::{
         Arc, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
@@ -32,7 +32,7 @@ struct Catalog {
     revision: String,
     kind: String,
     title: String,
-    parts: HashMap<String, Part>,
+    parts: Vec<(String, Part)>,
     last_used: Instant,
     pending: Vec<Weak<AtomicBool>>,
 }
@@ -93,7 +93,7 @@ pub fn review(
     let Some(source) = Source::open(dir, selection, book)? else {
         return Ok(result);
     };
-    let online = source.chapters(&request, |_, chapter, _| {
+    let online = source.chapters(&request, |_, chapter, _, _| {
         result.chapters.push(chapter);
         Ok(false)
     })?;
@@ -191,7 +191,7 @@ impl Approval<'_> {
     pub fn chapters(&self) -> Result<IllustratedIndex, String> {
         let (job, source, owner, request) = self.begin()?;
         let kind = source
-            .chapters(&request, |_, _, _| Ok(true))?
+            .chapters(&request, |_, _, _, _| Ok(true))?
             .ok_or(STALE)?;
         if fingerprint(&owner, &source, &kind)? != self.token {
             return Err(STALE.into());
@@ -203,7 +203,8 @@ impl Approval<'_> {
         };
         let mut seen = HashSet::new();
         let mut chapters = Vec::new();
-        let mut parts = HashMap::new();
+        let mut parts = Vec::new();
+        let mut keys = HashSet::new();
         let mut budget = MAX_REFERENCES;
         let mut title = None;
         loop {
@@ -242,9 +243,10 @@ impl Approval<'_> {
                 budget = budget
                     .checked_sub(serde_json::to_vec(&part).map_err(|_| INVALID)?.len())
                     .ok_or(LIMIT)?;
-                if parts.insert(chapter.key.clone(), part).is_some() {
+                if !keys.insert(chapter.key.clone()) {
                     return Err(INVALID.into());
                 }
+                parts.push((chapter.key.clone(), part));
                 chapters.push(chapter);
             }
             let Some(cursor) = response.next_cursor else {
@@ -287,7 +289,7 @@ impl Approval<'_> {
     pub fn plan(&self, chapter: &str) -> Result<IllustratedPlan, String> {
         let binding = binding(self.dir, self.selection, self.book, chapter)?;
         let (job, source, owner, request) = self.begin()?;
-        let (kind, title, part) = {
+        let (kind, title, part, next) = {
             let mut open = OPEN.lock().map_err(|_| STALE)?;
             open.retain(|c| c.last_used.elapsed() < IDLE);
             let session = open
@@ -297,13 +299,22 @@ impl Approval<'_> {
             if session.revision != source.grant.revision {
                 return Err(STALE.into());
             }
-            let part = session.parts.get(chapter).ok_or(STALE)?.clone();
+            let index = session
+                .parts
+                .iter()
+                .position(|(key, _)| key == chapter)
+                .ok_or(STALE)?;
+            let part = session.parts[index].1.clone();
+            let next = session
+                .parts
+                .get(index + 1)
+                .map(|(_, part)| part.title.clone());
             session.pending.retain(|weak| weak.strong_count() > 0);
             session.pending.push(Arc::downgrade(&job.0));
             session.last_used = Instant::now();
-            (session.kind.clone(), session.title.clone(), part)
+            (session.kind.clone(), session.title.clone(), part, next)
         };
-        let selected = (title, source.chapter(&part)?, part);
+        let selected = (title, source.chapter(&part)?, part, next);
         let lookup = Lookup::new(&job, &kind);
         let plan = describe(
             self.dir,
@@ -408,7 +419,7 @@ fn reviewed_page_rechecks_consent_and_installed_grant_on_cached_reads() {
             BOOK,
             key.clone(),
             source,
-            ("Book".into(), chapter, part),
+            ("Book".into(), chapter, part, None),
             &slot,
             Some(&Lookup::new(&job, "manga")),
         )

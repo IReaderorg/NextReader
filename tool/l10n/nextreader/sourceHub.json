@@ -11,6 +11,12 @@
     "fa": "نصب‌شده‌ها",
     "ar": "المثبّتة"
   },
+  "sourceHub.notInstalled": {
+    "en": "Not installed",
+    "es": "Sin instalar",
+    "fa": "نصب‌نشده",
+    "ar": "غير مثبّتة"
+  },
   "sourceHub.available": {
     "en": "Available",
     "es": "Disponibles",

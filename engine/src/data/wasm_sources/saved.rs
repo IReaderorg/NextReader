@@ -9,6 +9,8 @@ use super::{
 use crate::data::sqlite::SqliteLibrary;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
+pub mod shelf;
+
 const DENIED: &str = "source.permission";
 const INVALID: &str = "source.invalid_response";
 const STALE: &str = "source.conflict";
@@ -28,7 +30,7 @@ CREATE TABLE saved_media(
     UNIQUE(source_id, book_url)
 );";
 
-fn public_work(url: &str) -> bool {
+pub(super) fn public_work(url: &str) -> bool {
     url.len() <= 4096
         && !url.contains(['?', '#'])
         && url.strip_prefix("https://").is_some_and(public_label)

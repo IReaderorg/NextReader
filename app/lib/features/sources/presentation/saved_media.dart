@@ -2,80 +2,20 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
-import '../../../settings.dart' show ReadingPreferences;
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';
 import '../../reader/presentation/source_illustrated_action.dart';
-import '../../security/security_controller.dart';
 import '../../video/presentation/source_video_action.dart';
-import '../domain/registry.dart';
 import '../domain/saved_media.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
+import 'saved_media_access.dart';
 import 'shared.dart' show SourceBody, SourceMessage, sourceMessage;
 import 'source_attachments.dart';
-
-typedef _Access = ({
-  SavedMediaStore store,
-  SourceRegistry registry,
-  ReadingPreferences reading,
-  SecurityController security,
-  int session,
-});
-
-_Access? _access(BuildContext context) {
-  final reading = ReadingScope.maybeOf(context);
-  final security = SecurityScope.maybeOf(context);
-  final registry = context
-      .dependOnInheritedWidgetOfExactType<DownloadScope>()
-      ?.downloads
-      .registry;
-  final Object? store = registry?.repository;
-  if (reading == null ||
-      reading.incognito ||
-      security == null ||
-      security.sealed ||
-      registry == null ||
-      store is! SavedMediaStore) {
-    return null;
-  }
-  return (
-    store: store,
-    registry: registry,
-    reading: reading,
-    security: security,
-    session: security.coverSession,
-  );
-}
-
-extension on _Access {
-  bool get current =>
-      !security.sealed &&
-      security.coverSession == session &&
-      !reading.incognito;
-
-  Source? sourceFor(String id, Uri url) {
-    final entry = registry.find(id);
-    if (!current ||
-        entry == null ||
-        !entry.enabled ||
-        entry.source.adult ||
-        entry.source.sha256.isEmpty ||
-        url.scheme != 'https' ||
-        url.host.isEmpty ||
-        url.userInfo.isNotEmpty ||
-        entry.source.base.origin != url.origin ||
-        !entry.source.effectiveOrigins.contains(url.origin)) {
-      return null;
-    }
-    return entry.source;
-  }
-}
 
 /// Only unlinked titles without a usable text catalog reach this action.
 /// The local review decides eligibility independently of the text request.
@@ -96,7 +36,7 @@ class SavedMediaAction extends StatelessWidget {
   final VoidCallback onSearch;
   final ValueChanged<bool>? onMembership;
 
-  bool _live(_Access access) =>
+  bool _live(SavedMediaAccess access) =>
       identical(visit.source, match.source) &&
       identical(
         access.sourceFor(match.source.id, match.book.url),
@@ -105,7 +45,7 @@ class SavedMediaAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final access = _access(context);
+    final access = savedMediaAccess(context);
     if (access == null || !_live(access)) return const SizedBox.shrink();
     return StreamBuilder<void>(
       stream: access.registry.changes,
@@ -123,7 +63,7 @@ class SavedMediaAction extends StatelessWidget {
 class _SaveButton extends StatefulWidget {
   const _SaveButton({super.key, required this.action, required this.access});
   final SavedMediaAction action;
-  final _Access access;
+  final SavedMediaAccess access;
 
   @override
   State<_SaveButton> createState() => _SaveButtonState();
@@ -149,6 +89,60 @@ class _SaveButtonState extends State<_SaveButton> {
     return value;
   }
 
+  /// Bind the visible candidate to this confirmation. A return from another
+  /// route, replacement installation, hidden cover or new session invalidates
+  /// it without affecting the separate membership decision.
+  Future<void> Function(SavedMedia)? _artwork(
+    BookMatch match,
+    bool Function() approved,
+  ) {
+    final access = widget.access;
+    final Object store = access.store;
+    if (store is! SavedMediaArtwork ||
+        access.security.hideArtwork ||
+        access.security.busy ||
+        !approved() ||
+        context.getInheritedWidgetOfExactType<DownloadScope>() == null) {
+      return null;
+    }
+    final downloads = DownloadScope.of(context);
+    final covers = downloads.covers;
+    if (covers == null || !identical(downloads.registry, access.registry)) {
+      return null;
+    }
+    final source = match.source;
+    final book = match.book.url;
+    final image = covers.imageFor(source, book);
+    if (image == null) return null;
+    final revision = covers.sessionRevision(source);
+    final art = access.security.artRevision;
+    bool current() =>
+        approved() &&
+        access.current &&
+        widget.access == access &&
+        !access.security.hideArtwork &&
+        !access.security.busy &&
+        access.security.artRevision == art &&
+        identical(widget.action.match.source, source) &&
+        widget.action.match.book.url == book &&
+        identical(DownloadScope.of(context), downloads) &&
+        covers.sessionRevision(source) == revision &&
+        covers.imageFor(source, book) == image;
+    return (row) async {
+      try {
+        if (!current()) return;
+        await store.cacheSavedMediaArtwork(
+          source,
+          row,
+          image,
+          approved: current,
+        );
+      } catch (_) {
+        // The title is saved. A cache miss or failed optional write is final.
+      }
+    };
+  }
+
   Future<void> _act(SavedMediaReview review) async {
     if (!_active || _saving || widget.action.busy) return;
     if (_saved) {
@@ -172,6 +166,12 @@ class _SaveButtonState extends State<_SaveButton> {
       // A regular library link may have appeared since details opened.
       await widget.action.visit.confirm(null);
       if (!approved()) return;
+      Future<void> Function(SavedMedia)? artwork;
+      try {
+        artwork = _artwork(match, approved);
+      } catch (_) {
+        // Artwork preparation is optional even if a scope has been detached.
+      }
       final saved = await widget.access.store.saveMedia(
         match.source,
         match.book.url,
@@ -183,6 +183,7 @@ class _SaveButtonState extends State<_SaveButton> {
         throw const SourceFailure(SourceIssue.changed);
       }
       _saved = true;
+      if (artwork != null) unawaited(artwork(saved));
       widget.action.onMembership?.call(true);
       if (mounted && _active && route?.isCurrent == true) {
         notify(context, context.l10n.savedMediaAdded);
@@ -238,32 +239,37 @@ class _SaveButtonState extends State<_SaveButton> {
   );
 }
 
-(IconData, String) _kind(AppStrings s, String kind) => switch (kind) {
-  'manga' ||
-  'manhwa' ||
-  'manhua' ||
-  'comic' ||
-  'cbz' => (Icons.collections_outlined, s.savedMediaComic),
-  'movie' ||
-  'series' ||
-  'serial' ||
-  'anime' ||
-  'tv' => (Icons.movie_outlined, s.savedMediaVideo),
-  'podcast' ||
-  'audiobook' ||
-  'radio' => (Icons.headphones_rounded, s.savedMediaAudio),
-  'article' ||
-  'rich_article' ||
-  'epub' ||
-  'pdf' => (Icons.article_outlined, s.savedMediaDocument),
-  'broadcast' || 'live' => (Icons.live_tv_rounded, s.savedMediaBroadcast),
-  _ => (Icons.perm_media_outlined, s.savedMediaMixed),
-};
-
 class SavedMediaShelf extends StatelessWidget {
   const SavedMediaShelf({super.key});
 
-  static bool available(BuildContext context) => _access(context) != null;
+  static bool available(BuildContext context) =>
+      savedMediaAccess(context) != null;
+
+  /// The Library overview shares the normal reader and playback approvals.
+  /// Removal stays on the full shelf with its own fresh-page revision check.
+  static Future<void> openItem(BuildContext context, SavedMedia item) async {
+    final access = savedMediaAccess(context);
+    if (access == null || !access.current) return;
+    final route = ModalRoute.of(context);
+    try {
+      await access.registry.load();
+    } catch (_) {
+      // Keep the existing missing-source explanation available offline.
+    }
+    if (!context.mounted ||
+        !access.current ||
+        route?.isCurrent != true ||
+        savedMediaAccess(context) != access) {
+      return;
+    }
+    await _actions(
+      context,
+      access,
+      item,
+      access.sourceFor(item.sourceId, item.url),
+      allowRemoval: false,
+    );
+  }
 
   static Future<void> open(BuildContext context) async {
     if (!available(context)) return;
@@ -273,7 +279,7 @@ class SavedMediaShelf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final access = _access(context);
+    final access = savedMediaAccess(context);
     if (access == null) {
       return Scaffold(
         appBar: AppBar(title: Text(context.l10n.savedMediaTitle)),
@@ -286,7 +292,7 @@ class SavedMediaShelf extends StatelessWidget {
 
 class _Shelf extends StatefulWidget {
   const _Shelf({required super.key, required this.access});
-  final _Access access;
+  final SavedMediaAccess access;
 
   @override
   State<_Shelf> createState() => _ShelfState();
@@ -533,7 +539,7 @@ class _ShelfState extends State<_Shelf> {
         }
         final item = page.items[index];
         final source = widget.access.sourceFor(item.sourceId, item.url);
-        final (icon, kind) = _kind(s, item.kind);
+        final (icon, kind) = savedMediaKind(s, item.kind);
         return ListTile(
           key: ValueKey(item.id),
           contentPadding: EdgeInsets.zero,
@@ -558,10 +564,11 @@ class _ShelfState extends State<_Shelf> {
 /// existing readers and their separate access and download approvals.
 Future<bool?> _actions(
   BuildContext context,
-  _Access access,
+  SavedMediaAccess access,
   SavedMedia item,
-  Source? source,
-) {
+  Source? source, {
+  bool allowRemoval = true,
+}) {
   Future<SavedMediaReview?>? request;
   return sheet<bool>(
     context,
@@ -569,7 +576,7 @@ Future<bool?> _actions(
       stream: access.registry.changes,
       builder: (context, _) {
         final s = context.l10n;
-        if (_access(context) != access) {
+        if (savedMediaAccess(context) != access) {
           return SourceMessage(
             s.savedMediaPrivate,
             action: TextButton(
@@ -579,7 +586,7 @@ Future<bool?> _actions(
           );
         }
         final live = access.sourceFor(item.sourceId, item.url);
-        final (_, kind) = _kind(s, item.kind);
+        final (_, kind) = savedMediaKind(s, item.kind);
         return SingleChildScrollView(
           padding: Space.sheet,
           child: Column(
@@ -630,11 +637,12 @@ Future<bool?> _actions(
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 children: [
-                  TextButton.icon(
-                    onPressed: () => Navigator.pop(context, true),
-                    icon: const Icon(Icons.bookmark_remove_outlined),
-                    label: Text(s.savedMediaRemove),
-                  ),
+                  if (allowRemoval)
+                    TextButton.icon(
+                      onPressed: () => Navigator.pop(context, true),
+                      icon: const Icon(Icons.bookmark_remove_outlined),
+                      label: Text(s.savedMediaRemove),
+                    ),
                   TextButton(
                     onPressed: () => Navigator.pop(context),
                     child: Text(s.close),

@@ -13,6 +13,7 @@ import '../../security/security_controller.dart';
 import '../../sources/domain/source_video.dart';
 import '../domain/offline_media.dart';
 import '../video_services.dart';
+import 'video_redirect.dart';
 import 'video_timeline.dart' show playbackTime;
 
 part 'offline_caption_review.dart';
@@ -41,6 +42,8 @@ class OfflineMediaPage extends StatefulWidget {
     this.open,
     this.openWithPicker,
     this.current,
+    this.reviewRedirect,
+    this.sourceCurrent,
     this.title,
     this.episode,
     this.host,
@@ -49,6 +52,8 @@ class OfflineMediaPage extends StatefulWidget {
   }) : assert((open == null) != (openWithPicker == null));
 
   final PlaybackLease? current;
+  final ReviewVideoRedirect? reviewRedirect;
+  final bool Function()? sourceCurrent;
   final String? title, host;
   final OfflineEpisode? episode;
   final Map<int, String> subtitleDownloads;
@@ -97,6 +102,8 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
   final _transfers = <int, ValueNotifier<MediaFile>>{};
   Map<String, OfflineEdition> _details = const {};
   MediaFile? _matching;
+  bool _saveFailed = false;
+  String? _failedCaption;
   MediaFile? _previous;
   FileIssue? _issue;
   final _positions = <String, ({int resume, int duration})>{};
@@ -173,6 +180,8 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
     _items = null;
     _details = const {};
     _matching = null;
+    _saveFailed = false;
+    _failedCaption = null;
     _previous = null;
     _working = _listing = false;
     _issue = null;
@@ -437,6 +446,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
   bool get _eligible =>
       _previous == null &&
       widget.current?.closing == false &&
+      widget.sourceCurrent?.call() != false &&
       widget.host?.trim().isNotEmpty == true &&
       widget.title?.trim().isNotEmpty == true &&
       _issue == null &&
@@ -449,9 +459,12 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
     _ => true,
   };
 
-  bool _resumable(MediaFile file) =>
+  bool _resumable(MediaFile file, {bool redirected = false}) =>
       _selected(file) &&
-      _canRetry(file) &&
+      (_canRetry(file) ||
+          redirected &&
+              file == _matching &&
+              file.issue == FileIssue.permission) &&
       (file.state == FileState.paused || file.state == FileState.failed);
 
   bool _captionEligible(MediaFile item) =>
@@ -467,7 +480,47 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
   bool _captionAction(MediaFile item) =>
       _hasSavedTracks(item) || _captionEligible(item);
 
-  Future<void> _save([MediaFile? resume]) => _act((revision) async {
+  bool get _canReview =>
+      _eligible &&
+      widget.reviewRedirect != null &&
+      (_saveFailed ||
+          _failedCaption != null && _failedCaption == _matching?.id ||
+          _mayRedirect(_matching?.issue) &&
+              (_matching?.state == FileState.failed ||
+                  _matching?.state == FileState.paused));
+
+  Future<void> _reviewRedirect() => _act((revision) async {
+    final review = widget.reviewRedirect;
+    final file = _matching;
+    final lease = widget.current;
+    bool current() =>
+        _current(revision) &&
+        _canReview &&
+        identical(lease, widget.current) &&
+        file == _matching;
+    if (review == null || !current()) return;
+    final approved = await review(context, current);
+    if (!mounted || !approved || !current()) return;
+    // Retry the same operation through its original confirmation. A redirect
+    // never authorizes saving a file or replacing a subtitle by itself.
+    if (file != null && file.id == _failedCaption && _captionEligible(file)) {
+      _captionFlow = revision;
+      await _reviewSubtitle(file, revision);
+    } else if (file == null || _resumable(file, redirected: true)) {
+      await _confirmSave(revision, file, redirected: true);
+    } else {
+      notify(context, context.l10n.videoRedirectRetry);
+    }
+  });
+
+  Future<void> _save([MediaFile? resume]) =>
+      _act((revision) => _confirmSave(revision, resume));
+
+  Future<void> _confirmSave(
+    int revision,
+    MediaFile? resume, {
+    bool redirected = false,
+  }) async {
     final s = context.l10n;
     final lease = widget.current;
     final title = widget.title;
@@ -478,11 +531,14 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
         lease == null ||
         title == null ||
         host == null ||
-        (resume == null ? _matching != null : !_resumable(resume))) {
+        (resume == null
+            ? _matching != null
+            : !_resumable(resume, redirected: redirected))) {
       return;
     }
     bool unchanged() =>
         _current(revision) &&
+        widget.sourceCurrent?.call() != false &&
         identical(widget.current, lease) &&
         !lease.closing &&
         widget.host == host &&
@@ -509,27 +565,38 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
       onRoute: (route) => _review = route,
     );
     if (!approved || !unchanged()) return;
+    _saveFailed = false;
     final downloads = mediaDownloads;
     // Resuming must retain the original edition and file identity.
-    if (resume == null &&
-        episode != null &&
-        episode.workTitle.trim().isNotEmpty &&
-        downloads is EpisodeDownloads) {
-      await downloads.saveEpisode(
+    try {
+      if (resume == null &&
+          episode != null &&
+          episode.workTitle.trim().isNotEmpty &&
+          downloads is EpisodeDownloads) {
+        await downloads.saveEpisode(
+          current: lease,
+          title: title,
+          episode: episode,
+          approved: unchanged,
+        );
+        return;
+      }
+      await downloads.save(
         current: lease,
         title: title,
-        episode: episode,
+        resumeId: resume?.id,
         approved: unchanged,
       );
-      return;
+    } on OfflineMediaError catch (error) {
+      if (unchanged()) _saveFailed = _mayRedirect(error.issue);
+      rethrow;
     }
-    await downloads.save(
-      current: lease,
-      title: title,
-      resumeId: resume?.id,
-      approved: unchanged,
-    );
-  });
+  }
+
+  bool _mayRedirect(FileIssue? issue) =>
+      issue == FileIssue.permission ||
+      issue == FileIssue.network ||
+      issue == FileIssue.unavailable;
 
   Future<void> _saveSubtitle(MediaFile item) => _act((revision) async {
     if (!_captionAction(item)) return;
@@ -671,6 +738,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
       notify(context, context.l10n.offlineTrackChanged);
       return;
     }
+    _failedCaption = null;
     try {
       final int slot;
       if (saved != null && tracks != null) {
@@ -712,6 +780,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
         );
       }
     } on OfflineMediaError catch (error) {
+      if (unchanged() && _mayRedirect(error.issue)) _failedCaption = item.id;
       if (error.issue != FileIssue.network &&
           error.issue != FileIssue.storage &&
           error.issue != FileIssue.unavailable) {
@@ -1356,6 +1425,12 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
                     onPressed: _working ? null : _refresh,
                     child: Text(s.retry),
                   ),
+          ),
+        if (_canReview)
+          TextButton.icon(
+            icon: const Icon(Icons.open_in_new_rounded),
+            label: Text(s.videoRedirectReview),
+            onPressed: _working ? null : _reviewRedirect,
           ),
         if (_previous case final previous?) ...[
           Text(

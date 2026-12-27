@@ -1,0 +1,312 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/app_services.dart';
+import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
+import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
+import 'package:nextreader/features/library/presentation/book_page.dart';
+import 'package:nextreader/features/library/presentation/book_tile.dart';
+import 'package:nextreader/features/security/security_controller.dart';
+import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:nextreader/features/sources/presentation/browse_page.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
+import 'package:nextreader/settings.dart';
+
+import '../downloads/queue_probe.dart';
+import '../downloads/source_library_test.dart' show Store, TestCatalog;
+import '../l10n/feature_locale.dart';
+import '../shelf/shelf_workflow_test.dart' show protectedShelf;
+import '../support/category_rules_fixture.dart';
+import 'fixtures.dart';
+
+Source _source(String id, {bool searchable = true, bool adult = false}) =>
+    Source(
+      id: id,
+      name: id,
+      base: testSource.base,
+      language: 'es',
+      version: 1,
+      canSearch: searchable,
+      adult: adult,
+    );
+
+class _Catalog extends TestCatalog implements FilteredCatalog {
+  final requests = <(String, String, int)>[];
+  final cancellations = <bool Function()>[];
+  final blocked = <String>{};
+  final ready = Completer<void>();
+  final failures = <String>{};
+
+  @override
+  Future<List<SourceFilterChoice>> filterChoices(Source source) async => [];
+
+  @override
+  Future<List<RemoteBook>> browseOrdered(
+    Source source,
+    SourceOrder order,
+    int page,
+  ) => fail('Global search must never browse a default listing');
+
+  @override
+  Future<CatalogPage> browsePage(
+    Source source,
+    String query,
+    int page, {
+    required SourceOrder? order,
+    required Map<String, String> choices,
+    required bool Function() cancelled,
+  }) async {
+    requests.add((source.id, query, page));
+    cancellations.add(cancelled);
+    if (blocked.contains(source.id)) await ready.future;
+    if (failures.remove(source.id)) {
+      throw const SourceFailure(SourceIssue.timeout);
+    }
+    return (
+      books: [
+        (
+          title: '${source.id} result $page',
+          author: 'Author',
+          url: source.base.resolve('/result/$page'),
+        ),
+      ],
+      hasNext: source == testSource && page == 1,
+    );
+  }
+}
+
+Future<AppStrings> _open(
+  WidgetTester tester,
+  SourceRegistry registry,
+  _Catalog catalog, {
+  bool incognito = false,
+}) async {
+  await tester.binding.setSurfaceSize(const Size(480, 1080));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  final library = PreviewLibrary();
+  final settings = ReadingPreferences(null);
+  addTearDown(settings.dispose);
+  if (incognito) await settings.update(incognito: true);
+  final security = await protectedShelf();
+  final services = AppServices.create(
+    categoryRules: CategoryRulesFixture(library),
+  );
+  addTearDown(services.dispose);
+  final downloads = SourceLibrary(library, registry, catalog, QueueProbe());
+  addTearDown(downloads.dispose);
+  await tester.pumpWidget(
+    AppServicesScope(
+      services: services,
+      child: SecurityScope(
+        controller: security,
+        child: DownloadScope(
+          downloads: downloads,
+          child: ReadingScope(
+            preferences: settings,
+            child: localizedFeature(
+              BrowsePage.global(
+                onSave: (_, _, _, {existing}) async => fail('Unexpected save'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  final s = tester.element(find.byType(BrowsePage)).l10n;
+  await tester.enterText(find.byType(TextField), 'Rain');
+  await tester.pump(const Duration(milliseconds: 220));
+  await tester.pumpAndSettle();
+  expect(_tile('An Atlas of Rain'), findsOneWidget);
+  expect(catalog.requests, isEmpty);
+  await tester.enterText(find.byType(TextField), 'Atlas');
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await tester.pumpAndSettle();
+  expect(_tile('An Atlas of Rain'), findsOneWidget);
+  expect(catalog.requests, isEmpty);
+  return s;
+}
+
+Finder _tile(String title) =>
+    find.byWidgetPredicate((w) => w is BookTile && w.title == title);
+
+// The status indicator can animate while another source is pending.
+Future<void> _press(WidgetTester tester, Finder control) async {
+  await tester.ensureVisible(control);
+  await tester.pump();
+  await tester.tap(control);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump();
+}
+
+void main() {
+  testWidgets(
+    'offline search opens the local book without any enabled sources',
+    (tester) async {
+      final registry = SourceRegistry(Store());
+      final catalog = _Catalog();
+      final s = await _open(tester, registry, catalog);
+      await tapVisible(tester, find.text(s.favorite));
+      expect(_tile('An Atlas of Rain'), findsNothing);
+      await tapVisible(tester, find.text(s.all));
+      await tapVisible(tester, _tile('An Atlas of Rain'));
+      expect(
+        tester.widget<BookPage>(find.byType(BookPage)).book.title,
+        'An Atlas of Rain',
+      );
+      expect(catalog.requests, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'review sends only the selected query and retry targets one failed provider',
+    (tester) async {
+      final registry = SourceRegistry(Store());
+      await registry.setShowAdult(true);
+      await registry.install([
+        testSource,
+        _source('second'),
+        _source('declined'),
+        _source('disabled'),
+        _source('listing', searchable: false),
+        _source('restricted', adult: true),
+      ], null);
+      registry.restrictAdult(true);
+      await registry.enable('disabled', false);
+      final catalog = _Catalog()..failures.add('second');
+      final s = await _open(tester, registry, catalog);
+      await _press(tester, find.text(s.globalSearchOnline));
+      expect(find.text(s.globalSearchConsent), findsOneWidget);
+      expect(find.text('disabled'), findsNothing);
+      expect(find.text('listing'), findsNothing);
+      expect(find.text('restricted'), findsNothing);
+      expect(catalog.requests, isEmpty);
+      await _press(tester, find.text('declined'));
+      await _press(
+        tester,
+        find.text(s.readerSourceCount(s.globalSearchOnline, 2)),
+      );
+      await tester.pumpAndSettle();
+      expect(catalog.requests, [
+        (testSource.id, 'Atlas', 1),
+        ('second', 'Atlas', 1),
+      ]);
+      final hit = tester.widget<BookTile>(_tile('shelf result 1'));
+      expect(hit.author, contains(testSource.name));
+      await tapVisible(tester, find.text(s.tryAgain));
+      expect(_tile('second result 1'), findsOneWidget);
+      expect(catalog.requests.last, ('second', 'Atlas', 1));
+      await tapVisible(tester, find.text(s.nextPage));
+      expect(_tile('shelf result 2'), findsOneWidget);
+      expect(catalog.requests.last, (testSource.id, 'Atlas', 2));
+      expect(catalog.requests, hasLength(4));
+      await tester.enterText(find.byType(TextField), 'Orchard');
+      await tester.pump(const Duration(milliseconds: 220));
+      await tester.pumpAndSettle();
+      expect(_tile('Wild Orchard'), findsOneWidget);
+      expect(_tile('shelf result 1'), findsNothing);
+      expect(catalog.requests, hasLength(4));
+    },
+  );
+
+  testWidgets('an open review cannot send after an installation is replaced', (
+    tester,
+  ) async {
+    final registry = SourceRegistry(Store());
+    await registry.install([testSource], null);
+    final catalog = _Catalog();
+    final s = await _open(tester, registry, catalog);
+    await _press(tester, find.text(s.globalSearchOnline));
+    final send = find.widgetWithText(
+      FilledButton,
+      s.readerSourceCount(s.globalSearchOnline, 1),
+    );
+    final oldSubmit = tester.widget<FilledButton>(send).onPressed!;
+    await registry.install([_source(testSource.id)], null);
+    oldSubmit();
+    await tester.pump();
+    await tester.pump();
+    expect(send, findsNothing);
+    expect(find.text(s.globalSearchChanged), findsOneWidget);
+    await _press(tester, find.text(s.close));
+    expect(catalog.requests, isEmpty);
+    expect(_tile('An Atlas of Rain'), findsOneWidget);
+  });
+
+  testWidgets(
+    'editing a pending search cancels it and keeps the next query local',
+    (tester) async {
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final catalog = _Catalog()..blocked.add(testSource.id);
+      final s = await _open(tester, registry, catalog);
+      await _press(tester, find.text(s.globalSearchOnline));
+      await _press(
+        tester,
+        find.text(s.readerSourceCount(s.globalSearchOnline, 1)),
+      );
+      expect(catalog.requests, [(testSource.id, 'Atlas', 1)]);
+      expect(catalog.cancellations.single(), isFalse);
+      await tester.enterText(find.byType(TextField), 'Orchard');
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(catalog.cancellations.single(), isTrue);
+      catalog.ready.complete();
+      await tester.pumpAndSettle();
+      expect(_tile('Wild Orchard'), findsOneWidget);
+      expect(_tile('shelf result 1'), findsNothing);
+      expect(catalog.requests, [(testSource.id, 'Atlas', 1)]);
+      expect(find.text(s.globalSearchOnline), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'revoking one installation cancels the batch and discards late hits',
+    (tester) async {
+      final registry = SourceRegistry(Store());
+      final sources = [
+        testSource,
+        _source('two'),
+        _source('three'),
+        _source('queued'),
+      ];
+      await registry.install(sources, null);
+      final catalog = _Catalog()..blocked.addAll(sources.map((s) => s.id));
+      final s = await _open(tester, registry, catalog);
+      await _press(tester, find.text(s.globalSearchOnline));
+      await _press(
+        tester,
+        find.text(s.readerSourceCount(s.globalSearchOnline, 4)),
+      );
+      expect(catalog.requests, hasLength(3));
+      expect(catalog.cancellations.every((cancelled) => !cancelled()), isTrue);
+      await registry.enable(testSource.id, false);
+      await registry.enable(testSource.id, true);
+      await tester.pump();
+      expect(catalog.cancellations.every((cancelled) => cancelled()), isTrue);
+      catalog.ready.complete();
+      await tester.pumpAndSettle();
+      expect(catalog.requests, hasLength(3));
+      expect(find.text(s.globalSearchChanged), findsOneWidget);
+      expect(_tile('shelf result 1'), findsNothing);
+      expect(_tile('An Atlas of Rain'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'incognito keeps library search available without online approval',
+    (tester) async {
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final catalog = _Catalog();
+      final s = await _open(tester, registry, catalog, incognito: true);
+      expect(find.text(s.globalSearchOnline), findsNothing);
+      expect(catalog.requests, isEmpty);
+    },
+  );
+}

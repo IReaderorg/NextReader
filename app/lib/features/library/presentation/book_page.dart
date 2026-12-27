@@ -816,8 +816,10 @@ class _BookPageState extends State<BookPage> {
     } finally {
       if (mounted) {
         setState(() => _opening = false);
-        // Reader changes can include bookmarks even if progress did not move.
-        if (_flagVisit != visit &&
+        // A reader can save chapters without moving the reading position.
+        // The route future can also finish before a dependency change is
+        // delivered. Refresh the rows we opened, even on a quick return.
+        if ((_flagVisit != visit || identical(source, data)) &&
             widget.book.id == id &&
             identical(library, widget.library) &&
             _canTransfer) {

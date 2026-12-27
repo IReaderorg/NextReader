@@ -295,8 +295,22 @@ class SourceLibrary {
     SourceIssue? missing,
     String? expectedSourceId,
     String? expectedTitle,
+    ChapterInfo? checkedHeading,
   }) async {
+    if (!active()) return;
     final generation = _libraryGeneration;
+    // A downloaded chapter stays readable even when the provider is disabled.
+    // ReaderPage has already made this indexed lookup for the current turn.
+    final heading = checkedHeading ?? await library.headingAt(id, index);
+    if (!active()) return;
+    if (_disposed || generation != _libraryGeneration) throw _missingSource;
+    if (heading == null) {
+      throw SourceFailure(missing ?? SourceIssue.chapterMissing);
+    }
+    if (expectedTitle != null && heading.title != expectedTitle) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    if (heading.available) return;
     final link = await _chapterLinks(id, [index]);
     if (link == null) throw SourceFailure(missing ?? SourceIssue.noLink);
     if (expectedSourceId != null && link.sourceId != expectedSourceId) {
@@ -306,7 +320,7 @@ class SourceLibrary {
     if (chapter == null) {
       throw SourceFailure(missing ?? SourceIssue.chapterMissing);
     }
-    if (expectedTitle != null && chapter.title != expectedTitle) {
+    if (chapter.title != heading.title) {
       throw const SourceFailure(SourceIssue.changed);
     }
     if (!active()) return;

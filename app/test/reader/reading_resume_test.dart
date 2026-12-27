@@ -7,6 +7,7 @@ import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
 import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
+import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
@@ -51,6 +52,8 @@ Future<_Library> _mount(
   bool incognito = false,
   bool search = false,
   int paragraphs = 120,
+  String language = 'es',
+  double scale = 1,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   await tester.binding.setSurfaceSize(const Size(360, 740));
@@ -104,6 +107,8 @@ Future<_Library> _mount(
             ),
           ),
         ),
+        language: language,
+        scale: scale,
       ),
     ),
   );
@@ -130,6 +135,24 @@ Future<void> _leave(WidgetTester tester) async {
   await tester.binding.handlePopRoute();
   await tester.pumpAndSettle();
   expect(find.byType(ReaderPage), findsNothing);
+}
+
+void _expectControls(bool visible) {
+  final count = visible ? findsOneWidget : findsNothing;
+  expect(find.byType(ReaderTopBar), count);
+  expect(find.byType(ReaderNavigationBar), count);
+}
+
+void _expectLoading(WidgetTester tester) {
+  _expectControls(false);
+  expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  final back = find.byType(BackButton);
+  final labels = MaterialLocalizations.of(tester.element(back));
+  expect(
+    find.byTooltip(labels.backButtonTooltip).hitTestable(),
+    findsOneWidget,
+  );
+  expect(find.byType(AppBar), findsNothing);
 }
 
 void main() {
@@ -194,6 +217,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(ChapterBody), findsNothing);
+    _expectLoading(tester);
 
     final frames = <double>[];
     void firstPaint(Duration _) {
@@ -208,6 +232,7 @@ void main() {
     ready.complete();
     await tester.idle();
     await tester.pumpAndSettle();
+    _expectControls(true);
     expect(currentReaderProgress(tester), closeTo(.31, .000001));
 
     // The next chapter has the same text and finishes before the next frame.
@@ -219,6 +244,96 @@ void main() {
     expect(frames, [closeTo(.31, .000001), 0.0]);
     await _leave(tester);
   });
+
+  testWidgets('a delayed opening has a localized Back at the RTL start', (
+    tester,
+  ) async {
+    final library = await _mount(tester, language: 'ar', scale: 1.8);
+    final pending = library.blocked = Completer<void>();
+    await tester.tap(find.byKey(_openButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    _expectLoading(tester);
+    final back = find.byType(BackButton);
+    expect(tester.getCenter(back).dx, greaterThan(180));
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderPage), findsNothing);
+    expect(library.writes, isEmpty);
+    expect((await library.latest).progress, .31);
+  });
+
+  testWidgets('Escape during a turn keeps the last displayed position', (
+    tester,
+  ) async {
+    final library = await _mount(tester);
+    await tapVisible(tester, find.byKey(_openButton));
+    await _seek(tester);
+    final selected = currentReaderProgress(tester);
+    final pending = library.blocked = Completer<void>();
+    await tester.tap(find.byTooltip(_labels(tester).nextChapter));
+    await tester.pump();
+    _expectLoading(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderPage), findsNothing);
+    final saved = await library.latest;
+    expect(saved.chapter, 0);
+    expect(saved.progress, closeTo(selected, .001));
+    expect(library.writes.map((write) => write.$1), isNot(contains(1)));
+  });
+
+  for (final visible in [true, false]) {
+    testWidgets('turn failure and retry preserve controls visible=$visible', (
+      tester,
+    ) async {
+      final library = await _mount(tester);
+      await tapVisible(tester, find.byKey(_openButton));
+      final labels = _labels(tester);
+      final scroll = find.byKey(const Key('reader-scroll'));
+      if (!visible) {
+        await tester.tapAt(tester.getCenter(scroll));
+        await tester.pumpAndSettle();
+      }
+      _expectControls(visible);
+      library.failOnce = 1;
+      final pending = library.blocked = Completer<void>();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      _expectLoading(tester);
+      expect(
+        find.bySemanticsLabel(labels.readerShowControls('Ocaso')),
+        findsNothing,
+      );
+      pending.complete();
+      await tester.pumpAndSettle();
+      _expectControls(visible);
+      expect(find.byType(BackButton).hitTestable(), findsOneWidget);
+      expect(find.text(labels.retry).hitTestable(), findsOneWidget);
+      expect((await library.latest).chapter, 0);
+
+      final retry = library.blocked = Completer<void>();
+      await tester.tap(find.text(labels.retry));
+      await tester.pump();
+      _expectLoading(tester);
+      retry.complete();
+      await tester.pumpAndSettle();
+      _expectControls(visible);
+      expect(scroll, findsOneWidget);
+      if (!visible) {
+        await tester.tapAt(tester.getCenter(scroll));
+        await tester.pumpAndSettle();
+        _expectControls(true);
+      }
+      expect(currentReaderProgress(tester), 0);
+      await _leave(tester);
+      expect((await library.latest).chapter, 1);
+    });
+  }
 
   for (final delayed in [false, true]) {
     testWidgets(
@@ -332,7 +447,18 @@ void main() {
     tester,
   ) async {
     final library = await _mount(tester, mode: ReadingMode.paged);
-    await tapVisible(tester, find.byKey(_openButton));
+    final pending = library.blocked = Completer<void>();
+    await tester.tap(find.byKey(_openButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    _expectLoading(tester);
+    pending.complete();
+    await tester.idle();
+    await tester.pump();
+    // Fetch completed, but the saved page still needs to be laid out.
+    _expectLoading(tester);
+    await tester.pumpAndSettle();
+    _expectControls(true);
     await _seek(tester);
     final selected = _page(tester);
     expect(selected, greaterThan(0));
@@ -385,6 +511,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(library.blocked, isNull);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    _expectLoading(tester);
     await tester.binding.handlePopRoute();
     await tester.pump();
     // The route still exists until the reverse animation finishes.

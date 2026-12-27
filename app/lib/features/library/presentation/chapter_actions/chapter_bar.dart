@@ -631,17 +631,15 @@ class ChapterRow extends StatelessWidget {
       );
     }
 
-    final availability = info.available
-        ? strings.offline
-        : mapped
-        ? strings.online
-        : strings.bookFlowMissingChapter;
     final unmatched = linkedBook && !mapped;
     final statusStyle = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: accent);
     final details = [
       ?date,
-      availability,
+      if (info.available)
+        strings.offline
+      else if (!mapped)
+        strings.bookFlowMissingChapter,
       if (unmatched) strings.bookFlowUnmapped,
     ];
 
@@ -695,31 +693,36 @@ class ChapterRow extends StatelessWidget {
                 ],
               )
             : _label(context, label, activeCurrent),
-        subtitle: Semantics(
-          excludeSemantics: true,
-          label: [
-            if (date != null)
-              showUpload ? strings.bookDateUploaded : strings.shelfDateFetched,
-            ...details,
-            if (info.wasRead) strings.read,
-            if (info.bookmarked) strings.bookmarked,
-          ].join(' · '),
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.xs,
-            runSpacing: Space.xs,
-            children: [
-              if (info.wasRead) statusIcon(Icons.done_rounded),
-              if (info.bookmarked) statusIcon(Icons.bookmark_rounded),
-              if (!info.available && !mapped)
-                statusIcon(Icons.error_outline_rounded)
-              else if (info.available && (!mapped || selecting))
-                statusIcon(Icons.offline_pin_outlined),
-              if (unmatched) statusIcon(Icons.link_off_rounded),
-              Text(details.join(' · '), style: statusStyle),
-            ],
-          ),
-        ),
+        subtitle: details.isEmpty && !info.wasRead && !info.bookmarked
+            ? null
+            : Semantics(
+                excludeSemantics: true,
+                label: [
+                  if (date != null)
+                    showUpload
+                        ? strings.bookDateUploaded
+                        : strings.shelfDateFetched,
+                  ...details,
+                  if (info.wasRead) strings.read,
+                  if (info.bookmarked) strings.bookmarked,
+                ].join(' · '),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: Space.xs,
+                  runSpacing: Space.xs,
+                  children: [
+                    if (info.wasRead) statusIcon(Icons.done_rounded),
+                    if (info.bookmarked) statusIcon(Icons.bookmark_rounded),
+                    if (!info.available && !mapped)
+                      statusIcon(Icons.error_outline_rounded)
+                    else if (info.available && (!mapped || selecting))
+                      statusIcon(Icons.offline_pin_outlined),
+                    if (unmatched) statusIcon(Icons.link_off_rounded),
+                    if (details.isNotEmpty)
+                      Text(details.join(' · '), style: statusStyle),
+                  ],
+                ),
+              ),
         leading: leading(),
         trailing: selecting
             ? null

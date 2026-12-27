@@ -110,7 +110,7 @@ impl<'a> Options<'a> {
 
 fn execute(command: &str, rest: &[String]) -> Result<()> {
     let allowed: &[&str] = match command {
-        "new" => &["--template", "--nsfw"],
+        "new" => &["--template", "--nsfw", "--category", "--supported-types"],
         "build" | "run" | "test" => &["--source", "--cases", "--case", "--trace", "--watch"],
         "docs" => &["--source"],
         "inspect" => &["--source", "--target-host"],

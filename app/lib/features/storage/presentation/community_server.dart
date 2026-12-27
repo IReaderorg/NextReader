@@ -7,6 +7,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../domain/sync_config.dart';
+import 'project_import.dart';
 
 /// The Supabase account and public key are separate from the Worker and
 /// personal sync destinations. A probe never stores the draft.
@@ -238,20 +239,20 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
         SecurityScope.maybeOf(context)?.sealed != true;
     final testAllowed =
         enabled && ReadingScope.maybeOf(context)?.incognito != true;
+    final status = config.requiresReview
+        ? s.syncConfigReview
+        : config.hasOverrides && config.authUrl != null
+        ? s.syncConfigRouting(config.authUrl!)
+        : config.configured
+        ? s.cloudConfigured
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          config.requiresReview
-              ? s.syncConfigReview
-              : config.hasOverrides && config.authUrl != null
-              ? s.syncConfigRouting(config.authUrl!)
-              : config.configured
-              ? s.cloudConfigured
-              : s.cloudProjectHint,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: Space.md),
+        if (status != null) ...[
+          Text(status, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: Space.md),
+        ],
         TextField(
           key: const ValueKey('sync-project-url'),
           enabled: enabled,
@@ -302,30 +303,26 @@ class _CommunityServerEditorState extends State<CommunityServerEditor>
           ),
         ),
         const SizedBox(height: Space.md),
-        Wrap(
-          spacing: Space.sm,
-          runSpacing: Space.sm,
-          children: [
-            if (widget.store is SyncConfigTester)
-              FilledButton.tonalIcon(
-                key: const ValueKey('sync-project-test'),
-                onPressed: testAllowed ? () => _act(test: true) : null,
-                icon: const Icon(Icons.network_check_rounded),
-                label: Text(s.test),
-              ),
-            FilledButton(
-              onPressed: enabled ? () => _act() : null,
-              child: Text(s.cloudSaveProject),
+        ProjectActions([
+          if (widget.store is SyncConfigTester)
+            FilledButton.tonalIcon(
+              key: const ValueKey('sync-project-test'),
+              onPressed: testAllowed ? () => _act(test: true) : null,
+              icon: const Icon(Icons.network_check_rounded),
+              label: Text(s.test),
             ),
-            if (widget.store case final SyncDefaultsRestorer restorer
-                when restorer.canRestoreDefaults)
-              OutlinedButton.icon(
-                onPressed: enabled ? () => _act(restore: true) : null,
-                icon: const Icon(Icons.cloud_outlined),
-                label: Text(s.personalRestore),
-              ),
-          ],
-        ),
+          FilledButton(
+            onPressed: enabled ? () => _act() : null,
+            child: Text(s.cloudSaveProject),
+          ),
+          if (widget.store case final SyncDefaultsRestorer restorer
+              when restorer.canRestoreDefaults)
+            OutlinedButton.icon(
+              onPressed: enabled ? () => _act(restore: true) : null,
+              icon: const Icon(Icons.cloud_outlined),
+              label: Text(s.personalRestore),
+            ),
+        ]),
       ],
     );
   }

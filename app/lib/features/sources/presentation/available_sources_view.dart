@@ -18,6 +18,8 @@ import 'repositories/release_review.dart';
 import 'shared.dart';
 import 'source_badge.dart';
 import 'source_install_controls.dart';
+import 'source_install_navigation.dart';
+import 'source_list_filters.dart';
 
 final class AvailableSourceItem {
   const AvailableSourceItem({
@@ -44,6 +46,7 @@ class AvailableSourcesView extends StatefulWidget {
     this.searchQuery = '',
     this.refreshSignal = 0,
     this.onCountChanged,
+    this.onSave,
   });
 
   final RepositoryDirectory? directory;
@@ -52,6 +55,7 @@ class AvailableSourcesView extends StatefulWidget {
   final String searchQuery;
   final int refreshSignal;
   final ValueChanged<int>? onCountChanged;
+  final SaveSelection? onSave;
 
   @override
   State<AvailableSourcesView> createState() => _AvailableSourcesViewState();
@@ -61,16 +65,25 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
   late final RepositoryDirectory _directory =
       widget.directory ?? sourceRepositories;
   late final SourceRegistry _registry = widget.registry ?? sourceRegistry;
-  late final WasmSourceBackend _backend = widget.backend ?? wasmBackend;
+  late final WasmSourceBackend _backend =
+      widget.backend ??
+      switch (_registry.repository) {
+        final WasmSourceBackend backend => backend,
+        _ => wasmBackend,
+      };
 
   List<AvailableSourceItem> _items = const [];
+  SourceListFilters _filters = const SourceListFilters();
   List<({String name, SourceIssue issue})> _warnings = const [];
   int _generation = 0;
   bool _reviewed = false;
   bool _directoryFailed = false;
   SourceInstallIssue? _updateIssue;
   bool _loading = true;
-  String? _busyId;
+  AvailableSourceItem? _installing;
+  AvailableSourceItem? _failed;
+  String Function(AppStrings)? _progress;
+  bool get _busy => _progress != null || _loading;
 
   @override
   void initState() {
@@ -87,7 +100,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
   }
 
   Future<void> _refresh() async {
-    if (_loading || _busyId != null) return;
+    if (_busy || _updateIssue == SourceInstallIssue.reload) return;
     final pins = _directory.pins.where((pin) => pin.enabled).toList();
     if (pins.isEmpty) return;
     final security = SecurityScope.maybeOf(context);
@@ -111,8 +124,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     if (!confirmed || !active()) return;
     setState(() {
       _loading = true;
+      _progress = (s) => s.sourceManagerRefreshing;
       _warnings = const [];
       _updateIssue = null;
+      _failed = null;
       _items = const [];
     });
     final collected = <AvailableSourceItem>[];
@@ -150,7 +165,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       );
     } finally {
       if (mounted && generation == _generation) {
-        setState(() => _loading = false);
+        setState(() {
+          _progress = null;
+          _loading = false;
+        });
       }
     }
   }
@@ -165,6 +183,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         _warnings = const [];
         _directoryFailed = false;
         _updateIssue = null;
+        _failed = null;
+        if (_installing == null) _progress = null;
       });
     }
     try {
@@ -208,7 +228,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     bool canInstall = true,
   }) async {
     final entry = item.entry;
-    if (_busyId != null || _loading || !_directory.active(item.repository)) {
+    if (_busy || !_directory.active(item.repository)) {
       return;
     }
     if (!_registry.allows(entry.requiresAdultAccess)) return;
@@ -223,9 +243,13 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     final session = security?.coverSession;
     final generation = _generation;
     final before = _registry.find(entry.id);
+    final route = ModalRoute.of(context);
     bool active() =>
         mounted &&
         generation == _generation &&
+        route?.isCurrent == true &&
+        _directory.active(item.repository) &&
+        identical(security, SecurityScope.maybeOf(context)) &&
         security?.sealed != true &&
         security?.coverSession == session &&
         _registry.allows(entry.requiresAdultAccess) &&
@@ -243,11 +267,13 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
   }
 
   Future<void> _updateAll(List<AvailableSourceItem> updates) async {
-    if (updates.isEmpty || _busyId != null) return;
+    if (updates.isEmpty || _busy) return;
     // Applying one set can change the installed members of another set.
     // Each set needs a fresh review against the resulting registry.
     if (updates.any((item) => item.entry.dependencyPlan.isNotEmpty)) return;
     final generation = _generation;
+    final query = widget.searchQuery;
+    final filters = _filters;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final previous = {
@@ -256,6 +282,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     bool active() =>
         mounted &&
         generation == _generation &&
+        widget.searchQuery == query &&
+        identical(filters, _filters) &&
         security?.sealed != true &&
         security?.coverSession == session &&
         previous.entries.every((e) {
@@ -294,11 +322,18 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     bool Function() active,
   ) async {
     final batch = items.length > 1;
+    final generation = _generation;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    Source? receipt;
     var updated = 0;
     SourceInstallIssue? issue;
-    setState(() => _updateIssue = null);
+    setState(() {
+      _updateIssue = null;
+      _failed = null;
+    });
     try {
-      for (final item in items) {
+      for (final (index, item) in items.indexed) {
         if (!active()) {
           issue ??= SourceInstallIssue.changed;
           break;
@@ -314,14 +349,23 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           issue ??= SourceInstallIssue.changed;
           continue;
         }
-        setState(() => _busyId = entry.id);
+        final updating = _registry.find(entry.id) != null;
+        setState(() {
+          _installing = item;
+          _progress = (s) => batch
+              ? s.sourceManagerUpdatingStep(index + 1, items.length)
+              : updating
+              ? s.sourceManagerUpdating
+              : s.sourceManagerInstalling;
+        });
         try {
-          await _backend.installFromRepo(
+          final installed = await _backend.installFromRepo(
             entry,
             approvedOrigins: entry.origins,
             coverOrigins: entry.coverOrigins,
             repository: item.repository.url,
           );
+          if (!batch) receipt = installed;
           updated++;
         } catch (error) {
           final failure = SourceInstallIssue.from(error);
@@ -331,6 +375,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         }
       }
       if (updated > 0) {
+        if (mounted) {
+          setState(() => _progress = (s) => s.sourceManagerReloading);
+        }
         try {
           await _registry.reload();
         } catch (_) {
@@ -340,35 +387,67 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     } finally {
       if (mounted) {
         setState(() {
-          _busyId = null;
-          _updateIssue = batch ? issue : null;
+          _installing = null;
+          _progress = null;
+          if (generation == _generation || issue == SourceInstallIssue.reload) {
+            _updateIssue = issue;
+            _failed = !batch && issue != null ? items.single : null;
+          }
         });
       }
     }
-    if (!mounted) return;
-    final s = context.l10n;
+    if (!mounted ||
+        generation != _generation ||
+        !identical(security, SecurityScope.maybeOf(context)) ||
+        security?.sealed == true ||
+        security?.coverSession != session ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     if (batch) {
-      notify(context, s.sourceInstallUpdated(updated, items.length));
-    } else {
-      final entry = items.single.entry;
-      final success = _registry.allows(entry.requiresAdultAccess)
-          ? s.sourceInstallSuccess(entry.name)
-          : s.sourceReportInstalled;
-      notify(context, issue?.label(s) ?? success);
+      notify(context, context.l10n.sourceInstallUpdated(updated, items.length));
+    } else if (issue == null && receipt != null) {
+      final item = items.single;
+      final allowed = _registry.allows(item.entry.requiresAdultAccess);
+      if (allowed &&
+          _directory.active(item.repository) &&
+          await offerInstalledBrowse(
+            context,
+            registry: _registry,
+            receipt: receipt,
+            repository: item.repository.url,
+            onSave: widget.onSave,
+          )) {
+        return;
+      }
+      if (!mounted) return;
+      final s = context.l10n;
+      notify(
+        context,
+        _registry.allows(item.entry.requiresAdultAccess)
+            ? s.sourceInstallSuccess(item.entry.name)
+            : s.sourceReportInstalled,
+      );
     }
   }
 
-  Future<void> _openAddSource() async {
-    final ok = await Navigator.of(context)
-        .push<bool>(MaterialPageRoute(builder: (_) => const AddSourcePage()));
-    if (!mounted) return;
-    if (ok == true) notify(context, context.l10n.sourceReportInstalled);
-    await _load();
+  Future<void> _retryReload() async {
+    if (_busy || _updateIssue != SourceInstallIssue.reload) return;
+    setState(() => _loading = true);
+    try {
+      await _registry.reload();
+      if (mounted) _updateIssue = null;
+    } catch (_) {
+      // Keep the read-only retry. Reinstalling could repeat a committed write.
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _openRepositories() async {
-    await showRepositories(context);
-    if (mounted) await _load();
+    final before = _directory.pins;
+    await showRepositories(context, onSave: widget.onSave);
+    if (mounted && !identical(before, _directory.pins)) await _load();
   }
 
   @override
@@ -377,43 +456,68 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     final s = context.l10n;
     final colors = theme.colorScheme;
     final query = widget.searchQuery.trim().toLowerCase();
+    final stacked = stackSourceAction(context);
 
     return StreamBuilder<void>(
       stream: _registry.changes,
       builder: (context, _) {
+        if (_updateIssue == SourceInstallIssue.reload) {
+          return Center(
+            child: SingleChildScrollView(
+              child: _loading
+                  ? SourceInstallProgress(s.sourceManagerReloading)
+                  : SourceMessage(
+                      s.sourceInstallReloadFailed,
+                      retry: _retryReload,
+                    ),
+            ),
+          );
+        }
         final installedById = {
           for (final item in _registry.entries) item.source.id: item,
         };
-        final filtered = [
-          for (final item in _items)
-            if ((query.isEmpty ||
-                    item.entry.name.toLowerCase().contains(query) ||
-                    item.entry.language.toLowerCase().contains(query) ||
-                    item.entry.id.toLowerCase().contains(query)) &&
-                _registry.allows(item.entry.requiresAdultAccess))
-              item,
-        ];
-        final updates = [
-          for (final item in filtered)
-            if (FindRepositoryUpdates.eligible(
-              item.repository.url,
-              item.entry,
-              installedById[item.entry.id],
-            ))
-              item,
-        ];
+        final visible = _items.where(
+          (item) => _registry.allows(item.entry.requiresAdultAccess),
+        );
+        final updates = <AvailableSourceItem>[];
+        final byLanguage = <String, List<AvailableSourceItem>>{};
+        for (final item in visible) {
+          final entry = item.entry;
+          if (query.isNotEmpty &&
+              !entry.name.toLowerCase().contains(query) &&
+              !entry.language.toLowerCase().contains(query) &&
+              !entry.id.toLowerCase().contains(query)) {
+            continue;
+          }
+          final current = installedById[entry.id];
+          final update = FindRepositoryUpdates.eligible(
+            item.repository.url,
+            entry,
+            current,
+          );
+          // A conflicting package from a different repository is neither
+          // this installation nor a new install. Keep it reviewable in All.
+          final status = current == null
+              ? SourceListStatus.notInstalled
+              : current.repository != item.repository.url
+              ? null
+              : update
+              ? SourceListStatus.update
+              : SourceListStatus.installed;
+          if (!_filters.matches(entry.supportedTypes, entry.language, status)) {
+            continue;
+          }
+          if (update) {
+            updates.add(item);
+            continue;
+          }
+          byLanguage
+              .putIfAbsent(s.sourceInstallLanguage(entry.language), () => [])
+              .add(item);
+        }
         final separate = updates.any(
           (item) => item.entry.dependencyPlan.isNotEmpty,
         );
-        final byLanguage = <String, List<AvailableSourceItem>>{};
-        for (final item in filtered) {
-          byLanguage
-              .putIfAbsent(
-                s.sourceInstallLanguage(item.entry.language),
-                () => [],
-              )
-              .add(item);
-        }
         final langKeys = byLanguage.keys.toList()..sort();
 
         Widget row(AvailableSourceItem item) {
@@ -440,7 +544,62 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           final reviewOnly =
               entry.release != null &&
               (isInstalled || otherRepository || !entry.installable);
-          final busy = _busyId == entry.id;
+          final busy = identical(_installing, item);
+          final issue = identical(_failed, item) ? _updateIssue : null;
+          final needsRefresh =
+              issue == SourceInstallIssue.mismatch ||
+              issue == SourceInstallIssue.releaseExpired ||
+              issue == SourceInstallIssue.changed ||
+              issue == SourceInstallIssue.package;
+          final canRetry =
+              issue == SourceInstallIssue.network ||
+              issue == SourceInstallIssue.timeout ||
+              issue == SourceInstallIssue.repositoryBusy;
+          final VoidCallback? review =
+              _busy || ((isInstalled || otherRepository) && !reviewOnly)
+              ? null
+              : needsRefresh && !reviewOnly
+              ? _refresh
+              : () => _install(item, canInstall: !reviewOnly);
+          final Widget? action;
+          if (busy) {
+            action = const SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.2),
+            );
+          } else if (reviewOnly) {
+            action = IconButton(
+              tooltip: s.repoReleasePackage,
+              icon: const Icon(Icons.info_outline_rounded),
+              onPressed: review,
+            );
+          } else if (otherRepository) {
+            action = null;
+          } else if (isInstalled) {
+            action = Text(
+              s.installed,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            );
+          } else {
+            final label = needsRefresh
+                ? s.refresh
+                : canRetry
+                ? s.tryAgain
+                : hasUpdate
+                ? s.update
+                : s.install;
+            action = FilledButton.tonal(
+              onPressed: review,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              child: Text(label),
+            );
+          }
           return ListTile(
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 4,
@@ -486,8 +645,28 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(item.repository.name, style: theme.textTheme.labelSmall),
+                  if (otherRepository)
+                    Text(
+                      s.safeSourceOriginReplacement,
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  if (current != null && isInstalled && !current.enabled)
+                    Text(s.disabled, style: theme.textTheme.labelSmall),
+                  if (issue != null)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        issue.label(s),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.error,
+                        ),
+                      ),
+                    ),
                   if (role != null)
                     Text(role, style: theme.textTheme.labelSmall),
+                  if (sourceTypesLabel(s, entry.supportedTypes)
+                      case final types?)
+                    Text(types, style: theme.textTheme.labelSmall),
                   if (entry.release case final release?)
                     Text(
                       releaseSummary(s, release),
@@ -525,83 +704,70 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                       ),
                     ),
                   ),
+                  if (stacked && action != null) action,
                 ],
               ),
             ),
-            trailing: busy
-                ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2.2),
-                  )
-                : reviewOnly
-                ? IconButton(
-                    tooltip: s.repoReleasePackage,
-                    icon: const Icon(Icons.info_outline_rounded),
-                    onPressed: _busyId == null
-                        ? () => _install(item, canInstall: false)
-                        : null,
-                  )
-                : otherRepository
-                ? null
-                : isInstalled
-                ? Text(
-                    s.installed,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  )
-                : FilledButton.tonal(
-                    onPressed: _busyId == null ? () => _install(item) : null,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                    ),
-                    child: Text(hasUpdate ? s.update : s.install),
-                  ),
-            onTap:
-                _busyId == null &&
-                    ((!isInstalled && !otherRepository) || reviewOnly)
-                ? () => _install(item, canInstall: !reviewOnly)
-                : null,
+            trailing: stacked ? null : action,
+            onTap: review,
           );
         }
 
+        final setup = sourceSetupActions(
+          context,
+          registry: _registry,
+          backend: _backend,
+          directory: _directory,
+          onSave: widget.onSave,
+          enabled: !_busy,
+          onRepositoryAdded: _load,
+        );
         final toolbar = Wrap(
           spacing: Space.sm,
           runSpacing: Space.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            FilledButton.tonalIcon(
-              onPressed: _loading || _busyId != null ? null : _openAddSource,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: Text(s.sourceInstallAdd),
-            ),
+            if (_reviewed && (visible.isNotEmpty || _filters.active))
+              SourceFilterButton(
+                registry: _registry,
+                value: _filters,
+                languages: visible.map((item) => item.entry.language),
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _filters = value),
+              ),
+            ...setup,
             OutlinedButton.icon(
-              onPressed: _loading || _busyId != null ? null : _openRepositories,
+              onPressed: _busy ? null : _openRepositories,
               icon: const Icon(Icons.dns_outlined, size: 18),
               label: Text(
                 s.sourceInstallRepositoryCount(_directory.pins.length),
               ),
             ),
-            IconButton(
-              tooltip: s.sourceInstallRefresh,
-              onPressed:
-                  _loading ||
-                      _busyId != null ||
-                      !_directoryFailed &&
-                          !_directory.pins.any((pin) => pin.enabled)
-                  ? null
-                  : _directoryFailed
-                  ? _load
-                  : _refresh,
-              icon: const Icon(Icons.refresh_rounded),
+            Tooltip(
+              message: s.sourceInstallRefresh,
+              child: FilledButton.icon(
+                onPressed:
+                    _busy ||
+                        !_directoryFailed &&
+                            !_directory.pins.any((pin) => pin.enabled)
+                    ? null
+                    : _directoryFailed
+                    ? _load
+                    : _refresh,
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(
+                  _directoryFailed ? s.tryAgain : s.sourceInstallRefresh,
+                ),
+              ),
             ),
           ],
         );
 
         if (_loading && _items.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
+          return Center(
+            child: SourceInstallProgress(_progress?.call(s) ?? s.loading),
+          );
         }
 
         if (_directory.pins.isEmpty && !_directoryFailed) {
@@ -614,11 +780,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               runSpacing: Space.sm,
               alignment: WrapAlignment.center,
               children: [
-                FilledButton.icon(
-                  onPressed: _openAddSource,
-                  icon: const Icon(Icons.add_rounded),
-                  label: Text(s.sourceInstallAdd),
-                ),
+                ...setup,
                 OutlinedButton.icon(
                   onPressed: _openRepositories,
                   icon: const Icon(Icons.dns_outlined),
@@ -631,10 +793,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
 
         final rows = <Object>[
           Padding(padding: const EdgeInsets.only(bottom: 10), child: toolbar),
-          if (_loading) const LinearProgressIndicator(),
           for (final warning in [
             if (_directoryFailed) s.sourceInstallDirectoryFailed,
-            if (_updateIssue case final issue?) issue.label(s),
+            if (_failed == null && _updateIssue != null) _updateIssue!.label(s),
             for (final warning in _warnings)
               [
                 s.sourceInstallWarning(warning.name),
@@ -657,22 +818,20 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           if (updates.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-              child: Row(
+              child: OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                spacing: Space.sm,
                 children: [
-                  Expanded(
-                    child: Text(
-                      s.sourceInstallUpdates,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  Text(
+                    s.sourceInstallUpdates,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   if (updates.length > 1 && !separate)
                     TextButton(
-                      onPressed: _busyId == null
-                          ? () => _updateAll(updates)
-                          : null,
+                      onPressed: !_busy ? () => _updateAll(updates) : null,
                       child: Text(s.sourceInstallUpdateAll(updates.length)),
                     ),
                 ],
@@ -699,15 +858,18 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               ),
           ],
           if (_reviewed &&
-              filtered.isEmpty &&
+              byLanguage.isEmpty &&
+              updates.isEmpty &&
               !_loading &&
               !_directoryFailed &&
-              _warnings.isEmpty)
+              (_warnings.isEmpty || _filters.active))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: Space.xl),
               child: Center(
                 child: Text(
-                  query.isEmpty
+                  _filters.active
+                      ? s.noMatchesFound
+                      : query.isEmpty
                       ? s.sourceInstallNoSources
                       : s.sourceInstallNoMatches(widget.searchQuery.trim()),
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -730,7 +892,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             ...byLanguage[lang]!,
           ],
         ];
-        return RefreshIndicator(
+        final list = RefreshIndicator(
           onRefresh: _directoryFailed ? _load : _refresh,
           child: ListView.builder(
             key: const PageStorageKey('available-sources'),
@@ -741,6 +903,13 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               return item is AvailableSourceItem ? row(item) : item as Widget;
             },
           ),
+        );
+        return Column(
+          children: [
+            if (_progress case final message?)
+              SourceInstallProgress(message(s)),
+            Expanded(child: list),
+          ],
         );
       },
     );

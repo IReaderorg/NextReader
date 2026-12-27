@@ -164,6 +164,29 @@ fn disk_full_during_upgrade_or_import_preserves_offline_edits_and_retries_once()
     evict_path(&db);
 }
 
+fn remove_v55_shelf(conn: &Connection) {
+    conn.execute_batch(
+        "DROP TABLE saved_media_artwork;
+         DROP TRIGGER saved_media_forget_reading;
+         DROP INDEX saved_media_current_page;
+         DROP INDEX saved_media_recent;
+         DROP INDEX saved_media_episode;
+         DROP TABLE saved_media_activity;",
+    )
+    .expect("remove v55 shelf schema");
+}
+
+fn v55_shelf_objects(conn: &Connection) -> u32 {
+    conn.query_row(
+        "SELECT count(*) FROM sqlite_schema WHERE name IN
+         ('saved_media_activity','saved_media_episode','saved_media_recent',
+          'saved_media_current_page','saved_media_forget_reading','saved_media_artwork')",
+        [],
+        |row| row.get(0),
+    )
+    .expect("v55 shelf objects")
+}
+
 #[test]
 fn populated_v50_rolls_back_disk_full_and_keeps_visits_and_sync_on_reopen() {
     use crate::data::{
@@ -189,10 +212,11 @@ fn populated_v50_rolls_back_disk_full_and_keeps_visits_and_sync_on_reopen() {
     {
         let mut conn = Connection::open(&db).expect("profile");
         SqliteLibrary::configure(&mut conn, &db, true).expect("build schema");
-        assert_eq!(schema_version(&conn, false), Ok(54), "update v50 fixture");
+        assert_eq!(schema_version(&conn, false), Ok(55), "update v50 fixture");
         conn.execute_batch(LEGACY_SCHEMA).expect("legacy owner");
-        // Undo all four migrations before writing any user rows. VACUUM
+        // Undo all five migrations before writing any user rows. VACUUM
         // removes freed pages so the existing disk-full budget is effective.
+        remove_v55_shelf(&conn);
         conn.execute_batch(
             "DROP TRIGGER personal_bookmark_reset;
              DROP TABLE personal_bookmark_base;
@@ -225,11 +249,13 @@ fn populated_v50_rolls_back_disk_full_and_keeps_visits_and_sync_on_reopen() {
         )
         .expect("populated v50");
         assert_eq!(additions(&conn), 0);
+        assert_eq!(v55_shelf_objects(&conn), 0);
         restrict_growth(&conn);
         assert!(SqliteLibrary::configure(&mut conn, &db, false).is_err());
         assert!(conn.is_autocommit());
         assert_eq!(schema_version(&conn, false), Ok(50));
         assert_eq!(additions(&conn), 0);
+        assert_eq!(v55_shelf_objects(&conn), 0);
     }
 
     for _ in 0..2 {
@@ -247,6 +273,7 @@ fn populated_v50_rolls_back_disk_full_and_keeps_visits_and_sync_on_reopen() {
         let conn = lib.connection();
         assert_eq!(schema_version(conn, false), Ok(SCHEMA_VERSION));
         assert_eq!(additions(conn), 6);
+        assert_eq!(v55_shelf_objects(conn), 6);
         let retained: bool = conn
             .query_row(
                 "SELECT b.chapter=1 AND b.progress=0.25 AND l.legacy_genres IS NULL
@@ -287,6 +314,7 @@ fn v53_busy_commit_preserves_both_books_marks_and_progress_on_retry() {
             )
             .expect("bookmark schema");
         assert_eq!(objects, if version == 53 { 0 } else { 2 });
+        assert_eq!(v55_shelf_objects(conn), if version == 53 { 0 } else { 6 });
         for (id, chapter, progress, second) in books {
             let saved: (u32, f64, bool, bool) = conn
                 .query_row(
@@ -303,11 +331,12 @@ fn v53_busy_commit_preserves_both_books_marks_and_progress_on_retry() {
     {
         let mut conn = Connection::open(&db).expect("profile");
         SqliteLibrary::configure(&mut conn, &db, true).expect("build schema");
-        assert_eq!(schema_version(&conn, false), Ok(54), "update v53 fixture");
+        assert_eq!(schema_version(&conn, false), Ok(55), "update v53 fixture");
         let journal: String = conn
             .query_row("PRAGMA journal_mode=DELETE", [], |row| row.get(0))
             .expect("rollback journal");
         assert_eq!(journal, "delete");
+        remove_v55_shelf(&conn);
         conn.execute_batch(
             "DROP TRIGGER personal_bookmark_reset;
              DROP TABLE personal_bookmark_base;
@@ -347,7 +376,7 @@ fn v53_busy_commit_preserves_both_books_marks_and_progress_on_retry() {
 
     for _ in 0..2 {
         let mut lib = SqliteLibrary::open(&db).expect("retry upgrade and cold reopen");
-        check(lib.connection(), 54);
+        check(lib.connection(), 55);
         drop(lib);
         evict_path(&db);
     }

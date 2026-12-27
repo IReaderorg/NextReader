@@ -18,6 +18,7 @@ import '../../security/security_controller.dart' show SecurityScope;
 import '../domain/personal_sync.dart';
 import '../domain/sync_config.dart';
 import 'personal_schedule.dart';
+import 'project_import.dart';
 
 part 'personal_setup.dart';
 part 'personal_recovery.dart';

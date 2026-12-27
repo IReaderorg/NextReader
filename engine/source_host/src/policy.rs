@@ -51,6 +51,28 @@ impl NetworkPolicy {
         Ok(origin)
     }
 
+    /// Only a public HTTPS domain on the standard port can be shown for
+    /// temporary image or media access. This never modifies the policy.
+    pub fn reviewable_origin(url: &Url) -> Result<String, String> {
+        validate_public_https_url(url.as_str())?;
+        let domain = url.domain().ok_or("expected public media domain")?;
+        if domain.len() > 253
+            || !domain.contains('.')
+            || url.port().is_some()
+            || domain.split('.').any(|label| {
+                !(1..=63).contains(&label.len())
+                    || label.starts_with('-')
+                    || label.ends_with('-')
+                    || !label
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            })
+        {
+            return Err("invalid media origin".into());
+        }
+        Self::canonical_origin(url)
+    }
+
     // Persisted pages can outlive their installation's original permissions.
     // Validate both URLs against the current policy without contacting DNS.
     pub fn validate_cached_response(&self, requested: &str, final_url: &str) -> Result<(), String> {
@@ -237,6 +259,9 @@ fn is_public_ipv6(ip: Ipv6Addr) -> bool {
         || is_link_local
         || is_doc)
 }
+
+#[cfg(test)]
+mod review_tests;
 
 #[cfg(test)]
 mod tests {

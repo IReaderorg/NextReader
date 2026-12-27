@@ -8,6 +8,17 @@ import '../../../l10n/app_strings.dart';
 import '../../sources/domain/source_video.dart';
 import '../../security/security_controller.dart';
 
+String playbackIssueLabel(
+  AppStrings s,
+  PlaybackIssue issue, {
+  bool partial = false,
+}) => switch (issue) {
+  PlaybackIssue.expired => s.videoExpired,
+  PlaybackIssue.permission => s.videoPermission,
+  PlaybackIssue.busy => s.videoBusy,
+  _ => partial ? s.videoPartial : s.videoUnavailable,
+};
+
 enum PlayerAction {
   previousEpisode,
   episodes,
@@ -659,14 +670,11 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
           title: Text(
             _sealed
                 ? context.l10n.videoLocked
-                : switch (_issue) {
-                    PlaybackIssue.permission => context.l10n.videoPermission,
-                    PlaybackIssue.expired => context.l10n.videoExpired,
-                    _ =>
-                      _items.isEmpty
-                          ? context.l10n.videoUnavailable
-                          : context.l10n.videoPartial,
-                  },
+                : playbackIssueLabel(
+                    context.l10n,
+                    _issue!,
+                    partial: _items.isNotEmpty,
+                  ),
           ),
           leading:
               !_sealed &&

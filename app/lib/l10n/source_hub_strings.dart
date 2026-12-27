@@ -3,6 +3,8 @@ part of 'app_strings.dart';
 extension SourceHubStrings on AppStrings {
   String get sourceHubEnabled => _text('sourceHub.enabled', 'Source enabled');
   String get sourceHubInstalled => _text('sourceHub.installed', 'Installed');
+  String get sourceHubNotInstalled =>
+      _text('sourceHub.notInstalled', 'Not installed');
   String get sourceHubAvailable => _text('sourceHub.available', 'Available');
   String get sourceHubSearchInstalled =>
       _text('sourceHub.searchInstalled', 'Search installed sources');

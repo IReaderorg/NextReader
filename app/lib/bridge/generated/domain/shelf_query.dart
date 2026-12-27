@@ -65,6 +65,9 @@ enum ShelfFilter {
 /// Catalog metadata never decides whether a book can be read offline.
 class ShelfInfo {
   final bool isLocal;
+
+  /// Only supplied for visible books whose immediate successor can open.
+  final int? nextChapter;
   final String? sourceId;
   final String? sourceLanguage;
 
@@ -79,6 +82,7 @@ class ShelfInfo {
 
   const ShelfInfo({
     required this.isLocal,
+    this.nextChapter,
     this.sourceId,
     this.sourceLanguage,
     required this.fetchedAt,
@@ -89,6 +93,7 @@ class ShelfInfo {
   @override
   int get hashCode =>
       isLocal.hashCode ^
+      nextChapter.hashCode ^
       sourceId.hashCode ^
       sourceLanguage.hashCode ^
       fetchedAt.hashCode ^
@@ -101,6 +106,7 @@ class ShelfInfo {
       other is ShelfInfo &&
           runtimeType == other.runtimeType &&
           isLocal == other.isLocal &&
+          nextChapter == other.nextChapter &&
           sourceId == other.sourceId &&
           sourceLanguage == other.sourceLanguage &&
           fetchedAt == other.fetchedAt &&

@@ -2,6 +2,12 @@
 //! No request can leave this test. The guest SDK and selectors are real.
 //! Supply NEXTREADER_ORIGINAL_WASM_DIR as well to compare a pinned v1 build
 //! against NEXTREADER_TEST_WASM_DIR. Each guest gets independent host state.
+//! Leave NEXTREADER_TEST_RELEASE unset for the release 1 comparison. Only
+//! the additional release 2 run sets it to 2 and requires pinned originals.
+//! Both runs use ABI 1 and the same host operations.
+//! The current crates are sources/novels/en/testsource and
+//! sources/novels/en/freewebnovel in the guest checkout. Keep selecting the
+//! compiled names here so pinned originals can use their historical layout.
 use nextreader_source_host::{
     cookies::StoredCookie,
     http::{HttpTransport, RawHttpResponse},
@@ -13,8 +19,9 @@ use nextreader_source_host::{
     },
 };
 use nextreader_source_sdk::protocol::{
-    ABI_VERSION, ChapterPageContent, FilterDef, FilterValue, HostHttpResponse,
+    ABI_VERSION, ChapterPageContent, FilterDef, FilterValue, HostHttpResponse, SourceManifest,
 };
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::{
     Arc,
@@ -53,10 +60,10 @@ fn supplied_details_use_the_ordinary_parser_without_transport() {
     use nextreader_source_host::page::Document;
     use nextreader_source_sdk::page::Action;
     use nextreader_source_sdk::protocol::SourceResponse;
-    let (wasm, original) = modules("source_en_freewebnovel.wasm");
+    let (wasm, original, release) = modules("source_en_freewebnovel.wasm");
     let pages = Arc::new(Pages::default());
     let host = WasmSourceHost::new(pages.clone(), Arc::new(WebViewChallengeCache::default()));
-    let origin = inspect(&host, &wasm, "org.nextreader.en.freewebnovel");
+    let origin = inspect(&host, &wasm, "org.nextreader.en.freewebnovel", release);
     let key = format!("{origin}/novel/7");
     let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![origin.clone()]));
     let (page, _) = Document::review(&key, DETAILS).expect("approved public book");
@@ -86,12 +93,9 @@ fn supplied_details_use_the_ordinary_parser_without_transport() {
         SourceContext::new(NetworkPolicy::strict(vec![]).with_cover_origins(vec![origin]));
     assert!(parse(&wasm, &page, &cover_only).is_err());
     if let Some(old) = original {
-        assert!(
-            host.inspect_media(&old, &ctx)
-                .expect("v1")
-                .page_actions
-                .is_empty()
-        );
+        let pinned = host.inspect_media(&old, &ctx).expect("v1");
+        expect_manifest(&pinned.manifest, &review.manifest, release);
+        assert!(pinned.page_actions.is_empty());
         assert!(parse(&old, &page, &ctx).is_err());
     }
     ctx.cancelled.store(true, Ordering::Relaxed);
@@ -99,7 +103,26 @@ fn supplied_details_use_the_ordinary_parser_without_transport() {
     assert_eq!(pages.calls.load(Ordering::Relaxed), 1);
 }
 
-fn modules(name: &str) -> (Vec<u8>, Option<Vec<u8>>) {
+fn selected_release(value: Option<&OsStr>) -> Option<u32> {
+    match value {
+        None => Some(1),
+        Some(value) if value == "2" => Some(2),
+        Some(_) => None,
+    }
+}
+
+#[test]
+fn only_an_explicit_two_selects_a_different_source_release() {
+    assert_eq!(selected_release(None), Some(1));
+    assert_eq!(selected_release(Some(OsStr::new("2"))), Some(2));
+    for invalid in ["", "1", "02", " 2", "2 ", "3"] {
+        assert_eq!(selected_release(Some(OsStr::new(invalid))), None);
+    }
+}
+
+fn modules(name: &str) -> (Vec<u8>, Option<Vec<u8>>, u32) {
+    let release = selected_release(std::env::var_os("NEXTREADER_TEST_RELEASE").as_deref())
+        .expect("leave NEXTREADER_TEST_RELEASE unset or set it to exactly 2");
     let read = |root| {
         let dir = PathBuf::from(root);
         assert!(
@@ -112,7 +135,11 @@ fn modules(name: &str) -> (Vec<u8>, Option<Vec<u8>>) {
         std::env::var_os("NEXTREADER_TEST_WASM_DIR").expect("select a compiled guest directory"),
     );
     let original = std::env::var_os("NEXTREADER_ORIGINAL_WASM_DIR").map(read);
-    (candidate, original)
+    assert!(
+        release == 1 || original.is_some(),
+        "release 2 requires NEXTREADER_ORIGINAL_WASM_DIR"
+    );
+    (candidate, original, release)
 }
 
 fn filter(id: &str, value: &str) -> Vec<FilterValue> {
@@ -122,7 +149,25 @@ fn filter(id: &str, value: &str) -> Vec<FilterValue> {
     }]
 }
 
-fn inspect(host: &WasmSourceHost, wasm: &[u8], id: &str) -> String {
+fn expect_manifest(original: &SourceManifest, candidate: &SourceManifest, release: u32) {
+    assert_eq!(original.version, 1, "expected a pinned release 1 original");
+    assert_eq!(candidate.version, release, "unexpected source release");
+    let expected = SourceManifest {
+        version: release,
+        ..original.clone()
+    };
+    assert!(&expected == candidate, "unexpected source manifest change");
+}
+
+fn report_comparison(name: &str, release: u32) {
+    if release == 1 {
+        eprintln!("{name} v1 comparison passed");
+    } else {
+        eprintln!("{name} release 1 vs {release} comparison passed (ABI 1)");
+    }
+}
+
+fn inspect(host: &WasmSourceHost, wasm: &[u8], id: &str, release: u32) -> String {
     let mut denied = SourceContext::new(NetworkPolicy::strict(vec![]));
     let manifest = host
         .inspect_manifest(wasm, &mut denied)
@@ -131,7 +176,7 @@ fn inspect(host: &WasmSourceHost, wasm: &[u8], id: &str) -> String {
     assert_eq!(manifest.id, id);
     assert_eq!(
         (manifest.version, manifest.lang.as_str(), manifest.nsfw),
-        (1, "en", false)
+        (release, "en", false)
     );
     assert_eq!(manifest.base_urls.len(), 1);
     let origin = &manifest.base_urls[0];
@@ -144,7 +189,7 @@ fn inspect(host: &WasmSourceHost, wasm: &[u8], id: &str) -> String {
 #[test]
 #[ignore = "requires existing external modules in NEXTREADER_TEST_WASM_DIR"]
 fn external_catalog_filters_and_pagination_require_no_transport() {
-    let (wasm, original) = modules("source_en_testsource.wasm");
+    let (wasm, original, release) = modules("source_en_testsource.wasm");
     let pages = Arc::new(Pages::default());
     let host = WasmSourceHost::new(pages.clone(), Arc::new(WebViewChallengeCache::default()));
     let (_, module) = host.compile_cached(&wasm).expect("existing offline guest");
@@ -152,7 +197,7 @@ fn external_catalog_filters_and_pagination_require_no_transport() {
         module.imports().next().is_none(),
         "the offline guest requires no host imports"
     );
-    inspect(&host, &wasm, "org.nextreader.testsource");
+    inspect(&host, &wasm, "org.nextreader.testsource", release);
     let mut ctx = SourceContext::new(NetworkPolicy::strict(vec![]));
     assert!(matches!(
         host.filters(&wasm, &mut ctx).expect("definitions").as_slice(),
@@ -196,8 +241,8 @@ fn external_catalog_filters_and_pagination_require_no_transport() {
     assert!(!content.is_empty());
     assert_eq!(pages.calls.load(Ordering::Relaxed), 0);
     if let Some(original) = original {
-        compatibility::catalog(&original, &wasm);
-        eprintln!("Test Source v1 comparison passed");
+        compatibility::catalog(&original, &wasm, release);
+        report_comparison("Test Source", release);
     }
 }
 
@@ -275,11 +320,11 @@ impl HttpTransport for Pages {
 #[test]
 #[ignore = "requires existing external modules in NEXTREADER_TEST_WASM_DIR"]
 fn external_html_ajax_rtl_filters_challenge_and_checked_retries() {
-    let (wasm, original) = modules("source_en_freewebnovel.wasm");
+    let (wasm, original, release) = modules("source_en_freewebnovel.wasm");
     let pages = Arc::new(Pages::default());
     let challenges = Arc::new(WebViewChallengeCache::default());
     let host = WasmSourceHost::new(pages.clone(), challenges.clone());
-    let origin = inspect(&host, &wasm, "org.nextreader.en.freewebnovel");
+    let origin = inspect(&host, &wasm, "org.nextreader.en.freewebnovel", release);
     // Skip DNS only with this socket-free transport. It serves fixed routes and has no fallback.
     let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![origin.clone()]));
     assert_eq!(host.listings(&wasm, &mut ctx).expect("listings").len(), 3);
@@ -340,8 +385,8 @@ fn external_html_ajax_rtl_filters_challenge_and_checked_retries() {
     );
     assert_eq!(before, pages.calls.load(Ordering::Relaxed));
     if let Some(original) = original {
-        compatibility::novels(&original, &wasm);
-        eprintln!("FreeWebNovel v1 comparison passed");
+        compatibility::novels(&original, &wasm, release);
+        report_comparison("FreeWebNovel", release);
     }
 }
 

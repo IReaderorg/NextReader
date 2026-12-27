@@ -9118,6 +9118,7 @@ class RepositoryRelease {
   final String id;
   final String name;
   final String lang;
+  final List<String>? supportedTypes;
   final int version;
   final int abi;
   final bool nsfw;
@@ -9143,6 +9144,7 @@ class RepositoryRelease {
     required this.id,
     required this.name,
     required this.lang,
+    this.supportedTypes,
     required this.version,
     required this.abi,
     required this.nsfw,
@@ -9170,6 +9172,9 @@ class RepositoryRelease {
         id: json['id'] as String,
         name: json['name'] as String,
         lang: json['lang'] as String,
+        supportedTypes: json['supportedTypes'] == null
+            ? null
+            : List<String>.from(json['supportedTypes'] as List),
         version: (json['version'] as num).toInt(),
         abi: (json['abi'] as num).toInt(),
         nsfw: json['nsfw'] as bool,
@@ -9199,6 +9204,7 @@ class RepositoryRelease {
     'id': id,
     'name': name,
     'lang': lang,
+    'supportedTypes': supportedTypes?.toList(),
     'version': version,
     'abi': abi,
     'nsfw': nsfw,
@@ -10804,6 +10810,7 @@ class ShelfConstraint {
 
 class ShelfInfo {
   final bool isLocal;
+  final int? nextChapter;
   final String? sourceId;
   final String? sourceLanguage;
   final double fetchedAt;
@@ -10812,6 +10819,7 @@ class ShelfInfo {
 
   const ShelfInfo({
     required this.isLocal,
+    this.nextChapter,
     this.sourceId,
     this.sourceLanguage,
     required this.fetchedAt,
@@ -10821,6 +10829,7 @@ class ShelfInfo {
 
   factory ShelfInfo.fromJson(Map<String, dynamic> json) => ShelfInfo(
     isLocal: json['isLocal'] as bool,
+    nextChapter: (json['nextChapter'] as num?)?.toInt(),
     sourceId: json['sourceId'] as String?,
     sourceLanguage: json['sourceLanguage'] as String?,
     fetchedAt: (json['fetchedAt'] as num).toDouble(),
@@ -10830,6 +10839,7 @@ class ShelfInfo {
 
   Map<String, dynamic> toJson() => {
     'isLocal': isLocal,
+    'nextChapter': nextChapter,
     'sourceId': sourceId,
     'sourceLanguage': sourceLanguage,
     'fetchedAt': fetchedAt,
@@ -11515,6 +11525,75 @@ class WasmLegacyMatch {
   };
 }
 
+class WasmLibraryMediaItem {
+  final WasmSavedMedia media;
+  final Uint8List? artwork;
+  final double? progress;
+  final String? positionTitle;
+  final String? nextTitle;
+
+  const WasmLibraryMediaItem({
+    required this.media,
+    this.artwork,
+    this.progress,
+    this.positionTitle,
+    this.nextTitle,
+  });
+
+  factory WasmLibraryMediaItem.fromJson(Map<String, dynamic> json) =>
+      WasmLibraryMediaItem(
+        media: WasmSavedMedia.fromJson(json['media'] as Map<String, dynamic>),
+        artwork: json['artwork'] == null
+            ? null
+            : Uint8List.fromList([
+                for (final e in json['artwork'] as List) (e as num).toInt(),
+              ]),
+        progress: (json['progress'] as num?)?.toDouble(),
+        positionTitle: json['positionTitle'] as String?,
+        nextTitle: json['nextTitle'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'media': media.toJson(),
+    'artwork': artwork?.toList(),
+    'progress': progress,
+    'positionTitle': positionTitle,
+    'nextTitle': nextTitle,
+  };
+}
+
+class WasmLibraryMediaPage {
+  final List<WasmLibraryMediaItem> items;
+  final bool hasMore;
+  final WasmLibraryMediaItem? resume;
+
+  const WasmLibraryMediaPage({
+    required this.items,
+    required this.hasMore,
+    this.resume,
+  });
+
+  factory WasmLibraryMediaPage.fromJson(Map<String, dynamic> json) =>
+      WasmLibraryMediaPage(
+        items: [
+          for (final e in json['items'] as List)
+            WasmLibraryMediaItem.fromJson(e as Map<String, dynamic>),
+        ],
+        hasMore: json['hasMore'] as bool,
+        resume: json['resume'] == null
+            ? null
+            : WasmLibraryMediaItem.fromJson(
+                json['resume'] as Map<String, dynamic>,
+              ),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'items': [for (final e in items) e.toJson()],
+    'hasMore': hasMore,
+    'resume': resume?.toJson(),
+  };
+}
+
 class WasmListing {
   final String id;
   final String label;
@@ -11531,6 +11610,7 @@ class WasmRepoEntry {
   final String id;
   final String name;
   final String lang;
+  final List<String>? supportedTypes;
   final int version;
   final int abi;
   final bool nsfw;
@@ -11545,6 +11625,7 @@ class WasmRepoEntry {
     required this.id,
     required this.name,
     required this.lang,
+    this.supportedTypes,
     required this.version,
     required this.abi,
     required this.nsfw,
@@ -11560,6 +11641,9 @@ class WasmRepoEntry {
     id: json['id'] as String,
     name: json['name'] as String,
     lang: json['lang'] as String,
+    supportedTypes: json['supportedTypes'] == null
+        ? null
+        : List<String>.from(json['supportedTypes'] as List),
     version: (json['version'] as num).toInt(),
     abi: (json['abi'] as num).toInt(),
     nsfw: json['nsfw'] as bool,
@@ -11575,6 +11659,7 @@ class WasmRepoEntry {
     'id': id,
     'name': name,
     'lang': lang,
+    'supportedTypes': supportedTypes?.toList(),
     'version': version,
     'abi': abi,
     'nsfw': nsfw,
@@ -11886,6 +11971,7 @@ class WasmSourceInspect {
   final String id;
   final String name;
   final String lang;
+  final List<String>? supportedTypes;
   final int version;
   final bool nsfw;
   final List<String> baseUrls;
@@ -11897,6 +11983,7 @@ class WasmSourceInspect {
     required this.id,
     required this.name,
     required this.lang,
+    this.supportedTypes,
     required this.version,
     required this.nsfw,
     required this.baseUrls,
@@ -11910,6 +11997,9 @@ class WasmSourceInspect {
         id: json['id'] as String,
         name: json['name'] as String,
         lang: json['lang'] as String,
+        supportedTypes: json['supportedTypes'] == null
+            ? null
+            : List<String>.from(json['supportedTypes'] as List),
         version: (json['version'] as num).toInt(),
         nsfw: json['nsfw'] as bool,
         baseUrls: List<String>.from(json['baseUrls'] as List),
@@ -11922,6 +12012,7 @@ class WasmSourceInspect {
     'id': id,
     'name': name,
     'lang': lang,
+    'supportedTypes': supportedTypes?.toList(),
     'version': version,
     'nsfw': nsfw,
     'baseUrls': List<String>.from(baseUrls),
@@ -11933,6 +12024,8 @@ class WasmSourceInspect {
 
 class WasmSourceProfile {
   final List<WasmListing>? listings;
+  final List<String>? supportedTypes;
+  final String? healthState;
   final WasmInstalledSource source;
   final bool extractor;
   final bool extractorOnly;
@@ -11943,6 +12036,8 @@ class WasmSourceProfile {
 
   const WasmSourceProfile({
     this.listings,
+    this.supportedTypes,
+    this.healthState,
     required this.source,
     required this.extractor,
     required this.extractorOnly,
@@ -11960,6 +12055,10 @@ class WasmSourceProfile {
                 for (final e in json['listings'] as List)
                   WasmListing.fromJson(e as Map<String, dynamic>),
               ],
+        supportedTypes: json['supportedTypes'] == null
+            ? null
+            : List<String>.from(json['supportedTypes'] as List),
+        healthState: json['healthState'] as String?,
         source: WasmInstalledSource.fromJson(
           json['source'] as Map<String, dynamic>,
         ),
@@ -11973,6 +12072,8 @@ class WasmSourceProfile {
 
   Map<String, dynamic> toJson() => {
     'listings': listings?.map((e) => e.toJson()).toList(),
+    'supportedTypes': supportedTypes?.toList(),
+    'healthState': healthState,
     'source': source.toJson(),
     'extractor': extractor,
     'extractorOnly': extractorOnly,

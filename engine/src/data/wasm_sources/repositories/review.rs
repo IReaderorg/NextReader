@@ -1,6 +1,5 @@
 use super::super::{
-    MAX_WASM_DOWNLOAD_BYTES, download_package, download_public_https, map_index, map_installed,
-    source_changed,
+    MAX_WASM_DOWNLOAD_BYTES, download_package, download_public_https, map_installed, source_changed,
 };
 use super::sets::{Candidate, MAX_DOWNLOAD, Member, Resolver};
 use super::{
@@ -39,6 +38,10 @@ impl Offer<'_> {
             id: entry.id.clone(),
             name: entry.name.clone(),
             lang: entry.lang.clone(),
+            supported_types: Some(nextreader_source_host::media::SourceTypes::labels(
+                self.row.supported_types.as_ref(),
+                None,
+            )),
             version: entry.version,
             abi: entry.abi,
             nsfw: entry.nsfw,
@@ -248,7 +251,6 @@ pub fn catalog(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
         let _guard = source_guard();
         preview(dir, &index, true).map(|(_, bytes)| bytes)
     })
-    .map(map_index)
 }
 
 pub fn review(dir: &str, url: &str) -> Result<RepositoryReview, String> {
@@ -515,14 +517,21 @@ fn root_slashes_preserve_dependency_updates_and_exact_rollback_grants() {
     let mut upgrade = release(3, "c");
     upgrade["dependencies"] = json!(["test.fixture.helper"]);
     upgrade["requirements"] = json!([{"id": "test.fixture.helper", "min_version": 1}]);
+    upgrade["supportedTypes"] = json!(["movie", "series", "audio"]);
+    let mut previous = release(1, "a");
+    previous["supported_types"] = json!(["manhwa", "manhua"]);
     let bytes = serde_json::to_vec(&json!({
-        "repo_version": 1, "sources": [upgrade], "releases": [release(1, "a")]
+        "repo_version": 1, "sources": [upgrade], "releases": [previous]
     }))
     .expect("index");
     let index = fetch::offline_index(tmp.path().to_str().expect("path"), url, bytes);
     let mut rows = releases::parse(&index.bytes, url)
         .expect("valid index")
         .rows;
+    // A selected release enters the ordinary catalog through its preview.
+    // Preserve the version's own labels across that projection.
+    let head = rows[0].preview_entry().expect("project current release");
+    assert_eq!(head["supportedTypes"], json!(["movie", "series", "audio"]));
     let installed = |id: &str, version, hash: &str| InstalledWasmSource {
         id: id.into(),
         name: "Fixture".into(),
@@ -553,6 +562,25 @@ fn root_slashes_preserve_dependency_updates_and_exact_rollback_grants() {
     let offers_for = |rows: &[Release]| {
         let choices = offers(&index, rows, &snapshot).expect("review");
         assert_eq!(choices.len(), 2);
+        let update = choices[0].view();
+        let rollback = choices[1].view();
+        assert_eq!((update.version, update.previous), (3, false));
+        assert_eq!((rollback.version, rollback.previous), (1, true));
+        assert_eq!(
+            update.supported_types.as_deref().expect("update labels"),
+            ["movie", "series", "audio"]
+        );
+        assert_eq!(
+            rollback
+                .supported_types
+                .as_deref()
+                .expect("rollback labels"),
+            ["manhwa", "manhua"]
+        );
+        for (reviewed, row) in [update, rollback].iter().zip(rows) {
+            assert_eq!(reviewed.origins, row.entry.origins);
+            assert_eq!(reviewed.cover_origins, row.entry.cover_origins);
+        }
         (choices[0].compatible, choices[1].rollback.is_some())
     };
     assert_eq!(offers_for(&rows), (true, true));

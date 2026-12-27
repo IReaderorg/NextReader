@@ -35,6 +35,43 @@ class DevEntryPoints(unittest.TestCase):
         result = self.portable("verify", "--feature", "secret-marker", expected=2)
         self.assertEqual(result["status"], "error")
 
+    @unittest.skipUnless(SHELL, "requires PowerShell")
+    def test_local_community_defaults_require_an_explicit_development_run(self):
+        # Never pass a real configuration to the SDK or interact with a device.
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for name in ("app", "tool", ".local"):
+                (root / name).mkdir()
+            for script in ("dev.ps1", "install-android.ps1"):
+                shutil.copyfile(TOOL / script, root / "tool" / script)
+            (root / ".local/ireader-community.json").write_text('{"sample":"secret-marker"}')
+            probe = r"""
+                $ErrorActionPreference = 'Stop'
+                $global:LASTEXITCODE = 0
+                function flutter { if ($args[0] -eq 'run') { $args -join ' ' } }
+                function adb { throw 'Unexpected device access' }
+                & ./tool/dev.ps1 preview
+                & ./tool/dev.ps1 preview -CommunityDefaults
+                try { & ./tool/dev.ps1 native -CommunityDefaults; exit 10 }
+                catch { if ($_.Exception.Message -notlike 'Community defaults are*') { throw } }
+                try { & ./tool/dev.ps1 apk -Release -CommunityDefaults; exit 11 }
+                catch { if ($_.Exception.Message -notlike 'Community defaults are*') { throw } }
+                try {
+                    & ./tool/install-android.ps1 -Device synthetic -ProbeId ('a' * 32) -CommunityDefaults
+                    exit 12
+                } catch { if ($_.Exception.Message -notlike 'Android verification probes*') { throw } }
+                Write-Output 'Refused community defaults for verification and release.'
+            """
+            result = subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-Command", probe],
+                                    cwd=root, capture_output=True, timeout=30)
+            self.assertNotIn(b"secret-marker", result.stdout + result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace")[:200])
+            self.assertEqual(result.stdout.decode().splitlines(), [
+                "run --no-pub -d chrome",
+                "run --no-pub -d chrome --dart-define-from-file=../.local/ireader-community.json",
+                "Refused community defaults for verification and release.",
+            ])
+
     def test_portable_rust_selection_does_not_invoke_flutter(self):
         report = self.portable("test", "--rust")
         self.assertEqual(report["schemaVersion"], 1)

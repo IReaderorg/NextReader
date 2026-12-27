@@ -4,6 +4,8 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## 2026-12-27 · Release verification
 
+The [combined integration](../../RELEASE_HANDOFF.md#current-integration) starts at app `6e071734` and sources `26bb450`. Both main working trees contain release changes. Keep the pending source merge, preserve all drafts and run the full gates on the corrected candidate before sign-off.
+
 `722dbcfa` and `9da8979b` cover recovery and CLI packaging. See [focused results and open gates](../../RELEASE_HANDOFF.md#validation-log) for the two-host replay, native release artifacts and Samsung measurements. Complete the remaining integration, then freeze both revisions before resuming verification.
 
 `b7b8a1f2` and `0be3cef` passed the combined automated checks and 11 Windows-backed Chrome journeys. Journey 11 still needs physical peer review. The [release handoff](../../RELEASE_HANDOFF.md#validation-log) records the separate historical bridge conflict, embedded build paths, physical probe results and remaining gates.

@@ -354,6 +354,7 @@ class VideoControls {
   }
 
   Future<void> play() => _command('play');
+  Future<void> retryRedirect() => _command('retryRedirect', _playingSequence);
   Future<void> pause({int? sleepId}) => _command('pause', sleepId);
   Future<void> togglePlayback() => _command('toggle');
   Future<void> seekBy(int milliseconds) => _command('seekBy', milliseconds);

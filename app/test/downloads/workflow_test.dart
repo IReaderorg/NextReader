@@ -3,6 +3,8 @@ import 'package:nextreader/features/downloads/download_services.dart';
 import 'package:nextreader/features/sources/presentation/details_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/design/chapter_list.dart';
+import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
 import 'package:nextreader/features/library/domain/chapter_health.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
@@ -180,6 +182,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Synopsis'), findsOneWidget);
       expect(find.text('Salt.'), findsOneWidget);
+      expect(find.text(labels.online), findsNothing);
       catalog.release.complete();
       final start = find.text('Start reading');
       await Scrollable.ensureVisible(tester.element(start), alignment: .5);
@@ -201,6 +204,42 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect((await library.books()).single.downloaded, 2);
+      // The narrow details header can leave the second lazy row unbuilt.
+      Finder row(String title) => find.widgetWithText(ChapterRow, title);
+      await tester.scrollUntilVisible(
+        row('Summer'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(ChapterList),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      final remove = find.byTooltip(labels.deleteContent);
+      expect(remove, findsNWidgets(2));
+      for (final title in ['Spring', 'Summer']) {
+        final action = find.descendant(of: row(title), matching: remove);
+        expect(action.hitTestable(), findsOneWidget, reason: title);
+      }
+      expect(find.text(labels.online), findsNothing);
+      await registry.enable(source.id, false);
+      final chapter = find.descendant(
+        of: row('Spring'),
+        matching: find.text('Spring'),
+      );
+      await Scrollable.ensureVisible(tester.element(chapter), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(chapter.hitTestable());
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Read Spring', findRichText: true),
+        findsOneWidget,
+      );
+      expect(catalog.calls, ['Spring', 'Summer']);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );

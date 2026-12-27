@@ -11,6 +11,7 @@ import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../domain/library.dart';
 import '../domain/shelf/shelf_mutations.dart';
+import '../domain/shelf/shelf_media.dart';
 import '../domain/shelf/shelf_selection.dart';
 import '../domain/shelf/shelf_queries.dart';
 import '../domain/shelf/shelf_transfer.dart';
@@ -30,9 +31,13 @@ import '../domain/shelf/shelf_view.dart';
 import 'activity_page.dart';
 import 'collections_sheet.dart';
 import 'library_options.dart';
+import 'library_media.dart';
+import 'library_modes.dart';
+import 'library_resume.dart';
 import 'shelf_tile.dart';
 
 enum _Action {
+  customize,
   archive,
   savedMedia,
   updateLibrary,
@@ -169,6 +174,84 @@ class LibraryShelf extends StatefulWidget {
 }
 
 class LibraryShelfState extends State<LibraryShelf> {
+  LibraryMode? _chosenMode;
+  bool _mediaAccess = false;
+  int _mediaEpoch = 0;
+
+  bool get _canShowMedia =>
+      _mediaAccess &&
+      !_sealed &&
+      !widget.settings.incognito &&
+      widget.library is LibraryMediaQueries &&
+      downloads != null;
+
+  List<LibraryMode> get _modes {
+    final prefs = widget.settings.libraryModes;
+    if (_archiveOpen || !prefs.enabled || _sealed) return const [];
+    final media = _canShowMedia;
+    return [
+      for (final mode in LibraryMode.values)
+        if (prefs.visible.contains(mode) && (media || !mode.mediaOnly)) mode,
+    ];
+  }
+
+  LibraryMode? get _mode {
+    final available = _modes;
+    final wanted = _chosenMode ?? widget.settings.libraryModes.initial;
+    return available.contains(wanted) ? wanted : available.firstOrNull;
+  }
+
+  bool get _mediaOnly => _mode?.mediaOnly == true;
+
+  void _chooseMode(LibraryMode value) {
+    if (busy ||
+        selection.active ||
+        !_active(_request) ||
+        !_modes.contains(value) ||
+        value == _mode) {
+      return;
+    }
+    final wasMedia = _mediaOnly;
+    setState(() {
+      _chosenMode = value;
+      if (wasMedia != _mediaOnly) _reload();
+    });
+  }
+
+  Future<void> _customize() async {
+    final settings = widget.settings;
+    final original = settings.libraryModes;
+    final result = await sheet<LibraryModes>(
+      context,
+      LibraryModesSheet(
+        settings: settings,
+        selected: _mode ?? original.initial,
+      ),
+    );
+    if (!mounted ||
+        result == null ||
+        !identical(settings, widget.settings) ||
+        !identical(settings.libraryModes, result)) {
+      return;
+    }
+    setState(() {
+      if (!result.enabled ||
+          !original.enabled ||
+          original.initial != result.initial ||
+          !result.visible.contains(_chosenMode)) {
+        _chosenMode = null;
+      }
+      _reload();
+    });
+  }
+
+  Future<void> _savedMedia() async {
+    await SavedMediaShelf.open(context);
+    if (mounted && _canShowMedia && widget.settings.libraryModes.enabled) {
+      setState(() => _mediaEpoch++);
+    }
+  }
+
   String? _query;
   bool _archiveOpen = false;
   bool get _archived =>
@@ -232,6 +315,10 @@ class LibraryShelfState extends State<LibraryShelf> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final mediaAccess = SavedMediaShelf.available(context);
+    final accessChanged =
+        mediaAccess != _mediaAccess && widget.settings.libraryModes.enabled;
+    _mediaAccess = mediaAccess;
     final security = SecurityScope.maybeOf(context);
     final sealed = security?.sealed == true;
     final changed = _security != null && !identical(_security, security);
@@ -244,7 +331,8 @@ class LibraryShelfState extends State<LibraryShelf> {
       _runningSearch = _runningShelf = null;
       _resetSelection();
       _reload();
-    } else if (sessionChanged && _pages == null && !_failed && !sealed) {
+    } else if (accessChanged ||
+        (sessionChanged && _pages == null && !_failed && !sealed)) {
       _reload();
     }
   }
@@ -279,6 +367,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     final privacyChanged = _incognito != widget.settings.incognito;
     _incognito = widget.settings.incognito;
     if (replaced || preferencesChanged) _runningSearch = _runningShelf = null;
+    if (replaced || preferencesChanged) _chosenMode = null;
     if (replaced) {
       _tabs = const [];
       _categoriesEdited = false;
@@ -354,7 +443,8 @@ class LibraryShelfState extends State<LibraryShelf> {
     final keepPreview = searching && query != null;
     // The field already renders the edit. While the same read-only preview
     // is waiting, another nonempty query only needs to replace the request.
-    if (_pages == null &&
+    if (!_mediaOnly &&
+        _pages == null &&
         !_failed &&
         _query?.isNotEmpty == true &&
         query != null &&
@@ -397,7 +487,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     _pages = null;
     _failed = false;
     final request = ++_request;
-    if (_sealed) return;
+    if (_sealed || _mediaOnly) return;
     void run() {
       if (!_currentLoad(request)) return;
       if ((searching ? _runningSearch : _runningShelf) != null) {
@@ -619,12 +709,15 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   Future<void> showFilters() async {
     if (selection.active || busy || _archiveOpen) return;
+    if (_mediaOnly) return _customize();
     final settings = widget.settings;
+    final mode = _mode;
     final result = await sheet<ShelfView>(
       context,
       LibraryOptionsSheet(
         view: view,
         settings: settings,
+        modeStyle: mode == null ? null : settings.libraryModes.style(mode),
         categoryName: _tabs
             .where((tab) => tab.id == view.category)
             .firstOrNull
@@ -984,10 +1077,12 @@ class LibraryShelfState extends State<LibraryShelf> {
   void _action(_Action action, int request) {
     if (busy || selection.active || !_active(request)) return;
     switch (action) {
+      case _Action.customize:
+        unawaited(_customize());
       case _Action.archive:
         _archive(!_archiveOpen);
       case _Action.savedMedia:
-        unawaited(SavedMediaShelf.open(context));
+        unawaited(_savedMedia());
       case _Action.updateVisible:
         if (_pages != null && scope.isNotEmpty) {
           widget.onRefreshBooks?.call(List.of(scope));
@@ -1007,7 +1102,10 @@ class LibraryShelfState extends State<LibraryShelf> {
       case _Action.sync:
         widget.onSync?.call();
       case _Action.refresh:
-        setState(_reload);
+        setState(() {
+          _mediaEpoch++;
+          _reload();
+        });
     }
   }
 
@@ -1045,6 +1143,12 @@ class LibraryShelfState extends State<LibraryShelf> {
     final theme = Theme.of(context);
     final strings = context.l10n;
     final showMedia = SavedMediaShelf.available(context);
+    final modes = _modes;
+    final mode = _mode;
+    final mediaOnly = mode?.mediaOnly == true;
+    final searchLabel = mediaOnly
+        ? strings.savedMediaSearch
+        : strings.shelfSearch;
     return PopScope(
       canPop: !handlesBack,
       onPopInvokedWithResult: (popped, _) {
@@ -1085,11 +1189,15 @@ class LibraryShelfState extends State<LibraryShelf> {
             child: IgnorePointer(
               ignoring: busy,
               child: HomeToolbar(
-                _archiveOpen ? strings.organizeArchive : strings.library,
+                _archiveOpen
+                    ? strings.organizeArchive
+                    : modes.length == 1
+                    ? modes.first.title(strings)
+                    : strings.library,
                 leading: _archiveOpen
                     ? BackButton(onPressed: () => _archive(false))
                     : null,
-                hint: strings.shelfSearch,
+                hint: searchLabel,
                 controller: _searchText,
                 searchFocus: _searchFocus,
                 onSearch: (text) {
@@ -1113,7 +1221,9 @@ class LibraryShelfState extends State<LibraryShelf> {
                       message: strings.incognitoMode,
                       child: Icon(Icons.visibility_off_outlined, size: 18),
                     ),
-                  if (!_archiveOpen && !view.show(ShelfDisplay.tabs))
+                  if (!_archiveOpen &&
+                      !mediaOnly &&
+                      !view.show(ShelfDisplay.tabs))
                     IconButton(
                       tooltip: strings.categories,
                       onPressed: () => _categories(),
@@ -1121,17 +1231,19 @@ class LibraryShelfState extends State<LibraryShelf> {
                     ),
                   if (!_archiveOpen)
                     IconButton(
-                      tooltip: strings.filter,
+                      tooltip: mediaOnly
+                          ? strings.libraryModes
+                          : strings.filter,
                       onPressed: showFilters,
                       icon: Icon(
                         Icons.tune_rounded,
-                        color: view.filters.isEmpty
+                        color: mediaOnly || view.filters.isEmpty
                             ? null
                             : theme.colorScheme.primary,
                       ),
                     ),
                   IconButton(
-                    tooltip: strings.shelfSearch,
+                    tooltip: searchLabel,
                     icon: const Icon(Icons.search_rounded),
                     onPressed: openSearch,
                   ),
@@ -1155,6 +1267,12 @@ class LibraryShelfState extends State<LibraryShelf> {
                         ),
                       );
                       return [
+                        if (!_archiveOpen && !mediaOnly)
+                          item(
+                            _Action.customize,
+                            Icons.dashboard_customize_outlined,
+                            strings.libraryModes,
+                          ),
                         if (showMedia)
                           item(
                             _Action.savedMedia,
@@ -1177,7 +1295,8 @@ class LibraryShelfState extends State<LibraryShelf> {
                             Icons.update_rounded,
                             strings.updateAllBooks,
                           ),
-                          if (widget.onRefreshBooks != null &&
+                          if (!mediaOnly &&
+                              widget.onRefreshBooks != null &&
                               scope.isNotEmpty &&
                               (view.category != 0 ||
                                   view.filters.isNotEmpty ||
@@ -1188,11 +1307,12 @@ class LibraryShelfState extends State<LibraryShelf> {
                               Icons.filter_list_rounded,
                               strings.bookFlowShelfUpdateMatches(scope.length),
                             ),
-                          item(
-                            _Action.updateCategory,
-                            Icons.category_outlined,
-                            strings.updateCategory,
-                          ),
+                          if (!mediaOnly)
+                            item(
+                              _Action.updateCategory,
+                              Icons.category_outlined,
+                              strings.updateCategory,
+                            ),
                         ],
                         if (widget.onOpds != null)
                           item(_Action.opds, Icons.public, strings.opdsCatalog),
@@ -1201,11 +1321,12 @@ class LibraryShelfState extends State<LibraryShelf> {
                           Icons.upload_file_outlined,
                           strings.importFile,
                         ),
-                        item(
-                          _Action.categories,
-                          Icons.label_outline_rounded,
-                          strings.categories,
-                        ),
+                        if (!mediaOnly)
+                          item(
+                            _Action.categories,
+                            Icons.label_outline_rounded,
+                            strings.categories,
+                          ),
                         if ((_pages?.snapshot.libraryCount ?? 0) > 0)
                           item(
                             _Action.random,
@@ -1230,6 +1351,12 @@ class LibraryShelfState extends State<LibraryShelf> {
               ),
             ),
           ),
+          if (mode != null && modes.length > 1 && !selection.active)
+            LibraryModeTabs(
+              modes: modes,
+              selected: mode,
+              onChoose: busy || _security?.busy == true ? null : _chooseMode,
+            ),
           if (transferring)
             Row(
               children: [
@@ -1255,6 +1382,7 @@ class LibraryShelfState extends State<LibraryShelf> {
               builder: (context, _) {
                 final resumeBook = _pages?.snapshot.resume;
                 final showFab =
+                    !mediaOnly &&
                     !_archived &&
                     widget.settings.showLibraryFab &&
                     !searching &&
@@ -1264,7 +1392,8 @@ class LibraryShelfState extends State<LibraryShelf> {
                 return Stack(
                   children: [
                     Positioned.fill(child: _content()),
-                    if (searching &&
+                    if (!mediaOnly &&
+                        searching &&
                         _pages == null &&
                         !_failed &&
                         _searchPreview._preview(widget, _security) != null)
@@ -1324,6 +1453,8 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   Widget _content() {
     final strings = context.l10n;
+    final mode = _mode;
+    if (mode != null && mode.mediaOnly) return _mediaPanel(mode);
     final pages =
         _pages ??
         (searching && !_failed
@@ -1381,6 +1512,21 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   Widget _books(ShelfWindow pages) {
+    final mode = _mode;
+    if (mode != null) {
+      final registry = downloads?.registry;
+      if (registry != null &&
+          identical(pages, _pages) &&
+          pages.snapshot.ids.isNotEmpty &&
+          !widget.settings.incognito &&
+          widget.settings.libraryModes.style(mode).source) {
+        return LibrarySourceNames(
+          registry: registry,
+          builder: (_) => _bookList(pages),
+        );
+      }
+      return _bookList(pages);
+    }
     final list = _bookList(pages);
     final book = pages.snapshot.resume;
     if (book == null ||
@@ -1418,6 +1564,113 @@ class LibraryShelfState extends State<LibraryShelf> {
     );
   }
 
+  Widget _mediaPanel(LibraryMode mode, {Widget? emptyBooks}) {
+    final Object queries = widget.library;
+    final registry = downloads?.registry;
+    if (!_canShowMedia ||
+        queries is! LibraryMediaQueries ||
+        registry == null ||
+        !SavedMediaShelf.available(context)) {
+      return emptyBooks ?? const SizedBox.shrink();
+    }
+    return ExcludeFocus(
+      excluding: busy,
+      child: IgnorePointer(
+        ignoring: busy,
+        child: LibraryMediaView(
+          key: ValueKey((
+            mode,
+            widget.revision,
+            _mediaEpoch,
+            _coverSession,
+            _security?.artRevision,
+          )),
+          mode: mode,
+          queries: queries,
+          registry: registry,
+          settings: widget.settings,
+          style: widget.settings.libraryModes.style(mode),
+          search: _query,
+          showResume: !searching && !selection.active,
+          onSources: widget.onSources,
+          openItem: SavedMediaShelf.openItem,
+          emptyBooks: emptyBooks,
+        ),
+      ),
+    );
+  }
+
+  bool _mixMedia(ShelfWindow pages) =>
+      _mode == LibraryMode.universal &&
+      _canShowMedia &&
+      identical(pages, _pages) &&
+      !selection.active &&
+      !_archived &&
+      (searching ||
+          (pages.snapshot.category == 0 &&
+              view.filters.isEmpty &&
+              !view.show(ShelfDisplay.hideCategorized)));
+
+  String? _sourceName(Book book) {
+    if (widget.settings.incognito) return null;
+    if (book.isLocal) return context.l10n.bookLocal;
+    final id = book.sourceId;
+    if (id == null) return null;
+    final entry = downloads?.registry.find(id);
+    if (entry == null || !entry.enabled || entry.source.adult) return null;
+    return entry.source.name;
+  }
+
+  Widget? _header(ShelfWindow pages, LibraryMode mode, LibraryStyle style) {
+    if (_archived ||
+        selection.active ||
+        !identical(pages, _pages) ||
+        widget.settings.incognito) {
+      return null;
+    }
+    final book = pages.snapshot.resume;
+    final media = _mixMedia(pages);
+    final source = book != null && style.source ? _sourceName(book) : null;
+    if (!media && (book == null || searching || !style.resume)) return null;
+    void open(Book target, int chapter) {
+      if (!busy &&
+          !selection.active &&
+          identical(pages, _pages) &&
+          _active(_request)) {
+        widget.open(target, chapter);
+      }
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (book != null && book.count > 0 && !searching && style.resume)
+          LibraryResume(
+            key: ValueKey(book.id),
+            art: BookCover.inTile(book: book, library: widget.library),
+            ratio: style.ratioFor(mode) ?? Space.coverRatio,
+            label: context.l10n.continueReading,
+            title: book.title,
+            details: [
+              if (style.progress)
+                context.l10n.profileMediaChapter(
+                  context.l10n.formatNumber(book.chapter + 1),
+                ),
+              if (style.metadata && book.author.trim().isNotEmpty) book.author,
+              ?source,
+            ].join(' · '),
+            progress: style.progress ? book.fraction : null,
+            onOpen: () => open(book, book.chapter),
+            onNextChapter: book.nextChapter == null
+                ? null
+                : () => open(book, book.nextChapter!),
+          ),
+        if (media) _mediaPanel(mode),
+      ],
+    );
+  }
+
   Widget _bookList(ShelfWindow pages) {
     final page = pages.snapshot.category;
     final strings = context.l10n;
@@ -1435,7 +1688,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         );
       }
       final filtered = view.filters.isNotEmpty || searching;
-      return EmptyPanel(
+      final empty = EmptyPanel(
         icon: filtered ? Icons.search_off_rounded : null,
         title: filtered
             ? strings.noMatchesFound
@@ -1475,13 +1728,23 @@ class LibraryShelfState extends State<LibraryShelf> {
                 ],
               ),
       );
+      return _mixMedia(pages)
+          ? _mediaPanel(LibraryMode.universal, emptyBooks: empty)
+          : empty;
     }
     // Saving another tab's rules must not invalidate this tab's scroll
     // position or put the entire category preference table in every key.
     final active = _archiveOpen ? view.archive : view;
-    final columns = widget.settings.columnsFor(
-      MediaQuery.orientationOf(context),
-    );
+    final mode = _mode;
+    final style = mode == null
+        ? null
+        : widget.settings.libraryModes.style(mode);
+    final layout = style?.layout ?? widget.settings.layout;
+    final ratio = mode == null ? null : style?.ratioFor(mode);
+    final orientation = MediaQuery.orientationOf(context);
+    final columns =
+        style?.columnsFor(widget.settings, orientation) ??
+        widget.settings.columnsFor(orientation);
     final list = RefreshIndicator(
       onRefresh: widget.onRefresh,
       notificationPredicate: (n) => !selection.active && !busy && n.depth == 0,
@@ -1504,10 +1767,14 @@ class LibraryShelfState extends State<LibraryShelf> {
                           .map((rule) => active.filters[rule])
                           .join(','),
                 page == 0 && active.show(ShelfDisplay.hideCategorized),
-                widget.settings.layout,
+                mode == null ? layout : (mode, layout, ratio),
               )),
-        layout: widget.settings.layout,
+        layout: layout,
         columns: columns,
+        coverRatio: ratio,
+        header: mode == null || style == null
+            ? null
+            : _header(pages, mode, style),
         itemCount: pages.snapshot.ids.length,
         canDeferBuild: (i) => pages.at(i)?.hasCover == false,
         itemBuilder: (context, i, layout) {
@@ -1516,6 +1783,9 @@ class LibraryShelfState extends State<LibraryShelf> {
             book: b,
             library: widget.library,
             layout: layout,
+            style: style,
+            coverRatio: ratio,
+            sourceName: style?.source == true ? _sourceName(b) : null,
             view: view,
             selecting: selection.active,
             selected: selection.contains(b.id),
@@ -1572,7 +1842,9 @@ class LibraryShelfState extends State<LibraryShelf> {
     // Replace the one bucket rather than adding a key for every desktop
     // resize. An old read-only preview cannot seed the next query's offset.
     final geometry = (
-      widget.settings.layout,
+      mode,
+      layout,
+      ratio,
       columns,
       MediaQuery.sizeOf(context).width,
       MediaQuery.textScalerOf(context).scale(14),

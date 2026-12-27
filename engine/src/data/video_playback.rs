@@ -182,6 +182,32 @@ fn current(ticket: &str) -> Result<Arc<Player>, String> {
         .ok_or_else(|| "video.expired".into())
 }
 
+fn review_asset<'a>(dir: &str, player: &'a Player) -> Result<&'a VideoAsset, String> {
+    match &player.asset {
+        Asset::Remote(asset)
+            if player.destination.is_none() && asset.belongs_to(dir) && player.active() =>
+        {
+            Ok(asset)
+        }
+        _ => Err("video.permission".into()),
+    }
+}
+
+pub fn redirect_origin(dir: &str, ticket: &str) -> Result<Option<String>, String> {
+    let player = current(ticket)?;
+    review_asset(dir, &player)?.pending_redirect()
+}
+
+pub fn redirect_decision(
+    dir: &str,
+    ticket: &str,
+    origin: &str,
+    approved: bool,
+) -> Result<(), String> {
+    let player = current(ticket)?;
+    review_asset(dir, &player)?.decide_redirect(origin, approved)
+}
+
 pub fn timeline(ticket: &str) -> Result<crate::domain::video::VideoTimeline, String> {
     let player = current(ticket)?;
     match &player.asset {
@@ -226,7 +252,7 @@ pub fn subtitles(
     if index >= asset.subtitles() {
         return Err("video.caption".into());
     }
-    let stream = asset.open(None, Some(index))?;
+    let stream = asset.open_while(None, Some(index), &|| player.active())?;
     if stream.length > 2 * 1024 * 1024 {
         return Err("video.limit".into());
     }
@@ -390,7 +416,7 @@ impl Player {
         let opened = match &self.asset {
             Asset::Remote(asset) => match self.adaptive.get() {
                 Some(session) => session.open(asset, &request.path, range, &|| self.active()),
-                None => asset.open(range, None),
+                None => asset.open_while(range, None, &|| self.active()),
             },
             Asset::Local(saved) => saved.open(range),
         };

@@ -7,7 +7,7 @@ use super::{
 use crate::data::{cover, ownership};
 use nextreader_source_host::http::UreqTransport;
 use nextreader_source_host::repository::{
-    InstalledWasmSource, MAX_ICON_BYTES, RepositoryIcon, RepositoryIndex, is_valid_source_id,
+    InstalledWasmSource, MAX_ICON_BYTES, RepositoryIcon, is_valid_source_id,
     parse_repository_with_icons,
 };
 use std::collections::{BTreeMap, VecDeque};
@@ -89,7 +89,7 @@ pub(super) fn review(
     dir: &str,
     url: &str,
     fetch: impl FnOnce() -> Result<Vec<u8>, String>,
-) -> Result<RepositoryIndex, String> {
+) -> Result<super::WasmRepoIndex, String> {
     let ticket = Arc::new(Review {
         scope: scope(dir, url).ok_or(CONFLICT)?,
         issued: Instant::now(),
@@ -106,7 +106,9 @@ pub(super) fn review(
         }
         rows.push_back(Arc::clone(&ticket));
     }
-    let (index, icons) = parse_repository_with_icons(&fetch()?, url)?;
+    let raw = fetch()?;
+    let (index, icons) = parse_repository_with_icons(&raw, url)?;
+    let index = super::map_index(index, &raw)?;
     if !ticket.current() {
         return Err(CONFLICT.into());
     }

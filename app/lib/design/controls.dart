@@ -189,21 +189,24 @@ class ActionTile extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
+    this.showChevron = true,
     required this.onTap,
   });
   final IconData icon;
   final String title;
   final String? subtitle;
+  final bool showChevron;
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => ListTile(
+    minTileHeight: Space.target,
     leading: Icon(icon),
     title: Text(title),
     subtitle: subtitle == null ? null : Text(subtitle!),
     enabled: onTap != null,
     onTap: onTap,
     shape: const RoundedRectangleBorder(borderRadius: Space.control),
-    trailing: const Icon(Icons.chevron_right_rounded),
+    trailing: showChevron ? const Icon(Icons.chevron_right_rounded) : null,
   );
 }
 

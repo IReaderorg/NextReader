@@ -14,6 +14,7 @@ import '../domain/offline_media.dart';
 import '../domain/subtitles.dart';
 import '../video_services.dart';
 import 'caption_appearance.dart';
+import 'video_redirect.dart';
 import 'video_surface.dart';
 
 part 'personal_captions.dart';
@@ -145,6 +146,7 @@ class SubtitleControls extends ChangeNotifier {
   }
 
   _Problem? _problem;
+  int? _failedSourceTrack;
   bool _visible = false;
   bool _working = false;
   bool _sending = false;
@@ -168,6 +170,7 @@ class SubtitleControls extends ChangeNotifier {
   // index must never be treated as an index in a different rendition.
   void qualityChanged() {
     ++_editionRevision;
+    _failedSourceTrack = null;
     pauseTranslation();
     if (!_sending) {
       ++_loadId;
@@ -234,6 +237,7 @@ class SubtitleControls extends ChangeNotifier {
     _lastPicked = null;
     _restored = null;
     _problem = null;
+    _failedSourceTrack = null;
     _visible = _working = _sending = false;
     if (clear) unawaited(_view.resetCaptions().catchError((Object _) {}));
     if (!_disposed) {
@@ -366,6 +370,7 @@ class SubtitleControls extends ChangeNotifier {
     // selection keeps accepted lines and can only resume by explicit review.
     pauseTranslation();
     _problem = null;
+    _failedSourceTrack = null;
     notifyListeners();
     try {
       final List<SubtitleCue>? rows;
@@ -453,6 +458,12 @@ class SubtitleControls extends ChangeNotifier {
       }
     } catch (_) {
       if (current()) {
+        if (!_sending &&
+            edition == _editionRevision &&
+            (lease != null && index != null && index >= 0 ||
+                alternative != null)) {
+          _failedSourceTrack = index;
+        }
         _problem = personal != null
             ? _Problem.personal
             : index == null
@@ -843,6 +854,7 @@ class SubtitlePanel extends StatefulWidget {
     this.offline = false,
     this.seekable,
     this.canSelect,
+    this.reviewRedirect,
     this.canSaveAppearance,
     required this.transcript,
   });
@@ -856,6 +868,7 @@ class SubtitlePanel extends StatefulWidget {
   final bool offline;
   final bool? seekable;
   final bool Function()? canSelect;
+  final ReviewVideoRedirect? reviewRedirect;
   bool get _exactTiming => seekable ?? (lease == null || offline);
   final bool Function(BuildContext)? canSaveAppearance;
   final List<SubtitleCue> transcript;
@@ -884,6 +897,16 @@ class SubtitlePanel extends StatefulWidget {
     final original = state._lastPicked;
     bool current() => selecting() && state.timingTrack == trackId;
     final issue = state._problem;
+    final failed = state._failedSourceTrack;
+    final review = reviewRedirect;
+    Future<void> loadSourceTrack(int index) => state._load(
+      selecting: selecting,
+      lease: lease,
+      index: index,
+      alternativeName: languages[index].isEmpty
+          ? s.offlineCaptionTrack(s.formatNumber(index + 1))
+          : languages[index],
+    );
     final chosen = !state.visible
         ? s.off
         : state._alternativeName ??
@@ -967,6 +990,33 @@ class SubtitlePanel extends StatefulWidget {
                       ),
                     ),
                   ),
+                ),
+              if (!offline &&
+                  issue == _Problem.remote &&
+                  failed != null &&
+                  review != null)
+                TextButton.icon(
+                  icon: const Icon(Icons.open_in_new_rounded),
+                  label: Text(s.videoRedirectReview),
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          bool active() =>
+                              current() &&
+                              state._failedSourceTrack == failed &&
+                              !state._working &&
+                              !state._applyingTranslation;
+                          if (!active() || !await review(context, active)) {
+                            return;
+                          }
+                          if (!context.mounted || !active()) return;
+                          if (failed >= 0 && failed < languages.length) {
+                            await loadSourceTrack(failed);
+                          } else {
+                            // Alternatives require their own selection and consent.
+                            notify(context, s.videoRedirectRetry);
+                          }
+                        },
                 ),
               SettingsGroup(
                 children: [
@@ -1088,14 +1138,7 @@ class SubtitlePanel extends StatefulWidget {
                         ? s.offlineCaptionTrack(s.formatNumber(index + 1))
                         : language,
                     active: state.visible && selected == index,
-                    select: () => state._load(
-                      selecting: selecting,
-                      lease: lease,
-                      index: index,
-                      alternativeName: language.isEmpty
-                          ? s.offlineCaptionTrack(s.formatNumber(index + 1))
-                          : language,
-                    ),
+                    select: () => loadSourceTrack(index),
                   ),
               if (embedded.isNotEmpty)
                 Padding(

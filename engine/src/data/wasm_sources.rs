@@ -1,6 +1,7 @@
 use super::{telemetry::Layer, trace_scope};
 use nextreader_source_host::cookies::StoredCookie;
 use nextreader_source_host::http::{BrowserTransport, HttpTransport};
+use nextreader_source_host::media::{PackageTypes, SourceTypes};
 use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use nextreader_source_host::repository::{
     CatalogSession, InstalledWasmSource, RepoSourceEntry, RepositoryIndex, SOURCE_ID_MISMATCH,
@@ -95,6 +96,7 @@ pub struct WasmRepoEntry {
     pub id: String,
     pub name: String,
     pub lang: String,
+    pub supported_types: Option<Vec<String>>,
     pub version: u32,
     pub abi: u32,
     pub nsfw: bool,
@@ -156,6 +158,24 @@ pub struct WasmSavedMediaPage {
     pub has_more: bool,
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmLibraryMediaItem {
+    pub media: WasmSavedMedia,
+    pub artwork: Option<Vec<u8>>,
+    pub progress: Option<f64>,
+    pub position_title: Option<String>,
+    pub next_title: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmLibraryMediaPage {
+    pub items: Vec<WasmLibraryMediaItem>,
+    pub has_more: bool,
+    pub resume: Option<WasmLibraryMediaItem>,
+}
+
 #[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WasmSavedMediaReview {
@@ -170,6 +190,8 @@ pub struct WasmSavedMediaReview {
 #[serde(rename_all = "camelCase")]
 pub struct WasmSourceProfile {
     pub listings: Option<Vec<WasmListing>>,
+    pub supported_types: Option<Vec<String>>,
+    pub health_state: Option<String>,
     pub source: WasmInstalledSource,
     pub extractor: bool,
     pub extractor_only: bool,
@@ -185,6 +207,7 @@ pub struct WasmSourceInspect {
     pub id: String,
     pub name: String,
     pub lang: String,
+    pub supported_types: Option<Vec<String>>,
     pub version: u32,
     pub nsfw: bool,
     pub base_urls: Vec<String>,
@@ -411,11 +434,12 @@ fn map_installed(s: InstalledWasmSource) -> WasmInstalledSource {
     }
 }
 
-fn map_repo_entry(e: RepoSourceEntry) -> WasmRepoEntry {
+fn map_repo_entry(e: RepoSourceEntry, types: Option<&SourceTypes>) -> WasmRepoEntry {
     WasmRepoEntry {
         id: e.id,
         name: e.name,
         lang: e.lang,
+        supported_types: Some(SourceTypes::labels(types, None)),
         version: e.version,
         abi: e.abi,
         nsfw: e.nsfw,
@@ -568,7 +592,7 @@ pub(super) fn download_package(url: &str, max_bytes: usize) -> Result<Vec<u8>, S
 pub fn fetch_repository_index(url: &str) -> Result<WasmRepoIndex, String> {
     let bytes = download_package(url, MAX_REPO_INDEX_BYTES)?;
     let (parsed, _) = parse_repository_with_icons(&bytes, url)?;
-    Ok(map_index(parsed))
+    map_index(parsed, &bytes)
 }
 
 /// Only this explicit, profile-scoped browse grants short-lived icon previews.
@@ -576,12 +600,32 @@ pub fn fetch_repository_index_for_preview(dir: &str, url: &str) -> Result<WasmRe
     repositories::catalog(dir, url)
 }
 
-fn map_index(parsed: RepositoryIndex) -> WasmRepoIndex {
-    WasmRepoIndex {
+fn map_index(parsed: RepositoryIndex, raw: &[u8]) -> Result<WasmRepoIndex, String> {
+    // Read only the optional display fields from the same bounded, validated
+    // index. Keep ABI 1 repository literals and their origin checks intact.
+    #[derive(serde::Deserialize)]
+    struct Tags {
+        #[serde(default, rename = "supportedTypes", alias = "supported_types")]
+        types: Option<SourceTypes>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Index {
+        sources: Vec<Tags>,
+    }
+    let tags: Index = serde_json::from_slice(raw).map_err(|_| "repository.invalid")?;
+    if tags.sources.len() != parsed.sources.len() {
+        return Err("repository.invalid".into());
+    }
+    Ok(WasmRepoIndex {
         repo_version: parsed.repo_version,
         name: parsed.name,
-        sources: parsed.sources.into_iter().map(map_repo_entry).collect(),
-    }
+        sources: parsed
+            .sources
+            .into_iter()
+            .zip(tags.sources)
+            .map(|(entry, tags)| map_repo_entry(entry, tags.types.as_ref()))
+            .collect(),
+    })
 }
 
 /// A restored IReader ID is never an authority. Several old extensions shared
@@ -645,10 +689,24 @@ pub fn legacy_match(
 }
 
 pub fn list_source_profiles(dir: &str) -> Result<Vec<WasmSourceProfile>, String> {
-    Ok(SourceInstaller::new(dir)
-        .list_extensions()?
+    let installed = SourceInstaller::new(dir).list_extensions()?;
+    let states = health::latest(dir);
+    Ok(installed
         .into_iter()
         .map(|(row, hints)| WasmSourceProfile {
+            health_state: states(&row.id, &row.sha256),
+            supported_types: Some(
+                hints
+                    .as_ref()
+                    .and_then(|p| p.supported_types.clone())
+                    .unwrap_or_else(|| {
+                        if hints.as_ref().is_some_and(|p| p.extractor_only) {
+                            Vec::new()
+                        } else {
+                            SourceTypes::labels(None, None)
+                        }
+                    }),
+            ),
             source: map_installed(row),
             extractor: hints.as_ref().is_some_and(|p| p.extractor),
             extractor_only: hints.as_ref().is_some_and(|p| p.extractor_only),
@@ -687,8 +745,18 @@ pub fn review_module(
 }
 
 pub fn inspect_bytes(wasm_bytes: &[u8]) -> Result<WasmSourceInspect, String> {
-    let manifest = review_module(wasm_bytes)?.manifest;
-    Ok(inspection(manifest, sha256_hex(wasm_bytes)))
+    let (digest, module) = host().compile_cached(wasm_bytes)?;
+    let types = PackageTypes::read(&module)?;
+    let (review, features) = host().inspect_contract(
+        wasm_bytes,
+        &SourceContext::new(NetworkPolicy::strict(Vec::new())),
+    )?;
+    let labels = if features.extractor_only() {
+        Vec::new()
+    } else {
+        types.for_source(&review.manifest.id, review.media.as_ref())
+    };
+    Ok(inspection(review.manifest, digest, labels))
 }
 
 pub fn inspect_variants(wasm_bytes: &[u8]) -> Result<Vec<WasmSourceInspect>, String> {
@@ -697,21 +765,27 @@ pub fn inspect_variants(wasm_bytes: &[u8]) -> Result<Vec<WasmSourceInspect>, Str
     if variants.is_empty() {
         return inspect_bytes(wasm_bytes).map(|preview| vec![preview]);
     }
-    let digest = sha256_hex(wasm_bytes);
+    let (digest, module) = host().compile_cached(wasm_bytes)?;
+    let types = PackageTypes::read(&module)?;
     Ok(variants
         .into_iter()
-        .map(|m| inspection(m, digest.clone()))
+        .map(|m| {
+            let labels = types.for_source(&m.id, None);
+            inspection(m, digest.clone(), labels)
+        })
         .collect())
 }
 
 fn inspection(
     manifest: nextreader_source_sdk::protocol::SourceManifest,
     sha256: String,
+    supported_types: Vec<String>,
 ) -> WasmSourceInspect {
     WasmSourceInspect {
         id: manifest.id,
         name: manifest.name,
         lang: manifest.lang,
+        supported_types: Some(supported_types),
         version: manifest.version,
         nsfw: manifest.nsfw,
         base_urls: manifest.base_urls,

@@ -146,6 +146,17 @@ pub fn save(
         params![&key, next, state.duration_ms, position],
     )
     .map_err(|_| STORAGE)?;
+    match &player.asset {
+        Asset::Remote(asset) => asset.shelf_position(&tx, &key)?,
+        Asset::Local(_) => {
+            // The offline store can only refresh an existing association.
+            tx.execute(
+                "UPDATE saved_media_activity SET updated_ms=CAST(unixepoch('subsec')*1000 AS INTEGER)
+                 WHERE episode=?1",
+                [&key],
+            ).map_err(|_| STORAGE)?;
+        }
+    }
     if !player.active() {
         return Err(STALE.into());
     }

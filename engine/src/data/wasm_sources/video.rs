@@ -16,6 +16,7 @@ use url::{Position, Url};
 mod adaptive;
 mod broadcast;
 mod content;
+mod redirect;
 pub mod resolver;
 mod storyboard;
 mod stream;
@@ -36,6 +37,8 @@ const LIMIT: &str = "video.limit";
 /// One selected direct file and its same-origin tracks. No serialization or Debug.
 pub struct VideoAsset {
     grant: Grant,
+    redirects: redirect::Approvals,
+    shelf: Option<ShelfEpisode>,
     extractor: Option<Grant>,
     choice: VideoChoice,
     quality: VideoQuality,
@@ -46,7 +49,53 @@ pub struct VideoAsset {
     storyboard: Option<storyboard::Storyboard>,
 }
 
+// The progress ledger remains authoritative. The shelf displays labels from
+// the chosen catalog row, never an extractor URL, playback ticket or cookie.
+struct ShelfEpisode {
+    book: String,
+    current: String,
+    next: Option<String>,
+}
+
+impl ShelfEpisode {
+    fn for_choice(book: &str, choice: Option<&str>, episodes: &[VideoEpisode]) -> Option<Self> {
+        let selected = choice?;
+        if !super::saved::public_work(book) {
+            return None;
+        }
+        // The suffix of a resolved selection identifies the rendition. The
+        // leading catalog choice still belongs to the same episode.
+        let parent = selected.get(..64)?;
+        let index = episodes
+            .iter()
+            .position(|row| row.choices.iter().any(|quality| quality.id == parent))?;
+        Some(Self {
+            book: book.to_owned(),
+            current: episodes[index].title.clone(),
+            next: episodes.get(index + 1).map(|row| row.title.clone()),
+        })
+    }
+}
+
 impl VideoAsset {
+    pub(in crate::data) fn shelf_position(
+        &self,
+        conn: &rusqlite::Connection,
+        key: &str,
+    ) -> Result<(), String> {
+        if let Some(episode) = &self.shelf {
+            super::saved::shelf::playback(
+                conn,
+                &self.grant.source_id,
+                &episode.book,
+                key,
+                Some(&episode.current),
+                episode.next.as_deref(),
+            )?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn caption_scope(&self) -> Option<(&str, &CaptionScope)> {
         self.caption_scope
             .as_ref()
@@ -177,6 +226,18 @@ impl VideoAsset {
         range: Option<&str>,
         subtitle: Option<usize>,
     ) -> Result<VideoStream, String> {
+        self.open_while(range, subtitle, &|| true)
+    }
+
+    pub(in crate::data) fn open_while(
+        &self,
+        range: Option<&str>,
+        subtitle: Option<usize>,
+        active: &dyn Fn() -> bool,
+    ) -> Result<VideoStream, String> {
+        if !active() {
+            return Err(STALE.into());
+        }
         let raw = match subtitle {
             Some(index) => {
                 let caption = self.choice.subtitles.get(index).ok_or(INVALID)?;
@@ -199,8 +260,17 @@ impl VideoAsset {
             self.quality.format.as_deref(),
             self.quality.audio_only,
             self.quality.live && !self.quality.seekable && subtitle.is_none(),
+            &|target| {
+                if subtitle.is_some_and(|i| !self.caption_current(i)) {
+                    return Err(EXPIRED.into());
+                }
+                self.redirect(target, active)
+            },
         )?;
         // Recheck before releasing any bytes. No install lock spans network I/O.
+        if !active() {
+            return Err(STALE.into());
+        }
         self.check()?;
         if subtitle.is_some_and(|i| !self.caption_current(i)) {
             return Err(EXPIRED.into());
@@ -369,6 +439,10 @@ fn resolve(
             selected: choice_id,
             previews,
             metadata_only,
+            playback_links: features.enabled.iter().any(|e| {
+                e.id == nextreader_source_host::content::PLAYBACK_LINKS_ID
+                    && e.version == nextreader_source_host::content::VERSION
+            }),
             lookup,
             network: features
                 .enabled
@@ -377,6 +451,7 @@ fn resolve(
         }) {
             Ok((episodes, chosen)) if !episodes.is_empty() => {
                 grant.current()?;
+                let shelf = ShelfEpisode::for_choice(book_url, choice_id, &episodes);
                 return Ok((
                     episodes,
                     chosen.map(|((track, extractor), episode)| {
@@ -404,6 +479,8 @@ fn resolve(
                         });
                         VideoAsset {
                             grant,
+                            redirects: redirect::Approvals::default(),
+                            shelf,
                             choice,
                             quality,
                             timeline,
@@ -484,6 +561,8 @@ fn resolve(
                     .ok_or(STALE)?;
                 Some(VideoAsset {
                     grant,
+                    redirects: redirect::Approvals::default(),
+                    shelf: ShelfEpisode::for_choice(book_url, choice_id, &episodes),
                     progress,
                     quality,
                     timeline: VideoTimeline::default(),

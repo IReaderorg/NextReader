@@ -1,4 +1,4 @@
-//! A single selected origin and a private table of playlist-authorized objects.
+//! One selected origin, reviewed media redirects and a private resource table.
 //! Decoder requests contain only an opaque ticket and a local resource ID.
 //! Rebuild playlists from typed fields, never proxy upstream markup.
 mod dash;
@@ -108,16 +108,6 @@ impl Session {
                 })
     }
 
-    fn authorize(&self, asset: &VideoAsset, url: &Url) -> Result<(), String> {
-        if self.root.origin() != url.origin() {
-            return Err(DENIED.into());
-        }
-        asset
-            .policy()
-            .validate_cached_response(url.as_str(), "")
-            .map_err(|_| DENIED.into())
-    }
-
     /// Only manifests already opened for playback can contribute choices.
     /// Subtitle locations are never registered with the decoder listener.
     pub(crate) fn caption_tracks(&self, asset: &VideoAsset) -> Result<Vec<AttachmentItem>, String> {
@@ -125,7 +115,7 @@ impl Session {
             return Ok(Vec::new());
         }
         asset.check()?;
-        self.authorize(asset, &self.root)?;
+        asset.media_origin(&self.root, false)?;
         let rows = self.captions.lock().map_err(|_| STALE)?;
         Ok(rows.iter().map(|caption| caption.item.clone()).collect())
     }
@@ -199,7 +189,7 @@ impl Session {
                 }
                 row.clone()
             };
-            self.authorize(asset, &resource.url)?;
+            asset.media_origin(&resource.url, false)?;
             match resource.kind {
                 Kind::Playlist(depth) => (resource.url, resource.audio, depth),
                 Kind::Fragment(window) => {
@@ -210,6 +200,7 @@ impl Session {
                         window,
                         range,
                         active,
+                        &|target| asset.redirect(target, active),
                     )?;
                     if !active() {
                         return Err(STALE.into());
@@ -227,7 +218,7 @@ impl Session {
             return Err(DENIED.into());
         }
         let index = path == "/stream.json" || selected.is_some();
-        let source = build.load(&url)?;
+        let (url, source) = build.load(&url)?;
         let output = if self.hls {
             hls::render(&mut build, &url, &source, audio, depth, index, selected)?
         } else {
@@ -248,10 +239,35 @@ impl Session {
     }
 }
 
+// Only an HTTP redirect may nominate another media origin. Resolve relative
+// paths against the final document, including its redirected directory.
+fn playlist_reference(base: &Url, reference: &str) -> Result<Url, String> {
+    let target = super::redirect::destination(base, reference)?;
+    if base.origin() != target.origin() {
+        return Err(DENIED.into());
+    }
+    Ok(target)
+}
+
+#[test]
+fn redirected_manifest_keeps_its_directory_without_authorizing_foreign_segments() {
+    let base =
+        Url::parse("https://media.example.org/v2/live/list.m3u8?session=fixture").expect("fixture");
+    let segment = playlist_reference(&base, "../video/001.ts").expect("relative segment");
+    assert_eq!(
+        segment.as_str(),
+        "https://media.example.org/v2/video/001.ts"
+    );
+    assert!(playlist_reference(&base, "//foreign.example.org/001.ts").is_err());
+    assert!(playlist_reference(&base, "http://media.example.org/001.ts").is_err());
+    assert!(playlist_reference(&base, "//guest@media.example.org/001.ts").is_err());
+}
+
 struct Build<'a> {
     session: &'a Session,
     asset: &'a VideoAsset,
     active: &'a dyn Fn() -> bool,
+    effective_root: Option<Url>,
     files: HashMap<String, Resource>,
     bytes: usize,
     deadline: Instant,
@@ -266,6 +282,7 @@ impl<'a> Build<'a> {
             session,
             asset,
             active,
+            effective_root: None,
             files: HashMap::new(),
             bytes: 0,
             deadline: Instant::now() + Duration::from_secs(20),
@@ -275,7 +292,7 @@ impl<'a> Build<'a> {
         }
     }
 
-    fn load(&mut self, url: &Url) -> Result<String, String> {
+    fn load(&mut self, url: &Url) -> Result<(Url, String), String> {
         if !(self.active)() {
             return Err(STALE.into());
         }
@@ -284,18 +301,22 @@ impl<'a> Build<'a> {
         }
         self.documents += 1;
         self.asset.check()?;
-        self.session.authorize(self.asset, url)?;
+        self.asset.media_origin(url, false)?;
         let timeout = self.deadline.saturating_duration_since(Instant::now());
         if timeout.is_zero() {
             return Err("video.network".into());
         }
-        let text = stream::manifest(
+        let (effective, text) = stream::manifest(
             self.session.client()?,
             url.clone(),
             self.session.hls,
             timeout.min(Duration::from_secs(10)),
             self.active,
+            &|target| self.asset.redirect(target, self.active),
         )?;
+        if url == &self.session.root {
+            self.effective_root = Some(effective.clone());
+        }
         self.input_bytes += text.len();
         if self.input_bytes > MAX_OUTPUT {
             return Err(LIMIT.into());
@@ -306,23 +327,16 @@ impl<'a> Build<'a> {
         {
             return Err(INVALID.into());
         }
-        Ok(text)
+        Ok((effective, text))
     }
 
     fn resolve(&self, base: &Url, reference: &str) -> Result<Url, String> {
-        if reference.is_empty()
-            || reference.len() > 4096
-            || reference.contains(['\\', '#'])
-            || reference
-                .chars()
-                .any(|c| c.is_control() || c.is_whitespace())
-        {
-            return Err(DENIED.into());
+        if self.deadline <= Instant::now() {
+            return Err("video.network".into());
         }
-        let url = base.join(reference).map_err(|_| INVALID)?;
-        let url = validate_public_https_url(url.as_str()).map_err(|_| DENIED)?;
-        self.session.authorize(self.asset, &url)?;
-        Ok(url)
+        // The document was approved at load. Recheck grants when opening
+        // each resource, without re-parsing the original URL per segment.
+        playlist_reference(base, reference)
     }
 
     fn register(&mut self, url: Url, audio: bool, kind: Kind) -> Result<String, String> {

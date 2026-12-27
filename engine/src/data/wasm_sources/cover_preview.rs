@@ -50,6 +50,25 @@ pub(super) fn invalidate(dir: &str, id: &str) {
     CACHE.invalidate(&source_key(dir, id));
 }
 
+/// A cache hit requires the same library, install, approved image URL and
+/// cookie session. Neither URLs nor credentials enter the shelf.
+pub(super) fn cached_artwork(
+    db: &str,
+    dir: &str,
+    selection: &super::WasmSourceSelection,
+    image: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    let request = Request {
+        dir,
+        id: &selection.source_id,
+        expected: Some(&selection.expected_sha256),
+        image,
+        transport: transport(),
+    };
+    let key = request.key(db)?;
+    Ok(CACHE.cached(&key).map(|bytes| bytes.to_vec()))
+}
+
 pub(super) fn preview(
     db: &str,
     dir: &str,

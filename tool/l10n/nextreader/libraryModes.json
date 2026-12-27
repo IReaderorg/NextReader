@@ -1,0 +1,146 @@
+{
+  "libraryModes.title": {
+    "en": "Library views",
+    "es": "Vistas de la biblioteca",
+    "fa": "نماهای کتابخانه",
+    "ar": "طرق عرض المكتبة"
+  },
+  "libraryModes.enable": {
+    "en": "Organize by media type",
+    "es": "Organizar por tipo de contenido",
+    "fa": "مرتب‌سازی بر اساس نوع رسانه",
+    "ar": "التنظيم حسب نوع المحتوى"
+  },
+  "libraryModes.hint": {
+    "en": "Choose which tabs appear and how titles look in each one. Hiding a tab keeps everything in your library.",
+    "es": "Elige qué pestañas se muestran y cómo aparecen los títulos en cada una. Al ocultar una pestaña, todos los títulos se conservan en tu biblioteca.",
+    "fa": "انتخاب کنید کدام زبانه‌ها نمایش داده شوند و آثار هر زبانه چه چیدمانی داشته باشند. با پنهان کردن زبانه، همهٔ آثار در کتابخانه می‌مانند.",
+    "ar": "اختر علامات التبويب التي تظهر وطريقة عرض العناوين في كل منها. عند إخفاء علامة تبويب تبقى كل العناوين في مكتبتك."
+  },
+  "libraryModes.default": {
+    "en": "Open Library on",
+    "es": "Abrir la biblioteca en",
+    "fa": "زبانهٔ آغازین کتابخانه",
+    "ar": "علامة التبويب عند فتح المكتبة"
+  },
+  "libraryModes.visible": {
+    "en": "Visible tabs",
+    "es": "Pestañas visibles",
+    "fa": "زبانه‌های نمایان",
+    "ar": "علامات التبويب الظاهرة"
+  },
+  "libraryModes.customize": {
+    "en": "Customize a view",
+    "es": "Personalizar una vista",
+    "fa": "شخصی‌سازی نما",
+    "ar": "تخصيص طريقة العرض"
+  },
+  "libraryModes.follow": {
+    "en": "Use the library layout and grid size",
+    "es": "Usar el diseño y el tamaño de la cuadrícula de la biblioteca",
+    "fa": "استفاده از چیدمان و اندازهٔ شبکهٔ کتابخانه",
+    "ar": "استخدام تخطيط المكتبة وحجم شبكتها"
+  },
+  "libraryModes.universal": {
+    "en": "Universal",
+    "es": "Todo",
+    "fa": "همهٔ رسانه‌ها",
+    "ar": "الكل"
+  },
+  "libraryModes.novels": {
+    "en": "Novels",
+    "es": "Novelas",
+    "fa": "رمان‌ها",
+    "ar": "الروايات"
+  },
+  "libraryModes.manga": {
+    "en": "Manga",
+    "es": "Manga",
+    "fa": "مانگا",
+    "ar": "المانغا"
+  },
+  "libraryModes.movies": {
+    "en": "Movies",
+    "es": "Películas",
+    "fa": "فیلم‌ها",
+    "ar": "الأفلام"
+  },
+  "libraryModes.series": {
+    "en": "Series and anime",
+    "es": "Series y anime",
+    "fa": "سریال و انیمه",
+    "ar": "المسلسلات والأنمي"
+  },
+  "libraryModes.audio": {
+    "en": "Audio",
+    "es": "Audio",
+    "fa": "صوتی",
+    "ar": "الصوتيات"
+  },
+  "libraryModes.aspect": {
+    "en": "Artwork shape",
+    "es": "Forma de la portada",
+    "fa": "شکل جلد",
+    "ar": "شكل الغلاف"
+  },
+  "libraryModes.auto": {
+    "en": "Match the media type",
+    "es": "Según el tipo de contenido",
+    "fa": "متناسب با نوع رسانه",
+    "ar": "حسب نوع المحتوى"
+  },
+  "libraryModes.portrait": {
+    "en": "Portrait (2:3)",
+    "es": "Vertical (2:3)",
+    "fa": "عمودی (۲ به ۳)",
+    "ar": "رأسي (٢ إلى ٣)"
+  },
+  "libraryModes.square": {
+    "en": "Square (1:1)",
+    "es": "Cuadrada (1:1)",
+    "fa": "مربع (۱ به ۱)",
+    "ar": "مربع (١ إلى ١)"
+  },
+  "libraryModes.wide": {
+    "en": "Wide (16:9)",
+    "es": "Panorámica (16:9)",
+    "fa": "عریض (۱۶ به ۹)",
+    "ar": "عريض (١٦ إلى ٩)"
+  },
+  "libraryModes.metadata": {
+    "en": "Show title details",
+    "es": "Mostrar detalles de los títulos",
+    "fa": "نمایش جزئیات آثار",
+    "ar": "عرض تفاصيل العناوين"
+  },
+  "libraryModes.source": {
+    "en": "Show source names",
+    "es": "Mostrar los nombres de las fuentes",
+    "fa": "نمایش نام منابع",
+    "ar": "عرض أسماء المصادر"
+  },
+  "libraryModes.progress": {
+    "en": "Show progress",
+    "es": "Mostrar el progreso",
+    "fa": "نمایش پیشرفت",
+    "ar": "عرض التقدم"
+  },
+  "libraryModes.nextEpisode": {
+    "en": "Next episode",
+    "es": "Siguiente episodio",
+    "fa": "قسمت بعدی",
+    "ar": "الحلقة التالية"
+  },
+  "libraryModes.next": {
+    "en": "Up next · {0}",
+    "es": "A continuación · {0}",
+    "fa": "در ادامه · {0}",
+    "ar": "التالي · {0}"
+  },
+  "libraryModes.noMedia": {
+    "en": "No saved titles of this type",
+    "es": "No hay títulos guardados de este tipo",
+    "fa": "اثری از این نوع ذخیره نشده است",
+    "ar": "لا توجد عناوين محفوظة من هذا النوع"
+  }
+}

@@ -1,11 +1,19 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
+import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
+import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:nextreader/features/sources/domain/source_video.dart';
 import 'package:nextreader/features/video/presentation/caption_appearance.dart';
+import 'package:nextreader/features/video/presentation/source_video_action.dart';
 import 'package:nextreader/features/video/presentation/subtitle_controls.dart';
+import 'package:nextreader/features/video/presentation/video_player_options.dart';
 import 'package:nextreader/features/video/presentation/video_player_page.dart';
 import 'package:nextreader/features/video/presentation/video_surface.dart';
 import 'package:nextreader/features/video/presentation/video_surface_io.dart'
@@ -14,7 +22,203 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+PlaybackEdition _option(String id, String label, {bool deferred = false}) => (
+  id: id,
+  lookup: null,
+  label: label,
+  host: 'media.example.test',
+  server: null,
+  language: 'es',
+  edition: null,
+  codec: null,
+  format: deferred ? null : 'webm',
+  resolution: null,
+  audioOnly: false,
+  deferred: deferred,
+  adaptive: false,
+  seekable: true,
+  live: false,
+  replay: false,
+  expiresAt: null,
+  castAllowed: false,
+  downloadAllowed: false,
+  subtitles: const ['es'],
+  subtitleDownloads: const {},
+);
+
+class _Downloads extends Fake implements SourceLibrary {
+  _Downloads(this.registry);
+  @override
+  final SourceRegistry registry;
+}
+
+class _Media extends Fake
+    implements SourceRepository, VideoSource, VideoOptionSource {
+  final source = Source(
+    id: 'test.media',
+    name: 'Media',
+    base: Uri.https('media.example.test', '/'),
+    language: 'es',
+    version: 1,
+    sha256: 'a' * 64,
+  );
+  int lookups = 0;
+  final attempts = <String>[];
+
+  @override
+  Future<List<InstalledSource>> load() async => [
+    InstalledSource(source, null, true),
+  ];
+
+  @override
+  Future<List<PlaybackEpisode>> videos(Source source, Uri book) async => [
+    (
+      key: 'film',
+      title: 'Film',
+      season: null,
+      episode: null,
+      broadcast: null,
+      choices: [_option('server', 'Studio', deferred: true)],
+    ),
+  ];
+
+  @override
+  Stream<List<PlaybackEdition>> videoOptions(
+    Source source,
+    Uri book,
+    PlaybackEdition server, {
+    required Future<bool> Function(String, List<String>) approve,
+  }) => Stream.value([
+    _option('hd', ++lookups == 1 ? 'HD 1' : 'HD 2'),
+    _option('sd', 'SD'),
+  ]);
+
+  @override
+  Future<PlaybackLease> playVideo(
+    Source source,
+    Uri book,
+    PlaybackEdition choice, {
+    required bool consent,
+  }) async {
+    expect(consent, isTrue);
+    attempts.add(choice.label);
+    throw PlaybackFailure(
+      attempts.length == 1 ? PlaybackIssue.expired : PlaybackIssue.permission,
+      null,
+    );
+  }
+}
+
 void main() {
+  testWidgets(
+    'expired choices can be resolved again without replaying or losing other tracks',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.binding.setSurfaceSize(const Size(320, 760));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final media = _Media();
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: _Downloads(SourceRegistry(media)),
+          child: MaterialApp(
+            locale: const Locale('es'),
+            localizationsDelegates: AppStrings.delegates,
+            supportedLocales: AppStrings.supportedLocales,
+            home: Scaffold(
+              body: SourceVideoAction.forSource(
+                match: (
+                  source: media.source,
+                  book: (
+                    title: 'Film',
+                    author: '',
+                    url: media.source.base.resolve('/film'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(SourceVideoAction)).l10n;
+      Future<void> tap(String label) async {
+        final target = find.text(label);
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(s.videoWatch);
+      await tap('Studio');
+      await tap('HD 1');
+      await tap(s.play);
+      expect(find.text(s.videoExpired), findsOneWidget);
+      expect(find.text('HD 1'), findsNothing);
+      expect(find.text('SD'), findsOneWidget);
+      expect(find.byTooltip(s.refresh), findsNothing);
+      expect(find.text(s.retry), findsOneWidget);
+      await tap(s.retry);
+      expect(find.byTooltip(s.refresh), findsOneWidget);
+      expect(media.lookups, 1);
+      expect(media.attempts, ['HD 1']);
+      Focus.of(tester.element(find.text('Studio'))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('HD 2'), findsOneWidget);
+      expect(find.text('SD'), findsOneWidget);
+      expect(media.lookups, 2);
+      await tap('HD 2');
+      await tap(s.play);
+      expect(find.text(s.videoPermission), findsOneWidget);
+      expect(find.text(s.videoPartial), findsNothing);
+      expect(media.attempts, ['HD 1', 'HD 2']);
+      expect(find.byType(VideoPlayerPage), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a busy server keeps track choices until an explicit retry loses permission',
+    (tester) async {
+      final playing = _option('hd', 'HD');
+      var attempts = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PlayerServerPicker(
+              backup: false,
+              selectedId: playing.id,
+              playing: playing,
+              load: (_) async* {
+                if (++attempts == 1) {
+                  yield [playing, _option('sd', 'SD')];
+                  throw const PlaybackFailure(PlaybackIssue.busy, null);
+                }
+                throw const PlaybackFailure(PlaybackIssue.permission, null);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(PlayerServerPicker)).l10n;
+      expect(find.text(s.videoBusy), findsOneWidget);
+      ListTile tile(String label) =>
+          tester.widget<ListTile>(find.widgetWithText(ListTile, label));
+      expect(tile('HD').selected, isTrue);
+      expect(tile('HD').enabled, isFalse);
+      expect(tile('SD').enabled, isTrue);
+      expect(attempts, 1);
+      await tester.tap(find.byTooltip(s.retry));
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(find.text(s.videoPermission), findsOneWidget);
+      expect(find.byType(PlayerEditionPicker), findsNothing);
+      expect(find.byTooltip(s.retry), findsNothing);
+      expect(find.byTooltip(s.close), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'a visible web frame keeps input on blur, hidden players reject it',
     (tester) async {

@@ -15,9 +15,16 @@ param(
     [ValidateRange(500,10000)] [int] $ScrollMs = 3000,
     [ValidateRange(2,30)] [int] $IdleSeconds = 5,
     [ValidateRange(0,3600)] [int] $SessionSeconds = 0,
-    [switch] $RenderChrome
+    [switch] $RenderChrome,
+    [switch] $CommunityDefaults
 )
 $ErrorActionPreference = 'Stop'
+if ($CommunityDefaults -and ($ProbeId -or $Render -or $StartupBuild -or $DownloadProbe -or $SpeechProbe)) {
+    throw 'Android verification probes do not accept community defaults.'
+}
+if ($CommunityDefaults -and !(Test-Path -LiteralPath (Join-Path $PSScriptRoot '../.local/ireader-community.json') -PathType Leaf)) {
+    throw 'Explicit community defaults require a local configuration file.'
+}
 if ($RenderChrome -and !$Render) { throw 'Floating controls require the render probe.' }
 if ($SpeechProbe -and $DownloadProbe) { throw 'Choose one Android probe at a time.' }
 if ($PreviousDownload -and (!$DownloadProbe -or $PreviousDownload -cnotmatch '^[a-f0-9]{32}$')) {
@@ -61,7 +68,7 @@ if ($Render -or $StartupBuild) {
 Push-Location (Join-Path $PSScriptRoot '../app')
 try {
     $build = @('build','apk','--no-pub',"--$ProbeMode",'--target-platform',$target)
-    if (!$ProbeId -and (Test-Path -LiteralPath '../.local/ireader-community.json' -PathType Leaf)) {
+    if ($CommunityDefaults) {
         $build += '--dart-define-from-file=../.local/ireader-community.json'
     }
     if ($StartupBuild) {

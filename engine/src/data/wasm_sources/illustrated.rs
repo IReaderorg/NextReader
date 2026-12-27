@@ -56,6 +56,8 @@ struct Page {
 // binaries, work responses, unrelated parts and credentials are dropped.
 struct Session {
     binding: String,
+    chapter_title: String,
+    next_title: Option<String>,
     grant: Grant,
     work: String,
     part: String,
@@ -121,7 +123,7 @@ impl Source {
     fn chapters(
         &self,
         request: &cache::Metadata,
-        mut visit: impl FnMut(&str, IllustratedChapter, Part) -> Result<bool, String>,
+        mut visit: impl FnMut(&str, IllustratedChapter, Part, Option<&str>) -> Result<bool, String>,
     ) -> Result<Option<String>, String> {
         let runtime = host().for_source(&self.grant.source_id)?;
         let mut ctx = SourceContext::new(self.grant.policy.clone());
@@ -150,7 +152,8 @@ impl Source {
                 return Ok(Some(work.kind));
             }
             work_kind = Some(work.kind);
-            for part in work.parts {
+            let mut incoming = work.parts.into_iter().peekable();
+            while let Some(part) = incoming.next() {
                 if !parts.insert(part.key.clone()) {
                     return Err(INVALID.into());
                 }
@@ -170,7 +173,22 @@ impl Source {
                 {
                     continue;
                 }
-                if visit(&work.title, self.chapter(&part)?, part)? {
+                // A display hint may use the next declared chapter in this
+                // response, but must never cause an extra catalog request.
+                let next = incoming
+                    .peek()
+                    .filter(|next| {
+                        matches!(
+                            next.kind.as_str(),
+                            "chapter" | "special" | "episode" | "volume"
+                        ) && (next.segments.is_empty()
+                            || next
+                                .segments
+                                .iter()
+                                .any(|s| chosen(s, self.metadata_only).is_some()))
+                    })
+                    .map(|next| next.title.as_str());
+                if visit(&work.title, self.chapter(&part)?, part, next)? {
                     return Ok(None);
                 }
             }
@@ -378,11 +396,11 @@ pub fn plan(
     let request = cache::Metadata::start(dir, &selection.source_id, Arc::default())?;
     let source = Source::open(dir, selection, book_url)?.ok_or(UNSUPPORTED)?;
     let mut selected = None;
-    source.chapters(&request, |title, chapter, part| {
+    source.chapters(&request, |title, chapter, part, next| {
         if chapter.key != chapter_key {
             return Ok(false);
         }
-        selected = Some((title.to_owned(), chapter, part));
+        selected = Some((title.to_owned(), chapter, part, next.map(str::to_owned)));
         Ok(true)
     })?;
     describe(
@@ -401,7 +419,7 @@ fn describe(
     book_url: &str,
     binding: String,
     source: Source,
-    (title, mut chapter, part): (String, IllustratedChapter, Part),
+    (title, mut chapter, part, next_title): (String, IllustratedChapter, Part, Option<String>),
     request: &cache::Metadata,
     lookup: Option<&index::Lookup<'_>>,
 ) -> Result<IllustratedPlan, String> {
@@ -541,6 +559,8 @@ fn describe(
     cache::remember(
         Session {
             binding,
+            chapter_title: chapter.title.clone(),
+            next_title,
             grant: source.grant,
             work: source.work,
             part: part.key,

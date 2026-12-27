@@ -62,6 +62,7 @@ class PagedChapter extends StatefulWidget {
     required this.transitions,
     required this.onProgress,
     this.onPartialProgress,
+    this.onFirstLayout,
     this.canTurn,
     required this.onBoundary,
   }) : assert((rows == null) == (buildPairPage == null)),
@@ -76,6 +77,8 @@ class PagedChapter extends StatefulWidget {
   // The final page count is unknown during measurement. A null value clears
   // the old counter without changing the saved location.
   final ValueChanged<double?>? onPartialProgress;
+  // The reader can reveal a usable prefix before the full count is known.
+  final VoidCallback? onFirstLayout;
   final ValueChanged<ReadingAction> onBoundary;
   final bool Function()? canTurn;
   @override
@@ -100,6 +103,8 @@ class PagedChapterState extends State<PagedChapter> {
   int _remainingTurns = 0;
   int? _publishRevision;
   bool _jumping = false;
+  bool _presented = false;
+  bool get hasFirstLayout => _presented;
   int? _turnTarget;
   final _windows = <int, ChapterBody>{};
   double _overscroll = 0;
@@ -823,7 +828,18 @@ class PagedChapterState extends State<PagedChapter> {
         builder: (context, snapshot) {
           if (_controller == null &&
               snapshot.connectionState != ConnectionState.done) {
+            if (!_presented && widget.onFirstLayout != null) {
+              return const SizedBox.shrink();
+            }
             return const Center(child: LoadingSpinner());
+          }
+          if (!_presented) {
+            _presented = true;
+            if (widget.onFirstLayout != null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) widget.onFirstLayout?.call();
+              });
+            }
           }
           if ((snapshot.connectionState == ConnectionState.done &&
                   snapshot.hasError) ||

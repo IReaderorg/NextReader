@@ -23,6 +23,9 @@ class ShelfTile extends StatelessWidget {
     required this.onLongPress,
     this.selected = false,
     this.view,
+    this.style,
+    this.coverRatio,
+    this.sourceName,
     this.selecting = false,
   });
   final Book book;
@@ -31,27 +34,50 @@ class ShelfTile extends StatelessWidget {
   final VoidCallback open, resume, onLongPress;
   final bool selected, selecting;
   final ShelfView? view;
+  final LibraryStyle? style;
+  final double? coverRatio;
+  final String? sourceName;
 
   @override
   Widget build(BuildContext context) {
     final list = layout == ShelfLayout.list;
     final options = view ?? _defaultView;
     final showShortcut =
-        !selecting && !selected && options.show(ShelfDisplay.shortcut);
+        !selecting &&
+        !selected &&
+        (style == null || book.count > 0) &&
+        options.show(ShelfDisplay.shortcut);
+    final details = style == null
+        ? book.author
+        : [
+            if (style!.metadata && book.author.trim().isNotEmpty) book.author,
+            if (style!.source && sourceName != null) sourceName!,
+          ].join(' · ');
 
     Widget tile(FocusNode row) => BookTile(
       focusNode: row,
       title: book.title,
-      author: layout == ShelfLayout.compact ? '' : book.author,
+      author: style == null && layout == ShelfLayout.compact ? '' : details,
       layout: layout,
+      coverRatio: coverRatio,
+      progress: style?.progress == true && book.started && book.count > 0
+          ? book.fraction
+          : null,
       cover: BookCover.inTile(
         book: book,
         library: library,
         missingLabel: layout == ShelfLayout.cover
-            ? BookCaption(title: book.title, author: book.author, overlay: true)
+            ? BookCaption(title: book.title, author: details, overlay: true)
             : null,
       ),
-      badges: _BookBadges(book, options, inline: list),
+      badges: style?.metadata == false
+          ? null
+          : _BookBadges(
+              book,
+              options,
+              inline: list,
+              showSource: style?.source ?? true,
+            ),
       trailing: showShortcut ? _ResumeButton(book.title, resume) : null,
       selected: selected,
       onTap: open,
@@ -122,10 +148,15 @@ class _ResumeButton extends StatelessWidget {
 }
 
 class _BookBadges extends StatelessWidget {
-  const _BookBadges(this.book, this.options, {this.inline = false});
+  const _BookBadges(
+    this.book,
+    this.options, {
+    this.inline = false,
+    this.showSource = true,
+  });
   final ShelfView options;
   final Book book;
-  final bool inline;
+  final bool inline, showSource;
 
   @override
   Widget build(BuildContext context) {
@@ -215,7 +246,7 @@ class _BookBadges extends StatelessWidget {
           colors.tertiary,
           colors.onTertiary,
         ),
-      if (book.isLocal && options.show(ShelfDisplay.local))
+      if (showSource && book.isLocal && options.show(ShelfDisplay.local))
         inline
             ? badge(strings.bookLocal, colors.secondary, colors.onSecondary)
             : marker(Icons.folder_rounded, strings.bookLocal, colors.secondary),
@@ -227,7 +258,8 @@ class _BookBadges extends StatelessWidget {
                 strings.organizeArchived,
                 colors.error,
               ),
-      if (language != null &&
+      if (showSource &&
+          language != null &&
           language.isNotEmpty &&
           options.show(ShelfDisplay.language))
         badge(

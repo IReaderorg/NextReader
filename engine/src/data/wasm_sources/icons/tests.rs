@@ -26,6 +26,45 @@ fn index() -> Value {
     }]})
 }
 
+#[test]
+fn index_type_labels_stay_with_each_validated_row_and_never_extend_grants() {
+    let mut data = index();
+    let old = data["sources"][0].clone();
+    let mut screen = old.clone();
+    screen["id"] = json!("z.screen");
+    screen["sha256"] = json!("b".repeat(64));
+    screen["wasm_url"] = json!("https://8.8.8.8/screen.wasm");
+    screen["supportedTypes"] = json!(["movie", "serial", "series", "anime", "audio"]);
+    let mut pages = old.clone();
+    pages["id"] = json!("a.pages");
+    pages["sha256"] = json!("c".repeat(64));
+    pages["wasm_url"] = json!("https://8.8.8.8/pages.wasm");
+    pages["cover_origins"] = json!(["https://covers.example.test"]);
+    pages["supported_types"] = json!(["manhwa", "manga", "manhua"]);
+    // Non-alphabetic input and an untagged middle row expose misalignment
+    // between the validated repository rows and the optional declarations.
+    data["sources"] = json!([screen, old, pages]);
+    let raw = serde_json::to_vec(&data).expect("catalog");
+    let (parsed, _) = parse_repository_with_icons(&raw, INDEX).expect("offline index");
+    let mapped = super::super::map_index(parsed, &raw).expect("catalog metadata");
+    assert_eq!(mapped.sources.len(), 3);
+    for (row, (id, types)) in mapped.sources.iter().zip([
+        ("z.screen", &["movie", "series", "anime", "audio"][..]),
+        (ID, &["novel"][..]),
+        ("a.pages", &["manhwa", "manga", "manhua"][..]),
+    ]) {
+        assert_eq!(row.id, id);
+        assert_eq!(row.supported_types.as_deref().expect("labels"), types);
+        assert_eq!(row.origins, ["https://books.example.test"]);
+    }
+    assert!(mapped.sources[0].cover_origins.is_empty());
+    assert!(mapped.sources[1].cover_origins.is_empty());
+    assert_eq!(
+        mapped.sources[2].cover_origins,
+        ["https://covers.example.test"]
+    );
+}
+
 fn install_row() -> InstalledWasmSource {
     InstalledWasmSource {
         id: ID.into(),

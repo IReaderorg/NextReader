@@ -28,11 +28,16 @@ final class _FakeWasmBackend implements WasmSourceBackend, SourceArtwork {
   final Map<String, Map<String, String>> settings = {};
   SourceFailure? installFailure;
   SourceFailure? settingsFailure;
+  bool failLoad = false;
+  int localWrites = 0;
   WasmRepoIndex? nextIndex;
   LocalWasmPreview? nextLocal;
 
   @override
-  Future<List<InstalledSource>> load() async => List.of(installed);
+  Future<List<InstalledSource>> load() async {
+    if (failLoad) throw const SourceFailure(SourceIssue.unavailable);
+    return List.of(installed);
+  }
 
   @override
   Future<void> save(List<InstalledSource> entries) async {
@@ -110,6 +115,7 @@ final class _FakeWasmBackend implements WasmSourceBackend, SourceArtwork {
     required List<String> approvedOrigins,
     required List<String> coverOrigins,
   }) async {
+    localWrites++;
     final preview = await inspectLocalWasm(bytes);
     final source = Source(
       id: preview.id,
@@ -192,6 +198,68 @@ Widget _app(Widget home) => MaterialApp(
 );
 
 void main() {
+  testWidgets(
+    'local install reviews the file once and retries only a failed read',
+    (tester) async {
+      final backend = _FakeWasmBackend();
+      final registry = SourceRegistry(backend, actions: backend);
+      var picks = 0;
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: Builder(
+              builder: (context) => FilledButton(
+                onPressed: () => Navigator.of(context).push<bool>(
+                  MaterialPageRoute(
+                    builder: (_) => AddSourcePage(
+                      backend: backend,
+                      registry: registry,
+                      chooseLocal: true,
+                      pickFile: () async {
+                        picks++;
+                        return Uint8List.fromList([0, 97, 115, 109]);
+                      },
+                    ),
+                  ),
+                ),
+                child: Text(context.l10n.sourceInstallLocal),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(picks, 0);
+      await tester.tap(find.text('Install local .wasm'));
+      await tester.pumpAndSettle();
+      expect(picks, 1);
+      expect(backend.localWrites, 0);
+      expect(find.textContaining('b' * 64), findsOneWidget);
+      expect(find.text('https://local.example.org'), findsOneWidget);
+      final approve = find.text('Approve & install .wasm');
+      await tester.ensureVisible(approve);
+      await tester.pumpAndSettle();
+      backend.failLoad = true;
+      await tester.tap(approve);
+      await tester.pumpAndSettle();
+      expect(backend.localWrites, 1);
+      expect(approve, findsNothing);
+      expect(
+        find.textContaining('Could not reload installed sources'),
+        findsOneWidget,
+      );
+      backend.failLoad = false;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(registry.entries.single.source.id, 'org.example.local');
+      expect(registry.entries.single.source.effectiveOrigins, [
+        'https://local.example.org',
+      ]);
+      expect(picks, 1);
+      expect(backend.localWrites, 1);
+      expect(find.byType(AddSourcePage), findsNothing);
+    },
+  );
+
   test('sourceCover allows approved CDN cover origins and blocks others', () {
     final source = Source(
       id: 'org.example.novels',

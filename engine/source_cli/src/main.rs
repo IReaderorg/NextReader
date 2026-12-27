@@ -12,6 +12,7 @@ fn usage() {
         "Usage:
   nextreader-source --version [--json]
   nextreader-source new <lang> <slug> <name> <origin> [--template direct|simple_html] [--nsfw]
+      [--category CATEGORY] [--supported-types TYPE[,TYPE...]]
   nextreader-source build <cargo-package> [--watch] [--cases FILE [--source ID] [--case NAME] [--trace]]
   nextreader-source inspect <file.wasm> [--source ID] [--target-host legacy|FILE]
   nextreader-source compare <previous.wasm> <proposed.wasm> [--source ID [--previous-source OLD_ID]] [--cases FILE [--case NAME]]
@@ -25,7 +26,17 @@ fn usage() {
   nextreader-source selector <page.html> [CSS] [--attr NAME] [--preview]
 
 Run new and build at the root of a trusted source workspace. Build uses Cargo offline and locked.
+New creates sources/CATEGORY/lang/slug. CATEGORY defaults to novels.
+  Categories: novels, manga, video/movies, video/series, video/anime, video/multi, audio, universal
+  Optional supported types: novel, manga, manhwa, manhua, movie, series, anime, audio
+  Types describe the source independently of its folder. Omission leaves supported_types unset.
+  nextreader-source new en demo Demo https://catalog.example.org --supported-types novel
+  nextreader-source new en cinema Cinema https://catalog.example.org --category video/multi --supported-types movie,series --template direct
+If needed, add the printed crate path to [workspace].members before refreshing Cargo.lock.
 Test and run are offline. Without cases they exercise the manifest, listings and filters.
+  For source.playback_links v1, use resolve with work_key links.v1.<stable-key> and optional cursor.
+  Omit role, part_key and asset_key. The playback_index role selects a catalog.
+  Grant only synthetic fixture origins. Add --trace for redacted request counts and status.
 Selector reads CSS from standard input when omitted. Enter :quit to leave.
 Use --preview only with synthetic local input to print short text samples.
 

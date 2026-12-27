@@ -170,6 +170,8 @@ class Source {
     this.extractor = false,
     this.extractorOnly = false,
     this.metadataOnly = false,
+    this.supportedTypes = const [],
+    this.healthState,
     bool? supportsContent,
     bool? supportsPlayback,
     bool? supportsDiscovery,
@@ -195,6 +197,9 @@ class Source {
   final bool extractor;
   final bool extractorOnly;
   final bool metadataOnly;
+  // Display metadata only. Use the negotiated capabilities for operations.
+  final List<String> supportedTypes;
+  final String? healthState;
 
   // Unknown on older installs. Only skip a probe when a reviewed capability
   // is absent. Every permitted action still passes through the engine.
@@ -222,6 +227,7 @@ class WasmRepoEntry {
     required this.wasmUrl,
     required this.sha256,
     this.release,
+    this.supportedTypes = const [],
     this.dependencyPlan = const [],
     this.iconUrl,
     this.description = '',
@@ -237,6 +243,7 @@ class WasmRepoEntry {
   final List<String> coverOrigins;
   final String wasmUrl;
   final RepositoryRelease? release;
+  final List<String> supportedTypes;
   final List<RepositoryMember> dependencyPlan;
   bool get requiresAdultAccess =>
       adult || dependencyPlan.any((member) => member.nsfw);
@@ -269,6 +276,7 @@ class WasmRepoIndex {
 class LocalWasmPreview {
   const LocalWasmPreview({
     required this.id,
+    this.supportedTypes = const [],
     required this.name,
     required this.language,
     required this.version,
@@ -285,6 +293,7 @@ class LocalWasmPreview {
   final int version;
   final bool adult;
   final List<String> baseUrls;
+  final List<String> supportedTypes;
   final String description;
   final String sha256;
   final List<int> bytes;

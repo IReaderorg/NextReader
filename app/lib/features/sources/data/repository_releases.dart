@@ -110,6 +110,7 @@ WasmRepoIndex _reviewedIndex(Uri url, wire.RepositoryReview review) {
           id: row.id,
           name: row.name,
           language: row.lang,
+          supportedTypes: List.unmodifiable(row.supportedTypes ?? const []),
           version: row.version,
           abi: row.abi,
           adult: row.nsfw,

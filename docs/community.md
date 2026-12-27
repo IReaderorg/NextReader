@@ -24,11 +24,14 @@ a configured `PLUGIN_REPO_URL` or migrated setting. With no catalog the
 store reports that it needs configuration. Browsing the catalog never
 executes plugin code.
 
-Local development builds can read public settings from the ignored
-`.local/ireader-community.json`. Supply the public project variables above
-and `COMMUNITY_PROXY_URL` for the IReader Worker. Never include a service
-key, private webhook, password or account token. Deployments without these
-inputs require setup. Restoring community defaults is an explicit action.
+Default builds, tests, verification probes and release builds omit local
+community settings. For an explicit local development run, use
+`./tool/dev.ps1 preview -CommunityDefaults` with the ignored
+`.local/ireader-community.json`. The file may contain only the public client
+variables above and `COMMUNITY_PROXY_URL` for the IReader Worker. Never include
+a service key, private webhook, password or account token. A configured web
+build cannot be reused for a default run. Restoring defaults in the app
+requires an explicit action.
 
 Supabase account calls go directly to the configured project. Use **Test**
 to contact its Auth settings endpoint. Translation sharing uses the Worker

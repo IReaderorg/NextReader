@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/design/navigation.dart' show ReaderTab;
+import 'package:nextreader/features/downloads/data/preview_downloads.dart';
+import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/domain/wasm_backend.dart';
@@ -13,9 +18,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures.dart';
 
-final class _Installed implements SourceRepository, SourceArtwork {
+final class _Installed implements SourceRepository, SourceArtwork, Catalog {
   final icons = <Source>[];
   final previews = <WasmRepoEntry>[];
+  int reads = 0, browses = 0;
+  Completer<List<InstalledSource>>? pending;
+
+  @override
+  Future<List<RemoteBook>> browse(Source source, String query, int page) async {
+    browses++;
+    return const [];
+  }
+
+  @override
+  Future<BookDetails> details(Source source, RemoteBook book) =>
+      throw StateError('unexpected details request');
+
+  @override
+  Future<String> read(Source source, RemoteChapter chapter) =>
+      throw StateError('unexpected chapter request');
   @override
   Future<Uint8List?> sourceIcon(Source source) async {
     icons.add(source);
@@ -34,6 +55,8 @@ final class _Installed implements SourceRepository, SourceArtwork {
 
   @override
   Future<List<InstalledSource>> load() async {
+    reads++;
+    if (pending case final read?) return read.future;
     if (failRead) {
       throw const SourceFailure(
         SourceIssue.unavailable,
@@ -60,10 +83,16 @@ Future<void> _page(
   SourceRegistry registry, {
   bool discover = false,
   String language = 'es',
+  String query = '',
+  int refresh = 0,
+  SourceLibrary? downloads,
 }) async {
   SharedPreferences.setMockInitialValues({});
   await tester.pumpWidget(
     MaterialApp(
+      builder: downloads == null
+          ? null
+          : (_, child) => DownloadScope(downloads: downloads, child: child!),
       locale: Locale(language),
       localizationsDelegates: AppStrings.delegates,
       supportedLocales: AppStrings.supportedLocales,
@@ -71,6 +100,8 @@ Future<void> _page(
         body: SourcesPage(
           discover: discover,
           registry: registry,
+          searchQuery: query,
+          refreshSignal: refresh,
           onSave: (_, _, _, {existing}) async {},
         ),
       ),
@@ -96,7 +127,247 @@ Future<void> _remove(WidgetTester tester) async {
   );
 }
 
+InstalledSource _observed(
+  String? health, {
+  String? digest,
+  bool enabled = true,
+  List<String>? origins,
+}) => InstalledSource(
+  Source(
+    id: testSource.id,
+    name: testSource.name,
+    base: testSource.base,
+    language: testSource.language,
+    version: testSource.version,
+    origins: origins ?? testSource.origins,
+    coverOrigins: testSource.coverOrigins,
+    sha256: digest ?? testSource.sha256,
+    orders: const [],
+    healthState: health,
+  ),
+  null,
+  enabled,
+);
+
 void main() {
+  testWidgets(
+    'the visible source menu reaches management without a long press',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = Uri.https('sources.example.org', '/index.json');
+      final store = _Installed()
+        ..entries = [InstalledSource(testSource, repo, true)];
+      final registry = SourceRegistry(store);
+      await _page(tester, registry, discover: true);
+      final s = tester.element(find.byType(SourcesPage)).l10n;
+      expect(find.byTooltip(s.sourceHubPin), findsOneWidget);
+      await tester.tap(find.byTooltip(s.sourceManagerActions(testSource.name)));
+      await tester.pumpAndSettle();
+      expect(find.text(s.sourceHubDisable(testSource.name)), findsOneWidget);
+      expect(find.text(s.sourceHubRemove), findsOneWidget);
+      final check = find.text(s.sourceHubCheck);
+      await tester.ensureVisible(check);
+      await tester.pumpAndSettle();
+      await tester.tap(check);
+      await tester.pumpAndSettle();
+      expect(find.text(repo.toString()), findsOneWidget);
+      expect(find.text(s.sourceInstallReview), findsOneWidget);
+      expect(store.browses, 0);
+      expect(registry.entries.single.enabled, isTrue);
+    },
+  );
+
+  testWidgets('cached health refreshes in place and follows a browse return', (
+    tester,
+  ) async {
+    final original = _observed('healthy');
+    final store = _Installed()..entries = [original];
+    final registry = SourceRegistry(store);
+    await registry.load();
+    final entries = registry.entries;
+    var changes = 0;
+    final sub = registry.changes.listen((_) => changes++);
+    addTearDown(sub.cancel);
+    final library = PreviewLibrary(empty: true);
+    final downloads = SourceLibrary(
+      library,
+      registry,
+      store,
+      PreviewDownloads(library),
+    );
+    addTearDown(downloads.dispose);
+    store.entries = [_observed('degraded')];
+    await _page(tester, registry, discover: true, downloads: downloads);
+    final s = tester.element(find.byType(SourcesPage)).l10n;
+    expect(store.reads, 2);
+    expect(store.browses, 0);
+    expect(find.text(s.sourceHealthDegraded), findsOneWidget);
+    await tester.tap(find.byType(InputChip));
+    await tester.pumpAndSettle();
+    final degraded = find.widgetWithText(ChoiceChip, s.sourceHealthDegraded);
+    await tester.ensureVisible(degraded);
+    await tester.pumpAndSettle();
+    await tester.tap(degraded);
+    await tester.pumpAndSettle();
+    final apply = find.widgetWithText(FilledButton, s.apply);
+    await tester.ensureVisible(apply);
+    await tester.pumpAndSettle();
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(testSource.name));
+    await tester.pumpAndSettle();
+    expect(store.browses, 1);
+    store.entries = [_observed('healthy')];
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(store.reads, 3);
+    expect(find.text(s.noMatchesFound), findsOneWidget);
+    await tester.tap(find.byTooltip(s.clearFilters));
+    await tester.pumpAndSettle();
+    expect(find.text(s.sourceHealthHealthy), findsWidgets);
+    expect(registry.entries, same(entries));
+    expect(registry.find(testSource.id), same(original));
+    expect(changes, 0);
+    expect(store.browses, 1);
+  });
+
+  testWidgets('refresh reuses loaded profiles and ignores older observations', (
+    tester,
+  ) async {
+    final store = _Installed()..entries = [_observed('healthy')];
+    final registry = SourceRegistry(store);
+    await _page(tester, registry);
+    final s = tester.element(find.byType(SourcesPage)).l10n;
+    expect(store.reads, 1);
+    final older = store.pending = Completer<List<InstalledSource>>();
+    await _page(tester, registry, refresh: 1);
+    store.pending = null;
+    store.entries = [_observed(null)];
+    await _page(tester, registry, refresh: 2);
+    expect(store.reads, 3);
+    older.complete([_observed('degraded')]);
+    await tester.pumpAndSettle();
+    expect(find.text(testSource.name), findsOneWidget);
+    expect(find.text(s.sourceHealthHealthy), findsNothing);
+    expect(find.text(s.sourceHealthDegraded), findsNothing);
+    store.entries = [_observed('degraded')];
+    await registry.reload();
+    await _page(tester, registry, refresh: 3);
+    expect(store.reads, 4);
+    expect(find.text(s.sourceHealthDegraded), findsOneWidget);
+  });
+
+  test(
+    'local observations require the same visible approved installation',
+    () async {
+      final original = _observed('healthy');
+      final store = _Installed()..entries = [original];
+      final registry = SourceRegistry(store);
+      await registry.load();
+      for (final changed in [
+        _observed('degraded', digest: 'b' * 64),
+        _observed('degraded', enabled: false),
+        _observed('degraded', origins: const ['https://changed.example.org']),
+      ]) {
+        store.entries = [changed];
+        expect(await registry.readHealth(), isEmpty);
+      }
+      final older = store.pending = Completer<List<InstalledSource>>();
+      final read = registry.readHealth();
+      store.pending = null;
+      store.entries = [_observed('healthy')];
+      await registry.reload();
+      older.complete([_observed('degraded')]);
+      expect(await read, isEmpty);
+      expect(registry.entries.single, isNot(same(original)));
+    },
+  );
+
+  testWidgets(
+    'installed filters combine with search and do not expose hidden languages',
+    (tester) async {
+      tester.view.physicalSize = const Size(340, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      InstalledSource entry(
+        String id,
+        String language, {
+        bool enabled = true,
+        bool adult = false,
+        String? health = 'degraded',
+      }) => InstalledSource(
+        Source(
+          id: id,
+          name: id,
+          base: Uri.https('example.test', '/'),
+          language: language,
+          version: 1,
+          adult: adult,
+          supportedTypes: const ['movie', 'series', 'anime', 'audio'],
+          healthState: health,
+        ),
+        null,
+        enabled,
+      );
+      final store = _Installed()
+        ..entries = [
+          entry('screen.es', 'es'),
+          entry('screen.en', 'en'),
+          entry('screen.paused', 'es', enabled: false),
+          entry('screen.unknown', 'es', health: null),
+          entry('screen.hidden', 'ja', adult: true),
+          entry('other', 'es'),
+        ];
+      await _page(
+        tester,
+        SourceRegistry(store),
+        discover: true,
+        query: 'screen',
+      );
+      final s = tester.element(find.byType(SourcesPage)).l10n;
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byType(InputChip));
+      await tap(find.widgetWithText(ChoiceChip, s.providerSeries));
+      await tap(find.byType(DropdownButtonFormField<String>));
+      expect(find.textContaining(s.sourceInstallLanguage('ja')), findsNothing);
+      await tap(find.text('${s.sourceInstallLanguage('es')} · ES').last);
+      await tap(find.widgetWithText(ChoiceChip, s.enabled));
+      await tap(find.widgetWithText(ChoiceChip, s.sourceHealthDegraded));
+      await tap(find.widgetWithText(FilledButton, s.apply));
+      expect(find.text('screen.es'), findsOneWidget);
+      expect(find.text('screen.en'), findsNothing);
+      expect(find.text('screen.paused'), findsNothing);
+      expect(find.text('screen.unknown'), findsNothing);
+      expect(find.text('screen.hidden'), findsNothing);
+      expect(find.text('other'), findsNothing);
+      expect(find.textContaining(s.savedMediaAudio), findsOneWidget);
+      expect(find.byTooltip(s.sourceHubPin), findsOneWidget);
+
+      await tap(find.byType(InputChip));
+      await tap(find.widgetWithText(ChoiceChip, s.presetNovel));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('screen.es'), findsOneWidget);
+      await tap(find.byType(InputChip));
+      await tap(find.widgetWithText(ChoiceChip, s.presetNovel));
+      await tap(find.widgetWithText(FilledButton, s.apply));
+      expect(find.text(s.noMatchesFound), findsOneWidget);
+      await tap(find.byTooltip(s.clearFilters));
+      expect(find.text('screen.en'), findsOneWidget);
+      expect(find.text('other'), findsNothing);
+      expect(find.text('screen.hidden'), findsNothing);
+      expect(store.entries, hasLength(6));
+    },
+  );
+
   testWidgets(
     'a paused installation can be enabled in place and disabled from its sheet',
     (tester) async {
@@ -168,6 +439,84 @@ void main() {
   );
 
   testWidgets(
+    'narrow Sources refresh keeps approvals and only reviewed search goes online',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 780);
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      SharedPreferences.setMockInitialValues({});
+      final store = _Installed();
+      final registry = SourceRegistry(store);
+      final library = PreviewLibrary(empty: true);
+      final downloads = SourceLibrary(
+        library,
+        registry,
+        store,
+        PreviewDownloads(library),
+      );
+      addTearDown(downloads.dispose);
+      await tester.pumpWidget(
+        NextReader(library: library, downloads: downloads),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey(ReaderTab.sources)));
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(SourcesPage)).l10n;
+      final snapshot = registry.entries;
+      final reads = store.reads;
+      expect(find.byTooltip(s.globalSearch).hitTestable(), findsOneWidget);
+      expect(find.byTooltip(s.sourceHubSearch).hitTestable(), findsOneWidget);
+      expect(find.byTooltip(s.sourceHubRefresh), findsNothing);
+      await tester.tap(find.byTooltip(s.sourceHubOptions));
+      await tester.pumpAndSettle();
+      expect(find.text(s.sourceHubSearchAll), findsNothing);
+      await tester.tap(find.text(s.sourceHubRefresh));
+      await tester.pumpAndSettle();
+      expect(registry.entries, same(snapshot));
+      expect(store.reads, reads + 1);
+
+      await tester.tap(find.byTooltip(s.sourceHubSearch));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'not-a-provider');
+      await tester.pumpAndSettle();
+      expect(find.text(testSource.name), findsNothing);
+      await tester.tap(find.byTooltip(s.shelfCloseSearch));
+      await tester.pumpAndSettle();
+      expect(find.text(testSource.name), findsOneWidget);
+      expect(store.browses, 0);
+
+      await tester.tap(find.byTooltip(s.globalSearch));
+      await tester.pumpAndSettle();
+      expect(find.text(s.globalSearchHint), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Waves');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(store.browses, 0);
+      await tester.tap(find.text(s.globalSearchOnline).first);
+      await tester.pumpAndSettle();
+      expect(find.text(s.globalSearchConsent), findsOneWidget);
+      expect(store.browses, 0);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text(s.globalSearchConsent), findsNothing);
+      expect(store.browses, 0);
+      await tester.tap(find.text(s.globalSearchOnline).first);
+      await tester.pumpAndSettle();
+      expect(find.text(s.globalSearchConsent), findsOneWidget);
+      expect(store.browses, 0);
+      final approve = find.text(s.readerSourceCount(s.globalSearchOnline, 1));
+      await tester.ensureVisible(approve);
+      await tester.pumpAndSettle();
+      await tester.tap(approve);
+      await tester.pumpAndSettle();
+      expect(store.browses, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Spanish Sources hub localizes both tabs, counts, search and menu',
     (tester) async {
       tester.view.physicalSize = const Size(360, 740);
@@ -198,8 +547,13 @@ void main() {
       expect(find.bySemanticsLabel('Disponibles (0)'), findsOneWidget);
       await tester.tap(find.byTooltip('Cerrar búsqueda'));
       await tester.pumpAndSettle();
+      final s = tester.element(find.byTooltip('Más opciones de fuentes')).l10n;
+      expect(find.byTooltip(s.sourceHubRefresh), findsNothing);
       await tester.tap(find.byTooltip('Más opciones de fuentes'));
       await tester.pumpAndSettle();
+      expect(find.text(s.sourceHubSearchAll), findsNothing);
+      expect(find.text(s.sourceBrowseSettings), findsOneWidget);
+      expect(find.text(s.sourceMigrateFrom), findsOneWidget);
       expect(find.text('Repositorios'), findsWidgets);
       expect(find.text('Añadir fuente o archivo .wasm'), findsOneWidget);
       expect(tester.takeException(), isNull);

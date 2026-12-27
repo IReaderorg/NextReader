@@ -1143,7 +1143,20 @@ class _HomeState extends State<_Home> {
       library: widget.library,
       id: book.id,
       current: current,
-      open: (latest, active) => open(latest, latest.chapter, active),
+      open: (latest, active) async {
+        if (lastChapter == book.nextChapter) {
+          if (latest.nextChapter != lastChapter ||
+              latest.sourceId != book.sourceId ||
+              latest.fetchedAt != book.fetchedAt) {
+            if (mounted && active()) {
+              notify(context, context.l10n.catalogChanged);
+            }
+            return;
+          }
+          return open(latest, lastChapter, active);
+        }
+        return open(latest, latest.chapter, active);
+      },
     );
   }
 
@@ -1641,6 +1654,21 @@ class _SourcesHubState extends State<_SourcesHub> {
     return true;
   }
 
+  Future<void> _globalSearch() async {
+    if (ModalRoute.isCurrentOf(context) != true ||
+        SecurityScope.maybeOf(context)?.sealed == true) {
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => BrowsePage.global(onSave: widget.onSave),
+      ),
+    );
+    if (!mounted) return;
+    widget.onChanged();
+    if (_tab == 0) await _load(refresh: true);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1649,18 +1677,21 @@ class _SourcesHubState extends State<_SourcesHub> {
 
   Future<void> _load({bool refresh = false}) async {
     if (refresh) {
-      if (_refreshing) return;
+      if (_refreshing ||
+          _tab != 0 ||
+          ModalRoute.isCurrentOf(context) != true ||
+          SecurityScope.maybeOf(context)?.sealed == true) {
+        return;
+      }
       setState(() => _refreshing = true);
     }
     try {
-      if (refresh) {
-        await _registry.reload();
-      } else {
-        await _registry.load();
-      }
+      // SourcesPage reads the local health snapshot. Replacing the registry
+      // here would invalidate pending install and online search reviews.
+      await _registry.load();
       if (!mounted) return;
       setState(() {
-        if (refresh) _refreshTick++;
+        if (refresh && _tab == 0) _refreshTick++;
       });
     } catch (_) {
       // The installed view owns the initial error and retry action.
@@ -1693,20 +1724,31 @@ class _SourcesHubState extends State<_SourcesHub> {
         ),
       ),
     );
+    if (mounted && _tab == 0) await _load(refresh: true);
   }
 
   Future<void> _openAddSource() async {
-    final ok = await Navigator.of(context)
-        .push<bool>(MaterialPageRoute(builder: (_) => const AddSourcePage()));
+    final pins = sourceRepositories.pins;
+    final ok = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            AddSourcePage(registry: _registry, onSave: widget.onSave),
+      ),
+    );
     if (mounted && ok == true) {
       notify(context, context.l10n.sourceReportInstalled);
-      setState(() => _refreshTick++);
+      if (_tab == 0 || !identical(pins, sourceRepositories.pins)) {
+        setState(() => _refreshTick++);
+      }
     }
   }
 
   Future<void> _openRepositories() async {
-    await showRepositories(context);
-    if (mounted) setState(() => _refreshTick++);
+    final pins = sourceRepositories.pins;
+    await showRepositories(context, onSave: widget.onSave);
+    if (mounted && (_tab == 0 || !identical(pins, sourceRepositories.pins))) {
+      setState(() => _refreshTick++);
+    }
   }
 
   @override
@@ -1714,6 +1756,9 @@ class _SourcesHubState extends State<_SourcesHub> {
     final strings = context.l10n;
     final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
+    final compact =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(14) >= 20;
 
     Widget segment(int index, String label, int? count) {
       final active = _tab == index;
@@ -1810,91 +1855,76 @@ class _SourcesHubState extends State<_SourcesHub> {
             .length;
         return Column(
           children: [
-            if (_searching)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                child: TextField(
-                  controller: _search,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    hintText: _tab == 0
-                        ? strings.sourceHubSearchInstalled
-                        : strings.sourceHubSearchAvailable,
-                    suffixIcon: IconButton(
-                      tooltip: strings.closeSearch,
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: closeSearch,
-                    ),
-                  ),
-                  onChanged: (_) => setState(() {}),
+            HomeToolbar(
+              strings.browse,
+              controller: _search,
+              hint: _tab == 0
+                  ? strings.sourceHubSearchInstalled
+                  : strings.sourceHubSearchAvailable,
+              onClose: _searching ? closeSearch : null,
+              onSearch: (_) => setState(() {}),
+              actions: [
+                IconButton.filledTonal(
+                  tooltip: strings.globalSearch,
+                  icon: const Icon(Icons.travel_explore_rounded),
+                  onPressed: _globalSearch,
                 ),
-              )
-            else
-              HomeToolbar(
-                strings.browse,
-                actions: [
-                  IconButton(
-                    tooltip: strings.sourceHubSearch,
-                    icon: const Icon(Icons.search_rounded),
-                    onPressed: () => setState(() => _searching = true),
-                  ),
+                IconButton(
+                  tooltip: strings.sourceHubSearch,
+                  icon: const Icon(Icons.search_rounded),
+                  onPressed: () => setState(() => _searching = true),
+                ),
+                if (_tab == 0 && !compact)
                   IconButton(
                     tooltip: strings.sourceHubRefresh,
                     icon: const Icon(Icons.refresh_rounded),
                     onPressed: _refreshing ? null : () => _load(refresh: true),
                   ),
-                  PopupMenuButton<String>(
-                    tooltip: strings.sourceHubOptions,
-                    icon: const Icon(Icons.more_vert_rounded),
-                    onSelected: (value) {
-                      if (value == 'global') {
-                        unawaited(
-                          showSourceSearch(
-                            context,
-                            registry: _registry,
-                            onSave: widget.onSave,
-                          ),
-                        );
-                      }
-                      if (value == 'settings') unawaited(_browseSettings());
-                      if (value == 'migrate') {
-                        unawaited(
-                          showLinkedBookMigration(
-                            context,
-                            DownloadScope.of(context),
-                            onChanged: widget.onChanged,
-                          ),
-                        );
-                      }
-                      if (value == 'repos') unawaited(_openRepositories());
-                      if (value == 'add') unawaited(_openAddSource());
-                    },
-                    itemBuilder: (_) => [
+                PopupMenuButton<String>(
+                  tooltip: strings.sourceHubOptions,
+                  icon: const Icon(Icons.more_vert_rounded),
+                  onSelected: (value) {
+                    if (value == 'refresh') unawaited(_load(refresh: true));
+                    if (value == 'settings') unawaited(_browseSettings());
+                    if (value == 'migrate') {
+                      unawaited(
+                        showLinkedBookMigration(
+                          context,
+                          DownloadScope.of(context),
+                          onChanged: widget.onChanged,
+                        ),
+                      );
+                    }
+                    if (value == 'repos') unawaited(_openRepositories());
+                    if (value == 'add') unawaited(_openAddSource());
+                  },
+                  itemBuilder: (_) => [
+                    if (_tab == 0 && compact)
                       PopupMenuItem(
-                        value: 'global',
-                        child: Text(strings.sourceHubSearchAll),
+                        value: 'refresh',
+                        enabled: !_refreshing,
+                        child: Text(strings.sourceHubRefresh),
                       ),
-                      PopupMenuItem(
-                        value: 'settings',
-                        child: Text(strings.sourceBrowseSettings),
-                      ),
-                      PopupMenuItem(
-                        value: 'migrate',
-                        child: Text(strings.sourceMigrateFrom),
-                      ),
-                      PopupMenuItem(
-                        value: 'repos',
-                        child: Text(strings.sourceInstallRepositories),
-                      ),
-                      PopupMenuItem(
-                        value: 'add',
-                        child: Text(strings.sourceHubAddFile),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    PopupMenuItem(
+                      value: 'settings',
+                      child: Text(strings.sourceBrowseSettings),
+                    ),
+                    PopupMenuItem(
+                      value: 'migrate',
+                      child: Text(strings.sourceMigrateFrom),
+                    ),
+                    PopupMenuItem(
+                      value: 'repos',
+                      child: Text(strings.sourceInstallRepositories),
+                    ),
+                    PopupMenuItem(
+                      value: 'add',
+                      child: Text(strings.sourceHubAddFile),
+                    ),
+                  ],
+                ),
+              ],
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               child: DecoratedBox(
@@ -1931,6 +1961,8 @@ class _SourcesHubState extends State<_SourcesHub> {
                     )
                   : AvailableSourcesView(
                       key: const ValueKey('sources-available'),
+                      registry: _registry,
+                      onSave: widget.onSave,
                       searchQuery: _search.text,
                       refreshSignal: _refreshTick,
                       onCountChanged: (n) {

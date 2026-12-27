@@ -37,6 +37,8 @@ pub struct Catalog {
 pub struct Release {
     #[serde(flatten)]
     pub entry: RepoSourceEntry,
+    #[serde(default, rename = "supportedTypes", alias = "supported_types")]
+    pub supported_types: Option<crate::media::SourceTypes>,
     #[serde(flatten)]
     pins: IconPins,
     #[serde(skip)]
@@ -174,6 +176,9 @@ impl Release {
     /// The original pins must survive channel selection.
     pub fn preview_entry(&self) -> Result<serde_json::Value, String> {
         let mut row = serde_json::to_value(&self.entry).map_err(|_| INVALID)?;
+        if let Some(types) = &self.supported_types {
+            row["supportedTypes"] = serde_json::json!(types);
+        }
         if let Some(icon) = &self.icon {
             if let Some(digest) = &icon.sha256 {
                 row["icon_sha256"] = serde_json::Value::String(digest.clone());

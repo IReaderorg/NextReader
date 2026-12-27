@@ -15,10 +15,12 @@ class LibraryOptionsSheet extends StatefulWidget {
     required this.settings,
     required this.view,
     this.categoryName,
+    this.modeStyle,
   });
   final ReadingPreferences settings;
   final ShelfView view;
   final String? categoryName;
+  final LibraryStyle? modeStyle;
 
   @override
   State<LibraryOptionsSheet> createState() => _LibraryOptionsSheetState();
@@ -62,9 +64,11 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
     setState(() {
       if (reset) {
         view = ShelfView(category: view.category > 0 ? view.category : 0);
-        layout = ShelfLayout.compact;
-        columns = ReadingPreferences.defaultPortraitColumns;
-        landscapeColumns = ReadingPreferences.defaultLandscapeColumns;
+        if (widget.modeStyle?.layout == null) {
+          layout = ShelfLayout.compact;
+          columns = ReadingPreferences.defaultPortraitColumns;
+          landscapeColumns = ReadingPreferences.defaultLandscapeColumns;
+        }
       } else {
         view = view.withPerCategory(enabled);
       }
@@ -199,16 +203,18 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
             ),
         ],
         display: [
-          SectionHeader(s.displayMode),
-          LibraryDisplayControls(
-            layout: layout,
-            columns: columns,
-            landscapeColumns: landscapeColumns,
-            onLayoutChanged: (v) => setState(() => layout = v),
-            onColumnsChanged: (n) => setState(() => columns = n),
-            onLandscapeColumnsChanged: (n) =>
-                setState(() => landscapeColumns = n),
-          ),
+          if (widget.modeStyle?.layout == null) ...[
+            SectionHeader(s.displayMode),
+            LibraryDisplayControls(
+              layout: layout,
+              columns: columns,
+              landscapeColumns: landscapeColumns,
+              onLayoutChanged: (v) => setState(() => layout = v),
+              onColumnsChanged: (n) => setState(() => columns = n),
+              onLandscapeColumnsChanged: (n) =>
+                  setState(() => landscapeColumns = n),
+            ),
+          ],
           SectionHeader(s.badge),
           ...libraryBadgeControls(s, toggle),
           SectionHeader(s.tabs),
@@ -217,7 +223,8 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
           toggle(ShelfDisplay.smartCategories, s.shelfAutomatic),
           toggle(ShelfDisplay.hideCategorized, s.hideCategorizedFromAll),
           toggle(ShelfDisplay.counts, s.showCountInCategoryTab),
-          toggle(ShelfDisplay.resume, s.showResumeCard),
+          if (widget.modeStyle == null)
+            toggle(ShelfDisplay.resume, s.showResumeCard),
         ],
         onReset: saving ? null : () => _scope(false, reset: true),
         onApply: saving ? null : _apply,

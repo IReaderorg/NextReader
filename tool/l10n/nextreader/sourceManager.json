@@ -1,0 +1,44 @@
+{
+  "sourceManager.actions": {
+    "en": "Manage {0}",
+    "es": "Gestionar {0}",
+    "fa": "مدیریت {0}",
+    "ar": "إدارة {0}"
+  },
+  "sourceManager.installing": {
+    "en": "Installing source…",
+    "es": "Instalando fuente…",
+    "fa": "در حال نصب منبع…",
+    "ar": "جارٍ تثبيت المصدر…"
+  },
+  "sourceManager.updating": {
+    "en": "Updating source…",
+    "es": "Actualizando fuente…",
+    "fa": "در حال به‌روزرسانی منبع…",
+    "ar": "جارٍ تحديث المصدر…"
+  },
+  "sourceManager.updatingStep": {
+    "en": "Updating source {0} of {1}…",
+    "es": "Actualizando la fuente {0} de {1}…",
+    "fa": "در حال به‌روزرسانی منبع {0} از {1}…",
+    "ar": "جارٍ تحديث المصدر {0} من {1}…"
+  },
+  "sourceManager.reloading": {
+    "en": "Reloading installed sources…",
+    "es": "Volviendo a cargar las fuentes instaladas…",
+    "fa": "در حال بارگذاری دوبارهٔ منابع نصب‌شده…",
+    "ar": "جارٍ إعادة تحميل المصادر المثبّتة…"
+  },
+  "sourceManager.refreshing": {
+    "en": "Refreshing repositories…",
+    "es": "Actualizando repositorios…",
+    "fa": "در حال بازخوانی مخزن‌ها…",
+    "ar": "جارٍ تحديث المستودعات…"
+  },
+  "sourceManager.inspecting": {
+    "en": "Inspecting package…",
+    "es": "Inspeccionando el paquete…",
+    "fa": "در حال بررسی بسته…",
+    "ar": "جارٍ فحص الحزمة…"
+  }
+}

@@ -369,6 +369,7 @@ const _mediaScript = r'''
   let lastQualityRequest = 0;
   let preferred = {audio:'', quality:''};
   let onStage = true, interactive = true, busy = false;
+  let viewReady = false;
   let fileId = 0, picking = null, editing = null, highlighted = '', canAdvance = false;
   let intendedPlay = false;
   let sleepId = 0, sleepAt = 0, pausedForSleep = 0;
@@ -1191,6 +1192,12 @@ const _mediaScript = r'''
         interactive = value.active === true;
         onStage = value.onStage === true;
         busy = value.busy === true;
+        // A startup error can precede the native handler. The first view
+        // command is the decoder owner's ready signal on both transports.
+        if (!viewReady) {
+          viewReady = true;
+          if (playback && !byId('notice').hidden) notify('status', 0);
+        }
         const guide = value.sections;
         if (guide && Number.isInteger(guide.sequence) && guide.sequence >= sectionSequence &&
             guide.sequence <= 0xffffffff && Array.isArray(guide.spans)) {
@@ -1263,6 +1270,12 @@ const _mediaScript = r'''
       case 'play':
         cancelGesture();
         if (playback && !pending && onStage) play();
+        break;
+      case 'retryRedirect':
+        if (playback && playback.sequence === value && !accepted && !recovering &&
+            !document.hidden && !byId('notice').hidden && !byId('retry').hidden) {
+          byId('retry').onclick();
+        }
         break;
       case 'pause':
         if (value != null) {
@@ -1564,9 +1577,10 @@ const _mediaScript = r'''
     } else {
       recovering = false;
       clearTimeout(trackTimer);
+      const firstFailure = byId('notice').hidden;
       alertUser(false);
       updateSelectors();
-      if (playback) notify('status', 0);
+      if (playback && firstFailure && viewReady) notify('status', 0);
     }
   }
 

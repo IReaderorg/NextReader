@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
+import '../../../bridge/saved_media.dart';
 import '../../../bridge/platform_paths.dart';
 import '../../../bridge/picked_file.dart' show DocumentSaver;
 import '../../../bridge/wire.dart' as wire;
@@ -519,6 +520,8 @@ final class NativeWasmBackend
       extractor: profile?.extractor ?? false,
       extractorOnly: profile?.extractorOnly ?? false,
       metadataOnly: profile?.metadataOnly ?? false,
+      supportedTypes: List.unmodifiable(profile?.supportedTypes ?? const []),
+      healthState: profile?.healthState,
       supportsContent: profile?.content,
       supportsPlayback: profile?.playback,
       supportsDiscovery: profile?.discovery,
@@ -735,6 +738,7 @@ final class NativeWasmBackend
               id: s.id,
               name: s.name,
               language: s.lang,
+              supportedTypes: List.unmodifiable(s.supportedTypes ?? const []),
               version: s.version,
               abi: s.abi,
               adult: s.nsfw,
@@ -806,6 +810,7 @@ final class NativeWasmBackend
     id: info.id,
     name: info.name,
     language: info.lang,
+    supportedTypes: List.unmodifiable(info.supportedTypes ?? const []),
     version: info.version,
     adult: info.nsfw,
     baseUrls: List.unmodifiable(info.baseUrls),
@@ -863,6 +868,7 @@ final class NativeWasmBackend
           id: entry.id,
           name: entry.name,
           lang: entry.language,
+          supportedTypes: entry.supportedTypes,
           version: entry.version,
           abi: entry.abi,
           nsfw: entry.adult,
@@ -1781,21 +1787,37 @@ final class NativeWasmBackend
     required bool consent,
   }) async {
     try {
+      final dir = await _dir();
       final ticket = await api.wasmSourcePlayVideo(
-        dir: await _dir(),
+        dir: dir,
         selection: wasmSelection(source),
         bookUrl: book.toString(),
         choiceId: choice.id,
         approvedHost: choice.host,
         consent: consent,
       );
-      return PlaybackLease(ticket, () async {
+      Future<T> guarded<T>(Future<T> Function() call) async {
         try {
-          await api.closeVideo(ticket: ticket);
+          return await call();
         } catch (error, stack) {
           _videoFailure(error, stack);
         }
-      });
+      }
+
+      return PlaybackLease(
+        ticket,
+        () => guarded(() => api.closeVideo(ticket: ticket)),
+        redirectOrigin: () =>
+            guarded(() => api.videoRedirectOrigin(dir: dir, ticket: ticket)),
+        redirectDecision: (origin, {required approved}) => guarded(
+          () => api.videoRedirectDecision(
+            dir: dir,
+            ticket: ticket,
+            origin: origin,
+            approved: approved,
+          ),
+        ),
+      );
     } catch (error, stack) {
       _videoFailure(error, stack);
     }

@@ -100,15 +100,9 @@ class _PersonalSetupState extends State<_PersonalSetup> {
     final key = _key.text;
     String? config;
     if (importing) {
-      final result = await showInputPrompt(
-        context,
-        title: s.cloudImportConfig,
-        hint: s.cloudImportHint,
-        fields: [PromptField('personal-import', s.cloudConfigInput, lines: 5)],
-        action: s.continueAction,
-      );
+      final result = await ProjectImport.personal.prompt(context);
       if (!_current(start) || result == null || !widget.enabled) return;
-      config = result.single;
+      config = result;
     } else if (url.isEmpty ||
         key.isNotEmpty && _keyProject != url ||
         key.isEmpty && url != state.supabaseUrl) {
@@ -345,34 +339,30 @@ class _PersonalSetupState extends State<_PersonalSetup> {
       childrenPadding: const EdgeInsets.all(Space.md),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: Space.sm,
-          runSpacing: Space.xs,
-          children: [
+        ProjectActions([
+          OutlinedButton.icon(
+            onPressed: !enabled
+                ? null
+                : () => widget.act((store) async {
+                    final sql = await store.setupSql();
+                    if (mounted) await copyText(context, sql);
+                    return null;
+                  }),
+            icon: const Icon(Icons.copy_rounded),
+            label: Text(s.personalCopySql),
+          ),
+          if (state.supabaseUrl.isNotEmpty)
             OutlinedButton.icon(
-              onPressed: !enabled
-                  ? null
-                  : () => widget.act((store) async {
-                      final sql = await store.setupSql();
-                      if (mounted) await copyText(context, sql);
-                      return null;
-                    }),
-              icon: const Icon(Icons.copy_rounded),
-              label: Text(s.personalCopySql),
+              onPressed: saved ? _export : null,
+              icon: const Icon(Icons.share_outlined),
+              label: Text(s.share),
             ),
-            if (state.supabaseUrl.isNotEmpty)
-              OutlinedButton.icon(
-                onPressed: saved ? _export : null,
-                icon: const Icon(Icons.share_outlined),
-                label: Text(s.share),
-              ),
-            OutlinedButton.icon(
-              onPressed: saved ? () => _save(importing: true) : null,
-              icon: const Icon(Icons.file_download_outlined),
-              label: Text(s.importAction),
-            ),
-          ],
-        ),
+          ProjectImport.personal.button(
+            context,
+            onPressed: saved ? () => _save(importing: true) : null,
+          ),
+        ]),
+        const SizedBox(height: Space.sm),
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           title: Text(s.syncSetupGuide),
@@ -431,34 +421,30 @@ class _PersonalSetupState extends State<_PersonalSetup> {
             ),
           ),
         ),
-        const SizedBox(height: Space.sm),
-        Wrap(
-          spacing: Space.sm,
-          runSpacing: Space.xs,
-          children: [
-            OutlinedButton.icon(
-              onPressed: enabled && keyMatches ? _test : null,
-              icon: const Icon(Icons.science_outlined),
-              label: Text(s.test),
+        const SizedBox(height: Space.md),
+        ProjectActions([
+          OutlinedButton.icon(
+            onPressed: enabled && keyMatches ? _test : null,
+            icon: const Icon(Icons.science_outlined),
+            label: Text(s.test),
+          ),
+          FilledButton.icon(
+            onPressed: enabled && keyMatches ? () => _save() : null,
+            icon: const Icon(Icons.save_outlined),
+            label: Text(s.cloudSaveProject),
+          ),
+          if (active && !state.connected)
+            FilledButton.tonal(
+              onPressed: saved ? _signIn : null,
+              child: Text(s.signIn),
             ),
-            FilledButton.icon(
-              onPressed: enabled && keyMatches ? () => _save() : null,
-              icon: const Icon(Icons.save_outlined),
-              label: Text(s.cloudSaveProject),
+          if (widget.config.authUrl case final url?
+              when !widget.config.requiresReview)
+            TextButton(
+              onPressed: saved ? () => _link(url) : null,
+              child: Text(s.personalLink),
             ),
-            if (active && !state.connected)
-              FilledButton.tonal(
-                onPressed: saved ? _signIn : null,
-                child: Text(s.signIn),
-              ),
-            if (widget.config.authUrl case final url?
-                when !widget.config.requiresReview)
-              TextButton(
-                onPressed: saved ? () => _link(url) : null,
-                child: Text(s.personalLink),
-              ),
-          ],
-        ),
+        ]),
       ],
     );
   }

@@ -9,6 +9,8 @@ class InstalledSourceTile extends StatelessWidget {
     required this.name,
     this.artwork,
     this.role,
+    this.types,
+    this.health,
     required this.language,
     required this.version,
     required this.adult,
@@ -22,7 +24,7 @@ class InstalledSourceTile extends StatelessWidget {
   });
 
   final String name, language;
-  final String? role;
+  final String? role, types, health;
   final Widget? artwork;
   final int version;
   final bool adult, enabled, discover, isPinned;
@@ -85,6 +87,10 @@ class InstalledSourceTile extends StatelessWidget {
             ),
             if (role case final label?)
               Text(label, style: theme.textTheme.labelSmall),
+            if (types case final label?)
+              Text(label, style: theme.textTheme.labelSmall),
+            if (health case final label?)
+              Text(label, style: theme.textTheme.labelSmall),
             if (!enabled)
               Text(
                 s.disabled,
@@ -115,8 +121,11 @@ class InstalledSourceTile extends StatelessWidget {
           ],
         ),
       ),
-      trailing: discover && enabled
-          ? IconButton(
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (discover && enabled)
+            IconButton(
               tooltip: isPinned ? s.sourceHubUnpin : s.sourceHubPin,
               icon: Icon(
                 isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
@@ -124,12 +133,20 @@ class InstalledSourceTile extends StatelessWidget {
               ),
               onPressed: togglePin,
             )
-          : Semantics(
+          else
+            Semantics(
               label: enabled
                   ? s.sourceHubDisable(name)
                   : s.sourceHubEnable(name),
               child: Switch(value: enabled, onChanged: setEnabled),
             ),
+          IconButton(
+            tooltip: s.sourceManagerActions(name),
+            icon: const Icon(Icons.more_vert_rounded),
+            onPressed: onLongPress,
+          ),
+        ],
+      ),
       onTap: onTap,
       onLongPress: onLongPress,
     );

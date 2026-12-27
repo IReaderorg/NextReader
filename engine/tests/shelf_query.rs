@@ -183,6 +183,74 @@ fn view() -> ShelfQuery {
 }
 
 #[test]
+fn prose_successors_require_the_adjacent_text_or_its_own_live_chapter_link() {
+    use nextreader_engine::domain::BookSummary;
+    use rusqlite::{Connection, params};
+
+    let (_dir, db) = database();
+    let readable = book(&db, "Available", "A", 4);
+    let last = book(&db, "Ending", "B", 3);
+    let gap = book(&db, "Gap", "C", 4);
+    let linked = book(&db, "Linked", "D", 4);
+    set_flags(&db, readable, 1, 4, false, 1., (1, 0.25));
+    set_flags(&db, last, 2, 3, false, 2., (2, 0.25));
+    set_flags(&db, gap, 1, 4, false, 3., (1, 0.25));
+    set_flags(&db, linked, 1, 4, false, 4., (1, 0.25));
+
+    let conn = Connection::open(&db).expect("fixture");
+    // Ordinal three still exists in both books. Neither a missing row nor an
+    // unavailable row authorizes skipping directly to that later chapter.
+    conn.execute("DELETE FROM chapters WHERE book_id=? AND ordinal=2", [gap])
+        .expect("sparse catalog");
+    conn.execute(
+        "UPDATE chapters SET available=0,body='' WHERE book_id=? AND ordinal=2",
+        [linked],
+    )
+    .expect("uncached chapter");
+    conn.execute(
+        "INSERT INTO linked_books(book_id,source_id,book_url,synopsis)
+         VALUES(?1,?2,'https://example.org/book','')",
+        params![linked, "org.nextreader.testsource"],
+    )
+    .expect("linked book");
+    conn.execute(
+        "INSERT INTO linked_chapters(book_id,ordinal,chapter_url)
+         VALUES(?1,2,'https://example.org/book/2')",
+        [linked],
+    )
+    .expect("linked successor");
+
+    let next = |row: &BookSummary| row.shelf.as_ref().expect("shelf metadata").next_chapter;
+    let snapshot = || query(&db, ShelfQuery { limit: 1, ..view() }).expect("shelf");
+    let first = snapshot();
+    assert_eq!(first.ids, [readable, last, gap, linked]);
+    assert_eq!(next(&first.items[0]), Some(2));
+    let resume = first.resume.expect("off-page resume");
+    assert_eq!((resume.id, next(&resume)), (linked, Some(2)));
+    let rest = page(&db, first.ids[1..].to_vec()).expect("remaining metadata");
+    assert_eq!(
+        rest.iter().map(next).collect::<Vec<_>>(),
+        [None, None, Some(2)]
+    );
+
+    conn.execute(
+        "DELETE FROM linked_chapters WHERE book_id=? AND ordinal=2",
+        [linked],
+    )
+    .expect("remove only the immediate link");
+    let resume = snapshot().resume.expect("reading position retained");
+    assert_eq!(
+        (resume.id, resume.chapter, next(&resume)),
+        (linked, 1, None)
+    );
+    let refreshed = page(&db, vec![linked, readable]).expect("fresh metadata");
+    assert_eq!(
+        refreshed.iter().map(next).collect::<Vec<_>>(),
+        [None, Some(2)]
+    );
+}
+
+#[test]
 fn page_follows_the_captured_order_across_additions_and_rejects_disappearing_books() {
     let (_dir, db) = database();
     let z = book(&db, "Zenith", "A", 1);

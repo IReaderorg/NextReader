@@ -11,6 +11,7 @@ import '../features/library/domain/chapter_health.dart';
 import '../features/library/domain/library.dart';
 import '../features/library/domain/library_diagnostics.dart';
 import '../features/library/domain/shelf/shelf_mutations.dart';
+import '../features/library/domain/shelf/shelf_media.dart';
 import '../features/library/domain/shelf/shelf_queries.dart';
 import '../features/library/domain/shelf/shelf_view.dart';
 import '../features/storage/domain/destination.dart';
@@ -22,6 +23,7 @@ import 'api_client_io.dart'
     as device
     show importNamedFile;
 import 'reviewed_updates.dart';
+import 'saved_media.dart';
 import 'text_results.dart';
 import 'wire.dart' as wire;
 import 'engine.dart';
@@ -288,6 +290,7 @@ class NativeLibrary
     archived: value.archived,
     lastRead: value.lastRead,
     isLocal: value.shelf?.isLocal ?? false,
+    nextChapter: value.shelf?.nextChapter,
     sourceId: value.shelf?.sourceId,
     sourceLanguage: value.shelf?.sourceLanguage,
     fetchedAt: value.shelf?.fetchedAt ?? 0,

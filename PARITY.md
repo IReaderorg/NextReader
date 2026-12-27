@@ -2,6 +2,9 @@
 
 ## Reader and media changes · unverified
 
+- The reader keeps Back available during loads, hides its toolbars and restores the prior visibility. Book details omit the redundant Online label and refresh offline availability after reading. Opening a stored chapter uses SQLite before the provider. Unsaved previews stay temporary.
+- The Library adds optional media layouts and local resume information. The source manager uses declared types and recorded health. Global search keeps the local query private until the reader chooses online providers. The new flows still need end-to-end and accessibility evidence.
+
 - Book details retain title tap and long-press copy. Keyboard and screen reader actions expose the full title and copy separately. Category and genre overflow buttons announce the hidden count. Text direction follows each label, including mixed-language titles.
 
 - Playback and illustrated chapters have separate, user-approved online lookups. Closing a chapter or locking the profile invalidates active previews. In browsers and desktop web views, video pauses when the document becomes hidden. Device behavior, long sessions and interruption recovery remain unverified.

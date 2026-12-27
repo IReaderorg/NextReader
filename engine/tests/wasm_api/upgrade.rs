@@ -1,7 +1,8 @@
-//! Existing v1 modules only. App installation inspects manifests with an empty
-//! origin policy. All catalog execution uses the socket-free transport below.
+//! Both guests use ABI 1. Compare release 1 with release 1 unless the candidate
+//! is explicitly selected with NEXTREADER_TEST_RELEASE=2. Installation uses an
+//! empty origin policy and catalog execution uses the socket-free transport below.
 use super::{LinkedChapter, LinkedDetails, PathBuf, WasmSourceHost, api, read_module};
-use nextreader_engine::data::wasm_sources::WasmInstalledSource;
+use nextreader_engine::data::wasm_sources::{WasmInstalledSource, WasmSourceSelection};
 use nextreader_engine::domain::annotations::AnnotationDraft;
 use nextreader_source_host::{
     http::{HttpTransport, RawHttpResponse},
@@ -87,15 +88,15 @@ impl HttpTransport for Documents {
     }
 }
 
-fn inspect(host: &WasmSourceHost, guest: Guest, bytes: &[u8]) -> SourceManifest {
+fn inspect(host: &WasmSourceHost, guest: Guest, bytes: &[u8], release: u32) -> SourceManifest {
     let mut deny = SourceContext::new(NetworkPolicy::strict(Vec::new()));
     let manifest = host
         .inspect_manifest(bytes, &mut deny)
-        .expect("inspect v1 manifest");
+        .expect("inspect ABI 1 manifest");
     assert_eq!(manifest.id, guest.id);
     assert_eq!(
         (manifest.version, manifest.lang.as_str(), manifest.nsfw),
-        (1, "en", false)
+        (release, "en", false)
     );
     assert_eq!(manifest.base_urls.len(), 1);
     assert!(manifest_origins(&manifest.base_urls).expect("canonical grant") == manifest.base_urls);
@@ -185,6 +186,11 @@ const OFFLINE: &str = "Sample offline chapter.";
 const SETTING: &str = "upgrade-test-order";
 
 fn exercise(guest: Guest, other: Guest) {
+    let release = match std::env::var_os("NEXTREADER_TEST_RELEASE") {
+        None => 1,
+        Some(value) if value == "2" => 2,
+        _ => panic!("leave NEXTREADER_TEST_RELEASE unset or set it to 2"),
+    };
     let original = load("NEXTREADER_ORIGINAL_WASM_DIR", guest);
     let replacement = load("NEXTREADER_TEST_WASM_DIR", guest);
     let peer_bytes = load("NEXTREADER_ORIGINAL_WASM_DIR", other);
@@ -192,10 +198,13 @@ fn exercise(guest: Guest, other: Guest) {
         Arc::new(Documents),
         Arc::new(WebViewChallengeCache::default()),
     );
-    let manifest = inspect(&host, guest, &original);
-    let peer_manifest = inspect(&host, other, &peer_bytes);
+    let manifest = inspect(&host, guest, &original, 1);
+    let peer_manifest = inspect(&host, other, &peer_bytes, 1);
+    let candidate = inspect(&host, guest, &replacement, release);
+    let mut expected_manifest = manifest.clone();
+    expected_manifest.version = release;
     assert!(
-        manifest == inspect(&host, guest, &replacement),
+        candidate == expected_manifest,
         "unexpected manifest or grant change"
     );
 
@@ -276,10 +285,10 @@ fn exercise(guest: Guest, other: Guest) {
     let verify = |destination: &str, expected: &WasmInstalledSource, expected_bytes: &[u8]| {
         let listed = api::wasm_list_sources(destination.into()).expect("registry");
         assert!(listed.len() == 2 && listed.contains(expected) && listed.contains(&peer));
-        let stored = SourceInstaller::new(destination)
-            .read_wasm(guest.id)
-            .expect("stored module");
+        let installer = SourceInstaller::new(destination);
+        let stored = installer.read_wasm(guest.id).expect("stored module");
         assert!(stored == expected_bytes);
+        assert!(installer.read_wasm(other.id).expect("disabled peer") == peer_bytes);
         for (src, choice) in [(guest.id, "document"), (other.id, "reverse")] {
             let settings = api::wasm_source_get_settings(destination.into(), src.into())
                 .expect("scoped settings");
@@ -325,10 +334,11 @@ fn exercise(guest: Guest, other: Guest) {
     };
 
     verify(&dir, &before, &original);
-    let current = install(&dir, &replacement, &manifest);
+    let current = install(&dir, &replacement, &candidate);
     let mut expected = before.clone();
+    expected.version = release;
     expected.sha256 = sha256_hex(&replacement);
-    assert!(current == expected, "only the module digest may change");
+    assert!(current == expected, "unexpected installed source change");
     verify(&dir, &current, &replacement);
     api::release_idle_library(db.clone());
     verify(&dir, &current, &replacement);
@@ -356,25 +366,51 @@ fn exercise(guest: Guest, other: Guest) {
     );
     verify(&dir, &current, &replacement);
 
-    let negative = profile.path().join("newer");
-    let shadow = negative.to_string_lossy().into_owned();
-    let (mut newer, _) = setup(&shadow, &replacement);
-    let registry = higher_version_fixture(&negative, guest.id);
-    newer.version = 2;
-    let error = api::wasm_install_from_bytes(
-        shadow.clone(),
-        original.clone(),
-        manifest.base_urls.clone(),
-        vec![],
-    )
-    .expect_err("older manifest must be refused");
-    assert!(error.contains("downgrade"));
-    assert!(fs::read(negative.join("registry.json")).expect("unchanged registry") == registry);
-    api::release_idle_library(db.clone());
-    verify(&shadow, &newer, &replacement);
-    verify(&dir, &current, &replacement);
-
-    let rollback = install(&dir, &original, &manifest);
+    let refuse_downgrade = |destination: &str, registry: &[u8]| {
+        let error = api::wasm_install_from_bytes(
+            destination.into(),
+            original.clone(),
+            manifest.base_urls.clone(),
+            vec![],
+        )
+        .expect_err("older manifest must be refused");
+        assert!(error.contains("downgrade"));
+        let path = Path::new(destination).join("registry.json");
+        assert!(fs::read(path).expect("unchanged registry") == registry);
+        api::release_idle_library(db.clone());
+    };
+    let rollback = if release == 1 {
+        let negative = profile.path().join("newer");
+        let shadow = negative.to_string_lossy().into_owned();
+        let (mut newer, _) = setup(&shadow, &replacement);
+        let registry = higher_version_fixture(&negative, guest.id);
+        newer.version = 2;
+        refuse_downgrade(&shadow, &registry);
+        verify(&shadow, &newer, &replacement);
+        verify(&dir, &current, &replacement);
+        install(&dir, &original, &manifest)
+    } else {
+        let registry = fs::read(Path::new(&dir).join("registry.json")).expect("release 2 registry");
+        refuse_downgrade(&dir, &registry);
+        verify(&dir, &current, &replacement);
+        let selection = WasmSourceSelection {
+            source_id: current.id.clone(),
+            expected_sha256: current.sha256.clone(),
+            expected_origins: current.approved_origins.clone(),
+            expected_cover_origins: current.cover_origins.clone(),
+        };
+        let reviewed = api::wasm_source_rollback_candidate(dir.clone(), selection.clone())
+            .expect("review rollback")
+            .expect("retained release 1");
+        assert!(reviewed == before);
+        let denied =
+            api::wasm_source_rollback(dir.clone(), selection.clone(), reviewed.clone(), false)
+                .expect_err("rollback requires approval");
+        assert_eq!(denied, "source.permission");
+        verify(&dir, &current, &replacement);
+        api::wasm_source_rollback(dir.clone(), selection, reviewed, true)
+            .expect("approved rollback to release 1")
+    };
     assert!(rollback == before);
     api::release_idle_library(db.clone());
     verify(&dir, &before, &original);

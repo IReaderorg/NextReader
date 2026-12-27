@@ -156,13 +156,14 @@ extension _ReaderSettingsSearch on _PreferencesSheetState {
         s.optionsReadingSpeed,
       ];
     }
-    final title = switch (item) {
-      SwitchListTile(:final title) || ListTile(:final title) => title,
-      Text() => item,
+    final label = switch (item) {
+      SectionHeader(:final title) || ActionTile(:final title) => title,
+      SwitchListTile(title: Text(:final data)) ||
+      ListTile(title: Text(:final data)) ||
+      Text(:final data) => data,
       _ => null,
     };
-    if (title is Text && title.data != null) {
-      final label = title.data!;
+    if (label != null) {
       if (label == s.readerPresetFontKept) return const [];
       return [
         label,

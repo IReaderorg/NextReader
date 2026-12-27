@@ -16,6 +16,7 @@ import '../../sources/domain/source.dart';
 import '../../sources/domain/source_video.dart';
 import '../../sources/domain/use_cases.dart';
 import '../../sources/presentation/source_recovery.dart';
+import 'video_player_options.dart' show playbackIssueLabel;
 import 'video_player_page.dart';
 
 /// Both entry points resolve the current installation, never a stored URL
@@ -866,6 +867,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     }
     if (_resolving != null) setState(_cancelResolution);
     final session = _scope();
+    final installation = selection.registry.find(selection.source.id);
     final request = _revision;
     bool sameSession() =>
         mounted && request == _revision && session == _scope();
@@ -938,6 +940,16 @@ class _VideoChoicesState extends State<_VideoChoices>
           edition: choice,
           editions: episode.choices,
           lease: current,
+          redirectAccess: (
+            current: () =>
+                sameSession() &&
+                _authorized &&
+                identical(
+                  installation,
+                  selection.registry.find(selection.source.id),
+                ),
+            changes: selection.registry.changes,
+          ),
           previewEdition: (edition, {bool refresh = false}) {
             if (!sameSession() || !_authorized) {
               throw const PlaybackFailure(PlaybackIssue.permission, null);
@@ -989,7 +1001,12 @@ class _VideoChoicesState extends State<_VideoChoices>
         reveal = key;
       }
     } catch (error) {
-      if (currentSession()) _failed(error);
+      if (currentSession()) {
+        if (error is PlaybackFailure && error.issue == PlaybackIssue.expired) {
+          _expireOption(episode, choice);
+        }
+        _failed(error);
+      }
     } finally {
       try {
         await lease?.close();
@@ -1005,6 +1022,28 @@ class _VideoChoicesState extends State<_VideoChoices>
         }
         _refreshIfDue();
       }
+    }
+  }
+
+  // A local catalog refresh can return the same deferred server ID. Restore
+  // its lookup instead of showing the expired option again on every retry.
+  void _expireOption(PlaybackEpisode episode, PlaybackEdition choice) {
+    if (_resolved.isEmpty) return;
+    for (final row in _episodes) {
+      if (row.key != episode.key) continue;
+      for (final server in row.choices) {
+        final options = _resolved[server.id];
+        if (!server.deferred || options == null || !options.contains(choice)) {
+          continue;
+        }
+        _resolved[server.id] = [
+          for (final other in options)
+            if (!other.deferred && other != choice) other,
+          server,
+        ];
+        return;
+      }
+      return;
     }
   }
 
@@ -1102,7 +1141,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     final s = context.l10n;
     final theme = Theme.of(context);
     return ListTile(
-      focusNode: row.key == _revealedKey && row.choices.first.id == item.id
+      focusNode: row.key == _revealedKey && row.choices.first == item
           ? _episodeFocus
           : null,
       leading: Icon(
@@ -1148,11 +1187,12 @@ class _VideoChoicesState extends State<_VideoChoices>
       appBar: AppBar(
         title: Text(widget.selection.book.title),
         actions: [
-          IconButton(
-            tooltip: s.refresh,
-            onPressed: _busy || !_authorized ? null : _refresh,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+          if (issue == null && _episodes.isNotEmpty)
+            IconButton(
+              tooltip: s.refresh,
+              onPressed: _busy || !_authorized ? null : _refresh,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
         ],
       ),
       body: SafeArea(
@@ -1168,11 +1208,13 @@ class _VideoChoicesState extends State<_VideoChoices>
                 if (issue != null && _episodes.isNotEmpty)
                   ListTile(
                     leading: const Icon(Icons.info_outline_rounded),
-                    title: Text(s.videoPartial),
-                    trailing: TextButton(
-                      onPressed: _busy ? null : _refresh,
-                      child: Text(s.retry),
-                    ),
+                    title: Text(playbackIssueLabel(s, issue, partial: true)),
+                    trailing: _authorized
+                        ? TextButton(
+                            onPressed: _busy ? null : _refresh,
+                            child: Text(s.retry),
+                          )
+                        : null,
                   ),
                 if (_episodes.isEmpty)
                   Expanded(

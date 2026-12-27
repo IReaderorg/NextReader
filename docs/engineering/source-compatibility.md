@@ -4,6 +4,12 @@ The [source platform plan](universal-sources.md) keeps these modules as compatib
 
 These checks use existing compiled Rust guests. The application ships no modules or repository locations. Run the tests on controlled inputs before interpreting a successful manifest check as broader compatibility.
 
+## Optional media migration
+
+The [migration reference](../../../nextreader-sources/MIGRATIONS.md) and [author guide](../../../nextreader-sources/AUTHORING.md#port-a-provider-in-stages) cover the provisional SDK additions. A guest requiring `source.playback_links` v1 must also declare content and resolution v1. An online playback index is independent. Older hosts reject a required unknown feature. When it is optional, offer direct tracks on unsupported hosts and never emit a deferred server they cannot resolve. A server selection must remain scoped to the reviewed source revision and part. Do not persist temporary links as identity.
+
+Exercise direct ABI 1 builds, independently overridden factories, explicit index and server selection, extractor isolation, ordered images, live and replay rights, caption alternatives, redirect review and partial resume. Include unsupported hosts and saved data on upgrade, reopen and rollback. A fixture pass alone does not establish provider access or playback.
+
 ## Frozen novel API
 
 The established ABI 1 novel contract is frozen. The source reference is `nextreader-sources` revision `9ada51dc6fc6b0cf203bbcad4fdc02272fca16d6` and its matching `Cargo.lock`. Only the established surface in that repository’s authoring guide is covered. This snapshot carries no release or verification claim.
@@ -99,10 +105,23 @@ If verification reports `source.conflict`, discard the rendered page and cookies
 
 ## Repeat the checks
 
-Use a previously reviewed, offline copy of the external source workspace. Build the two existing packages from its checked-in lockfile. Keep the output outside any reader profile. The commands below run from the repository root in PowerShell. Set `$External` and `$Output` to absolute local directories for the isolated source copy and build output.
+Use a previously reviewed, offline copy of the external source workspace. Build the two compatibility guests from its checked-in lockfile. Keep the output outside any reader profile. The commands below run from the repository root in PowerShell. Set `$External` and `$Output` to absolute local directories for the isolated source copy and build output.
+
+| Current crate directory under `$External` | Cargo package | Compiled module |
+| --- | --- | --- |
+| `sources/novels/en/testsource` | `source_en_testsource` | `source_en_testsource.wasm` |
+| `sources/novels/en/freewebnovel` | `source_en_freewebnovel` | `source_en_freewebnovel.wasm` |
+
+Keep the original checkout at its pinned layout. Selecting by package name works across both directory layouts. Build a second, release-1 pair from `26bb450` with a separate target directory. Set `$Original` and `$ReleaseOne` to the release directories containing the pinned original and release-1 modules. Use a private package of the matching release for `NEXTREADER_TEST_REPO`. Run the same-release guard first, then run the new pair with release 2 selected explicitly. Both retain ABI 1.
 
 ```powershell
 cargo build --offline --locked --manifest-path "$External/Cargo.toml" --target-dir $Output --target wasm32-unknown-unknown --release -p source_en_testsource -p source_en_freewebnovel
+$env:NEXTREADER_ORIGINAL_WASM_DIR = (Resolve-Path $Original).Path
+$env:NEXTREADER_TEST_WASM_DIR = (Resolve-Path $ReleaseOne).Path
+Remove-Item Env:NEXTREADER_TEST_RELEASE -ErrorAction SilentlyContinue
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host --test external_modules -- --ignored
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test wasm_api upgrade:: -- --ignored
+$env:NEXTREADER_TEST_RELEASE = '2'
 $env:NEXTREADER_TEST_WASM_DIR = (Resolve-Path "$Output/wasm32-unknown-unknown/release").Path
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host --test external_modules -- --ignored
 ```
@@ -119,6 +138,7 @@ $env:NEXTREADER_TEST_EXTENDED_FIXTURE = (Resolve-Path "$Output/direct/wasm32-unk
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host --test wasm_e2e direct_sdk -- --ignored
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --lib data::wasm_sources::approved -- --ignored --test-threads=1
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_cli --test sources offline_inspection_reports -- --ignored
+Remove-Item Env:NEXTREADER_TEST_RELEASE
 ```
 
 Build the existing in-tree fixture into the expected output directory before running the standard host, engine and server checks.

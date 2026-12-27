@@ -18,6 +18,7 @@ import '../../tracking/tracking.dart';
 import '../storage_scope.dart';
 import 'community_server.dart';
 import 'personal_panel.dart';
+import 'project_import.dart';
 import 'webdav_controls.dart';
 
 part 'cloud_controls.dart';
@@ -219,22 +220,15 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   }
 
   Future<void> _import(SyncConfig config) async {
-    final s = context.l10n;
     final current = _projectSession(config);
-    final values = await showInputPrompt(
+    final value = await ProjectImport.community.prompt(
       context,
-      title: s.cloudImportConfig,
-      hint: config.configured || config.hasOverrides
-          ? s.syncConfigImportReplace
-          : s.cloudImportHint,
-      action: s.importAction,
-      fields: [
-        PromptField('supabase-import-input', s.cloudConfigInput, lines: 6),
-      ],
+      replacesProjects:
+          config.configured || config.hasOverrides || config.requiresReview,
     );
-    if (values == null || !current()) return;
+    if (value == null || !current()) return;
     await _save(
-      () => _store.importConfig(config.revision, values.first),
+      () => _store.importConfig(config.revision, value),
       updateProject: true,
     );
   }
@@ -394,6 +388,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     return _Section(s.personalCommunity, [
       Text(s.personalCommunityDescription),
       _setup(config),
+      const SizedBox(height: Space.sm),
       CommunityServerEditor(
         key: ValueKey(_editorRevision),
         store: _store,
@@ -407,11 +402,10 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         confirm: _confirm,
       ),
       const SizedBox(height: Space.md),
-      _Actions([
-        OutlinedButton.icon(
+      ProjectActions([
+        ProjectImport.community.button(
+          context,
           onPressed: _saving ? null : () => _import(config),
-          icon: const Icon(Icons.file_download_outlined),
-          label: Text(s.cloudImportConfig),
         ),
         if (config.configured)
           OutlinedButton.icon(

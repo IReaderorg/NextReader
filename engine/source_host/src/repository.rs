@@ -116,6 +116,8 @@ impl InstalledFeatures {
 #[serde(default)]
 pub struct SourceFeatures {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub supported_types: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub listings: Option<Vec<crate::protocol::Listing>>,
     #[serde(skip_serializing_if = "no_ireader_ids")]
     pub ireader_ids: [i64; 8],
@@ -134,6 +136,7 @@ fn no_ireader_ids(ids: &[i64; 8]) -> bool {
 impl SourceFeatures {
     fn from_installation(installation: &crate::runtime::InstallationReview) -> Self {
         let mut hints = Self::from_review(&installation.review, &installation.features);
+        hints.supported_types = Some(installation.supported_types.clone());
         hints.listings.clone_from(&installation.listings);
         for (slot, &id) in hints.ireader_ids.iter_mut().zip(&installation.ireader_ids) {
             *slot = id;
@@ -153,6 +156,7 @@ impl SourceFeatures {
         };
         let content = v1(crate::content::ID);
         Self {
+            supported_types: None,
             listings: None,
             ireader_ids: [0; 8],
             extractor: v1("source.extractor"),

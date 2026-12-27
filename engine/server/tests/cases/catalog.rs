@@ -122,14 +122,14 @@ fn shelf_and_chapter_pages_keep_source_ordinals_and_read_utf8_without_a_visit() 
     let window = rpc_ok(addr, "shelf_window", shelf(1));
     assert_eq!(window["total"], 2);
     // Saving keeps the original response shape. Shelf reads additionally
-    // expose catalog metadata and the chapter addition timestamp.
+    // expose catalog metadata and the next chapter's original ordinal.
     assert!(book.get("shelf").is_none());
     let fetched = &window["items"][0]["shelf"]["fetchedAt"];
     assert!(fetched.as_f64().is_some_and(|time| time > 0.0));
     let mut expected = book.clone();
     expected["shelf"] = json!({
         "isLocal":true,"sourceId":null,"sourceLanguage":null,
-        "publicationStatus":0,"lastUpdated":0.0,"fetchedAt":fetched
+        "publicationStatus":0,"lastUpdated":0.0,"fetchedAt":fetched,"nextChapter":1
     });
     assert_eq!(window["items"], json!([expected]));
     assert_eq!(
