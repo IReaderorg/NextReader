@@ -177,7 +177,11 @@ internal object BackupDocumentProbe {
         // generation. Recheck it before issuing any update to the prior row.
         val reads = provider.reads
         provider.size--
-        val refused = runCatching { media.trash(prior, newest) }
+        val refused = runCatching {
+            media.trash(prior, newest) {
+                throw AssertionError("Changed replacement reached the retirement approval")
+            }
+        }
         check(refused.exceptionOrNull() is IllegalStateException)
         check(provider.reads == reads + 1 && provider.updates == 0)
     }
