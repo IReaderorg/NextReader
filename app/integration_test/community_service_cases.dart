@@ -123,7 +123,9 @@ void communityServiceTests() {
         ),
       );
       expect(requests, isEmpty);
+      expect(project.authUrl, projectUrl);
       final profile = await community.signIn(
+        target: (revision: project.revision, url: projectUrl),
         email: 'reader@example.test',
         password: 'synthetic-pass',
       );
