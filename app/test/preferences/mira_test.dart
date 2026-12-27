@@ -120,14 +120,31 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Mira');
       await tester.pumpAndSettle();
       expect(s.optionsShowMira, 'Mostrar a Mira');
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey(s.optionsPerformance)),
+          matching: find.text(s.optionsShowMira),
+        ),
+        findsOneWidget,
+      );
       final performance = find.text(s.optionsPerformance);
       await tester.ensureVisible(performance);
       await tester.tap(performance);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text(s.optionsShowMira));
+      expect(find.widgetWithText(AppBar, s.optionsPerformance), findsOneWidget);
+      final mira = find.widgetWithText(SwitchListTile, s.optionsShowMira);
+      await tester.scrollUntilVisible(
+        mira,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(mira.hitTestable(), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(mira).value, isTrue);
       await tester.tap(find.text(s.optionsShowMira));
       await tester.pumpAndSettle();
       expect(settings.showMira, isFalse);
+      expect(tester.widget<SwitchListTile>(mira).value, isFalse);
       expect(tester.takeException(), isNull);
     },
   );

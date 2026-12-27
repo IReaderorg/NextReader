@@ -90,8 +90,16 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(badge.hitTestable(), findsOneWidget);
-    await tester.pageBack();
+    final back = find.byType(BackButton);
+    expect(back.hitTestable(), findsOneWidget);
+    final labels = MaterialLocalizations.of(tester.element(back));
+    expect(
+      find.byTooltip(labels.backButtonTooltip).hitTestable(),
+      findsOneWidget,
+    );
+    await tester.tap(back);
     await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, s.library), findsNothing);
     expect(tester.widget<TextField>(field).controller!.text, s.goToLastChapter);
     expect(tester.widget<ActionTile>(destination).subtitle, s.goToLastChapter);
   });
