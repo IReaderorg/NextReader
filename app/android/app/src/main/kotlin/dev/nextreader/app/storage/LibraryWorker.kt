@@ -31,7 +31,8 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
     private var deadline = 0L
 
     private fun interrupt() {
-        stopped.set(true)
+        // Screen, network and WorkManager callbacks can race for this run.
+        if (!stopped.compareAndSet(false, true)) return
         if (LibrarySchedule.active.accepts(run)) NativeDownloads.interrupt(run)
     }
 

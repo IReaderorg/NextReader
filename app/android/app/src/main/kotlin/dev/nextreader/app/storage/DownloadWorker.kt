@@ -69,7 +69,9 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
     }
 
     private fun interrupt() {
-        stopped.set(true)
+        // Connectivity, power and WorkManager can all stop the same run.
+        // Keep every later checkpoint closed after the first interruption.
+        if (!stopped.compareAndSet(false, true)) return
         if (DownloadSchedule.active.accepts(run)) NativeDownloads.interrupt(run)
     }
 
