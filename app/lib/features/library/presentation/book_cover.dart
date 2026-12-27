@@ -220,8 +220,10 @@ class _BookCoverWindowState extends State<BookCoverWindow>
   void didHaveMemoryPressure() {
     // Keep this revision visible-only. Refilling the byte cache from the
     // backlog would immediately undo the memory-pressure notification.
+    final notifyHidden = !_trimmed && !_visible;
     _trimmed = true;
     _releaseBytes();
+    if (notifyHidden) setState(() {});
     _schedule();
   }
 
@@ -413,7 +415,13 @@ class _BookCoverWindowState extends State<BookCoverWindow>
       }
       return false;
     },
-    child: _LocalCovers(this, _generation, _quality, child: widget.child),
+    child: _LocalCovers(
+      this,
+      _generation,
+      _quality,
+      suspendTiles: _trimmed && !TickerMode.valuesOf(context).enabled,
+      child: widget.child,
+    ),
   );
 }
 
@@ -422,16 +430,19 @@ class _LocalCovers extends InheritedWidget {
     this.window,
     this.generation,
     this.quality, {
+    required this.suspendTiles,
     required super.child,
   });
   final _BookCoverWindowState window;
   final int generation;
   final ThumbnailQuality quality;
+  final bool suspendTiles;
 
   @override
   bool updateShouldNotify(_LocalCovers old) =>
       window != old.window ||
       generation != old.generation ||
+      suspendTiles != old.suspendTiles ||
       quality != old.quality;
 }
 
@@ -598,8 +609,19 @@ class _CoverImageState extends State<_CoverImage> {
   @override
   Widget build(BuildContext context) {
     final w = widget.width;
+    final enabled = TickerMode.valuesOf(context).enabled;
+    // A covered route can retain completed futures and live decodes even
+    // after its LRU is empty. Leave remote artwork and the reveal gate alone.
+    if (!enabled && _bytes != null) {
+      final covers = context.dependOnInheritedWidgetOfExactType<_LocalCovers>();
+      if (covers?.suspendTiles == true &&
+          context.findAncestorWidgetOfExactType<BookCover>() != null) {
+        _bytes = null;
+        _release();
+      }
+    }
     if (_bytes == null) {
-      if (!TickerMode.valuesOf(context).enabled) {
+      if (!enabled) {
         _listen(null);
         return widget.fallback;
       }
@@ -615,7 +637,7 @@ class _CoverImageState extends State<_CoverImage> {
         }
       }
       _bytes = widget.load();
-    } else if (_decoded == null && TickerMode.valuesOf(context).enabled) {
+    } else if (_decoded == null && enabled) {
       // A retained tab can become active without scrolling or replacing
       // this tile's pending future.
       context.getInheritedWidgetOfExactType<_LocalCovers>()?.window._schedule();
