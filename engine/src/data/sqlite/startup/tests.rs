@@ -268,6 +268,105 @@ fn populated_v50_rolls_back_disk_full_and_keeps_visits_and_sync_on_reopen() {
     }
 }
 
+fn retained_upgrade_profile() -> Connection {
+    let mut conn = Connection::open_in_memory().expect("private profile");
+    SqliteLibrary::configure(&mut conn, ":memory:", true).expect("current schema");
+    conn.execute_batch(
+        "INSERT INTO books(id,digest,title,author,chapter_count)
+         VALUES(7,zeroblob(32),'Voyage','Writer',1);
+         INSERT INTO chapters(book_id,ordinal,title,body,bookmarked,added_at)
+         VALUES(7,0,'Arrival','A sail.',1,100.5);
+         INSERT INTO dismissed_updates VALUES(7,0,100.5);
+         INSERT INTO personal_bookmark_base VALUES(1,zeroblob(32),zeroblob(32),1);
+         PRAGMA user_version=50;",
+    )
+    .expect("recovery copy retaining later objects");
+    conn
+}
+
+#[test]
+fn retained_update_and_bookmark_objects_keep_rows_and_reset_behavior() {
+    use crate::data::sqlite::{SCHEMA_VERSION, schema_version};
+
+    for renamed in [false, true] {
+        let mut conn = retained_upgrade_profile();
+        if renamed {
+            conn.execute_batch(
+                "ALTER TABLE chapters RENAME TO chapters_held;
+                 ALTER TABLE chapters_held RENAME TO chapters;",
+            )
+            .expect("recovered chapter table");
+        }
+        SqliteLibrary::configure(&mut conn, ":memory:", false).expect("compatible upgrade");
+        assert_eq!(schema_version(&conn, false), Ok(SCHEMA_VERSION));
+        let retained: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM dismissed_updates
+                    WHERE book_id=7 AND ordinal=0 AND added_at=100.5)
+                 AND EXISTS(SELECT 1 FROM personal_bookmark_base
+                    WHERE singleton=1 AND marks=zeroblob(32) AND conflicts=1)",
+                [],
+                |row| row.get(0),
+            )
+            .expect("retained rows");
+        assert!(retained);
+        conn.execute(
+            "UPDATE personal_sync SET provider='drive' WHERE singleton=1",
+            [],
+        )
+        .expect("change provider");
+        assert_eq!(
+            conn.query_row("SELECT count(*) FROM personal_bookmark_base", [], |row| {
+                row.get::<_, u32>(0)
+            })
+            .expect("reset"),
+            0
+        );
+    }
+}
+
+#[test]
+fn conflicting_update_and_bookmark_objects_roll_back_the_upgrade() {
+    use crate::data::sqlite::schema_version;
+
+    let generation = |conn: &Connection| {
+        conn.query_row("PRAGMA schema_version", [], |row| row.get::<_, u32>(0))
+            .expect("schema generation")
+    };
+    for conflict in [
+        "CREATE TABLE dismissed_updates(book_id INTEGER,ordinal INTEGER,added_at REAL);",
+        "DROP INDEX chapter_additions_by_book;
+         CREATE TABLE older_chapters(book_id INTEGER,added_at REAL);
+         CREATE INDEX chapter_additions_by_book ON older_chapters(book_id,added_at DESC);",
+        "DROP TABLE personal_bookmark_base;
+         CREATE TABLE personal_bookmark_base(singleton INTEGER PRIMARY KEY,scope BLOB,marks BLOB);",
+        "DROP TRIGGER personal_bookmark_reset;
+         CREATE TRIGGER personal_bookmark_reset AFTER UPDATE ON personal_sync BEGIN SELECT 1; END;",
+    ] {
+        let mut conn = retained_upgrade_profile();
+        // Later conflicts must roll back even the newly installed v51 table.
+        conn.execute_batch("DROP TABLE dismissed_updates;")
+            .expect("remove v51");
+        conn.execute_batch(conflict).expect("conflicting object");
+        let before = generation(&conn);
+        assert!(
+            SqliteLibrary::configure(&mut conn, ":memory:", false).is_err(),
+            "{conflict}"
+        );
+        assert!(conn.is_autocommit());
+        assert_eq!(schema_version(&conn, false), Ok(50));
+        assert_eq!(generation(&conn), before);
+        let preserved: bool = conn
+            .query_row(
+                "SELECT bookmarked AND body='A sail.' FROM chapters WHERE book_id=7 AND ordinal=0",
+                [],
+                |row| row.get(0),
+            )
+            .expect("chapter");
+        assert!(preserved);
+    }
+}
+
 #[test]
 fn a_racing_alias_cannot_be_initialized_or_followed() {
     let dir = tempfile::tempdir().expect("folder");

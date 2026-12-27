@@ -284,7 +284,9 @@ fn install_group(conn: &Connection, schema: &str) -> Result<(), String> {
         return Ok(());
     };
     let mut matched = conn
-        .prepare("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE replace(sql,char(13),'')=?1)")
+        .prepare(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE replace(sql,char(13),'') IN (?1,?2))",
+        )
         .map_err(db_error)?;
     // These static migration blocks put each CREATE on its own line. Keep
     // trigger bodies intact, including their internal semicolons.
@@ -298,8 +300,13 @@ fn install_group(conn: &Connection, schema: &str) -> Result<(), String> {
     };
     for definition in body.split("\nCREATE ") {
         let sql = format!("CREATE {}", definition.trim_end().trim_end_matches(';'));
+        // A recovery rename of chapters away and back quotes its name
+        // in dependent foreign keys and indexes. Keep all other SQL exact.
+        let quoted = sql
+            .replace("REFERENCES chapters(", "REFERENCES \"chapters\"(")
+            .replace("ON chapters(", "ON \"chapters\"(");
         if !matched
-            .query_row([sql], |row| row.get::<_, bool>(0))
+            .query_row([sql, quoted], |row| row.get::<_, bool>(0))
             .map_err(db_error)?
         {
             return Err(db_error(failure));
@@ -876,8 +883,9 @@ impl SqliteLibrary {
             if current < 51 {
                 // A local feed dismissal should never rewrite a chapter body or its
                 // fetch time. A later addition at the same ordinal remains visible.
-                txn.execute_batch(
-                    "CREATE TABLE IF NOT EXISTS dismissed_updates (
+                install_group(
+                    &txn,
+                    "CREATE TABLE dismissed_updates (
                         book_id INTEGER NOT NULL,
                         ordinal INTEGER NOT NULL,
                         added_at REAL NOT NULL,
@@ -885,19 +893,18 @@ impl SqliteLibrary {
                         FOREIGN KEY(book_id, ordinal)
                             REFERENCES chapters(book_id, ordinal) ON DELETE CASCADE
                     ) WITHOUT ROWID;",
-                )
-                .map_err(db_error)?;
+                )?;
                 txn.pragma_update(None, "user_version", 51)
                     .map_err(db_error)?;
             }
             if current < 52 {
                 // The global feed is ordered by time first. Shelf and activity
                 // summaries need the newest addition for one book at a time.
-                txn.execute_batch(
-                    "CREATE INDEX IF NOT EXISTS chapter_additions_by_book
+                install_group(
+                    &txn,
+                    "CREATE INDEX chapter_additions_by_book
                      ON chapters(book_id, added_at DESC);",
-                )
-                .map_err(db_error)?;
+                )?;
                 txn.pragma_update(None, "user_version", 52)
                     .map_err(db_error)?;
             }
@@ -934,20 +941,21 @@ impl SqliteLibrary {
             if current < 54 {
                 // Device-only evidence of a shared mark. No profile contents
                 // or remote keys are reinterpreted during the upgrade.
-                txn.execute_batch(
-                    "CREATE TABLE IF NOT EXISTS personal_bookmark_base(
+                install_group(
+                    &txn,
+                    "CREATE TABLE personal_bookmark_base(
                          singleton INTEGER PRIMARY KEY CHECK(singleton=1)
                              REFERENCES personal_sync(singleton) ON DELETE CASCADE,
                          scope BLOB NOT NULL CHECK(length(scope)=32),
                          marks BLOB NOT NULL CHECK(length(marks)<=320000 AND length(marks)%32=0),
                          conflicts INTEGER NOT NULL CHECK(conflicts BETWEEN 0 AND 10000)
-                     );
-                     CREATE TRIGGER IF NOT EXISTS personal_bookmark_reset
+                     );\n\
+                     CREATE TRIGGER personal_bookmark_reset
                      AFTER UPDATE OF provider,url,public_key,shared_scope,drive_scope,dav_url,dav_session
                      ON personal_sync BEGIN
                          DELETE FROM personal_bookmark_base;
                      END;",
-                ).map_err(db_error)?;
+                )?;
                 txn.pragma_update(None, "user_version", 54)
                     .map_err(db_error)?;
             }
