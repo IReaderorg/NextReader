@@ -25,6 +25,39 @@ int main() {
                              HWND_MESSAGE, nullptr, klass.hInstance, nullptr);
   assert(window);
   {
+    // Delay a real renderer failure until a new engine owns this window.
+    const std::string renderer(32, 'a');
+    MSG delayed{};
+    {
+      nextreader::SpeechEngine previous(window, [](const auto&) {}, true);
+      previous.SetRenderer([](const auto&, nextreader::RenderedAudio reply) {
+        if (reply) reply({});
+      });
+      previous.Start("old", "Old", "First", std::nullopt, {}, false, renderer);
+      constexpr UINT notice = WM_APP + 0x4e1;
+      assert(PeekMessage(&delayed, window, notice, notice, PM_REMOVE));
+    }
+    nextreader::SpeechState state;
+    nextreader::SpeechEngine current(window, [&](const auto& update) { state = update; }, true);
+    speech = &current;
+    current.SetRenderer([](const auto&, nextreader::RenderedAudio) {});
+    current.Start("new", "New", "Second", std::nullopt, {}, false, renderer);
+    DispatchMessage(&delayed);
+    assert(state.phase == "preparing" && state.chapter_id == "new");
+
+    // A previous watchdog tick can arrive after rearming, pause or stop.
+    constexpr UINT_PTR watchdog = 0x4e5102;
+    assert(current.HandleMessage(WM_TIMER, watchdog, 0));
+    assert(state.phase == "preparing" && state.chapter_id == "new");
+    current.Control(nextreader::SpeechCommand::pause);
+    assert(current.HandleMessage(WM_TIMER, watchdog, 0));
+    assert(state.phase == "paused" && state.chapter_id == "new");
+    current.Control(nextreader::SpeechCommand::stop);
+    assert(current.HandleMessage(WM_TIMER, watchdog, 0));
+    assert(state.phase == "idle" && state.error.empty());
+    speech = nullptr;
+  }
+  {
     nextreader::SpeechState state;
     bool heard = false;
     bool advanced = false;

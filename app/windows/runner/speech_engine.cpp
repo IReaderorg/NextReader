@@ -35,6 +35,12 @@ constexpr UINT_PTR kPreviewTimer = 0x4e5103;
 constexpr UINT kPreviewTimeoutMs = 90000;
 enum Notice : WPARAM { synthesized, rendered, ended, failed, previous, next, play, pause, stop };
 
+// Posted WinRT and renderer events can outlive an engine on the same HWND.
+LPARAM NextTag() {
+  static std::atomic<LPARAM> next_tag{0};
+  return ++next_tag;
+}
+
 bool Valid(double option) {
   return std::isfinite(option) && option >= .5 && option <= 2.0;
 }
@@ -114,11 +120,9 @@ class SpeechEngine::Impl {
         std::wstring_view(sample).find_first_not_of(spaces) == std::wstring_view::npos) {
       throw std::invalid_argument("Invalid voice preview.");
     }
-    // Tags survive engine recreation, including delayed events for an old HWND.
-    static std::atomic<LPARAM> next_tag{0};
     auto preview = std::make_unique<Preview>();
     preview->request = request;
-    preview->tag = ++next_tag;
+    preview->tag = NextTag();
     preview->deadline = GetTickCount64() + kPreviewTimeoutMs;
     preview->reply = std::move(reply);
     preview_ = std::move(preview);
@@ -290,7 +294,7 @@ class SpeechEngine::Impl {
     switch (command) {
       case SpeechCommand::pause:
         paused_ = true;
-        KillTimer(window_, kWatchdog);
+        DisarmWatchdog();
         if (server_.Active() && !player_) CancelAudio();
         if (player_) player_.Pause();
         break;
@@ -336,6 +340,13 @@ class SpeechEngine::Impl {
         return true;
       }
       if (wparam == kWatchdog) {
+        // KillTimer does not retract a WM_TIMER already queued for delivery.
+        if (!watchdog_deadline_) return true;
+        const auto now = GetTickCount64();
+        if (now < watchdog_deadline_) {
+          SetTimer(window_, kWatchdog, static_cast<UINT>(watchdog_deadline_ - now), nullptr);
+          return true;
+        }
         Finish("Speech stopped responding. Try another voice.");
         return true;
       }
@@ -615,9 +626,9 @@ class SpeechEngine::Impl {
   }
 
   void CancelAudio() noexcept {
-    ++generation_;
+    generation_ = NextTag();
+    DisarmWatchdog();
     server_.Cancel();
-    KillTimer(window_, kWatchdog);
     try {
       if (pending_) pending_.Cancel();
     } catch (const winrt::hresult_error&) {}
@@ -628,8 +639,15 @@ class SpeechEngine::Impl {
     player_ = nullptr;
   }
 
+  void DisarmWatchdog() noexcept {
+    watchdog_deadline_ = 0;
+    KillTimer(window_, kWatchdog);
+  }
+
   void ArmWatchdog() {
-    SetTimer(window_, kWatchdog, server_.Active() ? 200000 : 180000, nullptr);
+    const UINT delay = server_.Active() ? 200000 : 180000;
+    watchdog_deadline_ = GetTickCount64() + delay;
+    SetTimer(window_, kWatchdog, delay, nullptr);
   }
 
   void StartTimer() {
@@ -741,6 +759,7 @@ class SpeechEngine::Impl {
   }
 
   ULONGLONG deadline_ = 0;
+  ULONGLONG watchdog_deadline_ = 0;
   HWND window_;
   Observer observer_;
   bool muted_;
