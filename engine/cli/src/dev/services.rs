@@ -120,10 +120,7 @@ pub(crate) fn run(ctx: &Context, command: ServicesCommand) -> CliResult<Value> {
                 return Ok(active.report());
             }
             let deadline = Instant::now() + HANDSHAKE;
-            while directory
-                .active()?
-                .is_some_and(|next| next.launch == active.launch)
-            {
+            while !directory.stop_complete(active.launch)? {
                 wait(ctx, deadline)?;
             }
             Ok(stopped())

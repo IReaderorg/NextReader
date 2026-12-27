@@ -121,6 +121,19 @@ impl Directory {
         }
     }
 
+    // After a Stop acknowledgement, publication drops before the lease.
+    // While busy, a missing or delete-pending marker proves nothing. Only
+    // a valid replacement can end the wait early. Recheck under the free lease.
+    pub fn stop_complete(&self, launch: Launch) -> CliResult<bool> {
+        match self.check_available() {
+            Ok(()) => Ok(true),
+            Err(error) if error.code == "busy" => {
+                Ok(matches!(self.read(), Ok(Some(next)) if next.launch != launch))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     fn path(&self) -> PathBuf {
         self.0.join("active.json")
     }
@@ -245,4 +258,56 @@ fn read_until<const N: usize>(stream: &mut TcpStream, deadline: Instant) -> io::
         read += count;
     }
     Ok(buffer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acknowledged_stop_waits_for_lease_or_valid_replacement() {
+        let home = tempfile::tempdir().expect("home");
+        let directory = Directory(home.path().to_path_buf());
+        let lease = profile::lock(&directory.0, true).expect("lease");
+        let launch = Launch::new(Preset::Success, 15).expect("launch");
+        let record = Record {
+            launch,
+            port: 1234,
+            control_port: 1235,
+        };
+        let publication = directory.publish(record, &lease).expect("publish");
+        assert!(!directory.stop_complete(launch).expect("running"));
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _guard = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(directory.path())
+                .expect("block marker reads");
+            assert!(!directory.stop_complete(launch).expect("unreadable marker"));
+        }
+        drop(publication);
+        assert!(directory.read().expect("unpublished").is_none());
+        assert!(!directory.stop_complete(launch).expect("still leased"));
+        drop(lease);
+        assert!(directory.stop_complete(launch).expect("released"));
+
+        let lease = directory.lock().expect("reacquire");
+        let next = Record {
+            launch: Launch::new(Preset::Failure, 15).expect("replacement"),
+            ..record
+        };
+        let replacement = directory
+            .publish(next, &lease)
+            .expect("publish replacement");
+        assert!(directory.stop_complete(launch).expect("replaced"));
+        drop(replacement);
+        drop(lease);
+        fs::write(directory.path(), b"invalid").expect("foreign marker");
+        assert_eq!(
+            directory.stop_complete(launch).expect_err("foreign").code,
+            "permission"
+        );
+    }
 }
