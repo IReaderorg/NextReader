@@ -370,6 +370,7 @@ void main() {
     );
     await tap(tester, 'AniList');
     await tap(tester, 'Tide');
+    expect(find.byType(LinearProgressIndicator), findsNothing);
     await tap(tester, 'Send update');
     expect(find.text('Move progress back?'), findsOneWidget);
     service = TrackingFixture();
@@ -379,6 +380,7 @@ void main() {
     expect(find.text('Tide'), findsNothing);
     expect(find.text(s.trackingExtraSettings), findsNothing);
     expect(first.calls, ['load', 'linked']);
+    expect(first.update, isNull);
     expect(service.calls, isEmpty);
     expect(tester.takeException(), isNull);
   });

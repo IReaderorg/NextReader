@@ -540,6 +540,8 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
+    // The list stays busy to prevent duplicate actions while a review is open.
+    final showProgress = _busy && ModalRoute.isCurrentOf(context) == true;
     final page = Scaffold(
       appBar: AppBar(
         leading: _selecting && _sending == null
@@ -625,7 +627,9 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
                         const SizedBox(height: Space.md),
                         SizedBox(
                           height: 4,
-                          child: _busy ? const LinearProgressIndicator() : null,
+                          child: showProgress
+                              ? const LinearProgressIndicator()
+                              : null,
                         ),
                         if (_issue case final issue?)
                           ActionTile(
