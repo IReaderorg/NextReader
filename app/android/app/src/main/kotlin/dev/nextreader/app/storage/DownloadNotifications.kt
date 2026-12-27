@@ -17,6 +17,29 @@ import dev.nextreader.app.MainActivity
 import dev.nextreader.app.R
 import java.util.Calendar
 
+/** One worker can reuse a stable window, never a previous clock decision. */
+internal class NotificationWindow(
+    private val revision: () -> Long,
+    private val read: () -> IntArray?,
+) {
+    private data class Snapshot(val revision: Long, val hours: List<Int>)
+    private var cached: Snapshot? = null
+
+    fun allows(fresh: Boolean = false, minute: () -> Int): Boolean {
+        val current = revision()
+        if (current <= 0L) return false
+        if (fresh || cached?.revision != current) {
+            cached = null
+            val hours = read()?.toList() ?: return false
+            if (revision() != current) return false
+            cached = Snapshot(current, hours)
+        }
+        val hours = cached?.hours ?: return false
+        return hours.isEmpty() || (hours.size == 2 && hours.all { it in 0 until 1440 } &&
+            !quietAt(hours[0], hours[1], minute()))
+    }
+}
+
 /** Never send titles, source names, paths or private content to System UI. */
 internal class DownloadNotifications(private val context: Context) {
     companion object {
@@ -70,16 +93,15 @@ internal class DownloadNotifications(private val context: Context) {
 
     // The Rust profile owns the policy. Android supplies only the local clock.
     // Recheck just before posting, including after building the channel.
-    private fun canPost(): Boolean = allowed() && runCatching {
-        if (!NativeDownloads.available) return@runCatching false
-        val hours = NativeDownloads.quietHours(context.filesDir.absolutePath)
-            ?: return@runCatching false
-        if (hours.isEmpty()) return@runCatching true
-        val local = Calendar.getInstance()
-        hours.size == 2 && !quietAt(
-            hours[0], hours[1],
-            local.get(Calendar.HOUR_OF_DAY) * 60 + local.get(Calendar.MINUTE),
-        )
+    private val window = NotificationWindow(NativeDownloads::alertRevision) {
+        NativeDownloads.quietHours(context.filesDir.absolutePath)
+    }
+
+    private fun canPost(fresh: Boolean = false): Boolean = allowed() && runCatching {
+        NativeDownloads.available && window.allows(fresh) {
+            val local = Calendar.getInstance()
+            local.get(Calendar.HOUR_OF_DAY) * 60 + local.get(Calendar.MINUTE)
+        }
     }.getOrDefault(false)
 
     fun clearLibrary() {
@@ -135,7 +157,7 @@ internal class DownloadNotifications(private val context: Context) {
     private fun show(id: Int, builder: NotificationCompat.Builder, run: Long? = null): Boolean {
         val notice = builder.build()
         // Channel creation and building can race with a permission or policy change.
-        if (!canPost() || (run != null && !DownloadSchedule.active.accepts(run))) return false
+        if (!canPost(fresh = true) || (run != null && !DownloadSchedule.active.accepts(run))) return false
         manager.notify(id, notice)
         return true
     }

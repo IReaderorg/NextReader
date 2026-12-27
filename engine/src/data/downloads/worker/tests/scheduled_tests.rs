@@ -90,6 +90,69 @@ fn fresh_host_only_recovers_current_explicit_queued_generations() {
 }
 
 #[test]
+fn foreground_upgrade_keeps_scheduled_progress_and_honors_pause() {
+    use crate::data::sqlite::evict_path;
+
+    let lib = Library::new();
+    let id = lib.enqueue("upgrade", &[0, 1, 2]);
+    let plan = approved(&lib);
+    let stop = Stop::default();
+    assert_eq!(
+        step(&lib, &plan, &stop, &|_, _| Ok("saved".into())),
+        Step::More
+    );
+    let before = downloads::load(&lib.db).expect("checkpoint");
+    assert_eq!(before.jobs[0].completed, 1);
+    let pattern = super::super::scheduled::visible_pattern().expect("approved epoch");
+    let pending = next_for(&lib.db, Some(&pattern))
+        .expect("query")
+        .expect("remaining selection");
+
+    // Reconstruct v53 without the two objects installed by migration 54.
+    evict_path(&lib.db);
+    Connection::open(&lib.db)
+        .expect("fixture")
+        .execute_batch(
+            "DROP TRIGGER personal_bookmark_reset;
+             DROP TABLE personal_bookmark_base;
+             PRAGMA user_version=53;",
+        )
+        .expect("previous schema");
+    assert!(SqliteLibrary::open_existing(&lib.db).is_err());
+    assert_eq!(
+        Connection::open(&lib.db)
+            .expect("profile")
+            .query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0))
+            .expect("delayed open must not migrate"),
+        53
+    );
+
+    drop(SqliteLibrary::open(&lib.db).expect("foreground upgrade"));
+    evict_path(&lib.db);
+    drop(SqliteLibrary::open_existing(&lib.db).expect("current schema"));
+    assert_eq!(downloads::load(&lib.db).expect("reopened"), before);
+    assert!(pending.pending(&lib.db).expect("same owner and generation"));
+    assert!(next(&lib.db).expect("no foreground takeover").is_none());
+    let reopened = Plan::new(37).expect("same installation");
+    assert_eq!(
+        step(&lib, &reopened, &stop, &|task, _| {
+            assert_eq!((task.book_id, task.ordinal), (id, 1));
+            assert!(super::super::scheduled::approved(task, &installed()));
+            Ok("resumed".into())
+        }),
+        Step::More
+    );
+    assert!(reopened.pause(&lib.db, false).expect("explicit pause"));
+    assert_eq!(step(&lib, &reopened, &stop, &forbidden), Step::Idle);
+    let queue = downloads::load(&lib.db).expect("paused progress");
+    assert_eq!(queue.jobs[0].state, State::Paused);
+    assert_eq!(queue.jobs[0].completed, 2);
+    assert_eq!(lib.body(id, 0), "saved");
+    assert_eq!(lib.body(id, 1), "resumed");
+    assert_eq!(lib.body(id, 2), "");
+}
+
+#[test]
 fn stopped_work_keeps_its_exact_generation_and_can_resume_without_retrying_a_failure() {
     let lib = Library::new();
     let id = lib.enqueue("defer", &[0]);

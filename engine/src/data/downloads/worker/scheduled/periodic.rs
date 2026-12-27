@@ -219,6 +219,34 @@ fn next(conn: &Connection, epoch: i64) -> Result<Option<Target>, String> {
     .map_err(|_| STORAGE.into())
 }
 
+// A worker can retire while waiting for the writer or while staging changes.
+// A retired transaction must not advance the cursor or publish partial work.
+fn write_active<T>(
+    db: &str,
+    stop: &Stop,
+    mut proceed: impl FnMut() -> bool,
+    change: impl FnOnce(&Connection) -> Result<T, String>,
+) -> Result<Option<T>, String> {
+    let mut active = || {
+        !stop.cancelled.load(Ordering::Acquire)
+            && proceed()
+            && !stop.cancelled.load(Ordering::Acquire)
+    };
+    let mut retired = false;
+    let result = write(db, |tx| {
+        if !active() {
+            return Ok(None);
+        }
+        let value = change(tx)?;
+        if !active() {
+            retired = true;
+            return Err("downloads.stale".into());
+        }
+        Ok(Some(value))
+    });
+    if retired { Ok(None) } else { result }
+}
+
 pub(super) fn step(
     db: &str,
     dir: &str,
@@ -234,7 +262,7 @@ pub(super) fn step(
     let Some(_lease) = super::Lease::acquire(db, dir)? else {
         return Ok(Step::Busy);
     };
-    let target = write(db, |tx| {
+    let Some(target) = write_active(db, stop, &mut proceed, |tx| {
         tx.execute(
             "UPDATE periodic_library SET upper_id=(SELECT coalesce(max(id),0) FROM books)
              WHERE epoch=?1 AND upper_id=0",
@@ -250,7 +278,10 @@ pub(super) fn step(
             .map_err(|_| STORAGE)?;
         }
         Ok(target)
-    })?;
+    })?
+    else {
+        return Ok(Step::Deferred);
+    };
     let Some(target) = target else {
         return Ok(Step::Complete);
     };
@@ -274,8 +305,10 @@ pub(super) fn step(
         session.verify(&installer, true).ok()?;
         Some(details)
     });
-    let outcome = publish(db, &target, details.as_ref(), stop)?;
-    if target.queue {
+    // The platform guard checks the admitted session on the worker thread.
+    // Do not call current() in the writer: it also queries the separate reader.
+    let outcome = publish(db, &target, details.as_ref(), stop, proceed)?;
+    if target.queue && outcome == Step::More {
         registry::notify(db);
     }
     Ok(outcome)
@@ -286,18 +319,14 @@ fn publish(
     target: &Target,
     details: Option<&refresh::Snapshot>,
     stop: &Stop,
+    proceed: impl FnMut() -> bool,
 ) -> Result<Step, String> {
-    write(db, |tx| {
-        if next(tx, target.epoch)?.as_ref() != Some(target)
-            || stop.cancelled.load(Ordering::Acquire)
-        {
+    let result = write_active(db, stop, proceed, |tx| {
+        if next(tx, target.epoch)?.as_ref() != Some(target) {
             return Ok(Step::Deferred);
         }
         if let Some(details) = details {
             refresh::commit(tx, target, details)?;
-        }
-        if stop.cancelled.load(Ordering::Acquire) {
-            return Err("downloads.stale".into());
         }
         tx.execute(
             "UPDATE periodic_library SET cursor=?1 WHERE epoch=?2 AND cursor=?3 AND upper_id=?4",
@@ -305,5 +334,6 @@ fn publish(
         )
         .map_err(|_| STORAGE)?;
         Ok(Step::More)
-    })
+    })?;
+    Ok(result.unwrap_or(Step::Deferred))
 }

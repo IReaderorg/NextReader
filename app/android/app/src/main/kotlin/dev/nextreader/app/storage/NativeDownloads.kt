@@ -27,6 +27,8 @@ internal object NativeDownloads {
 
     external fun session(root: String, previous: Long): Long
 
+    external fun alertRevision(): Long
+
     external fun quietHours(root: String): IntArray?
 
     private external fun control(root: String, epoch: Long, action: Int): Int

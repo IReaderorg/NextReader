@@ -101,6 +101,27 @@ class DownloadPolicyTest {
     }
 
     @Test
+    fun aColdWakeCannotSpendTheSliceBudgetBeforeTheProfileIsAvailable() {
+        var failures = 0
+        fun retry(failed: Boolean, pending: () -> Boolean) =
+            retryPendingSlice(failed, pending) { failures++ }
+
+        // The JNI PENDING command throws on a pre-upgrade schema. Preserve
+        // the worker's bounded fallback rather than treating this as idle.
+        repeat(4) {
+            assertThrows(IllegalStateException::class.java) {
+                retry(true) { error("downloads.storage") }
+            }
+        }
+        assertFalse(retry(true) { false }) // already completed or withdrawn
+        assertFalse(retry(false) { false })
+        assertTrue(retry(false) { true }) // constraint delay, no failed slice
+        assertEquals(0, failures)
+        assertFalse(retry(true) { true }) // the first genuine failure
+        assertEquals(1, failures)
+    }
+
+    @Test
     fun recoveryPreservesMatchingBackoffAndWakesWhenOnlyTheFinishingWorkerRemains() {
         val active = DownloadPolicy.from(request, null) { 18 }
         val waiting = listOf(setOf(active.constraintTag))
@@ -161,6 +182,25 @@ class DownloadPolicyTest {
         assertTrue(runs.accepts(43))
         assertTrue(runs.requestPause(43))
         assertFalse(runs.accepts(43))
+    }
+
+    @Test
+    fun policyEditCannotDropALivePauseQueuedBehindIt() {
+        for (released in listOf(false, true)) {
+            val runs = DownloadRuns()
+            assertTrue(runs.claim(42))
+            assertTrue(runs.requestPause(42))
+            if (released) runs.release(42)
+            runs.withdraw(sameApproval = true)
+            if (!released) runs.release(42)
+            assertTrue(runs.pausing(42))
+            assertFalse(runs.claim(43))
+            runs.finishPause(42)
+            assertTrue(runs.claim(43))
+            assertTrue(runs.requestPause(43))
+            runs.withdraw(sameApproval = false)
+            assertFalse(runs.pausing(43))
+        }
     }
 
     @Test

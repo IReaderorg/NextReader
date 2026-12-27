@@ -228,10 +228,13 @@ fn overfull_catalog_keeps_its_checkpoint_and_does_not_starve_the_next_book() {
             checkpoint: incremental
                 .then(|| updates::Checkpoint::for_scheduled_test(&conn, full.id)),
         };
-        assert_eq!(publish(db, &first, Some(&snapshot), &stop), Ok(Step::More));
+        assert_eq!(
+            publish(db, &first, Some(&snapshot), &stop, || true),
+            Ok(Step::More)
+        );
         assert_eq!(current().id, later.id);
         assert_eq!(
-            publish(db, &first, Some(&snapshot), &stop),
+            publish(db, &first, Some(&snapshot), &stop, || true),
             Ok(Step::Deferred)
         );
         assert!(load(db).expect("queue").jobs.is_empty());
@@ -270,12 +273,51 @@ fn overfull_catalog_keeps_its_checkpoint_and_does_not_starve_the_next_book() {
          BEGIN SELECT RAISE(ABORT,'storage failure'); END;",
     )
     .expect("inject write failure");
-    assert!(publish(db, &second, Some(&incoming), &stop).is_err());
+    // Retirement while waiting for the writer prevents even the attempted insert.
+    assert_eq!(
+        publish(db, &second, Some(&incoming), &stop, || false),
+        Ok(Step::Deferred)
+    );
+    assert!(publish(db, &second, Some(&incoming), &stop, || true).is_err());
     assert!(current() == second);
     assert!(load(db).expect("no partial queue").jobs.is_empty());
     conn.execute_batch("DROP TRIGGER fail_append;")
         .expect("restore storage");
-    assert_eq!(publish(db, &second, Some(&incoming), &stop), Ok(Step::More));
+    // The final platform callback can race onStopped while checking connectivity.
+    let stopped = Stop::default();
+    let mut first_call = true;
+    let interrupted = || {
+        if !std::mem::take(&mut first_call) {
+            stopped.defer();
+        }
+        true
+    };
+    assert_eq!(
+        publish(db, &second, Some(&incoming), &stopped, interrupted),
+        Ok(Step::Deferred)
+    );
+    assert!(current() == second);
+    // Admit the write but retire the session at the final checkpoint.
+    let mut admitted = true;
+    let once = || std::mem::take(&mut admitted);
+    assert_eq!(
+        publish(db, &second, Some(&incoming), &stop, once),
+        Ok(Step::Deferred)
+    );
+    assert!(current() == second);
+    let chapters: u32 = conn
+        .query_row(
+            "SELECT count(*) FROM linked_chapters WHERE book_id=?1",
+            [later.id],
+            |row| row.get(0),
+        )
+        .expect("original chapter only");
+    assert_eq!(chapters, 1);
+    assert!(load(db).expect("no retired work").jobs.is_empty());
+    assert_eq!(
+        publish(db, &second, Some(&incoming), &stop, || true),
+        Ok(Step::More)
+    );
     let jobs = load(db).expect("queue").jobs;
     assert_eq!(jobs.len(), 1);
     assert_eq!(jobs[0].book_id, later.id);

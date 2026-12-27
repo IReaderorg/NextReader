@@ -25,6 +25,18 @@ internal fun DownloadPolicy.wakeMode(waiting: List<Set<String>>): ExistingWorkPo
     else -> ExistingWorkPolicy.REPLACE
 }
 
+// A cold worker can fail to open a profile awaiting foreground migration.
+// Let a failed PENDING read reach DownloadWorker's bounded fallback. Only
+// charge a failed slice against a confirmed, still-owned queue.
+internal inline fun retryPendingSlice(
+    failed: Boolean, pending: () -> Boolean, recordFailure: () -> Unit,
+): Boolean {
+    if (!pending()) return false
+    if (!failed) return true
+    recordFailure()
+    return false
+}
+
 // WorkManager falls back to CONNECTED where a Wi-Fi request cannot be
 // expressed. Both workers still enforce the selected interface themselves.
 internal fun transferConstraints(wifi: Boolean, charging: Boolean, battery: Boolean = false): Constraints {
@@ -131,7 +143,7 @@ internal object DownloadSchedule {
         }
         try {
             if (old?.enabled == true) {
-                val id = active.withdraw()
+                val id = active.withdraw(sameApproval = old.epoch == next.epoch)
                 if (id > 0) NativeDownloads.interrupt(id)
                 if (!next.enabled) control(context, old, NativeDownloads.REVOKE)
             }
@@ -221,16 +233,15 @@ internal object DownloadSchedule {
         val work = WorkManager.getInstance(context)
         // A foreground request may already have scheduled a fresh selection.
         if (work.getWorkInfos(waiting).get(TIMEOUT, TimeUnit.SECONDS).isNotEmpty()) return false
-        if (!failed) return pending(context, id, current)
-        if (!active.accepts(id)) return false
-        val attempts = failures(tags)
-        if (attempts < MAX_RETRIES) {
-            submit(work, ExistingWorkPolicy.APPEND_OR_REPLACE, current, attempts + 1)
-        } else {
-            control(context, current, NativeDownloads.PAUSE)
-            cancel(context)
+        return retryPendingSlice(failed, { pending(context, id, current) && active.accepts(id) }) {
+            val attempts = failures(tags)
+            if (attempts < MAX_RETRIES) {
+                submit(work, ExistingWorkPolicy.APPEND_OR_REPLACE, current, attempts + 1)
+            } else {
+                control(context, current, NativeDownloads.PAUSE)
+                cancel(context)
+            }
         }
-        return false
     }
 
     @Synchronized

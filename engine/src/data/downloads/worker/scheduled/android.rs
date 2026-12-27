@@ -38,6 +38,7 @@ const COMPLETE: jint = 1;
 const CONTINUE: jint = 2;
 const RETRY: jint = 3;
 const FAILED: jint = -1;
+const SCHEMA_PENDING: &str = "downloads.migration";
 const SLICE_LIMIT: Duration = Duration::from_secs(120);
 
 fn checked(run: impl FnOnce() -> Result<jint, String>) -> jint {
@@ -88,11 +89,13 @@ impl Library {
         reader
             .execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")
             .map_err(|_| STORAGE)?;
-        if reader
+        let version = reader
             .query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0))
-            .map_err(|_| STORAGE)?
-            != SCHEMA_VERSION
-        {
+            .map_err(|_| STORAGE)?;
+        if (1..SCHEMA_VERSION).contains(&version) {
+            return Err(SCHEMA_PENDING.into());
+        }
+        if version != SCHEMA_VERSION {
             return Err(STORAGE.into());
         }
         Ok(Some(Self {
@@ -137,6 +140,11 @@ pub extern "system" fn session_epoch(
     .ok()
     .flatten()
     .unwrap_or(0)
+}
+
+#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_alertRevision")]
+pub extern "system" fn alert_revision(_: JNIEnv<'_>, _: JObject<'_>) -> jlong {
+    worker::alert_revision()
 }
 
 #[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_quietHours")]
@@ -288,6 +296,8 @@ pub extern "system" fn periodic_slice(
                         .call_method(&observer, "proceed", "()Z", &[])
                         .and_then(|value| value.z())
                         .unwrap_or(false)
+                    && worker::current(session)
+                    && Instant::now() < deadline
             })?;
             match step {
                 Step::Idle => return Ok(IDLE),
@@ -317,8 +327,13 @@ pub extern "system" fn run_slice(
             return Ok(RETRY);
         };
         let plan = Plan::new(epoch)?;
-        let Some(lib) = Library::open(string(&mut env, root)?)? else {
-            return Ok(IDLE);
+        let lib = match Library::open(string(&mut env, root)?) {
+            Ok(Some(lib)) => lib,
+            Ok(None) => return Ok(IDLE),
+            // A foreground migration can finish before WorkManager asks about
+            // pending rows. This was never an attempted download.
+            Err(error) if error == SCHEMA_PENDING => return Ok(RETRY),
+            Err(error) => return Err(error),
         };
         if !lib.has_owner(&plan.pattern)? {
             return Ok(IDLE);

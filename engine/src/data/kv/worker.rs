@@ -10,13 +10,32 @@ const ALERTS: &str = "flutter.platform.automation.v1";
 const DENIED: &str = "settings.unavailable";
 
 static SESSION: Mutex<i64> = Mutex::new(1);
+static AUTOMATION: Mutex<i64> = Mutex::new(1);
 
-/// Invalidate workers before a change and exclude new admissions until
-/// SQLite finishes. A reader never waits for a writer holding a database.
-pub(crate) fn changing() -> Result<MutexGuard<'static, i64>, String> {
-    let mut epoch = SESSION.lock().map_err(|_| DENIED)?;
+/// Invalidate before writing and keep the affected gate closed through commit
+/// or rollback. An automation edit alone must not interrupt an active worker.
+pub(super) fn changing(
+    affects: impl Fn(&str) -> bool,
+) -> Result<Option<MutexGuard<'static, i64>>, String> {
+    let gate = if affects(PRIVATE) {
+        &SESSION
+    } else if affects(ALERTS) {
+        &AUTOMATION
+    } else {
+        return Ok(None);
+    };
+    let mut epoch = gate.lock().map_err(|_| DENIED)?;
     *epoch = epoch.checked_add(1).ok_or(DENIED)?;
-    Ok(epoch)
+    Ok(Some(epoch))
+}
+
+/// Both counters only increase. Either change invalidates a cached window,
+/// including a clear of both settings that holds only the privacy gate.
+pub(crate) fn alert_revision() -> i64 {
+    let (Ok(session), Ok(automation)) = (SESSION.try_lock(), AUTOMATION.try_lock()) else {
+        return 0;
+    };
+    session.checked_add(*automation).unwrap_or(0)
 }
 
 pub(crate) fn current(epoch: i64) -> bool {
@@ -112,7 +131,10 @@ mod tests {
                 &serde_json::to_string(raw).expect("encode automation settings"),
             )
         };
+        let before = alert_revision();
+        assert!(before > 0);
         editor(r#"{"quietHoursEnabled":true, "quietStartMinute":15, "quietEndHour":7}"#);
+        assert!(alert_revision() > before);
         assert_eq!(quiet_hours(&reader).expect("configured hours"), [1335, 420]);
         assert!(current(first));
         editor(r#"{"quietHoursEnabled":true,"quietStartHour":24}"#);
@@ -123,7 +145,9 @@ mod tests {
         assert!(quiet_hours(&reader).is_err());
         editor(r#"{"quietHoursEnabled":false}"#);
 
+        let public = alert_revision();
         write(PRIVATE, "Bool", "true");
+        assert!(alert_revision() > public);
         assert!(!current(first));
         assert!(admit(&reader).is_err());
         assert!(quiet_hours(&reader).is_err());
@@ -140,11 +164,20 @@ mod tests {
         assert!(admit(&reader).is_err());
         remove(db, PRIVATE.into()).expect("remove malformed setting");
         let reopened = admit(&reader).expect("restored default");
+        let configured = alert_revision();
         clear(db, "flutter.".into(), Some(vec![ALERTS.into()])).expect("clear schedule settings");
+        assert!(alert_revision() > configured);
         assert!(current(reopened));
+        let edit = changing(|key| key == ALERTS).expect("begin an automation update");
+        assert_eq!(alert_revision(), 0);
+        assert!(current(reopened));
+        drop(edit);
         clear(db, "flutter.".into(), None).expect("clear privacy settings");
         assert!(!current(reopened));
-        let guard = changing().expect("begin a privacy update");
+        let guard = changing(|key| key == PRIVATE)
+            .expect("begin a privacy update")
+            .expect("private setting");
+        assert_eq!(alert_revision(), 0);
         assert!(admit(&reader).is_err());
         assert!(!current(*guard));
     }

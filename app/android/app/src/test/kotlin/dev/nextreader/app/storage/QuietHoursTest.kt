@@ -1,10 +1,59 @@
 package dev.nextreader.app.storage
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QuietHoursTest {
+    @Test
+    fun checkpointsReuseOnlyTheWindowAndPublicationAlwaysReadsAgain() {
+        var revision = 1L
+        var reads = 0
+        val hours = intArrayOf(22 * 60, 8 * 60)
+        val window = NotificationWindow({ revision }) {
+            reads++
+            hours
+        }
+        assertTrue(window.allows { 21 * 60 })
+        hours[0] = 23 * 60
+        assertFalse(window.allows { 22 * 60 })
+        assertTrue(window.allows { 8 * 60 })
+        assertEquals(1, reads)
+        revision++
+        assertTrue(window.allows { 22 * 60 })
+        assertEquals(2, reads)
+        hours[0] = 22 * 60
+        assertFalse(window.allows(fresh = true) { 22 * 60 })
+        assertEquals(3, reads)
+    }
+
+    @Test
+    fun privateUnavailableAndChangingPoliciesSuppressAlerts() {
+        var revision = 1L
+        var hours: IntArray? = intArrayOf()
+        val window = NotificationWindow({ revision }) {
+            if (revision == 2L) revision++
+            hours
+        }
+        assertTrue(window.allows { 720 })
+        revision = 0L
+        assertFalse(window.allows { 720 })
+        revision = 2L
+        assertFalse(window.allows { 720 })
+        hours = null
+        assertFalse(window.allows { 720 })
+        // A temporary read error must not suppress the rest of the run.
+        hours = intArrayOf()
+        assertTrue(window.allows { 720 })
+        revision++
+        hours = intArrayOf(1440, 0)
+        assertFalse(window.allows { 720 })
+        revision++
+        hours = intArrayOf()
+        assertTrue(window.allows { 720 })
+    }
+
     @Test
     fun overnightIncludesStartAndExcludesEnd() {
         val start = 22 * 60 + 15

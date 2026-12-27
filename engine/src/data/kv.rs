@@ -119,6 +119,8 @@ pub fn import_legacy(db: &str, source: LegacySource, entries: Vec<KvEntry>) -> R
             validate_entry(&entry.value_type, &entry.value_json)?;
         }
     }
+    #[cfg(any(test, target_os = "android"))]
+    let _change = worker::changing(|key| seen.contains(key))?;
     let mut library = SqliteLibrary::open(db)?;
     let conn = library.connection();
     let tx = conn
@@ -217,9 +219,7 @@ pub fn set(db: &str, key: String, value_type: String, value_json: String) -> Res
     }
     validate_entry(&value_type, &value_json)?;
     #[cfg(any(test, target_os = "android"))]
-    let _change = (key == worker::PRIVATE)
-        .then(worker::changing)
-        .transpose()?;
+    let _change = worker::changing(|setting| key == setting)?;
     let mut library = SqliteLibrary::open(db)?;
     library
         .connection()
@@ -239,9 +239,7 @@ pub fn set(db: &str, key: String, value_type: String, value_json: String) -> Res
 pub fn remove(db: &str, key: String) -> Result<(), String> {
     validate_key(&key)?;
     #[cfg(any(test, target_os = "android"))]
-    let _change = (key == worker::PRIVATE)
-        .then(worker::changing)
-        .transpose()?;
+    let _change = worker::changing(|setting| key == setting)?;
     let mut library = SqliteLibrary::open(db)?;
     library
         .connection()
@@ -252,12 +250,12 @@ pub fn remove(db: &str, key: String) -> Result<(), String> {
 
 pub fn clear(db: &str, prefix: String, allow_list: Option<Vec<String>>) -> Result<(), String> {
     #[cfg(any(test, target_os = "android"))]
-    let _change = (worker::PRIVATE.starts_with(&prefix)
-        && allow_list
-            .as_ref()
-            .is_none_or(|keys| keys.iter().any(|k| k == worker::PRIVATE)))
-    .then(worker::changing)
-    .transpose()?;
+    let _change = worker::changing(|setting| {
+        setting.starts_with(&prefix)
+            && allow_list
+                .as_ref()
+                .is_none_or(|keys| keys.iter().any(|k| k == setting))
+    })?;
     let mut library = SqliteLibrary::open(db)?;
     let tx = library
         .connection()

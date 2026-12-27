@@ -76,10 +76,12 @@ internal class DownloadRuns {
     }
 
     @Synchronized
-    fun withdraw(): Long {
+    fun withdraw(sameApproval: Boolean = false): Long {
+        // A live Pause tap can be queued behind a policy edit. Keep its slot
+        // until the command runs, even if the interrupted worker has exited.
+        if (cold || !sameApproval) pausing = 0L
         cold = false
         withdrawn = true
-        pausing = 0L
         return active
     }
 
