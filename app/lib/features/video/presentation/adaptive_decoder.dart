@@ -14,17 +14,27 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
   const ahead = low ? 10 : 24;
   const capacity = (low ? 3 : 8) * 1024 * 1024 * 8;
   let plan, lanes = [], timer, refreshTimer, epoch = 0, pending = false;
+  let pumpAgain = false;
   let variants = [], refreshing = false, missed = 0, retries = 0;
   let liveStart = 0, liveEdge = 0, hiddenPause = false;
   let target = resumeAt, selected = preferred.quality, spoken = preferred.audio, estimate = 0;
   let committedQuality = '', choiceRevision = 0, committing = false;
   let stopped = false, fault = false, seekRevision = 0;
+  function disconnect() {
+    if (stop.aborted) return;
+    clearTimeout(timer);
+    clearTimeout(refreshTimer);
+    ms.removeEventListener('sourceopen', openPlan);
+    video.removeEventListener('seeking', seek);
+    video.removeEventListener('loadedmetadata', ready);
+    video.removeEventListener('play', wake);
+    document.removeEventListener('visibilitychange', visibility);
+    scope.abort();
+  }
   function failed() {
     if (stopped || fault) return;
     fault = true;
-    clearTimeout(timer);
-    clearTimeout(refreshTimer);
-    scope.abort();
+    disconnect();
     audio.hidden = true;
     audio.options.length = 0;
     onError();
@@ -378,7 +388,9 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
   }
   async function pump() {
     if (stop.aborted || !lanes.length) return;
-    if (pending) { schedule(120); return; }
+    // A seek, menu choice or plan refresh can land during a slow append.
+    // Wake once on completion instead of polling the same in-flight work.
+    if (pending) { pumpAgain = true; return; }
     pending = true;
     const version = epoch;
     const request = seekRevision;
@@ -404,10 +416,18 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
       }
     } catch (error) {
       if (version !== epoch || stop.aborted) return;
+      // Keep the existing retry delay authoritative after a fragment error.
+      pumpAgain = false;
       if (plan.live && (error.temporary || error.expiredFragment) && ++retries <= 2) {
         scheduleRefresh(500 * retries);
       } else failed();
-    } finally { pending = false; }
+    } finally {
+      pending = false;
+      if (pumpAgain) {
+        pumpAgain = false;
+        schedule(0);
+      }
+    }
   }
   function scheduleRefresh(delay) {
     clearTimeout(refreshTimer);
@@ -417,6 +437,7 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     if (stop.aborted || refreshing || !plan.live) return;
     if (video.paused && document.hidden && target == null) {
       hiddenPause = true;
+      pumpAgain = false;
       clearTimeout(timer);
       return;
     }
@@ -566,7 +587,10 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     }
     schedule(0);
   }
-  ms.addEventListener('sourceopen', () => readPlan(true).catch(failed), {once:true});
+  function openPlan() {
+    if (!stop.aborted) readPlan(true).catch(failed);
+  }
+  ms.addEventListener('sourceopen', openPlan, {once:true});
   video.addEventListener('seeking', seek);
   video.addEventListener('loadedmetadata', ready);
   video.addEventListener('play', wake);
@@ -581,15 +605,10 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     willPlay() { return target != null && autoplay; },
     pause() { autoplay = false; },
     close() {
+      if (stopped) return;
       stopped = true;
       ++epoch;
-      clearTimeout(timer);
-      clearTimeout(refreshTimer);
-      scope.abort();
-      video.removeEventListener('seeking', seek);
-      video.removeEventListener('loadedmetadata', ready);
-      video.removeEventListener('play', wake);
-      document.removeEventListener('visibilitychange', visibility);
+      disconnect();
       URL.revokeObjectURL(address);
     }
   };

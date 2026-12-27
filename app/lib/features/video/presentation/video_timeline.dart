@@ -71,6 +71,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   final _field = FocusNode();
   _TranscriptSearch? _find;
   bool _resumeFollow = false;
+  bool _deferredFollow = false;
   bool _sampling = false;
   late int _timingTrack;
   String Function(AppStrings)? _timingMessage;
@@ -120,11 +121,16 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) return;
+    if (state == AppLifecycleState.resumed) {
+      if (_timed) setState(() {});
+      if (_deferredFollow) _follow();
+      return;
+    }
+    _find?.pause();
     final busy = _sampling;
     _cancelSample();
     _copySession++;
-    if (busy || _copyAllowed) setState(() {});
+    if (busy || _copyAllowed || _timed) setState(() {});
   }
 
   void _bind() {
@@ -148,6 +154,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
         ReadingScope.maybeOf(context)?.incognito == false;
     if (ModalRoute.isCurrentOf(context) == false ||
         _boundSecurity && wasAllowed != _copyAllowed) {
+      _find?.pause();
       _copySession++;
       _cancelSample();
     }
@@ -163,6 +170,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
       _retired = true;
       _stopSearch();
     }
+    if (_deferredFollow && _visible) _follow();
   }
 
   @override
@@ -244,6 +252,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
 
   void _reset() {
     _copySession++;
+    _deferredFollow = false;
     _stopSearch();
     _timingTrack = _captions.timingTrack;
     _timingMessage = null;
@@ -288,7 +297,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   }
 
   void _openSearch() {
-    if (_retired || _markers || _rows.isEmpty) return;
+    if (!_visible || _markers || _rows.isEmpty) return;
     if (_find == null) {
       setState(() {
         _resumeFollow = _timed && !_paused.value;
@@ -300,7 +309,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
           captions: _timed ? _captions : null,
           origin: _current ?? _pivot,
           onJump: (index) {
-            if (!mounted || _retired || _markers || _find == null) return;
+            if (!_visible || _markers || _find == null) return;
             _resumeFollow = false;
             setState(() {
               _request++;
@@ -439,11 +448,18 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   }
 
   void _follow() {
+    _deferredFollow = false;
     if (_retired ||
         _queued ||
         _paused.value ||
         _markers ||
         !_timed && !_canFollowProvider) {
+      return;
+    }
+    // While covered, keep just the latest native cue. Do not wake layout
+    // or move the hidden scroll position for every caption.
+    if (!_visible) {
+      _deferredFollow = _timed;
       return;
     }
     _queued = true;
@@ -453,7 +469,11 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
           _retired ||
           _paused.value ||
           _markers ||
-          !_timed && (!_canFollowProvider || !_visible)) {
+          !_timed && !_canFollowProvider) {
+        return;
+      }
+      if (!_visible) {
+        _deferredFollow = _timed;
         return;
       }
       // Rapid scrubbing may return to the same cue within a frame. Its
@@ -573,7 +593,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
                         child: Material(
                           type: MaterialType.transparency,
                           child: ListenableBuilder(
-                            listenable: _timed && !_markers
+                            listenable: _timed && !_markers && _visible
                                 ? _captions.focused
                                 : _sample,
                             builder: (_, child) => _TranscriptCursor(
@@ -644,11 +664,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   }
 
   void _seekMarker(int position) {
-    if (_retired ||
-        !_markers ||
-        !widget.seekable ||
-        position < 0 ||
-        ModalRoute.isCurrentOf(context) == false) {
+    if (!_visible || !_markers || !widget.seekable || position < 0) {
       return;
     }
     Navigator.pop(context, position);
@@ -913,13 +929,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   }
 
   bool _cueAvailable(List<SubtitleCue> rows) =>
-      mounted &&
-      !_retired &&
-      !_markers &&
-      identical(rows, _rows) &&
-      _security?.sealed != true &&
-      _security?.coverSession == _session &&
-      ModalRoute.isCurrentOf(context) != false;
+      _visible && !_markers && identical(rows, _rows);
 
   Widget _timingStatus(AppStrings s) => Row(
     children: [
@@ -956,7 +966,6 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
         _timed &&
         identical(captions, _captions) &&
         captions.canAdjustTiming &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
         (!match || index != null && _find?.canActOn(index) == true);
     if (_sampling ||
         !available() ||
