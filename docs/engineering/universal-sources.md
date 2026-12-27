@@ -2,7 +2,7 @@
 
 [Execution order](productivity-roadmap.md#execution-order) · [Current ABI and checks](source-compatibility.md) · [Source CLI](source-cli.md) · [Workflow inventory](workflow-inventory.md) · [UI checks](ireader-screen-coverage.md#sources-details-and-chapters)
 
-This is the implementation and verification plan for phases 11, 14–16, 20 and 22–29. **Keep the list of sources unchanged.** Work in the Omnira host and the separate `nextreader-sources` SDK, factory and build tools. Use the existing compiled modules, fixtures and data-only test vectors. No new sources, demos, site ports, registrations, hardcoded sites, remote index changes or publication. Read IReader and its `source-api` as a reference only.
+This is the implementation and verification plan for phases 11, 14–16, 20 and 22–29. **Keep the shipping catalog unchanged.** Work in the Omnira host and the separate `nextreader-sources` SDK, factory and build tools. Keep explicitly authorized ports in isolated trials until real in-app acceptance. Read the [shared migration reference](../../../nextreader-sources/MIGRATIONS.md) before revisiting an extension. No hardcoded sites, public index changes or publication. Read IReader and its `source-api` as a reference only.
 
 ## Baseline and compatibility
 
