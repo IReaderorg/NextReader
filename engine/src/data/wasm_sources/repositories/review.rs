@@ -11,7 +11,7 @@ use super::{
 };
 use crate::data::cover;
 use nextreader_source_host::repository::{
-    DependencySnapshot, RepoSourceEntry, ReviewedModule, parse_repository_index,
+    DependencySnapshot, RepoSourceEntry, ReviewedModule, parse_repository_index, same_grants,
 };
 use nextreader_source_sdk::protocol::ABI_VERSION;
 use std::collections::BTreeMap;
@@ -88,8 +88,8 @@ fn matches_previous(old: &InstalledWasmSource, entry: &RepoSourceEntry, url: &st
         && old.abi == entry.abi
         && old.nsfw == entry.nsfw
         && old.lang.eq_ignore_ascii_case(&entry.lang)
-        && old.approved_origins == entry.origins
-        && old.cover_origins == entry.cover_origins
+        && same_grants(&old.approved_origins, &entry.origins)
+        && same_grants(&old.cover_origins, &entry.cover_origins)
         && old.repository_url.as_deref() == Some(url)
 }
 
@@ -495,4 +495,74 @@ pub fn install(
         source_changed(dir, &saved.id);
         Ok(map_installed(saved))
     })
+}
+
+#[test]
+fn root_slashes_preserve_dependency_updates_and_exact_rollback_grants() {
+    use serde_json::json;
+
+    let tmp = tempfile::tempdir().expect("temporary profile");
+    let url = "https://repository.example.test/index.json";
+    let release = |version: u32, hash: &str| {
+        json!({
+            "id": "test.fixture.novel", "name": "Fixture", "lang": "en",
+            "abi": ABI_VERSION, "version": version, "sha256": hash.repeat(64),
+            "origins": ["https://fixture.example.test/", "https://cdn.example.test/"],
+            "cover_origins": ["https://covers.example.test/"],
+            "wasm_url": "https://repository.example.test/fixture.wasm"
+        })
+    };
+    let mut upgrade = release(3, "c");
+    upgrade["dependencies"] = json!(["test.fixture.helper"]);
+    upgrade["requirements"] = json!([{"id": "test.fixture.helper", "min_version": 1}]);
+    let bytes = serde_json::to_vec(&json!({
+        "repo_version": 1, "sources": [upgrade], "releases": [release(1, "a")]
+    }))
+    .expect("index");
+    let index = fetch::offline_index(tmp.path().to_str().expect("path"), url, bytes);
+    let mut rows = releases::parse(&index.bytes, url)
+        .expect("valid index")
+        .rows;
+    let installed = |id: &str, version, hash: &str| InstalledWasmSource {
+        id: id.into(),
+        name: "Fixture".into(),
+        lang: "en".into(),
+        version,
+        abi: ABI_VERSION,
+        nsfw: false,
+        enabled: true,
+        sha256: hash.repeat(64),
+        approved_origins: vec![
+            "https://fixture.example.test".into(),
+            "https://cdn.example.test".into(),
+        ],
+        cover_origins: vec!["https://covers.example.test".into()],
+        repository_url: Some(url.into()),
+        wasm_filename: format!("{id}-{}.wasm", hash.repeat(12)),
+        description: String::new(),
+    };
+    let snapshot = DependencySnapshot {
+        active: vec![
+            installed("test.fixture.novel", 2, "b"),
+            installed("test.fixture.helper", 1, "d"),
+        ],
+        previous: vec![installed("test.fixture.novel", 1, "a")],
+        requirements: BTreeMap::new(),
+        grouped: Default::default(),
+    };
+    let offers_for = |rows: &[Release]| {
+        let choices = offers(&index, rows, &snapshot).expect("review");
+        assert_eq!(choices.len(), 2);
+        (choices[0].compatible, choices[1].rollback.is_some())
+    };
+    assert_eq!(offers_for(&rows), (true, true));
+    let retained = &snapshot.previous[0];
+    let different_path = format!("{url}/");
+    assert!(!matches_previous(retained, &rows[1].entry, &different_path));
+    rows[0].entry.origins.swap(0, 1);
+    rows[1].entry.origins.swap(0, 1);
+    assert_eq!(offers_for(&rows), (false, false));
+    rows[1].entry.origins.swap(0, 1);
+    rows[1].entry.cover_origins.clear();
+    assert_eq!(offers_for(&rows), (false, false));
 }

@@ -34,6 +34,8 @@ pub mod preferences;
 pub mod repositories;
 mod resolution;
 pub mod saved;
+#[cfg(test)]
+mod update_tests;
 pub mod video;
 
 pub use browser::{source_begin_webview, source_cache_webview_checked};
@@ -536,6 +538,7 @@ pub fn list_repositories(dir: &str) -> Result<Vec<String>, String> {
 }
 
 pub fn add_repository(dir: &str, url: &str) -> Result<(), String> {
+    let _guard = source_write_guard();
     SourceInstaller::new(dir).add_repository(url)
 }
 
@@ -725,12 +728,12 @@ pub fn install_from_url(
 ) -> Result<WasmInstalledSource, String> {
     install_repository_module(
         dir,
-        wasm_url,
+        (wasm_url, None),
         WasmVerification::Digest(expected_sha256),
-        None,
         approved_origins,
         cover_origins,
         repository_url,
+        |url, limit| download_public_https(url, limit, transport()),
     )
 }
 
@@ -744,7 +747,7 @@ pub fn install_from_url_for_source(
     }
     install_repository_module(
         dir,
-        &entry.wasm_url,
+        (&entry.wasm_url, entry.icon_url.as_deref()),
         WasmVerification::Repository {
             source_id: &entry.id,
             sha256: &entry.sha256,
@@ -753,24 +756,90 @@ pub fn install_from_url_for_source(
             nsfw: entry.nsfw,
             lang: &entry.lang,
         },
-        entry.icon_url.as_deref(),
         entry.origins,
         entry.cover_origins,
         repository_url,
+        |url, limit| download_public_https(url, limit, transport()),
     )
+}
+
+#[derive(PartialEq, Eq)]
+struct TransferReview {
+    sources: Vec<InstalledWasmSource>,
+    listed: bool,
+    revision: Option<(std::time::SystemTime, u64)>,
+}
+
+// Read under the installation guard. list_sources validates each binary
+// filename before it can be used to check for a same-digest replacement.
+fn transfer_review(
+    dir: &str,
+    installer: &SourceInstaller,
+    verification: WasmVerification<'_>,
+    repository: Option<&url::Url>,
+) -> Result<TransferReview, String> {
+    let mut sources = installer.list_sources()?;
+    let root = std::path::Path::new(dir);
+    let path = match verification {
+        WasmVerification::Repository {
+            source_id, nsfw, ..
+        } => {
+            sources.retain(|row| row.id.eq_ignore_ascii_case(source_id));
+            if let Some(row) = sources.first()
+                && (row.id != source_id || row.nsfw != nsfw)
+            {
+                return Err("source.conflict".into());
+            }
+            sources
+                .first()
+                .map(|row| root.join("wasm").join(&row.wasm_filename))
+        }
+        // Digest-only clients cannot identify the affected row before transfer.
+        WasmVerification::Digest(_) => Some(root.join("registry.json")),
+    };
+    let revision = match path.map(std::fs::symlink_metadata).transpose() {
+        Ok(Some(file)) if file.is_file() => {
+            let modified = file.modified().map_err(|_| "registry.unavailable")?;
+            Some((modified, file.len()))
+        }
+        Ok(None) => None,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        _ => return Err("registry.unavailable".into()),
+    };
+    let listed = match repository {
+        Some(url) => installer
+            .list_repositories()?
+            .iter()
+            .any(|r| r == url.as_str()),
+        None => false,
+    };
+    Ok(TransferReview {
+        sources,
+        listed,
+        revision,
+    })
 }
 
 fn install_repository_module(
     dir: &str,
-    wasm_url: &str,
+    (wasm_url, icon_url): (&str, Option<&str>),
     verification: WasmVerification<'_>,
-    icon_url: Option<&str>,
     approved_origins: Vec<String>,
     cover_origins: Vec<String>,
     repository_url: Option<String>,
+    download: impl FnOnce(&str, usize) -> Result<Vec<u8>, String>,
 ) -> Result<WasmInstalledSource, String> {
-    repositories::allow_legacy(dir, repository_url.as_deref(), wasm_url, verification)?;
-    let bytes = download_public_https(wasm_url, MAX_WASM_DOWNLOAD_BYTES, transport())?;
+    let installer = SourceInstaller::new(dir);
+    let repository = repository_url
+        .as_deref()
+        .and_then(|s| url::Url::parse(s).ok());
+    let review = || transfer_review(dir, &installer, verification, repository.as_ref());
+    let selected = {
+        let _guard = source_guard();
+        repositories::allow_legacy(dir, repository_url.as_deref(), wasm_url, verification)?;
+        review()?
+    };
+    let bytes = download(wasm_url, MAX_WASM_DOWNLOAD_BYTES)?;
     // Only an explicitly selected, digest-matching package can use the
     // current review. All network and decoding complete outside the guard.
     let artwork = match (verification, repository_url.as_deref(), icon_url) {
@@ -786,11 +855,14 @@ fn install_repository_module(
         _ => None,
     };
     let _guard = source_write_guard();
+    if selected != review()? {
+        return Err("source.conflict".into());
+    }
     repositories::allow_legacy(dir, repository_url.as_deref(), wasm_url, verification)?;
     if matches!(verification, WasmVerification::Digest(_)) {
         repositories::allow_local(dir, host(), &bytes)?;
     }
-    let installed = SourceInstaller::new(dir).install_wasm_verified(
+    let installed = installer.install_wasm_verified(
         host(),
         &bytes,
         Some(verification),

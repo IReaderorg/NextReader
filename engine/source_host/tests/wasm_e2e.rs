@@ -945,6 +945,116 @@ fn external_repository_and_installer_verify_sha256_and_keep_zero_hardcoded_sourc
 }
 
 #[test]
+fn installer_rejects_a_rating_change_even_when_disabled() {
+    let tmp = tempfile::tempdir().expect("profile");
+    let installer = SourceInstaller::new(tmp.path());
+    let host = WasmSourceHost::default();
+    let wasm = load_fixture_wasm();
+    let install = |bytes: &[u8]| {
+        installer.install_wasm(
+            &host,
+            bytes,
+            None,
+            vec!["https://fixture.example.test".into()],
+            vec![],
+            None,
+        )
+    };
+    let row = install(&wasm).expect("install");
+    installer.set_enabled(&row.id, false).expect("disable");
+    // Model a pre-existing private installation without adding another guest.
+    let path = tmp.path().join("registry.json");
+    let mut registry: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("read")).expect("registry");
+    registry["sources"][0]["nsfw"] = json!(true);
+    let original = serde_json::to_vec(&registry).expect("encode");
+    std::fs::write(&path, &original).expect("private rating");
+    let mut update = wasm.clone();
+    update.extend_from_slice(&[0, 1, 0]);
+    for candidate in [&wasm, &update] {
+        assert_eq!(
+            install(candidate).expect_err("rating changed"),
+            "source.conflict"
+        );
+        assert_eq!(std::fs::read(&path).expect("unchanged registry"), original);
+        assert_eq!(installer.read_wasm(&row.id).expect("original guest"), wasm);
+    }
+}
+
+#[test]
+fn installer_keeps_the_browser_handoff_if_reapproval_cannot_commit() {
+    let tmp = tempfile::tempdir().expect("profile");
+    let root = tmp.path();
+    let installer = SourceInstaller::new(root);
+    let host = WasmSourceHost::default();
+    let wasm = load_fixture_wasm();
+    let site = "https://fixture.example.test";
+    let approve =
+        |covers| installer.install_wasm(&host, &wasm, None, vec![site.into()], covers, None);
+    let row = approve(vec![]).expect("install");
+    let file = root.join("wasm").join(&row.wasm_filename);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&file)
+        .expect("module")
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000))
+        .expect("distinct previous revision");
+    let revision = || {
+        installer
+            .webview_revision(&row.id, site)
+            .expect("browser approval")
+    };
+    let before = revision();
+    let stage = root.join("registry.json.tmp");
+    std::fs::create_dir(&stage).expect("block registry replacement");
+    let covers = vec!["https://images.example.test".to_owned()];
+    assert_eq!(
+        approve(covers.clone()).expect_err("blocked"),
+        "registry.unavailable"
+    );
+    assert_eq!(installer.list_sources().expect("registry").remove(0), row);
+    assert_eq!(revision(), before);
+    std::fs::remove_dir(stage).expect("unblock");
+    assert_eq!(
+        approve(covers.clone()).expect("retry").cover_origins,
+        covers
+    );
+    assert_ne!(revision(), before);
+    std::fs::write(&file, b"damaged").expect("damage");
+    approve(covers).expect("repair identical registered digest");
+    assert_eq!(installer.read_wasm(&row.id).expect("repaired"), wasm);
+}
+
+#[test]
+fn installer_normalizes_root_grants_without_authorizing_cover_pages() {
+    let tmp = tempfile::tempdir().expect("profile");
+    let installer = SourceInstaller::new(tmp.path());
+    let host = WasmSourceHost::default();
+    let wasm = load_fixture_wasm();
+    let site = "https://fixture.example.test";
+    let images = "https://images.example.test";
+    let install = |origin: String| {
+        installer.install_wasm(
+            &host,
+            &wasm,
+            None,
+            vec![origin],
+            vec![format!("{images}/")],
+            None,
+        )
+    };
+    let row = install(format!("{site}/")).expect("install root grants");
+    let reopened = SourceInstaller::new(tmp.path());
+    let saved = reopened.list_sources().expect("registry").remove(0);
+    assert_eq!(saved.approved_origins, [site]);
+    assert_eq!(saved.cover_origins, [images]);
+    reopened.webview_revision(&row.id, site).expect("page");
+    assert!(reopened.webview_revision(&row.id, images).is_err());
+    assert!(install(format!("{site}/unapproved")).is_err());
+    assert_eq!(reopened.list_sources().expect("unchanged"), [saved]);
+}
+
+#[test]
 fn repository_install_binds_the_selected_id_before_writing() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let root = tmp.path().join("sources");

@@ -447,6 +447,18 @@ pub(crate) fn is_valid_sha256(hex: &str) -> bool {
     hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// Compare previously validated origin grants in the original order. Manifest
+/// roots can include a slash, while saved grants use the bare origin. Never
+/// normalize repository URLs, paths or the distinction between grant lists.
+pub fn same_grants<'a>(
+    left: impl IntoIterator<Item = &'a String>,
+    right: impl IntoIterator<Item = &'a String>,
+) -> bool {
+    left.into_iter()
+        .map(|s| s.trim_end_matches('/'))
+        .eq(right.into_iter().map(|s| s.trim_end_matches('/')))
+}
+
 fn validate_origin_str(raw: &str, allow_loopback: bool) -> Result<String, String> {
     let url = if allow_loopback {
         url::Url::parse(raw).map_err(|e| format!("invalid origin '{raw}': {e}"))?
@@ -867,8 +879,8 @@ impl SourceInstaller {
     ) -> Result<(InstalledWasmSource, Option<InstalledWasmSource>), String> {
         let PendingInstall {
             prepared,
-            approved_origins,
-            cover_origins,
+            mut approved_origins,
+            mut cover_origins,
             repository_url,
             ..
         } = pending;
@@ -939,6 +951,11 @@ impl SourceInstaller {
             .map(|i| reg.previous.remove(i));
         if let Some(previous) = retained {
             reg.previous.push(previous);
+        }
+        // Preflight checked these exact strings with validate_origin_str.
+        // Store the bare origins NetworkPolicy compares, keeping each grant separate.
+        for origin in approved_origins.iter_mut().chain(&mut cover_origins) {
+            origin.truncate(origin.trim_end_matches('/').len());
         }
         let installed = InstalledWasmSource {
             id: manifest.id.clone(),
@@ -1127,5 +1144,57 @@ mod tests {
             assert!(manifest_origins(&[raw.to_owned()]).is_err());
         }
         assert_eq!(manifest_origins(&bases).expect("origins")[0], selected[0]);
+    }
+
+    #[test]
+    fn reviewed_set_update_accepts_only_the_same_primary_origin_with_a_root_slash() {
+        let tmp = tempfile::tempdir().expect("temporary profile");
+        let installer = SourceInstaller::new(tmp.path());
+        let host = WasmSourceHost::default();
+        let mut bytes = fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm"
+        ))
+        .expect("compiled fixture");
+        let repo = "https://repository.example.test/index.json";
+        let old = installer
+            .install_wasm(
+                &host,
+                &bytes,
+                None,
+                vec!["https://fixture.example.test".into()],
+                Vec::new(),
+                Some(repo.into()),
+            )
+            .expect("existing installation");
+
+        // Exercise the registry boundary with a synthetic next release. The
+        // empty custom section gives the candidate its own digest and file.
+        bytes.extend_from_slice(&[0, 1, 0]);
+        let update = |origin: &str| {
+            let approved_origins = vec![origin.to_owned()];
+            let mut prepared = preflight(&host, &bytes, None, &approved_origins, &[], false)
+                .expect("valid candidate grants");
+            prepared.manifest.version = old.version + 1;
+            let pending = PendingInstall {
+                prepared,
+                bytes: &bytes,
+                approved_origins,
+                cover_origins: Vec::new(),
+                repository_url: Some(repo.into()),
+            };
+            installer.commit_modules(&host, vec![pending], Some(&[]))
+        };
+        assert_eq!(
+            update("https://other.example.test/").expect_err("changed primary"),
+            "source.dependency_conflict"
+        );
+        assert_eq!(
+            installer.list_sources().expect("unchanged"),
+            std::slice::from_ref(&old)
+        );
+        let saved = update("https://fixture.example.test/").expect("equivalent primary");
+        assert_eq!(saved[0].approved_origins, old.approved_origins);
+        assert_eq!(installer.release_history().expect("retained").1, [old]);
     }
 }

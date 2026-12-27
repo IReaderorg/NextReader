@@ -219,3 +219,19 @@ pub(super) fn fetch(dir: &str, url: &str) -> Result<Arc<Index>, String> {
 pub fn index_bytes(dir: &str, url: &str) -> Result<Vec<u8>, String> {
     Ok(fetch(dir, url)?.bytes.to_vec())
 }
+
+#[cfg(test)]
+pub(super) fn offline_index(dir: &str, url: &str, bytes: Vec<u8>) -> Index {
+    Index {
+        scope: scope(dir, url),
+        policy: preferences::load(dir, url).expect("offline policy"),
+        issued: Instant::now(),
+        nonce: "review".into(),
+        digest: sha256_hex(&bytes),
+        bytes: bytes.into(),
+        validator: None,
+        unchanged: false,
+        sequence: None,
+        expires: None,
+    }
+}

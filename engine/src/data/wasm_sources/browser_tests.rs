@@ -6,7 +6,7 @@ use nextreader_source_host::{cache::MAX_CACHED_ENTRY_BYTES, webview::find_webvie
 const ORIGIN: &str = "https://fixture.example.test";
 const ID: &str = "test.fixture.novel";
 
-fn fixture() -> Vec<u8> {
+pub(super) fn fixture() -> Vec<u8> {
     std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm"

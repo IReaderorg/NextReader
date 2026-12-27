@@ -144,7 +144,10 @@ impl<'a> Resolver<'a> {
                 && !self.held.contains(entry.id.as_str())
                 && old.version < entry.version
                 && old.sha256 != entry.sha256
-                && old.approved_origins.first() == entry.origins.first()
+                && nextreader_source_host::repository::same_grants(
+                    old.approved_origins.first(),
+                    entry.origins.first(),
+                )
         })
     }
 

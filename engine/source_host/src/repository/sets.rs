@@ -230,12 +230,19 @@ impl SourceInstaller {
                 if reuse.is_some()
                     && (old.repository_url != item.repository_url
                         || old.nsfw != item.prepared.manifest.nsfw
-                        || old.approved_origins.first() != item.approved_origins.first()
+                        || !super::same_grants(
+                            old.approved_origins.first(),
+                            item.approved_origins.first(),
+                        )
                         || old.version >= item.prepared.manifest.version
                         || old.sha256 == item.prepared.actual_sha
                         || (index != 0 && !old.enabled))
                 {
                     return Err(CONFLICT.into());
+                }
+                // Single-module installs must not reclassify an existing ID either.
+                if reuse.is_none() && old.nsfw != item.prepared.manifest.nsfw {
+                    return Err(STALE.into());
                 }
                 if old.sha256 == item.prepared.actual_sha {
                     continue;
@@ -285,6 +292,13 @@ impl SourceInstaller {
         let publish = (|| {
             for (row, bytes) in rows.iter().zip(blobs) {
                 let target = self.binary_path(row)?;
+                // A failed registry write must not invalidate an active browser
+                // revision. Still repair a missing or damaged registered file.
+                if existing.contains_key(&row.wasm_filename)
+                    && super::read_module(&target).is_ok_and(|saved| saved.as_slice() == bytes)
+                {
+                    continue;
+                }
                 let stage = target.with_extension("wasm.stage");
                 publish_install_file(&target, &stage, bytes).map_err(|_| STORAGE)?;
                 if !existing.contains_key(&row.wasm_filename) {
