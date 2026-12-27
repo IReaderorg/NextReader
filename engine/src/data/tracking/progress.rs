@@ -49,16 +49,6 @@ pub fn review_progress(
     load().map_err(TrackIssue::public)
 }
 
-// Keep the local snapshot short. Neither provider call holds a DB connection.
-fn current_book(db: &str, operation: &Operation<'_>, id: u32) -> Result<TrackingLinkedBook> {
-    let mut library = SqliteLibrary::open(db).map_err(|_| Storage)?;
-    let tx = library.connection().transaction().map_err(|_| Storage)?;
-    let book = sync::local_books(&tx, [id])?.pop().ok_or(Stale)?;
-    credentials::require_unlocked(&tx).map_err(|_| Storage)?;
-    operation.check(&tx)?;
-    Ok(book)
-}
-
 pub fn send_progress(
     db: &str,
     tracker: Tracker,
@@ -73,7 +63,8 @@ pub fn send_progress(
         }
         let (operation, row) = Operation::begin(db, tracker, Some(revision))?;
         let mut account = row.snapshot?.ok_or(Stale)?;
-        let current = review(&account, current_book(db, &operation, id)?)?;
+        let reviewed = sync::current_book(db, &operation, id)?;
+        let current = review(&account, reviewed.book.clone())?;
         if current != item {
             return Err(Stale);
         }
@@ -84,7 +75,7 @@ pub fn send_progress(
         if Some(remote.reading) != current.previous {
             return Err(Conflict);
         }
-        if current_book(db, &operation, id)? != current.book {
+        if sync::current_book(db, &operation, id)? != reviewed {
             return Err(Stale);
         }
         client.push(&current.title.id, reading, Some(&remote))?;

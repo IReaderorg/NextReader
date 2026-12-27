@@ -63,6 +63,45 @@ pub(super) fn local_books(
     Ok(items)
 }
 
+// The public projection can be identical after changing sources or undoing
+// a migration. Keep the edition with the reviewed progress only in memory.
+#[derive(PartialEq, Eq)]
+pub(super) struct SendBook {
+    pub book: TrackingLinkedBook,
+    digest: Vec<u8>,
+    link_revision: u32,
+}
+
+fn send_book_in(conn: &Connection, id: u32) -> Result<SendBook, TrackIssue> {
+    let book = local_books(conn, [id])?.pop().ok_or(Stale)?;
+    conn.query_row(
+        "SELECT digest,link_revision FROM books WHERE id=?1 AND octet_length(digest)=32",
+        [id],
+        |row| {
+            Ok(SendBook {
+                book,
+                digest: row.get(0)?,
+                link_revision: row.get(1)?,
+            })
+        },
+    )
+    .map_err(|_| Storage)
+}
+
+// Each call releases its read transaction before the next provider request.
+pub(super) fn current_book(
+    db: &str,
+    operation: &Operation<'_>,
+    id: u32,
+) -> Result<SendBook, TrackIssue> {
+    let mut library = SqliteLibrary::open_existing(db).map_err(|_| Storage)?;
+    let tx = library.connection().transaction().map_err(|_| Storage)?;
+    let book = send_book_in(&tx, id)?;
+    credentials::require_unlocked(&tx).map_err(|_| Storage)?;
+    operation.check(&tx)?;
+    Ok(book)
+}
+
 fn read(conn: &Connection) -> Result<TrackingSyncPolicy, String> {
     let stored: Option<String> = conn
         .query_row(
@@ -201,13 +240,29 @@ pub(super) fn can_push_automatic(
     db: &str,
     operation: &Operation<'_>,
     wifi_connected: bool,
+    reviewed: &SendBook,
+    chapter: i32,
 ) -> Result<bool, TrackIssue> {
-    let mut library = SqliteLibrary::open(db).map_err(|_| Storage)?;
+    let mut library = SqliteLibrary::open_existing(db).map_err(|_| Storage)?;
     let tx = library.connection().transaction().map_err(|_| Storage)?;
+    let id = reviewed.book.book_id;
+    if send_book_in(&tx, id)? != *reviewed {
+        return Err(Stale);
+    }
+    // A later chapter can keep the maximum unchanged after marking this
+    // particular chapter unread.
+    let complete: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM chapters
+             WHERE book_id=?1 AND ordinal=?2-1 AND was_read=1)",
+            params![id, chapter],
+            |row| row.get(0),
+        )
+        .map_err(|_| Storage)?;
     credentials::require_unlocked(&tx).map_err(|_| Storage)?;
     operation.check(&tx)?;
     let policy = read(&tx).map_err(|_| Storage)?;
-    Ok(permits_automatic(&policy, wifi_connected))
+    Ok(complete && permits_automatic(&policy, wifi_connected))
 }
 
 // Keep the gate separate from visible history. Clearing old entries or a

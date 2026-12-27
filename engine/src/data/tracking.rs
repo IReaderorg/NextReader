@@ -166,13 +166,22 @@ fn apply(db: &str, change: TrackingChange) -> Result<()> {
         Refresh | Send => {
             let link = state.link(book).ok_or(Stale)?;
             let client = Client::for_account(&state)?;
+            // The proposed reading is an explicit edit and may deliberately
+            // differ from the local chapter, status or score.
+            let send = if let Some(reading) = change.reading {
+                Some((reading, sync::current_book(db, &operation, book)?))
+            } else {
+                None
+            };
             let remote = client.lookup(&link.title.id)?;
             let previous = remote.as_ref().map(|r| r.reading);
-            if let Some(mut reading) = change.reading {
+            if let Some((mut reading, reviewed)) = send {
                 if previous != link.last {
                     return Err(Conflict);
                 }
-                operation.current()?;
+                if sync::current_book(db, &operation, book)? != reviewed {
+                    return Err(Stale);
+                }
                 client.push(&link.title.id, reading, remote.as_ref())?;
                 reading.score = reading.score.or(previous.and_then(|v| v.score));
                 state.binding(book)?.reading = Some(reading);
@@ -227,6 +236,7 @@ fn advance(
     let Some(link) = state.link(book).filter(|link| link.should_check(chapter)) else {
         return Ok(false);
     };
+    let reviewed = sync::current_book(db, &operation, book)?;
     let client = Client::for_account(&state)?;
     let remote = client.lookup(&link.title.id)?;
     let previous = remote.as_ref().map(|entry| entry.reading);
@@ -237,7 +247,7 @@ fn advance(
         }
         return Ok(false);
     };
-    if !sync::can_push_automatic(db, &operation, wifi_connected)? {
+    if !sync::can_push_automatic(db, &operation, wifi_connected, &reviewed, chapter)? {
         return Ok(false);
     }
     client.push(&link.title.id, reading, remote.as_ref())?;
