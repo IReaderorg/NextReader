@@ -208,25 +208,33 @@ class ChapterHighlights {
     }
     final base = _base ??= _layout(text, colors, overPhoto);
     if (focus == null) return base;
-    final style = focusStyle(colors);
+    final from = focus.start.clamp(0, text.length);
+    final to = focus.end.clamp(0, text.length);
+    if (from >= to) return base;
     final result = <TextSpan>[];
     var start = 0;
     for (final span in base) {
       final piece = span.text!;
       final end = start + piece.length;
-      if (end <= focus.start || start >= focus.end) {
+      if (end <= from || start >= to) {
         result.add(span);
       } else {
-        final from = (focus.start - start).clamp(0, piece.length);
-        final to = (focus.end - start).clamp(0, piece.length);
-        if (from > 0) {
+        if (start < from) {
           result.add(
-            TextSpan(text: piece.substring(0, from), style: span.style),
+            TextSpan(text: piece.substring(0, from - start), style: span.style),
           );
         }
-        result.add(TextSpan(text: piece.substring(from, to), style: style));
-        if (to < piece.length) {
-          result.add(TextSpan(text: piece.substring(to), style: span.style));
+        // A focus can cover many notes. Paint it once, retaining the
+        // original note runs in the base for when the focus moves on.
+        if (start <= from) {
+          result.add(
+            TextSpan(text: text.substring(from, to), style: focusStyle(colors)),
+          );
+        }
+        if (end > to) {
+          result.add(
+            TextSpan(text: piece.substring(to - start), style: span.style),
+          );
         }
       }
       start = end;
@@ -251,12 +259,24 @@ class ChapterHighlights {
     final paints = <int, TextStyle>{};
     final result = <TextSpan>[];
     var start = 0;
+    int? previous;
     for (final entry in changes.entries) {
       final end = entry.key;
+      for (final mark in entry.value) {
+        if (mark.start == end) {
+          active.add(mark);
+        } else {
+          active.remove(mark);
+        }
+      }
+      // Ignore boundaries hidden under a newer highlight or between
+      // consecutive notes of the same color. Their anchors stay separate.
+      final next = active.isEmpty ? null : active.last.color;
+      if (next == previous && end != text.length) continue;
       if (end > start) {
         TextStyle? style;
-        if (active.isNotEmpty) {
-          final color = active.last.color;
+        final color = previous;
+        if (color != null) {
           style = paints.putIfAbsent(color, () {
             final tint = HighlightColor.values[color].color.withValues(
               alpha: colors.brightness == Brightness.dark ? .35 : .4,
@@ -268,13 +288,7 @@ class ChapterHighlights {
         }
         result.add(TextSpan(text: text.substring(start, end), style: style));
       }
-      for (final mark in entry.value) {
-        if (mark.start == end) {
-          active.add(mark);
-        } else {
-          active.remove(mark);
-        }
-      }
+      previous = next;
       start = end;
     }
     return result;

@@ -427,21 +427,22 @@ List<TextSpan>? _paragraphBlocks(
   if (units < 8192 || spans.length < 64) return null;
   final target = ((units + maxBlocks - 1) ~/ maxBlocks).clamp(minimum, units);
   final blocks = <TextSpan>[];
-  int start = 0, used = 0, paddedUnits = 0, blockUnits = 0;
+  int start = 0, blockStart = 0, paddedUnits = 0, earliest = target;
   for (int i = 0; i + 1 < spans.length; i++) {
     final piece = spans[i].text!;
-    final previous = used;
     paddedUnits += piece.length;
-    used = indent.original(paddedUnits);
-    blockUnits += used - previous;
-    if (units - used < minimum ~/ 2) break;
-    if (blockUnits < target ||
+    // Padding only increases the displayed length. Skip the offset lookup
+    // for short prefixes and every span that cannot end a block.
+    if (paddedUnits < earliest ||
         piece.length < 2 ||
         !piece.endsWith('\n') ||
         piece.endsWith('\r\n') ||
         spans[i + 1].text!.startsWith('\n')) {
       continue;
     }
+    final used = indent.active ? indent.original(paddedUnits) : paddedUnits;
+    if (units - used < minimum ~/ 2) break;
+    if (used - blockStart < target) continue;
     // Removing the LF can move punctuation in either neighboring bidi run.
     // Inspect only candidate boundaries, with a bounded temporary substring.
     final before = text.lastIndexOf('\n', used - 2) + 1;
@@ -461,7 +462,8 @@ List<TextSpan>? _paragraphBlocks(
       );
     blocks.add(TextSpan(children: children));
     start = i + 1;
-    blockUnits = 0;
+    blockStart = used;
+    earliest = paddedUnits + target;
   }
   if (blocks.isEmpty) return null;
   blocks.add(TextSpan(children: spans.sublist(start)));
