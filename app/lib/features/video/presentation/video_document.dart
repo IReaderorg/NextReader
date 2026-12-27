@@ -1014,6 +1014,10 @@ const _mediaScript = r'''
     translations = layer.lines;
     translated = layer.translated;
     bilingual = layer.bilingual;
+    refreshCueText();
+  }
+
+  function refreshCueText() {
     // One synchronous paint for the currently materialized cue window.
     // Future windows read the same array without walking the entire film.
     for (const row of activeCues) {
@@ -1075,7 +1079,8 @@ const _mediaScript = r'''
 
   function redraw() {
     if (!track || !rows.length) return;
-    track.mode = visible ? 'showing' : 'hidden';
+    const mode = visible ? 'showing' : 'hidden';
+    if (track.mode !== mode) track.mode = mode;
     // Keep timed text in its compact representation. Only active and nearby
     // lines need native cue objects. Prefix end times retain overlapping lines
     // that started before the current scene, including after a backward seek.
@@ -1138,8 +1143,14 @@ const _mediaScript = r'''
   }
 
   function textTracks() {
-    return Array.from(video.textTracks).filter(item => item !== track &&
-      ['subtitles','captions'].includes(item.kind)).slice(0, 32);
+    const native = video.textTracks, result = [];
+    for (let i = 0; i < native.length && result.length < 32; i++) {
+      const item = native[i];
+      if (item !== track && (item.kind === 'subtitles' || item.kind === 'captions')) {
+        result.push(item);
+      }
+    }
+    return result;
   }
 
   let pendingTrack = 0;
@@ -1173,7 +1184,6 @@ const _mediaScript = r'''
     releaseEmbedded();
     pendingTrack = id;
     const rev = generation;
-    const list = textTracks();
     const publish = body => notify('text', id + ':' + body);
     if (slot === -2) {
         const millis = seconds => Number.isFinite(seconds) && seconds > 0 &&
@@ -1182,6 +1192,7 @@ const _mediaScript = r'''
       publish('end');
       return;
     }
+    const list = textTracks();
     if (slot === -1) {
       publish(JSON.stringify(list.map(t => (t.label || t.language || '').slice(0, 128))));
       publish('end');
@@ -1457,7 +1468,7 @@ const _mediaScript = r'''
         if (value !== captionTrack) return;
         staged = rollbackText = null;
         translations = [];
-        if (translated) redraw();
+        if (translated) refreshCueText();
         break;
       case 'translated':
         if (!captionTrack || value[0] !== captionTrack || staged) return;
@@ -1472,8 +1483,8 @@ const _mediaScript = r'''
         if (value.item !== captionItem || value.track !== captionTrack ||
             value.sequence <= lastDisplay) return;
         lastDisplay = value.sequence;
-        const changed = translated !== value.translated ||
-            bilingual !== value.bilingual || delay !== value.delay;
+        const timing = delay !== value.delay;
+        const wording = translated !== value.translated || bilingual !== value.bilingual;
         translated = value.translated;
         bilingual = value.bilingual;
         delay = value.delay;
@@ -1481,11 +1492,13 @@ const _mediaScript = r'''
         if (!visible) {
           for (const native of textTracks()) native.mode = 'disabled';
         }
-        if (track) track.mode = visible ? 'showing' : 'hidden';
-        if (changed) {
-          redraw();
-          publishPosition();
-        }
+        const mode = visible ? 'showing' : 'hidden';
+        if (track && track.mode !== mode) track.mode = mode;
+        // Only timing changes move the cue window. Reuse the materialized
+        // cues when switching original, translated and bilingual text.
+        if (timing) redraw();
+        else if (wording) refreshCueText();
+        if (timing || wording) publishPosition();
         break;
       }
     }
