@@ -703,8 +703,9 @@ Future<bool> _confirm(
   ValueChanged<bool>? onOption,
   ValueChanged<ModalRoute<dynamic>>? onRoute,
 }) async {
-  if (!context.mounted || ModalRoute.of(context)?.isCurrent == false)
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) {
     return false;
+  }
   var answered = false;
   var selected = false;
   return await showDialog<bool>(

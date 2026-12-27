@@ -197,7 +197,9 @@ class _DriveControlsState extends State<_DriveControls> {
       final auth = await store.beginAuthorization(config.revision, reply);
       if (!current()) return auth.state;
       _authorization = auth.url;
-      if (!await store.openAuthorization(auth.url) && current()) {
+      final opened = await store.openAuthorization(auth.url);
+      if (!mounted || !current()) return auth.state;
+      if (!opened) {
         notify(context, context.l10n.cloudBrowserFailed);
       }
       return auth.state;
@@ -378,7 +380,7 @@ class _DriveControlsState extends State<_DriveControls> {
     bool Function() current,
   ) async {
     final latest = await store.load();
-    if (!current() || _sameDrive(latest)) return null;
+    if (!mounted || !current() || _sameDrive(latest)) return null;
     setState(_forgetCopies);
     notify(context, context.l10n.cloudStale);
     return latest;
@@ -496,7 +498,7 @@ class _DriveControlsState extends State<_DriveControls> {
           );
           if (!mounted || refreshed == null || !current()) return null;
           final after = await _changedDrive(store, current);
-          if (after != null || !current()) return after;
+          if (!mounted || after != null || !current()) return after;
           if (!refreshed.contains(copy) ||
               delete && listed.length > 1 && refreshed.length == 1) {
             setState(() => _listed(refreshed));
@@ -663,7 +665,7 @@ class _DriveControlsState extends State<_DriveControls> {
       }
       _endTransfer();
       final downloaded = await store.load();
-      if (!current() || !widget.hasLibrary) return false;
+      if (!mounted || !current() || !widget.hasLibrary) return false;
       if (!_sameDrive(downloaded)) {
         changedAccount = downloaded;
         return false;

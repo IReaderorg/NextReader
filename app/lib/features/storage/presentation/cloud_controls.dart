@@ -675,8 +675,9 @@ class _CloudPanelState extends State<_CloudPanel> {
               onPressed: _busy
                   ? null
                   : () {
-                      if (editable())
+                      if (editable()) {
                         unawaited(_resolve(state, conflict, selected));
+                      }
                     },
               child: Text(s.libraryCareReviewDecision),
             ),
