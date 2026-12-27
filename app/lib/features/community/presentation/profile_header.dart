@@ -510,23 +510,52 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                 Card.filled(
                   margin: EdgeInsets.zero,
                   color: colors.tertiaryContainer,
-                  child: ListTile(
-                    leading: const Icon(Icons.local_fire_department),
-                    title: Text(s.communityDailyReward),
-                    subtitle: Text(
-                      profile.lastCheckinDate.isEmpty
-                          ? s.communityStreak(profile.checkinStreak)
-                          : s.communityPair(
-                              s.communityStreak(profile.checkinStreak),
-                              s.communityLastClaim(
-                                _calendarDate(context, profile.lastCheckinDate),
-                              ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final compact =
+                          constraints.maxWidth <
+                          MediaQuery.textScalerOf(context).scale(390);
+                      final checkIn = FilledButton(
+                        onPressed: widget.claim,
+                        child: Text(
+                          s.communityCheckIn,
+                          textAlign: TextAlign.center,
+                        ),
+                      );
+                      final streak = s.communityStreak(profile.checkinStreak);
+                      final date = profile.lastCheckinDate;
+                      final tile = ListTile(
+                        leading: const Icon(Icons.local_fire_department),
+                        title: Text(s.communityDailyReward),
+                        subtitle: Text(
+                          date.isEmpty
+                              ? streak
+                              : s.communityPair(
+                                  streak,
+                                  s.communityLastClaim(
+                                    _calendarDate(context, date),
+                                  ),
+                                ),
+                        ),
+                        trailing: compact ? null : checkIn,
+                      );
+                      if (!compact) return tile;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          tile,
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              Space.lg,
+                              0,
+                              Space.lg,
+                              Space.md,
                             ),
-                    ),
-                    trailing: FilledButton(
-                      onPressed: widget.claim,
-                      child: Text(s.communityCheckIn),
-                    ),
+                            child: checkIn,
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 const SizedBox(height: Space.md),
