@@ -424,6 +424,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingInsights dco_decode_box_autoadd_reading_insights(dynamic raw);
 
   @protected
+  ReadingJourney dco_decode_box_autoadd_reading_journey(dynamic raw);
+
+  @protected
   ReadingLevelProgress dco_decode_box_autoadd_reading_level_progress(
     dynamic raw,
   );
@@ -1214,6 +1217,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReaderHighlight> dco_decode_list_reader_highlight(dynamic raw);
 
   @protected
+  List<ReadingAccessory> dco_decode_list_reading_accessory(dynamic raw);
+
+  @protected
   List<ReadingBadge> dco_decode_list_reading_badge(dynamic raw);
 
   @protected
@@ -1221,6 +1227,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ReadingHour> dco_decode_list_reading_hour(dynamic raw);
+
+  @protected
+  List<ReadingMonth> dco_decode_list_reading_month(dynamic raw);
 
   @protected
   List<RefreshTarget> dco_decode_list_refresh_target(dynamic raw);
@@ -1655,6 +1664,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingInsights? dco_decode_opt_box_autoadd_reading_insights(dynamic raw);
 
   @protected
+  ReadingJourney? dco_decode_opt_box_autoadd_reading_journey(dynamic raw);
+
+  @protected
   ReadingLevelProgress? dco_decode_opt_box_autoadd_reading_level_progress(
     dynamic raw,
   );
@@ -1752,6 +1764,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<GenreCount>? dco_decode_opt_list_genre_count(dynamic raw);
+
+  @protected
+  List<KvEntry>? dco_decode_opt_list_kv_entry(dynamic raw);
 
   @protected
   List<LegacyRecoveryBook>? dco_decode_opt_list_legacy_recovery_book(
@@ -1967,7 +1982,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Reading dco_decode_reading(dynamic raw);
 
   @protected
+  ReadingAccessory dco_decode_reading_accessory(dynamic raw);
+
+  @protected
   ReadingBadge dco_decode_reading_badge(dynamic raw);
+
+  @protected
+  ReadingChallenge dco_decode_reading_challenge(dynamic raw);
 
   @protected
   ReadingDay dco_decode_reading_day(dynamic raw);
@@ -1982,7 +2003,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingInsights dco_decode_reading_insights(dynamic raw);
 
   @protected
+  ReadingJourney dco_decode_reading_journey(dynamic raw);
+
+  @protected
   ReadingLevelProgress dco_decode_reading_level_progress(dynamic raw);
+
+  @protected
+  ReadingMonth dco_decode_reading_month(dynamic raw);
 
   @protected
   ReadingPreferences dco_decode_reading_preferences(dynamic raw);
@@ -2890,6 +2917,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingInsights sse_decode_box_autoadd_reading_insights(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReadingJourney sse_decode_box_autoadd_reading_journey(
     SseDeserializer deserializer,
   );
 
@@ -3950,6 +3982,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ReadingAccessory> sse_decode_list_reading_accessory(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ReadingBadge> sse_decode_list_reading_badge(
     SseDeserializer deserializer,
   );
@@ -3959,6 +3996,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ReadingHour> sse_decode_list_reading_hour(SseDeserializer deserializer);
+
+  @protected
+  List<ReadingMonth> sse_decode_list_reading_month(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<RefreshTarget> sse_decode_list_refresh_target(
@@ -4537,6 +4579,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReadingJourney? sse_decode_opt_box_autoadd_reading_journey(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReadingLevelProgress? sse_decode_opt_box_autoadd_reading_level_progress(
     SseDeserializer deserializer,
   );
@@ -4674,6 +4721,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<GenreCount>? sse_decode_opt_list_genre_count(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<KvEntry>? sse_decode_opt_list_kv_entry(SseDeserializer deserializer);
 
   @protected
   List<LegacyRecoveryBook>? sse_decode_opt_list_legacy_recovery_book(
@@ -4923,7 +4973,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Reading sse_decode_reading(SseDeserializer deserializer);
 
   @protected
+  ReadingAccessory sse_decode_reading_accessory(SseDeserializer deserializer);
+
+  @protected
   ReadingBadge sse_decode_reading_badge(SseDeserializer deserializer);
+
+  @protected
+  ReadingChallenge sse_decode_reading_challenge(SseDeserializer deserializer);
 
   @protected
   ReadingDay sse_decode_reading_day(SseDeserializer deserializer);
@@ -4938,9 +4994,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingInsights sse_decode_reading_insights(SseDeserializer deserializer);
 
   @protected
+  ReadingJourney sse_decode_reading_journey(SseDeserializer deserializer);
+
+  @protected
   ReadingLevelProgress sse_decode_reading_level_progress(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ReadingMonth sse_decode_reading_month(SseDeserializer deserializer);
 
   @protected
   ReadingPreferences sse_decode_reading_preferences(
@@ -6066,6 +6128,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_reading_insights(
     ReadingInsights self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_reading_journey(
+    ReadingJourney self,
     SseSerializer serializer,
   );
 
@@ -7429,6 +7497,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_reading_accessory(
+    List<ReadingAccessory> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_reading_badge(
     List<ReadingBadge> self,
     SseSerializer serializer,
@@ -7443,6 +7517,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_reading_hour(
     List<ReadingHour> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_reading_month(
+    List<ReadingMonth> self,
     SseSerializer serializer,
   );
 
@@ -8173,6 +8253,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_reading_journey(
+    ReadingJourney? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_reading_level_progress(
     ReadingLevelProgress? self,
     SseSerializer serializer,
@@ -8337,6 +8423,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_list_genre_count(
     List<GenreCount>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_kv_entry(
+    List<KvEntry>? self,
     SseSerializer serializer,
   );
 
@@ -8704,7 +8796,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_reading(Reading self, SseSerializer serializer);
 
   @protected
+  void sse_encode_reading_accessory(
+    ReadingAccessory self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_reading_badge(ReadingBadge self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reading_challenge(
+    ReadingChallenge self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_reading_day(ReadingDay self, SseSerializer serializer);
@@ -8722,10 +8826,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_reading_journey(
+    ReadingJourney self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_reading_level_progress(
     ReadingLevelProgress self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_reading_month(ReadingMonth self, SseSerializer serializer);
 
   @protected
   void sse_encode_reading_preferences(

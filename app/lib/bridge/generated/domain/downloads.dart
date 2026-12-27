@@ -56,6 +56,10 @@ class DownloadJob {
   final DownloadState state;
   final DownloadFailure? failure;
 
+  /// Effective payload rate for the last committed chapter of this active
+  /// job. Never persisted. A paused or legacy snapshot omits it.
+  final int? lastChapterBytesPerSecond;
+
   const DownloadJob({
     required this.bookId,
     required this.title,
@@ -63,6 +67,7 @@ class DownloadJob {
     required this.completed,
     required this.state,
     this.failure,
+    this.lastChapterBytesPerSecond,
   });
 
   @override
@@ -72,7 +77,8 @@ class DownloadJob {
       total.hashCode ^
       completed.hashCode ^
       state.hashCode ^
-      failure.hashCode;
+      failure.hashCode ^
+      lastChapterBytesPerSecond.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -84,7 +90,8 @@ class DownloadJob {
           total == other.total &&
           completed == other.completed &&
           state == other.state &&
-          failure == other.failure;
+          failure == other.failure &&
+          lastChapterBytesPerSecond == other.lastChapterBytesPerSecond;
 }
 
 class DownloadQueue {

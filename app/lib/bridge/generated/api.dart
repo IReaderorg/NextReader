@@ -3046,6 +3046,10 @@ Future<void> kvImport({required String db, required List<KvEntry> entries}) =>
 Future<bool> kvNativeImported({required String db}) =>
     RustLib.instance.api.crateApiKvNativeImported(db: db);
 
+/// Native Flutter startup only. A missing snapshot requires the OS migration.
+Future<List<KvEntry>?> kvNativeInitial({required String db}) =>
+    RustLib.instance.api.crateApiKvNativeInitial(db: db);
+
 Future<bool> kvNativePreviouslyActive({required String db}) =>
     RustLib.instance.api.crateApiKvNativePreviouslyActive(db: db);
 
@@ -5446,6 +5450,21 @@ Future<CloudProfile> communitySignIn({
   required CommunityLogin input,
 }) => RustLib.instance.api.crateApiCommunitySignIn(db: db, input: input);
 
+/// Bind the submitted form to the Auth project shown to the reader.
+Future<CloudProfile?> communityLoginAt({
+  required String db,
+  required CommunityLogin input,
+  required bool signup,
+  required PlatformInt64 revision,
+  required String approvedUrl,
+}) => RustLib.instance.api.crateApiCommunityLoginAt(
+  db: db,
+  input: input,
+  signup: signup,
+  revision: revision,
+  approvedUrl: approvedUrl,
+);
+
 Future<CloudProfile?> communitySignUp({
   required String db,
   required CommunityLogin input,
@@ -5471,6 +5490,18 @@ Future<void> communityResetPassword({
   required String email,
 }) => RustLib.instance.api.crateApiCommunityResetPassword(db: db, email: email);
 
+Future<void> communityResetPasswordAt({
+  required String db,
+  required String email,
+  required PlatformInt64 revision,
+  required String approvedUrl,
+}) => RustLib.instance.api.crateApiCommunityResetPasswordAt(
+  db: db,
+  email: email,
+  revision: revision,
+  approvedUrl: approvedUrl,
+);
+
 Future<CloudProfile> communityUpdateProfile({
   required String db,
   required CommunityProfilePatch input,
@@ -5494,6 +5525,20 @@ Future<List<DonationLeaderboardEntry>> communityDonationLeaderboard({
   db: db,
   limit: limit,
   offset: offset,
+);
+
+Future<void> communitySyncReviewedReadingStats({
+  required String db,
+  required int today,
+  required bool approved,
+  required bool speedApproved,
+  required String approval,
+}) => RustLib.instance.api.crateApiCommunitySyncReviewedReadingStats(
+  db: db,
+  today: today,
+  approved: approved,
+  speedApproved: speedApproved,
+  approval: approval,
 );
 
 Future<void> communitySyncReadingStatsWithSpeed({
@@ -5712,6 +5757,15 @@ Future<List<SpiritStoneTransaction>> communityTransactions({
 Future<DailyCheckinResult> communityCheckIn({required String db}) =>
     RustLib.instance.api.crateApiCommunityCheckIn(db: db);
 
+/// Use only the account and project reviewed for this daily check-in.
+Future<DailyCheckinResult> communityClaimCheckIn({
+  required String db,
+  required String approval,
+}) => RustLib.instance.api.crateApiCommunityClaimCheckIn(
+  db: db,
+  approval: approval,
+);
+
 Future<TitleShelf> communityTitles({required String db}) =>
     RustLib.instance.api.crateApiCommunityTitles(db: db);
 
@@ -5884,6 +5938,14 @@ Future<void> communitySyncGlossary({
 Future<List<RemoteAchievementItem>> communityAchievements({
   required String db,
 }) => RustLib.instance.api.crateApiCommunityAchievements(db: db);
+
+Future<List<RemoteAchievementItem>> communityEvaluateReviewedAchievements({
+  required String db,
+  required String approval,
+}) => RustLib.instance.api.crateApiCommunityEvaluateReviewedAchievements(
+  db: db,
+  approval: approval,
+);
 
 Future<List<RemoteAchievementItem>> communityEvaluateAchievements({
   required String db,

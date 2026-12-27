@@ -3337,6 +3337,7 @@ class DownloadJob {
   final int completed;
   final DownloadState state;
   final DownloadFailure? failure;
+  final int? lastChapterBytesPerSecond;
 
   const DownloadJob({
     required this.bookId,
@@ -3345,6 +3346,7 @@ class DownloadJob {
     required this.completed,
     required this.state,
     this.failure,
+    this.lastChapterBytesPerSecond,
   });
 
   factory DownloadJob.fromJson(Map<String, dynamic> json) => DownloadJob(
@@ -3356,6 +3358,8 @@ class DownloadJob {
     failure: json['failure'] == null
         ? null
         : DownloadFailure.values.byName(json['failure'] as String),
+    lastChapterBytesPerSecond: (json['lastChapterBytesPerSecond'] as num?)
+        ?.toInt(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -3365,6 +3369,7 @@ class DownloadJob {
     'completed': completed,
     'state': state.name,
     'failure': failure?.name,
+    'lastChapterBytesPerSecond': lastChapterBytesPerSecond,
   };
 }
 
@@ -4397,6 +4402,31 @@ class GenreCount {
   Map<String, dynamic> toJson() => {'genre': genre, 'bookCount': bookCount};
 }
 
+class ReadingAccessory {
+  final String key;
+  final String badgeId;
+  final bool unlocked;
+
+  const ReadingAccessory({
+    required this.key,
+    required this.badgeId,
+    required this.unlocked,
+  });
+
+  factory ReadingAccessory.fromJson(Map<String, dynamic> json) =>
+      ReadingAccessory(
+        key: json['key'] as String,
+        badgeId: json['badgeId'] as String,
+        unlocked: json['unlocked'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'badgeId': badgeId,
+    'unlocked': unlocked,
+  };
+}
+
 class ReadingBadge {
   final String id;
   final BadgeUnit unit;
@@ -4434,6 +4464,31 @@ class ReadingBadge {
     'unlocked': unlocked,
     'xpReward': xpReward,
     'buddyOrder': buddyOrder,
+  };
+}
+
+class ReadingChallenge {
+  final int days;
+  final int target;
+  final bool achieved;
+
+  const ReadingChallenge({
+    required this.days,
+    required this.target,
+    required this.achieved,
+  });
+
+  factory ReadingChallenge.fromJson(Map<String, dynamic> json) =>
+      ReadingChallenge(
+        days: (json['days'] as num).toInt(),
+        target: (json['target'] as num).toInt(),
+        achieved: json['achieved'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'days': days,
+    'target': target,
+    'achieved': achieved,
   };
 }
 
@@ -4644,6 +4699,52 @@ class ReadingInsights {
   };
 }
 
+class ReadingJourney {
+  final ReadingChallenge weekly;
+  final ReadingChallenge monthly;
+  final int? bestDay;
+  final int bestDaySeconds;
+  final int longestSessionSeconds;
+  final List<ReadingMonth> months;
+  final List<ReadingAccessory> accessories;
+
+  const ReadingJourney({
+    required this.weekly,
+    required this.monthly,
+    this.bestDay,
+    required this.bestDaySeconds,
+    required this.longestSessionSeconds,
+    required this.months,
+    required this.accessories,
+  });
+
+  factory ReadingJourney.fromJson(Map<String, dynamic> json) => ReadingJourney(
+    weekly: ReadingChallenge.fromJson(json['weekly'] as Map<String, dynamic>),
+    monthly: ReadingChallenge.fromJson(json['monthly'] as Map<String, dynamic>),
+    bestDay: (json['bestDay'] as num?)?.toInt(),
+    bestDaySeconds: (json['bestDaySeconds'] as num).toInt(),
+    longestSessionSeconds: (json['longestSessionSeconds'] as num).toInt(),
+    months: [
+      for (final e in json['months'] as List)
+        ReadingMonth.fromJson(e as Map<String, dynamic>),
+    ],
+    accessories: [
+      for (final e in json['accessories'] as List)
+        ReadingAccessory.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'weekly': weekly.toJson(),
+    'monthly': monthly.toJson(),
+    'bestDay': bestDay,
+    'bestDaySeconds': bestDaySeconds,
+    'longestSessionSeconds': longestSessionSeconds,
+    'months': [for (final e in months) e.toJson()],
+    'accessories': [for (final e in accessories) e.toJson()],
+  };
+}
+
 class ReadingLevelProgress {
   final int level;
   final int hours;
@@ -4678,6 +4779,46 @@ class ReadingLevelProgress {
     'buddyLevel': buddyLevel,
     'experience': experience,
     'targetXp': targetXp,
+  };
+}
+
+class ReadingMonth {
+  final int firstIndex;
+  final int dayCount;
+  final int activeDays;
+  final int seconds;
+  final int listeningSeconds;
+  final int chapters;
+  final int books;
+
+  const ReadingMonth({
+    required this.firstIndex,
+    required this.dayCount,
+    required this.activeDays,
+    required this.seconds,
+    required this.listeningSeconds,
+    required this.chapters,
+    required this.books,
+  });
+
+  factory ReadingMonth.fromJson(Map<String, dynamic> json) => ReadingMonth(
+    firstIndex: (json['firstIndex'] as num).toInt(),
+    dayCount: (json['dayCount'] as num).toInt(),
+    activeDays: (json['activeDays'] as num).toInt(),
+    seconds: (json['seconds'] as num).toInt(),
+    listeningSeconds: (json['listeningSeconds'] as num).toInt(),
+    chapters: (json['chapters'] as num).toInt(),
+    books: (json['books'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'firstIndex': firstIndex,
+    'dayCount': dayCount,
+    'activeDays': activeDays,
+    'seconds': seconds,
+    'listeningSeconds': listeningSeconds,
+    'chapters': chapters,
+    'books': books,
   };
 }
 
@@ -4773,6 +4914,7 @@ class ReadingStatistics {
   final ReadingGoals goals;
   final List<ReadingDay> days;
   final ReadingInsights? insights;
+  final ReadingJourney? journey;
 
   const ReadingStatistics({
     required this.today,
@@ -4793,6 +4935,7 @@ class ReadingStatistics {
     required this.goals,
     required this.days,
     this.insights,
+    this.journey,
   });
 
   factory ReadingStatistics.fromJson(Map<String, dynamic> json) =>
@@ -4822,6 +4965,9 @@ class ReadingStatistics {
             : ReadingInsights.fromJson(
                 json['insights'] as Map<String, dynamic>,
               ),
+        journey: json['journey'] == null
+            ? null
+            : ReadingJourney.fromJson(json['journey'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
@@ -4843,6 +4989,7 @@ class ReadingStatistics {
     'goals': goals.toJson(),
     'days': [for (final e in days) e.toJson()],
     'insights': insights?.toJson(),
+    'journey': journey?.toJson(),
   };
 }
 
@@ -5770,6 +5917,7 @@ class TrackingChange {
   final TrackerTitle? title;
   final bool? enabled;
   final Reading? reading;
+  final String? reviewKey;
 
   const TrackingChange({
     required this.tracker,
@@ -5779,6 +5927,7 @@ class TrackingChange {
     this.title,
     this.enabled,
     this.reading,
+    this.reviewKey,
   });
 
   factory TrackingChange.fromJson(Map<String, dynamic> json) => TrackingChange(
@@ -5793,6 +5942,7 @@ class TrackingChange {
     reading: json['reading'] == null
         ? null
         : Reading.fromJson(json['reading'] as Map<String, dynamic>),
+    reviewKey: json['reviewKey'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -5803,6 +5953,7 @@ class TrackingChange {
     'title': title?.toJson(),
     'enabled': enabled,
     'reading': reading?.toJson(),
+    'reviewKey': reviewKey,
   };
 }
 
@@ -5833,12 +5984,14 @@ class TrackingLinkedBook {
   final String title;
   final int chapter;
   final int chapterCount;
+  final String? reviewKey;
 
   const TrackingLinkedBook({
     required this.bookId,
     required this.title,
     required this.chapter,
     required this.chapterCount,
+    this.reviewKey,
   });
 
   factory TrackingLinkedBook.fromJson(Map<String, dynamic> json) =>
@@ -5847,6 +6000,7 @@ class TrackingLinkedBook {
         title: json['title'] as String,
         chapter: (json['chapter'] as num).toInt(),
         chapterCount: (json['chapterCount'] as num).toInt(),
+        reviewKey: json['reviewKey'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -5854,6 +6008,7 @@ class TrackingLinkedBook {
     'title': title,
     'chapter': chapter,
     'chapterCount': chapterCount,
+    'reviewKey': reviewKey,
   };
 }
 

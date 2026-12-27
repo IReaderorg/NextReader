@@ -27,6 +27,30 @@ class GenreCount {
           bookCount == other.bookCount;
 }
 
+class ReadingAccessory {
+  final String key;
+  final String badgeId;
+  final bool unlocked;
+
+  const ReadingAccessory({
+    required this.key,
+    required this.badgeId,
+    required this.unlocked,
+  });
+
+  @override
+  int get hashCode => key.hashCode ^ badgeId.hashCode ^ unlocked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingAccessory &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          badgeId == other.badgeId &&
+          unlocked == other.unlocked;
+}
+
 class ReadingBadge {
   /// Stable v1 identifier, independent of translated names and descriptions.
   final String id;
@@ -71,6 +95,30 @@ class ReadingBadge {
           unlocked == other.unlocked &&
           xpReward == other.xpReward &&
           buddyOrder == other.buddyOrder;
+}
+
+class ReadingChallenge {
+  final int days;
+  final int target;
+  final bool achieved;
+
+  const ReadingChallenge({
+    required this.days,
+    required this.target,
+    required this.achieved,
+  });
+
+  @override
+  int get hashCode => days.hashCode ^ target.hashCode ^ achieved.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingChallenge &&
+          runtimeType == other.runtimeType &&
+          days == other.days &&
+          target == other.target &&
+          achieved == other.achieved;
 }
 
 class ReadingDay {
@@ -274,6 +322,51 @@ class ReadingInsights {
           badgeXp == other.badgeXp;
 }
 
+class ReadingJourney {
+  final ReadingChallenge weekly;
+  final ReadingChallenge monthly;
+  final int? bestDay;
+  final int bestDaySeconds;
+  final int longestSessionSeconds;
+
+  /// Current month first. Each range refers to the same snapshot's days.
+  final List<ReadingMonth> months;
+  final List<ReadingAccessory> accessories;
+
+  const ReadingJourney({
+    required this.weekly,
+    required this.monthly,
+    this.bestDay,
+    required this.bestDaySeconds,
+    required this.longestSessionSeconds,
+    required this.months,
+    required this.accessories,
+  });
+
+  @override
+  int get hashCode =>
+      weekly.hashCode ^
+      monthly.hashCode ^
+      bestDay.hashCode ^
+      bestDaySeconds.hashCode ^
+      longestSessionSeconds.hashCode ^
+      months.hashCode ^
+      accessories.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingJourney &&
+          runtimeType == other.runtimeType &&
+          weekly == other.weekly &&
+          monthly == other.monthly &&
+          bestDay == other.bestDay &&
+          bestDaySeconds == other.bestDaySeconds &&
+          longestSessionSeconds == other.longestSessionSeconds &&
+          months == other.months &&
+          accessories == other.accessories;
+}
+
 /// Offline projection of sessions and current achievements. The reading
 /// tier follows elapsed time. Buddy XP has a separate, increasing target.
 class ReadingLevelProgress {
@@ -313,6 +406,49 @@ class ReadingLevelProgress {
           buddyLevel == other.buddyLevel &&
           experience == other.experience &&
           targetXp == other.targetXp;
+}
+
+class ReadingMonth {
+  final int firstIndex;
+  final int dayCount;
+  final int activeDays;
+  final int seconds;
+  final int listeningSeconds;
+  final int chapters;
+  final int books;
+
+  const ReadingMonth({
+    required this.firstIndex,
+    required this.dayCount,
+    required this.activeDays,
+    required this.seconds,
+    required this.listeningSeconds,
+    required this.chapters,
+    required this.books,
+  });
+
+  @override
+  int get hashCode =>
+      firstIndex.hashCode ^
+      dayCount.hashCode ^
+      activeDays.hashCode ^
+      seconds.hashCode ^
+      listeningSeconds.hashCode ^
+      chapters.hashCode ^
+      books.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingMonth &&
+          runtimeType == other.runtimeType &&
+          firstIndex == other.firstIndex &&
+          dayCount == other.dayCount &&
+          activeDays == other.activeDays &&
+          seconds == other.seconds &&
+          listeningSeconds == other.listeningSeconds &&
+          chapters == other.chapters &&
+          books == other.books;
 }
 
 enum ReadingPrompt {
@@ -439,6 +575,9 @@ class ReadingStatistics {
   /// Optional on older wire snapshots. Recomputed after each summary, never stored.
   final ReadingInsights? insights;
 
+  /// Only present on the full local dashboard. No independent reward ledger.
+  final ReadingJourney? journey;
+
   const ReadingStatistics({
     required this.today,
     required this.totalSeconds,
@@ -458,6 +597,7 @@ class ReadingStatistics {
     required this.goals,
     required this.days,
     this.insights,
+    this.journey,
   });
 
   @override
@@ -479,7 +619,8 @@ class ReadingStatistics {
       lastDay.hashCode ^
       goals.hashCode ^
       days.hashCode ^
-      insights.hashCode;
+      insights.hashCode ^
+      journey.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -503,5 +644,6 @@ class ReadingStatistics {
           lastDay == other.lastDay &&
           goals == other.goals &&
           days == other.days &&
-          insights == other.insights;
+          insights == other.insights &&
+          journey == other.journey;
 }

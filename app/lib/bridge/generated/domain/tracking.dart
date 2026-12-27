@@ -164,6 +164,7 @@ class TrackingChange {
   final TrackerTitle? title;
   final bool? enabled;
   final Reading? reading;
+  final String? reviewKey;
 
   const TrackingChange({
     required this.tracker,
@@ -173,6 +174,7 @@ class TrackingChange {
     this.title,
     this.enabled,
     this.reading,
+    this.reviewKey,
   });
 
   @override
@@ -183,7 +185,8 @@ class TrackingChange {
       bookId.hashCode ^
       title.hashCode ^
       enabled.hashCode ^
-      reading.hashCode;
+      reading.hashCode ^
+      reviewKey.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -196,7 +199,8 @@ class TrackingChange {
           bookId == other.bookId &&
           title == other.title &&
           enabled == other.enabled &&
-          reading == other.reading;
+          reading == other.reading &&
+          reviewKey == other.reviewKey;
 }
 
 class TrackingLink {
@@ -225,11 +229,15 @@ class TrackingLinkedBook {
   final int chapter;
   final int chapterCount;
 
+  /// Present for a progress review only. Never sent to a tracker.
+  final String? reviewKey;
+
   const TrackingLinkedBook({
     required this.bookId,
     required this.title,
     required this.chapter,
     required this.chapterCount,
+    this.reviewKey,
   });
 
   @override
@@ -237,7 +245,8 @@ class TrackingLinkedBook {
       bookId.hashCode ^
       title.hashCode ^
       chapter.hashCode ^
-      chapterCount.hashCode;
+      chapterCount.hashCode ^
+      reviewKey.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -247,7 +256,8 @@ class TrackingLinkedBook {
           bookId == other.bookId &&
           title == other.title &&
           chapter == other.chapter &&
-          chapterCount == other.chapterCount;
+          chapterCount == other.chapterCount &&
+          reviewKey == other.reviewKey;
 }
 
 enum TrackingMethod { token, kitsuPassword, aniListCode, refresh }
