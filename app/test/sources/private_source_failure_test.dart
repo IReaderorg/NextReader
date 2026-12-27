@@ -9,6 +9,7 @@ import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/domain/use_cases.dart';
 import 'package:nextreader/features/sources/presentation/details_page.dart';
 import 'package:nextreader/features/sources/presentation/source_install_controls.dart';
+import 'package:nextreader/features/sources/presentation/source_recovery.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 
@@ -42,6 +43,70 @@ class _Catalog extends TestCatalog {
 }
 
 void main() {
+  testWidgets(
+    'verification never assumes a browser handoff or replays search',
+    (tester) async {
+      final registry = SourceRegistry(Store());
+      final restricted = Source(
+        id: 'restricted',
+        name: 'Restricted',
+        base: Uri.parse('https://site.example.org/private-path'),
+        language: 'en',
+        version: 1,
+        origins: const ['https://api.example.org'],
+      );
+      await registry.install([testSource, restricted], null);
+      final issue = sourceAdapterFailure(
+        SourceOperation.browse,
+        const RpcFailure('source.verification'),
+      ).issue;
+      expect(issue, SourceIssue.verificationRequired);
+
+      Future<void> showRecovery(Source source, SourceIssue failure) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('es'),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: AppStrings.delegates,
+            home: Scaffold(
+              body: SourceRecovery(
+                issue: failure,
+                source: source,
+                registry: registry,
+                retry: () => fail('unexpected retry'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await showRecovery(restricted, issue);
+      final s = tester.element(find.byType(SourceRecovery)).l10n;
+      expect(find.text(s.sourceHealthVerify), findsOneWidget);
+      expect(find.text(s.sourcePreferenceAccessUnavailable), findsOneWidget);
+      expect(find.text(s.sourceOpenSite), findsNothing);
+      expect(find.textContaining('private-path'), findsNothing);
+      expect(find.text(s.tryAgain), findsNothing);
+
+      await showRecovery(testSource, SourceIssue.nativeVerification);
+      expect(find.text(s.safeVerifyNative), findsOneWidget);
+      expect(find.text(s.sourceOpenSite), findsNothing);
+      expect(find.text(s.tryAgain), findsNothing);
+
+      await showRecovery(testSource, issue);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text(s.tryAgain), findsNothing);
+      await tester.tap(find.text(s.sourceOpenSite));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(testSource.base.origin), findsOneWidget);
+      expect(find.textContaining(s.networkBrowser), findsOneWidget);
+      await tester.tap(find.text(s.cancel));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    },
+  );
+
   test('book preview errors map once across native and HTTP without leaking page data', () {
     final codes = {
       'page.permission': SourceIssue.pageUnavailable,

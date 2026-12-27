@@ -71,7 +71,9 @@ class SourceRecovery extends StatelessWidget {
     final approved = await confirmReaderAction(
       context,
       s.aboutExternal,
-      site.origin,
+      issue == SourceIssue.verificationRequired
+          ? '${site.origin}\n\n${s.networkBrowser}'
+          : site.origin,
       action: s.open,
     );
     if (!approved || !context.mounted || !current()) return;
@@ -81,7 +83,13 @@ class SourceRecovery extends StatelessWidget {
       // The launcher can include the destination in its exception.
     }
     if (context.mounted && current()) {
-      notify(context, context.l10n.aboutCannotOpen);
+      final labels = context.l10n;
+      notify(
+        context,
+        issue == SourceIssue.verificationRequired
+            ? labels.safeVerifyOpenFailed
+            : labels.aboutCannotOpen,
+      );
     }
   }
 
@@ -183,7 +191,10 @@ class SourceRecovery extends StatelessWidget {
               label: Text(s.tryAgain),
             );
     }
-    final message = issue.label(s);
+    // A plain verification code has no challenge URL or cookie handoff.
+    final verification = issue == SourceIssue.verificationRequired;
+    final message = verification ? s.sourceHealthVerify : issue.label(s);
+    final action = _action(context);
     final sourceName = name;
     return SourceMessage(
       sourceName == null ? message : s.safeSourceProblem(sourceName, message),
@@ -203,7 +214,12 @@ class SourceRecovery extends StatelessWidget {
       retry: issue.canRetry || issue == SourceIssue.catalogLimit
           ? _retry(context)
           : null,
-      action: _action(context),
+      action: verification && action == null
+          ? Text(
+              s.sourcePreferenceAccessUnavailable,
+              textAlign: TextAlign.center,
+            )
+          : action,
     );
   }
 }
