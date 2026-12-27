@@ -74,6 +74,31 @@ void main() {
   const largePhone = Size(430, 932);
   const tablet = Size(800, 1024);
   const wide = Size(1280, 760);
+  testWidgets('narrow source rows keep names and management visible', (
+    tester,
+  ) async {
+    final s = await _mount(
+      tester,
+      const Preview(story: Story.sources, size: narrow),
+    );
+    final title = find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText() == s.playgroundSampleSource,
+    );
+    expect(title, findsNWidgets(2));
+    for (final name in tester.renderObjectList<RenderParagraph>(title)) {
+      expect(name.didExceedMaxLines, isFalse);
+    }
+    final manage = find.byTooltip(
+      s.sourceManagerActions(s.playgroundSampleSource),
+    );
+    expect(manage.hitTestable(), findsNWidgets(2));
+    expect(find.byType(Switch).hitTestable(), findsOneWidget);
+    expect(find.byTooltip(s.sourceHubPin).hitTestable(), findsOneWidget);
+    await tester.tap(manage.last);
+    await tester.pumpAndSettle();
+    expect(find.byType(CloseButton), findsOneWidget);
+  });
+
   _reviewScenes(narrow);
   testWidgets('reviewed scene navigation-phone-fa', (tester) async {
     final labels = await _mount(

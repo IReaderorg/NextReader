@@ -4,7 +4,7 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## 2026-12-27 · Release verification
 
-The [combined integration](../../RELEASE_HANDOFF.md#current-integration) starts at app `6e071734` and sources `26bb450`. Both main working trees contain release changes. Keep the pending source merge, preserve all drafts and run the full gates on the corrected candidate before sign-off.
+The [combined integration](../../RELEASE_HANDOFF.md#current-integration) is on local main at app `670b0336` and sources `df532b4`. The corrected Playground passed 71 tests. See the [repair record](../../RELEASE_HANDOFF.md#repair-verification) for browser failures on the next snapshot and the focused retests. Freeze the repaired app with the same source tree for complete verification. Keep post-candidate work separate. No release approval.
 
 `722dbcfa` and `9da8979b` cover recovery and CLI packaging. See [focused results and open gates](../../RELEASE_HANDOFF.md#validation-log) for the two-host replay, native release artifacts and Samsung measurements. Complete the remaining integration, then freeze both revisions before resuming verification.
 

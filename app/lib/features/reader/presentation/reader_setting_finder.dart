@@ -393,6 +393,7 @@ class _SettingFinderState extends State<_SettingFinder> {
         controller: _input,
         focusNode: _field,
         autofocus: true,
+        autofillHints: null,
         autocorrect: false,
         enableSuggestions: false,
         textInputAction: TextInputAction.search,

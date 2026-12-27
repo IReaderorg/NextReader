@@ -1,6 +1,11 @@
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
+    show
+        HardwareKeyboard,
+        KeyDownEvent,
+        KeyEvent,
+        KeyRepeatEvent,
+        LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart'
     show ActionTile, MetadataLabel, SettingsGroup, notify;
@@ -119,6 +124,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(_dismissSheet);
     _reduced = _reduceMotion;
     _sections = List.generate(
       _pages,
@@ -158,8 +164,29 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     DefaultTabController.of(context).animateTo(3);
   }
 
+  // On web, clicking a font stepper can return focus to the Flutter view.
+  // Handle Escape only while this sheet is the top route, even in that gap.
+  KeyEventResult _dismissSheet(KeyEvent event) {
+    const escape = SingleActivator(LogicalKeyboardKey.escape);
+    if (!escape.accepts(event, HardwareKeyboard.instance)) {
+      return KeyEventResult.ignored;
+    }
+    final route = ModalRoute.of(context);
+    if (route is! ModalBottomSheetRoute || !route.isCurrent) {
+      return KeyEventResult.ignored;
+    }
+    final input = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<EditableText>();
+    if (input?.controller.value.composing.isCollapsed == false) {
+      return KeyEventResult.skipRemainingHandlers;
+    }
+    if (event is KeyDownEvent) Navigator.maybePop(context);
+    return KeyEventResult.handled;
+  }
+
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_dismissSheet);
     widget.settings.removeListener(_changed);
     for (final section in _sections) {
       section.dispose();

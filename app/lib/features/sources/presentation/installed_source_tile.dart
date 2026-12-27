@@ -42,7 +42,7 @@ class InstalledSourceTile extends StatelessWidget {
       leading: artwork ?? SourceBadge(name),
       title: Text(
         name,
-        maxLines: 1,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: theme.textTheme.titleMedium?.copyWith(
           fontWeight: FontWeight.w600,

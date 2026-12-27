@@ -508,6 +508,9 @@ class HomeToolbar extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return TextField(
       autofocus: true,
+      // These are transient queries. Web autofill otherwise keeps a copy
+      // of the submitted text accessible after this toolbar closes.
+      autofillHints: null,
       controller: controller,
       focusNode: searchFocus,
       onChanged: onSearch,

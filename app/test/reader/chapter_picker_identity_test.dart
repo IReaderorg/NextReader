@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_list.dart';
@@ -18,13 +19,16 @@ Future<({AppStrings labels, List<int?> results})> _open(
   int current = _current,
   bool search = true,
   String? firstTitle,
+  String Function(int)? titleAt,
 }) async {
   await tester.binding.setSurfaceSize(viewport);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final chapters = <ChapterInfo>[
     for (var index = 0; index < count; index++)
       (
-        title: index == 0 && firstTitle != null
+        title: titleAt != null
+            ? titleAt(index)
+            : index == 0 && firstTitle != null
             ? firstTitle
             : index % 4 == 0
             ? 'Echo'
@@ -66,6 +70,95 @@ Future<({AppStrings labels, List<int?> results})> _open(
 }
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets(
+      'drawer Escape dismisses focused search before jump and close ($language)',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final picker = await _open(
+          tester,
+          language: language,
+          viewport: const Size(320, 640),
+          count: 12,
+          current: 0,
+          search: false,
+          titleAt: (i) => 'North ${(i + 1).toString().padLeft(2, '0')}',
+        );
+        final drawer = find.byType(ChapterDrawer);
+        final scaffold = Scaffold.of(tester.element(drawer));
+        final locate = find.byTooltip(picker.labels.bookJump);
+        final field = find.byType(TextField);
+        Future<void> shortcut(LogicalKeyboardKey key) async {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await tester.sendKeyEvent(key);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> type(String text) async {
+          // Do not use tester.enterText here. It would acquire focus even
+          // if the keyboard shortcut had failed to focus the editor.
+          expect(
+            tester.widget<TextField>(field).focusNode!.hasPrimaryFocus,
+            isTrue,
+          );
+          expect(tester.testTextInput.hasAnyClients, isTrue);
+          expect(
+            tester.testTextInput.setClientArgs!.containsKey('autofill'),
+            isFalse,
+          );
+          tester.testTextInput.enterText(text);
+          await tester.pumpAndSettle();
+        }
+
+        await shortcut(LogicalKeyboardKey.keyF);
+        await type('North 09');
+        expect(find.byKey(const ValueKey(8)).hitTestable(), findsOneWidget);
+        expect(find.text('North 01'), findsNothing);
+        expect(
+          tester.widget<TextField>(field).focusNode!.hasPrimaryFocus,
+          isTrue,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(scaffold.isDrawerOpen, isTrue);
+        expect(locate.hitTestable(), findsOneWidget);
+        expect(field, findsNothing);
+        expect(find.byType(EditableText), findsNothing);
+        expect(tester.testTextInput.hasAnyClients, isFalse);
+        expect(find.text('North 01').hitTestable(), findsOneWidget);
+        expect(picker.results, isEmpty);
+
+        await shortcut(LogicalKeyboardKey.keyG);
+        await type('11');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(scaffold.isDrawerOpen, isTrue);
+        expect(field, findsNothing);
+        expect(tester.testTextInput.hasAnyClients, isFalse);
+        expect(find.text('North 11').hitTestable(), findsOneWidget);
+        expect(picker.results, isEmpty);
+        final dialog = showDialog<void>(
+          context: tester.element(drawer),
+          builder: (_) => const AlertDialog(title: Text('Review')),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('Review'), findsNothing);
+        await dialog;
+        expect(scaffold.isDrawerOpen, isTrue);
+        expect(find.text('North 11').hitTestable(), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(scaffold.isDrawerOpen, isFalse);
+        expect(picker.results, isEmpty);
+      },
+    );
+  }
+
   testWidgets('the open chapter drawer follows the global theme', (
     tester,
   ) async {

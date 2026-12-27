@@ -78,10 +78,40 @@ void main() {
     }
   });
 
-  testWidgets('chapter rows use the Arabic online status', (tester) async {
+  testWidgets('Arabic chapter rows show offline state and transfer actions', (
+    tester,
+  ) async {
     await preview(tester, const Preview(story: Story.chapterRow, locale: 'ar'));
+    Finder inRow(int index, Finder target) => find.descendant(
+      of: find.byWidgetPredicate((w) => w is ChapterRow && w.index == index),
+      matching: target,
+    );
+    final s = tester.element(find.byType(ChapterRow).first).l10n;
     expect(find.text('Online'), findsNothing);
-    expect(find.text('عبر الإنترنت'), findsWidgets);
+    expect(find.text('عبر الإنترنت'), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp(RegExp.escape(s.online))),
+      findsNothing,
+    );
+    expect(inRow(1, find.text('دون اتصال')), findsOneWidget);
+    expect(inRow(1, find.byIcon(Icons.done_rounded)), findsOneWidget);
+    expect(inRow(1, find.byIcon(Icons.bookmark_rounded)), findsOneWidget);
+    expect(inRow(2, find.byIcon(Icons.menu_book_rounded)), findsOneWidget);
+
+    final download = inRow(3, find.byTooltip(s.download));
+    final remove = inRow(3, find.byTooltip(s.deleteContent));
+    final offline = inRow(3, find.text(s.offline));
+    expect(offline, findsNothing);
+    await tester.tap(download.hitTestable());
+    await tester.pumpAndSettle();
+    expect(offline, findsOneWidget);
+    expect(download, findsNothing);
+    await tester.tap(remove.hitTestable());
+    await tester.pumpAndSettle();
+    expect(offline, findsNothing);
+    expect(remove, findsNothing);
+    expect(download.hitTestable(), findsOneWidget);
+    expect(find.text(s.online), findsNothing);
   });
 
   testWidgets('loading remains identifiable without motion on E-Ink', (

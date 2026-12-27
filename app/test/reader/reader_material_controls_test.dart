@@ -1,8 +1,11 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart';
 import 'package:nextreader/design/theme.dart';
+import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
 import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/features/reader/presentation/reader_chapter.dart';
 import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
@@ -10,6 +13,14 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 
 import '../l10n/feature_locale.dart';
+
+void _expectTransientInput(WidgetTester tester, TextInputAction action) {
+  final input = tester.testTextInput;
+  expect(input.hasAnyClients, isTrue);
+  expect(input.setClientArgs!['inputAction'], action.toString());
+  // A web autofill form can outlive the Flutter widget and its input client.
+  expect(input.setClientArgs!.containsKey('autofill'), isFalse);
+}
 
 void main() {
   testWidgets('English titles align with an RTL reader and its toolbar ink', (
@@ -72,6 +83,135 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Find and match number keep the IME but omit autofill', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final field = FocusNode();
+    addTearDown(field.dispose);
+    final search = ChapterFind.prepared(
+      bookId: 1,
+      index: 0,
+      original: 'North North',
+      title: 'Compass',
+      current: () => true,
+      lookup: (_, _, _) async => (
+        hits: const [
+          (index: 0, title: '', start: 0, end: 5, excerpt: ''),
+          (index: 0, title: '', start: 6, end: 11, excerpt: ''),
+        ],
+        next: null,
+      ),
+    );
+    addTearDown(search.dispose);
+    var open = true;
+    await tester.pumpWidget(
+      localizedFeature(
+        Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => open
+                ? ChapterFindBar(
+                    search: search,
+                    field: field,
+                    onClose: () => setState(() => open = false),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(ChapterFindBar)).l10n;
+    _expectTransientInput(tester, TextInputAction.search);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'North',
+        selection: TextSelection.collapsed(offset: 5),
+        composing: TextRange(start: 0, end: 5),
+      ),
+    );
+    expect(search.query, isEmpty);
+    tester.testTextInput.enterText('North');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(search.number, 1);
+
+    await tester.tap(find.byTooltip(s.readingFlowGoToMatch));
+    await tester.pumpAndSettle();
+    _expectTransientInput(tester, TextInputAction.done);
+    tester.testTextInput.enterText('2');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(search.number, 2);
+    expect(field.hasPrimaryFocus, isTrue);
+    _expectTransientInput(tester, TextInputAction.search);
+    expect(search.query, 'North');
+
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChapterFindBar), findsNothing);
+    expect(tester.testTextInput.hasAnyClients, isFalse);
+  });
+
+  testWidgets('Escape after a font change closes only the current sheet', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    final settings = ReadingPreferences(null);
+    addTearDown(settings.dispose);
+    await tester.pumpWidget(
+      localizedFeature(
+        Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () =>
+                  sheet<void>(context, PreferencesSheet(settings: settings)),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final panel = find.byType(PreferencesSheet);
+    final labels = tester.element(panel).l10n;
+    await tester.tap(find.byTooltip(labels.searchSettings));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      ),
+      labels.fontSize,
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    final oldSize = settings.size;
+    final plus = find.byTooltip(labels.readerIncreaseSize);
+    await tester.ensureVisible(plus);
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(tester.getCenter(plus));
+    await mouse.down(tester.getCenter(plus));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(settings.size, oldSize + 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
+    expect(find.text('Open').hitTestable(), findsOneWidget);
+    await mouse.removePointer();
+  });
+
   testWidgets('settings finder still reveals section and destination labels', (
     tester,
   ) async {
@@ -103,9 +243,11 @@ void main() {
       );
       await tester.enterText(field, term);
       await tester.pumpAndSettle();
+      _expectTransientInput(tester, TextInputAction.search);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
+      expect(tester.testTextInput.hasAnyClients, isFalse);
       expect(find.text(heading).hitTestable(), findsOneWidget, reason: term);
     }
     expect(tester.takeException(), isNull);

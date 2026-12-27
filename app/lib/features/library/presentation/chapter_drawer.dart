@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderBox;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_list.dart';
@@ -167,6 +168,7 @@ class _ChapterDrawerState extends State<ChapterDrawer>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addEarlyKeyEventHandler(_escape);
     _attachWindow();
     _anchor = widget.current;
     _currentMark = _bookmarkAt(widget.current);
@@ -626,6 +628,34 @@ class _ChapterDrawerState extends State<ChapterDrawer>
     _searchFocus.requestFocus();
   }
 
+  static const _escapeKey = SingleActivator(LogicalKeyboardKey.escape);
+
+  // The open drawer owns Escape while focus moves between an editor and
+  // the revealed row. Leave dialogs, covered routes and IME input alone.
+  KeyEventResult _escape(KeyEvent event) {
+    if (!_escapeKey.accepts(event, HardwareKeyboard.instance) ||
+        !_open ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return KeyEventResult.ignored;
+    }
+    if ((_jumping || _searching) &&
+        !(_jumping ? _number : _search).value.composing.isCollapsed) {
+      return KeyEventResult.skipRemainingHandlers;
+    }
+    // A held key must not also clear a filter or close the drawer.
+    if (event is! KeyDownEvent) return KeyEventResult.handled;
+    if (_jumping) {
+      _cancelJump();
+    } else if (_searching) {
+      _clearSearch(close: true);
+    } else if (_filtered) {
+      _chooseFilter(_DrawerFilter.all, reset: true);
+    } else {
+      Scaffold.of(context).closeDrawer();
+    }
+    return KeyEventResult.handled;
+  }
+
   void _clearSearch({bool close = false}) {
     _search.clear();
     setState(() {
@@ -879,6 +909,7 @@ class _ChapterDrawerState extends State<ChapterDrawer>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    FocusManager.instance.removeEarlyKeyEventHandler(_escape);
     _pages?.hits = null;
     _pages = null;
     _filterDelay?.cancel();
@@ -1056,6 +1087,7 @@ class _ChapterDrawerState extends State<ChapterDrawer>
         key: const Key('drawer-chapter-number'),
         controller: _number,
         focusNode: _numberFocus,
+        autofillHints: null,
         keyboardType: TextInputType.number,
         textInputAction: TextInputAction.done,
         textDirection: TextDirection.ltr,
@@ -1095,6 +1127,8 @@ class _ChapterDrawerState extends State<ChapterDrawer>
       child: TextField(
         controller: _search,
         focusNode: _searchFocus,
+        // Closing the drawer editor must also retire its web textbox.
+        autofillHints: null,
         autocorrect: false,
         enableSuggestions: false,
         enableIMEPersonalizedLearning: false,
@@ -1319,17 +1353,6 @@ class _ChapterDrawerState extends State<ChapterDrawer>
                 _showSearch,
             if (!_searching && !_jumping)
               const SingleActivator(LogicalKeyboardKey.slash): _showSearch,
-            const SingleActivator(LogicalKeyboardKey.escape): () {
-              if (_jumping) {
-                _cancelJump();
-              } else if (_searching) {
-                _clearSearch(close: true);
-              } else if (_filtered) {
-                _chooseFilter(_DrawerFilter.all, reset: true);
-              } else {
-                Scaffold.of(context).closeDrawer();
-              }
-            },
           },
           child: Focus(
             autofocus: true,

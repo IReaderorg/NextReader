@@ -89,6 +89,45 @@ void main() {
     },
   );
 
+  testWidgets(
+    'orientation menu has its own target outside the layout choices',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      ShelfLayout? changed;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LibraryDisplayControls(
+              layout: ShelfLayout.comfortable,
+              columns: 2,
+              landscapeColumns: 4,
+              onLayoutChanged: (layout) => changed = layout,
+              onColumnsChanged: (_) {},
+              onLandscapeColumnsChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      final menu = find.byType(PopupMenuButton<Orientation>);
+      final target = tester.getSemantics(find.text('Portrait'));
+      expect(target.label, 'Portrait');
+      expect(target.rect.size, tester.getSize(menu));
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      final landscape = find.widgetWithText(
+        CheckedPopupMenuItem<Orientation>,
+        'Landscape',
+      );
+      await tester.tap(landscape);
+      await tester.pumpAndSettle();
+      expect(changed, isNull);
+      expect(find.text('4'), findsOneWidget);
+      expect(tester.getSemantics(find.text('Landscape')).label, 'Landscape');
+    },
+  );
+
   testWidgets('shelf filters follow the active locale', (tester) async {
     final settings = ReadingPreferences(null);
     addTearDown(settings.dispose);

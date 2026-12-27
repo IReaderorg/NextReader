@@ -110,6 +110,24 @@ Future<void> _page(
   await tester.pumpAndSettle();
 }
 
+Future<SourceRegistry> _openHub(WidgetTester tester, _Installed store) async {
+  SharedPreferences.setMockInitialValues({});
+  final registry = SourceRegistry(store);
+  final library = PreviewLibrary(empty: true);
+  final downloads = SourceLibrary(
+    library,
+    registry,
+    store,
+    PreviewDownloads(library),
+  );
+  addTearDown(downloads.dispose);
+  await tester.pumpWidget(NextReader(library: library, downloads: downloads));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey(ReaderTab.sources)));
+  await tester.pumpAndSettle();
+  return registry;
+}
+
 Future<void> _remove(WidgetTester tester) async {
   await tester.tap(find.text(testSource.name).first);
   await tester.pumpAndSettle();
@@ -438,6 +456,68 @@ void main() {
     },
   );
 
+  for (final installed in [false, true]) {
+    final inventory = installed ? 'installed' : 'empty';
+    testWidgets(
+      'closing submitted source search restores the $inventory hub at 320 px',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 920);
+        addTearDown(tester.view.reset);
+        final store = _Installed();
+        if (!installed) store.entries.clear();
+        final registry = await _openHub(tester, store);
+        final snapshot = registry.entries;
+        final page = find.byType(SourcesPage);
+        final s = tester.element(page).l10n;
+        final editor = find.byType(TextField);
+        final search = find.byTooltip(s.sourceHubSearch);
+        final manage = find.byTooltip(s.sourceManagerActions(testSource.name));
+        const query = 'AbsentFixture266';
+        await tester.tap(search);
+        await tester.pumpAndSettle();
+        await tester.tap(editor);
+        await tester.pumpAndSettle();
+        // An empty autofill hint list still creates a dormant web form.
+        // Check the client configuration while the editor owns input.
+        expect(tester.testTextInput.hasAnyClients, isTrue);
+        expect(
+          tester.testTextInput.setClientArgs!.containsKey('autofill'),
+          isFalse,
+        );
+        tester.testTextInput.enterText(query);
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SourcesPage>(page).searchQuery, query);
+        expect(manage, findsNothing);
+        expect(
+          find.text(
+            installed ? s.sourceHubNoMatch(query) : s.sourceHubDiscover,
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byTooltip(s.shelfCloseSearch));
+        await tester.pumpAndSettle();
+        expect(tester.widget<SourcesPage>(page).searchQuery, isEmpty);
+        expect(editor, findsNothing);
+        expect(tester.testTextInput.hasAnyClients, isFalse);
+        expect(find.textContaining(query), findsNothing);
+        expect(find.byTooltip(s.globalSearch).hitTestable(), findsOneWidget);
+        expect(search.hitTestable(), findsOneWidget);
+        if (installed) {
+          expect(manage.hitTestable(), findsOneWidget);
+        } else {
+          expect(find.text(s.sourceHubDiscover), findsOneWidget);
+        }
+        await tester.tap(search);
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(editor).controller!.text, isEmpty);
+        expect(registry.entries, same(snapshot));
+        expect(store.browses, 0);
+      },
+    );
+  }
+
   testWidgets(
     'narrow Sources refresh keeps approvals and only reviewed search goes online',
     (tester) async {
@@ -446,23 +526,8 @@ void main() {
       addTearDown(tester.view.reset);
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      SharedPreferences.setMockInitialValues({});
       final store = _Installed();
-      final registry = SourceRegistry(store);
-      final library = PreviewLibrary(empty: true);
-      final downloads = SourceLibrary(
-        library,
-        registry,
-        store,
-        PreviewDownloads(library),
-      );
-      addTearDown(downloads.dispose);
-      await tester.pumpWidget(
-        NextReader(library: library, downloads: downloads),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey(ReaderTab.sources)));
-      await tester.pumpAndSettle();
+      final registry = await _openHub(tester, store);
       final s = tester.element(find.byType(SourcesPage)).l10n;
       final snapshot = registry.entries;
       final reads = store.reads;
@@ -491,6 +556,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(s.globalSearchHint), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Waves');
+      expect(
+        tester.testTextInput.setClientArgs!.containsKey('autofill'),
+        isFalse,
+      );
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
       expect(store.browses, 0);

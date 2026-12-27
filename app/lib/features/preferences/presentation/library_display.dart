@@ -121,37 +121,42 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
                   spacing: Space.sm,
                   overflowSpacing: Space.xs,
                   children: [
-                    PopupMenuButton<Orientation>(
-                      tooltip: title(orientation),
-                      initialValue: orientation,
-                      onSelected: (value) => setState(() {
-                        _preview = null;
-                        _override = value;
-                      }),
-                      itemBuilder: (_) => [
-                        for (final item in Orientation.values)
-                          CheckedPopupMenuItem(
-                            value: item,
-                            checked: orientation == item,
-                            child: Text(title(item)),
-                          ),
-                      ],
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minHeight: Space.target,
-                        ),
-                        child: Wrap(
-                          spacing: Space.xs,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Icon(
-                              landscape
-                                  ? Icons.stay_current_landscape_rounded
-                                  : Icons.stay_current_portrait_rounded,
+                    // Keep the menu's hit target separate from the layout
+                    // radios and column count in web accessibility mode.
+                    Semantics(
+                      container: true,
+                      child: PopupMenuButton<Orientation>(
+                        tooltip: title(orientation),
+                        initialValue: orientation,
+                        onSelected: (value) => setState(() {
+                          _preview = null;
+                          _override = value;
+                        }),
+                        itemBuilder: (_) => [
+                          for (final item in Orientation.values)
+                            CheckedPopupMenuItem(
+                              value: item,
+                              checked: orientation == item,
+                              child: Text(title(item)),
                             ),
-                            Text(title(orientation)),
-                            const Icon(Icons.arrow_drop_down_rounded),
-                          ],
+                        ],
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: Space.target,
+                          ),
+                          child: Wrap(
+                            spacing: Space.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Icon(
+                                landscape
+                                    ? Icons.stay_current_landscape_rounded
+                                    : Icons.stay_current_portrait_rounded,
+                              ),
+                              Text(title(orientation)),
+                              const Icon(Icons.arrow_drop_down_rounded),
+                            ],
+                          ),
                         ),
                       ),
                     ),
