@@ -1495,6 +1495,7 @@
   "cloudSync.denied": "دسترسی به Google Drive رد شد.",
   "cloudSync.badCallback": "نشانی بازگشت یا کد این تلاش برای ورود را بررسی کنید.",
   "cloudSync.pending": "ورود را در مرورگر کامل کنید و دوباره تلاش کنید.",
+  "cloudSync.driveUpgrade": "پیش از بارگذاری نسخه پشتیبان در Google Drive، سرور Omnira را به‌روز کنید.",
   "cloudSync.unavailable": "Google Drive در دسترس نیست. تنظیمات برنامه و سرور را بررسی کنید.",
   "cloudSync.chapterUnavailable": "فصل مربوط را دانلود و دوباره تلاش کنید.",
   "cloudSync.preview": "پیش‌نمایش دیگر معتبر نیست. پشتیبان را برای بررسی دوباره دانلود کنید.",

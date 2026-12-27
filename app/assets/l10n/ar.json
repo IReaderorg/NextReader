@@ -1530,6 +1530,7 @@
   "cloudSync.denied": "رُفض الوصول إلى Google Drive.",
   "cloudSync.badCallback": "تحقّق من رابط العودة أو رمز محاولة الدخول الحالية.",
   "cloudSync.pending": "أكمل تسجيل الدخول في المتصفح ثم أعِد المحاولة.",
+  "cloudSync.driveUpgrade": "حدّث خادم Omnira قبل رفع نسخة احتياطية إلى Google Drive.",
   "cloudSync.unavailable": "يتعذّر استخدام Google Drive هنا. تحقّق من إعدادات التطبيق والخادم.",
   "cloudSync.chapterUnavailable": "نزّل الفصل المطابق ثم أعِد المحاولة.",
   "cloudSync.preview": "لم تعد المعاينة صالحة. نزّل النسخة مجددًا لمراجعتها.",

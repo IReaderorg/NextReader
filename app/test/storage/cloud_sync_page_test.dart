@@ -303,6 +303,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Drive upload approval cannot follow an account switch', (
+    tester,
+  ) async {
+    final cloud = CloudFixture(state: _connected);
+    await _show(tester, cloud);
+    final upload = find.byKey(const ValueKey('drive-upload-nrb-btn'));
+    await _press(tester, upload);
+    cloud.state = const CloudSyncState(
+      revision: 1,
+      drive: CloudDrive(
+        accountLabel: 'Second account',
+        connected: true,
+        hasAccessToken: true,
+      ),
+    );
+    await _press(tester, find.text('Upload').last);
+    expect(cloud.uploaded, 0);
+    await _press(tester, upload);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('Second account'),
+      ),
+      findsOneWidget,
+    );
+    await _press(tester, find.text('Upload').last);
+    expect(cloud.uploaded, 1);
+    expect(cloud.uploadRevision, 1);
+  });
+
   testWidgets('Drive upload, restore and delete require explicit approval', (
     tester,
   ) async {

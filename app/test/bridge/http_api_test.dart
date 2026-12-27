@@ -2435,6 +2435,59 @@ void main() {
     },
   );
 
+  test(
+    'Drive upload binds the approved revision and never downgrades',
+    () async {
+      const db = 'local-only.sqlite';
+      const file = {'id': 'remote', 'name': 'Winter.nrb'};
+      final calls = <_Call>[];
+      var supported = true;
+      api.configureHttpApi(
+        _client((call) {
+          return switch (call.method) {
+            'drive_upload_checked' when supported => file,
+            'drive_upload_checked' => const _Failure(
+              "unknown RPC method 'drive_upload_checked'",
+            ),
+            'drive_upload' => file,
+            _ => fail('Unexpected method ${call.method}'),
+          };
+        }, log: calls),
+      );
+      final uploaded = await api.driveUploadChecked(
+        db: db,
+        transfer: 'approved',
+        revision: 41,
+      );
+      expect(uploaded.name, 'Winter.nrb');
+      expect(calls.single.method, 'drive_upload_checked');
+      expect(calls.single.params, {'transfer': 'approved', 'revision': 41});
+
+      supported = false;
+      calls.clear();
+      await expectLater(
+        api.driveUploadChecked(db: db, transfer: 'second', revision: 42),
+        throwsA(
+          isA<api.RpcFailure>().having(
+            (error) => error.message,
+            'code',
+            'drive.upgrade',
+          ),
+        ),
+      );
+      expect(calls.single.method, 'drive_upload_checked');
+      expect(calls.single.params, {'transfer': 'second', 'revision': 42});
+
+      calls.clear();
+      expect(
+        (await api.driveUpload(db: db, transfer: 'legacy')).name,
+        'Winter.nrb',
+      );
+      expect(calls.single.method, 'drive_upload');
+      expect(calls.single.params, {'transfer': 'legacy'});
+    },
+  );
+
   test('cloud and Drive RPCs send no database path and decode compact transfer results', () async {
     const local = 'local-only.sqlite';
     final calls = <_Call>[];

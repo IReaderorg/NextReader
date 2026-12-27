@@ -2871,6 +2871,56 @@ fn media_endpoints_round_trip_font_bytes_and_check_wave_header_boundaries() {
 
 #[cfg(target_os = "windows")]
 #[test]
+fn drive_upload_checked_requires_the_reviewed_account_revision_before_authorization() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let initial = rpc_ok(addr, "cloud_load", json!({"platform":"web"}));
+    let reviewed = &initial["revision"];
+    // Change the account configuration without ever granting network access.
+    let configured = rpc_ok(
+        addr,
+        "drive_configure",
+        json!({"clientId":"test","accountLabel":"Fixture","revision":reviewed}),
+    );
+    let current = &configured["revision"];
+    assert_ne!(reviewed, current);
+    assert_eq!(configured["drive"]["connected"], false);
+
+    let method = "drive_upload_checked";
+    let transfer = "web-upload-check";
+    let request = |revision: &Value| json!({"transfer":transfer,"revision":revision});
+    assert_eq!(rpc_err(addr, method, request(reviewed)), "cloud.stale");
+    assert_eq!(
+        rpc_err(addr, method, json!({"transfer":transfer})),
+        "missing parameter 'revision'"
+    );
+    assert!(
+        rpc_err(addr, method, request(&json!("1"))).starts_with("invalid parameter 'revision'")
+    );
+    assert_eq!(
+        rpc_err(addr, method, json!({"revision":current})),
+        "missing parameter 'transfer'"
+    );
+    assert_eq!(
+        rpc_err(addr, method, json!({"transfer":false,"revision":current})),
+        "invalid parameter 'transfer'"
+    );
+
+    assert_eq!(
+        rpc_err(addr, method, request(current)),
+        "drive.authorization"
+    );
+    let legacy = json!({"transfer":transfer});
+    assert_eq!(
+        rpc_err(addr, "drive_upload", legacy.clone()),
+        "drive.authorization"
+    );
+    assert!(rpc_ok(addr, "drive_progress", legacy).is_null());
+    assert_eq!(rpc_ok(addr, "cloud_revision", json!({})), *current);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
 fn web_sync_and_drive_use_the_server_library_and_never_return_secrets() {
     let server = TestServer::start();
     let addr = server.addr();

@@ -5713,6 +5713,26 @@ Future<void> driveDeleteChoice({
   });
 }
 
+Future<DriveFile> driveUploadChecked({
+  required String db,
+  required String transfer,
+  required int revision,
+}) async {
+  try {
+    return await _one(
+      await httpApiClient.call('drive_upload_checked', {
+        'transfer': transfer,
+        'revision': revision,
+      }),
+      DriveFile.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'drive_upload_checked'") rethrow;
+    // Never replay an approved upload on a route that ignores the account.
+    throw const RpcFailure('drive.upgrade');
+  }
+}
+
 Future<DriveFile> driveUpload({
   required String db,
   required String transfer,

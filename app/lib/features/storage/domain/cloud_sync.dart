@@ -33,6 +33,7 @@ enum CloudIssue {
   callback,
   pending,
   unavailable,
+  upgrade,
   chapterUnavailable,
   preview,
   cancelled,
@@ -197,7 +198,7 @@ abstract interface class CloudSyncStore {
   Future<CloudSyncState> disconnect(int revision);
 
   Future<List<DriveFile>> listBackups();
-  Future<DriveFile> upload(String transfer);
+  Future<DriveFile> upload(String transfer, {required int revision});
   Future<BackupReport?> restore(
     DriveFile file,
     String transfer,

@@ -4,6 +4,8 @@ Rust owns the public operation signatures in `engine/src/api.rs` and the seriali
 
 Windows startup uses the native-only `device_vault_claim_profile(db)` and `device_vault_unlock_profile(db, secret)` calls. The first holds the desktop profile lease or refuses admission. Only two valid protected vaults trigger the second prompt. The second call verifies the browser credential and leaves the native lock in force. Both operations are excluded from HTTP and the CLI. Ship the native engine and client together. An older binary cannot enforce this cross-launcher restriction.
 
+Drive uploads from the current reader use `drive_upload_checked` with the account revision from the confirmation screen. Both clients require a host that can recheck it before accessing credentials. An older server needs an update. The existing `drive_upload` route stays available to prior clients. Never retry a rejected upload through that route. Drive upload is unavailable in the terminal.
+
 The reader font catalog, preview, download, favorite, keep and forget operations are additive native and web calls. Clearing the active face uses `reader_font_deselect` with its reviewed digest on native and HTTP. SQLite leaves a different selection intact. If an older server lacks this operation, stop before file removal. Never retry with an unconditional preference deletion. Ship the matching server and UI together. The terminal has no remote font actions. Earlier clients can read the selected face but cannot protect additional downloads during cleanup. Avoid opening a multi-font profile with an older client.
 
 The optional font download request accepts a per-download cancellation ID.

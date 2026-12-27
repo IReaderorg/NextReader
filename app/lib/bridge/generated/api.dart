@@ -4255,6 +4255,17 @@ Future<void> driveDeleteChoice({
 Future<DriveFile> driveUpload({required String db, required String transfer}) =>
     RustLib.instance.api.crateApiDriveUpload(db: db, transfer: transfer);
 
+/// Upload only with the account revision confirmed on the approval screen.
+Future<DriveFile> driveUploadChecked({
+  required String db,
+  required String transfer,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiDriveUploadChecked(
+  db: db,
+  transfer: transfer,
+  revision: revision,
+);
+
 Future<DrivePreview> drivePreview({
   required String db,
   required String fileId,

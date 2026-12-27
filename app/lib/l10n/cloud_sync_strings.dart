@@ -379,6 +379,10 @@ extension CloudSyncStrings on AppStrings {
     'cloudSync.pending',
     'Complete sign-in in your browser, then try again.',
   );
+  String get cloudDriveUpgrade => _text(
+    'cloudSync.driveUpgrade',
+    'Update the Omnira server before uploading a backup to Google Drive.',
+  );
   String get cloudUnavailable => _text(
     'cloudSync.unavailable',
     'Google Drive is unavailable here. Check the app and server settings.',

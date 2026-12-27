@@ -321,6 +321,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "drive_preview_choice"
         | "drive_delete_choice"
         | "drive_upload"
+        | "drive_upload_checked"
         | "drive_preview"
         | "drive_apply"
         | "drive_discard"

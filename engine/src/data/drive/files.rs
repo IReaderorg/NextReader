@@ -393,8 +393,20 @@ fn preview_file(
 }
 
 pub fn upload(db: &str, transfer: &str) -> Result<DriveFile, String> {
+    upload_file(db, transfer, None)
+}
+
+pub fn upload_checked(db: &str, transfer: &str, revision: i64) -> Result<DriveFile, String> {
+    upload_file(db, transfer, Some(revision))
+}
+
+fn upload_file(db: &str, transfer: &str, revision: Option<i64>) -> Result<DriveFile, String> {
     let job = Transfer::start(db, transfer)?;
-    let session = Session::load(db)?;
+    let session = match revision {
+        Some(expected) => Session::load_checked(db, expected)?,
+        None => Session::load(db)?,
+    };
+    job.check()?;
     let archive = backup::export_file(db).map_err(|_| STORAGE)?;
     job.check()?;
     Session::verify(db, &session.fingerprint)?;

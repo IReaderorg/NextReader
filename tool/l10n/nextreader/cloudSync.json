@@ -815,6 +815,12 @@
     "fa": "ورود را در مرورگر کامل کنید و دوباره تلاش کنید.",
     "ar": "أكمل تسجيل الدخول في المتصفح ثم أعِد المحاولة."
   },
+  "cloudSync.driveUpgrade": {
+    "en": "Update the Omnira server before uploading a backup to Google Drive.",
+    "es": "Actualiza el servidor de Omnira antes de subir una copia de seguridad a Google Drive.",
+    "fa": "پیش از بارگذاری نسخه پشتیبان در Google Drive، سرور Omnira را به‌روز کنید.",
+    "ar": "حدّث خادم Omnira قبل رفع نسخة احتياطية إلى Google Drive."
+  },
   "cloudSync.unavailable": {
     "en": "Google Drive is unavailable here. Check the app and server settings.",
     "es": "Google Drive no está disponible. Revisa la configuración de la aplicación y del servidor.",

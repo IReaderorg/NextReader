@@ -1521,6 +1521,7 @@
   "cloudSync.denied": "Google Drive access was denied.",
   "cloudSync.badCallback": "Check the return URL or code for this sign-in attempt.",
   "cloudSync.pending": "Complete sign-in in your browser, then try again.",
+  "cloudSync.driveUpgrade": "Update the Omnira server before uploading a backup to Google Drive.",
   "cloudSync.unavailable": "Google Drive is unavailable here. Check the app and server settings.",
   "cloudSync.chapterUnavailable": "Download the matching chapter, then try again.",
   "cloudSync.preview": "This preview is no longer valid. Download the backup again to review it.",

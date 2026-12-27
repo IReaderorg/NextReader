@@ -11,6 +11,7 @@ class CloudFixture implements CloudSyncStore {
   Object? failure;
   int requested = 0;
   int uploaded = 0;
+  int? uploadRevision;
   int applied = 0;
   int discarded = 0;
   int cancelled = 0;
@@ -119,7 +120,8 @@ class CloudFixture implements CloudSyncStore {
   }
 
   @override
-  Future<DriveFile> upload(String transfer) async {
+  Future<DriveFile> upload(String transfer, {required int revision}) async {
+    uploadRevision = revision;
     uploaded++;
     if (pauseUpload) {
       await waiting.future;

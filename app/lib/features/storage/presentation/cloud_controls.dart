@@ -22,6 +22,7 @@ String _message(AppStrings s, CloudIssue issue) => switch (issue) {
   CloudIssue.callback => s.cloudBadCallback,
   CloudIssue.pending => s.cloudPending,
   CloudIssue.unavailable => s.cloudUnavailable,
+  CloudIssue.upgrade => s.cloudDriveUpgrade,
   CloudIssue.chapterUnavailable => s.cloudChapterUnavailable,
   CloudIssue.preview => s.cloudPreview,
   CloudIssue.cancelled => s.cancelled,

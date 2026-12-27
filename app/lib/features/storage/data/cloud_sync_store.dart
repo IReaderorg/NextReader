@@ -378,8 +378,14 @@ final class EngineCloudSyncStore
   );
 
   @override
-  Future<DriveFile> upload(String transfer) => _run(
-    (db) async => _file(await api.driveUpload(db: db, transfer: transfer)),
+  Future<DriveFile> upload(String transfer, {required int revision}) => _run(
+    (db) async => _file(
+      await api.driveUploadChecked(
+        db: db,
+        transfer: transfer,
+        revision: revision,
+      ),
+    ),
   );
 
   @override

@@ -266,6 +266,11 @@ pub(super) fn dispatch(
             Ok(Value::Null)
         }
         "drive_upload" => encode(api::drive_upload(db, string(params, "transfer")?)?),
+        "drive_upload_checked" => encode(api::drive_upload_checked(
+            db,
+            string(params, "transfer")?,
+            typed(params, "revision")?,
+        )?),
         "drive_preview" => encode(api::drive_preview(
             db,
             string(params, "fileId")?,

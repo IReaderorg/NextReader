@@ -537,9 +537,17 @@ class _DriveControlsState extends State<_DriveControls> {
     );
     _reviewDialog = null;
     if (!approved || !_current(store, revision, scope) || widget.busy) return;
-    await widget.submit(
-      () => _runTransfer((id) async {
-        final file = await store.upload(id);
+    await widget.submit(() async {
+      // Another window may have changed the Drive account during approval.
+      final latest = await store.load();
+      if (!mounted || !_current(store, revision, scope)) return null;
+      if (!_sameDrive(latest)) {
+        setState(_forgetCopies);
+        notify(context, context.l10n.cloudStale);
+        return latest;
+      }
+      return _runTransfer((id) async {
+        final file = await store.upload(id, revision: revision);
         if (!mounted || !_current(store, revision, scope)) return null;
         if (_files case final listed?) {
           setState(() {
@@ -552,8 +560,8 @@ class _DriveControlsState extends State<_DriveControls> {
         }
         notify(context, context.l10n.cloudUploaded(file.name));
         return null;
-      }),
-    );
+      });
+    });
   }
 
   Future<CloudSyncState?> _restore(

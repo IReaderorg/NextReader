@@ -3799,6 +3799,15 @@ pub fn drive_upload(db: String, transfer: String) -> Result<DriveFile, String> {
     drive::upload(&db, &transfer)
 }
 
+/// Upload only with the account revision confirmed on the approval screen.
+pub fn drive_upload_checked(
+    db: String,
+    transfer: String,
+    revision: i64,
+) -> Result<DriveFile, String> {
+    drive::upload_checked(&db, &transfer, revision)
+}
+
 pub fn drive_preview(
     db: String,
     file_id: String,

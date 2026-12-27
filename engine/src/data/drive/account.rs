@@ -100,7 +100,23 @@ impl Session {
     }
 
     pub fn load(db: &str) -> Result<Self, String> {
-        let raw = credential(db)?.ok_or(AUTHORIZATION)?;
+        Self::from_credential(credential(db)?)
+    }
+
+    pub(super) fn load_checked(db: &str, revision: i64) -> Result<Self, String> {
+        let _guard = CHANGES.lock().map_err(|_| STORAGE)?;
+        // CHANGES is process-local. Read the approval revision and credential
+        // from one SQLite snapshot so another process cannot swap the account.
+        let raw = cloud_sync::transaction(db, TransactionBehavior::Deferred, |conn| {
+            cloud_sync::expect_revision(conn, revision)?;
+            credentials::read_in(conn, KEY).map(|value| value.map(Zeroizing::new))
+        })
+        .map_err(|error| if error == STALE { STALE } else { UNAVAILABLE })?;
+        Self::from_credential(raw)
+    }
+
+    fn from_credential(raw: Option<Zeroizing<String>>) -> Result<Self, String> {
+        let raw = raw.ok_or(AUTHORIZATION)?;
         let tokens = decode(Some(&raw))?;
         if tokens.access_token.is_empty() {
             return Err(AUTHORIZATION.into());

@@ -17,7 +17,9 @@ pub(crate) use account::credential_flags;
 pub use account::{
     begin, cancel_authorization, configure, disconnect, exchange, refresh, save_token,
 };
-pub use files::{backup_choices, delete, delete_choice, list, preview, preview_choice, upload};
+pub use files::{
+    backup_choices, delete, delete_choice, list, preview, preview_choice, upload, upload_checked,
+};
 pub(in crate::data) use manifest::ManifestClient;
 pub use transfer::{apply, cancel, discard, progress};
 

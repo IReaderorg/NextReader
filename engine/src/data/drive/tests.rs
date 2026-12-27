@@ -180,6 +180,33 @@ fn preview_does_not_commit_and_approval_uses_the_same_downloaded_file_once() {
 }
 
 #[test]
+fn upload_approval_expires_on_account_replacement_or_sign_out() {
+    use super::files::upload_checked;
+
+    let (_root, db, revision) = library();
+    let first = authorize(&db, revision);
+    let second = save_token(&db, "newer", None, first.revision).expect("replacement");
+    let (fresh, requests) = provider(
+        "https://www.googleapis.com",
+        vec![json(r#"{"id":"created"}"#)],
+        || {
+            let stale = upload_checked(&db, "old", first.revision);
+            assert_eq!(stale.err().as_deref(), Some("cloud.stale"));
+            upload_checked(&db, "fresh", second.revision)
+        },
+    );
+    assert_eq!(fresh.expect("approved upload").id, "created");
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].headers["authorization"], "Bearer newer");
+
+    super::disconnect(&db, second.revision).expect("sign out");
+    let (stale, _) = provider("https://www.googleapis.com", vec![], || {
+        upload_checked(&db, "signed-out", second.revision)
+    });
+    assert_eq!(stale.err().as_deref(), Some("cloud.stale"));
+}
+
+#[test]
 fn uploads_are_private_and_an_invalid_grant_revokes_only_the_current_credentials() {
     let (_root, db, rev) = library();
     let configured =

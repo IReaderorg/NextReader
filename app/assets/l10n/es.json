@@ -1521,6 +1521,7 @@
   "cloudSync.denied": "Se denegó el acceso a Google Drive.",
   "cloudSync.badCallback": "Comprueba la URL de retorno o el código de este inicio de sesión.",
   "cloudSync.pending": "Termina de iniciar sesión en el navegador y vuelve a intentarlo.",
+  "cloudSync.driveUpgrade": "Actualiza el servidor de Omnira antes de subir una copia de seguridad a Google Drive.",
   "cloudSync.unavailable": "Google Drive no está disponible. Revisa la configuración de la aplicación y del servidor.",
   "cloudSync.chapterUnavailable": "Descarga el capítulo correspondiente y vuelve a intentarlo.",
   "cloudSync.preview": "Esta vista previa ya no es válida. Descarga la copia de nuevo para revisarla.",
