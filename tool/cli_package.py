@@ -1,4 +1,4 @@
-"""Create and verify a local Omnira CLI archive for the current host."""
+"""Verify the source author executable or package the Omnira CLI for this host."""
 import argparse
 import hashlib
 import json
@@ -11,9 +11,10 @@ import subprocess
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from terminal import build, ENGINE
+from terminal import build, ENGINE, release_roots
 
 ROOT = ENGINE.parent
+EXECUTABLES = {"nextreader", "nextreader.exe"}
 GUIDES = [
     "cli-reference.md", "cli-contract.md", "fixtures.md", "benchmarking.md",
     "services.md", "library-cli.md", "transfer-cli.md", "source-cli.md", "update-cli.md",
@@ -29,6 +30,27 @@ def _publish(source: Path, target: Path):
         source.rename(target)
     else:
         os.link(source, target)
+
+
+def _check_binary(stream):
+    try:
+        roots = tuple(release_roots())
+        if not roots or any(not root.is_absolute() or not root.name for root in roots):
+            raise ValueError
+        needles = {path.encode(encoding).lower() for root in roots
+                   for path in (root.as_posix(), root.as_posix().replace("/", "//"))
+                   for encoding in ("utf-8", "utf-16le")}
+    except (OSError, RuntimeError, ValueError):
+        raise ValueError("Cannot verify CLI build roots") from None
+
+    # Match mixed Windows separators and paths split across read boundaries.
+    overlap = max(map(len, needles)) - 1
+    tail = b""
+    while chunk := stream.read(128 * 1024):
+        data = tail + chunk.replace(b"\\", b"/").lower()
+        if any(needle in data for needle in needles):
+            raise ValueError("Private build path in CLI executable")
+        tail = data[-overlap:]
 
 
 def package(output: Path, name: str, files: dict[str, Path]) -> Path:
@@ -51,13 +73,18 @@ def package(output: Path, name: str, files: dict[str, Path]) -> Path:
                 member = ZipInfo(entry)
                 member.create_system = 3
                 member.compress_type = ZIP_DEFLATED
-                mode = 0o755 if entry in ("nextreader", "nextreader.exe") else 0o644
+                mode = 0o755 if entry in EXECUTABLES else 0o644
                 member.external_attr = (stat.S_IFREG | mode) << 16
                 with source.open("rb") as src, archive.open(member, "w") as dest:
                     shutil.copyfileobj(src, dest, length=128 * 1024)
         with ZipFile(staged) as check:
             if check.testzip() is not None or sorted(check.namelist()) != sorted(files):
                 raise ValueError("Archive verification failed")
+            binaries = EXECUTABLES.intersection(files)
+            if len(binaries) != 1:
+                raise ValueError("Expected one CLI executable")
+            with check.open(binaries.pop()) as executable:
+                _check_binary(executable)
         with staged.open("rb") as source:
             digest = hashlib.file_digest(source, "sha256").hexdigest()
         record = Path(temp) / checksum.name
@@ -70,6 +97,7 @@ def package(output: Path, name: str, files: dict[str, Path]) -> Path:
 def check_dependencies():
     for package_name, forbidden in (
         ("nextreader_cli", {"flutter_rust_bridge", "tao", "wry"}),
+        ("nextreader_source_cli", {"flutter_rust_bridge", "tao", "wry", "nextreader_cli", "nextreader_server"}),
         ("nextreader_engine", {"clap", "ctrlc", "nextreader_cli", "nextreader_server"}),
     ):
         result = subprocess.check_output(
@@ -91,11 +119,42 @@ def _probe(binary: Path, work: Path, *args):
     return reply["result"]
 
 
+def _source_tool(binary: Path):
+    try:
+        with binary.open("rb") as stream:
+            _check_binary(stream)
+            stream.seek(0)
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            size = os.fstat(stream.fileno()).st_size
+        result = subprocess.run([binary, "--version", "--json"], check=True,
+                                capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+        report = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, UnicodeError, json.JSONDecodeError):
+        raise ValueError("Source author verification failed") from None
+    expected = {"name": "nextreader-source", "version": "0.1.0", "protocol": 1, "abi": 1}
+    required = {"new", "build", "test", "inspect", "compare", "run", "package", "validate",
+                "selector", "docs", "popular", "search", "details", "chapters", "chapter"}
+    if (not isinstance(report, dict)
+            or any(type(report.get(k)) is not type(v) or report[k] != v for k, v in expected.items())
+            or type(report.get("packageVariants")) is not int or report["packageVariants"] != 1
+            or not isinstance(report.get("commands"), list)
+            or not all(isinstance(cmd, str) and cmd.strip() for cmd in report["commands"])
+            or not required.issubset(report["commands"])):
+        raise ValueError("Incompatible source author executable")
+    return dict(expected, binaryBytes=size, sha256=digest, verified=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT / ".local/packages")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--output", type=Path, default=ROOT / ".local/packages")
+    mode.add_argument("--source", action="store_true",
+                      help="Build and verify the standalone source author executable without archiving it.")
     args = parser.parse_args()
     check_dependencies()
+    if args.source:
+        print(json.dumps(_source_tool(build(release=True, source=True))))
+        return
     binary = build(release=True)
     notices = "app/assets/licenses/native/Rust.txt"
     files = {binary.name: binary, "LICENSE": ROOT / "LICENSE", "NOTICE.md": ROOT / "NOTICE.md",

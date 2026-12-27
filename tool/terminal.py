@@ -8,7 +8,7 @@ import sys
 ENGINE = Path(__file__).resolve().parents[1] / "engine"
 
 
-def executable(lines):
+def executable(lines, name="nextreader"):
     artifact = None
     for line in lines:
         try:
@@ -16,7 +16,7 @@ def executable(lines):
         except (ValueError, UnicodeError):
             continue
         target = event.get("target", {})
-        if (event.get("reason") == "compiler-artifact" and target.get("name") == "nextreader"
+        if (event.get("reason") == "compiler-artifact" and target.get("name") == name
                 and target.get("kind") == ["bin"] and event.get("executable")):
             artifact = Path(event["executable"])
     if not artifact or not artifact.is_absolute() or not artifact.is_file():
@@ -24,9 +24,51 @@ def executable(lines):
     return artifact
 
 
-def build(*, release):
-    command = ["cargo", "build", "--locked", "--jobs", "3", "-p", "nextreader_cli",
-               "--bin", "nextreader", "--message-format=json-render-diagnostics"]
+def release_roots():
+    """Map the more specific Rust paths last so a nested checkout wins."""
+    home = Path.home()
+    cargo = ENGINE / (os.getenv("CARGO_HOME") or home / ".cargo")
+    target = ENGINE / (os.getenv("CARGO_TARGET_DIR") or os.getenv("CARGO_BUILD_TARGET_DIR") or "target")
+    roots = {}
+    for root, name in ((home, "home"), (ENGINE.parent, "src"), (cargo, "cargo"), (target, "target")):
+        for path in (root, root.resolve()):
+            if "\x1f" in str(path):
+                raise OSError("Invalid Rust build root.")
+            if path != path.parent:
+                roots[path] = name
+    return dict(sorted(roots.items(), key=lambda pair: len(str(pair[0]))))
+
+
+def release_environment(command):
+    """Keep machine paths out of panic locations, retaining the caller's compiler flags."""
+    env = os.environ.copy()
+    remaps = [f"--remap-path-prefix={path}={label}" for path, label in release_roots().items()]
+    encoded = env.get("CARGO_ENCODED_RUSTFLAGS")
+    if encoded is None:
+        flags = env.get("RUSTFLAGS")
+        if flags is None and any(k.startswith("CARGO_TARGET_") and k.endswith("_RUSTFLAGS") for k in env):
+            target = env.get("CARGO_BUILD_TARGET")
+            if not target:
+                report = subprocess.check_output([env.get("RUSTC") or "rustc", "-vV"],
+                                                 cwd=ENGINE, text=True)
+                target = next((s[6:].strip() for s in report.splitlines() if s.startswith("host: ")), None)
+                if not target:
+                    raise OSError("Cannot determine the native Rust target.")
+            flags = env.get(f"CARGO_TARGET_{target.upper().replace('-', '_')}_RUSTFLAGS")
+        if flags is None and "CARGO_BUILD_RUSTFLAGS" not in env:
+            # Cargo appends config arrays. Keep existing flags from Cargo config files.
+            command.extend(["--config", "build.rustflags=" + json.dumps(remaps, ensure_ascii=False)])
+            return env
+        encoded = "\x1f".join((flags if flags is not None else env["CARGO_BUILD_RUSTFLAGS"]).split())
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(([encoded] if encoded else []) + remaps)
+    return env
+
+
+def build(*, release, source=False):
+    name = "nextreader-source" if source else "nextreader"
+    package = "nextreader_source_cli" if source else "nextreader_cli"
+    command = ["cargo", "build", "--locked", "--jobs", "3", "-p", package,
+               "--bin", name, "--message-format=json-render-diagnostics"]
     key = None
     if release:
         command.append("--release")
@@ -36,8 +78,9 @@ def build(*, release):
             key = warm_inputs.inputs(ENGINE.parent)
         except (OSError, ValueError, RecursionError):
             pass  # An optional receipt must not break ordinary commands.
-    with subprocess.Popen(command, cwd=ENGINE, stdout=subprocess.PIPE) as cargo:
-        artifact = executable(cargo.stdout)
+    env = release_environment(command) if release else None
+    with subprocess.Popen(command, cwd=ENGINE, stdout=subprocess.PIPE, env=env) as cargo:
+        artifact = executable(cargo.stdout, name)
         if cargo.wait():
             raise OSError("CLI build failed.")
         if key:
