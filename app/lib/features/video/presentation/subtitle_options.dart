@@ -6,7 +6,9 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     with WidgetsBindingObserver {
   final _scroll = ScrollController();
   List<String>? _embedded;
+  int? _listedTracks;
   int _namesRequest = 0;
+  bool _readingNames = false;
   bool _refreshNames = false;
   List<SubtitleCue>? _previous;
   bool _choosing = false;
@@ -33,6 +35,7 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     widget.controls.addListener(_selectionChanged);
     widget.controls._view.trackChanges.addListener(_tracksChanged);
     _previous = widget.controls.cues;
+    _choosing = widget.controls._working;
     _readEmbeddedNames();
     final state = WidgetsBinding.instance.lifecycleState;
     _foreground = state == null || state == AppLifecycleState.resumed;
@@ -41,7 +44,10 @@ class _SubtitlePanelState extends State<SubtitlePanel>
   void _tracksChanged() {
     if (!mounted || _retired || widget.embeddedNames == null) return;
     _refreshNames = true;
-    if (!_foreground ||
+    // Native tracks can arrive in a burst. Share the decoder channel with
+    // cue transfer and keep only one outstanding label refresh.
+    if (_readingNames ||
+        !_foreground ||
         widget.controls._working ||
         widget.lease?.closing == true ||
         widget.canSelect?.call() == false) {
@@ -53,34 +59,42 @@ class _SubtitlePanelState extends State<SubtitlePanel>
 
   void _readEmbeddedNames({bool refresh = false}) {
     final read = ++_namesRequest;
+    final tracks = widget.controls._view.trackChanges.value;
+    if (!refresh) _listedTracks = widget.embeddedNames == null ? null : tracks;
     final request = refresh
         ? widget.controls._view.trackNames()
         : widget.embeddedNames;
+    _readingNames = request != null;
     if (request == null) return;
     final controls = widget.controls;
     final lease = widget.lease;
-    unawaited(
-      request.then(
-        (names) {
-          if (mounted &&
-              !_retired &&
-              read == _namesRequest &&
-              widget.canSelect?.call() != false &&
-              identical(controls, widget.controls) &&
-              identical(lease, widget.lease) &&
-              lease?.closing != true &&
-              _security?.sealed != true &&
-              _session == _security?.coverSession) {
-            if (!listEquals(_embedded ?? widget.embedded, names)) {
-              setState(() => _embedded = names);
-            }
-          }
-        },
-        onError: (Object _) {
-          // Discovery is optional. Keep the supplied labels and active track.
-        },
-      ),
-    );
+    void finish(List<String>? names) {
+      if (!mounted || read != _namesRequest) return;
+      _readingNames = false;
+      if (_retired ||
+          widget.canSelect?.call() == false ||
+          !identical(controls, widget.controls) ||
+          !identical(lease, widget.lease) ||
+          lease?.closing == true ||
+          _security?.sealed == true ||
+          _session != _security?.coverSession) {
+        return;
+      }
+      if (_refreshNames || !_foreground || controls._working) {
+        _tracksChanged();
+        return;
+      }
+      if (names != null &&
+          (tracks != _listedTracks ||
+              !listEquals(_embedded ?? widget.embedded, names))) {
+        setState(() {
+          _listedTracks = tracks;
+          _embedded = names;
+        });
+      }
+    }
+
+    unawaited(request.then<void>(finish, onError: (Object _) => finish(null)));
   }
 
   void _selectionChanged() {
@@ -92,8 +106,17 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     final changed = !identical(_previous, controls.cues);
     _previous = controls.cues;
     if (!changed && controls._problem == null) return;
+    final track = controls.timingTrack;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+      if (mounted &&
+          !_retired &&
+          _foreground &&
+          identical(controls, widget.controls) &&
+          track == controls.timingTrack &&
+          !controls._working &&
+          _scroll.hasClients) {
+        _scroll.jumpTo(0);
+      }
     });
   }
 
@@ -125,6 +148,7 @@ class _SubtitlePanelState extends State<SubtitlePanel>
       oldWidget.controls._view.trackChanges.removeListener(_tracksChanged);
       widget.controls._view.trackChanges.addListener(_tracksChanged);
       widget.controls.addListener(_selectionChanged);
+      _choosing = widget.controls._working;
       _previous = widget.controls.cues;
     }
     if (!identical(widget.embeddedNames, oldWidget.embeddedNames) ||
@@ -605,7 +629,10 @@ class _SubtitlePanelState extends State<SubtitlePanel>
               )
             : null,
         _pending != null && _pending != _PersonalAction.status,
-        _embedded ?? widget.embedded,
+        _listedTracks == null ||
+                _listedTracks == widget.controls._view.trackChanges.value
+            ? _embedded ?? widget.embedded
+            : const [],
         _scroll,
         selecting,
         _foreground && widget._exactTiming && _pending == null

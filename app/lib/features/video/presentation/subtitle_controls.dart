@@ -89,6 +89,17 @@ class SubtitleControls extends ChangeNotifier {
       _cues[index].endMs > _cues[index].startMs;
   bool get transcriptSelected => _sourceIndex == -2;
   int? _sourceIndex;
+  int _installedTracks = 0;
+  int? get _selectedIndex {
+    final index = _sourceIndex;
+    // Native track slots can be reused without a quality change. Preserve
+    // installed cues as a separate choice until a current slot is selected.
+    if (index != null && index <= -3 && _installedTracks != _view.trackChanges.value) {
+      return -1;
+    }
+    return index;
+  }
+
   int _editionRevision = 0;
   int _privacyRevision = 0;
   String? _alternativeName;
@@ -355,13 +366,14 @@ class SubtitleControls extends ChangeNotifier {
     }
     if (alternative == null &&
         index != null &&
-        _sourceIndex == index &&
+        _selectedIndex == index &&
         _cues.isNotEmpty) {
       _setDisplay(true);
       return;
     }
     final request = ++_loadId;
     final edition = _editionRevision;
+    final tracks = _view.trackChanges.value;
     final privacy = _privacyRevision;
     bool owns() => !_disposed && request == _loadId;
     // Once the last chunk is sent the decoder may already have swapped.
@@ -440,6 +452,7 @@ class SubtitleControls extends ChangeNotifier {
       // The final append can finish after a replacement decoder is ready.
       // Keep its installed cues, but never claim the new edition's slot.
       _sourceIndex = index == null || edition == _editionRevision ? index : -1;
+      _installedTracks = tracks;
       _alternativeName = alternativeName;
       _picked = picked;
       _restored = personal?.revision;
@@ -918,7 +931,8 @@ class SubtitlePanel extends StatefulWidget {
     final displayId = state._displayId;
     final busy = state._working || state._applyingTranslation || changingFile;
     final loaded = state._cues.isNotEmpty;
-    final selected = state._sourceIndex;
+    final selected = state._selectedIndex;
+    final tracks = state._view.trackChanges.value;
     final original = state._lastPicked;
     bool current() => selecting() && state.timingTrack == trackId;
     final issue = state._problem;
@@ -1184,7 +1198,8 @@ class SubtitlePanel extends StatefulWidget {
                   detail: s.videoEmbedded,
                   active: state.visible && selected == -3 - index,
                   select: () => state._load(
-                    selecting: selecting,
+                    selecting: () =>
+                        selecting() && state._view.trackChanges.value == tracks,
                     index: -3 - index,
                     alternativeName: label.isEmpty
                         ? s.offlineCaptionTrack(s.formatNumber(index + 1))
