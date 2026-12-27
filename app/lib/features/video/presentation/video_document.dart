@@ -1105,6 +1105,7 @@ const _mediaScript = r'''
 
   function ensureTrack() {
     if (track && Array.from(video.textTracks).includes(track)) return;
+    if (track) track.oncuechange = null;
     for (const row of activeCues) row.cue = null;
     activeCues.clear();
     track = video.addTextTrack('subtitles', document.title);
@@ -2220,12 +2221,18 @@ const _mediaScript = r'''
     if (!sleepDue() && document.hidden) command({action:'pause'});
   });
   window.addEventListener('pagehide', () => {
+    // Sample the acknowledged stream before invalidating its generation.
+    // progress() also cancels the seek timer and skips duplicate positions.
+    progress();
+    cancelSeekFlush();
+    cancelGesture();
+    video.textTracks?.removeEventListener?.('addtrack', embeddedChanged);
+    video.textTracks?.removeEventListener?.('removetrack', embeddedChanged);
+    if (track) track.oncuechange = null;
     releaseEmbedded();
     ++generation;
     ++captionItem;
     forgetQueuePositions();
-    cancelSeekFlush();
-    if (canReport) progress();
     current = '';
     clearTimeout(deadline);
     clearTimeout(trackTimer);
