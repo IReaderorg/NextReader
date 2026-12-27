@@ -42,8 +42,8 @@ fn monday_and_month_boundaries_do_not_recount_or_round_up_short_days() {
             day(33, 900_000),
         ]
     };
-    let sunday = from_snapshot(snapshot(activity(), 31, 1), 31, true).unwrap();
-    let report = sunday.journey.unwrap();
+    let sunday = from_snapshot(snapshot(activity(), 31, 1), 31, true).expect("Sunday snapshot");
+    let report = sunday.journey.expect("Sunday journey");
     assert_eq!(report.weekly.days, 3);
     assert!(report.weekly.achieved);
     assert_eq!(report.monthly.days, 1);
@@ -55,8 +55,8 @@ fn monday_and_month_boundaries_do_not_recount_or_round_up_short_days() {
     assert_eq!(report.best_day, Some(28));
     assert_eq!(report.best_day_seconds, 60);
     assert_eq!(report.longest_session_seconds, 60);
-    let monday = from_snapshot(snapshot(activity(), 31, 1), 32, true).unwrap();
-    let report = monday.journey.unwrap();
+    let monday = from_snapshot(snapshot(activity(), 31, 1), 32, true).expect("Monday snapshot");
+    let report = monday.journey.expect("Monday journey");
     assert_eq!(report.weekly.days, 0);
     assert!(!report.weekly.achieved);
     assert_eq!(report.monthly.days, 1);
@@ -70,8 +70,9 @@ fn summaries_cover_the_leap_day_and_empty_months_without_losing_older_records() 
     leap.listening_ms = 120_000;
     leap.books = 1;
     let activity = vec![day(1, 180_000), leap, day(19_783, 7_000)];
-    let stats = from_snapshot(snapshot(activity, 19_783, 0), 19_783, true).unwrap();
-    let report = stats.journey.unwrap();
+    let stats =
+        from_snapshot(snapshot(activity, 19_783, 0), 19_783, true).expect("leap day history");
+    let report = stats.journey.expect("included monthly summaries");
     assert_eq!(report.best_day, Some(1));
     assert_eq!(report.months.len(), 6);
     assert_eq!(report.months[0].day_count, 1);
@@ -96,14 +97,14 @@ fn challenges_use_existing_activity_and_accessories_follow_the_current_badges() 
                 row
             })
             .collect();
-        from_snapshot(snapshot(rows, 0, 0), 11, true).unwrap()
+        from_snapshot(snapshot(rows, 0, 0), 11, true).expect("twelve active days")
     };
     let stats = project();
     assert_eq!(stats, project());
-    let journey = stats.journey.as_ref().unwrap();
+    let journey = stats.journey.as_ref().expect("included challenges");
     assert_eq!(journey.monthly.days, 12);
     assert!(journey.monthly.achieved);
-    let profile = stats.insights.as_ref().unwrap();
+    let profile = stats.insights.as_ref().expect("badge history");
     assert_eq!(journey.accessories.len(), 3);
     for (item, (key, badge)) in journey.accessories.iter().zip([
         ("spectacles", "first_chapter"),
@@ -115,8 +116,8 @@ fn challenges_use_existing_activity_and_accessories_follow_the_current_badges() 
         assert!(item.unlocked);
         assert!(profile.badges.iter().any(|b| b.id == badge && b.unlocked));
     }
-    let cleared = from_snapshot(snapshot(vec![], 0, 0), 0, true).unwrap();
-    let empty = cleared.journey.unwrap();
+    let cleared = from_snapshot(snapshot(vec![], 0, 0), 0, true).expect("cleared history");
+    let empty = cleared.journey.expect("empty journey");
     assert!(empty.accessories.iter().all(|item| !item.unlocked));
     assert_eq!(empty.best_day, None);
     assert_eq!(empty.months[0].day_count, 1);
@@ -125,23 +126,27 @@ fn challenges_use_existing_activity_and_accessories_follow_the_current_badges() 
 
 #[test]
 fn older_clients_and_aggregate_only_consumers_do_not_require_the_journey() {
-    let summary = from_snapshot(snapshot(vec![day(0, 9_000)], 0, 0), 0, false).unwrap();
+    let summary =
+        from_snapshot(snapshot(vec![day(0, 9_000)], 0, 0), 0, false).expect("aggregate snapshot");
     assert!(summary.journey.is_none());
     assert!(
         serde_json::to_value(summary)
-            .unwrap()
+            .expect("serialize aggregate")
             .get("journey")
             .is_none()
     );
-    let full = from_snapshot(snapshot(vec![day(0, 9_000)], 0, 0), 0, true).unwrap();
-    let mut json = serde_json::to_value(&full).unwrap();
+    let full =
+        from_snapshot(snapshot(vec![day(0, 9_000)], 0, 0), 0, true).expect("full statistics");
+    let mut json = serde_json::to_value(&full).expect("serialize full snapshot");
     assert_eq!(json["journey"]["months"][0]["firstIndex"], 0);
     assert_eq!(
-        serde_json::from_value::<ReadingStatistics>(json.clone()).unwrap(),
+        serde_json::from_value::<ReadingStatistics>(json.clone()).expect("round-trip statistics"),
         full
     );
-    json.as_object_mut().unwrap().remove("journey");
-    let previous: ReadingStatistics = serde_json::from_value(json).unwrap();
+    json.as_object_mut()
+        .expect("object with optional journey")
+        .remove("journey");
+    let previous: ReadingStatistics = serde_json::from_value(json).expect("read earlier snapshot");
     assert_eq!(previous.insights, full.insights);
     assert!(previous.journey.is_none());
 }
