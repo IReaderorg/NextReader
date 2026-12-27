@@ -1,6 +1,10 @@
 //! Real terminal access, paging and local publication with a fixed schema 26 fixture.
 use super::Library;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use nextreader_engine::{
+    api,
+    domain::linked::{LinkedChapter, LinkedDetails},
+};
 use serde_json::json;
 use std::fs;
 
@@ -41,19 +45,8 @@ fn attach_pages(lib: &Library) {
     tx.commit().expect("fixture commit");
 }
 
-#[test]
-fn portable_recovery_preserves_local_chapters_and_separates_text_from_images() {
-    use nextreader_engine::{
-        api,
-        domain::linked::{LinkedChapter, LinkedDetails},
-    };
-
-    let lib = Library::new(false);
-    fs::create_dir_all(&lib.root).expect("profile");
-    let source = lib.db().display().to_string();
-    let archive = lib.work.path().join("portable.nrb").display().to_string();
-    let target = lib.work.path().join("restored.db").display().to_string();
-    let book = |name: &str| LinkedDetails {
+fn recovery_book(name: &str) -> LinkedDetails {
+    LinkedDetails {
         source_id: "source-test".into(),
         book_url: format!("https://fiction.example/{name}"),
         title: name.into(),
@@ -68,17 +61,28 @@ fn portable_recovery_preserves_local_chapters_and_separates_text_from_images() {
                 uploaded_at_ms: None,
             })
             .to_vec(),
-    };
-    let link = |db: &str, details: &LinkedDetails| {
-        api::link_source_book(db.into(), details.clone())
-            .expect("link")
-            .id
-    };
-    let save = |db: &str, id, chapter: &LinkedChapter, body: &str| {
-        api::store_download(db.into(), id, chapter.url.clone(), body.into()).expect("download");
-    };
-    let mut river = book("River");
-    let lake = book("Lake");
+    }
+}
+
+fn link(db: &str, details: &LinkedDetails) -> u32 {
+    api::link_source_book(db.into(), details.clone())
+        .expect("link")
+        .id
+}
+
+fn save(db: &str, id: u32, chapter: &LinkedChapter, body: &str) {
+    api::store_download(db.into(), id, chapter.url.clone(), body.into()).expect("download");
+}
+
+#[test]
+fn portable_recovery_preserves_local_chapters_and_separates_text_from_images() {
+    let lib = Library::new(false);
+    fs::create_dir_all(&lib.root).expect("profile");
+    let source = lib.db().display().to_string();
+    let archive = lib.work.path().join("portable.nrb").display().to_string();
+    let target = lib.work.path().join("restored.db").display().to_string();
+    let mut river = recovery_book("River");
+    let lake = recovery_book("Lake");
     let first = link(&source, &river);
     assert_eq!(first, 1);
     save(&source, first, &river.chapters[0], "A🌊 test");
@@ -170,6 +174,102 @@ fn portable_recovery_preserves_local_chapters_and_separates_text_from_images() {
     };
     assert_ne!(png(0), png(3));
     api::release_idle_library(target);
+}
+
+#[test]
+fn portable_recovery_rejects_replaced_archives_and_newly_readable_targets() {
+    let source = Library::new(false);
+    fs::create_dir_all(&source.root).expect("profile");
+    let db = source.db().display().to_string();
+    let river = recovery_book("River");
+    let id = link(&db, &river);
+    save(&db, id, &river.chapters[0], "A🌊 test");
+    save(&db, id, &river.chapters[1], "First version");
+    save(&db, id, &river.chapters[2], "Archive copy");
+    attach_pages(&source);
+    let original = api::backup_library(db.clone()).expect("original");
+    // Keep the same book, keys, slots, chapter counts and image set.
+    save(&db, id, &river.chapters[1], "Other version");
+    let replacement = api::backup_library(db).expect("replacement");
+
+    for remote in [false, true] {
+        let lib = Library::new(remote);
+        fs::create_dir_all(&lib.root).expect("profile");
+        let target = lib.db().display().to_string();
+        assert_eq!(link(&target, &river), 1);
+        api::release_idle_library(target);
+        let text = ["backup", "recover-missing", "portable.nrb", "--slot", "0"];
+        let art = [&text[..], &["--illustrated"]].concat();
+        let preview = |args: &[&str], count: u32| {
+            let plan = lib.call(&[args, &["--dry-run"]].concat(), 0);
+            assert_eq!(plan["books"], 1);
+            assert_eq!(plan["chapters"], count);
+            plan["previewId"].as_str().expect("review").to_owned()
+        };
+        let apply = |args: &[&str], token: &str, exit| {
+            lib.call(&[args, &["--yes", "--preview-id", token]].concat(), exit)
+        };
+        lib.put("portable.nrb", &original);
+        let prose = preview(&text, 2);
+        let pages = preview(&art, 1);
+        lib.put("portable.nrb", &replacement);
+        assert_eq!(apply(&text, &prose, 5)["code"], "conflict");
+        assert_eq!(apply(&art, &pages, 5)["code"], "conflict");
+
+        let fresh = preview(&text, 2);
+        let images = preview(&art, 1);
+        assert_ne!(fresh, prose);
+        assert_ne!(images, pages);
+        // A separate writer fills one of the two reviewed gaps before apply.
+        let changed = rusqlite::Connection::open(lib.db())
+            .expect("writer")
+            .execute(
+                "UPDATE chapters SET available=1,body='Local edition'
+                 WHERE book_id=1 AND ordinal=2 AND available=0",
+                [],
+            )
+            .expect("local download");
+        assert_eq!(changed, 1);
+        assert_eq!(apply(&text, &fresh, 5)["code"], "conflict");
+        let remaining = preview(&text, 1);
+        assert_eq!(apply(&text, &remaining, 0)["chapters"], 1);
+        assert_eq!(apply(&art, &images, 0)["chapters"], 1);
+        let read = |n: &str| lib.call(&["book", "read", "1", "--chapter", n, "--limit", "64"], 0);
+        assert_eq!(read("2")["text"], "Other version");
+        assert_eq!(read("3")["text"], "Local edition");
+        let list = lib.call(&[&READ[..], &["--images"]].concat(), 0);
+        // Portable recovery normalizes the PNGs. The reference revision above
+        // describes the pre-normalization bytes inserted by attach_pages.
+        assert_eq!(list["total"], 2);
+        let revision = list["revision"].as_str().expect("restored image revision");
+        for (i, (sequence, offset, png)) in [(0, 0, FIRST), (3, 3, LAST)].into_iter().enumerate() {
+            let name = format!("recovered-{sequence}.png");
+            assert_eq!(list["items"][i]["sequence"], sequence);
+            assert_eq!(list["items"][i]["offsetUtf16"], offset);
+            lib.call(
+                &[
+                    &READ[..],
+                    &[
+                        "--image-sequence",
+                        &sequence.to_string(),
+                        "--if-images",
+                        revision,
+                        "--output",
+                        &name,
+                    ],
+                ]
+                .concat(),
+                0,
+            );
+            let original = STANDARD.decode(png).expect("fixture PNG");
+            // The 1x1 reference images fit without resizing.
+            let expected = api::cover_thumbnail(original).expect("normalized reference");
+            assert_eq!(
+                fs::read(lib.work.path().join(name)).expect("saved PNG"),
+                expected
+            );
+        }
+    }
 }
 
 #[test]
