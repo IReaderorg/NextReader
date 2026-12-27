@@ -30,6 +30,7 @@ internal object NativeBackup {
 @RequiresApi(29)
 internal class BackupWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     private var deadline = 0L
+    private val session = WorkerSession()
     private var nextPrivacyCheck = 0L
     private var sessionPaused = false
     @Volatile private var withdrawn = false
@@ -40,7 +41,7 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
     @Keep
     fun proceed(): Boolean {
         if (isStopped || withdrawn || SystemClock.elapsedRealtime() >= deadline) return false
-        if (!BackupSchedule.allowed(applicationContext)) sessionPaused = true
+        if (!BackupSchedule.allowed(applicationContext, session)) sessionPaused = true
         return !sessionPaused
     }
 
@@ -50,7 +51,7 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
         val now = SystemClock.elapsedRealtime()
         if (isStopped || withdrawn || now >= deadline) return false
         if (now < nextPrivacyCheck) return true
-        if (!BackupSchedule.allowed(applicationContext)) return false
+        if (!proceed()) return false
         nextPrivacyCheck = now + 250L
         return true
     }
@@ -102,7 +103,7 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
     override fun doWork(): Result {
         // A locked screen or temporary private session is not an interrupted
         // publication. Retry later without opening the library or journal.
-        if (isStopped || !BackupSchedule.allowed(applicationContext)) return Result.retry()
+        if (isStopped || !BackupSchedule.allowed(applicationContext, session)) return Result.retry()
         deadline = SystemClock.elapsedRealtime() + 180_000L
         val completed = runCatching {
             plan = BackupSchedule.begin(this) ?: return Result.success()

@@ -7,6 +7,7 @@ use super::{
 };
 use crate::data::{
     downloads::{STORAGE, registry, session, worker::source},
+    kv::worker,
     ownership,
     sqlite::SCHEMA_VERSION,
     wasm_sources,
@@ -14,7 +15,7 @@ use crate::data::{
 use jni::{
     JNIEnv,
     objects::{JObject, JString},
-    sys::{jboolean, jint, jlong},
+    sys::{jboolean, jint, jintArray, jlong},
 };
 use nextreader_source_host::{http::BrowserTransport, runtime::WasmSourceHost};
 use rusqlite::{Connection, OpenFlags};
@@ -115,6 +116,47 @@ impl Library {
 #[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_protocol")]
 pub extern "system" fn protocol(_: JNIEnv<'_>, _: JObject<'_>) -> jint {
     1
+}
+
+// Private JNI operations use only the app-owned directory. A missing,
+// incomplete or corrupt profile never grants work or optional alerts.
+#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_session")]
+pub extern "system" fn session_epoch(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    root: JString<'_>,
+    previous: jlong,
+) -> jlong {
+    catch_unwind(AssertUnwindSafe(|| {
+        if previous != 0 {
+            return worker::current(previous).then_some(previous);
+        }
+        let library = Library::open(string(&mut env, root).ok()?).ok()??;
+        worker::admit(&library.reader).ok()
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(0)
+}
+
+#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_quietHours")]
+pub extern "system" fn quiet_hours(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    root: JString<'_>,
+) -> jintArray {
+    catch_unwind(AssertUnwindSafe(|| {
+        let library = Library::open(string(&mut env, root).ok()?).ok()??;
+        let window = worker::quiet_hours(&library.reader).ok()?;
+        let values = env.new_int_array(window.len() as jint).ok()?;
+        if !window.is_empty() {
+            env.set_int_array_region(&values, 0, &window).ok()?;
+        }
+        Some(values.into_raw())
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(std::ptr::null_mut())
 }
 
 #[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_control")]
@@ -226,8 +268,11 @@ pub extern "system" fn periodic_slice(
         };
         let deadline = Instant::now() + SLICE_LIMIT;
         let transport = BrowserTransport::for_scheduled_downloads(wifi)?;
+        let Ok(session) = worker::admit(&lib.reader) else {
+            return Ok(RETRY);
+        };
         let host = WasmSourceHost::new(
-            Arc::new(slice.guard_anonymous(transport, deadline)),
+            Arc::new(slice.guard_anonymous(transport, deadline, session)),
             Arc::new(nextreader_source_host::webview::UnavailableWebView),
         );
         for _ in 0..8 {

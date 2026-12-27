@@ -16,7 +16,6 @@ import androidx.core.app.NotificationManagerCompat
 import dev.nextreader.app.MainActivity
 import dev.nextreader.app.R
 import java.util.Calendar
-import org.json.JSONObject
 
 /** Never send titles, source names, paths or private content to System UI. */
 internal class DownloadNotifications(private val context: Context) {
@@ -69,21 +68,16 @@ internal class DownloadNotifications(private val context: Context) {
         return ongoing()?.actions?.any { it.actionIntent == pause } == true
     }
 
-    // Same persisted editor record read by SharedPreferencesPlatformSettingsStore.
-    // No scheduler grant is required to suppress optional alerts. Read at post
-    // time so a time-zone change or a running transfer cannot reuse stale hours.
+    // The Rust profile owns the policy. Android supplies only the local clock.
+    // Recheck just before posting, including after building the channel.
     private fun canPost(): Boolean = allowed() && runCatching {
-        val raw = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            .getString("flutter.platform.automation.v1", null) ?: return@runCatching true
-        if (raw.length > 16_384) return@runCatching false
-        val policy = JSONObject(raw)
-        if (!policy.optBoolean("quietHoursEnabled", false)) return@runCatching true
-        fun minute(prefix: String, fallback: Int) =
-            policy.optInt(prefix + "Hour", fallback).coerceIn(0, 23) * 60 +
-                policy.optInt(prefix + "Minute", 0).coerceIn(0, 59)
+        if (!NativeDownloads.available) return@runCatching false
+        val hours = NativeDownloads.quietHours(context.filesDir.absolutePath)
+            ?: return@runCatching false
+        if (hours.isEmpty()) return@runCatching true
         val local = Calendar.getInstance()
-        !quietAt(
-            minute("quietStart", 22), minute("quietEnd", 8),
+        hours.size == 2 && !quietAt(
+            hours[0], hours[1],
             local.get(Calendar.HOUR_OF_DAY) * 60 + local.get(Calendar.MINUTE),
         )
     }.getOrDefault(false)

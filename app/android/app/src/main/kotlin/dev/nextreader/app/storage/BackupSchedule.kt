@@ -12,15 +12,28 @@ import androidx.work.WorkManager
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
+// A worker keeps its original session across checkpoints. A private-mode
+// transition invalidates it even if the user switches back before the next one.
+internal class WorkerSession {
+    private var epoch = 0L
+
+    fun allowed(context: Context): Boolean {
+        if (!NativeDownloads.available) return false
+        val current = NativeDownloads.session(context.filesDir.absolutePath, epoch)
+        if (current <= 0L) return false
+        epoch = current
+        return true
+    }
+}
+
 // UserManager stays unlocked after the first unlock following boot.
 // Both workers also require the current keyguard and privacy state.
-internal fun deviceSessionAllowed(context: Context): Boolean = runCatching {
+internal fun deviceSessionAllowed(context: Context, session: WorkerSession): Boolean = runCatching {
     val guard = requireNotNull(context.getSystemService(KeyguardManager::class.java))
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
         context.getSystemService(UserManager::class.java)?.isUserUnlocked == true &&
         !guard.isDeviceLocked && !guard.isKeyguardLocked &&
-        !context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            .getBoolean("flutter.incognito", false)
+        session.allowed(context)
 }.getOrDefault(false)
 
 /** WorkManager and the platform bridge use the default app process. The
@@ -33,7 +46,8 @@ internal object BackupSchedule {
     private var active: BackupWorker? = null
 
     // App lock enrollment separately revokes the durable journal key.
-    fun allowed(context: Context): Boolean = deviceSessionAllowed(context)
+    fun allowed(context: Context, session: WorkerSession = WorkerSession()): Boolean =
+        deviceSessionAllowed(context, session)
 
     private fun library(context: Context): BackupLibrary {
         check(context.getSystemService(UserManager::class.java)?.isUserUnlocked == true)

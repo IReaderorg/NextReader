@@ -59,8 +59,8 @@ internal object LibrarySchedule {
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
-    fun allowed(context: Context) = runCatching {
-        deviceSessionAllowed(context) &&
+    fun allowed(context: Context, session: WorkerSession = WorkerSession()) = runCatching {
+        deviceSessionAllowed(context, session) &&
             context.getSystemService(PowerManager::class.java)?.isInteractive == true
     }.getOrDefault(false)
 

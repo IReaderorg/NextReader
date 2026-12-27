@@ -25,6 +25,10 @@ internal object NativeDownloads {
 
     private external fun protocol(): Int
 
+    external fun session(root: String, previous: Long): Long
+
+    external fun quietHours(root: String): IntArray?
+
     private external fun control(root: String, epoch: Long, action: Int): Int
 
     fun command(root: String, epoch: Long, action: Int): Boolean {

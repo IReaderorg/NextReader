@@ -2,6 +2,9 @@
 //! preferences, category rules, sync configs, cloud sync queue, and
 //! TTS profiles identically across Windows native, Android, and `nextreader-server`.
 
+#[cfg(any(test, target_os = "android"))]
+pub(crate) mod worker;
+
 use super::feature_preferences;
 use super::sqlite::{SqliteLibrary, db_error};
 use rusqlite::{Connection, TransactionBehavior, params};
@@ -213,6 +216,10 @@ pub fn set(db: &str, key: String, value_type: String, value_json: String) -> Res
         return Err("This collection is now stored in the library.".into());
     }
     validate_entry(&value_type, &value_json)?;
+    #[cfg(any(test, target_os = "android"))]
+    let _change = (key == worker::PRIVATE)
+        .then(worker::changing)
+        .transpose()?;
     let mut library = SqliteLibrary::open(db)?;
     library
         .connection()
@@ -231,6 +238,10 @@ pub fn set(db: &str, key: String, value_type: String, value_json: String) -> Res
 
 pub fn remove(db: &str, key: String) -> Result<(), String> {
     validate_key(&key)?;
+    #[cfg(any(test, target_os = "android"))]
+    let _change = (key == worker::PRIVATE)
+        .then(worker::changing)
+        .transpose()?;
     let mut library = SqliteLibrary::open(db)?;
     library
         .connection()
@@ -240,6 +251,13 @@ pub fn remove(db: &str, key: String) -> Result<(), String> {
 }
 
 pub fn clear(db: &str, prefix: String, allow_list: Option<Vec<String>>) -> Result<(), String> {
+    #[cfg(any(test, target_os = "android"))]
+    let _change = (worker::PRIVATE.starts_with(&prefix)
+        && allow_list
+            .as_ref()
+            .is_none_or(|keys| keys.iter().any(|k| k == worker::PRIVATE)))
+    .then(worker::changing)
+    .transpose()?;
     let mut library = SqliteLibrary::open(db)?;
     let tx = library
         .connection()

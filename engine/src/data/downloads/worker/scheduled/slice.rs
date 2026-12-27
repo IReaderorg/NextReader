@@ -80,21 +80,22 @@ impl Slice {
             transport,
             deadline,
             id: self.id,
-            anonymous: false,
+            refresh_session: None,
         }
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(test, target_os = "android"))]
     pub(super) fn guard_anonymous<T: HttpTransport>(
         &self,
         transport: T,
         deadline: Instant,
+        session: i64,
     ) -> impl HttpTransport + use<T> {
         Guarded {
             transport,
             deadline,
             id: self.id,
-            anonymous: true,
+            refresh_session: Some(session),
         }
     }
 }
@@ -113,7 +114,7 @@ struct Guarded<T> {
     transport: T,
     deadline: Instant,
     id: i64,
-    anonymous: bool,
+    refresh_session: Option<i64>,
 }
 
 impl<T: HttpTransport> HttpTransport for Guarded<T> {
@@ -126,7 +127,7 @@ impl<T: HttpTransport> HttpTransport for Guarded<T> {
         timeout: Duration,
         max_bytes: usize,
     ) -> Result<RawHttpResponse, String> {
-        if self.anonymous
+        if self.refresh_session.is_some()
             && headers.iter().any(|(name, _)| {
                 name.eq_ignore_ascii_case("cookie")
                     || name.eq_ignore_ascii_case("authorization")
@@ -145,6 +146,13 @@ impl<T: HttpTransport> HttpTransport for Guarded<T> {
             })
             .ok_or("downloads.stale")?;
         let remaining = self.deadline.saturating_duration_since(Instant::now());
+        #[cfg(any(test, target_os = "android"))]
+        if self
+            .refresh_session
+            .is_some_and(|epoch| !crate::data::kv::worker::current(epoch))
+        {
+            stop.defer();
+        }
         if remaining.is_zero() {
             stop.defer();
         }
@@ -251,6 +259,20 @@ mod tests {
                 .is_err()
         );
         assert!(replacement.begin().is_none());
+        drop(replacement);
+
+        let refresh = Slice::acquire(12).expect("refresh");
+        let retired = refresh.guard_anonymous(
+            Hop(called.clone()),
+            Instant::now() + Duration::from_secs(30),
+            0,
+        );
+        assert!(
+            retired
+                .send_once(&url, "GET", &[], None, Duration::from_secs(3), 512)
+                .is_err()
+        );
+        assert!(refresh.begin().is_none());
         assert_eq!(called.load(Ordering::Relaxed), 1);
     }
 }

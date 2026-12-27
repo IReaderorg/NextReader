@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -22,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Keep
 internal class LibraryWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     private val run = DownloadSchedule.token()
+    private val session = WorkerSession()
     private val stopped = AtomicBoolean()
     private val manager = context.getSystemService(ConnectivityManager::class.java)
     private val battery = context.getSystemService(BatteryManager::class.java)
@@ -39,9 +39,6 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = interrupt()
-    }
-    private val privacy = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key == "flutter.incognito") interrupt()
     }
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -69,7 +66,7 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
     fun proceed(): Boolean = runCatching {
         val connectivity = manager ?: return false
         !isStopped && !stopped.get() && SystemClock.elapsedRealtime() < deadline &&
-            LibrarySchedule.active.accepts(run) && LibrarySchedule.allowed(applicationContext) &&
+            LibrarySchedule.active.accepts(run) && LibrarySchedule.allowed(applicationContext, session) &&
             LibrarySchedule.current(applicationContext) == plan &&
             (!plan.charging || battery?.isCharging == true) &&
             connectivity.activeNetwork == selected &&
@@ -88,12 +85,11 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
         val context = applicationContext
         if (isStopped || !NativeDownloads.available) return Result.success()
         if (!LibrarySchedule.active.claim(run)) return later()
-        var prefs: SharedPreferences? = null
         var watchingScreen = false
         var watchingNetwork = false
         try {
             plan = LibrarySchedule.admit(context, run, tags) ?: return Result.success()
-            if (!LibrarySchedule.allowed(context)) return later()
+            if (!LibrarySchedule.allowed(context, session)) return later()
             val connectivity = manager ?: return later()
             selected = connectivity.activeNetwork ?: return later()
             if (plan.wifi) device = connectivity.getLinkProperties(selected)?.interfaceName ?: return later()
@@ -101,8 +97,6 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
                 if (plan.charging) addAction(Intent.ACTION_POWER_DISCONNECTED)
             }, ContextCompat.RECEIVER_NOT_EXPORTED)
             watchingScreen = true
-            prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            prefs.registerOnSharedPreferenceChangeListener(privacy)
             connectivity.registerDefaultNetworkCallback(network)
             watchingNetwork = true
             deadline = SystemClock.elapsedRealtime() + 180_000L
@@ -128,7 +122,6 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
         } finally {
             if (watchingNetwork) runCatching { manager?.unregisterNetworkCallback(network) }
             if (watchingScreen) runCatching { context.unregisterReceiver(screen) }
-            runCatching { prefs?.unregisterOnSharedPreferenceChangeListener(privacy) }
             LibrarySchedule.active.release(run)
         }
     }
