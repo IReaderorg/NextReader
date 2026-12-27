@@ -66,11 +66,12 @@ extension IllustratedContent on ChapterIllustrations {
 
   Widget flow(ChapterBody content) {
     final children = <Widget>[];
+    final window = content.sequentialWindows();
     var start = 0;
     for (final (ordinal, item) in images.items.indexed) {
       final end = offsetOf(ordinal);
       if (end > start) {
-        children.add(content.window(TextRange(start: start, end: end)));
+        children.add(window(TextRange(start: start, end: end)));
       }
       children.add(
         ConstrainedBox(
@@ -89,9 +90,7 @@ extension IllustratedContent on ChapterIllustrations {
       start = end;
     }
     if (start < content.text.length) {
-      children.add(
-        content.window(TextRange(start: start, end: content.text.length)),
-      );
+      children.add(window(TextRange(start: start, end: content.text.length)));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

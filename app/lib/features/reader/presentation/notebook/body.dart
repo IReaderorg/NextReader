@@ -61,7 +61,7 @@ class _NotebookBodyState extends State<NotebookBody> {
   TextRange? _spokenRange, _validSpeech;
   TextRange? _returnRange;
   TextRange? _match;
-  Record? _revealLayout;
+  ({Record geometry, TextStyle style})? _revealLayout;
   Timer? _resize;
   bool _rearming = false;
   bool _followFocus = true;
@@ -208,11 +208,11 @@ class _NotebookBodyState extends State<NotebookBody> {
       _revealLayout = null;
       return;
     }
-    final layout = (
+    final style = ChapterBody.styleOf(context);
+    final geometry = (
       MediaQuery.sizeOf(context),
       MediaQuery.textScalerOf(context),
       widget.findInset,
-      ChapterBody.styleOf(context),
       ChapterBody.spacingOf(context),
       ChapterBody.alignmentOf(context),
       options?.paragraphIndent,
@@ -221,10 +221,16 @@ class _NotebookBodyState extends State<NotebookBody> {
       settings?.sideMargin,
       settings?.verticalMargin,
     );
-    if (_revealLayout == layout) return;
-    final initial = _revealLayout == null;
-    _revealLayout = layout;
-    if (initial) return;
+    // A color transition must not pull a manually scrolled reader back
+    // to the previous search or notebook hit.
+    final previous = _revealLayout;
+    if (previous != null &&
+        previous.geometry == geometry &&
+        previous.style.compareTo(style) != RenderComparison.layout) {
+      return;
+    }
+    _revealLayout = (geometry: geometry, style: style);
+    if (previous == null) return;
     // Re-arm the shared caret reveal once after an IME or resize settles.
     // Keep the editable mounted so selection and note spans stay intact.
     _resize?.cancel();

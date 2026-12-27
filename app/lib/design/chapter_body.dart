@@ -197,7 +197,30 @@ class ChapterBody extends StatefulWidget {
   /// A page uses chapter-relative UTF-16 offsets, including for note creation.
   /// The terminal line break belongs to this page but must not add an extra
   /// empty visual line below the bottom margin.
-  ChapterBody window(TextRange range) {
+  ChapterBody window(TextRange range) => _window(range, 0, 0);
+
+  /// Use one cursor while composing the prose between inline illustrations.
+  /// An annotation crossing a break is still needed in the next window.
+  ChapterBody Function(TextRange) sequentialWindows() {
+    final marks = spans;
+    if (marks == null) return window;
+    var index = 0, offset = 0;
+    return (range) {
+      if (range.start < offset) {
+        index = 0;
+        offset = 0;
+      }
+      while (index < marks.length) {
+        final limit = offset + (marks[index].text?.length ?? 0);
+        if (limit > range.start) break;
+        offset = limit;
+        index++;
+      }
+      return _window(range, index, offset);
+    };
+  }
+
+  ChapterBody _window(TextRange range, int firstSpan, int firstOffset) {
     final start = range.start;
     var end = range.end;
     if (end > start && text.codeUnitAt(end - 1) == 10) {
@@ -207,8 +230,9 @@ class ChapterBody extends StatefulWidget {
     List<TextSpan>? pieces;
     if (spans case final marks?) {
       pieces = <TextSpan>[];
-      var offset = 0;
-      for (final span in marks) {
+      var offset = firstOffset;
+      for (var i = firstSpan; i < marks.length; i++) {
+        final span = marks[i];
         final value = span.text ?? '';
         final limit = offset + value.length;
         if (offset < end && limit > start) {
