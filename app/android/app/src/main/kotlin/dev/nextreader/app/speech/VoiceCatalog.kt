@@ -32,9 +32,12 @@ internal fun TextToSpeech.matchesEngine(engine: String): Boolean {
     return acceptsSpeechClient(engine, selected?.requested, selected?.fellBack == true)
 }
 
+internal val Voice.hasInstalledData: Boolean
+    get() = TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in features.orEmpty()
+
 internal fun Voice.describe() = DeviceVoice(
     name, locale.toLanguageTag(), locale.displayName, isNetworkConnectionRequired,
-    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in features.orEmpty(),
+    hasInstalledData,
 )
 
 /** Selection belongs to this TTS client only. Reject an unexpected fallback,

@@ -342,8 +342,13 @@ class SpeechService : MediaSessionService() {
 
     private fun localVoice(): Boolean {
         if (!initialized || server != null || SpeechHost.options.online) return false
-        val voice = runCatching { engine?.voice?.describe() }.getOrNull() ?: return false
-        return !voice.online && voice.installed && voice.id == SpeechHost.options.voice
+        // Recheck the actual voice for every local utterance. Its catalog
+        // language tag and localized display name are not needed to play it.
+        return runCatching {
+            val voice = engine?.voice ?: return@runCatching false
+            !voice.isNetworkConnectionRequired && voice.hasInstalledData &&
+                voice.name == SpeechHost.options.voice
+        }.getOrDefault(false)
     }
 
     internal fun enqueueLocal(after: String, next: Chapter?): Boolean {
