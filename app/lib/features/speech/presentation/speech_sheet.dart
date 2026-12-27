@@ -319,6 +319,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _lastRate = null;
       _cancelledStart = true;
       _private = _settings.incognito;
+      _finishStartWait();
       _session++;
       _cacheRevision.value++;
       _olderFor = null;
@@ -348,6 +349,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         ? null
         : (owner.coverSession, owner.artRevision);
     if (_privacy != session || owner?.sealed == true) {
+      if (owner?.sealed == true) _finishStartWait();
       _forgetFind();
       _lastRate = null;
       if (_privacy != null || owner?.sealed == true) _cancelledStart = true;
@@ -1104,6 +1106,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   void _finishStartWait() {
     final pending = _startingPoint;
+    _startingPoint = null;
     if (pending != null && !pending.isCompleted) pending.complete(false);
   }
 
@@ -1166,18 +1169,53 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     await _controls.seek(offset);
     if (!allowed() || !unchanged()) throw PlaybackFailure.stale;
     final started = Completer<bool>();
-    _startingPoint = started;
+    // Losing foreground revokes commands. A dispatched Play can still be
+    // acknowledged by a switch from another chapter to the chosen passage.
+    final owner = widget;
+    final security = _security;
+    final revision = security?.artRevision;
+    bool observing() =>
+        mounted &&
+        !_leaving &&
+        !_streamFailed &&
+        identical(_startingPoint, started) &&
+        identical(widget, owner) &&
+        identical(_security, security) &&
+        security?.sealed != true &&
+        security?.artRevision == revision &&
+        identical(_server, target) &&
+        identical(_controls.selected, chapter) &&
+        before.chapterId != chapter.id;
     try {
       await _controls.toggle(
         server: target,
-        permitted: () => allowed() && (started.isCompleted || unchanged()),
+        // Clearing the previous queue can yield or cancel before Play.
+        onStartDispatch: () => _startingPoint = started,
+        permitted: () =>
+            allowed() &&
+            (started.isCompleted
+                ? identical(_startingPoint, started)
+                : unchanged()),
       );
-      if (!allowed()) return;
+      if (!identical(_startingPoint, started)) {
+        if (allowed()) throw PlaybackFailure.stale;
+        return;
+      }
+      if (!allowed() && !observing()) return;
       final accepted = await started.future.timeout(
         const Duration(seconds: 4),
         onTimeout: () => false,
       );
-      if (!allowed()) return;
+      if (!allowed()) {
+        if (!observing() || !accepted) return;
+        final live = _reportedSpeech;
+        if (live == null ||
+            live.chapterId != chapter.id ||
+            live.actionFor(chapter) == SpeechAction.start ||
+            !_samePlaybackReport(_latest!)) {
+          return;
+        }
+      }
       if (_latest?.phase == SpeechPhase.failed) return;
       if (!accepted ||
           (_latest?.chapterId != chapter.id &&
@@ -1188,8 +1226,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _controls.update(_latest!);
       _revealRequest++;
     } finally {
-      _finishStartWait();
-      _startingPoint = null;
+      if (identical(_startingPoint, started)) _finishStartWait();
     }
   }
 

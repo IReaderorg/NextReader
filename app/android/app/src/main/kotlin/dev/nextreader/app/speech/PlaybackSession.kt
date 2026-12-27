@@ -43,6 +43,12 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
         canSavePosition = false
     }
 
+    // An initial offset, even an explicit one, is not evidence of playback.
+    // A failed start must not overwrite another chapter's bookmark in this book.
+    private var cursorConfirmed = false
+    fun checkpoint(afterFailure: Boolean): Bookmark? =
+        if (canSavePosition && (!afterFailure || cursorConfirmed)) bookmark else null
+
     val bookmark get() = Bookmark(key, queue.offset)
     val canPrevious get() = queue.canPrevious
     val canNext get() = queue.canNext
@@ -116,6 +122,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
 
     fun complete(id: String): Boolean {
         if (!queue.complete(id)) return false
+        cursorConfirmed = true
         currentId = null
         preparingAudio = false
         return true
@@ -123,6 +130,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
 
     fun seekTo(id: String, offset: Int): Boolean {
         if (chapter.id != id || !queue.seekTo(offset)) return false
+        cursorConfirmed = true
         currentId = null
         preparingAudio = false
         return true
@@ -130,6 +138,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
 
     fun seek(forward: Boolean): Boolean {
         if (!queue.seek(forward)) return false
+        cursorConfirmed = true
         currentId = null
         preparingAudio = false
         return true
@@ -137,7 +146,11 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
 
     fun active(id: String): Boolean = id == currentId
 
-    fun mark(id: String, offset: Int): Boolean = queue.markRange(id, offset)
+    fun mark(id: String, offset: Int): Boolean {
+        if (!queue.markRange(id, offset)) return false
+        cursorConfirmed = true
+        return true
+    }
 
     fun snapshot(deadline: Long = 0L, now: Long = 0L) = mapOf(
         "offset" to queue.offset,

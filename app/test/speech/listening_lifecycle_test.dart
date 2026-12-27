@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/speech/data/listening_store.dart';
 import 'package:nextreader/features/speech/domain/listening_preferences.dart';
+import 'package:nextreader/features/speech/domain/narration_sequence.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
 import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,7 +12,102 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'playback_test.dart' show TestSpeech;
 import 'sheet_test.dart' show expandedTransport;
 
+class _HeldQueueSpeech extends TestSpeech {
+  _HeldQueueSpeech({required super.stream});
+
+  final clear = Completer<void>();
+
+  @override
+  Future<void> enqueue(String afterId, Narration? chapter) async {
+    await super.enqueue(afterId, chapter);
+    if (chapter == null) await clear.future;
+  }
+}
+
 void main() {
+  for (final held in [false, true]) {
+    testWidgets(
+      held ? 'interrupted queue clear cannot claim speech before Play is sent' : 'interrupted reader start rejoins its confirmed passage and pauses on exit',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final events = StreamController<SpeechState>.broadcast(sync: true);
+        addTearDown(events.close);
+        final speech = _HeldQueueSpeech(stream: events.stream);
+        const chapter = Narration(title: 'First', text: 'One.\nTwo.');
+        const other = Narration(title: 'Second', text: 'Other.');
+        final sequence = NarrationSequence(speech);
+        if (held) await sequence.enable(other.id, (_) async => chapter);
+        final navigation = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          MaterialApp(navigatorKey: navigation, home: const SizedBox.shrink()),
+        );
+        final route = navigation.currentState!.push<void>(
+          MaterialPageRoute(
+            builder: (_) => SpeechSheet(
+              chapter: chapter,
+              listenFrom: 5,
+              repository: speech,
+              sequence: sequence,
+              preferences: ListeningPreferences(LocalListeningStore()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        events.add(
+          SpeechState(
+            chapterId: other.id,
+            phase: held ? SpeechPhase.speaking : SpeechPhase.paused,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(speech.starts, 0);
+        await tester.tap(find.text('Play from here'));
+        await tester.pump();
+        if (held) {
+          expect(speech.queued.last, (other.id, null));
+          expect(speech.starts, 0);
+        } else {
+          expect(speech.starts, 1);
+          expect(speech.lastOffset, 5);
+        }
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        // The same report can be the old queue advancing or the new start.
+        events.add(
+          SpeechState(
+            chapterId: chapter.id,
+            phase: SpeechPhase.speaking,
+            offset: 5,
+          ),
+        );
+        if (held) speech.clear.complete();
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          expandedTransport('Pause'),
+          held ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.text('Play from here'),
+          held ? findsOneWidget : findsNothing,
+        );
+        expect(speech.actions, isEmpty);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await route;
+        expect(speech.actions, held ? isEmpty : [SpeechAction.pause]);
+        expect(speech.starts, held ? 0 : 1);
+      },
+    );
+  }
+
   testWidgets('Back cancels an interrupted automatic resume for this player', (
     tester,
   ) async {

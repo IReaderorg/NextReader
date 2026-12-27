@@ -110,6 +110,7 @@ final class PlaybackControls {
   Future<void> toggle({
     SpeechServer? server,
     bool Function()? permitted,
+    void Function()? onStartDispatch,
   }) async {
     if (_detached || permitted?.call() == false) return;
     final chapter = selected;
@@ -119,6 +120,7 @@ final class PlaybackControls {
     if (_detached || permitted?.call() == false || selected.id != chapter.id) {
       return;
     }
+    if (starting) onStartDispatch?.call();
     await ToggleNarration(repository)(
       server != null && starting ? chapter.using(server) : chapter,
       state,

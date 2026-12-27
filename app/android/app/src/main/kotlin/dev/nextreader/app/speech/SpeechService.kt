@@ -64,9 +64,9 @@ class SpeechService : MediaSessionService() {
         }
     }
 
-    private fun savePosition() {
-        val session = playback?.takeIf { it.canSavePosition } ?: return
-        val position = session.bookmark
+    private fun savePosition(afterFailure: Boolean = false) {
+        val session = playback ?: return
+        val position = session.checkpoint(afterFailure) ?: return
         SpeechHost.store(prefs, session.chapter, position.takeIf {
             it.offset in 1 until session.chapter.text.length
         })
@@ -564,7 +564,7 @@ class SpeechService : MediaSessionService() {
         playback?.pause()
         disconnect()
         abandonFocus()
-        savePosition()
+        savePosition(afterFailure = error != null)
         playback = null
         update()
         stopSelf()

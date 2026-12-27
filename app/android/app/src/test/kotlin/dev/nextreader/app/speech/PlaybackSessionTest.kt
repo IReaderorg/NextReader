@@ -111,6 +111,40 @@ class PlaybackSessionTest {
     private val chapter = Chapter("a", "Morning", "One sentence.\nNext line.")
 
     @Test
+    fun failedStartKeepsPreviousBookPositionUntilPlaybackOrAnExplicitSeekMovesIt() {
+        val first = chapter.copy(book = "a".repeat(64), slot = "b".repeat(64), offset = 4)
+        val other = first.copy(id = "b", slot = "c".repeat(64))
+        val positions = ListeningPositions()
+        val saved = PlaybackSession(first).bookmark
+        positions.save(first, saved)
+        for (offset in listOf(null, 2)) {
+            val target = other.copy(offset = offset)
+            val session = PlaybackSession(target, positions.saved(target, null))
+            assertNull(session.checkpoint(afterFailure = true)) // Engine unavailable.
+            session.ready = true
+            val part = requireNotNull(session.next()) // Focus can still be denied.
+            assertFalse(session.mark("obsolete", 1))
+            session.pause()
+            assertFalse(session.complete(part.id))
+            session.checkpoint(afterFailure = true)?.let { positions.save(target, it) }
+            assertEquals(saved, positions.saved(first, null))
+            assertEquals(session.bookmark, session.checkpoint(afterFailure = false))
+            assertTrue(session.seekTo(target.id, 0))
+            assertEquals(0, session.checkpoint(afterFailure = true)?.offset)
+        }
+
+        val playing = PlaybackSession(other.copy(offset = null)).apply { ready = true }
+        val part = requireNotNull(playing.next())
+        assertTrue(playing.mark(part.id, 4))
+        assertEquals(4, playing.checkpoint(afterFailure = true)?.offset)
+        val noRanges = PlaybackSession(other.copy(offset = null)).apply { ready = true }
+        assertTrue(noRanges.complete(requireNotNull(noRanges.next()).id))
+        assertEquals(noRanges.bookmark, noRanges.checkpoint(afterFailure = true))
+        noRanges.forgetPosition()
+        assertNull(noRanges.checkpoint(afterFailure = true))
+    }
+
+    @Test
     fun playbackCanPauseWhileEngineIsInitializingAndFinishOnce() {
         val playback = PlaybackSession(chapter)
         assertEquals("preparing", playback.phase)
