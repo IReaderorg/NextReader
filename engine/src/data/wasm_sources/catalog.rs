@@ -109,6 +109,7 @@ pub(super) fn execution_error(error: &str, origins: &[String], gui: bool) -> Str
     match verified_marker(error, origins.iter().map(String::as_str)) {
         Some(marker) if gui => marker,
         Some(_) => VERIFICATION.into(),
+        None if error == "page.incomplete" => INVALID.into(),
         None if gui && error.starts_with("source.") => {
             nextreader_source_host::runtime::guest_code(error).to_owned()
         }
@@ -298,7 +299,9 @@ fn with_catalog<R>(
                 .map_err(|error| match error.as_str() {
                     "source.verification" => VERIFICATION.into(),
                     "source.permission" | "source.stale" => STALE.into(),
-                    "source.invalid" | "source.invalid_response" => INVALID.into(),
+                    "source.invalid" | "source.invalid_response" | "page.incomplete" => {
+                        INVALID.into()
+                    }
                     "source.limit" => LIMIT.into(),
                     "source.timeout" => "catalog.timeout".into(),
                     "source.cancelled" => "catalog.cancelled".into(),

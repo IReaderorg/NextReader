@@ -363,6 +363,22 @@ mod tests {
             )
         };
         let chapter = "https://fixture.example.test/chapter/1";
+        for (message, code) in [
+            ("page.incomplete", "page.incomplete"),
+            (
+                "page.incomplete private response",
+                "source.invalid_response",
+            ),
+        ] {
+            let reply = SourceResponse::Error {
+                message: message.into(),
+            };
+            let bytes = serde_json::to_vec(&reply).expect("guest reply");
+            assert_eq!(
+                checked_response(&bytes, &command, &policy).err().as_deref(),
+                Some(code)
+            );
+        }
         assert!(check(&[chapter], false).is_ok());
         assert!(check(&[], false).is_err());
         assert!(check(&[chapter], true).is_err());

@@ -65,6 +65,7 @@ pub(crate) fn guest_code_or(message: &str, fallback: &'static str) -> &'static s
         "media.invalid",
         "media.permission",
         "media.limit",
+        "page.incomplete",
         "page.invalid",
         "page.unsupported",
         "page.limit",

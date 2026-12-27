@@ -58,6 +58,21 @@ fn first_occurrence_wins_across_pages_even_with_an_empty_middle_page() {
 }
 
 #[test]
+fn an_incomplete_later_page_rejects_the_entire_catalog() {
+    for interactive in [false, true] {
+        let result = collect_pages(|page| match page {
+            1 => Ok(ChapterPage {
+                chapters: vec![row("first", "First")],
+                has_next_page: true,
+            }),
+            2 => Err(execution_error("page.incomplete", &[], interactive)),
+            _ => panic!("read past incomplete page"),
+        });
+        assert_eq!(result.expect_err("partial catalog"), INVALID);
+    }
+}
+
+#[test]
 fn page_one_hundred_must_be_terminal() {
     for continues in [true, false] {
         let mut pages = 0;
