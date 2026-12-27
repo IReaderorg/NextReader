@@ -27,10 +27,24 @@ internal class SpeechPlayer(
     private var commands = defaults
     private var chapterId: String? = null
     private var mediaTitle: String? = null
+    private var description: Pair<MediaItem, MediaMetadata>? = null
     private var paragraphWindow: SpeechQueue.ParagraphWindow? = null
     private var items: List<MediaItemData> = emptyList()
     private var status: String = "idle"
     private var suspended = false
+
+    private fun createMedia(chapter: Chapter): Pair<MediaItem, MediaMetadata> {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(chapter.mediaTitle)
+            .setArtist("Omnira")
+            .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
+            .build()
+        val media = MediaItem.Builder()
+            .setMediaId(chapter.id)
+            .setMediaMetadata(metadata)
+            .build()
+        return media to metadata
+    }
 
     fun update(playback: PlaybackSession?, resumeOnFocus: Boolean = false) {
         val chapter = playback?.chapter
@@ -44,18 +58,18 @@ internal class SpeechPlayer(
         if (playback != null && !chapterChanged && !windowChanged &&
             nextStatus == status && nextSuspended == suspended) return
         if (chapter == null || target == null) {
+            description = null
             items = emptyList()
         } else if (chapterChanged || windowChanged) {
-            val metadata = MediaMetadata.Builder()
-                .setTitle(chapter.mediaTitle)
-                .setArtist("Omnira")
-                .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
-                .build()
-            val media = MediaItem.Builder()
-                .setMediaId(chapter.id)
-                .setMediaMetadata(metadata)
-                .build()
+            val (media, metadata) = description?.takeUnless { chapterChanged }
+                ?: createMedia(chapter).also { description = it }
+            // A paragraph step normally keeps two of the three immutable
+            // items. Only reuse entries with the same chapter and exact start.
+            val oldStarts = if (chapterChanged) null else paragraphWindow?.starts
+            val previousItems = items
             items = target.starts.map { start ->
+                val previous = oldStarts?.indexOf(start) ?: -1
+                if (previous >= 0) return@map previousItems[previous]
                 MediaItemData.Builder("${chapter.id}:$start")
                     .setMediaItem(media)
                     .setMediaMetadata(metadata)

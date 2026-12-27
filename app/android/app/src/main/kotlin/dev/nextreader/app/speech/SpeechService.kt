@@ -391,6 +391,11 @@ class SpeechService : MediaSessionService() {
 
     private fun interrupt(transient: Boolean) {
         if (!ownsSession) return
+        // Android may report both transient loss and ducking for the same
+        // interruption. A suspended chapter already has a checkpoint and
+        // an idle-release deadline. Keep explicit pauses and permanent loss.
+        if (transient && focus.pendingResume && playback?.playWhenReady == false &&
+            SpeechHost.pending == null) return
         if (!transient) SpeechHost.pending?.playWhenReady = false
         focus.interrupt(
             transient,
