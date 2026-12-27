@@ -27,6 +27,41 @@ class ReaderDeepLinksTest {
         assertNull(ReaderDeepLinks(Intent.ACTION_VIEW, chapter, links.consumed).take())
     }
 
+    @Test fun pendingReplacementNeverRearmsTheOriginalLaunchOnRecreation() {
+        val links = ReaderDeepLinks(Intent.ACTION_VIEW, book, wasConsumed = false)
+        fun restored(uri: String) = ReaderDeepLinks(Intent.ACTION_VIEW, uri, links.skipLaunchOnRestore)
+        assertEquals(book, restored(book).take())
+        assertNull(links.receive(Intent.ACTION_VIEW, chapter, attached = false))
+        assertFalse(links.consumed)
+        // No URI is saved to distinguish a restored launch from setIntent.
+        assertNull(restored(book).take())
+        assertNull(restored(chapter).take())
+        // An engine reattachment in the same activity keeps the replacement.
+        assertEquals(chapter, links.take())
+        assertNull(links.take())
+        assertEquals(chapter, links.receive(Intent.ACTION_VIEW, chapter, attached = true))
+        assertNull(restored(book).take())
+    }
+
+    @Test fun newViewsWaitForTheCurrentReadersInitialRequest() {
+        val links = ReaderDeepLinks(Intent.ACTION_VIEW, book, wasConsumed = false)
+        fun receive(uri: String) = links.receive(Intent.ACTION_VIEW, uri, attached = links.listening)
+
+        assertNull(receive(chapter))
+        assertFalse(links.consumed)
+        assertEquals(chapter, links.take())
+        assertEquals(book, receive(book))
+        assertTrue(links.consumed)
+
+        links.detach()
+        assertNull(receive(book))
+        assertNull(receive(chapter))
+        assertFalse(links.consumed)
+        assertEquals(chapter, links.take())
+        assertNull(links.take())
+        assertEquals(chapter, receive(chapter))
+    }
+
     @Test fun sharesAndImportsNeverBecomeNavigationOrConsumeAPendingView() {
         val links = ReaderDeepLinks(Intent.ACTION_MAIN, null, wasConsumed = false)
         assertNull(links.receive(Intent.ACTION_VIEW, chapter, attached = false))

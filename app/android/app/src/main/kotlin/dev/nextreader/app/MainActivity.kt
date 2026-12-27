@@ -29,10 +29,28 @@ internal class ReaderDeepLinks(action: String?, uri: String?, wasConsumed: Boole
     private var pending = if (wasConsumed) null else destination(action, uri)
     val consumed: Boolean get() = pending == null
 
-    fun take(): String? = pending.also { pending = null }
+    // On recreation Android can supply the original launch, not setIntent's
+    // replacement. A newer VIEW stays pending only in this activity.
+    private var superseded = false
+    val skipLaunchOnRestore: Boolean get() = consumed || superseded
+
+    // Home subscribes before asking for initialDeepLink. A channel alone
+    // cannot accept a live VIEW while setup or unlock still owns the screen.
+    var listening = false
+        private set
+
+    fun take(): String? = pending.also {
+        listening = true
+        pending = null
+    }
+
+    fun detach() {
+        listening = false
+    }
 
     fun receive(action: String?, uri: String?, attached: Boolean): String? {
         pending = destination(action, uri) ?: return null
+        superseded = true
         return if (attached) take() else null
     }
 
@@ -127,7 +145,7 @@ open class MainActivity : FlutterFragmentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         // Never copy the URI or its callback parameters into saved state.
-        outState.putBoolean(LINK_CONSUMED, readerLinks.consumed)
+        outState.putBoolean(LINK_CONSUMED, readerLinks.skipLaunchOnRestore)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -215,6 +233,7 @@ open class MainActivity : FlutterFragmentActivity() {
             }
         }
 
+        readerLinks.detach()
         deepLinks?.setMethodCallHandler(null)
         deepLinks = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.nextreader.app/deep_links").apply {
             setMethodCallHandler { call, result ->
@@ -229,7 +248,7 @@ open class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val channel = deepLinks
+        val channel = deepLinks?.takeIf { readerLinks.listening }
         val uri = readerLinks.receive(intent.action, intent.dataString, channel != null) ?: return
         channel?.invokeMethod("onDeepLink", uri)
     }
@@ -329,6 +348,7 @@ open class MainActivity : FlutterFragmentActivity() {
         downloads = null
         display?.setMethodCallHandler(null)
         display = null
+        readerLinks.detach()
         deepLinks?.setMethodCallHandler(null)
         deepLinks = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

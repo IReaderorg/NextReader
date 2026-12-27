@@ -16,8 +16,14 @@ class BackupRulesTest {
 
     private fun Element.assertPrivate() {
         val rules = getElementsByTagName("exclude")
-        val exclusions = (0 until rules.length)
-            .map { rules.item(it) as Element }
+        val entries = (0 until rules.length).map { rules.item(it) as Element }
+        // library.sqlite3 and wasm_sources live in filesDir, outside the database domain.
+        for (domain in listOf("file", "root", "database", "sharedpref")) {
+            assertTrue("Missing private $domain exclusion in $tagName", entries.any {
+                it.parentNode == this && it.getAttribute("domain") == domain && it.getAttribute("path") == "."
+            })
+        }
+        val exclusions = entries
             .filter { it.getAttribute("domain") == "sharedpref" }
             .map { it.getAttribute("path") }
         assertTrue("Download consent must stay local in $tagName", "nextreader_downloads.xml" in exclusions)
@@ -49,6 +55,22 @@ class BackupRulesTest {
         assertTrue(declarations("uses-permission", "android.permission.ACCESS_NETWORK_STATE").isNotEmpty())
         val receiver = declarations("receiver", ".storage.DownloadPauseReceiver").single()
         assertEquals("false", receiver.getAttribute("android:exported"))
+    }
+
+    @Test fun readerLinksUseOnlyTheActivityChannel() {
+        val manifest = xml("AndroidManifest.xml")
+        fun Element.childrenNamed(tag: String, name: String): Element {
+            val nodes = getElementsByTagName(tag)
+            return (0 until nodes.length).map { nodes.item(it) as Element }
+                .single { it.getAttribute("android:name") == name }
+        }
+        val activity = manifest.childrenNamed("activity", ".MainActivity")
+        val handler = activity.childrenNamed("meta-data", "flutter_deeplinking_enabled")
+        assertEquals("false", handler.getAttribute("android:value"))
+        val data = activity.getElementsByTagName("data")
+        assertTrue((0 until data.length).any {
+            (data.item(it) as Element).getAttribute("android:scheme") == "nextreader"
+        })
     }
 
     @Test fun localCredentialsStayOffCloudAndDeviceTransfers() {

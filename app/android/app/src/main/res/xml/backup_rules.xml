@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Keep worker approvals and Keystore-bound credentials on the device that owns them. -->
+<!-- The lock vault stays on this device. Keep the private profile with it.
+     filesDir holds library.sqlite3, its sidecars and wasm_sources. The other
+     domains cover WebView data, databases and preferences including narration.
+     Explicit user exports and imports do not use Android automatic backup. -->
 <full-backup-content>
+    <exclude domain="file" path="."/>
+    <exclude domain="root" path="."/>
+    <exclude domain="database" path="."/>
+    <exclude domain="sharedpref" path="."/>
     <exclude domain="sharedpref" path="nextreader_downloads.xml"/>
     <exclude domain="sharedpref" path="nextreader_library_refresh.xml"/>
     <exclude domain="sharedpref" path="nextreader_tracking.xml"/>
