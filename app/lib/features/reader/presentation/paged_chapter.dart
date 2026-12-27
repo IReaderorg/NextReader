@@ -870,6 +870,9 @@ class PagedChapterState extends State<PagedChapter> {
           }
           final pages = _pages!;
           final controller = _controller!;
+          // Advance through highlights as pages are built. A new delegate
+          // starts its own cursor without retaining another chapter index.
+          late final window = widget.content.sequentialWindows();
           _shownCount = pages.count;
           return Listener(
             onPointerDown: _down,
@@ -921,7 +924,7 @@ class PagedChapterState extends State<PagedChapter> {
                     primary: false,
                     child: _windows.putIfAbsent(
                       page,
-                      () => widget.content.window(pages.prose!.range(page)),
+                      () => window(pages.prose!.range(page)),
                     ),
                   );
                 },

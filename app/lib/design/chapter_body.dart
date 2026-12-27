@@ -199,16 +199,21 @@ class ChapterBody extends StatefulWidget {
   /// empty visual line below the bottom margin.
   ChapterBody window(TextRange range) => _window(range, 0, 0);
 
-  /// Use one cursor while composing the prose between inline illustrations.
+  /// Use one cursor across pages or sections between inline illustrations.
   /// An annotation crossing a break is still needed in the next window.
   ChapterBody Function(TextRange) sequentialWindows() {
     final marks = spans;
     if (marks == null) return window;
     var index = 0, offset = 0;
     return (range) {
-      if (range.start < offset) {
+      if (range.start == 0) {
         index = 0;
         offset = 0;
+      }
+      // A page turn may also build the previous neighbor.
+      while (index > 0 && offset > range.start) {
+        index--;
+        offset -= marks[index].text?.length ?? 0;
       }
       while (index < marks.length) {
         final limit = offset + (marks[index].text?.length ?? 0);
