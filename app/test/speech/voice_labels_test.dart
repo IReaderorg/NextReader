@@ -65,6 +65,7 @@ Widget _app(String language, Widget body) => MaterialApp(
 );
 
 Future<void> _open(WidgetTester tester, _Voices voices) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   await tester.pumpWidget(
     _app(
       'es',
@@ -84,6 +85,7 @@ Future<void> _open(WidgetTester tester, _Voices voices) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Open'));
   await tester.pumpAndSettle();
+  expect(find.byType(TextField), findsOneWidget);
 }
 
 void main() {
@@ -144,7 +146,6 @@ void main() {
   testWidgets(
     'An installer refresh invalidates the consent for the previous catalog',
     (tester) async {
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final voices = _Voices();
       await _open(tester, voices);
       final labels = tester.element(find.byType(TextField)).l10n;
@@ -199,6 +200,7 @@ void main() {
   testWidgets(
     'Spanish timer rejects invalid submissions and accepts the boundary',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final choices = <int>[];
       await tester.pumpWidget(
         _app(
@@ -220,6 +222,7 @@ void main() {
       await tester.tap(timer);
       await tester.pumpAndSettle();
       final input = find.byType(TextField);
+      expect(input, findsOneWidget);
       for (final invalid in ['0', '121', '۱۲۱', '١٢١']) {
         await tester.enterText(input, invalid);
         await tester.pump();

@@ -32,6 +32,7 @@ void main() {
   testWidgets(
     'TTS Settings drawer renders IReader sections, toggles remote TTS and sleep timer',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       SharedPreferences.setMockInitialValues({});
       final prefs = ListeningPreferences(LocalListeningStore());
       await prefs.load();

@@ -123,6 +123,7 @@ void main() {
   testWidgets('opening continuous narration leaves the next chapter on disk', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final loads = <int>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -141,7 +142,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('TTS Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Auto-next Chapter'), findsOneWidget);
+    final toggle = find.text('Auto-next Chapter');
+    expect(toggle, findsOneWidget);
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    expect(toggle.hitTestable(), findsOneWidget);
     expect(loads, isEmpty);
   });
 

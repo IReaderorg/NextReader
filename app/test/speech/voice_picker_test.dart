@@ -121,6 +121,7 @@ void main() {
   testWidgets(
     'voice and language choices support a narrow RTL phone at double type',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.view.physicalSize = const Size(320, 720);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -170,6 +171,7 @@ void main() {
   testWidgets(
     'browsing is silent and choosing a network voice requires explicit consent',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final voices = _Voices();
       await tester.pumpWidget(
         MaterialApp(
@@ -188,9 +190,11 @@ void main() {
           ),
         ),
       );
+      expect(voices.inspected, isEmpty);
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       expect(voices.inspected, ['a']);
+      expect(voices.chosen, isEmpty);
       await tester.tap(find.text('Engine A'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Engine B').last);
