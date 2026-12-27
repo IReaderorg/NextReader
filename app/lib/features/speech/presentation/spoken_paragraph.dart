@@ -39,12 +39,34 @@ Stream<TextRange?> paragraphHighlights(
 }) {
   final id = chapter.id;
   final passages = SpeechPassages(chapter.text);
-  final updates = Stream<SpeechState>.multi((sink) {
+  return Stream<TextRange?>.multi((sink) {
     SpeechState? latest;
     final key = (chapter.bookId, chapter.chapterIndex, chapter.remember);
     var hidden = _covered.value.contains(key);
+    SpokenRange? shown;
+    var published = false;
     void refresh() {
-      if (!hidden && latest != null) sink.add(latest!);
+      final state = latest;
+      if (hidden || state == null || sink.isClosed) return;
+      SpokenRange? range;
+      if (preferences?.value.highlight != false &&
+          state.chapterId == id &&
+          (state.phase == SpeechPhase.speaking ||
+              state.phase == SpeechPhase.paused)) {
+        final offset =
+            state.offset ?? (state.progress * chapter.text.length).round();
+        range = passages.highlightAt(
+          offset,
+          state.mergedEnd,
+          sentence: preferences?.value.sentences == true,
+        );
+      }
+      // Filter before enqueuing. Native word callbacks within one spoken
+      // passage need neither another stream event nor another TextRange.
+      if (published && shown == range) return;
+      published = true;
+      shown = range;
+      sink.add(range == null ? null : TextRange(start: range.start, end: range.end));
     }
 
     void visibilityChanged() {
@@ -60,7 +82,7 @@ Stream<TextRange?> paragraphHighlights(
         // Pausing a subscription would buffer every word while the player
         // is on top. Reconcile only the last position or stop on return.
         latest = state;
-        if (!hidden) sink.add(state);
+        refresh();
       },
       onDone: sink.close,
       onError: sink.addError,
@@ -68,24 +90,10 @@ Stream<TextRange?> paragraphHighlights(
     final changes = preferences?.changes.listen((_) => refresh());
     sink.onCancel = () async {
       _covered.removeListener(visibilityChanged);
-      await changes?.cancel();
-      await playback.cancel();
+      await Future.wait<void>([
+        playback.cancel(),
+        if (changes != null) changes.cancel(),
+      ]);
     };
   });
-  return updates.map<TextRange?>((state) {
-    if (preferences?.value.highlight == false ||
-        state.chapterId != id ||
-        (state.phase != SpeechPhase.speaking &&
-            state.phase != SpeechPhase.paused)) {
-      return null;
-    }
-    final offset =
-        state.offset ?? (state.progress * chapter.text.length).round();
-    final range = passages.highlightAt(
-      offset,
-      state.mergedEnd,
-      sentence: preferences?.value.sentences == true,
-    );
-    return range == null ? null : TextRange(start: range.start, end: range.end);
-  }).distinct();
 }

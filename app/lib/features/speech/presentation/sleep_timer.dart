@@ -61,6 +61,7 @@ class SleepTimerTile extends StatefulWidget {
 class _SleepTimerTileState extends State<SleepTimerTile>
     with WidgetsBindingObserver {
   Timer? _ticker;
+  _DurationChoices? _choices;
   bool _visible = false;
   int _session = 0;
   bool _choosing = false;
@@ -201,10 +202,18 @@ class _SleepTimerTileState extends State<SleepTimerTile>
         : Icons.bedtime_outlined;
     final stop = widget.chapterStop;
     if (widget._isPicker) {
-      return _DurationChoices(
-        current: widget.minutes,
-        expired: expired,
-        heading: Column(
+      // The clock changes every second. Reuse the duration chips and editor
+      // until the selection or its expiry changes.
+      final choices = _choices;
+      if (choices == null ||
+          choices.current != widget.minutes ||
+          choices.expired != expired) {
+        _choices = _DurationChoices(current: widget.minutes, expired: expired);
+      }
+      return SingleChildScrollView(
+        padding: Space.sheet,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Semantics(
@@ -222,6 +231,8 @@ class _SleepTimerTileState extends State<SleepTimerTile>
                     ? _chapterSwitch(stop)
                     : const SizedBox.shrink(),
               ),
+            const SizedBox(height: Space.md),
+            _choices!,
           ],
         ),
       );
@@ -277,14 +288,9 @@ class _SleepTimerTileState extends State<SleepTimerTile>
 }
 
 class _DurationChoices extends StatefulWidget {
-  const _DurationChoices({
-    required this.current,
-    required this.expired,
-    required this.heading,
-  });
+  const _DurationChoices({required this.current, required this.expired});
   final int current;
   final bool expired;
-  final Widget heading;
   @override
   State<_DurationChoices> createState() => _DurationChoicesState();
 }
@@ -337,53 +343,48 @@ class _DurationChoicesState extends State<_DurationChoices> {
     }.toList()..sort();
     final valid =
         _custom != null && _custom! >= _minimum && _custom! <= _maximum;
-    return SingleChildScrollView(
-      padding: Space.sheet,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          widget.heading,
-          const SizedBox(height: Space.md),
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.xs,
-            children: [
-              for (final value in durations)
-                ChoiceChip(
-                  selected: value == (widget.expired ? 0 : widget.current),
-                  label: Text(
-                    value == 0 ? labels.off : labels.communityMinutes(value),
-                  ),
-                  onSelected: (_) => _finish(value),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.xs,
+          children: [
+            for (final value in durations)
+              ChoiceChip(
+                selected: value == (widget.expired ? 0 : widget.current),
+                label: Text(
+                  value == 0 ? labels.off : labels.communityMinutes(value),
                 ),
-            ],
+                onSelected: (_) => _finish(value),
+              ),
+          ],
+        ),
+        const SizedBox(height: Space.md),
+        TextField(
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(_digits),
+            LengthLimitingTextInputFormatter(3),
+          ],
+          decoration: InputDecoration(
+            labelText: labels.timerRange(_minimum, _maximum),
+            errorMaxLines: 3,
+            errorText: _custom != null && !valid
+                ? labels.timerInvalid(_minimum, _maximum)
+                : null,
           ),
-          const SizedBox(height: Space.md),
-          TextField(
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.done,
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(_digits),
-              LengthLimitingTextInputFormatter(3),
-            ],
-            decoration: InputDecoration(
-              labelText: labels.timerRange(_minimum, _maximum),
-              errorMaxLines: 3,
-              errorText: _custom != null && !valid
-                  ? labels.timerInvalid(_minimum, _maximum)
-                  : null,
-            ),
-            onChanged: _edit,
-            onSubmitted: (_) => _submit(),
-          ),
-          const SizedBox(height: Space.md),
-          FilledButton(
-            onPressed: valid ? _submit : null,
-            child: Text(labels.confirm),
-          ),
-        ],
-      ),
+          onChanged: _edit,
+          onSubmitted: (_) => _submit(),
+        ),
+        const SizedBox(height: Space.md),
+        FilledButton(
+          onPressed: valid ? _submit : null,
+          child: Text(labels.confirm),
+        ),
+      ],
     );
-  }
+  );
 }
