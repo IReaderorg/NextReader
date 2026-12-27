@@ -277,7 +277,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     try {
       await task();
     } catch (_) {
-      if (current() && ModalRoute.isCurrentOf(context) == true) {
+      if (mounted && current() && ModalRoute.isCurrentOf(context) == true) {
         notify(context, context.l10n.speechUnavailable);
       }
     } finally {
@@ -300,7 +300,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     try {
       await speechRepository.command(SpeechAction.stop);
     } on Exception {
-      if (current() && ModalRoute.isCurrentOf(context) == true) {
+      if (mounted && current() && ModalRoute.isCurrentOf(context) == true) {
         notify(context, context.l10n.speechUnavailable);
       }
     } finally {
