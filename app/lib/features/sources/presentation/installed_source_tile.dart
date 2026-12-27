@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import 'source_badge.dart';
 import 'source_package_tile.dart';

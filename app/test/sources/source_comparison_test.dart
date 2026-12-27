@@ -139,9 +139,8 @@ Future<SourceLibrary> _mount(
 void main() {
   test('only a host session receipt can request a cookie-only prompt', () {
     final request = WebViewChallengeRequest.tryParse(
-      webViewRequiredMarker +
-          '{"url":"https://books.test/chapter","sessionOnly":true,'
-              '"wait_selector":"main","timeout_ms":1000}',
+      '$webViewRequiredMarker{"url":"https://books.test/chapter",'
+      '"sessionOnly":true,"wait_selector":"main","timeout_ms":1000}',
     )!;
     expect(request.sessionOnly, isFalse);
     expect(request.forReceipt('legacy').waitSelector, 'main');

@@ -182,20 +182,25 @@ class SourceRegistry {
       final before = _showAdult;
       final prefs = _writing ? null : _visibilityStore;
       final visible = await prefs?.loadShowAdult();
-      if (request != _read) return load();
-      final rows = await repository.load();
+      final rows = request == _read ? await repository.load() : null;
       // A newer installation or rollback can finish before an older read.
       // Publish visibility and its matching rows together, never in stages.
-      if (request != _read) return load();
-      if (visible != null && !_writing && before == _showAdult) {
-        _showAdult = visible;
+      if (rows != null && request == _read) {
+        if (visible != null && !_writing && before == _showAdult) {
+          _showAdult = visible;
+        }
+        _publish(rows);
+        return;
       }
-      _publish(rows);
     } catch (_) {
-      if (request != _read) return load();
-      _loading = null;
-      rethrow;
+      if (request == _read) {
+        _loading = null;
+        rethrow;
+      }
     }
+    // Share the newer read outside this attempt's catch so a failure of
+    // the replacement cannot trigger another refresh here.
+    return load();
   }
 
   InstalledSource? find(String id) => _visibleById[id];

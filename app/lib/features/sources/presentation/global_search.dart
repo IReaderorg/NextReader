@@ -442,8 +442,9 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
                     source?.name ?? s.readerAllSources,
                     selected: _selected == source,
                     choose: () {
-                      if (source == null || _allowed(source))
+                      if (source == null || _allowed(source)) {
                         _selected = source;
+                      }
                     },
                   ),
                 );
