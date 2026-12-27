@@ -2614,11 +2614,12 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 return Err("source.permission".into());
             }
             let _guard = lock(&state.source_lock);
-            encode(begin_legacy_webview(
+            let receipt = api::wasm_source_begin_webview(
                 dir(),
                 string(params, "sourceId")?,
                 string(params, "url")?,
-            )?)
+            )?;
+            encode(legacy_webview_receipt(receipt)?)
         }
         "wasm_source_cache_webview_checked" => {
             if params.len() != 6 {
