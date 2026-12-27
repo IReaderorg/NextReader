@@ -386,5 +386,5 @@ class _DurationChoicesState extends State<_DurationChoices> {
         ),
       ],
     );
-  );
+  }
 }

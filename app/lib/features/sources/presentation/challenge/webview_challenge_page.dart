@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../design/chapter_body.dart' show ReadingScope;
@@ -193,7 +194,8 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
           return;
         }
       }
-      final opener = widget.openWebView ??
+      final opener =
+          widget.openWebView ??
           (session ? openSessionWebView : openChallengeWebView);
       final web = await opener(
         url: widget.request.url,
@@ -505,6 +507,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                           if (!unsupported) proceed,
                         ],
                       ),
+              ),
             ),
     );
   }

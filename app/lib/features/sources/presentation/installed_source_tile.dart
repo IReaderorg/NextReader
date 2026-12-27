@@ -62,9 +62,7 @@ class InstalledSourceTile extends StatelessWidget {
           if (!enabled)
             Text(
               s.disabled,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.error,
-              ),
+              style: theme.textTheme.labelSmall?.copyWith(color: colors.error),
             ),
           if (adult)
             DecoratedBox(
@@ -73,10 +71,7 @@ class InstalledSourceTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 1,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 child: Text(
                   s.sourceHubAdult,
                   semanticsLabel: s.adultContentWarning,
@@ -87,7 +82,6 @@ class InstalledSourceTile extends StatelessWidget {
               ),
             ),
         ],
-      ),
       ),
       action: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
