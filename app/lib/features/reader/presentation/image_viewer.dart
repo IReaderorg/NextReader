@@ -1252,11 +1252,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
 
       final a = visible(first);
       final b = visible(last);
-      if (a != b) {
-        final page = a ? first : last;
-        _visible.value = (first: page, last: page);
-        return;
-      }
+      // Above or below the shorter panel the viewport can miss both
+      // artworks. An empty range releases both without changing the anchor.
+      _visible.value = (first: a ? first : last, last: b ? last : first);
+      return;
     }
     _visible.value = (first: first, last: last);
   }
@@ -1918,6 +1917,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   /// and the return to prose. Ignore slider previews and pending turns.
   int visiblePage() {
     final window = _visible.value;
+    if (window.first > window.last) return _location.value.page;
     final page = _location.value.page.clamp(window.first, window.last);
     if (_strip == null &&
         _zoomed &&
