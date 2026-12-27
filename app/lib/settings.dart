@@ -1560,34 +1560,40 @@ class ReadingPreferences extends ChangeNotifier {
     final AppTypeface parsedFace;
     final int? parsedPaper;
     final int? parsedInk;
+    final Object? decoded;
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, Object?>) return false;
-      if (decoded['v'] != 1) return false;
-      final bundle = decoded['themes'];
-      if (bundle != null) {
-        if (bundle is! List ||
-            bundle.isEmpty ||
-            bundle.length > _maxSavedThemes) {
-          return false;
-        }
-        final merged = List<SavedTheme>.from(_savedThemes);
-        for (final item in bundle) {
-          final entry = SavedTheme.tryParse(item);
-          if (entry == null) return false;
-          final idx = merged.indexWhere(
-            (t) => t.name.toLowerCase() == entry.name.toLowerCase(),
-          );
-          if (idx >= 0) {
-            merged[idx] = entry;
-          } else {
-            if (merged.length >= _maxSavedThemes) return false;
-            merged.add(entry);
-          }
-        }
-        // Let the caller distinguish storage failures from malformed input.
-        return _persistSavedThemes(merged).then((_) => true);
+      decoded = jsonDecode(raw);
+    } on FormatException {
+      return false;
+    }
+    if (decoded is! Map<String, Object?>) return false;
+    if (decoded['v'] != 1) return false;
+    final bundle = decoded['themes'];
+    if (bundle != null) {
+      if (bundle is! List ||
+          bundle.isEmpty ||
+          bundle.length > _maxSavedThemes) {
+        return false;
       }
+      final merged = List<SavedTheme>.from(_savedThemes);
+      for (final item in bundle) {
+        final entry = SavedTheme.tryParse(item);
+        if (entry == null) return false;
+        final idx = merged.indexWhere(
+          (t) => t.name.toLowerCase() == entry.name.toLowerCase(),
+        );
+        if (idx >= 0) {
+          merged[idx] = entry;
+        } else {
+          if (merged.length >= _maxSavedThemes) return false;
+          merged.add(entry);
+        }
+      }
+      // Let the caller distinguish storage failures from malformed input.
+      await _persistSavedThemes(merged);
+      return true;
+    }
+    try {
       final paletteName = decoded['palette'];
       if (paletteName is! String) return false;
       parsedPalette = Palette.values.byName(paletteName);
