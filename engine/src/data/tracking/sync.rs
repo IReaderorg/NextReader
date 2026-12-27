@@ -5,8 +5,8 @@ use crate::{
     data::{credentials, sqlite::SqliteLibrary},
     domain::tracking::{TrackingLinkedBook, TrackingSyncEvent, TrackingSyncPolicy},
 };
+use nextreader_source_host::runtime::sha256_hex;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
-use sha2::{Digest, Sha256};
 
 const KEY: &str = "tracking.syncLimits.v1";
 const LAST: &str = "tracking.lastAutomaticAttempt.v1";
@@ -63,16 +63,16 @@ pub(super) fn local_books(
                     // without sending the document digest across the bridge.
                     let digest: Vec<u8> = r.get(3)?;
                     let revision: u32 = r.get(4)?;
-                    let key = Sha256::new()
-                        .chain_update(b"tracking-review-v1")
-                        .chain_update(book_id.to_le_bytes())
-                        .chain_update(digest)
-                        .chain_update(revision.to_le_bytes())
-                        .chain_update(book.chapter.to_le_bytes())
-                        .chain_update(book.chapter_count.to_le_bytes())
-                        .chain_update(book.title.as_bytes())
-                        .finalize();
-                    book.review_key = Some(format!("{key:x}"));
+                    let fields = [
+                        b"tracking-review-v1".as_slice(),
+                        &book_id.to_le_bytes(),
+                        &digest,
+                        &revision.to_le_bytes(),
+                        &book.chapter.to_le_bytes(),
+                        &book.chapter_count.to_le_bytes(),
+                        book.title.as_bytes(),
+                    ];
+                    book.review_key = Some(sha256_hex(&fields.concat()));
                 }
                 Ok(book)
             })
