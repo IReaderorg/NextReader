@@ -2,7 +2,11 @@
 
 Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadmap](../engineering-roadmap.md) for engineering goals. Check the current Git status and recent commits before resuming. Keep the two existing Windows Flutter registration changes out of unrelated commits.
 
-## 2026-12-27 · Release verification
+## 2026-12-27 · Omnira 1.0 cleanup in progress
+
+Both local mains have unverified coding commits. The [handoff](../../RELEASE_HANDOFF.md#current-integration) records the pre-cleanup revisions, the earlier isolated candidate and the outstanding measurement and release gates. Complete integration and optimization before generating clients and verifying the combined candidate. Keep unfinished providers out of production.
+
+## 2026-12-27 · Earlier release verification
 
 The [combined integration](../../RELEASE_HANDOFF.md#current-integration) is on local main at app `670b0336` and sources `df532b4`. The corrected Playground passed 71 tests. See the [repair record](../../RELEASE_HANDOFF.md#repair-verification) for browser failures on the next snapshot and the focused retests. Freeze the repaired app with the same source tree for complete verification. Keep post-candidate work separate. No release approval.
 
