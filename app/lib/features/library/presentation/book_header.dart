@@ -419,7 +419,7 @@ class BookHeader extends StatelessWidget {
         const SizedBox(height: Space.xs),
         if (!loading)
           OverflowBar(
-            alignment: WrapAlignment.spaceBetween,
+            alignment: MainAxisAlignment.spaceBetween,
             spacing: Space.sm,
             overflowSpacing: Space.xs,
             overflowAlignment: OverflowBarAlignment.start,
