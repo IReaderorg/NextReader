@@ -21,6 +21,8 @@ mod community;
 mod diagnostics;
 #[path = "cases/engine_jobs.rs"]
 mod engine_jobs;
+#[path = "cases/media_wire.rs"]
+mod media_wire;
 #[path = "cases/speech.rs"]
 mod speech;
 #[path = "cases/transfer_safety.rs"]

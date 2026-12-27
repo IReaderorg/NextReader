@@ -166,6 +166,29 @@ fn typed<T: DeserializeOwned>(params: &Map<String, Value>, key: &str) -> Result<
         .map_err(|e| format!("invalid parameter '{key}': {e}"))
 }
 
+// Browser tabs may still have the flat media arguments from an earlier UI.
+// Decode exactly one shape into the same strict record. Consent, source
+// selection and commit receipts always come from the outer envelope.
+fn reviewed_record<T: DeserializeOwned>(
+    params: &Map<String, Value>,
+    key: &str,
+    fields: &[&str],
+) -> Result<T, String> {
+    if let Some(request) = params.get(key) {
+        if !request.is_object() || fields.iter().any(|key| params.contains_key(*key)) {
+            return Err(invalid(key));
+        }
+        return T::deserialize(request).map_err(|_| invalid(key));
+    }
+    let flat = fields
+        .iter()
+        .filter_map(|&key| params.get(key).map(|value| (key.to_owned(), value.clone())))
+        .collect();
+    serde_json::from_value(Value::Object(flat)).map_err(|_| invalid(key))
+}
+
+const IMPORT_REVIEW_FIELDS: &[&str] = &["bookUrl", "id", "approvedOrigins", "operationId"];
+
 fn encode<T: Serialize>(result: T) -> Result<Value, String> {
     serde_json::to_value(result).map_err(|e| format!("cannot encode result: {e}"))
 }
@@ -2099,7 +2122,11 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "offline_media_save_caption" => encode(api::offline_media_save_caption(
             dir(),
             string(params, "id")?,
-            typed(params, "request")?,
+            reviewed_record(
+                params,
+                "request",
+                &["ticket", "index", "language", "revision", "replace"],
+            )?,
             bool_of(params, "approved")?,
             bool_of(params, "incognito")?,
         )?),
@@ -2259,7 +2286,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             db(),
             dir(),
             typed(params, "selection")?,
-            typed(params, "request")?,
+            reviewed_record(params, "request", IMPORT_REVIEW_FIELDS)?,
             bool_of(params, "consent")?,
         )?),
         "wasm_attachment_finish_import" => {
@@ -2268,7 +2295,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 db(),
                 dir(),
                 typed(params, "selection")?,
-                typed(params, "request")?,
+                reviewed_record(params, "request", IMPORT_REVIEW_FIELDS)?,
                 string(params, "receipt")?,
                 bool_of(params, "consent")?,
             )?)
@@ -2300,7 +2327,11 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "wasm_video_resolve" => encode(api::wasm_video_resolve(
             dir(),
             typed(params, "selection")?,
-            typed(params, "request")?,
+            reviewed_record(
+                params,
+                "request",
+                &["bookUrl", "choiceId", "page", "token", "operationId"],
+            )?,
             bool_of(params, "consent")?,
         )?),
         "wasm_video_resolve_cancel" => encode(api::wasm_video_resolve_cancel(
