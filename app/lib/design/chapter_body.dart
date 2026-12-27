@@ -1,5 +1,11 @@
 import 'package:flutter/rendering.dart'
-    show RenderAbstractViewport, RenderEditable, RenderObject;
+    show
+        FlexParentData,
+        PaintingContext,
+        RenderAbstractViewport,
+        RenderEditable,
+        RenderFlex,
+        RenderObject;
 import 'package:material_ui/material_ui.dart';
 
 import '../features/reader/domain/reader_options.dart';
@@ -470,6 +476,42 @@ List<TextSpan>? _paragraphBlocks(
   return blocks;
 }
 
+/// Retain Column's exact layout, including the full height before restore.
+/// Only the bounded, non-selectable paragraph groups use this paint path.
+class _ParagraphColumn extends Column {
+  const _ParagraphColumn({
+    required super.crossAxisAlignment,
+    required super.children,
+  });
+
+  @override
+  RenderFlex createRenderObject(BuildContext context) => _ParagraphFlex(
+    crossAxisAlignment: crossAxisAlignment,
+    textDirection: Directionality.of(context),
+  );
+}
+
+class _ParagraphFlex extends RenderFlex {
+  _ParagraphFlex({required super.crossAxisAlignment, required super.textDirection})
+    : super(direction: Axis.vertical);
+
+  @override
+  void defaultPaint(PaintingContext context, Offset offset) {
+    // The scroll view moves this column as one box. A normal flex would
+    // record every block on entry and append every retained layer per tick.
+    // Read the conservative clip once, before paintChild can change canvases.
+    final clip = context.canvas.getLocalClipBounds().shift(-offset);
+    var block = firstChild;
+    while (block != null) {
+      final data = block.parentData! as FlexParentData;
+      if (clip.overlaps(block.paintBounds.shift(data.offset))) {
+        context.paintChild(block, offset + data.offset);
+      }
+      block = data.nextSibling;
+    }
+  }
+}
+
 /// Indent only real paragraph starts, including when a page begins mid-line.
 /// All persisted and externally visible ranges stay in original UTF-16 units.
 class ParagraphIndent {
@@ -831,7 +873,7 @@ class _ChapterBodyState extends State<ChapterBody> {
       return SelectionContainer.disabled(
         child: Padding(
           padding: const EdgeInsets.only(right: 3),
-          child: Column(
+          child: _ParagraphColumn(
             // The outer Align centers the editor at the longest line's width
             // when nothing wraps. Keep the groups in that same natural width.
             crossAxisAlignment: switch (alignment) {

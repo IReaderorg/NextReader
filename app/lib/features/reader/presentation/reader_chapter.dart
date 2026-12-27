@@ -63,6 +63,12 @@ class ReaderChapter extends StatelessWidget {
             ),
             child: child,
           );
+    final heading = Text(
+      title,
+      style: paged ? theme.textTheme.titleMedium : theme.textTheme.headlineMedium,
+      maxLines: paged ? 1 : null,
+      overflow: paged ? TextOverflow.ellipsis : null,
+    );
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -118,20 +124,15 @@ class ReaderChapter extends StatelessWidget {
             container: !headerInViewport,
             header: headerInViewport ? null : true,
             excludeSemantics: headerInViewport,
-            // The dock already shows the chapter title. Avoid painting
-            // part of it underneath the bar, keeping the heading and height.
-            child: Opacity(
-              opacity: pagedBarVisible ? 0 : 1,
-              alwaysIncludeSemantics: true,
-              child: Text(
-                title,
-                style: paged
-                    ? theme.textTheme.titleMedium
-                    : theme.textTheme.headlineMedium,
-                maxLines: paged ? 1 : null,
-                overflow: paged ? TextOverflow.ellipsis : null,
-              ),
-            ),
+            // Only paged mode hides the title behind the dock while keeping
+            // its height, so scrolling chapters need no opacity layer.
+            child: paged
+                ? Opacity(
+                    opacity: pagedBarVisible ? 0 : 1,
+                    alwaysIncludeSemantics: true,
+                    child: heading,
+                  )
+                : heading,
           ),
           SizedBox(height: paged ? Space.sm : Space.section),
         ],
