@@ -263,15 +263,16 @@ fn pace(db: &str, lease: &Lease, task: &Task) -> Result<(), String> {
 fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Result<bool, String> {
     lease.begin(task)?;
     pace(db, lease, task)?;
-    // Check once before dispatch (including after restart), and again in
-    // the commit transaction. Normal request liveness probes stay cheap.
-    if task.repair_token.is_some() && !task.still_matches(SqliteLibrary::open(db)?.connection())? {
-        return task.checkpoint(db, lease, Err(Failure::Changed.into()));
-    }
     let mut retries = BACKOFF.into_iter();
     loop {
         let version = lease.version();
-        if task.cancelled() || !task.pending(db)? {
+        // Recheck the approved copy before each dispatch, including retries.
+        // Leave the frequent host liveness probes independent of chapter size.
+        if (task.repair_token.is_some()
+            && !task.still_matches(SqliteLibrary::open(db)?.connection())?)
+            || task.cancelled()
+            || !task.pending(db)?
+        {
             return task.checkpoint(db, lease, Err(Failure::Changed.into()));
         }
         let active = || !task.cancelled() && task.pending(db).unwrap_or(false);

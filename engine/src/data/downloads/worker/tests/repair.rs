@@ -345,6 +345,37 @@ fn the_copy_is_guarded_on_commit_and_resume_even_without_the_edit_trigger() {
 }
 
 #[test]
+fn a_resumed_repair_never_retries_a_changed_copy_without_the_edit_trigger() {
+    let lib = Library::new();
+    let id = flagged(&lib, "interrupted-repair");
+    queue(&lib, id);
+    connection(&lib)
+        .execute("UPDATE download_jobs SET owner='previous-session'", [])
+        .expect("simulate restart");
+    sqlite::evict_path(&lib.db);
+    lib.run(&|_, _| panic!("the previous session cannot dispatch"));
+    downloads::control(&lib.db, Action::Resume, Some(id)).expect("resume");
+    let conn = connection(&lib);
+    conn.execute_batch("DROP TRIGGER download_repair_replaced")
+        .expect("simulate lost trigger");
+    let requests = Cell::new(0);
+    lib.run(&|_, active| {
+        requests.set(requests.get() + 1);
+        conn.execute(
+            "UPDATE chapters SET body='Edited' WHERE book_id=?1 AND ordinal=0",
+            [id],
+        )
+        .expect("same size edit");
+        assert!(active());
+        Err(Failure::Network.into())
+    });
+    assert_eq!(requests.get(), 1);
+    check_copy(&lib, id, "Edited");
+    let jobs = downloads::load(&lib.db).expect("stale repair").jobs;
+    assert_eq!(jobs[0].failure, Some(Failure::Changed));
+}
+
+#[test]
 fn old_owner_waits_for_explicit_resume_and_backups_preserve_text_and_normal_choices() {
     let lib = Library::new();
     let id = flagged(&lib, "mixed");
