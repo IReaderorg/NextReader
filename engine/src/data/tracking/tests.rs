@@ -52,20 +52,31 @@ fn library() -> (TestLibrary, String) {
     assert_eq!(initial.len(), 5);
     assert!(initial.iter().all(|row| !row.connected && !row.unreadable));
     // A progress write requires a real, still-present library edition.
-    let conn = Connection::open(&db).expect("fixture database");
-    conn.execute(
+    let mut conn = Connection::open(&db).expect("fixture database");
+    let count = 12u32;
+    let chapters: Vec<_> = (1..=count).map(|n| format!("Chapter {n}")).collect();
+    let digest = crate::domain::book_digest(
+        "Moon",
+        "Fixture",
+        chapters.iter().map(|title| (title.as_str(), "Text")),
+    )
+    .expect("portable edition");
+    let tx = conn.transaction().expect("seed edition");
+    tx.execute(
         "INSERT INTO books(id,digest,title,author,chapter_count)
-         VALUES (?1,zeroblob(32),'Moon','Fixture',12)",
-        [BOOK],
+         VALUES (?1,?2,'Moon','Fixture',?3)",
+        rusqlite::params![BOOK, &digest[..], count],
     )
     .expect("linked edition");
-    conn.execute(
-        "WITH RECURSIVE pages(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM pages WHERE i<11)
-         INSERT INTO chapters(book_id,ordinal,title,body,was_read)
-         SELECT ?1,i,'Chapter '||(i+1),'Text',i<4 FROM pages",
-        [BOOK],
-    )
-    .expect("chapter history");
+    for (i, title) in (0..count).zip(chapters) {
+        tx.execute(
+            "INSERT INTO chapters(book_id,ordinal,title,body,was_read)
+             VALUES(?1,?2,?3,'Text',?4)",
+            rusqlite::params![BOOK, i, title, i < 4],
+        )
+        .expect("chapter history");
+    }
+    tx.commit().expect("save fixture");
     (
         TestLibrary {
             dir,
