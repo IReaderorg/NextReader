@@ -239,6 +239,64 @@
     "fa": "جلد کتاب",
     "ar": "غلاف الكتاب"
   },
+  "book.showTitle": {
+    "en": "Show full title",
+    "es": "Mostrar el título completo",
+    "fa": "نمایش عنوان کامل",
+    "ar": "إظهار العنوان الكامل"
+  },
+  "book.moreCount": {
+    "en": "+{0}",
+    "es": "+{0}",
+    "fa": "+{0}",
+    "ar": "+{0}"
+  },
+  "book.moreCategories": {
+    "en": {
+      "one": "Show {0} more category",
+      "other": "Show {0} more categories"
+    },
+    "es": {
+      "one": "Mostrar {0} categoría más",
+      "other": "Mostrar {0} categorías más"
+    },
+    "fa": {
+      "other": "نمایش {0} دستهٔ دیگر"
+    },
+    "ar": {
+      "one": "إظهار فئة إضافية",
+      "two": "إظهار فئتين إضافيتين",
+      "few": "إظهار {0} فئات إضافية",
+      "many": "إظهار {0} فئة إضافية",
+      "other": "إظهار {0} فئة إضافية"
+    }
+  },
+  "book.moreGenres": {
+    "en": {
+      "one": "Show {0} more genre",
+      "other": "Show {0} more genres"
+    },
+    "es": {
+      "one": "Mostrar {0} género más",
+      "other": "Mostrar {0} géneros más"
+    },
+    "fa": {
+      "other": "نمایش {0} ژانر دیگر"
+    },
+    "ar": {
+      "one": "إظهار نوع إضافي",
+      "two": "إظهار نوعين إضافيين",
+      "few": "إظهار {0} أنواع إضافية",
+      "many": "إظهار {0} نوعًا إضافيًا",
+      "other": "إظهار {0} نوعًا إضافيًا"
+    }
+  },
+  "book.showFewer": {
+    "en": "Show fewer",
+    "es": "Mostrar menos",
+    "fa": "نمایش کمتر",
+    "ar": "عرض أقل"
+  },
   "book.copyTitle": {
     "en": "Copy title",
     "es": "Copiar título",

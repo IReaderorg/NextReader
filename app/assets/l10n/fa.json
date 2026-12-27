@@ -980,6 +980,15 @@
   "book.again": "مطالعهٔ دوباره",
   "book.start": "شروع مطالعه",
   "book.cover": "جلد کتاب",
+  "book.showTitle": "نمایش عنوان کامل",
+  "book.moreCount": "+{0}",
+  "book.moreCategories": {
+    "other": "نمایش {0} دستهٔ دیگر"
+  },
+  "book.moreGenres": {
+    "other": "نمایش {0} ژانر دیگر"
+  },
+  "book.showFewer": "نمایش کمتر",
   "book.copyTitle": "کپی عنوان",
   "book.synopsis": "خلاصه",
   "book.collapse": "بستن خلاصه",

@@ -1002,6 +1002,17 @@
   "book.again": "Volver a leer",
   "book.start": "Empezar a leer",
   "book.cover": "Portada del libro",
+  "book.showTitle": "Mostrar el título completo",
+  "book.moreCount": "+{0}",
+  "book.moreCategories": {
+    "one": "Mostrar {0} categoría más",
+    "other": "Mostrar {0} categorías más"
+  },
+  "book.moreGenres": {
+    "one": "Mostrar {0} género más",
+    "other": "Mostrar {0} géneros más"
+  },
+  "book.showFewer": "Mostrar menos",
   "book.copyTitle": "Copiar título",
   "book.synopsis": "Sinopsis",
   "book.collapse": "Contraer sinopsis",

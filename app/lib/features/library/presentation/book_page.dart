@@ -3007,10 +3007,8 @@ class _BookPageState extends State<BookPage> {
                 _anchor == null &&
                 (current != null || _loading)
             ? const SizedBox.shrink()
-            : Text(
+            : MetadataLabel(
                 book.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -3570,6 +3568,7 @@ class _BookPageState extends State<BookPage> {
                 BookTagChips(
                   title: s.categories,
                   tags: current.categories,
+                  isCategoryList: true,
                   onManage: busy || selecting ? null : _organizeBook,
                 ),
               BookReviewStrip(bookId: book.id, bookTitle: book.title),

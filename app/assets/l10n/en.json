@@ -1002,6 +1002,17 @@
   "book.again": "Read again",
   "book.start": "Start reading",
   "book.cover": "Book cover",
+  "book.showTitle": "Show full title",
+  "book.moreCount": "+{0}",
+  "book.moreCategories": {
+    "one": "Show {0} more category",
+    "other": "Show {0} more categories"
+  },
+  "book.moreGenres": {
+    "one": "Show {0} more genre",
+    "other": "Show {0} more genres"
+  },
+  "book.showFewer": "Show fewer",
   "book.copyTitle": "Copy title",
   "book.synopsis": "Synopsis",
   "book.collapse": "Collapse synopsis",

@@ -108,11 +108,24 @@ extension BookStrings on AppStrings {
   String get bookAgain => _text('book.again', 'Read again');
   String get bookStart => _text('book.start', 'Start reading');
   String get bookCover => _text('book.cover', 'Book cover');
+  String get bookShowTitle => _text('book.showTitle', 'Show full title');
   String get bookCopyTitle => _text('book.copyTitle', 'Copy title');
   String get bookSynopsis => _text('book.synopsis', 'Synopsis');
   String get bookCollapse => _text('book.collapse', 'Collapse synopsis');
   String get bookExpand => _text('book.expand', 'Expand synopsis');
   String get bookAddCategory => _text('book.addCategory', 'Add category');
+  String bookMoreCount(int count) =>
+      _text('book.moreCount', '+{0}', [formatNumber(count)]);
+  String bookMoreCategories(int count) =>
+      _plural('book.moreCategories', count, const {
+        'one': 'Show {0} more category',
+        'other': 'Show {0} more categories',
+      });
+  String bookMoreGenres(int count) => _plural('book.moreGenres', count, const {
+    'one': 'Show {0} more genre',
+    'other': 'Show {0} more genres',
+  });
+  String get bookShowFewer => _text('book.showFewer', 'Show fewer');
   String get bookManageCategories =>
       _text('book.manageCategories', 'Manage categories');
   String get bookListen => _text('book.listen', 'Listen');

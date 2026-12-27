@@ -60,11 +60,12 @@ class BookHeader extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SelectableText(title),
+            SelectableText(title, textDirection: context.labelDirection(title)),
             if (author.isNotEmpty) ...[
               const SizedBox(height: Space.sm),
               SelectableText(
                 author,
+                textDirection: context.labelDirection(author),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ],
@@ -72,6 +73,7 @@ class BookHeader extends StatelessWidget {
               const SizedBox(height: Space.xs),
               SelectableText(
                 name,
+                textDirection: context.labelDirection(name),
                 style: Theme.of(context).textTheme.labelLarge,
               ),
             ],
@@ -148,6 +150,8 @@ class BookHeader extends StatelessWidget {
   Widget _title(BuildContext context, TextStyle? style) => Semantics(
     header: true,
     button: !loading,
+    onTapHint: loading ? null : context.l10n.bookShowTitle,
+    onLongPressHint: loading ? null : context.l10n.bookCopyTitle,
     child: InkWell(
       onLongPress: loading ? null : () => copyText(context, title),
       onTap: loading ? null : () => _showTitle(context),
@@ -155,12 +159,7 @@ class BookHeader extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: Space.target),
         child: Align(
           alignment: AlignmentDirectional.centerStart,
-          child: Text(
-            title,
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          ),
+          child: MetadataLabel(title, maxLines: 4, style: style),
         ),
       ),
     ),
@@ -785,6 +784,7 @@ class BookTagChips extends StatefulWidget {
     required this.title,
     required this.tags,
     this.maxCollapsed = 3,
+    this.isCategoryList = false,
     this.onManage,
     this.emptyLabel,
   });
@@ -792,6 +792,7 @@ class BookTagChips extends StatefulWidget {
   final String title;
   final List<String> tags;
   final int maxCollapsed;
+  final bool isCategoryList;
   final VoidCallback? onManage;
   final String? emptyLabel;
 
@@ -814,20 +815,35 @@ class _BookTagChipsState extends State<BookTagChips> {
         ? widget.tags.take(widget.maxCollapsed).toList()
         : widget.tags;
     final hiddenCount = widget.tags.length - shown.length;
+    final s = context.l10n;
 
     Widget chip(
       String label, {
       IconData? icon,
       VoidCallback? onTap,
-      String? hint,
-    }) => ActionChip(
-      tooltip: hint ?? label,
-      materialTapTargetSize: MaterialTapTargetSize.padded,
-      visualDensity: VisualDensity.standard,
-      avatar: icon == null ? null : Icon(icon, size: 16),
-      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      onPressed: onTap,
-    );
+      String? countAction,
+    }) {
+      final result = ActionChip(
+        tooltip: countAction == null ? label : null,
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
+        avatar: icon == null ? null : Icon(icon, size: 16),
+        label: countAction == null
+            ? MetadataLabel(label)
+            : Semantics(
+                label: countAction,
+                excludeSemantics: true,
+                child: Text(label, textDirection: TextDirection.ltr),
+              ),
+        onPressed: onTap,
+      );
+      if (countAction == null) return result;
+      return Tooltip(
+        message: countAction,
+        excludeFromSemantics: true,
+        child: result,
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
@@ -868,9 +884,13 @@ class _BookTagChipsState extends State<BookTagChips> {
                 if (canExpand)
                   chip(
                     hasOverflow
-                        ? '+${context.l10n.formatNumber(hiddenCount)}'
-                        : context.l10n.bookCollapse,
-                    hint: hasOverflow ? context.l10n.bookExpand : null,
+                        ? s.bookMoreCount(hiddenCount)
+                        : s.bookShowFewer,
+                    countAction: !hasOverflow
+                        ? null
+                        : widget.isCategoryList
+                        ? s.bookMoreCategories(hiddenCount)
+                        : s.bookMoreGenres(hiddenCount),
                     icon: hasOverflow ? Icons.expand_more : Icons.expand_less,
                     onTap: () => setState(() => _expanded = !_expanded),
                   ),

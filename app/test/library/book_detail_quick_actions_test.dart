@@ -120,7 +120,7 @@ void main() {
 
   testWidgets('BookPage exposes Jump to first unread button', (tester) async {
     final library = PreviewLibrary(empty: true);
-    final book = await library.saveBook('Harbor', 'Ada', [
+    final book = await library.saveBook('حديقة 12 — North', 'Ada', [
       (title: 'Chapter 1', text: 'One.'),
       (title: 'Chapter 2', text: 'Two.'),
       (title: 'Chapter 3', text: 'Three.'),
@@ -146,6 +146,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    TextDirection titleDirection(Finder title) =>
+        tester.widget<Text>(title).textDirection ??
+        Directionality.of(tester.element(title));
+
+    expect(titleDirection(find.text(book.title)), TextDirection.rtl);
     final jump = find.byTooltip('Jump to first unread');
     expect(jump, findsOneWidget);
     await tester.ensureVisible(jump);
@@ -155,6 +160,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<ChapterList>(find.byType(ChapterList)).anchor, 1);
     expect(find.text('Chapter 2').hitTestable(), findsOneWidget);
+    final pinned = find.descendant(
+      of: find.byType(AppBar),
+      matching: find.text(book.title),
+    );
+    expect(titleDirection(pinned), TextDirection.rtl);
     expect(tester.takeException(), isNull);
   });
 
