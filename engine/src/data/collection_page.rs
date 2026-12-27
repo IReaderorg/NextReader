@@ -394,18 +394,25 @@ pub fn chapter_text(
              FROM chapters WHERE book_id=?1 AND ordinal=?2",
             params![book_id,index,offset,limit], |row| Ok((row.get::<_,u32>(0)?,row.get::<_,Option<Vec<u8>>>(1)?)),
         ).optional().map_err(storage)?.ok_or(MISSING)?;
-        let mut bytes = bytes.ok_or("collection.unavailable")?;
+        let bytes = bytes.ok_or("collection.unavailable")?;
         if offset > total_bytes {
             return Err(INVALID.into());
         }
-        if let Err(error) = std::str::from_utf8(&bytes) {
-            if error.error_len().is_some() || offset + limit >= total_bytes {
-                return Err(INVALID.into());
+        // Validate once on a complete chunk. Only a split final code point
+        // requires retrying with the shorter prefix of the same allocation.
+        let text = match String::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(error) => {
+                let utf8 = error.utf8_error();
+                if utf8.error_len().is_some() || offset + limit >= total_bytes {
+                    return Err(INVALID.into());
+                }
+                let mut bytes = error.into_bytes();
+                bytes.truncate(utf8.valid_up_to());
+                String::from_utf8(bytes).map_err(|_| INVALID)?
             }
-            bytes.truncate(error.valid_up_to());
-        }
-        let end = offset + bytes.len() as u32;
-        let text = String::from_utf8(bytes).map_err(|_| INVALID)?;
+        };
+        let end = offset + text.len() as u32;
         Ok(ChapterText {
             book_id,
             index,

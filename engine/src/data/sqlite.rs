@@ -1207,48 +1207,68 @@ impl SqliteLibrary {
     }
 
     pub(crate) fn heading_at(&self, id: u32, index: u32) -> Result<Option<ChapterInfo>, String> {
-        use super::collection_page::{STORAGE, storage};
-        use crate::domain::collection_page::MAX_HEADING_BYTES;
-
-        let mut query = contents_query(self.conn(), false).map_err(storage)?;
-        let mut rows = query
-            .query([id, index, 1, MAX_HEADING_BYTES as u32])
-            .map_err(storage)?;
-        let Some(row) = rows.next().map_err(storage)? else {
-            return Ok(None);
-        };
-        // The shared range query can land just after a gap.
-        if row.get::<_, i64>(0).map_err(storage)? != i64::from(index) {
-            return Ok(None);
-        }
-        let item = chapter_heading(row).map_err(storage)?;
-        if item.added_at.is_some_and(|date| !date.is_finite()) {
-            return Err(STORAGE.into());
-        }
-        Ok(Some(item.into_info()))
+        with_heading(self.conn(), id, index, |row| Ok(row.into_info()))
     }
 }
 
-// Keep the legacy projection separate from the bounded range's WHERE clause.
-const CONTENT_FIELDS: &str = "bookmarked,was_read,available,NULLIF(added_at,0.0),
-     CASE WHEN chapter_url IS NULL THEN imported_upload_ms ELSE uploaded_at_ms END
-     FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)";
+// Keep the projection in one place without formatting SQL for every lookup.
+macro_rules! heading_sql {
+    ($title:literal, $selection:literal) => {
+        concat!(
+            "SELECT ordinal,",
+            $title,
+            ",bookmarked,was_read,available,NULLIF(added_at,0.0),
+             CASE WHEN chapter_url IS NULL THEN imported_upload_ms ELSE uploaded_at_ms END
+             FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal) ",
+            $selection
+        )
+    };
+}
+
+/// Seek only the requested ordinal, even when the catalog has a gap.
+pub(super) fn with_heading<T>(
+    conn: &Connection,
+    id: u32,
+    index: u32,
+    take: impl FnOnce(ChapterHeading<'_>) -> Result<T, String>,
+) -> Result<Option<T>, String> {
+    use super::collection_page::{STORAGE, storage};
+    use crate::domain::collection_page::MAX_HEADING_BYTES;
+
+    let mut query = conn
+        .prepare_cached(heading_sql!(
+            "CASE WHEN octet_length(title)<=?3 THEN title END",
+            "WHERE book_id=?1 AND ordinal=?2"
+        ))
+        .map_err(storage)?;
+    let mut rows = query
+        .query([id, index, MAX_HEADING_BYTES as u32])
+        .map_err(storage)?;
+    let Some(row) = rows.next().map_err(storage)? else {
+        return Ok(None);
+    };
+    let item = chapter_heading(row).map_err(storage)?;
+    if item.added_at.is_some_and(|date| !date.is_finite()) {
+        return Err(STORAGE.into());
+    }
+    take(item).map(Some)
+}
 
 pub(super) fn contents_query(
     conn: &Connection,
     flags_only: bool,
 ) -> rusqlite::Result<rusqlite::CachedStatement<'_>> {
-    let fields = if flags_only {
-        "bookmarked,was_read,available,NULL,NULL FROM chapters"
-    } else {
-        CONTENT_FIELDS
-    };
     // Guard the heading in SQLite, before copying any untrusted string.
-    // The (book_id, ordinal) primary key permits an exact seek on continuation.
-    conn.prepare_cached(&format!(
-        "SELECT ordinal,CASE WHEN octet_length(title)<=?4 THEN title END,{fields}
+    conn.prepare_cached(if flags_only {
+        "SELECT ordinal,CASE WHEN octet_length(title)<=?4 THEN title END,
+         bookmarked,was_read,available,NULL,NULL FROM chapters
          WHERE book_id=?1 AND ordinal>=?2 ORDER BY ordinal LIMIT ?3"
-    ))
+    } else {
+        heading_sql!(
+            "CASE WHEN octet_length(title)<=?4 THEN title END",
+            "WHERE book_id=?1 AND ordinal>=?2 ORDER BY ordinal LIMIT ?3"
+        )
+    })
 }
 
 /// Keep headings borrowed until the caller decides to return this row.
@@ -1317,9 +1337,7 @@ impl LibraryRepository for SqliteLibrary {
     fn contents(&self, id: u32) -> Result<Vec<ChapterInfo>, String> {
         let mut stmt = self
             .conn()
-            .prepare_cached(&format!(
-                "SELECT ordinal,title,{CONTENT_FIELDS} WHERE book_id=? ORDER BY ordinal"
-            ))
+            .prepare_cached(heading_sql!("title", "WHERE book_id=? ORDER BY ordinal"))
             .map_err(db_error)?;
         stmt.query_map([id], |row| Ok(chapter_heading(row)?.into_info()))
             .map_err(db_error)?

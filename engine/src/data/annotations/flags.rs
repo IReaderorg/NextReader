@@ -3,7 +3,7 @@
 use crate::{
     data::{
         collection_page::{MAX_HEADING_TOTAL, MISSING, STORAGE, read, storage},
-        sqlite::{ChapterHeading, SqliteLibrary, chapter_heading, contents_query},
+        sqlite::{ChapterHeading, SqliteLibrary, chapter_heading, contents_query, with_heading},
     },
     domain::{
         ChapterInfo,
@@ -334,27 +334,21 @@ fn reader_bookmark(conn: &Connection, book_id: u32, index: u32) -> Result<Reader
     if index >= total {
         return Err(MISSING.into());
     }
-    let mut statement = contents_query(conn, false).map_err(storage)?;
-    let mut cursor = statement
-        .query(params![book_id, index, 1, MAX_HEADING_BYTES as u32])
-        .map_err(storage)?;
-    let record = cursor.next().map_err(storage)?.ok_or(MISSING)?;
-    if record.get::<_, u32>(0).map_err(storage)? != index {
-        return Err(MISSING.into());
-    }
-    let row = chapter_heading(record).map_err(storage)?;
-    if !row.available || row.added_at.is_some_and(|date| !date.is_finite()) {
-        return Err(STORAGE.into());
-    }
-    hash.update(b"reader-bookmark/v1\0");
-    heading(&mut hash, index, row.title);
-    hash.update([u8::from(row.bookmarked)]);
-    stamp_availability(&mut hash, &row);
-    Ok(ReaderBookmark {
-        row: row.into_info(),
-        total,
-        revision: hex_digest(&hash.finalize()),
-    })
+    with_heading(conn, book_id, index, |row| {
+        if !row.available {
+            return Err(STORAGE.into());
+        }
+        hash.update(b"reader-bookmark/v1\0");
+        heading(&mut hash, index, row.title);
+        hash.update([u8::from(row.bookmarked)]);
+        stamp_availability(&mut hash, &row);
+        Ok(ReaderBookmark {
+            row: row.into_info(),
+            total,
+            revision: hex_digest(&hash.finalize()),
+        })
+    })?
+    .ok_or_else(|| MISSING.into())
 }
 
 pub fn review_reader_bookmark(
