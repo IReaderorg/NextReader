@@ -2,6 +2,10 @@
 
 Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadmap](../engineering-roadmap.md) for engineering goals. Check the current Git status and recent commits before resuming. Keep the two existing Windows Flutter registration changes out of unrelated commits.
 
+## 2026-12-27 · Release verification
+
+See the [current validation log](../../RELEASE_HANDOFF.md#validation-log). `4be9104c` fixes the service shutdown race that stopped the combined run. Through `76cb365c`, 113 affected Flutter cases, 95 Android JVM cases and 75 emulator cases passed. The browser license suite passed on Chrome JS and WASM with the isolated runner. Repeat the combined checks on the latest pair with SDK `46e1e19`. Preserve the release baseline comparison and the open physical and service gates.
+
 ## 2026-12-26 · Omnira 1.0 verification
 
 See [RELEASE_HANDOFF.md](../../RELEASE_HANDOFF.md#validation-log) for focused results and exact next steps. The combined Windows check at `e94344e2` passed 1,207 Rust and 1,402 Flutter tests with 19 Rust opt-ins and one Flutter browser case excluded. App `f470d9c1` and SDK `46e1e19` have targeted extractor evidence. Follow-up results through `4118c0ca` cover browser playback, illustrated reading, recovery, offline notices, privacy and startup, filtered shelf refresh and launch sync. The latest affected run passed 263 Flutter cases, 73 Windows integrations and the earlier 93 Android JVM cases on their respective scopes. The app bridge baseline, real hardware, combined platform checks and release gates are still open.

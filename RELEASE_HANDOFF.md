@@ -1,6 +1,6 @@
 # Omnira 1.0 release handoff
 
-**26 December 2026 · implementation cutoff `106d35eb` · verification in progress · no release approval**
+**27 December 2026 · implementation cutoff `106d35eb` · verification in progress · no release approval**
 
 Finish the existing app and its source contracts. No feature expansion, new sources, ports, publication or pushes. Keep local commits, unrelated changes, recovery files and worktrees. This file is the current continuation point. [AGENTS.md](AGENTS.md) defines ownership and device safety. The implementation pass closed at `2fc80659`. Only release defects are in scope.
 
@@ -25,6 +25,18 @@ The [fixed release checklist](docs/engineering/production-readiness.md#release-c
 * Use Test Source and FreeWebNovel only, direct SDK and optional factories, with synthetic fixtures for other media. Never infer network consent, automate challenges, expose private URLs or upload personal data.
 
 ## Validation log
+
+### Open review findings
+
+Android workers read Incognito and quiet hours from the former OS preference store. Repeat worker recovery after SQLite startup. Check retained table and index shapes on interrupted upgrades. Confirm Windows lock continuity across launchers, desktop web assets and license coverage before packaging. Use only disposable profiles.
+
+### Follow-up through `76cb365c`
+
+* The combined run at `1cf273a5` stopped when a CLI process reported profile ownership after Stop. `4be9104c` waits for the service lease to be released. The controlled failure passed after the change, followed by 12 passes of the eight service cases and strict CLI Clippy. Repeat the combined run.
+* `6e83a2b9` separates manual backup Stop from privacy revocation, keeping scheduled library refresh active. `0f12ca75` restores a separate right margin when applying a reader preset. `98b6a81e` distinguishes the manual GitHub releases link from the opt-in update check. Each failed a regression before correction. The affected run passed 113 Flutter tests with one web case excluded, analysis, incremental architecture, the contract stamp and the catalog check. Android passed 95 JVM cases and 75 integration cases on the isolated API 34 emulator.
+* `76cb365c` serves real packaged assets to the test binding when web platform messages are ignored. Three license cases passed in both Chrome JS and WASM using the disposable runner. The production client loaded the notices offline. Stock Windows web test tooling still needs a repeat.
+* On the `1cf273a5` Windows server and web release, Chrome completed the seven-book prioritized import, large chapter navigation and a synthetic IReader import with author, publication status and bookmark after restart. A wide CBZ showed red then blue in portrait and reversed halves in a continuous strip. Cancelling Updates removal kept both selections. The web session used no external requests.
+* At that revision, pinned generation matched. Tooling passed 35 architecture, 12 localization and 280 general cases including one skip. All 16 compiled-guest compatibility cases, the reserved DNS case, CLI cancellation and loopback TLS passed. SDK `46e1e19` replayed both guests in raw and optimized form. The local unsigned ARM64 APK measured 81,500,365 bytes, Windows bundle 99,339,906 bytes and Windows app CLI archive 15,755,239 bytes. Repeat package and upgrade checks after integration.
 
 ### Follow-up through `4118c0ca`
 
@@ -85,7 +97,7 @@ A separate 1280 × 800 headless Chrome profile run on the same revision passed `
 
 ## Repositories and worktrees
 
-* App `main` is the integration branch. Reference points include checklist baseline `afa1ea31`, earlier checkpoint `9954987c` and restore guidance `cb212144` and source actions `c2c6e452`. The latest focused integration is `4118c0ca`. The current checkout can contain later work. Use `git status --short --branch` and `git worktree list` in both repositories before continuing.
+* App `main` is the integration branch. Reference points include checklist baseline `afa1ea31`, earlier checkpoint `9954987c` and restore guidance `cb212144` and source actions `c2c6e452`. The latest focused integration is `76cb365c`. The current checkout can contain later work. Use `git status --short --branch` and `git worktree list` in both repositories before continuing.
 * `../nextreader-sources` is a separate repository on `main`, most recently `46e1e19` with the contract at `00cb069` and [local dependency instructions](../nextreader-sources/sdk/README.md) in `9d054e0`. The proposed single crates.io SDK has no approved registry name or release yet. Keep `publish = false`. Keep previously staged and committed source drafts under `sources/`, SDK work and plugins intact. No bulk registration or migration. `../IReader` is read-only. `../NextReader-ci` is a linked worktree on `codex/ci-repair` at `839b6eca`, not another app to develop.
 * Four coordinated detached worktrees are based on `fbfeb373`. Later edits were integrated selectively and the originals remain in those worktrees. Their parent folders identify ownership. `0700` owns listening and playback, `da32` library and downloads, `34f4` reading and typography, `753d` translation and personal data. Main alone integrates, generates bindings and catalogs, and commits. Do not copy entire trees or discard dirty files.
 * Retain `.local/resume-recovered.md`, `.local/*-draft`, `.local/cli-drafts` and detached `.local/core11-f556193`, `.local/core12-f93094e`, `.local/core13-f93094e`, `.local/perf-control-dfa0223` and `.local/reader-ctrl`. Keep private probes and machine paths out of commits.

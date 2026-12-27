@@ -2,6 +2,8 @@
 
 This is a read-only comparison of the active source trees on 19 December 2026. Use it with the [workflow inventory](workflow-inventory.md) and [release record](production-readiness.md). The paths below identify inspectable behavior. A cited test is a regression candidate unless the inventory names a recorded result. No app, device, user library or service was exercised during this review. A later change may move line numbers.
 
+For later changes to reading defaults, Android schedules, backup retention, migration and peer review, use the [current inventory](workflow-inventory.md). This comparison retains the earlier behavior for reference.
+
 NextReader paths start at the repository root. `F/` expands to `app/lib/features/` and `A/` to `app/android/app/src/main/kotlin/dev/nextreader/app/`. IReader paths are relative to its separate, read-only checkout.
 
 | IReader prefix | Source root |
