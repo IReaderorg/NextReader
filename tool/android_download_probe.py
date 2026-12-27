@@ -22,7 +22,9 @@ ACTIVITY = PACKAGE + "/dev.nextreader.app.MainActivity"
 CHAPTERS = 96
 MAX_WASM = 8 * 1024 * 1024
 STAGES = frozenset(("profile", "engine", "fixture", "handoff", "library", "scheduling",
-                    "checkpoint", "reopen", "offline", "resume", "dispatch", "resuming",
+                    "checkpoint", "reopen", "reopenQueue", "reopenMissing", "reopenBound",
+                    "reopenChapters", "reopenPoll", "reopenIdle", "reopenPartial",
+                    "offline", "resume", "dispatch", "resuming",
                     "paused", "failed", "content", "finish", "cleanup"))
 BOOT = ("entry", "binding", "directories", "cache", "ticket", "connected", "failed")
 

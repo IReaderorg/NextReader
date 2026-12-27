@@ -111,6 +111,13 @@ enum _Stage {
   scheduling,
   checkpoint,
   reopen,
+  reopenQueue,
+  reopenMissing,
+  reopenBound,
+  reopenChapters,
+  reopenPoll,
+  reopenIdle,
+  reopenPartial,
   offline,
   resume,
   dispatch,
@@ -437,7 +444,13 @@ final class _Probe {
       final row = (await _progress(ids))!;
       final remaining = row.total - row.completed;
       _check(remaining >= 32);
-      if (row.completed > 0) return remaining;
+      // Require a substantial persisted prefix as well as enough queued
+      // chapters to cross the worker's 64-step continuation boundary. The
+      // 95-second restart check includes the default one-second pacing.
+      if (row.completed >= 24) {
+        _check(remaining > 64);
+        return remaining;
+      }
       await Future<void>.delayed(const Duration(milliseconds: 40));
     }
     throw const FormatException();
@@ -469,11 +482,15 @@ final class _Probe {
     host.stage = _Stage.reopen;
     final ids = await _selection();
     owned = ids;
+    host.stage = _Stage.reopenQueue;
     final initial = await _progress(ids);
+    host.stage = _Stage.reopenMissing;
     _check(initial != null);
+    host.stage = _Stage.reopenBound;
     final committed = initial!.completed;
     final remaining = _chapters - committed;
     _check(committed > 0 && remaining > 0 && remaining <= host.maximum);
+    host.stage = _Stage.reopenChapters;
     final chapters = await library.contents(ids.active);
     _check(
       chapters.length == _chapters &&
@@ -482,7 +499,13 @@ final class _Probe {
     // No dispatch, resume or in-process fallback is allowed until every
     // previously accepted active chapter has committed after process death.
     final timer = Stopwatch()..start();
-    while (await _progress(ids) != null) {
+    while (true) {
+      host.stage = _Stage.reopenPoll;
+      final active = await _progress(ids);
+      if (active == null) break;
+      host.stage = active.completed > committed
+          ? _Stage.reopenPartial
+          : _Stage.reopenIdle;
       _check(timer.elapsed < const Duration(seconds: 95));
       await Future<void>.delayed(const Duration(milliseconds: 150));
     }

@@ -52,6 +52,17 @@ class AndroidDownloadProbeTest(unittest.TestCase):
         with self.assertRaises(probe.Refused):
             ticket.accept(raw)
 
+    def test_reopen_diagnostics_keep_the_phase_and_receipt_binding(self):
+        for stage in ("reopenQueue", "reopenMissing", "reopenBound", "reopenChapters",
+                      "reopenPoll", "reopenPartial", "reopenIdle"):
+            ticket = probe.Ticket("recover", 72)
+            for phase, proof in (("seed", ticket.receipt), ("recover", "foreign")):
+                with self.assertRaises(probe.Refused):
+                    ticket.accept(f"{proof}:{phase}:failure:{stage}\n".encode())
+            ticket.accept(f"{ticket.receipt}:recover:failure:{stage}\n".encode())
+            self.assertEqual(ticket.failure, stage)
+            self.assertIsNone(ticket.pid)
+
     def test_windows_adb_reply_only_accepts_one_terminal_crlf(self):
         run = "e" * 32
         item = probe.Ticket("seed")
