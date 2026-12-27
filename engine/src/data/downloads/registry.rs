@@ -24,6 +24,7 @@ struct Registry {
 struct Worker {
     id: u64,
     dir: PathBuf,
+    drains_foreground: bool,
     version: u64,
     task: Option<Arc<Task>>,
 }
@@ -90,17 +91,31 @@ pub(super) struct Lease {
 
 impl Lease {
     pub fn acquire(db: &str, dir: &str) -> Result<Option<Self>, String> {
+        Self::claim(db, dir, true)
+    }
+
+    #[cfg(any(test, target_os = "android"))]
+    pub fn acquire_step(db: &str, dir: &str) -> Result<Option<Self>, String> {
+        Self::claim(db, dir, false)
+    }
+
+    fn claim(db: &str, dir: &str, drains_foreground: bool) -> Result<Option<Self>, String> {
         let profile = ownership::database(db).map_err(super::public_error)?;
         let claim = database(db)?;
         let key = path(db);
         let dir = path(dir);
         let mut state = registry();
         if let Some(active) = state.workers.get_mut(&key) {
-            if active.dir != dir {
+            // Only a drain loops back to observe a foreground nudge. An OS
+            // step can still own the socket after opt-out and must never
+            // accept work for a different owner. Surface retry to the UI.
+            if active.dir != dir || (drains_foreground && !active.drains_foreground) {
                 return Err("downloads.busy".into());
             }
-            active.version = active.version.wrapping_add(1);
-            CHANGED.notify_all();
+            if drains_foreground {
+                active.version = active.version.wrapping_add(1);
+                CHANGED.notify_all();
+            }
             return Ok(None);
         }
         if state.workers.len() >= MAX_WORKERS {
@@ -113,6 +128,7 @@ impl Lease {
             Worker {
                 id,
                 dir,
+                drains_foreground,
                 version: 0,
                 task: None,
             },

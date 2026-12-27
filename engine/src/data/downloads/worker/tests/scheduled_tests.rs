@@ -308,6 +308,49 @@ fn extending_a_scheduled_book_keeps_its_original_grant_and_new_generation() {
 }
 
 #[test]
+fn resuming_in_the_foreground_after_opt_out_cannot_lose_the_start_request() {
+    let lib = Library::new();
+    let book = lib.enqueue("handoff", &[1]);
+    let plan = approved(&lib);
+    let stop = Stop::default();
+    let result = step(&lib, &plan, &stop, &|task, active| {
+        assert!(active());
+        // Disabling Android scheduling interrupts the host and revokes its
+        // grant. The socket may still be unwinding when the user resumes.
+        stop.defer();
+        assert!(plan.pause(&lib.db, true).expect("revoke"));
+        let queue = downloads::control(&lib.db, Action::Resume, Some(book)).expect("resume");
+        assert_eq!(queue.jobs[0].state, State::Queued);
+        assert!(queue.wake_after_ms.is_some());
+        assert!(!active());
+        assert!(task.cancelled());
+        // A step can never drain a foreground queue. The UI needs its
+        // existing busy/retry signal instead of a successful, lost nudge.
+        assert_eq!(
+            downloads::work(&lib.db, &lib.dir).expect_err("step still owns the lease"),
+            "downloads.busy"
+        );
+        Ok("late scheduled response".into())
+    });
+    assert_eq!(result, Step::Deferred);
+    assert_eq!(lib.body(book, 1), "");
+    assert!(!registry::is_live(&lib.db));
+    assert_eq!(step(&lib, &plan, &Stop::default(), &forbidden), Step::Idle);
+    lib.run(&|task, active| {
+        assert_eq!((task.book_id, task.ordinal), (book, 1));
+        assert!(active());
+        Ok("explicit foreground retry".into())
+    });
+    assert_eq!(lib.body(book, 1), "explicit foreground retry");
+    assert!(
+        downloads::load(&lib.db)
+            .expect("after retry")
+            .jobs
+            .is_empty()
+    );
+}
+
+#[test]
 fn invalid_epochs_and_an_existing_worker_never_start_another_guest() {
     assert!(Plan::new(0).is_err());
     assert!(Plan::new(-1).is_err());

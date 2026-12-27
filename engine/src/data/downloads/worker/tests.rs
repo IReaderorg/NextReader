@@ -1,3 +1,4 @@
+mod queue_stress;
 mod scheduled_tests;
 
 use super::*;
@@ -590,6 +591,13 @@ fn an_idle_race_keeps_the_current_worker_and_a_late_drop_cannot_remove_its_repla
     assert!(!registry::is_live(&lib.db));
 }
 
+fn compiled_fixture() -> Vec<u8> {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm",
+    );
+    std::fs::read(fixture).expect("build the release fixture_novel WASM before testing")
+}
+
 #[test]
 fn compiled_source_reads_local_http_and_worker_checkpoints_text_offline() {
     use nextreader_source_host::{
@@ -604,10 +612,7 @@ fn compiled_source_reads_local_http_and_worker_checkpoints_text_offline() {
 
     let lib = Library::new();
     let id = lib.enqueue("chapter", &[0]);
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm",
-    );
-    let wasm=std::fs::read(fixture).expect("build source_examples/fixture_novel for wasm32-unknown-unknown in release mode before testing");
+    let wasm = compiled_fixture();
     let socket = TcpListener::bind("127.0.0.1:0").expect("loopback fixture");
     socket.set_nonblocking(true).expect("nonblocking socket");
     let origin = format!("http://{}", socket.local_addr().expect("local address"));

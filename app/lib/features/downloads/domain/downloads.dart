@@ -171,6 +171,7 @@ final class DownloadQueue {
   DownloadIssue? get issue => _issue;
   Timer? _timer;
   bool _disposed = false;
+  int _startAttempt = 0;
   bool _polling = false;
   bool _verifying = false;
   bool _reviewed = false;
@@ -202,7 +203,7 @@ final class DownloadQueue {
     _polling = true;
     try {
       final next = await _store.poll(revision);
-      if (next != null) _accept(next);
+      if (next != null) _observe(next);
     } on DownloadException catch (error) {
       _failed(revision, error.issue);
     } finally {
@@ -218,23 +219,37 @@ final class DownloadQueue {
     _events.add(null);
   }
 
-  void _accept(DownloadSnapshot next) {
+  // Editing a different row advances the queue clock but cannot restart a
+  // worker. Only compare rows after an error, never during ordinary polling.
+  static bool _stillQueued(DownloadSnapshot before, DownloadSnapshot after) {
+    if (after.wakeAfterMs == null) return false;
+    if (before.revision == after.revision) return true;
+    final pending = {
+      for (final job in before.jobs)
+        if (job.state == DownloadState.queued) job.bookId: job.completed,
+    };
+    var unchanged = false;
+    for (final job in after.jobs) {
+      final completed = pending[job.bookId];
+      if (completed == null || job.state != DownloadState.queued) continue;
+      if (job.completed > completed) return false;
+      unchanged = true;
+    }
+    return unchanged;
+  }
+
+  void _accept(DownloadSnapshot next, {bool keepIssue = false}) {
     if (_disposed || next.revision < _snapshot.revision) return;
     _snapshot = next;
-    _issue = null;
+    if (!keepIssue) _issue = null;
     _events.add(null);
     _schedule();
   }
 
   void _observe(DownloadSnapshot next) {
-    // A passive screen refresh cannot repair an interrupted worker start.
-    // Keep the retry action available until progress or an explicit retry.
-    if (_issue != null &&
-        next.revision == _snapshot.revision &&
-        next.wakeAfterMs != null) {
-      return;
-    }
-    _accept(next);
+    final pending = _issue != null && _stillQueued(_snapshot, next);
+    if (pending && next.revision == _snapshot.revision) return;
+    _accept(next, keepIssue: pending);
   }
 
   Future<void> load() async => _observe(await _store.load());
@@ -271,15 +286,23 @@ final class DownloadQueue {
     bool start = false,
   }) async {
     final next = await command;
-    _accept(next);
+    _observe(next);
     // Once the engine accepts a start request it must be nudged even if a
     // newer snapshot won the UI race or the caller already closed the page.
     // The worker checks the current queue before starting any transfer.
     if (!start || next.wakeAfterMs == null) return;
+    final attempt = ++_startAttempt;
     try {
-      _accept(await _store.work());
+      final started = await _store.work();
+      if (attempt == _startAttempt) {
+        _accept(started);
+      } else {
+        _observe(started);
+      }
     } on DownloadException catch (error) {
-      _failed(next.revision, error.issue);
+      if (attempt == _startAttempt && _stillQueued(next, _snapshot)) {
+        _failed(_snapshot.revision, error.issue);
+      }
       rethrow;
     }
   }

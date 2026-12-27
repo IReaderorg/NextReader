@@ -127,6 +127,104 @@ void main() {
     },
   );
 
+  test('cancelling another job preserves a busy foreground restart', () async {
+    store.response = const DownloadSnapshot(
+      revision: 1,
+      jobs: [paused, failed],
+    );
+    await queue.load();
+    store.response = const DownloadSnapshot(
+      revision: 2,
+      jobs: [active, failed],
+      wakeAfterMs: 350,
+    );
+    store.onWork = () async =>
+        throw const DownloadException(DownloadIssue.busy);
+    await expectLater(
+      queue.resume(active.bookId),
+      throwsA(isA<DownloadException>()),
+    );
+    expect(queue.issue, DownloadIssue.busy);
+
+    // Removing the failed job advances the clock without starting a worker.
+    store.response = const DownloadSnapshot(
+      revision: 3,
+      jobs: [active],
+      wakeAfterMs: 350,
+    );
+    await queue.cancel(failed.bookId);
+    await queue.load();
+    expect(queue.revision, 3);
+    expect(queue.jobs.single, active);
+    expect(store.starts, 1);
+    expect(queue.issue, DownloadIssue.busy);
+
+    store.onWork = null;
+    await queue.retry();
+    expect(store.starts, 2);
+    expect(queue.issue, isNull);
+  });
+
+  test('a late busy worker follows only its still pending job', () async {
+    final attempt = Completer<DownloadSnapshot>();
+    final started = Completer<void>();
+    store.response = const DownloadSnapshot(
+      revision: 1,
+      jobs: [active, failed],
+      wakeAfterMs: 350,
+    );
+    store.onWork = () {
+      started.complete();
+      return attempt.future;
+    };
+    final result = expectLater(
+      queue.resume(active.bookId),
+      throwsA(isA<DownloadException>()),
+    );
+    await started.future;
+    store.response = const DownloadSnapshot(
+      revision: 2,
+      jobs: [active],
+      wakeAfterMs: 350,
+    );
+    await queue.cancel(failed.bookId);
+    attempt.completeError(const DownloadException(DownloadIssue.busy));
+    await result;
+    expect(queue.issue, DownloadIssue.busy);
+    store.response = const DownloadSnapshot(revision: 3, jobs: [paused]);
+    await queue.pause(active.bookId);
+    expect(queue.issue, isNull);
+    expect(queue.jobs.single.state, DownloadState.paused);
+  });
+
+  test(
+    'a newer start retires a late busy response for the same revision',
+    () async {
+      final attempt = Completer<DownloadSnapshot>();
+      final started = Completer<void>();
+      store.response = const DownloadSnapshot(
+        revision: 1,
+        jobs: [active],
+        wakeAfterMs: 350,
+      );
+      store.onWork = () {
+        started.complete();
+        return attempt.future;
+      };
+      final result = expectLater(
+        queue.resume(active.bookId),
+        throwsA(isA<DownloadException>()),
+      );
+      await started.future;
+      store.onWork = null;
+      await queue.retry();
+      attempt.completeError(const DownloadException(DownloadIssue.busy));
+      await result;
+      expect(queue.issue, isNull);
+      expect(store.starts, 2);
+    },
+  );
+
   test('closing the shelf cannot strand an accepted batch', () async {
     final pending = Completer<DownloadSelection>();
     store.onAddBooks = () => pending.future;

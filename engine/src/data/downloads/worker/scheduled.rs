@@ -183,7 +183,7 @@ impl Plan {
         if stop.deferred.load(Ordering::Acquire) {
             return Ok(Step::Deferred);
         }
-        let Some(lease) = Lease::acquire(db, dir)? else {
+        let Some(lease) = Lease::acquire_step(db, dir)? else {
             return Ok(Step::Busy);
         };
         let Some(mut task) = next_for(db, Some(&self.pattern))? else {

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/downloads/data/download_errors.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/downloads/download_services.dart';
@@ -56,6 +59,75 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a late poll preserves Restart after Resume hits a busy worker', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    DownloadSnapshot snapshot(int revision, DownloadState state) =>
+        DownloadSnapshot(
+          revision: revision,
+          wakeAfterMs: state == DownloadState.queued ? 350 : null,
+          jobs: [
+            DownloadJob(
+              bookId: book.id,
+              title: book.title,
+              total: 3,
+              completed: 1,
+              state: state,
+            ),
+          ],
+        );
+
+    final pending = Completer<DownloadSnapshot?>();
+    store.response = snapshot(1, DownloadState.queued);
+    store.onPoll = () => pending.future;
+    store.onControl = (action, id) async {
+      expect(id, book.id);
+      store.response = action == DownloadAction.pause
+          ? snapshot(2, DownloadState.paused)
+          : snapshot(3, DownloadState.queued);
+      return store.response;
+    };
+    store.onWork = () =>
+        checkedDownload(() => Future<DownloadSnapshot>.error('downloads.busy'));
+    await mount(tester, const Locale('en'));
+    final s = tester.element(find.byType(DownloadsPage)).l10n;
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(store.polls, [1]);
+    await tester.tap(find.byTooltip(s.pause).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(s.resume).last);
+    await tester.pumpAndSettle();
+    expect(service.queue.issue, DownloadIssue.busy);
+    expect(find.text(s.downloadBusy), findsWidgets);
+
+    // The older read finished after Resume committed, without new progress.
+    pending.complete(snapshot(3, DownloadState.queued));
+    await tester.pumpAndSettle();
+    expect(service.queue.issue, DownloadIssue.busy);
+    expect(service.queue.jobs.single.completed, 1);
+    expect(store.starts, 1);
+    final restart = find.text(s.bookFlowQueueRestart);
+    expect(restart, findsOneWidget);
+    store.onWork = () async {
+      store.response = const DownloadSnapshot(revision: 4);
+      return store.response;
+    };
+    await tester.ensureVisible(restart);
+    await tester.pumpAndSettle();
+    await tester.tap(restart);
+    await tester.pumpAndSettle();
+    expect(store.starts, 2);
+    expect(store.actions, [
+      (DownloadAction.pause, book.id),
+      (DownloadAction.resume, book.id),
+    ]);
+    expect(store.adds, isEmpty);
+    expect(service.queue.issue, isNull);
+    expect(service.queue.jobs, isEmpty);
+    expect(restart, findsNothing);
+  });
 
   testWidgets(
     'select all pauses and resumes only the two matching queue jobs',
