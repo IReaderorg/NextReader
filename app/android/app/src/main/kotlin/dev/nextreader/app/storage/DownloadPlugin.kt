@@ -102,9 +102,11 @@ internal class DownloadPlugin(
     private val main = Handler(Looper.getMainLooper())
     private val prompts = NotificationPrompts(requestPermission) { DownloadNotifications(context).allowed() }
     private var closed = false
+    private var activitySession = 0L
 
     init {
         channel.setMethodCallHandler { call, result ->
+            val session = activitySession
             val editor = call.arguments as? Map<*, *>
             val ask = call.method == "configureBackgroundPolicy" && editor?.get("requestPermission") == true
             val library = call.method == "requestLibraryNotifications"
@@ -118,7 +120,6 @@ internal class DownloadPlugin(
             DownloadSchedule.commands.execute {
                 val response = runCatching {
                     when (call.method) {
-                        "openNotificationSettings" -> DownloadNotifications(context).openOsSettings()
                         "supportsDownloadScheduling" -> NativeDownloads.available
                         "downloadNotificationsAllowed" -> DownloadNotifications(context).allowed()
                         "downloadPolicy" -> DownloadSchedule.policy(context)?.settings()
@@ -155,6 +156,12 @@ internal class DownloadPlugin(
                     } else null
                     when {
                         closed -> Unit
+                        // A long scheduling command can outlive the activity
+                        // that requested Settings. Launch only from its turn
+                        // on the main looper, alongside permission prompts.
+                        call.method == "openNotificationSettings" -> result.success(
+                            session == activitySession && DownloadNotifications(context).openOsSettings(),
+                        )
                         error != null && request != null -> request.finish(false, error)
                         error != null -> result.error(error, null, null)
                         response.getOrNull() == null -> result.notImplemented()
@@ -174,11 +181,15 @@ internal class DownloadPlugin(
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
 
-    fun stop() = prompts.stop()
+    fun stop() {
+        activitySession++
+        prompts.stop()
+    }
 
     fun close() {
         channel.setMethodCallHandler(null)
         closed = true
+        main.removeCallbacksAndMessages(null)
         prompts.cancel()
     }
 }
