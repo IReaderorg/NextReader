@@ -153,16 +153,27 @@ pub(super) fn translation(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
     saved.book_id = 1;
     api::translation_save(fixture.db(), saved, Some(original.text))?;
     api::release_idle_library(fixture.db());
-    require(
-        api::translation_get(fixture.db(), 1, 0, true)?.is_some(),
-        "reopenedTranslation",
-    )?;
     let state = linked(fixture)?;
     let first = state
         .details
         .chapters
         .first()
         .ok_or(Failure::Check("firstChapter"))?;
+    // A late first-open response must leave the downloaded edition intact.
+    api::store_linked_download(
+        fixture.db(),
+        1,
+        state.revision,
+        0,
+        first.url.clone(),
+        "Late duplicate.".into(),
+    )?;
+    require(
+        api::translation_get(fixture.db(), 1, 0, true)?.is_some(),
+        "reopenedTranslation",
+    )?;
+    // Replacing a saved edition requires an explicit removal or repair.
+    api::evict_linked_chapters(fixture.db(), 1, state.revision, vec![first.url.clone()])?;
     api::store_linked_download(
         fixture.db(),
         1,
@@ -172,7 +183,8 @@ pub(super) fn translation(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
         "Revised edition.".into(),
     )?;
     require(
-        api::translation_get(fixture.db(), 1, 0, true)?.is_none()
+        api::read_chapter(fixture.db(), 1, 0)?.text == "Revised edition."
+            && api::translation_get(fixture.db(), 1, 0, true)?.is_none()
             && api::translation_get(fixture.db(), 1, 0, false)?.is_some(),
         "staleTranslation",
     )
