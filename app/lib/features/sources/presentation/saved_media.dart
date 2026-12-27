@@ -242,13 +242,13 @@ class _SaveButtonState extends State<_SaveButton> {
 class SavedMediaShelf extends StatelessWidget {
   const SavedMediaShelf({super.key});
 
-  static bool available(BuildContext context) =>
-      savedMediaAccess(context) != null;
+  static bool available(BuildContext context, {bool watchReading = true}) =>
+      savedMediaAccess(context, watchReading: watchReading) != null;
 
   /// The Library overview shares the normal reader and playback approvals.
   /// Removal stays on the full shelf with its own fresh-page revision check.
   static Future<void> openItem(BuildContext context, SavedMedia item) async {
-    final access = savedMediaAccess(context);
+    final access = savedMediaAccess(context, watchReading: false);
     if (access == null || !access.current) return;
     final route = ModalRoute.of(context);
     try {
@@ -259,7 +259,7 @@ class SavedMediaShelf extends StatelessWidget {
     if (!context.mounted ||
         !access.current ||
         route?.isCurrent != true ||
-        savedMediaAccess(context) != access) {
+        savedMediaAccess(context, watchReading: false) != access) {
       return;
     }
     await _actions(
@@ -272,7 +272,7 @@ class SavedMediaShelf extends StatelessWidget {
   }
 
   static Future<void> open(BuildContext context) async {
-    if (!available(context)) return;
+    if (!available(context, watchReading: false)) return;
     await Navigator.of(context)
         .push<void>(MaterialPageRoute(builder: (_) => const SavedMediaShelf()));
   }

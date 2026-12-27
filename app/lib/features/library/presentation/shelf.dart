@@ -317,18 +317,39 @@ class LibraryShelfState extends State<LibraryShelf> {
   SourceLibrary? get downloads =>
       context.getInheritedWidgetOfExactType<DownloadScope>()?.downloads;
 
+  // ReadingScope also signals every reader slider and narration change.
+  // Only display and privacy changes affect the mounted book viewport.
+  Record get _display => (
+    widget.settings.shelfView,
+    widget.settings.libraryModes,
+    widget.settings.layout,
+    widget.settings.columns,
+    widget.settings.landscapeColumns,
+    widget.settings.showLibraryFab,
+    widget.settings.maxPerformanceMode,
+    widget.settings.incognito,
+  );
+  late Record _lastDisplay;
+
+  void _displayChanged() {
+    if (!mounted || _lastDisplay == _display) return;
+    setState(() => _syncDisplay());
+  }
+
   @override
   void initState() {
     super.initState();
     _incognito = widget.settings.incognito;
     _savedModes = widget.settings.libraryModes;
+    _lastDisplay = _display;
+    widget.settings.addListener(_displayChanged);
     _reload();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _mediaAccess = SavedMediaShelf.available(context);
+    _mediaAccess = SavedMediaShelf.available(context, watchReading: false);
     final security = SecurityScope.maybeOf(context);
     final sealed = security?.sealed == true;
     final changed = _security != null && !identical(_security, security);
@@ -372,10 +393,29 @@ class LibraryShelfState extends State<LibraryShelf> {
   @override
   void didUpdateWidget(LibraryShelf oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final replaced = !identical(widget.library, oldWidget.library);
     final preferencesChanged = !identical(widget.settings, oldWidget.settings);
+    if (preferencesChanged) {
+      oldWidget.settings.removeListener(_displayChanged);
+      widget.settings.addListener(_displayChanged);
+    }
+    _syncDisplay(
+      replaced: !identical(widget.library, oldWidget.library),
+      preferencesChanged: preferencesChanged,
+      revised: widget.revision != oldWidget.revision,
+    );
+  }
+
+  void _syncDisplay({
+    bool replaced = false,
+    bool preferencesChanged = false,
+    bool revised = false,
+  }) {
+    _lastDisplay = _display;
     final privacyChanged = _incognito != widget.settings.incognito;
     _incognito = widget.settings.incognito;
+    if (preferencesChanged || privacyChanged) {
+      _mediaAccess = SavedMediaShelf.available(context, watchReading: false);
+    }
     if (replaced || preferencesChanged) _runningSearch = _runningShelf = null;
     if (replaced || preferencesChanged) _chosenMode = null;
     _adoptModes();
@@ -394,7 +434,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         preferencesChanged ||
         _showingMediaOnly != _mediaOnly ||
         (privacyChanged && _pages == null && !_failed) ||
-        widget.revision != oldWidget.revision) {
+        revised) {
       _reload(
         keepSearchPosition:
             searching &&
@@ -410,6 +450,7 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   @override
   void dispose() {
+    widget.settings.removeListener(_displayChanged);
     _debounce?.cancel();
     _nextLoad = null;
     final cache = widget.returnCache;
@@ -1156,7 +1197,7 @@ class LibraryShelfState extends State<LibraryShelf> {
 
     final theme = Theme.of(context);
     final strings = context.l10n;
-    final showMedia = SavedMediaShelf.available(context);
+    final showMedia = _mediaAccess && !_sealed && !_incognito;
     final modes = _modes;
     final mode = _mode;
     final mediaOnly = mode?.mediaOnly == true;
@@ -1581,10 +1622,7 @@ class LibraryShelfState extends State<LibraryShelf> {
   Widget _mediaPanel(LibraryMode mode, {Widget? emptyBooks}) {
     final Object queries = widget.library;
     final registry = downloads?.registry;
-    if (!_canShowMedia ||
-        queries is! LibraryMediaQueries ||
-        registry == null ||
-        !SavedMediaShelf.available(context)) {
+    if (!_canShowMedia || queries is! LibraryMediaQueries || registry == null) {
       return emptyBooks ?? const SizedBox.shrink();
     }
     return ExcludeFocus(

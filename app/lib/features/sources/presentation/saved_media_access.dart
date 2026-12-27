@@ -18,8 +18,13 @@ typedef SavedMediaAccess = ({
   int session,
 });
 
-SavedMediaAccess? savedMediaAccess(BuildContext context) {
-  final reading = ReadingScope.maybeOf(context);
+SavedMediaAccess? savedMediaAccess(
+  BuildContext context, {
+  bool watchReading = true,
+}) {
+  final reading = watchReading
+      ? ReadingScope.maybeOf(context)
+      : context.getInheritedWidgetOfExactType<ReadingScope>()?.notifier;
   final security = SecurityScope.maybeOf(context);
   final registry = context
       .dependOnInheritedWidgetOfExactType<DownloadScope>()

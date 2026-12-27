@@ -538,21 +538,11 @@ class _HomeState extends State<_Home> {
     });
   }
 
-  // Reader sliders, narration and annotation settings share this notifier.
-  // Only the active shelf layout and root Back policy belong to the shell.
+  // The shelf observes its own display preferences. A layout change does
+  // not need to rebuild navigation, the root Back policy or the rest of Home.
   Record get _shellPreferences => (
     widget.settings.confirmExit,
     widget.settings.incognito,
-    shelf: tab == ReaderTab.library
-        ? (
-            widget.settings.shelfView,
-            widget.settings.layout,
-            widget.settings.columns,
-            widget.settings.landscapeColumns,
-            widget.settings.showLibraryFab,
-            widget.settings.maxPerformanceMode,
-          )
-        : null,
   );
 
   Record? _lastPreferences;
