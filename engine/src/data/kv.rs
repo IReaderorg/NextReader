@@ -190,26 +190,50 @@ pub fn validate_entry(value_type: &str, value_json: &str) -> Result<(), String> 
 
 pub fn get_all(db: &str) -> Result<Vec<KvEntry>, String> {
     let mut library = SqliteLibrary::open(db)?;
-    let conn = library.connection();
-    let mut stmt = conn
-        .prepare(
-            "SELECT key, value_type, value_json FROM app_kv WHERE key NOT IN (?1,?2) ORDER BY key",
-        )
-        .map_err(db_error)?;
-    let rows = stmt
-        .query_map([LOCAL_ISSUES, LOCAL_OPDS], |row| {
-            Ok(KvEntry {
-                key: row.get(0)?,
-                value_type: row.get(1)?,
-                value_json: row.get(2)?,
-            })
+    entries(
+        library.connection(),
+        "SELECT key, value_type, value_json FROM app_kv WHERE key NOT IN (?1,?2) ORDER BY key",
+        [LOCAL_ISSUES, LOCAL_OPDS],
+    )
+}
+
+/// The native reader normally needs both the completed-import marker and
+/// the Flutter preferences before its first frame. Read one SQLite snapshot.
+/// None requests migration, whereas Some([]) is an intentionally empty profile.
+pub fn native_initial(db: &str) -> Result<Option<Vec<KvEntry>>, String> {
+    let mut library = SqliteLibrary::open(db)?;
+    let tx = library.connection().transaction().map_err(db_error)?;
+    let values = if completed(&tx, LegacySource::Native)? {
+        Some(entries(
+            &tx,
+            "SELECT key, value_type, value_json FROM app_kv
+             WHERE key GLOB 'flutter.*' AND key NOT IN ('flutter.' || ?1, 'flutter.' || ?2)
+             ORDER BY key",
+            super::credentials::KEYS,
+        )?)
+    } else {
+        None
+    };
+    tx.commit().map_err(db_error)?;
+    Ok(values)
+}
+
+fn entries(
+    conn: &Connection,
+    sql: &str,
+    excluded: impl rusqlite::Params,
+) -> Result<Vec<KvEntry>, String> {
+    let mut stmt = conn.prepare(sql).map_err(db_error)?;
+    stmt.query_map(excluded, |row| {
+        Ok(KvEntry {
+            key: row.get(0)?,
+            value_type: row.get(1)?,
+            value_json: row.get(2)?,
         })
-        .map_err(db_error)?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row.map_err(db_error)?);
-    }
-    Ok(out)
+    })
+    .map_err(db_error)?
+    .collect::<rusqlite::Result<_>>()
+    .map_err(db_error)
 }
 
 pub fn set(db: &str, key: String, value_type: String, value_json: String) -> Result<(), String> {

@@ -77,8 +77,11 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
     _ => throw const FormatException('Unsupported preference type.'),
   };
 
-  Future<bool> _ensureMigrated(String db) async {
-    final current = _migration ??= _migrate(db);
+  Future<bool> _ensureMigrated(
+    String db, {
+    void Function(List<KvEntry>)? initialRead,
+  }) async {
+    final current = _migration ??= _migrate(db, initialRead);
     try {
       await current;
       return true;
@@ -90,8 +93,19 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
     }
   }
 
-  Future<void> _migrate(String db) async {
-    if (await api.kvNativeImported(db: db)) return;
+  Future<void> _migrate(
+    String db,
+    void Function(List<KvEntry>)? initialRead,
+  ) async {
+    if (initialRead != null) {
+      final existing = await api.kvNativeInitial(db: db);
+      if (existing != null) {
+        initialRead(existing);
+        return;
+      }
+    } else if (await api.kvNativeImported(db: db)) {
+      return;
+    }
     // An unrelated setting may be saved while a credential is blocked.
     // Only the database state before the first attempt can supersede it.
     final previouslyActive = await api.kvNativePreviouslyActive(db: db);
@@ -201,9 +215,17 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
         throw const DesktopProfileUnavailable();
       }
     }
-    await _ensureMigrated(db);
-    final entries = await api.kvGetAll(db: db);
     final filter = parameters.filter;
+    // Only the first default-prefix read can consume this snapshot. Concurrent
+    // callers, retries and reloads must see writes made after migration.
+    List<KvEntry>? initial;
+    await _ensureMigrated(
+      db,
+      initialRead: filter.prefix == _defaultPrefix
+          ? (values) => initial = values
+          : null,
+    );
+    final entries = initial ?? await api.kvGetAll(db: db);
     final allow = filter.allowList;
     final out = <String, Object>{};
     for (final entry in entries) {

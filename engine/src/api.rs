@@ -2807,6 +2807,11 @@ pub fn kv_native_imported(db: String) -> Result<bool, String> {
     kv::imported(&db, kv::LegacySource::Native)
 }
 
+/// Native Flutter startup only. A missing snapshot requires the OS migration.
+pub fn kv_native_initial(db: String) -> Result<Option<Vec<KvEntry>>, String> {
+    kv::native_initial(&db)
+}
+
 pub fn kv_native_previously_active(db: String) -> Result<bool, String> {
     kv::native_previously_active(&db)
 }

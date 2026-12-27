@@ -13,6 +13,27 @@ fn entry(key: &str, value: &str) -> KvEntry {
 }
 
 #[test]
+fn native_startup_distinguishes_pending_import_from_reset_and_hides_vault_rows() {
+    let dir = tempfile::tempdir().expect("temp");
+    let db = dir.path().join("library.sqlite3").display().to_string();
+    let display = entry("layout", "list");
+    import_legacy(&db, LegacySource::Server, vec![display.clone()]).expect("server first");
+    assert_eq!(kv::native_initial(&db).expect("pending"), None);
+    let mut unprefixed = entry("other", "outside");
+    unprefixed.key = "other".to_owned();
+    let mut old = vec![unprefixed];
+    for key in nextreader_engine::data::credentials::KEYS {
+        old.push(entry(key, "fixture"));
+    }
+    import_legacy(&db, LegacySource::Native, old).expect("native import");
+    evict_path(&db);
+    assert_eq!(kv::native_initial(&db).expect("reopen"), Some(vec![display]));
+    kv::clear(&db, "flutter.".into(), None).expect("intentional reset");
+    assert_eq!(kv::native_initial(&db).expect("empty"), Some(Vec::new()));
+    evict_path(&db);
+}
+
+#[test]
 fn partial_preference_migration_recovers_missing_rows_and_never_replays_after_clear() {
     let dir = tempfile::tempdir().expect("temp");
     let db = dir.path().join("library.sqlite3").display().to_string();
