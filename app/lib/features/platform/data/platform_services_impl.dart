@@ -134,6 +134,8 @@ final class PlatformNotificationBridge {
     }
   }
 
+  Future<bool> recoverSchedules() => _available('recoverSchedules');
+
   Future<bool> supportsDownloadScheduling() =>
       _available('supportsDownloadScheduling');
 

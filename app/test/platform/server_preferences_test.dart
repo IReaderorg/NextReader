@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show TargetPlatform, kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/bridge/engine.dart';
@@ -55,6 +59,56 @@ void main() {
     expect(opened, [26]);
     expect(find.byType(EmptyPanel), findsNothing);
   });
+
+  testWidgets(
+    'Android recovers existing schedules once after a successful startup retry',
+    (tester) async {
+      final store = FakeLegacyPreferences({'flutter.size': 26})
+        ..available = false;
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesStorePlatform.instance = store;
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+
+      const channel = MethodChannel('dev.nextreader.app/notifications');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      final pending = Completer<void>();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        await pending.future;
+        throw PlatformException(code: 'downloads.storage');
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final opened = <int?>[];
+      await tester.pumpWidget(
+        await startReader((preferences) {
+          opened.add(preferences.getInt('size'));
+          return const SizedBox.shrink();
+        }),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      expect(opened, isEmpty);
+      store.available = true;
+      final labels = tester.element(find.byType(EmptyPanel)).l10n;
+      await tester.tap(find.text(labels.retry));
+      await tester.pump();
+      await tester.pump();
+      // The reader can open before WorkManager replies. Recovery never
+      // dispatches the queue or requests a new grant.
+      expect(opened, [26]);
+      expect(calls.single.method, 'recoverSchedules');
+      expect(calls.single.arguments, isNull);
+      pending.complete();
+      await tester.pumpAndSettle();
+      expect(calls, hasLength(1));
+      expect(find.byType(EmptyPanel), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+    skip: kIsWeb,
+  );
 
   testWidgets('a new profile opens immediately with no saved settings', (
     tester,

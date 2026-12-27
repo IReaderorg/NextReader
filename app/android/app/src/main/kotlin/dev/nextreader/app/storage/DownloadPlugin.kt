@@ -24,10 +24,6 @@ internal class DownloadPlugin(
     private var closed = false
 
     init {
-        DownloadSchedule.commands.execute {
-            runCatching { DownloadSchedule.recover(context) }
-            runCatching { LibrarySchedule.recover(context) }
-        }
         channel.setMethodCallHandler { call, result ->
             val editor = call.arguments as? Map<*, *>
             val ask = call.method == "configureBackgroundPolicy" && editor?.get("requestPermission") == true
@@ -42,6 +38,13 @@ internal class DownloadPlugin(
                         "configureBackgroundPolicy" -> {
                             DownloadSchedule.configure(context, requireNotNull(editor))
                             true
+                        }
+                        "recoverSchedules" -> {
+                            // Startup only reconciles existing grants. A failure in
+                            // either scheduler must not skip the other one.
+                            val downloads = runCatching { DownloadSchedule.recover(context) }
+                            val library = runCatching { LibrarySchedule.recover(context) }
+                            downloads.isSuccess && library.isSuccess
                         }
                         "scheduleDownloadQueue" -> DownloadSchedule.dispatch(context)
                         "librarySchedule" -> LibrarySchedule.load(context)

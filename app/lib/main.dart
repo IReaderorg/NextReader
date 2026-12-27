@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
@@ -58,6 +60,9 @@ Future<Widget> startReader(Widget Function(SharedPreferences) open) async {
       // Keep the library closed if the settings store is unavailable.
       return null;
     }
+    // Android workers require the current schema. Opening preferences
+    // completes the foreground migration, including on a successful retry.
+    unawaited(platformNotificationBridge.recoverSchedules());
     return open(preferences);
   }
 
