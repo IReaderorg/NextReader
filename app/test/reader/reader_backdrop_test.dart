@@ -257,9 +257,19 @@ void main() {
       expect(store.checks, 0);
       await gate.run(() => gate.session.unlock('4567'));
       await tester.pumpAndSettle();
+      // Opening a chapter while sealed is cancelled. Unlocking must not
+      // replay the open or read the backdrop before the reader retries.
+      expect(gate.sealed, isFalse);
+      expect(find.byType(ChapterBody), findsNothing);
+      expect(store.checks, 0);
+      final labels = tester.element(find.byType(ReaderPage)).l10n;
+      await tapVisible(tester, find.widgetWithText(FilledButton, labels.retry));
+      expect(find.byType(ChapterBody), findsOneWidget);
       expect(store.reads, ['first']);
       gate.lockNow();
       await tester.pumpAndSettle();
+      expect(paperControl('image'), findsNothing);
+      expect(store.reads, ['first']);
       store
         ..current = 'second'
         ..bytes = second

@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
+import 'package:nextreader/features/reader/presentation/reader_navigation.dart'
+    show ChapterFindBar;
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
 import 'package:nextreader/features/security/domain/app_lock.dart';
 import 'package:nextreader/features/security/presentation/privacy_gate.dart';
@@ -201,16 +203,35 @@ void main() {
       await tester.tapAt(tester.getCenter(find.byType(ChapterBody)));
       await tester.pumpAndSettle();
       expect(calls, [0]);
+      final readerFocus = Focus.of(tester.element(find.byType(Scaffold)));
+      final bar = find.byType(ChapterFindBar);
+      // The chapter's SelectableText also owns a read-only EditableText.
+      final writable = find.byWidgetPredicate(
+        (widget) => widget is EditableText && !widget.readOnly,
+        description: 'writable text input',
+      );
+      expect(writable, findsNothing);
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
-      expect(find.byType(EditableText), findsOneWidget);
+      expect(bar, findsOneWidget);
+      expect(writable, findsOneWidget);
+      final query = find.descendant(of: bar, matching: writable);
+      expect(query, findsOneWidget);
+      expect(
+        tester.widget<EditableText>(query).focusNode.hasPrimaryFocus,
+        isTrue,
+      );
       expect(calls, [0, null]);
-      await tester.tap(find.byType(CloseButton));
+      await tester.tap(
+        find.descendant(of: bar, matching: find.byType(CloseButton)),
+      );
       await tester.pumpAndSettle();
-      expect(find.byType(EditableText), findsNothing);
+      expect(bar, findsNothing);
+      expect(writable, findsNothing);
+      expect(readerFocus.hasPrimaryFocus, isTrue);
       expect(calls, [0, null, 0]);
       expect(settings.readerOptions.windowBrightness, 0);
       await tester.pumpWidget(const SizedBox());

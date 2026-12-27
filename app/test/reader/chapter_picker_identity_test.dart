@@ -21,6 +21,7 @@ Future<({AppStrings labels, List<int?> results})> _open(
   String? firstTitle,
   String Function(int)? titleAt,
 }) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   await tester.binding.setSurfaceSize(viewport);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final chapters = <ChapterInfo>[
@@ -74,9 +75,6 @@ void main() {
     testWidgets(
       'drawer Escape dismisses focused search before jump and close ($language)',
       (tester) async {
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        );
         final picker = await _open(
           tester,
           language: language,
@@ -261,6 +259,23 @@ void main() {
     await tapVisible(tester, find.byTooltip(picker.labels.bookJump));
     await tapVisible(tester, find.byKey(const ValueKey(2)));
     expect(picker.results, [2]);
+  });
+
+  testWidgets('a drawer tap released while inactive cannot open a chapter', (
+    tester,
+  ) async {
+    final picker = await _open(tester, count: 3, current: 0, search: false);
+    final row = find.byKey(const ValueKey(1)).hitTestable();
+    final touch = await tester.startGesture(tester.getCenter(row));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await touch.up();
+    await tester.pumpAndSettle();
+    expect(picker.results, isEmpty);
+    expect(row, findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tapVisible(tester, row);
+    expect(picker.results, [1]);
   });
 
   testWidgets('jump recenters the current duplicate after scrolling away', (
