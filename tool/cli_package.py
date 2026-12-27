@@ -18,7 +18,7 @@ GUIDES = [
     "cli-reference.md", "cli-contract.md", "fixtures.md", "benchmarking.md",
     "services.md", "library-cli.md", "transfer-cli.md", "source-cli.md", "update-cli.md",
     "diagnostics.md", "scenarios.md", "reproductions.md", "fixture-snapshots.md",
-    "dev-metrics.md",
+    "dev-metrics.md", "integrations-cli.md",
 ]
 
 
@@ -97,7 +97,9 @@ def main():
     args = parser.parse_args()
     check_dependencies()
     binary = build(release=True)
-    files = {binary.name: binary, "LICENSE": ROOT / "LICENSE", "NOTICE.md": ROOT / "NOTICE.md"}
+    notices = "app/assets/licenses/native/Rust.txt"
+    files = {binary.name: binary, "LICENSE": ROOT / "LICENSE", "NOTICE.md": ROOT / "NOTICE.md",
+             notices: ROOT / notices}
     files.update({guide: ROOT / "docs/engineering" / guide for guide in GUIDES})
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
