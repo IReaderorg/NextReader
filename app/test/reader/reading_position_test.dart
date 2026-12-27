@@ -29,6 +29,7 @@ class _Library extends PreviewLibrary implements CheckedReaderPositions {
   int legacy = 0;
   int _revision = 0;
   final attempts = <String>[];
+  final writtenBooks = <int>{};
   Completer<void>? blocked;
   bool fail = false;
 
@@ -62,6 +63,7 @@ class _Library extends PreviewLibrary implements CheckedReaderPositions {
     required String expectedRevision,
   }) async {
     attempts.add(expectedRevision);
+    writtenBooks.add(id);
     final wait = blocked;
     blocked = null;
     if (wait != null) await wait.future;
@@ -471,6 +473,53 @@ void main() {
       await _back(tester);
       expect(library.reads, 0);
       expect(find.byType(ReaderPage), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'closing during continuous reflow saves the last scroll for this book',
+    (tester) async {
+      final library = _Prepared();
+      final settings = await _open(tester, library);
+      await tapVisible(tester, find.byTooltip(_labels(tester).nextChapter));
+      await _seek(tester, .43);
+      expect(library.snapshot.chapter, 1);
+      expect(library.snapshot.progress, closeTo(.43, .001));
+
+      final reader = find.byType(ReaderPage);
+      final bookId = tester.widget<ReaderPage>(reader).book.id;
+      final back = tester.widget<PopScope<void>>(
+        find
+            .descendant(of: reader, matching: find.byType(PopScope<void>))
+            .first,
+      );
+      final scroll = tester
+          .widget<SingleChildScrollView>(find.byKey(const Key('reader-scroll')))
+          .controller!;
+      final extent = scroll.position.maxScrollExtent;
+      final writes = library.attempts.length;
+      // Leave a newer scroll pending inside the 350 ms save debounce.
+      scroll.jumpTo(extent * .57);
+      expect(currentReaderProgress(tester), closeTo(.57, .001));
+
+      // Register before the settings listener queues its restoration. Deliver
+      // Back synchronously after layout, while the old offset is still in use.
+      double? transientFraction;
+      tester.binding.addPostFrameCallback((_) {
+        transientFraction = scroll.offset / scroll.position.maxScrollExtent;
+        back.onPopInvokedWithResult!(false, null);
+      });
+      await settings.update(size: 36, leading: 2);
+      await tester.pump();
+      expect(transientFraction, lessThan(.57));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(reader, findsNothing);
+      expect(library.attempts, hasLength(writes + 1));
+      expect(library.writtenBooks, {bookId});
+      expect(library.snapshot.chapter, 1);
+      expect(library.snapshot.progress, closeTo(.57, .001));
     },
   );
 
