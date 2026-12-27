@@ -58,6 +58,16 @@ internal class ReaderDeepLinks(action: String?, uri: String?, wasConsumed: Boole
         uri?.takeIf { action == Intent.ACTION_VIEW && it.startsWith("nextreader://") }
 }
 
+// The scheduling command may finish after the activity loses focus. Throwing
+// here lets DownloadPlugin release its pending result without a system dialog.
+internal fun launchNotificationPermission(
+    resumed: Boolean, focused: Boolean, finishing: Boolean, destroyed: Boolean,
+    launch: (String) -> Unit,
+) {
+    check(resumed && focused && !finishing && !destroyed)
+    launch(android.Manifest.permission.POST_NOTIFICATIONS)
+}
+
 open class MainActivity : FlutterFragmentActivity() {
     private var tracking: MethodChannel? = null
     private var translation: MethodChannel? = null
@@ -182,7 +192,9 @@ open class MainActivity : FlutterFragmentActivity() {
         }
         downloads?.close()
         downloads = DownloadPlugin(applicationContext, flutterEngine.dartExecutor.binaryMessenger) {
-            permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            launchNotificationPermission(
+                readerResumed, hasWindowFocus(), isFinishing, isDestroyed, permission::launch,
+            )
         }
 
         tracking?.setMethodCallHandler(null)

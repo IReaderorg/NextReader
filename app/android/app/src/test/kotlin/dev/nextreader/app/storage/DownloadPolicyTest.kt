@@ -1,6 +1,7 @@
 package dev.nextreader.app.storage
 
 import androidx.work.ExistingWorkPolicy
+import dev.nextreader.app.launchNotificationPermission
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -34,6 +35,28 @@ class DownloadPolicyTest {
         assertThrows(IllegalArgumentException::class.java) {
             DownloadPolicy.from(request, null) { 0 }
         }
+    }
+
+    @Test
+    fun delayedNotificationRequestRequiresForegroundAndAllowsAFreshRetry() {
+        val launches = mutableListOf<String>()
+        fun request(
+            resumed: Boolean = true,
+            focused: Boolean = true,
+            finishing: Boolean = false,
+            destroyed: Boolean = false,
+        ) {
+            launchNotificationPermission(resumed, focused, finishing, destroyed) { launches.add(it) }
+        }
+
+        // DownloadPlugin completes its pending result on a failed launch.
+        assertThrows(IllegalStateException::class.java) { request(resumed = false) }
+        assertThrows(IllegalStateException::class.java) { request(focused = false) }
+        assertThrows(IllegalStateException::class.java) { request(finishing = true) }
+        assertThrows(IllegalStateException::class.java) { request(destroyed = true) }
+        assertTrue(launches.isEmpty())
+        request()
+        assertEquals(listOf(android.Manifest.permission.POST_NOTIFICATIONS), launches)
     }
 
     @Test
