@@ -112,10 +112,10 @@ const ALL: i64 = 0;
 const SMART: [i64; 6] = [-1, -2, -3, -4, -5, -6];
 
 impl ShelfFilter {
-    fn matches(self, book: &BookSummary, archived: bool, pinned: bool) -> bool {
+    fn matches(self, book: &BookSummary) -> bool {
         match self {
-            Self::Archived => archived,
-            Self::Pinned => pinned,
+            Self::Archived => book.archived,
+            Self::Pinned => book.pinned,
             Self::Unread => book.unread > 0,
             Self::Finished => book.chapter_count > 0 && book.unread == 0,
             Self::Downloaded => book.downloaded > 0,
@@ -166,6 +166,18 @@ impl SortKey {
         Self::Text(start..labels.len())
     }
 
+    fn label(labels: &mut Vec<u16>, value: &str, searched: Option<&str>) -> Self {
+        if let Some(folded) = searched {
+            return Self::text(labels, folded);
+        }
+        if !value.is_ascii() {
+            return Self::text(labels, &value.to_lowercase());
+        }
+        let start = labels.len();
+        labels.extend(value.bytes().map(|byte| u16::from(byte.to_ascii_lowercase())));
+        Self::Text(start..labels.len())
+    }
+
     fn source(labels: &mut Vec<u16>, info: Option<&ShelfInfo>) -> Self {
         let Some(id) = info.and_then(|s| s.source_id.as_deref()) else {
             return Self::SourceId(LOCAL_SOURCE);
@@ -185,15 +197,6 @@ impl SortKey {
             (Self::Number(_), _) | (_, Self::Text(_)) => Ordering::Less,
             _ => Ordering::Greater,
         }
-    }
-}
-
-fn lowercase(mut value: String) -> String {
-    if value.is_ascii() {
-        value.make_ascii_lowercase();
-        value
-    } else {
-        value.to_lowercase()
     }
 }
 
@@ -275,23 +278,25 @@ impl ShelfScope {
         }
     }
 
-    /// A book can count towards several tabs, but appears once in the active scope.
+    #[cfg(test)]
     pub fn observe(&mut self, book: BookSummary, memberships: &[u32]) {
-        self.observe_organized(book, memberships, false, 0);
+        self.observe_organized(&book, memberships, 0, (&book.title, &book.author));
     }
 
+    /// A book can count towards several tabs, but appears once in the active scope.
+    /// Labels stay borrowed until a matching row needs a search or sort key.
     pub fn observe_organized(
         &mut self,
-        book: BookSummary,
+        book: &BookSummary,
         memberships: &[u32],
-        archived: bool,
         pinned_order: u64,
+        (title, author): (&str, &str),
     ) {
         self.library_count += 1;
-        if archived != self.archived {
+        if book.archived != self.archived {
             return;
         }
-        let matches = |filter: ShelfFilter| filter.matches(&book, archived, pinned_order > 0);
+        let matches = |filter: ShelfFilter| filter.matches(book);
         let query = &self.query;
         if !query
             .filters
@@ -330,18 +335,12 @@ impl ShelfScope {
         // Category counts need membership and flags only. Skip text work
         // for titles outside the active tab. Search has no category tabs.
         let search = query.search.as_deref().unwrap_or_default();
-        let title = if query.order == ShelfOrder::Title || !search.is_empty() {
-            lowercase(book.title)
-        } else {
-            String::new()
-        };
-        let check_author = !search.is_empty() && !title.contains(search);
-        let author = if query.order == ShelfOrder::Author || check_author {
-            lowercase(book.author)
-        } else {
-            String::new()
-        };
-        if check_author && !author.contains(search) {
+        let title_key = (!search.is_empty()).then(|| title.to_lowercase());
+        let author_key = title_key
+            .as_ref()
+            .is_some_and(|key| !key.contains(search))
+            .then(|| author.to_lowercase());
+        if author_key.as_ref().is_some_and(|key| !key.contains(search)) {
             return;
         }
         let progress = if book.chapter_count == 0 {
@@ -350,8 +349,8 @@ impl ShelfScope {
             (f64::from(book.chapter) + book.progress) / f64::from(book.chapter_count)
         };
         let key = match query.order {
-            ShelfOrder::Title => SortKey::text(&mut self.labels, &title),
-            ShelfOrder::Author => SortKey::text(&mut self.labels, &author),
+            ShelfOrder::Title => SortKey::label(&mut self.labels, title, title_key.as_deref()),
+            ShelfOrder::Author => SortKey::label(&mut self.labels, author, author_key.as_deref()),
             ShelfOrder::Unread => SortKey::Number(f64::from(book.unread)),
             ShelfOrder::Total => SortKey::Number(f64::from(book.chapter_count)),
             ShelfOrder::LastRead => SortKey::Number(book.last_read),
@@ -399,20 +398,25 @@ impl ShelfScope {
                 .then_with(|| a.id.cmp(&b.id))
         });
         drop(labels);
-        // max_by returns the last equal element. Reverse to prefer the first
-        // visible book when two saved positions have identical timestamps.
-        let recent = self
+        // Keep the first visible book on ties while emitting the ordered IDs.
+        let mut latest = 0.0;
+        let mut recent = None;
+        let ids = self
             .candidates
-            .iter()
-            .rev()
-            .filter(|c| c.resume_time > 0.0)
-            .max_by(|a, b| a.resume_time.total_cmp(&b.resume_time))
-            .map(|c| c.id);
+            .into_iter()
+            .map(|candidate| {
+                if candidate.resume_time > latest {
+                    latest = candidate.resume_time;
+                    recent = Some(candidate.id);
+                }
+                candidate.id
+            })
+            .collect();
         let snapshot = ShelfSnapshot {
             category: self.query.category,
             library_count: self.library_count,
             tabs: self.tabs,
-            ids: self.candidates.into_iter().map(|c| c.id).collect(),
+            ids,
             items: Vec::new(),
             resume: None,
         };

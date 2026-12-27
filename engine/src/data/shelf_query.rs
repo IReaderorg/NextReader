@@ -1,7 +1,7 @@
 //! One read snapshot for tab counts and ordered IDs, then bounded metadata
 //! pages in the caller's captured order. No connection-local snapshot cache.
 use super::categories;
-use super::sqlite::{FIELDS, SqliteLibrary, db_error, pinned_order, shelf_fields, summary};
+use super::sqlite::{FIELDS, SqliteLibrary, db_error, shelf_fields, shelf_values, summary};
 use crate::domain::{
     BookSummary,
     category_rules::CategoryEntry,
@@ -215,14 +215,13 @@ fn with_info(
     ))
 }
 
-fn shelf_summary(
+fn shelf_info(
     row: &Row<'_>,
     language: impl FnOnce(&str) -> Option<String>,
-) -> rusqlite::Result<BookSummary> {
-    let mut book = summary(row)?;
+) -> rusqlite::Result<ShelfInfo> {
     let link: Option<String> = row.get("linked_source")?;
     let old: Option<i64> = row.get("legacy_source")?;
-    book.shelf = Some(ShelfInfo {
+    Ok(ShelfInfo {
         is_local: link.is_none() && old.is_none_or(|id| id == LOCAL_SOURCE),
         next_chapter: row.get("next_chapter")?,
         source_language: link.as_deref().and_then(language),
@@ -230,8 +229,11 @@ fn shelf_summary(
         fetched_at: row.get("fetched_at")?,
         publication_status: row.get("publication_status")?,
         last_updated: row.get("last_updated")?,
-    });
-    Ok(book)
+    })
+}
+
+fn labels<'a>(row: &'a Row<'_>) -> rusqlite::Result<(&'a str, &'a str)> {
+    Ok((row.get_ref(1)?.as_str()?, row.get_ref(2)?.as_str()?))
 }
 
 // Missing, stale or corrupt optional catalog metadata never blocks reading.
@@ -287,7 +289,9 @@ pub(super) fn scan(
     // Both scans follow their primary keys. A streaming merge only holds the
     // memberships for a single book, even if thousands of categories exist.
     let mut groups = conn
-        .prepare("SELECT book_id,category_id FROM membership WHERE ?1 ORDER BY book_id,category_id")
+        .prepare_cached(
+            "SELECT book_id,category_id FROM membership WHERE ?1 ORDER BY book_id,category_id",
+        )
         .map_err(db_error)?;
     let mut pairs = groups.query([grouped]).map_err(db_error)?;
     let mut next = next_pair(&mut pairs)?;
@@ -298,19 +302,13 @@ pub(super) fn scan(
         fields
     };
     let sql = format!("{projection} ORDER BY id");
-    let mut books = conn.prepare(&sql).map_err(db_error)?;
-    let rows = books
-        .query_map([], |row| {
-            let book = if needs_info {
-                shelf_summary(row, |_| None)
-            } else {
-                summary(row)
-            }?;
-            Ok((book, pinned_order(row)?))
-        })
-        .map_err(db_error)?;
-    for row in rows {
-        let (book, pinned) = row.map_err(db_error)?;
+    let mut books = conn.prepare_cached(&sql).map_err(db_error)?;
+    let mut rows = books.query([]).map_err(db_error)?;
+    while let Some(row) = rows.next().map_err(db_error)? {
+        let (mut book, pinned) = shelf_values(row).map_err(db_error)?;
+        if needs_info {
+            book.shelf = Some(shelf_info(row, |_| None).map_err(db_error)?);
+        }
         ids.clear();
         while let Some((book_id, category_id)) = next
             && book_id <= book.id
@@ -320,12 +318,7 @@ pub(super) fn scan(
             }
             next = next_pair(&mut pairs)?;
         }
-        if let Some(order) = pinned {
-            let archived = book.archived;
-            scope.observe_organized(book, &ids, archived, order);
-        } else {
-            scope.observe(book, &ids);
-        }
+        scope.observe_organized(&book, &ids, pinned, labels(row).map_err(db_error)?);
     }
     Ok(scope.finish())
 }
@@ -347,30 +340,29 @@ pub(super) fn hydrate(
         sql = with_info(conn, &sql, None)?;
     }
     let registry = OnceCell::new();
-    let mut by_id = conn
-        .prepare_cached(&sql)
-        .map_err(db_error)?
-        .query_map(params_from_iter(ids), |row| {
-            let b = match shelf_db {
-                Some(db) => shelf_summary(row, |id| {
-                    registry.get_or_init(|| languages(db)).get(id).cloned()
-                })?,
-                None => summary(row)?,
-            };
-            Ok((b.id, b))
-        })
-        .map_err(db_error)?
-        .collect::<rusqlite::Result<HashMap<_, _>>>()
-        .map_err(db_error)?;
+    let mut by_id = HashMap::with_capacity(ids.len());
+    let mut statement = conn.prepare_cached(&sql).map_err(db_error)?;
+    let mut rows = statement.query(params_from_iter(ids)).map_err(db_error)?;
+    while let Some(row) = rows.next().map_err(db_error)? {
+        let mut book = summary(row).map_err(db_error)?;
+        if let Some(db) = shelf_db {
+            let info = shelf_info(row, |id| {
+                registry.get_or_init(|| languages(db)).get(id).cloned()
+            })
+            .map_err(db_error)?;
+            book.shelf = Some(info);
+        }
+        by_id.insert(book.id, book);
+    }
     ids.iter()
         .map(|id| by_id.remove(id).ok_or_else(|| STALE.into()))
         .collect()
 }
 
 pub(super) fn placeholders(count: usize) -> String {
-    std::iter::repeat_n("?", count)
-        .collect::<Vec<_>>()
-        .join(",")
+    let mut values = "?,".repeat(count);
+    values.pop();
+    values
 }
 
 pub fn query(db: &str, query: ShelfQuery) -> Result<ShelfSnapshot, String> {
@@ -379,15 +371,17 @@ pub fn query(db: &str, query: ShelfQuery) -> Result<ShelfSnapshot, String> {
     let mut library = SqliteLibrary::open(db)?;
     let tx = library.connection().transaction().map_err(db_error)?;
     let (mut snapshot, recent) = scan(&tx, query)?;
-    let mut ids = snapshot.ids[..limit.min(snapshot.ids.len())].to_vec();
-    let extra = recent.filter(|id| !ids.contains(id));
-    ids.extend(extra);
-    snapshot.items = hydrate(&tx, &ids, Some(db))?;
-    snapshot.resume = if extra.is_some() {
-        snapshot.items.pop()
+    let ids = &snapshot.ids[..limit.min(snapshot.ids.len())];
+    if let Some(extra) = recent.filter(|id| !ids.contains(id)) {
+        let mut combined = Vec::with_capacity(ids.len() + 1);
+        combined.extend_from_slice(ids);
+        combined.push(extra);
+        snapshot.items = hydrate(&tx, &combined, Some(db))?;
+        snapshot.resume = snapshot.items.pop();
     } else {
-        recent.and_then(|id| snapshot.items.iter().find(|b| b.id == id).cloned())
-    };
+        snapshot.items = hydrate(&tx, ids, Some(db))?;
+        snapshot.resume = recent.and_then(|id| snapshot.items.iter().find(|b| b.id == id).cloned());
+    }
     tx.commit().map_err(db_error)?;
     Ok(snapshot)
 }

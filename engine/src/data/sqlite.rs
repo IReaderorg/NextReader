@@ -96,7 +96,7 @@ pub(super) fn db_error(error: rusqlite::Error) -> String {
     format!("Could not access the library: {error}")
 }
 
-pub(super) fn pinned_order(row: &Row<'_>) -> rusqlite::Result<Option<u64>> {
+fn pinned_order(row: &Row<'_>) -> rusqlite::Result<Option<u64>> {
     row.get::<_, Option<i64>>(12)?
         .map(|order| {
             u64::try_from(order).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(12, order))
@@ -105,22 +105,34 @@ pub(super) fn pinned_order(row: &Row<'_>) -> rusqlite::Result<Option<u64>> {
 }
 
 pub(super) fn summary(row: &Row<'_>) -> rusqlite::Result<BookSummary> {
-    Ok(BookSummary {
+    let (mut book, _) = shelf_values(row)?;
+    book.title = row.get(1)?;
+    book.author = row.get(2)?;
+    book.has_cover = row.get(6)?;
+    Ok(book)
+}
+
+// A shelf scan borrows both labels directly from the current SQLite row.
+// Only displayed summaries need owned copies. Decode the pin rank once.
+pub(super) fn shelf_values(row: &Row<'_>) -> rusqlite::Result<(BookSummary, u64)> {
+    let rank = pinned_order(row)?.unwrap_or_default();
+    let book = BookSummary {
         id: row.get(0)?,
-        title: row.get(1)?,
-        author: row.get(2)?,
+        title: String::new(),
+        author: String::new(),
         chapter_count: row.get(3)?,
         chapter: row.get(4)?,
         progress: row.get(5)?,
-        has_cover: row.get(6)?,
+        has_cover: false,
         favorite: row.get(7)?,
         last_read: row.get(8)?,
         unread: row.get(9)?,
         downloaded: row.get(10)?,
         archived: row.get::<_, Option<bool>>(11)?.unwrap_or_default(),
-        pinned: pinned_order(row)?.unwrap_or_default() > 0,
+        pinned: rank > 0,
         shelf: None,
-    })
+    };
+    Ok((book, rank))
 }
 
 macro_rules! book_projection {
@@ -142,8 +154,11 @@ macro_rules! book_projection {
         )
     };
     ($organization:literal, $labels:literal, $unread:literal, $downloaded:literal) => {
+        book_projection!($organization, $labels, $unread, $downloaded, "cover IS NOT NULL")
+    };
+    ($organization:literal, $labels:literal, $unread:literal, $downloaded:literal, $cover:literal) => {
         concat!(
-            "SELECT id,", $labels, ",chapter_count,chapter,progress,cover IS NOT NULL,favorite,last_read,",
+            "SELECT id,", $labels, ",chapter_count,chapter,progress,", $cover, ",favorite,last_read,",
             $unread, ",", $downloaded, ",", $organization
         )
     };
@@ -199,12 +214,12 @@ pub(super) fn shelf_scan_fields(
     };
     Ok(if schema_version(conn, false)? >= 37 {
         format!(
-            book_projection!(organized, "{}", "{}", "{}"),
+            book_projection!(organized, "{}", "{}", "{}", "0"),
             labels, unread, downloaded
         )
     } else {
         format!(
-            book_projection!(legacy, "{}", "{}", "{}"),
+            book_projection!(legacy, "{}", "{}", "{}", "0"),
             labels, unread, downloaded
         )
     })
