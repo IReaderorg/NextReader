@@ -37,7 +37,11 @@ bool _sameLayout(_Measure previous, _Measure next) =>
     previous == next ||
     (previous.size == next.size &&
         previous.rows == next.rows &&
-        previous.caption == next.caption &&
+        (previous.caption == next.caption ||
+            (previous.caption ?? previous.style).compareTo(
+                  next.caption ?? next.style,
+                ) !=
+                RenderComparison.layout) &&
         previous.spacing == next.spacing &&
         previous.paragraphIndent == next.paragraphIndent &&
         previous.bionic == next.bionic &&
@@ -812,9 +816,12 @@ class PagedChapterState extends State<PagedChapter> {
         pictures: widget.pictures,
         style: ChapterBody.styleOf(context),
         spacing: ChapterBody.spacingOf(context),
-        paragraphIndent:
-            ReadingScope.maybeOf(context)?.readerOptions.paragraphIndent ?? 0,
-        bionic: ChapterBody.bionicOf(context),
+        // Paired cells render plain prose. Changes to single-column spans
+        // must not discard the paired page edges or interrupt a turn.
+        paragraphIndent: rows == null
+            ? ReadingScope.maybeOf(context)?.readerOptions.paragraphIndent ?? 0
+            : 0,
+        bionic: rows == null && ChapterBody.bionicOf(context),
         align: ChapterBody.alignmentOf(context),
         size: size,
         direction: rows == null

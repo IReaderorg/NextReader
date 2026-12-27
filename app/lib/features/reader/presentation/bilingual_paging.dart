@@ -76,6 +76,11 @@ Future<_PageLayout> _paginatePairs(
     }
   }
 
+  // Start the first slice before shaping captions too. A superseded layout
+  // can stop here without starting any paragraph painters.
+  await Future<void>.value();
+  if (cancelled() || !context.mounted) throw const PaginationCancelled();
+  final slice = Stopwatch()..start();
   final notice = stacked
       ? height(
               labels.readingFlowPagedBilingualNarrow,
@@ -126,9 +131,6 @@ Future<_PageLayout> _paginatePairs(
     columnsLabelled = false;
   }
 
-  // Keep the first render responsive and never build widgets for unseen rows.
-  await Future<void>.value();
-  final slice = Stopwatch()..start();
   var published = 0;
   void publishPrefix() {
     if (windows.length > published) {

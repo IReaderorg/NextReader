@@ -169,70 +169,69 @@ class _SideBySideBilingualBody extends StatelessWidget {
     // Paged rows are built in order. A full-width unpaired passage doesn't
     // label the two columns which may follow on the same page.
     var columnsLabelled = false;
-    Widget row(BuildContext context, int index) {
+    Widget row(int index, double? groupWidth) {
       final pair = rows[index];
       final first = index == (window?.start ?? 0);
       final unpaired = pair.original.isEmpty || pair.translated.isEmpty;
       final caption = window == null ? first : !columnsLabelled;
       if (window != null && !unpaired) columnsLabelled = true;
-      final content = Padding(
-        padding: EdgeInsets.only(top: first ? 0 : settings.paragraphSpace),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final column = (width - Space.lg) / 2;
-            // An absent counterpart can use the full line. A collapsed
-            // range on a continuation page still owns its original column.
-            final stacked = unpaired || (window?.stacked ?? column < size * 10);
-            Widget? side(bool original) {
-              final text = original ? pair.original : pair.translated;
-              final range = original ? window?.original : window?.translated;
-              final empty = text.isEmpty || range?.isCollapsed == true;
-              // Only a stack can omit a finished side. In a spread its empty
-              // slot keeps the other language in its original column in RTL too.
-              if (empty && stacked) return null;
-              return SizedBox(
-                key: ValueKey(original),
-                width: stacked ? width : column,
-                child: empty
-                    ? null
-                    : cell(
-                        text,
-                        original: original,
-                        stacked: stacked,
-                        first: caption,
-                        range: range,
-                      ),
-              );
-            }
 
-            return Stack(
+      Widget cells(double width) {
+        final column = (width - Space.lg) / 2;
+        // An absent counterpart can use the full line. A collapsed
+        // range on a continuation page still owns its original column.
+        final stacked = unpaired || (window?.stacked ?? column < size * 10);
+        Widget? side(bool original) {
+          final text = original ? pair.original : pair.translated;
+          final range = original ? window?.original : window?.translated;
+          final empty = text.isEmpty || range?.isCollapsed == true;
+          // Only a stack can omit a finished side. In a spread its empty
+          // slot keeps the other language in its original column in RTL too.
+          if (empty && stacked) return null;
+          return SizedBox(
+            key: ValueKey(original),
+            width: stacked ? width : column,
+            child: empty
+                ? null
+                : cell(
+                    text,
+                    original: original,
+                    stacked: stacked,
+                    first: caption,
+                    range: range,
+                  ),
+          );
+        }
+
+        return Stack(
+          children: [
+            Wrap(
+              spacing: Space.lg,
+              runSpacing: Space.sm,
               children: [
-                Wrap(
-                  spacing: Space.lg,
-                  runSpacing: Space.sm,
-                  children: [
-                    for (final original in const [true, false]) ?side(original),
-                  ],
-                ),
-                if (!stacked)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: Center(
-                        child: ColoredBox(
-                          color: dividerColor,
-                          child: const SizedBox(
-                            width: 1,
-                            height: double.infinity,
-                          ),
-                        ),
-                      ),
+                for (final original in const [true, false]) ?side(original),
+              ],
+            ),
+            if (!stacked)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Center(
+                    child: ColoredBox(
+                      color: dividerColor,
+                      child: const SizedBox(width: 1, height: double.infinity),
                     ),
                   ),
-              ],
-            );
-          },
-        ),
+                ),
+              ),
+          ],
+        );
+      }
+
+      final content = Padding(
+        padding: EdgeInsets.only(top: first ? 0 : settings.paragraphSpace),
+        child: groupWidth == null
+            ? LayoutBuilder(builder: (_, box) => cells(box.maxWidth))
+            : cells(groupWidth),
       );
       return KeyedSubtree(
         key: ValueKey((rows, index, window?.original, window?.translated)),
@@ -246,15 +245,24 @@ class _SideBySideBilingualBody extends StatelessWidget {
       );
     }
 
-    if (window != null) {
+    // A page or a small chapter stretches every row to the same width.
+    // Keep long slivers lazy without a scroll-dependent sliver builder.
+    Widget group(BuildContext context, BoxConstraints box) {
+      columnsLabelled = false;
+      final end = window?.end ?? rows.length;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = window.start; i < window.end; i++) row(context, i),
+          for (var i = window?.start ?? 0; i < end; i++)
+            if (window == null)
+              IndexedSemantics(index: i, child: row(i, box.maxWidth))
+            else
+              row(i, box.maxWidth),
         ],
       );
     }
 
+    if (window != null) return LayoutBuilder(builder: group);
     const key = Key('reader-bilingual-side-by-side');
     // Give small chapters an exact scroll range on the first frame, even
     // when the first row is much shorter than the translated final row.
@@ -262,19 +270,13 @@ class _SideBySideBilingualBody extends StatelessWidget {
         rows.original.length + rows.translated.length <= 4096) {
       return SliverToBoxAdapter(
         key: key,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < rows.length; i++)
-              IndexedSemantics(index: i, child: row(context, i)),
-          ],
-        ),
+        child: LayoutBuilder(builder: group),
       );
     }
     return SliverList(
       key: key,
       delegate: _BilingualRowsDelegate(
-        row,
+        (_, index) => row(index, null),
         childCount: rows.length,
         addAutomaticKeepAlives: selectable,
       ),
