@@ -419,7 +419,16 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   }
 
   Future<void> _evaluateAchievements() async {
-    if (_busy) return;
+    final profile = _profile;
+    if (_busy || profile == null) return;
+    final repository = widget.repository;
+    final discussion = _discussion;
+    // A concurrent social request can invalidate the account during review.
+    bool current() =>
+        mounted &&
+        identical(repository, widget.repository) &&
+        identical(profile, _profile) &&
+        identical(discussion, _discussion);
     setState(() => _busy = true);
     try {
       final s = context.l10n;
@@ -429,9 +438,9 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
         s.communityEvaluateHint,
         action: s.communityEvaluateAchievements,
       );
-      if (!mounted || !approved) return;
-      final unlocked = await widget.repository.evaluateAchievements();
-      if (!mounted) return;
+      if (!approved || !current()) return;
+      final unlocked = await repository.evaluateAchievements();
+      if (!mounted || !current()) return;
       notify(
         context,
         unlocked.isEmpty
@@ -440,11 +449,13 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       );
       await _load(forceRefresh: true);
     } on CommunityBackendException catch (err) {
-      if (mounted) {
+      if (mounted && current()) {
         notify(context, context.l10n.communityFailure(err.issue));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && identical(repository, widget.repository)) {
+        setState(() => _busy = false);
+      }
     }
   }
 

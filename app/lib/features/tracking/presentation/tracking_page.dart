@@ -66,7 +66,14 @@ class _TrackingPageState extends State<TrackingPage> {
     if (info.unreadable) {
       panel = _ManageAccount(info, service);
     } else if (!info.connected) {
-      panel = _Connect(info, service, widget.createBrowser());
+      final browser = widget.createBrowser();
+      // A grant can arrive during the sheet's reverse animation, before dispose.
+      panel = PopScope<bool>(
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) browser.cancel();
+        },
+        child: _Connect(info, service, browser),
+      );
     } else if (book == null) {
       panel = _ManageAccount(info, service);
     } else if (info.link == null) {

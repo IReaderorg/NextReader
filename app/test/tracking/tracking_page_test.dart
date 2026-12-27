@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/tracking/data/authorization.dart';
@@ -6,6 +8,20 @@ import 'package:nextreader/features/tracking/presentation/tracking_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import 'tracking_fixture.dart';
+
+class _DelayedGrant extends TrackingFixture {
+  final grant = Completer<TrackingAuthorization>();
+
+  @override
+  Future<TrackingAuthorization> authorize(
+    Tracker tracker, {
+    required String clientId,
+    required String reply,
+  }) {
+    calls.add('authorize');
+    return grant.future;
+  }
+}
 
 class _FailedLoad extends TrackingFixture {
   bool first = true;
@@ -32,6 +48,7 @@ void main() {
     TrackingBook? selected,
     bool scale = false,
     String locale = 'en',
+    Future<bool> Function(Uri)? open,
   }) => MaterialApp(
     locale: Locale(locale),
     localizationsDelegates: AppStrings.delegates,
@@ -44,7 +61,7 @@ void main() {
     home: TrackingPage(
       service: service,
       createBrowser: () =>
-          TrackerAuthorization(service, open: (_) async => true),
+          TrackerAuthorization(service, open: open ?? ((_) async => true)),
       book: selected,
     ),
   );
@@ -268,6 +285,40 @@ void main() {
       expect(find.textContaining('private path'), findsNothing);
       await tap(tester, 'Retry');
       expect(find.text('Connect an account'), findsNWidgets(5));
+    },
+  );
+
+  testWidgets(
+    'a grant arriving during sheet dismissal never opens the browser',
+    (tester) async {
+      final delayed = _DelayedGrant();
+      service = delayed;
+      final opened = <Uri>[];
+      await tester.pumpWidget(
+        page(
+          open: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'MyAnimeList');
+      await tap(tester, 'Sign in with your browser');
+      await tester.enterText(field('tracker-client'), 'public');
+      final start = find.text('Open MyAnimeList');
+      await tester.ensureVisible(start);
+      await tester.pumpAndSettle();
+      await tester.tap(start);
+      await tester.pump();
+      expect(service.calls, ['authorize']);
+      Navigator.of(tester.element(start)).pop();
+      delayed.grant.complete(
+        TrackingAuthorization('https://list.example.org/authorize', 'opaque'),
+      );
+      await tester.pumpAndSettle();
+      expect(opened, isEmpty);
+      expect(service.calls, ['authorize', 'cancel']);
     },
   );
 

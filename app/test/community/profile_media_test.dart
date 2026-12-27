@@ -124,12 +124,63 @@ class _MediaFixture extends CommunityFixture implements ProfileActivity {
   }
 }
 
+class _PendingSocial extends _MediaFixture {
+  final response = Completer<ProfileSocial>();
+  final awards = Completer<List<RemoteAchievementItem>>();
+  int evaluations = 0;
+
+  @override
+  Future<ProfileSocial> social(String profileId) => response.future;
+
+  @override
+  Future<List<RemoteAchievementItem>> evaluateAchievements() {
+    evaluations++;
+    return awards.future;
+  }
+}
+
 Finder _confirm() => find.descendant(
   of: find.byType(AlertDialog),
   matching: find.byType(FilledButton),
 );
 
 void main() {
+  for (final submitted in [false, true]) {
+    testWidgets(
+      'social sign-out invalidates achievement ${submitted ? "result" : "approval"}',
+      (tester) async {
+        final fixture = _PendingSocial();
+        final s = await mountCommunity(
+          tester,
+          fixture,
+          CloudProfilePage(repository: fixture),
+        );
+        await pressCommunity(tester, find.text(s.profileMediaSocial));
+        await pressCommunity(
+          tester,
+          find.text(s.communityEvaluateAchievements),
+        );
+        if (submitted) {
+          await pressCommunity(tester, _confirm());
+          expect(fixture.evaluations, 1);
+        }
+        fixture.response.completeError(
+          const CommunityBackendException(
+            CommunityIssue.signedOut,
+            operation: 'social',
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (!submitted) await pressCommunity(tester, _confirm());
+        fixture.awards.complete(const []);
+        await tester.pumpAndSettle();
+        expect(fixture.evaluations, submitted ? 1 : 0);
+        expect(find.text(s.communityNoUnlocks), findsNothing);
+        expect(find.text(s.profileMediaSocial), findsNothing);
+      },
+    );
+  }
+
   testWidgets(
     'a declined image and a response from an earlier session stay hidden',
     (tester) async {
