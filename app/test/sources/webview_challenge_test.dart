@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/sources/domain/webview_handoff.dart';
@@ -25,6 +27,8 @@ final class _FakeChallengeWebView implements ChallengeWebView {
   int reloadCount = 0;
   bool failCapture = false;
   int captures = 0;
+  int cookieReads = 0;
+  Completer<String>? capture;
   bool disposed = false;
 
   @override
@@ -47,11 +51,16 @@ final class _FakeChallengeWebView implements ChallengeWebView {
   Future<String> documentHtml() async {
     captures++;
     if (failCapture) throw StateError('private-cookie?token=private-value');
+    final pending = capture;
+    if (pending != null) return pending.future;
     return html;
   }
 
   @override
-  Future<List<HarvestedCookie>> cookies() async => harvested;
+  Future<List<HarvestedCookie>> cookies() async {
+    cookieReads++;
+    return harvested;
+  }
 
   @override
   void dispose() {
@@ -60,6 +69,149 @@ final class _FakeChallengeWebView implements ChallengeWebView {
 }
 
 void main() {
+  for (final cancel in [true, false]) {
+    testWidgets(
+      'pending verification cannot finish after ${cancel ? 'Back' : 'suspension'}',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final navigator = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          MaterialApp(navigatorKey: navigator, home: const SizedBox.shrink()),
+        );
+        final nav = navigator.currentState!;
+        final previous = nav.push<Object?>(
+          MaterialPageRoute(builder: (_) => const Text('Previous screen')),
+        );
+        await tester.pumpAndSettle();
+        final capture = Completer<String>();
+        late _FakeChallengeWebView web;
+        final solution = nav.push<WebViewChallengeSolution?>(
+          MaterialPageRoute(
+            builder: (_) => WebViewChallengePage(
+              request: const WebViewChallengeRequest(
+                url: 'https://example.org/book/1',
+              ),
+              userAgent: 'test',
+              openWebView:
+                  ({
+                    required url,
+                    required userAgent,
+                    required onPageChanged,
+                  }) async {
+                    return web = _FakeChallengeWebView(
+                      url: url,
+                      onPageChanged: onPageChanged,
+                      currentStatus: ChallengePageStatus(
+                        url: url,
+                        title: '',
+                        ready: true,
+                        reason: 'ready',
+                      ),
+                    )..capture = capture;
+                  },
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(web.captures, 1);
+        if (cancel) {
+          await tester.binding.handlePopRoute();
+        } else {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          web.onPageChanged();
+          await tester.pump(const Duration(seconds: 2));
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        }
+        capture.complete(web.html);
+        await tester.pumpAndSettle();
+        expect(web.cookieReads, 0);
+        if (!cancel) {
+          expect(find.byType(WebViewChallengePage), findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
+        expect(await solution, isNull);
+        expect(web.disposed, isTrue);
+        expect(find.text('Previous screen'), findsOneWidget);
+        nav.pop();
+        await tester.pumpAndSettle();
+        expect(await previous, isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'interrupted verification returns a fresh capture only after manual retry',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: navigator, home: const SizedBox.shrink()),
+      );
+      final interrupted = Completer<String>();
+      late _FakeChallengeWebView web;
+      const request = WebViewChallengeRequest(
+        url: 'https://example.org/book/1',
+      );
+      final solution = navigator.currentState!.push<WebViewChallengeSolution?>(
+        MaterialPageRoute(
+          builder: (_) => WebViewChallengePage(
+            request: request,
+            userAgent: 'test',
+            openWebView:
+                ({
+                  required url,
+                  required userAgent,
+                  required onPageChanged,
+                }) async {
+                  return web = _FakeChallengeWebView(
+                    url: url,
+                    onPageChanged: onPageChanged,
+                    currentStatus: ChallengePageStatus(
+                      url: url,
+                      title: '',
+                      ready: true,
+                      reason: 'ready',
+                    ),
+                  )..capture = interrupted;
+                },
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(web.captures, 1);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      interrupted.complete('<html>Interrupted page</html>');
+      web.capture = null;
+      await tester.pumpAndSettle();
+      web.onPageChanged();
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byType(WebViewChallengePage), findsOneWidget);
+      expect(web.captures, 1);
+      expect(web.cookieReads, 0);
+
+      await tester.tap(find.byIcon(Icons.arrow_forward_rounded));
+      await tester.pumpAndSettle();
+      expect(web.captures, 2);
+      expect(web.cookieReads, 1);
+      expect(web.disposed, isTrue);
+      final result = await solution;
+      expect(result?.html, web.html);
+      expect(result?.finalUrl, request.url);
+      expect(result?.cookies.single.name, 'cf_clearance');
+    },
+  );
+
   test('WebViewChallengeRequest.tryParse extracts embedded Rust host marker', () {
     final parsed = WebViewChallengeRequest.tryParse(
       'source error: $webViewRequiredMarker{"url":"https://example.org/book/1","wait_selector":"h1","timeout_ms":30000}',
@@ -75,6 +227,7 @@ void main() {
   testWidgets(
     'WebViewChallengePage stays interactive on challenge, reloads, and returns HTML + cookies when ready',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       late _FakeChallengeWebView fake;
       WebViewChallengeSolution? result;
       const request = WebViewChallengeRequest(
@@ -158,6 +311,7 @@ void main() {
   testWidgets(
     'a failed handoff waits for a manual retry without exposing the cause',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       late _FakeChallengeWebView fake;
       await tester.pumpWidget(
         MaterialApp(

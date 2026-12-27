@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../design/theme.dart';
 import '../../../../l10n/app_strings.dart';
+import '../../../security/security_controller.dart';
 import '../../domain/webview_handoff.dart';
 import '../shared.dart' show SourceMessage;
 import 'challenge_webview.dart';
@@ -39,7 +40,31 @@ class WebViewChallengePage extends StatefulWidget {
 
 enum _BrowserIssue { unsupported, open, reload, capture }
 
-class _WebViewChallengePageState extends State<WebViewChallengePage> {
+class _WebViewChallengePageState extends State<WebViewChallengePage>
+    with WidgetsBindingObserver {
+  ModalRoute<dynamic>? _route;
+  SecurityController? _security;
+  int _revision = 0;
+
+  bool get _active =>
+      mounted &&
+      _route?.isCurrent == true &&
+      _security?.sealed != true &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  // Back leaves a route mounted during its outgoing animation. Never let
+  // its late browser callbacks read cookies or pop the route underneath.
+  bool Function() _guard() {
+    final revision = _revision;
+    final security = _security;
+    final session = security?.coverSession;
+    return () =>
+        _active &&
+        _revision == revision &&
+        identical(_security, security) &&
+        security?.coverSession == session;
+  }
+
   ChallengeWebView? _webView;
   _BrowserIssue? _problem;
   ({bool ready, String reason})? _status;
@@ -55,7 +80,21 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _open();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+    _security = SecurityScope.maybeOf(context);
+    if (!_active) _revision++;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _revision++;
   }
 
   void _retryOpen() {
@@ -75,7 +114,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
         userAgent: widget.userAgent,
         onPageChanged: _scheduleCheck,
       );
-      if (!mounted) {
+      if (!mounted || _route?.isActive != true) {
         web.dispose();
         return;
       }
@@ -96,19 +135,20 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
   }
 
   void _scheduleCheck() {
-    if (!mounted || _checking || _finishing) return;
+    if (!_active || _checking || _finishing) return;
     _check();
   }
 
   Future<void> _check() async {
     final web = _webView;
     if (web == null || _checking || _finishing || !mounted) return;
+    final current = _guard();
     _checking = true;
     try {
       final status = await web.status(
         waitSelector: widget.request.waitSelector,
       );
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
         _status = (ready: status.ready, reason: status.reason);
         if (!status.ready && DateTime.now().difference(_startedAt) > _timeout) {
@@ -141,19 +181,22 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
 
   Future<void> _finish() async {
     final web = _webView;
-    if (web == null || _finishing || !mounted) return;
+    if (web == null || _finishing || !_active) return;
+    final current = _guard();
     setState(() {
       _finishing = true;
       _problem = null;
     });
     try {
       final html = await web.documentHtml();
+      if (!current()) return;
       if (html.trim().isEmpty) {
         throw StateError('The page has not loaded yet.');
       }
       final finalUrl = await web.currentUrl();
+      if (!current()) return;
       final cookies = await web.cookies();
-      if (!mounted) return;
+      if (!mounted || !current()) return;
       Navigator.of(context).pop(
         WebViewChallengeSolution(
           finalUrl: finalUrl,
@@ -162,15 +205,20 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
         ),
       );
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _finishing = false;
-        _problem = _BrowserIssue.capture;
-      });
+      // Leave the existing manual retry available for failed captures.
+    } finally {
+      if (mounted && _route?.isActive == true) {
+        setState(() {
+          _finishing = false;
+          _problem = _BrowserIssue.capture;
+        });
+      }
     }
   }
 
-  void _cancel() => Navigator.of(context).pop();
+  void _cancel() {
+    if (_active) Navigator.of(context).pop();
+  }
 
   String _statusText(AppStrings s) {
     if (_problem == _BrowserIssue.reload) return s.safeVerifyReloadFailed;
@@ -188,6 +236,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
     _webView?.dispose();
     super.dispose();
