@@ -7,26 +7,101 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import dev.nextreader.app.unregisterActivityResult
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+
+// Main thread only. Reserve the reply before queuing the scheduling command,
+// so stopping or disabling can also retire a prompt that has not launched yet.
+internal class NotificationPrompts(
+    private val launch: ((Boolean) -> Unit) -> (() -> Unit),
+    private val allowed: () -> Boolean,
+) {
+    private var pending: Request? = null
+
+    fun begin(library: Boolean, reply: (Boolean, String?) -> Unit): Request? {
+        if (pending != null) return null
+        return Request(library, reply).also { pending = it }
+    }
+
+    fun cancel(library: Boolean? = null) {
+        val request = pending ?: return
+        if (library == null || library == request.library) request.finish(false)
+    }
+
+    inner class Request(val library: Boolean, private var reply: ((Boolean, String?) -> Unit)?) {
+        private var unregister: (() -> Unit)? = null
+
+        fun finish(value: Boolean, error: String? = null) {
+            if (pending !== this) return
+            pending = null
+            val complete = reply
+            reply = null
+            val release = unregister
+            unregister = null
+            // Retire the reply before either platform call can fail or reenter.
+            // A successful policy save says nothing about OS authorization.
+            val released = release == null || unregisterActivityResult(release)
+            val accepted = if (library && value && release != null) {
+                try {
+                    released && allowed()
+                } catch (_: Exception) {
+                    false
+                }
+            } else value
+            complete?.invoke(accepted, error)
+        }
+
+        fun prompt() {
+            if (pending !== this) return
+            // The download policy was already saved. Only a library permission
+            // request needs an affirmative OS result and an enabled channel.
+            var immediate: Boolean? = null
+            val release = try {
+                launch { granted ->
+                    if (pending === this) {
+                        if (unregister == null) immediate = immediate ?: granted
+                        else finish(!library || granted)
+                    }
+                }
+            } catch (_: Exception) {
+                finish(!library)
+                return
+            }
+            if (pending !== this) {
+                unregisterActivityResult(release)
+                return
+            }
+            unregister = release
+            immediate?.let { finish(!library || it) }
+        }
+    }
+}
 
 /** UI calls reach the existing notification channel. No database or scheduler
  * access runs on the activity thread. Missing authorization is never a grant. */
 internal class DownloadPlugin(
     private val context: Context,
     messenger: BinaryMessenger,
-    private val requestPermission: () -> Unit,
+    requestPermission: ((Boolean) -> Unit) -> (() -> Unit),
 ) {
     private val channel = MethodChannel(messenger, "dev.nextreader.app/notifications")
     private val main = Handler(Looper.getMainLooper())
-    private var waiting: MethodChannel.Result? = null
-    private var libraryPermission = false
+    private val prompts = NotificationPrompts(requestPermission) { DownloadNotifications(context).allowed() }
     private var closed = false
 
     init {
         channel.setMethodCallHandler { call, result ->
             val editor = call.arguments as? Map<*, *>
             val ask = call.method == "configureBackgroundPolicy" && editor?.get("requestPermission") == true
+            val library = call.method == "requestLibraryNotifications"
+            when (call.method) {
+                "configureBackgroundPolicy" -> prompts.cancel(library = false)
+                "disableLibrarySchedule" -> prompts.cancel(library = true)
+            }
+            val request = if (ask || library) prompts.begin(library) { value, error ->
+                if (error == null) result.success(value) else result.error(error, null, null)
+            } else null
             DownloadSchedule.commands.execute {
                 val response = runCatching {
                     when (call.method) {
@@ -62,19 +137,17 @@ internal class DownloadPlugin(
                     }
                 }
                 main.post {
+                    val error = if (response.isFailure) {
+                        (response.exceptionOrNull() as? ScheduleError)?.code ?: "downloads.storage"
+                    } else null
                     when {
                         closed -> Unit
-                        response.isFailure -> result.error(
-                            (response.exceptionOrNull() as? ScheduleError)?.code ?: "downloads.storage",
-                            null, null,
-                        )
+                        error != null && request != null -> request.finish(false, error)
+                        error != null -> result.error(error, null, null)
                         response.getOrNull() == null -> result.notImplemented()
-                        (ask || (call.method == "requestLibraryNotifications" && response.getOrNull() == false)) &&
-                            waiting == null && canRequestNotifications() -> {
-                            libraryPermission = !ask
-                            waiting = result
-                            runCatching(requestPermission).onFailure { permissionResult() }
-                        }
+                        request != null && (ask || response.getOrNull() == false) &&
+                            canRequestNotifications() -> request.prompt()
+                        request != null -> request.finish(response.getOrNull() == true)
                         else -> result.success(response.getOrNull())
                     }
                 }
@@ -88,17 +161,11 @@ internal class DownloadPlugin(
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
 
-    fun permissionResult() {
-        // Refusing notifications does not revoke scheduling. Flutter refreshes
-        // the actual OS permission state after the request returns.
-        waiting?.success(!libraryPermission || (!closed && DownloadNotifications(context).allowed()))
-        libraryPermission = false
-        waiting = null
-    }
+    fun stop() = prompts.cancel()
 
     fun close() {
         channel.setMethodCallHandler(null)
         closed = true
-        permissionResult()
+        stop()
     }
 }

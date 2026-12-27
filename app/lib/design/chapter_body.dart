@@ -420,9 +420,11 @@ List<TextSpan>? _paragraphBlocks(
   ParagraphIndent indent,
 ) {
   final units = text.length;
-  const minimum = 4096;
+  // Keep short chapters on their existing path. Smaller retained blocks let
+  // the viewport skip more offscreen text without increasing the layer cap.
+  const minimum = 2048;
   const maxBlocks = 16;
-  if (units < minimum * 2 || spans.length < 64) return null;
+  if (units < 8192 || spans.length < 64) return null;
   final target = ((units + maxBlocks - 1) ~/ maxBlocks).clamp(minimum, units);
   final blocks = <TextSpan>[];
   int start = 0, used = 0, paddedUnits = 0, blockUnits = 0;

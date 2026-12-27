@@ -57,22 +57,27 @@ class BookViewport extends StatelessWidget {
             index % grid.crossAxisCount == 0) {
           return book;
         }
-        var offscreen = false;
         final position = Scrollable.of(context).position;
-        if (position.isScrollingNotifier.value &&
-            position.hasViewportDimension) {
-          final height = grid.mainAxisExtent!;
-          final top =
-              _padding.top +
-              index ~/ grid.crossAxisCount * (height + grid.mainAxisSpacing) -
-              position.pixels;
-          offscreen =
-              top > position.viewportDimension + Space.shelfRow ||
-              top + height < -Space.shelfRow;
-        }
+        final height = grid.mainAxisExtent!;
+        final rowTop =
+            _padding.top +
+            index ~/ grid.crossAxisCount * (height + grid.mainAxisSpacing);
+        bool offscreen() =>
+            position.hasViewportDimension &&
+            (rowTop - position.pixels >
+                    position.viewportDimension + Space.shelfRow ||
+                rowTop + height - position.pixels < -Space.shelfRow);
+
+        final defer =
+            position.isScrollingNotifier.value &&
+            offscreen() &&
+            canDefer(index);
         return _GridBook(
           key: ValueKey(book.key ?? index),
-          defer: offscreen && canDefer(index),
+          defer: defer,
+          waitAgain: defer && grid.crossAxisCount == 3 && index % 3 == 2
+              ? offscreen
+              : null,
           child: book,
         );
       }, childCount: itemCount);
@@ -119,12 +124,18 @@ class BookViewport extends StatelessWidget {
   }
 }
 
-/// Keep the first card of each row immediate. Fully offscreen siblings may
-/// mount on the next frame, keeping their exact grid slots.
+/// Keep the first card immediate and stagger cached siblings in their slots.
+/// Only the last of three columns may wait a second frame.
 /// A card already on screen never reverts to a placeholder.
 class _GridBook extends StatefulWidget {
-  const _GridBook({super.key, required this.defer, required this.child});
+  const _GridBook({
+    super.key,
+    required this.defer,
+    required this.waitAgain,
+    required this.child,
+  });
   final bool defer;
+  final bool Function()? waitAgain;
   final Widget child;
 
   @override
@@ -132,20 +143,35 @@ class _GridBook extends StatefulWidget {
 }
 
 class _GridBookState extends State<_GridBook> {
-  late bool _waiting;
+  late int _remaining;
 
   @override
   void initState() {
     super.initState();
-    _waiting = widget.defer;
-    if (_waiting) {
-      WidgetsBinding.instance.scheduleFrameCallback((_) {
-        if (mounted) setState(() => _waiting = false);
-      });
-    }
+    _remaining = widget.defer ? (widget.waitAgain == null ? 1 : 2) : 0;
+    if (_remaining > 0) WidgetsBinding.instance.scheduleFrameCallback(_advance);
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _waiting && widget.defer ? const SizedBox.shrink() : widget.child;
+  void didUpdateWidget(_GridBook oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.defer) _remaining = 0;
+  }
+
+  void _advance(Duration _) {
+    if (!mounted || _remaining == 0) return;
+    setState(() => _remaining--);
+    if (_remaining > 0) WidgetsBinding.instance.scheduleFrameCallback(_advance);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // A jump can expose an existing cache slot without rebuilding its sliver
+    // delegate. Recheck after the scroll animation callbacks, before paint.
+    if (_remaining == 0 ||
+        (_remaining == 1 && widget.waitAgain?.call() == false)) {
+      return widget.child;
+    }
+    return const SizedBox.shrink();
+  }
 }

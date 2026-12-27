@@ -25,10 +25,13 @@ use nextreader_engine::data::wasm_sources::WasmCookie;
 use nextreader_engine::domain::Chapter;
 use nextreader_engine::domain::activity::ActivityQuery;
 use nextreader_engine::domain::annotations::AnnotationDraft;
+use nextreader_engine::domain::attachments::AttachmentImportRequest;
 use nextreader_engine::domain::linked::LinkedDetails;
 use nextreader_engine::domain::migration::MigrationDraft;
+use nextreader_engine::domain::offline_media::OfflineCaptionSave;
 use nextreader_engine::domain::reader_font::ReaderFontQuery;
 use nextreader_engine::domain::statistics::{ReadingGoals, ReadingSession};
+use nextreader_engine::domain::video::VideoResolutionRequest;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -186,8 +189,6 @@ fn reviewed_record<T: DeserializeOwned>(
         .collect();
     serde_json::from_value(Value::Object(flat)).map_err(|_| invalid(key))
 }
-
-const IMPORT_REVIEW_FIELDS: &[&str] = &["bookUrl", "id", "approvedOrigins", "operationId"];
 
 fn encode<T: Serialize>(result: T) -> Result<Value, String> {
     serde_json::to_value(result).map_err(|e| format!("cannot encode result: {e}"))
@@ -2119,17 +2120,24 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             opt_string(params, "ticket")?,
             bool_of(params, "incognito")?,
         )?),
-        "offline_media_save_caption" => encode(api::offline_media_save_caption(
-            dir(),
-            string(params, "id")?,
-            reviewed_record(
+        "offline_media_save_caption" => {
+            let request: OfflineCaptionSave = reviewed_record(
                 params,
                 "request",
                 &["ticket", "index", "language", "revision", "replace"],
-            )?,
-            bool_of(params, "approved")?,
-            bool_of(params, "incognito")?,
-        )?),
+            )?;
+            encode(api::offline_media_save_caption(
+                dir(),
+                string(params, "id")?,
+                request.ticket,
+                request.index,
+                request.language,
+                request.revision,
+                request.replace,
+                bool_of(params, "approved")?,
+                bool_of(params, "incognito")?,
+            )?)
+        }
         "offline_media_remove_caption" => encode(api::offline_media_remove_caption(
             dir(),
             string(params, "id")?,
@@ -2282,20 +2290,38 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             string(params, "operationId")?,
             bool_of(params, "consent")?,
         )?)),
-        "wasm_attachment_prepare_import" => encode(api::wasm_attachment_prepare_import(
-            db(),
-            dir(),
-            typed(params, "selection")?,
-            reviewed_record(params, "request", IMPORT_REVIEW_FIELDS)?,
-            bool_of(params, "consent")?,
-        )?),
+        "wasm_attachment_prepare_import" => {
+            let request: AttachmentImportRequest = reviewed_record(
+                params,
+                "request",
+                &["bookUrl", "id", "approvedOrigins", "operationId"],
+            )?;
+            encode(api::wasm_attachment_prepare_import(
+                db(),
+                dir(),
+                typed(params, "selection")?,
+                request.book_url,
+                request.id,
+                request.approved_origins,
+                request.operation_id,
+                bool_of(params, "consent")?,
+            )?)
+        }
         "wasm_attachment_finish_import" => {
             let _guard = collection_lock(state)?;
+            let request: AttachmentImportRequest = reviewed_record(
+                params,
+                "request",
+                &["bookUrl", "id", "approvedOrigins", "operationId"],
+            )?;
             encode(api::wasm_attachment_finish_import(
                 db(),
                 dir(),
                 typed(params, "selection")?,
-                reviewed_record(params, "request", IMPORT_REVIEW_FIELDS)?,
+                request.book_url,
+                request.id,
+                request.approved_origins,
+                request.operation_id,
                 string(params, "receipt")?,
                 bool_of(params, "consent")?,
             )?)
@@ -2324,16 +2350,23 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             string(params, "bookUrl")?,
             string(params, "choiceId")?,
         )?),
-        "wasm_video_resolve" => encode(api::wasm_video_resolve(
-            dir(),
-            typed(params, "selection")?,
-            reviewed_record(
+        "wasm_video_resolve" => {
+            let request: VideoResolutionRequest = reviewed_record(
                 params,
                 "request",
                 &["bookUrl", "choiceId", "page", "token", "operationId"],
-            )?,
-            bool_of(params, "consent")?,
-        )?),
+            )?;
+            encode(api::wasm_video_resolve(
+                dir(),
+                typed(params, "selection")?,
+                request.book_url,
+                request.choice_id,
+                request.page,
+                request.token,
+                request.operation_id,
+                bool_of(params, "consent")?,
+            )?)
+        }
         "wasm_video_resolve_cancel" => encode(api::wasm_video_resolve_cancel(
             dir(),
             typed(params, "selection")?,

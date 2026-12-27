@@ -69,7 +69,17 @@ pub(super) fn source_write_guard() -> RwLockWriteGuard<'static, ()> {
     INSTALLATIONS.write().unwrap_or_else(|e| e.into_inner())
 }
 
+#[cfg(test)]
+thread_local! {
+    // A synchronous fixture must not replace the host used by concurrent tests.
+    static TEST_HOST: std::cell::Cell<Option<&'static WasmSourceHost>> = const { std::cell::Cell::new(None) };
+}
+
 pub(super) fn host() -> &'static WasmSourceHost {
+    #[cfg(test)]
+    if let Some(host) = TEST_HOST.get() {
+        return host;
+    }
     // The default host requests verification on a miss. Only the current
     // installation's response cache can satisfy a previously solved request.
     HOST.get_or_init(WasmSourceHost::default)

@@ -85,17 +85,15 @@ mixin _AttachmentOperations on _SourceRequests implements SourceAttachments {
     final address = book.toString();
     if (!await approved()) throw _cancelled;
     current();
-    final request = wire.AttachmentImportRequest(
-      bookUrl: address,
-      id: item.id,
-      approvedOrigins: List.unmodifiable(item.origins),
-      operationId: id,
-    );
+    final approvedOrigins = List<String>.unmodifiable(item.origins);
     final receipt = await api.wasmAttachmentPrepareImport(
       db: db,
       dir: dir,
       selection: selection,
-      request: request,
+      bookUrl: address,
+      id: item.id,
+      approvedOrigins: approvedOrigins,
+      operationId: id,
       consent: true,
     );
     var saved = false;
@@ -108,7 +106,10 @@ mixin _AttachmentOperations on _SourceRequests implements SourceAttachments {
         db: db,
         dir: dir,
         selection: selection,
-        request: request,
+        bookUrl: address,
+        id: item.id,
+        approvedOrigins: approvedOrigins,
+        operationId: id,
         receipt: receipt,
         consent: true,
       );

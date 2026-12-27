@@ -36,6 +36,11 @@ target_compile_definitions(nextreader_vault PRIVATE NOMINMAX)
 target_link_libraries(nextreader_vault PRIVATE flutter flutter_wrapper_app crypt32.lib shell32.lib ole32.lib)
 target_link_libraries(${BINARY_NAME} PRIVATE nextreader_vault)
 
+# Flutter ships the runner output directory. Keep these link-only archives
+# outside it, with Visual Studio's separate output for each configuration.
+set_target_properties(nextreader_speech nextreader_vault PROPERTIES
+  ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/runner_archives")
+
 # Only Flutter's generated integration-test listener gets a disposable vault.
 # A normal Debug build and all installed Release builds use the real vault.
 get_directory_property(flutter_env DIRECTORY "${FLUTTER_MANAGED_DIR}"

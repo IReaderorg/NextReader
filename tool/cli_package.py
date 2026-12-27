@@ -34,11 +34,19 @@ def _publish(source: Path, target: Path):
 
 def _check_binary(stream):
     try:
-        roots = tuple(release_roots())
+        roots = release_roots()
+    except (OSError, RuntimeError, ValueError):
+        raise ValueError("Cannot verify CLI build roots") from None
+    check_binary_paths(stream, roots)
+
+
+def check_binary_paths(stream, roots):
+    try:
+        roots = tuple(roots)
         if not roots or any(not root.is_absolute() or not root.name for root in roots):
             raise ValueError
         needles = {path.encode(encoding).lower() for root in roots
-                   for path in (root.as_posix(), root.as_posix().replace("/", "//"))
+                   for path in (root.as_posix(), root.as_posix().replace("/", "//"), root.as_uri())
                    for encoding in ("utf-8", "utf-16le")}
     except (OSError, RuntimeError, ValueError):
         raise ValueError("Cannot verify CLI build roots") from None

@@ -37,6 +37,60 @@ class ReaderPhotoPickerTest {
     }
     private fun start() = picker.pick { bytes, error -> replies.add(bytes to error) }
 
+    @Test fun replacedChooserCannotDeliverToTheNextDocumentOrBookRequest() {
+        for (kind in listOf("document", "books")) {
+            val old = ReaderDocumentResult<String>(kind)
+            val fresh = ReaderDocumentResult<String>(kind)
+            assertNotEquals(old.key, fresh.key)
+            old.launch({ fail("Detached owner received a document") }) {}
+            old.detach()
+            val selected = mutableListOf<String>()
+            fresh.launch({ selected.add(it) }) {}
+            old.deliver("stale")
+            assertTrue(selected.isEmpty())
+            fresh.deliver("current")
+            fresh.deliver("duplicate")
+            assertEquals(listOf("current"), selected)
+        }
+    }
+
+    @Test fun bothRecipientsAreDisarmedEvenWhenTheFirstUnregisterFails() {
+        val document = ReaderDocumentResult<String>("document")
+        val books = ReaderDocumentResult<List<String>>("books")
+        document.launch({ fail("Detached document") }) {}
+        books.launch({ fail("Detached books") }) {}
+        var releases = 0
+        detachReaderPickers(
+            document, books,
+            {
+                releases++
+                books.deliver(listOf("stale"))
+                throw IllegalStateException("detached")
+            },
+            {
+                releases++
+                document.deliver("stale")
+                throw IllegalStateException("detached")
+            },
+        )
+        assertEquals(2, releases)
+    }
+
+    @Test fun failedDocumentLaunchCanRetryAndChooserPausePreservesCancellation() {
+        val result = ReaderDocumentResult<String?>("document")
+        assertThrows(IllegalStateException::class.java) {
+            result.launch({ fail("Failed launch retained its recipient") }) { error("no chooser") }
+        }
+        start()
+        result.launch({ uri ->
+            assertNull(uri)
+            picker.cancel()
+        }) { picker.pause() }
+        assertTrue(replies.isEmpty())
+        result.deliver(null)
+        assertEquals(null to null, replies.single())
+    }
+
     @Test fun chooserPauseIsExpectedAndDuplicateRequestsCannotStealTheResult() {
         start()
         picker.pause()

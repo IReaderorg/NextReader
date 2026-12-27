@@ -510,8 +510,136 @@ mod tests {
     use super::*;
     use crate::data::restore::{LEGACY_SCHEMA, legacy_digest};
 
+    // The real peer handoff holds one pending review per process.
+    static REVIEWS: Mutex<()> = Mutex::new(());
+
+    fn matched_review(
+        db: &str,
+        conn: &Connection,
+        id: &str,
+        incoming: HashMap<String, Entry>,
+    ) -> (Vec<PeerPosition>, Review) {
+        let request = Incoming {
+            db: db.to_owned(),
+            operation: None,
+            receiver: transport::Receiver::default(),
+        };
+        let mut review = Review {
+            db: db.to_owned(),
+            id: id.into(),
+            operation: None,
+            config: settings(conn).expect("enabled"),
+            until: Instant::now() + Duration::from_secs(60),
+            changes: HashMap::new(),
+        };
+        let rows = match_positions(conn, incoming, &mut review, &request).expect("match");
+        (rows, review)
+    }
+
+    #[test]
+    fn stale_selected_position_requires_fresh_review_and_preserves_the_other_book() {
+        use crate::{
+            api,
+            domain::{Chapter, annotations::AnnotationDraft},
+        };
+
+        let _serial = REVIEWS.lock().expect("peer reviews");
+        let (_dir, db, book) = super::super::tests::library();
+        let other = api::save_book(
+            db.clone(),
+            "Harbour".into(),
+            "Author".into(),
+            vec![Chapter {
+                title: "Opening".into(),
+                text: "Tide rising.".into(),
+            }],
+        )
+        .expect("other book")
+        .id;
+        let note = api::create_annotation(
+            db.clone(),
+            AnnotationDraft {
+                book_id: other,
+                index: 0,
+                start_utf16: 0,
+                end_utf16: 4,
+                quote: "Tide".into(),
+                note: "Keep this note.".into(),
+                color: 2,
+            },
+        )
+        .expect("local note");
+        // The fixture's Story was read at 42. A later edit will reorder the review.
+        let conn = Connection::open(&db).expect("fixture");
+        conn.execute("UPDATE sync_configuration SET wifi_sync_enabled=1", [])
+            .expect("enable review");
+        conn.execute(
+            "UPDATE books SET progress=0.125,last_read=55 WHERE id=?1",
+            [other],
+        )
+        .expect("other visit");
+        drop(conn);
+        let position = |id| api::reader_position(db.clone(), id).expect("position");
+        let excluded = || {
+            let notes = api::list_annotations(db.clone(), other, None, 0, 10).expect("notes");
+            let visits = api::library_activity(db.clone(), true, 0, 10)
+                .expect("history")
+                .into_iter()
+                .filter(|row| row.book_id == other)
+                .collect::<Vec<_>>();
+            (position(other), notes, visits)
+        };
+        let before = excluded();
+        assert_eq!(before.1, [note]);
+        assert_eq!(before.2.len(), 1);
+
+        let preview = |id: &str, expected: f64| {
+            let conn = Connection::open(&db).expect("review");
+            let identify = chapter_keys(&conn).expect("chapter keys");
+            let mut incoming = HashMap::new();
+            for (target, chapter) in [(book, 1), (other, 0)] {
+                let (key, _) = changes::position_with(&conn, target, identify).expect("book key");
+                let entry = Entry {
+                    key: key.clone(),
+                    chapter_key: identify(&conn, target, chapter).expect("chapter key"),
+                    chapter,
+                    progress: 0.75,
+                    time: 60_000,
+                };
+                incoming.insert(key, entry);
+            }
+            let (rows, review) = matched_review(&db, &conn, id, incoming);
+            assert_eq!(rows.len(), 2);
+            let selected = rows.iter().find(|row| row.title == "Story").expect("Story");
+            assert_eq!(selected.local_progress, expected);
+            INBOX.lock().expect("inbox").review = Some(review);
+            selected.id.clone()
+        };
+
+        let first = preview("initial", 0.25);
+        api::set_position(db.clone(), book, 0, 0.5).expect("read after preview");
+        let edited = position(book);
+        assert_eq!(
+            api::peer_finish(db.clone(), "initial".into(), vec![first.clone()]),
+            Err(STALE.into())
+        );
+        assert_eq!(position(book), edited);
+        assert_eq!(excluded(), before);
+        api::release_idle_library(db.clone());
+        assert_eq!(position(book), edited);
+        let next = preview("fresh", 0.5);
+        assert_ne!(first, next);
+        api::peer_finish(db.clone(), "fresh".into(), vec![next]).expect("reviewed retry");
+        api::release_idle_library(db.clone());
+        let saved = position(book);
+        assert_eq!((saved.chapter, saved.progress), (1, 0.75));
+        assert_eq!(excluded(), before);
+        api::release_idle_library(db);
+    }
+
     #[test]
     fn peer_review_requires_the_same_imported_chapter_through_apply() {
+        let _serial = REVIEWS.lock().expect("peer reviews");
         let (_dir, db, book) = super::super::tests::library();
         let conn = Connection::open(&db).expect("fixture");
         conn.execute_batch(LEGACY_SCHEMA).expect("legacy schema");
@@ -531,11 +659,6 @@ mod tests {
         let position = || changes::position_with(&conn, book, identify).expect("position");
         let (key, local) = position();
         assert!(identify(&conn, book, 1).is_err());
-        let request = Incoming {
-            db: db.clone(),
-            operation: None,
-            receiver: transport::Receiver::default(),
-        };
         let preview = |chapter_key: &str| {
             let entry = Entry {
                 key: key.clone(),
@@ -544,17 +667,8 @@ mod tests {
                 progress: 0.75,
                 time: 60_000,
             };
-            let mut review = Review {
-                db: db.clone(),
-                id: "local-review".into(),
-                operation: None,
-                config: settings(&conn).expect("enabled"),
-                until: Instant::now() + Duration::from_secs(60),
-                changes: HashMap::new(),
-            };
             let incoming = HashMap::from([(key.clone(), entry)]);
-            let rows = match_positions(&conn, incoming, &mut review, &request).expect("match");
-            (rows, review)
+            matched_review(&db, &conn, "local-review", incoming)
         };
         let change_key = |value: &str| {
             conn.execute("UPDATE legacy_chapters SET chapter_key=?1", [value])

@@ -2,6 +2,14 @@
 
 Rust owns the public operation signatures in `engine/src/api.rs` and the serializable application types they reference. The reader chooses how to expose each capability. Server routes, the terminal allowlist, and the web adapter are explicit. The checks never generate or authorize an endpoint.
 
+### Media compatibility for 1.0
+
+`offline_media_save_caption`, `wasm_attachment_prepare_import`, `wasm_attachment_finish_import` and `wasm_video_resolve` retain the flat application signatures from `afa1ea31`. These four adapters alone use the approved `#[expect(clippy::too_many_arguments)]` for this restoration. They reassemble the reviewed values into `OfflineCaptionSave`, `AttachmentImportRequest` or `VideoResolutionRequest` at the typed engine boundary. The native signature tests pin argument order and types. Keep Clippy strict, including unfulfilled expectations.
+
+HTTP accepts either a flat record or the intermediate nested request and rejects mixed records. Approval, incognito state, selection, consent and receipts stay outside that record. Ship a matching native library and generated client together. Rebuild intermediate native clients from the typed-signature period starting at `70a4da83`. No terminal route, guest ABI, source key, saved selection or permission changes are involved.
+
+Retire each expectation only when a versioned replacement is available to all supported callers, the flat entry point has completed its compatibility window, and the release owner has approved removal after native and HTTP upgrade checks. Remove the adapter and its expectation together.
+
 Windows startup uses the native-only `device_vault_claim_profile(db)` and `device_vault_unlock_profile(db, secret)` calls. The first holds the desktop profile lease or refuses admission. Only two valid protected vaults trigger the second prompt. The second call verifies the browser credential and leaves the native lock in force. Both operations are excluded from HTTP and the CLI. Ship the native engine and client together. An older binary cannot enforce this cross-launcher restriction.
 
 Drive uploads from the current reader use `drive_upload_checked` with the account revision from the confirmation screen. Both clients require a host that can recheck it before accessing credentials. An older server needs an update. The existing `drive_upload` route stays available to prior clients. Never retry a rejected upload through that route. Drive upload is unavailable in the terminal.

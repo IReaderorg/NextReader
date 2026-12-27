@@ -11,23 +11,22 @@ import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
 void main() {
-  testWidgets('scrolling splits offscreen work without delaying artwork', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 640);
+  Future<void> scrollShelf(WidgetTester tester, int columns) async {
+    tester.view.physicalSize = Size(columns == 3 ? 411 : 360, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final settings = ReadingPreferences(null);
-    await settings.update(columns: 2);
+    if (columns == 2) await settings.update(columns: 2);
+    final photo = 7 * columns;
     addTearDown(settings.dispose);
     final library = PreviewLibrary.fromBooks([
-      for (var id = 1; id <= 40; id++)
+      for (var id = 1; id <= 20 * columns; id++)
         Book(
           id: id,
           title: 'Book ${100 + id}',
           author: 'A',
           count: 25,
-          hasCover: id == 14,
+          hasCover: id == photo,
         ),
     ]);
     var opened = -1;
@@ -58,13 +57,15 @@ void main() {
         .map((tile) => tile.book.id)
         .toSet();
     void checkVisible() {
-      for (var id = 1; id < 40; id += 2) {
-        final top = start.top + (id ~/ 2) * stride - position.pixels;
-        if (top >= viewport.bottom || top + start.height <= viewport.top) {
+      for (var row = 0; row < 20; row++) {
+        final top = start.top + row * stride - position.pixels;
+        if (top > viewport.bottom + Space.shelfRow ||
+            top + start.height < viewport.top - Space.shelfRow) {
           continue;
         }
-        for (final item in [id, id + 1]) {
-          final tile = find.byKey(ValueKey(item));
+        for (var column = 0; column < columns; column++) {
+          final item = row * columns + column + 1;
+          final tile = find.byKey(ValueKey(item), skipOffstage: false);
           expect(tester.getTopLeft(tile).dy, closeTo(top, .001));
         }
       }
@@ -72,47 +73,80 @@ void main() {
 
     var previous = mounted();
     var sawPhoto = false;
-    Future<void> frames(int count) async {
+    Future<void> frames(int count, {bool start = false}) async {
+      final step = start ? Duration.zero : const Duration(milliseconds: 16);
       for (var i = 0; i < count; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(step);
         final current = mounted();
         final added = current.difference(previous);
-        if (added.contains(13)) {
+        if (added.contains(photo - columns + 1)) {
           // A stored cover must start loading as soon as its row arrives.
-          expect(added, contains(14));
+          expect(added, contains(photo));
           sawPhoto = true;
-        } else {
-          expect(added.length, lessThanOrEqualTo(1));
         }
+        added.remove(photo);
+        expect(added.length, lessThanOrEqualTo(1), reason: 'Mounted $added');
         previous = current;
         checkVisible();
       }
     }
 
     final forward = position.animateTo(
-      2400,
+      columns == 2 ? 2400 : 2560,
       duration: const Duration(milliseconds: 800),
       curve: Curves.linear,
     );
-    await tester.pump();
+    await frames(1, start: true);
     await frames(31);
     final back = position.animateTo(
       0,
-      duration: const Duration(milliseconds: 480),
+      duration: Duration(milliseconds: columns == 2 ? 480 : 496),
       curve: Curves.linear,
     );
     await forward;
-    await tester.pump();
-    await frames(31);
+    await frames(1, start: true);
+    await frames(columns == 2 ? 31 : 32);
     await back;
     expect(sawPhoto, isTrue);
-    // The target is the first tile in the sixteenth two-column row.
+    if (columns == 3) {
+      // Jump into the cache on the very first frame of a new row. Its
+      // third card must be tappable before its second deferred frame.
+      final moving = position.animateTo(
+        1280,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.linear,
+      );
+      await frames(1, start: true);
+      for (var i = 0; i < 20 && !previous.contains(16); i++) {
+        await frames(1);
+      }
+      expect(previous, contains(16));
+      expect(previous, isNot(contains(18)));
+      position.jumpTo(5 * stride);
+      await moving;
+      await tester.pump();
+      checkVisible();
+      await tester.tap(find.byKey(const ValueKey(18)).hitTestable());
+      expect(opened, 18);
+    }
+
     position.jumpTo(15 * stride);
     await tester.pump();
     checkVisible();
-    await tester.tap(find.byKey(const ValueKey(31)).hitTestable());
-    expect(opened, 31);
-  });
+    final target = 15 * columns + 1;
+    await tester.tap(find.byKey(ValueKey(target)).hitTestable());
+    expect(opened, target);
+  }
+
+  testWidgets(
+    'scrolling splits offscreen work without delaying artwork',
+    (tester) => scrollShelf(tester, 2),
+  );
+
+  testWidgets(
+    'three columns stagger cached cards and reveal a deferred row on a jump',
+    (tester) => scrollShelf(tester, 3),
+  );
 
   testWidgets(
     'remote and stored books share lazy sizes, layout and a full-width footer',

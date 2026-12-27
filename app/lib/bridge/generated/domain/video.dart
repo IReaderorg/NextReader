@@ -307,42 +307,6 @@ class VideoQualityPage {
           hasNextPage == other.hasNextPage;
 }
 
-/// The reviewed edition and page to resolve. No network permission is implicit in this request.
-class VideoResolutionRequest {
-  final String bookUrl;
-  final String choiceId;
-  final int page;
-  final String token;
-  final String operationId;
-
-  const VideoResolutionRequest({
-    required this.bookUrl,
-    required this.choiceId,
-    required this.page,
-    required this.token,
-    required this.operationId,
-  });
-
-  @override
-  int get hashCode =>
-      bookUrl.hashCode ^
-      choiceId.hashCode ^
-      page.hashCode ^
-      token.hashCode ^
-      operationId.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is VideoResolutionRequest &&
-          runtimeType == other.runtimeType &&
-          bookUrl == other.bookUrl &&
-          choiceId == other.choiceId &&
-          page == other.page &&
-          token == other.token &&
-          operationId == other.operationId;
-}
-
 class VideoResolutionReview {
   final String sourceId;
   final List<String> origins;

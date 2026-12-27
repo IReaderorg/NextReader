@@ -243,6 +243,15 @@ void main() {
       final text = '1\n${prose(420)}';
       await page.show(tester, ChapterBody(text: text));
       expect(find.byType(EditableText), findsNothing);
+      final blocks = _blocks(tester);
+      expect(blocks.length, inInclusiveRange(2, 16));
+      expect(blocks.map(_text).join('\n'), text);
+      // The fixture's short, uniform paragraphs allow every paint block to
+      // stay within 3 Ki UTF-16 units without cutting a paragraph in half.
+      expect(
+        blocks.map((block) => _text(block).length),
+        everyElement(lessThanOrEqualTo(3072)),
+      );
       final extent = page.scroll.position.maxScrollExtent;
       page.scroll.jumpTo(extent * .67);
       await tester.pumpAndSettle();

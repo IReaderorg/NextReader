@@ -268,6 +268,91 @@ fn populated_v50_rolls_back_disk_full_and_keeps_visits_and_sync_on_reopen() {
     }
 }
 
+#[test]
+fn v53_busy_commit_preserves_both_books_marks_and_progress_on_retry() {
+    use crate::data::sqlite::{evict_path, schema_version};
+
+    let dir = tempfile::tempdir().expect("private folder");
+    let db = dir.path().join("library.sqlite3").display().to_string();
+    // Both books mark ordinal zero. Only the second also marks ordinal one.
+    let books = [(7_u8, 0_u32, 0.25, false), (8, 1, 0.75, true)];
+    let check = |conn: &Connection, version| {
+        assert_eq!(schema_version(conn, false), Ok(version));
+        let objects: u32 = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_schema
+                 WHERE name IN ('personal_bookmark_base','personal_bookmark_reset')",
+                [],
+                |row| row.get(0),
+            )
+            .expect("bookmark schema");
+        assert_eq!(objects, if version == 53 { 0 } else { 2 });
+        for (id, chapter, progress, second) in books {
+            let saved: (u32, f64, bool, bool) = conn
+                .query_row(
+                    "SELECT b.chapter,b.progress,a.bookmarked,z.bookmarked FROM books b
+                     JOIN chapters a ON a.book_id=b.id AND a.ordinal=0
+                     JOIN chapters z ON z.book_id=b.id AND z.ordinal=1 WHERE b.id=?1",
+                    [id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                )
+                .expect("book and both chapters");
+            assert_eq!(saved, (chapter, progress, true, second));
+        }
+    };
+    {
+        let mut conn = Connection::open(&db).expect("profile");
+        SqliteLibrary::configure(&mut conn, &db, true).expect("build schema");
+        assert_eq!(schema_version(&conn, false), Ok(54), "update v53 fixture");
+        let journal: String = conn
+            .query_row("PRAGMA journal_mode=DELETE", [], |row| row.get(0))
+            .expect("rollback journal");
+        assert_eq!(journal, "delete");
+        conn.execute_batch(
+            "DROP TRIGGER personal_bookmark_reset;
+             DROP TABLE personal_bookmark_base;
+             PRAGMA user_version=53;
+             PRAGMA cache_spill=OFF;",
+        )
+        .expect("v53 schema");
+        for (id, chapter, progress, second) in books {
+            conn.execute(
+                "INSERT INTO books(id,digest,title,author,chapter_count,chapter,progress)
+                 VALUES(?1,?2,'Voyage','Writer',2,?3,?4)",
+                rusqlite::params![id, &[id; 32][..], chapter, progress],
+            )
+            .expect("book");
+            conn.execute(
+                "INSERT INTO chapters(book_id,ordinal,title,body,available,bookmarked)
+                 VALUES(?1,0,'Arrival','A sail.',1,1),(?1,1,'Storm','Rain.',1,?2)",
+                rusqlite::params![id, second],
+            )
+            .expect("bookmarks");
+        }
+
+        // A shared read lock permits BEGIN IMMEDIATE. With no dirty-page
+        // spill, only COMMIT needs an exclusive lock. Keep the reader open.
+        let mut reader = Connection::open(&db).expect("reader");
+        let snapshot = reader.transaction().expect("read transaction");
+        check(&snapshot, 53);
+        let error = SqliteLibrary::configure(&mut conn, &db, false).expect_err("busy commit");
+        assert!(error.contains("database is locked"));
+        assert!(conn.is_autocommit());
+        snapshot.rollback().expect("release reader");
+    }
+    check(
+        &existing(Path::new(&db)).expect("reopen after rollback"),
+        53,
+    );
+
+    for _ in 0..2 {
+        let mut lib = SqliteLibrary::open(&db).expect("retry upgrade and cold reopen");
+        check(lib.connection(), 54);
+        drop(lib);
+        evict_path(&db);
+    }
+}
+
 fn retained_upgrade_profile() -> Connection {
     let mut conn = Connection::open_in_memory().expect("private profile");
     SqliteLibrary::configure(&mut conn, ":memory:", true).expect("current schema");

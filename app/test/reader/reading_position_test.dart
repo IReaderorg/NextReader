@@ -13,6 +13,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
+import '../../performance_test/fixtures.dart' show prose;
 import '../l10n/feature_locale.dart';
 import 'reader_controls.dart';
 
@@ -32,13 +33,14 @@ class _Library extends PreviewLibrary implements CheckedReaderPositions {
   final writtenBooks = <int>{};
   Completer<void>? blocked;
   bool fail = false;
+  bool mirrorShelf = false;
 
-  void change(int chapter, double progress) {
+  void change(int chapter, double progress, {double? lastRead}) {
     final revision = ++_revision;
     snapshot = (
       chapter: chapter,
       progress: progress,
-      lastRead: revision.toDouble(),
+      lastRead: lastRead ?? revision.toDouble(),
       revision: 'step$revision',
     );
   }
@@ -71,7 +73,13 @@ class _Library extends PreviewLibrary implements CheckedReaderPositions {
     if (expectedRevision != snapshot.revision) {
       return (saved: false, current: snapshot);
     }
-    change(chapter, progress);
+    double? lastRead;
+    if (mirrorShelf) {
+      // Keep the shelf and checked snapshot on the same successful write.
+      await super.position(id, chapter, progress);
+      lastRead = (await books()).single.lastRead;
+    }
+    change(chapter, progress, lastRead: lastRead);
     return (saved: true, current: snapshot);
   }
 }
@@ -197,6 +205,7 @@ Future<ReadingPreferences> _open(
   _Library library, {
   bool incognito = false,
   int chapterCount = 2,
+  String? secondChapterText,
   String language = 'es',
   double scale = 1,
   Size viewport = const Size(360, 740),
@@ -211,7 +220,7 @@ Future<ReadingPreferences> _open(
   await settings.update(incognito: incognito);
   final book = await library.saveBook('El faro', 'Luz', [
     (title: 'Alba', text: 'Amanece sobre el puerto.\n' * 120),
-    (title: 'Ocaso', text: 'Cae la noche.\n' * 100),
+    (title: 'Ocaso', text: secondChapterText ?? 'Cae la noche.\n' * 100),
     for (var i = 2; i < chapterCount; i++) (title: 'Capítulo $i', text: 'Luz'),
   ]);
   await tester.pumpWidget(
@@ -221,13 +230,19 @@ Future<ReadingPreferences> _open(
         Scaffold(
           body: Builder(
             builder: (context) => FilledButton(
-              onPressed: () => openChapter(
-                context,
-                book: book,
-                library: library,
-                settings: settings,
-                index: 0,
-              ),
+              onPressed: () async {
+                final latest = library.mirrorShelf
+                    ? (await library.books()).single
+                    : book;
+                if (!context.mounted) return;
+                await openChapter(
+                  context,
+                  book: latest,
+                  library: library,
+                  settings: settings,
+                  index: latest.chapter,
+                );
+              },
               child: const Text('Leer'),
             ),
           ),
@@ -476,52 +491,97 @@ void main() {
     },
   );
 
-  testWidgets(
-    'closing during continuous reflow saves the last scroll for this book',
-    (tester) async {
-      final library = _Prepared();
-      final settings = await _open(tester, library);
-      await tapVisible(tester, find.byTooltip(_labels(tester).nextChapter));
-      await _seek(tester, .43);
-      expect(library.snapshot.chapter, 1);
-      expect(library.snapshot.progress, closeTo(.43, .001));
+  for (final grouped in [false, true]) {
+    testWidgets(
+      grouped ? 'closing during grouped prose reflow saves the last scroll' : 'closing during continuous reflow saves the last scroll for this book',
+      (tester) async {
+        final library = _Prepared()..mirrorShelf = grouped;
+        final settings = await _open(
+          tester,
+          library,
+          secondChapterText: grouped ? prose(420) : null,
+        );
+        await tapVisible(tester, find.byTooltip(_labels(tester).nextChapter));
+        await _seek(tester, .43);
+        expect(library.snapshot.chapter, 1);
+        expect(library.snapshot.progress, closeTo(.43, .001));
+        if (grouped) {
+          expect(settings.readerOptions.selectable, isFalse);
+          final blocks = find.descendant(
+            of: find.byType(ChapterBody),
+            matching: find.byType(RichText),
+          );
+          expect(tester.widgetList<RichText>(blocks).length, greaterThan(1));
+        }
 
-      final reader = find.byType(ReaderPage);
-      final bookId = tester.widget<ReaderPage>(reader).book.id;
-      final back = tester.widget<PopScope<void>>(
-        find
-            .descendant(of: reader, matching: find.byType(PopScope<void>))
-            .first,
-      );
-      final scroll = tester
-          .widget<SingleChildScrollView>(find.byKey(const Key('reader-scroll')))
-          .controller!;
-      final extent = scroll.position.maxScrollExtent;
-      final writes = library.attempts.length;
-      // Leave a newer scroll pending inside the 350 ms save debounce.
-      scroll.jumpTo(extent * .57);
-      expect(currentReaderProgress(tester), closeTo(.57, .001));
+        final reader = find.byType(ReaderPage);
+        final bookId = tester.widget<ReaderPage>(reader).book.id;
+        final back = tester.widget<PopScope<void>>(
+          find
+              .descendant(of: reader, matching: find.byType(PopScope<void>))
+              .first,
+        );
+        final scroll = tester
+            .widget<SingleChildScrollView>(
+              find.byKey(const Key('reader-scroll')),
+            )
+            .controller!;
+        final extent = scroll.position.maxScrollExtent;
+        final writes = library.attempts.length;
+        // Leave a newer scroll pending inside the 350 ms save debounce.
+        scroll.jumpTo(extent * .57);
+        expect(currentReaderProgress(tester), closeTo(.57, .001));
 
-      // Register before the settings listener queues its restoration. Deliver
-      // Back synchronously after layout, while the old offset is still in use.
-      double? transientFraction;
-      tester.binding.addPostFrameCallback((_) {
-        transientFraction = scroll.offset / scroll.position.maxScrollExtent;
-        back.onPopInvokedWithResult!(false, null);
-      });
-      await settings.update(size: 36, leading: 2);
-      await tester.pump();
-      expect(transientFraction, lessThan(.57));
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 500));
+        // Register before the settings listener queues its restoration. Deliver
+        // Back synchronously after layout, while the old offset is still in use.
+        double? transientFraction;
+        tester.binding.addPostFrameCallback((_) {
+          transientFraction = scroll.offset / scroll.position.maxScrollExtent;
+          back.onPopInvokedWithResult!(false, null);
+        });
+        await settings.update(size: 36, leading: 2);
+        await tester.pump();
+        expect(transientFraction, lessThan(.57));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 500));
 
-      expect(reader, findsNothing);
-      expect(library.attempts, hasLength(writes + 1));
-      expect(library.writtenBooks, {bookId});
-      expect(library.snapshot.chapter, 1);
-      expect(library.snapshot.progress, closeTo(.57, .001));
-    },
-  );
+        expect(reader, findsNothing);
+        expect(library.attempts, hasLength(writes + 1));
+        expect(library.writtenBooks, {bookId});
+        expect(library.snapshot.chapter, 1);
+        expect(library.snapshot.progress, closeTo(.57, .001));
+
+        if (grouped) {
+          await tapVisible(tester, find.text('Leer'));
+          expect(tester.widget<ReaderPage>(reader).book.id, bookId);
+          final body = tester.widget<ChapterBody>(find.byType(ChapterBody));
+          expect(body.text, prose(420));
+          final reopened = tester
+              .widget<SingleChildScrollView>(
+                find.byKey(const Key('reader-scroll')),
+              )
+              .controller!
+              .position;
+          void expectRestored() {
+            expect(currentReaderProgress(tester), closeTo(.57, .001));
+            final visible = reopened.pixels / reopened.maxScrollExtent;
+            expect(visible, closeTo(.57, .001));
+          }
+
+          expectRestored();
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pumpAndSettle();
+          expectRestored();
+          await _back(tester);
+          expect(reader, findsNothing);
+          expect(library.snapshot.chapter, 1);
+          expect(library.snapshot.progress, closeTo(.57, .001));
+          expect(library.writtenBooks, {bookId});
+        }
+      },
+      semanticsEnabled: !grouped,
+    );
+  }
 
   testWidgets('a shelf change during opening requires an explicit decision', (
     tester,

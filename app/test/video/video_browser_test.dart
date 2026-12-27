@@ -52,6 +52,24 @@ void main() {
     expect(reply, ['nextreader.text:1:[0,0]']);
   });
 
+  testWidgets('a seek settling in a hidden document stays paused on return', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final html = playerDocument(tester.element(find.byType(Scaffold)), null);
+    final reply = await tester.runAsync(
+      () => _probe(
+        html.replaceFirst(
+          '</body>',
+          '<script>$_hiddenSeekProbe</script></body>',
+        ),
+        'seek:',
+        timeout: const Duration(seconds: 15),
+      ),
+    );
+    expect(reply, ['seek:hidden', 'seek:returned']);
+  });
+
   testWidgets('a late repeat loops at EOF unless playback was interrupted', (
     tester,
   ) async {
@@ -118,8 +136,7 @@ Future<List<String>> _probe(
   }
 }
 
-const _repeatProbe = r'''
-(async () => {
+const _wavSetup = r'''
   const by = id => document.getElementById(id);
   const video = by('video'), input = by('input'), mark = by('markPoint');
   const once = name => new Promise(resolve =>
@@ -136,6 +153,42 @@ const _repeatProbe = r'''
   input.files = pick.files;
   input.dispatchEvent(new Event('change'));
   await loaded;
+''';
+
+const _hiddenSeekProbe =
+    '(async () => {$_wavSetup'
+    r'''
+  // Only visibility is synthetic. Let the real media element deliver seeked.
+  const visibility = hidden => {
+    Object.defineProperty(document, 'hidden', {configurable:true, value:hidden});
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  await video.play();
+  const landed = once('seeked');
+  window.nextReaderMedia({action:'seek', value:850});
+  if (!video.seeking || video.paused) throw Error('seek did not start in playback');
+  visibility(true);
+  await landed;
+  if (!video.paused || Math.abs(video.currentTime - .85) > .1) {
+    throw Error('interrupted seek did not settle paused');
+  }
+  parent.postMessage('seek:hidden', '*');
+  visibility(false);
+  if (!video.paused) throw Error('return resumed playback');
+  const moved = once('seeked');
+  window.nextReaderMedia({action:'seek', value:250});
+  await moved;
+  if (!video.paused || Math.abs(video.currentTime - .25) > .1) {
+    throw Error('new position lost on return');
+  }
+  parent.postMessage('seek:returned', '*');
+})().catch(error => parent.postMessage('seek:' + error.message, '*'))
+    .finally(() => parent.postMessage('seek:end', '*'));
+''';
+
+const _repeatProbe =
+    '(async () => {$_wavSetup'
+    r'''
   const seek = async at => {
     const ready = once('seeked');
     video.currentTime = at;

@@ -29,42 +29,6 @@ class OfflineCaptionList {
           revision == other.revision;
 }
 
-/// A specific playback track and the local caption revision reviewed for this save.
-class OfflineCaptionSave {
-  final String ticket;
-  final int index;
-  final String language;
-  final String revision;
-  final int? replace;
-
-  const OfflineCaptionSave({
-    required this.ticket,
-    required this.index,
-    required this.language,
-    required this.revision,
-    this.replace,
-  });
-
-  @override
-  int get hashCode =>
-      ticket.hashCode ^
-      index.hashCode ^
-      language.hashCode ^
-      revision.hashCode ^
-      replace.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is OfflineCaptionSave &&
-          runtimeType == other.runtimeType &&
-          ticket == other.ticket &&
-          index == other.index &&
-          language == other.language &&
-          revision == other.revision &&
-          replace == other.replace;
-}
-
 /// The engine supplies the edition fields from the selected playback ticket.
 class OfflineEdition {
   final OfflineEpisode episode;

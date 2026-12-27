@@ -282,6 +282,10 @@ class _StripPosition extends ScrollPositionWithSingleContext {
     final offset = controller.anchor;
     if (offset == null) return accepted;
     controller.anchor = null;
+    // A step animation still targets pixels from the old strip. Stop that
+    // drive before restoring the page, even when the new anchor happens to
+    // match the current pixel. Leave direct drags and flings to the physics.
+    if (activity is DrivenScrollActivity) goIdle();
     if ((pixels - offset).abs() < .001) return accepted;
     correctPixels(offset);
     return false;

@@ -111,6 +111,7 @@ Future<Book> _open(
   Book? reopen,
   bool incognito = false,
   String imageMode = 'ltr',
+  ReaderOptions? imageOptions,
   TextRange? focus,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -124,7 +125,8 @@ Future<Book> _open(
   );
   await settings.saveImageReadingMode(imageMode);
   await settings.saveReaderOptions(
-    ReaderOptions(mode: mode, transitions: false, selectable: true),
+    imageOptions ??
+        ReaderOptions(mode: mode, transitions: false, selectable: true),
   );
   var book =
       reopen ??
@@ -595,6 +597,64 @@ void main() {
       await _tapInChapter(tester, find.text(s.apply));
       expectStrip(right, left);
       expect(_viewer(tester).options.splitWideReversed, isFalse);
+    },
+  );
+
+  testWidgets(
+    'a reversed split strip keeps its original page on mid-turn resize and reopen',
+    (tester) async {
+      final library = _Library([
+        _image(0, 0, height: 3),
+        _image(4, 0, width: 20, height: 10),
+        _image(8, 0, height: 3),
+      ]);
+      Future<Book> openStrip({Book? saved}) => _open(
+        tester,
+        library,
+        reopen: saved,
+        imageMode: 'webtoon',
+        imageOptions: const ReaderOptions(
+          splitWideStrip: true,
+          splitWideStripReversed: true,
+          transitions: true,
+        ),
+      );
+      void expectMiddlePage() {
+        expect(_pages(tester).value, .5);
+        expect(
+          tester.getSemantics(find.byKey(const Key('reader-image-jump'))).value,
+          _labels(tester).imageReaderPage(2, 3),
+        );
+      }
+
+      final book = await openStrip();
+      _pages(tester).onChangeEnd!(.5);
+      await tester.pumpAndSettle();
+      expectMiddlePage();
+      final scroll = tester.widget<GridView>(find.byType(GridView)).controller!;
+      final start = scroll.offset;
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(scroll.position.isScrollingNotifier.value, isTrue);
+      expect(scroll.offset, greaterThan(start));
+      expectMiddlePage();
+
+      // One screen step stays on the split page. At twice the width the
+      // old pixel destination would land on the preceding tall page.
+      await tester.binding.setSurfaceSize(const Size(640, 320));
+      await tester.pumpAndSettle();
+      expectMiddlePage();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      final saved = (await library.books()).single;
+      expect((saved.progress * 3).floor(), 1);
+      library.calls.clear();
+      await openStrip(saved: saved);
+      expectMiddlePage();
+      expect(library.calls, contains((book.id, 0, 4, 'part-0')));
+      expect(tester.takeException(), isNull);
     },
   );
 

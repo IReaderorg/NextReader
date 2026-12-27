@@ -61,6 +61,8 @@ Use an isolated application ID and synthetic profile when profiling the authoriz
 
 Record whether each result came from static inspection, automated fixture, debug device, profile device, release artifact or an authorized live integration. Track consent and scope separately from release approval. Validate archive contents and distribution inputs for CLI binaries, playground entry points, test fonts and fixtures, development configuration, logs and secrets. Retain all phase 30–32 sign-off and user authorization requirements.
 
+Build Windows and Android releases from a fresh export of the frozen candidate’s tracked files in a short, non-personal path. Use neutral dependency caches and output directories and preserve dependency locks. Generated plugin metadata and native source paths can retain the checkout prefix despite Rust path remapping. Rebuild from clean inputs to fix leaks. Never edit linked binaries. Inspect each archive for home-directory paths and review private data separately. Exclude static libraries from Windows bundles. Check 16 KiB ZIP entry and ELF load segment alignment for every packaged Android native library.
+
 ## Platform record
 
 | Candidate target | Existing development evidence | Missing release evidence |

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 if __package__:
@@ -492,6 +493,87 @@ class Invocation(unittest.TestCase):
             self.assertEqual(command[1:], list(step.argv[1:]))
             self.assertFalse(call.kwargs["shell"])
 
+    @patch.dict("os.environ", FLUTTER_HOST_ARCH="x64")
+    def test_windows_package_rejects_static_libraries_only_in_runtime_bundle(self):
+        plan = build_plan(ROOT, parse(("verify", "--level", "release")), (), windows=True)
+        steps = [step for step in plan.steps if step.key in ("flutter.pub", "windows.package")]
+        with tempfile.TemporaryDirectory() as work, patch("verification.run.invoke", return_value=0):
+            root = Path(work)
+            build = root / "app/build/windows/x64"
+            build.mkdir(parents=True)
+            (root / "app/pubspec.lock").write_bytes(b"enforced")
+            self.assertEqual(execute(steps, root)[-1]["status"], "failed")
+            bundle = build / "runner/Release"
+            bundle.mkdir(parents=True)
+            self.assertEqual(execute(steps, root)[-1]["status"], "failed")
+            stale = build.parent / "arm64/runner/Release"
+            stale.mkdir(parents=True)
+            (stale / "nextreader.exe").write_bytes(b"old")
+            self.assertEqual(execute(steps, root)[-1]["status"], "failed")
+            (stale / "nextreader_vault.lib").touch()
+            (bundle / "nextreader.exe").touch()
+            self.assertEqual(execute(steps, root)[-1]["status"], "failed")
+            (bundle / "nextreader.exe").write_bytes(b"fixture")
+            (build / "nextreader_speech.lib").touch()
+            self.assertEqual(execute(steps, root)[-1]["status"], "passed")
+            for name in ("nextreader_speech.lib", "nextreader_vault.lib"):
+                with self.subTest(name=name):
+                    (bundle / name).touch()
+                    result = execute(steps, root)[-1]
+                    self.assertEqual(result["status"], "failed")
+                    self.assertEqual(result["exitCode"], 1)
+                    self.assertNotIn(root.name, json.dumps(result))
+                    self.assertNotIn(name, json.dumps(result))
+                    (bundle / name).unlink()
+            with patch.dict("os.environ", FLUTTER_HOST_ARCH="arm64"):
+                (stale / "nextreader.exe").write_bytes(b"fixture")
+                self.assertEqual(execute(steps, root)[-1]["status"], "failed")
+                (stale / "nextreader_vault.lib").unlink()
+                self.assertEqual(execute(steps, root)[-1]["status"], "passed")
+
+    @staticmethod
+    def _release_apk(root, payload):
+        apk = root / "app/build/app/outputs/flutter-apk/app-release.apk"
+        apk.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(apk, "w", compression=zipfile.ZIP_DEFLATED) as package:
+            package.writestr("lib/arm64-v8a/libapp.so", payload)
+
+    def test_android_package_rejects_home_path_inside_compressed_aot(self):
+        plan = build_plan(ROOT, parse(("verify", "--level", "release")), (), windows=True)
+        steps = [step for step in plan.steps if step.key in ("flutter.pub", "android.build", "android.package")]
+        with tempfile.TemporaryDirectory() as work, patch("verification.run.invoke", return_value=0):
+            root = Path(work)
+            home = root / "private-android-profile"
+            (root / "app").mkdir()
+            (root / "app/pubspec.lock").write_bytes(b"enforced")
+            with patch.object(Path, "home", return_value=home):
+                for base, expected in ((root / "build", "passed"), (home, "failed")):
+                    source = base / "app/.dart_tool/flutter_build/dart_plugin_registrant.dart"
+                    self._release_apk(root, source.as_posix().encode())
+                    report = execute(steps, root)
+                    self.assertEqual([s["status"] for s in report], ["passed", "passed", expected])
+                    self.assertNotIn(home.name, json.dumps(report))
+
+    @patch.dict("os.environ", FLUTTER_HOST_ARCH="x64")
+    def test_windows_package_rejects_home_path_in_aot_beside_clean_runner(self):
+        plan = build_plan(ROOT, parse(("verify", "--level", "release")), (), windows=True)
+        steps = [step for step in plan.steps if step.key in ("flutter.pub", "windows.package")]
+        with tempfile.TemporaryDirectory() as work, patch("verification.run.invoke", return_value=0):
+            root = Path(work)
+            home = root / "private-windows-profile"
+            bundle = root / "app/build/windows/x64/runner/Release"
+            (bundle / "data").mkdir(parents=True)
+            (bundle / "nextreader.exe").write_bytes(b"fixture")
+            (root / "app/pubspec.lock").write_bytes(b"enforced")
+            with patch.object(Path, "home", return_value=home):
+                for base, expected in ((root / "build", "passed"), (home, "failed")):
+                    source = base / "app/.dart_tool/flutter_build/dart_plugin_registrant.dart"
+                    (bundle / "data/app.so").write_bytes(str(source).encode("utf-16-le"))
+                    report = execute(steps, root)
+                    self.assertEqual([s["status"] for s in report], ["passed", expected])
+                    self.assertNotIn(home.name, json.dumps(report))
+
+    @patch.dict("os.environ", FLUTTER_HOST_ARCH="x64")
     def test_release_build_cannot_replace_the_enforced_flutter_lock(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
@@ -516,6 +598,10 @@ class Invocation(unittest.TestCase):
             self.assertIn("pubspec.lock", report[1]["hint"])
             self.assertNotIn("private replacement", json.dumps(report))
             self.assertEqual(lock.read_bytes(), b"private replacement")
+            self._release_apk(root, b"fixture")
+            bundle = root / "app/build/windows/x64/runner/Release"
+            bundle.mkdir(parents=True)
+            (bundle / "nextreader.exe").write_bytes(b"fixture")
             with patch("verification.run.shutil.which", return_value="flutter"), \
                     patch("verification.run.subprocess.run", return_value=subprocess.CompletedProcess([], 0)):
                 self.assertTrue(all(row["status"] == "passed" for row in execute(steps, root)))

@@ -65,6 +65,87 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a quality reply while hidden cannot replace the playing stream',
+    (tester) async {
+      final controls = VideoControls();
+      addTearDown(controls.disposeSleep);
+      final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+      lifecycle(AppLifecycleState.resumed);
+      addTearDown(() => lifecycle(AppLifecycleState.resumed));
+      final positions = <int>[];
+      final commands = <String>[];
+      final styles = <Object?>[];
+      var sequence = 0;
+      PlatformVideoSurface decoder() => tester.widget<PlatformVideoSurface>(
+        find.byType(PlatformVideoSurface),
+      );
+
+      Future<void> show([String? address]) => tester.pumpWidget(
+        MaterialApp(
+          home: VideoSurface(
+            address: address,
+            controls: controls,
+            onProgress: (at, _, _) => positions.add(at),
+            onItem: () {},
+            onSeek: (_) {},
+            onFailedStream: () => fail('Unexpected stream failure'),
+            onUnavailable: () {},
+          ),
+        ),
+      );
+
+      // Keep both tickets inside the synthetic transport.
+      await show();
+      decoder().onReady((raw) async {
+        final message = jsonDecode(raw) as Map<String, dynamic>;
+        final action = message['action'] as String;
+        final Object? value = message['value'];
+        if (action == 'quality') {
+          sequence = (value as Map<String, dynamic>)['sequence'] as int;
+        }
+        if (action == 'captionStyle') styles.add(value);
+        if (action != 'view') commands.add(action);
+      });
+      final ticket = 'http://127.0.0.1:1234/${'a' * 64}';
+      final first = controls.changeQuality(ticket, null, true);
+      final original = sequence;
+      decoder().onStatus(original);
+      expect(await first, isTrue);
+      await show(ticket);
+      decoder().onProgress('[$original,24000,90000,0,0]');
+      commands.clear();
+
+      final pending = controls.changeQuality(
+        'http://127.0.0.1:1234/${'b' * 64}',
+        null,
+        true,
+        current: () => videoPageFocused,
+      );
+      final replacement = sequence;
+      expect(replacement, greaterThan(original));
+      lifecycle(AppLifecycleState.inactive);
+      lifecycle(AppLifecycleState.hidden);
+      decoder().onStatus(replacement);
+      expect(await pending, isFalse);
+      lifecycle(AppLifecycleState.inactive);
+      lifecycle(AppLifecycleState.resumed);
+
+      const style = (size: CaptionSize.large, contrast: CaptionContrast.yellow);
+      await controls.styleCaptions(style);
+      decoder().onProgress('[$original,43000,90000,0,0]');
+      decoder().onStatus(replacement);
+      decoder().onProgress('[$replacement,2000,90000,0,0]');
+      await tester.pump();
+      expect(commands, ['quality', 'cancelQuality', 'captionStyle']);
+      expect(positions, [24000, 43000]);
+      expect(controls.appearance, style);
+      expect(styles, [
+        [style.size.index, style.contrast.index],
+      ]);
+    },
+  );
+
   testWidgets('only saved caption choices reach a reopened local player', (
     tester,
   ) async {

@@ -109,9 +109,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AttachmentCatalog dco_decode_attachment_catalog(dynamic raw);
 
   @protected
-  AttachmentImportRequest dco_decode_attachment_import_request(dynamic raw);
-
-  @protected
   AttachmentItem dco_decode_attachment_item(dynamic raw);
 
   @protected
@@ -148,11 +145,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnnotationDraft dco_decode_box_autoadd_annotation_draft(dynamic raw);
-
-  @protected
-  AttachmentImportRequest dco_decode_box_autoadd_attachment_import_request(
-    dynamic raw,
-  );
 
   @protected
   AttachmentItem dco_decode_box_autoadd_attachment_item(dynamic raw);
@@ -352,9 +344,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OfflineCaptionList dco_decode_box_autoadd_offline_caption_list(dynamic raw);
 
   @protected
-  OfflineCaptionSave dco_decode_box_autoadd_offline_caption_save(dynamic raw);
-
-  @protected
   OfflineEdition dco_decode_box_autoadd_offline_edition(dynamic raw);
 
   @protected
@@ -533,11 +522,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoPosition dco_decode_box_autoadd_video_position(dynamic raw);
-
-  @protected
-  VideoResolutionRequest dco_decode_box_autoadd_video_resolution_request(
-    dynamic raw,
-  );
 
   @protected
   VideoResolutionReview dco_decode_box_autoadd_video_resolution_review(
@@ -1447,9 +1431,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OfflineCaptionList dco_decode_offline_caption_list(dynamic raw);
 
   @protected
-  OfflineCaptionSave dco_decode_offline_caption_save(dynamic raw);
-
-  @protected
   OfflineEdition dco_decode_offline_edition(dynamic raw);
 
   @protected
@@ -2325,9 +2306,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VideoQualityPage dco_decode_video_quality_page(dynamic raw);
 
   @protected
-  VideoResolutionRequest dco_decode_video_resolution_request(dynamic raw);
-
-  @protected
   VideoResolutionReview dco_decode_video_resolution_review(dynamic raw);
 
   @protected
@@ -2456,11 +2434,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AttachmentCatalog sse_decode_attachment_catalog(SseDeserializer deserializer);
 
   @protected
-  AttachmentImportRequest sse_decode_attachment_import_request(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   AttachmentItem sse_decode_attachment_item(SseDeserializer deserializer);
 
   @protected
@@ -2501,11 +2474,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnnotationDraft sse_decode_box_autoadd_annotation_draft(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  AttachmentImportRequest sse_decode_box_autoadd_attachment_import_request(
     SseDeserializer deserializer,
   );
 
@@ -2793,11 +2761,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  OfflineCaptionSave sse_decode_box_autoadd_offline_caption_save(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   OfflineEdition sse_decode_box_autoadd_offline_edition(
     SseDeserializer deserializer,
   );
@@ -3056,11 +3019,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoPosition sse_decode_box_autoadd_video_position(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  VideoResolutionRequest sse_decode_box_autoadd_video_resolution_request(
     SseDeserializer deserializer,
   );
 
@@ -4262,11 +4220,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  OfflineCaptionSave sse_decode_offline_caption_save(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   OfflineEdition sse_decode_offline_edition(SseDeserializer deserializer);
 
   @protected
@@ -5344,11 +5297,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VideoQualityPage sse_decode_video_quality_page(SseDeserializer deserializer);
 
   @protected
-  VideoResolutionRequest sse_decode_video_resolution_request(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   VideoResolutionReview sse_decode_video_resolution_review(
     SseDeserializer deserializer,
   );
@@ -5521,12 +5469,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_attachment_import_request(
-    AttachmentImportRequest self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_attachment_item(
     AttachmentItem self,
     SseSerializer serializer,
@@ -5583,12 +5525,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_annotation_draft(
     AnnotationDraft self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_attachment_import_request(
-    AttachmentImportRequest self,
     SseSerializer serializer,
   );
 
@@ -5947,12 +5883,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_offline_caption_save(
-    OfflineCaptionSave self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_offline_edition(
     OfflineEdition self,
     SseSerializer serializer,
@@ -6279,12 +6209,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_video_position(
     VideoPosition self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_video_resolution_request(
-    VideoResolutionRequest self,
     SseSerializer serializer,
   );
 
@@ -7843,12 +7767,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_offline_caption_save(
-    OfflineCaptionSave self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_offline_edition(
     OfflineEdition self,
     SseSerializer serializer,
@@ -9264,12 +9182,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_video_quality_page(
     VideoQualityPage self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_video_resolution_request(
-    VideoResolutionRequest self,
     SseSerializer serializer,
   );
 

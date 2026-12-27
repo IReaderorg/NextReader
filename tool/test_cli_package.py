@@ -85,6 +85,23 @@ class Archives(unittest.TestCase):
             with ZipFile(archive) as check:
                 self.assertEqual(check.read(binary.name), binary.read_bytes())
 
+    def test_release_redacts_percent_encoded_plugin_registrant_uri(self):
+        private = PureWindowsPath("C:/Users/Fixture #1")
+        registrant = b"/app/.dart_tool/flutter_build/dart_plugin_registrant.dart"
+        with (tempfile.TemporaryDirectory() as work,
+              patch.object(cli_package, "release_roots", return_value=(private,))):
+            binary = Path(work) / "nextreader.exe"
+            output = Path(work) / "dist"
+            binary.write_bytes(b"\0file:///C:/Users/Fixture%20%231" + registrant + b"\0")
+            with self.assertRaisesRegex(ValueError, "^Private build path in CLI executable$"):
+                cli_package.package(output, "safe", {binary.name: binary})
+            self.assertFalse(list(output.iterdir()))
+
+            binary.write_bytes(b"\0file:///C:/Build/Fixture%20%231" + registrant + b"\0")
+            archive = cli_package.package(output, "safe", {binary.name: binary})
+            with ZipFile(archive) as check:
+                self.assertEqual(check.read(binary.name), binary.read_bytes())
+
     def test_release_requires_known_build_roots(self):
         with tempfile.TemporaryDirectory() as home:
             folder = Path(home)

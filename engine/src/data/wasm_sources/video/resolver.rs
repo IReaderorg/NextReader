@@ -475,3 +475,98 @@ pub fn fetch(
 pub fn cancel(dir: &str, selection: &WasmSourceSelection, operation: &str) -> Result<(), String> {
     jobs::cancel(dir, selection, operation)
 }
+
+#[test]
+fn reviewed_page_expires_and_withdrawal_fences_a_late_refresh() {
+    use crate::data::wasm_sources::{browser_tests::fixture, install_from_bytes, uninstall_source};
+
+    let root = tempfile::tempdir().expect("profile");
+    let dir = root.path().to_str().expect("path");
+    let origins = vec!["https://fixture.example.test".to_owned()];
+    let row = install_from_bytes(dir, &fixture(), origins.clone(), vec![]).expect("install");
+    let selection = WasmSourceSelection::from(&row);
+    let grant = Grant::authority(dir, &selection).expect("active source");
+    let choice = "a".repeat(64);
+    let mut plan = Lookup::Review(None);
+    assert!(plan.inspect(&grant, &grant, &choice, true).expect("review"));
+    let Lookup::Review(Some(review)) = plan else {
+        panic!("missing approval scope");
+    };
+    assert_eq!(review.source_id, row.id);
+    assert_eq!(review.origins, origins);
+
+    // Exercise the shared page cache with the direct guest's real grant.
+    // Only the selected response is synthetic. Passive reads must never fetch.
+    let job = jobs::Job::start(dir, &selection, "reviewed-page").expect("lookup");
+    let approved = Lookup::Approved {
+        token: review.token,
+        page: 0,
+        started: Instant::now(),
+        cancelled: Arc::clone(&job.0),
+    };
+    let response = || {
+        serde_json::from_value(serde_json::json!({
+            "kind":"content", "version":1,
+            "work":{"key":"opaque","kind":"mixed","title":"Edition","parts":[{
+                "key":"episode","kind":"episode","title":"First","segments":[{
+                    "key":"media","kind":"video","tracks":[{
+                        "key":"main","kind":"video","label":"Original",
+                        "url":"https://fixture.example.test/main.mp4","download":false
+                    }]
+                }]
+            }]}
+        }))
+        .expect("synthetic page")
+    };
+    let read = || {
+        Lookup::Passive.load(&grant, &grant, &choice, 0, None, |_| {
+            panic!("passive playback attempted a lookup")
+        })
+    };
+    let refresh = || {
+        approved
+            .load(&grant, &grant, &choice, 0, None, |_| Ok(response()))
+            .expect("approved page");
+        let page = read().expect("replay selected track");
+        let track = &page.work.parts[0].segments[0].tracks[0];
+        assert_eq!(track.key, "main");
+        assert!(!track.download);
+    };
+    refresh();
+    // A warm page is scoped to the reviewed choice, page and cursor.
+    let other = "b".repeat(64);
+    for (id, page, cursor) in [
+        (other.as_str(), 0, None),
+        (choice.as_str(), 1, None),
+        (choice.as_str(), 0, Some("different")),
+    ] {
+        let result = Lookup::Passive.load(&grant, &grant, id, page, cursor, |_| {
+            panic!("out-of-scope passive lookup")
+        });
+        assert!(matches!(result, Err(issue) if issue == EXPIRED));
+    }
+    let wrong = approved.load(&grant, &grant, &other, 0, None, |_| {
+        panic!("approval for another choice reached the loader")
+    });
+    assert!(matches!(wrong, Err(issue) if issue == DENIED));
+    read().expect("scope misses preserve the approved page");
+    let binding = sha256_hex(dir.as_bytes());
+    {
+        let mut pages = PAGES.lock().expect("page cache");
+        let page = pages
+            .iter_mut()
+            .find(|p| p.binding == binding)
+            .expect("page");
+        page.when -= TTL;
+    }
+    assert!(matches!(read(), Err(issue) if issue == EXPIRED));
+
+    refresh();
+    let late = approved.load(&grant, &grant, &choice, 0, None, |_| {
+        uninstall_source(dir, &row.id).expect("withdraw approval during refresh");
+        Ok(response())
+    });
+    assert!(matches!(late, Err(issue) if issue == "source.stale"));
+    assert_eq!(job.current(), Err("source.cancelled".into()));
+    assert!(matches!(read(), Err(issue) if issue == EXPIRED));
+}

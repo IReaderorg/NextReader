@@ -1835,13 +1835,26 @@ pub fn offline_media_captions(
     crate::data::video_playback::offline::caption_list(&dir, &id, ticket.as_deref()).map(Some)
 }
 
+// The 1.0 bridge passes the caption ticket and replacement index as individual arguments.
+#[expect(clippy::too_many_arguments)]
 pub fn offline_media_save_caption(
     dir: String,
     id: String,
-    request: OfflineCaptionSave,
+    ticket: String,
+    index: u32,
+    language: String,
+    revision: String,
+    replace: Option<u32>,
     approved: bool,
     incognito: bool,
 ) -> Result<OfflineCaptionList, String> {
+    let request = OfflineCaptionSave {
+        ticket,
+        index,
+        language,
+        revision,
+        replace,
+    };
     crate::data::video_playback::offline::save_caption(&dir, &id, request, approved, incognito)
 }
 
@@ -2150,24 +2163,46 @@ pub fn wasm_attachment_fetch(
     )
 }
 
+// The 1.0 bridge passes the publication review and approved origins as individual arguments.
+#[expect(clippy::too_many_arguments)]
 pub fn wasm_attachment_prepare_import(
     db: String,
     dir: String,
     selection: WasmSourceSelection,
-    request: AttachmentImportRequest,
+    book_url: String,
+    id: String,
+    approved_origins: Vec<String>,
+    operation_id: String,
     consent: bool,
 ) -> Result<String, String> {
+    let request = AttachmentImportRequest {
+        book_url,
+        id,
+        approved_origins,
+        operation_id,
+    };
     wasm_sources::attachments::prepare_import(&db, &dir, &selection, &request, consent)
 }
 
+// The 1.0 bridge passes the publication receipt and consent as individual arguments.
+#[expect(clippy::too_many_arguments)]
 pub fn wasm_attachment_finish_import(
     db: String,
     dir: String,
     selection: WasmSourceSelection,
-    request: AttachmentImportRequest,
+    book_url: String,
+    id: String,
+    approved_origins: Vec<String>,
+    operation_id: String,
     receipt: String,
     consent: bool,
 ) -> Result<u32, String> {
+    let request = AttachmentImportRequest {
+        book_url,
+        id,
+        approved_origins,
+        operation_id,
+    };
     wasm_sources::attachments::finish_import(&db, &dir, &selection, &request, &receipt, consent)
 }
 
@@ -2216,12 +2251,25 @@ pub fn wasm_video_resolution_plan(
     wasm_sources::video::resolver::review(&dir, &selection, &book_url, &choice_id)
 }
 
+// The 1.0 bridge passes the rendition page and review token as individual arguments.
+#[expect(clippy::too_many_arguments)]
 pub fn wasm_video_resolve(
     dir: String,
     selection: WasmSourceSelection,
-    request: VideoResolutionRequest,
+    book_url: String,
+    choice_id: String,
+    page: u32,
+    token: String,
+    operation_id: String,
     consent: bool,
 ) -> Result<VideoQualityPage, String> {
+    let request = VideoResolutionRequest {
+        book_url,
+        choice_id,
+        page,
+        token,
+        operation_id,
+    };
     wasm_sources::video::resolver::fetch(&dir, &selection, request, consent)
 }
 

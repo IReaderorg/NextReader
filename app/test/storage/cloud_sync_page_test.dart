@@ -15,6 +15,7 @@ const _connected = CloudSyncState(
 
 class _PeerReview extends Fake implements PeerStore {
   final applied = <List<String>>[];
+  List<String> get titles => const ['Harbor', 'Hills', 'Forest'];
 
   @override
   Future<List<String>> addresses({String? address, bool save = false}) async =>
@@ -33,7 +34,7 @@ class _PeerReview extends Fake implements PeerStore {
       id: 'preview-1',
       skipped: 0,
       positions: [
-        for (final (index, title) in ['Harbor', 'Hills', 'Forest'].indexed)
+        for (final (index, title) in titles.indexed)
           (
             id: 'change-$index',
             title: title,
@@ -52,6 +53,34 @@ class _PeerReview extends Fake implements PeerStore {
   Future<void> finish(String id, List<String> selected) async {
     expect(id, 'preview-1');
     applied.add(List.of(selected));
+  }
+}
+
+class _StalePeerReview extends _PeerReview {
+  int previews = 0;
+  final attempts = <String>[];
+
+  // The engine assigns IDs by row after sorting each new review.
+  @override
+  List<String> get titles =>
+      previews == 0 ? const ['Harbor', 'Hills'] : const ['Hills', 'Harbor'];
+
+  @override
+  Future<LocalPreview> receive(
+    String address,
+    String code, {
+    required bool approved,
+  }) async {
+    final source = await super.receive(address, code, approved: approved);
+    previews++;
+    return (id: 'preview-$previews', skipped: 0, positions: source.positions);
+  }
+
+  @override
+  Future<void> finish(String id, List<String> selected) async {
+    attempts.add(id);
+    applied.add(List.of(selected));
+    if (id == 'preview-1') throw PeerIssue.stale;
   }
 }
 
@@ -138,6 +167,9 @@ void main() {
         );
         await tester.ensureVisible(field);
         await tester.pumpAndSettle();
+        if (label == s.peerCode) {
+          expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+        }
         await tester.enterText(field, value);
         await tester.pumpAndSettle();
       }
@@ -166,6 +198,66 @@ void main() {
       expect(peers.applied, [
         ['change-0'],
       ]);
+      expect(changed, 1);
+      expect(find.text(s.peerSaved), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'stale Wi-Fi selection requires a fresh review before retrying one book',
+    (tester) async {
+      final peers = _StalePeerReview();
+      var changed = 0;
+      await _show(
+        tester,
+        CloudFixture(),
+        peers: peers,
+        changed: () => changed++,
+      );
+      final s = tester.element(find.byType(SyncAndBackupPage)).l10n;
+      Future<void> enter(String label, String value) async {
+        final field = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.labelText == label,
+        );
+        await tester.ensureVisible(field);
+        await tester.pumpAndSettle();
+        await tester.enterText(field, value);
+        await tester.pumpAndSettle();
+      }
+
+      await enter(s.peerAddress, '192.0.2.9');
+      for (var attempt = 1; attempt <= 2; attempt++) {
+        await enter(s.peerCode, 'fixture');
+        await _press(tester, find.text(s.connect));
+        expect(peers.previews, attempt - 1);
+        await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
+        expect(peers.previews, attempt);
+        for (final title in ['Harbor', 'Hills']) {
+          final tile = find.widgetWithText(CheckboxListTile, title);
+          expect(tester.widget<CheckboxListTile>(tile).value, isFalse);
+        }
+        await _press(tester, find.text('Harbor'));
+        await _press(tester, find.text(s.recoveryReviewSelection));
+        final dialog = find.byType(Dialog);
+        Finder reviewed(String label) =>
+            find.descendant(of: dialog, matching: find.text(label));
+        expect(reviewed('Harbor'), findsOneWidget);
+        expect(reviewed('Hills'), findsNothing);
+        expect(peers.attempts, hasLength(attempt - 1));
+        expect(changed, 0);
+        await _press(tester, find.text(s.peerSelected(s.formatNumber(1))));
+        expect(peers.attempts.last, 'preview-$attempt');
+        expect(peers.applied.last, [attempt == 1 ? 'change-0' : 'change-1']);
+        if (attempt == 1) {
+          expect(changed, 0);
+          expect(find.text(s.peerStale), findsOneWidget);
+          expect(find.text(s.peerSaved), findsNothing);
+          expect(find.text(s.recoveryReviewSelection), findsNothing);
+          await tester.pump(const Duration(seconds: 6));
+          await tester.pumpAndSettle();
+        }
+      }
+      expect(peers.attempts, ['preview-1', 'preview-2']);
       expect(changed, 1);
       expect(find.text(s.peerSaved), findsOneWidget);
     },

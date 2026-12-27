@@ -289,70 +289,65 @@ fn extract_choice(
         let addressed = previews
             .as_ref()
             .is_none_or(|(requested, _)| *requested == page);
-        if addressed {
-            for part in &response.work.parts {
-                let guide = Guide::read(&response.work, part)?;
-                if !broadcast::same(original.guide, guide.as_ref()) {
+        // Selection searches from page zero. Check earlier IDs and the same
+        // cumulative limit before offering a rendition on a later page.
+        for part in &response.work.parts {
+            let guide = Guide::read(&response.work, part)?;
+            if !broadcast::same(original.guide, guide.as_ref()) {
+                continue;
+            }
+            for segment in &part.segments {
+                if !matches!(segment.kind.as_str(), "audio" | "video") {
                     continue;
                 }
-                for segment in &part.segments {
-                    if !matches!(segment.kind.as_str(), "audio" | "video") {
+                for track in &segment.tracks {
+                    count += 1;
+                    if count > MAX_CHOICES {
+                        return Err(LIMIT.into());
+                    }
+                    if (entry.audio_only && track.kind != "audio")
+                        || (!entry.audio_only && track.kind != "video")
+                    {
                         continue;
                     }
-                    for track in &segment.tracks {
-                        count += 1;
-                        if count > MAX_CHOICES {
+                    let binding = (
+                        revision,
+                        &part.key,
+                        &segment.key,
+                        &track.key,
+                        &track.kind,
+                        &track.label,
+                        &track.language,
+                        &track.edition,
+                        &track.server,
+                    );
+                    let suffix = broadcast::selection(&binding, guide.as_ref(), track)?;
+                    let id = format!("{}{suffix}", entry.id);
+                    if !keys.insert(id.clone()) {
+                        return Err(INVALID.into());
+                    }
+                    if !addressed || (selected != entry.id && selected != id) {
+                        continue;
+                    }
+                    let Some(url) = direct(track).ok().flatten() else {
+                        continue;
+                    };
+                    if let Some((_, out)) = &mut previews {
+                        if out.choices.len() >= 128 {
                             return Err(LIMIT.into());
                         }
-                        if (entry.audio_only && track.kind != "audio")
-                            || (!entry.audio_only && track.kind != "video")
-                        {
-                            continue;
-                        }
-                        let binding = (
-                            revision,
-                            &part.key,
-                            &segment.key,
-                            &track.key,
-                            &track.kind,
-                            &track.label,
-                            &track.language,
-                            &track.edition,
-                            &track.server,
-                        );
-                        let suffix = broadcast::selection(&binding, guide.as_ref(), track)?;
-                        let id = format!("{}{suffix}", entry.id);
-                        if !keys.insert(id.clone()) {
-                            return Err(INVALID.into());
-                        }
-                        if selected != entry.id && selected != id {
-                            continue;
-                        }
-                        let Some(url) = direct(track).ok().flatten() else {
-                            continue;
-                        };
-                        if let Some((_, out)) = &mut previews {
-                            if out.choices.len() >= 128 {
-                                return Err(LIMIT.into());
-                            }
-                            let captions = subtitles(segment, &url, Some(original.segment));
-                            let mut value =
-                                describe(id.clone(), &captions, track, Some(&url), guide.as_ref())?;
-                            restrict(&mut value, entry)?;
-                            out.choices.push(value);
-                        }
-                        if first.is_none() {
-                            let mut value = playable(
-                                id,
-                                segment,
-                                track,
-                                guide.as_ref(),
-                                Some(original.segment),
-                            )?;
-                            restrict(&mut value.quality, entry)?;
-                            broadcast::apply(&mut value.choice, &value.quality)?;
-                            first = Some(value);
-                        }
+                        let captions = subtitles(segment, &url, Some(original.segment));
+                        let mut value =
+                            describe(id.clone(), &captions, track, Some(&url), guide.as_ref())?;
+                        restrict(&mut value, entry)?;
+                        out.choices.push(value);
+                    }
+                    if first.is_none() {
+                        let mut value =
+                            playable(id, segment, track, guide.as_ref(), Some(original.segment))?;
+                        restrict(&mut value.quality, entry)?;
+                        broadcast::apply(&mut value.choice, &value.quality)?;
+                        first = Some(value);
                     }
                 }
             }
@@ -648,6 +643,200 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
 }
 
 #[test]
+fn compiled_metadata_handoff_requires_both_current_grants() {
+    use crate::data::wasm_sources::{
+        TEST_HOST, WasmSourceSelection, clear_session, install_from_bytes,
+    };
+    use nextreader_source_host::{
+        http::{HttpTransport, RawHttpResponse},
+        runtime::WasmSourceHost,
+        webview::UnavailableWebView,
+    };
+    use nextreader_source_sdk::protocol::pack_ptr_len;
+    use serde_json::json;
+    use std::sync::{Arc, LazyLock};
+
+    struct Offline;
+    impl HttpTransport for Offline {
+        fn send_once(
+            &self,
+            _: &Url,
+            _: &str,
+            _: &[(String, String)],
+            _: Option<&[u8]>,
+            _: std::time::Duration,
+            _: usize,
+        ) -> Result<RawHttpResponse, String> {
+            panic!("offline handoff attempted HTTP")
+        }
+    }
+
+    static OFFLINE: LazyLock<WasmSourceHost> =
+        LazyLock::new(|| WasmSourceHost::new(Arc::new(Offline), Arc::new(UnavailableWebView)));
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TEST_HOST.set(None);
+        }
+    }
+    TEST_HOST.set(Some(&OFFLINE));
+    let _reset = Reset;
+
+    const PROVIDER: &str = "https://catalog.example.test";
+    const MEDIA: &str = "https://media.example.test";
+    const BOOK: &str = "https://catalog.example.test/book/1?ignored=1#fragment";
+    const EXTRACTOR: &str = "test.fixture.extractor";
+
+    // One import-free ABI 1 binary with two different sets of static replies.
+    // Each invocation has fresh memory. alloc returns 4096, after the data.
+    // The three commands start with {"op":"m, {"op":"l or {"op":"c.
+    // call loads the corresponding packed response from the table:
+    //   local.get 0; i32.load8_u offset=7; i32.const 3; i32.shl; i64.load
+    const MODULE: &[u8] = b"\0asm\x01\0\0\0\
+        \x01\x10\x03\x60\0\x01\x7f\x60\x01\x7f\x01\x7f\x60\x02\x7f\x7f\x01\x7e\
+        \x03\x04\x03\0\x01\x02\x05\x04\x01\x01\x01\x01\
+        \x07\x48\x04\x06memory\x02\0\x16nextreader_abi_version\0\0\
+        \x10nextreader_alloc\0\x01\x0fnextreader_call\0\x02\
+        \x0a\x1a\x03\x04\0\x41\x01\x0b\x05\0\x41\x80\x20\x0b\
+        \x0d\0\x20\0\x2d\0\x07\x41\x03\x74\x29\x03\0\x0b\
+        \x0b\x87\x20\x01\0\x41\0\x0b\x80\x20";
+
+    let root = tempfile::tempdir().expect("isolated installations");
+    let dir = root.path().to_str().expect("fixture directory");
+    let install =
+        |id: &str, origin: &str, work: &str, roles: &[&str], tracks: serde_json::Value| {
+            let capabilities = roles
+                .iter()
+                .map(|role| json!({"id":role,"version":1,"required":true}))
+                .collect::<Vec<_>>();
+            let manifest = json!({
+                "kind":"manifest",
+                "manifest":{"id":id,"name":"Fixture","lang":"en","version":1,"base_urls":[origin]},
+                "extensions":{"capabilities":capabilities}
+            });
+            let content = json!({
+                "kind":"content","version":1,
+                "work":{"key":work,"kind":"mixed","title":"Edition","parts":[{
+                    "key":"episode","kind":"episode","title":"First","segments":[{
+                        "key":"media","kind":"video","tracks":tracks
+                    }]
+                }]}
+            });
+            let mut data = [0u8; 4096];
+            let mut offset = 2048;
+            for (op, reply) in [
+                (b'm', manifest),
+                (b'l', json!({"kind":"listings","listings":[]})),
+                (b'c', content),
+            ] {
+                let bytes = serde_json::to_vec(&reply).expect("static reply");
+                let end = offset + bytes.len();
+                assert!(end <= data.len());
+                data[offset..end].copy_from_slice(&bytes);
+                let slot = usize::from(op) * 8;
+                let packed = pack_ptr_len(offset as i32, bytes.len() as i32);
+                data[slot..slot + 8].copy_from_slice(&packed.to_le_bytes());
+                offset = end;
+            }
+            install_from_bytes(dir, &[MODULE, &data].concat(), vec![origin.into()], vec![])
+                .expect("install reviewed fixture")
+        };
+
+    let provider = install(
+        "test.fixture.metadata",
+        PROVIDER,
+        "book/1",
+        &["source.content", "source.metadata"],
+        json!([{"key":"server","kind":"video","label":"Original","cast":true,"seekable":true,
+            "deferred_key":format!("extract/{EXTRACTOR}/opaque")}]),
+    );
+    let extractor = install(
+        EXTRACTOR,
+        MEDIA,
+        "opaque",
+        &[
+            "source.content",
+            "source.extractor",
+            "source.extractor_only",
+        ],
+        json!([
+            {"key":"main","kind":"video","label":"720p","cast":true,"seekable":true,
+                "download":true,"url":format!("{MEDIA}/main.mp4")},
+            {"key":"full","kind":"video","label":"1080p","cast":true,"seekable":true,
+                "download":true,"url":format!("{MEDIA}/full.mp4")},
+            {"key":"captions","kind":"subtitle","label":"English","language":"en",
+                "download":true,"url":format!("{MEDIA}/episode.vtt")}
+        ]),
+    );
+    let selected = WasmSourceSelection::from(&provider);
+    let catalog = super::catalog(dir, &selected, BOOK).expect("metadata work");
+    let server = &catalog[0].choices[0];
+    assert!(server.deferred && server.host.is_empty());
+    assert!(
+        super::resolver::review(dir, &selected, BOOK, &server.id)
+            .expect("offline extractor")
+            .is_none()
+    );
+    let options = || super::options(dir, &selected, BOOK, &server.id, 0).expect("resolve handle");
+    let page = options();
+    let [direct, full] = page.choices.as_slice() else {
+        panic!("expected two video renditions and no separate caption choice");
+    };
+    assert_eq!(direct.label, "720p");
+    assert_eq!(full.label, "1080p");
+    assert_ne!(direct.id, full.id);
+    for row in [direct, full] {
+        assert_eq!(row.subtitles, ["en"]);
+        assert!(row.subtitle_downloads.is_empty());
+        assert!(row.seekable && row.cast_allowed && !row.download_allowed);
+    }
+    assert!(!direct.deferred && !direct.download_allowed);
+    assert_eq!(direct.host, "media.example.test");
+    assert_eq!(direct.format.as_deref(), Some("mp4"));
+    let select = |id: &str| super::select(dir, &selected, BOOK, id);
+    let asset = select(&direct.id).expect("direct handoff");
+    assert_eq!(asset.quality().id, direct.id);
+    assert!(asset.destination_allowed());
+    let hd = select(&full.id).expect("select 1080p by rendition ID");
+    assert_eq!(hd.quality().id, full.id);
+    assert_eq!(asset.choice.url, format!("{MEDIA}/main.mp4"));
+    assert_eq!(hd.choice.url, format!("{MEDIA}/full.mp4"));
+    assert_eq!(hd.progress_key(), asset.progress_key());
+    for selected in [&asset, &hd] {
+        assert!(selected.destination_allowed() && selected.quality().seekable);
+        assert!(!selected.quality().download_allowed);
+        assert_eq!(selected.subtitles(), 1);
+        let caption = &selected.choice.subtitles[0];
+        assert_eq!(caption.language, "en");
+        assert_eq!(caption.url, format!("{MEDIA}/episode.vtt"));
+        assert!(!selected.downloadable_subtitle(0));
+    }
+
+    // Rotate only the extractor session. The metadata choice is still valid,
+    // but its old rendition and the already selected asset are both stale.
+    clear_session(dir, &extractor.id, &extractor.sha256).expect("expire extractor grant");
+    assert!(!asset.still_allowed() && !asset.destination_allowed());
+    assert!(matches!(select(&direct.id), Err(code) if code == STALE));
+    assert!(!hd.still_allowed() && !hd.destination_allowed());
+    assert!(matches!(select(&full.id), Err(code) if code == STALE));
+    let refreshed = options();
+    let fresh = &refreshed.choices[0];
+    assert_ne!(fresh.id, direct.id);
+    let active = select(&fresh.id).expect("fresh extractor grant");
+    assert!(active.destination_allowed());
+    assert_eq!(active.progress_key(), asset.progress_key());
+    let fresh_hd = &refreshed.choices[1];
+    let active_hd = select(&fresh_hd.id).expect("renew 1080p");
+    assert!(active_hd.destination_allowed());
+
+    clear_session(dir, &provider.id, &provider.sha256).expect("expire metadata grant");
+    assert!(!active_hd.still_allowed() && !active_hd.destination_allowed());
+    assert!(matches!(select(&fresh_hd.id), Err(code) if code == STALE));
+    assert!(!active.still_allowed() && !active.destination_allowed());
+    assert!(matches!(select(&fresh.id), Err(code) if code == STALE));
+}
+
+#[test]
 fn an_audio_choice_after_a_video_only_extractor_page_stays_selectable() {
     use serde_json::json;
 
@@ -722,4 +911,74 @@ fn an_audio_choice_after_a_video_only_extractor_page_stays_selectable() {
         .expect("selected audio");
     assert_eq!(selected.quality.id, audio.id);
     assert!(!selected.quality.download_allowed);
+}
+
+#[test]
+fn extractor_preview_rejects_reused_rendition_ids_across_pages() {
+    let track = Track {
+        kind: "video".into(),
+        label: "Video".into(),
+        deferred_key: Some("extract/test.fixture.video/opaque".into()),
+        ..Track::default()
+    };
+    let entry = describe("a".repeat(64), &[], &track, None, None).expect("video server");
+    let segment = Segment::default();
+    let original = || OriginalTrack {
+        rights: &entry,
+        segment: &segment,
+        guide: None,
+    };
+    let pages = |later: &'static str| {
+        move |page: u32, cursor: Option<String>| {
+            let (label, next) = match (page, cursor.as_deref()) {
+                (0, None) => ("720p", Some("more")),
+                (1, Some("more")) => (later, None),
+                _ => panic!("unexpected extractor page"),
+            };
+            Ok(serde_json::from_value(serde_json::json!({
+                "kind":"content", "version":1, "next_cursor":next,
+                "work":{"key":"opaque","kind":"mixed","title":"Edition","parts":[{
+                    "key":"episode","kind":"episode","title":"First","segments":[{
+                        "key":"media","kind":"video","tracks":[
+                            {"key":"main","kind":"video","label":label,
+                             "url":format!("https://fixture.example.test/{page}.mp4")},
+                            {"key":"cc","kind":"subtitle","label":"English","language":"en",
+                             "url":format!("https://fixture.example.test/{page}.vtt")}
+                        ]
+                    }]
+                }]}
+            }))
+            .expect("synthetic extractor response"))
+        }
+    };
+
+    // Different URLs alone cannot distinguish two choices during playback.
+    let mut second = VideoQualityPage::default();
+    let duplicate = extract_choice(
+        "r",
+        original(),
+        &entry.id,
+        Some((1, &mut second)),
+        pages("720p"),
+    );
+    assert!(matches!(duplicate, Err(issue) if issue == INVALID));
+    assert!(second.choices.is_empty());
+
+    let distinct = pages("1080p");
+    extract_choice("r", original(), &entry.id, Some((1, &mut second)), distinct)
+        .expect("distinct second page")
+        .expect("video choice");
+    let [hd] = second.choices.as_slice() else {
+        panic!("only the later rendition should be listed");
+    };
+    assert_eq!(hd.label, "1080p");
+    let selected = extract_choice("r", original(), &hd.id, None, distinct)
+        .expect("select by full ID")
+        .expect("later rendition");
+    assert_eq!(selected.quality.id, hd.id);
+    assert_eq!(selected.choice.url, "https://fixture.example.test/1.mp4");
+    assert_eq!(
+        selected.choice.subtitles[0].url,
+        "https://fixture.example.test/1.vtt"
+    );
 }

@@ -60,6 +60,176 @@ class DownloadPolicyTest {
     }
 
     @Test
+    fun stoppedOrReplacedOwnerCannotCompleteAnExplicitRetry() {
+        val callbacks = mutableListOf<(Boolean) -> Unit>()
+        val replies = mutableListOf<Boolean>()
+        var released = 0
+        var reads = 0
+        fun owner() = NotificationPrompts({ deliver ->
+            callbacks.add(deliver)
+            val release: () -> Unit = { released++ }
+            release
+        }) {
+            reads++
+            true
+        }
+        fun ask(owner: NotificationPrompts) {
+            checkNotNull(owner.begin(library = true) { value, error ->
+                assertNull(error)
+                replies.add(value)
+            }).prompt()
+        }
+
+        val first = owner()
+        ask(first)
+        first.cancel()
+        first.cancel()
+        ask(first)
+        callbacks[0](true)
+        assertEquals(listOf(false), replies)
+        assertEquals(1, released)
+        first.cancel()
+        val replacement = owner()
+        ask(replacement)
+        callbacks[1](true)
+        assertEquals(listOf(false, false), replies)
+        assertEquals(0, reads)
+        callbacks[2](true)
+        assertEquals(listOf(false, false, true), replies)
+        assertEquals(1, reads)
+        assertEquals(3, released)
+    }
+
+    @Test
+    fun failedLaunchAndDenialReleaseTheSlotWithoutAssumingPermission() {
+        val replies = mutableListOf<Boolean>()
+        var attempts = 0
+        var released = 0
+        lateinit var deliver: (Boolean) -> Unit
+        val prompts = NotificationPrompts({ callback ->
+            attempts++
+            if (attempts == 1) throw IllegalStateException("covered")
+            deliver = callback
+            val release: () -> Unit = { released++ }
+            release
+        }) { true }
+        fun request() = checkNotNull(prompts.begin(library = true) { value, error ->
+            assertNull(error)
+            replies.add(value)
+        }).prompt()
+
+        request()
+        assertEquals(listOf(false), replies)
+        request()
+        val denied = deliver
+        denied(false)
+        assertEquals(listOf(false, false), replies)
+        assertEquals(1, released)
+        request()
+        denied(true)
+        assertEquals(2, replies.size)
+        deliver(true)
+        assertEquals(listOf(false, false, true), replies)
+        assertEquals(2, released)
+    }
+
+    @Test
+    fun notificationFailuresRetireTheReplyBeforePlatformCallbacksCanReenter() {
+        val replies = mutableListOf<Pair<Boolean, String?>>()
+        val callbacks = mutableListOf<(Boolean) -> Unit>()
+        var releases = 0
+        var reads = 0
+        val prompts = NotificationPrompts({ deliver ->
+            callbacks.add(deliver)
+            val release: () -> Unit = {
+                releases++
+                deliver(true)
+                if (releases == 2 || releases == 3) throw IllegalStateException("detached")
+            }
+            release
+        }) {
+            reads++
+            if (reads == 1) throw SecurityException("unavailable")
+            true
+        }
+        fun begin(library: Boolean = true) = checkNotNull(prompts.begin(library) { value, error ->
+            replies.add(value to error)
+        })
+
+        begin().prompt()
+        callbacks[0](true)
+        begin().prompt()
+        callbacks[0](true)
+        callbacks[1](true)
+        assertEquals(listOf(false to null, false to null), replies)
+        assertEquals(1, reads)
+        begin().prompt()
+        prompts.cancel()
+        callbacks[2](true)
+        assertEquals(false to null, replies.last())
+        begin().prompt()
+        callbacks[3](true)
+        assertEquals(true to null, replies.last())
+        assertEquals(4, releases)
+        assertEquals(2, reads)
+        begin().finish(false, "downloads.storage")
+        assertEquals(false to "downloads.storage", replies.last())
+        assertEquals(5, replies.size)
+    }
+
+    @Test
+    fun immediateResultStillReleasesOnceAndDistinguishesSavedPolicyFromPermission() {
+        var released = 0
+        val replies = mutableListOf<Boolean>()
+        val prompts = NotificationPrompts({ deliver ->
+            deliver(true)
+            val release: () -> Unit = {
+                released++
+                throw IllegalStateException("detached")
+            }
+            release
+        }) {
+            fail("No authorization lookup after failed detach")
+            true
+        }
+        for (library in listOf(true, false)) {
+            checkNotNull(prompts.begin(library) { value, error ->
+                assertNull(error)
+                replies.add(value)
+            }).prompt()
+        }
+        assertEquals(listOf(false, true), replies)
+        assertEquals(2, released)
+    }
+
+    @Test
+    fun disablingRetiresQueuedAndLaunchedPromptsButDenialKeepsTheSavedPolicy() {
+        val replies = mutableListOf<Boolean>()
+        val callbacks = mutableListOf<(Boolean) -> Unit>()
+        val prompts = NotificationPrompts({ deliver ->
+            callbacks.add(deliver)
+            val release: () -> Unit = {}
+            release
+        }) { error("a download response is not a notification grant") }
+        fun begin() = checkNotNull(prompts.begin(library = false) { value, error ->
+            assertNull(error)
+            replies.add(value)
+        })
+
+        val queued = begin()
+        prompts.cancel(library = false)
+        queued.prompt()
+        assertTrue(callbacks.isEmpty())
+        begin().prompt()
+        prompts.cancel(library = false)
+        callbacks.single()(true)
+        assertEquals(listOf(false, false), replies)
+        begin().prompt()
+        callbacks.last()(false)
+        assertEquals(listOf(false, false, true), replies)
+    }
+
+    @Test
     fun notificationChangesDoNotBroadenAuthorization() {
         val first = DownloadPolicy.from(request, null) { 18 }
         val update = request + mapOf(

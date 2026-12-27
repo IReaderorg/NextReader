@@ -4,10 +4,15 @@ from contextlib import ExitStack
 from graphlib import CycleError, TopologicalSorter
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
 import time
+from zipfile import BadZipFile, ZipFile
+from zlib import error as CompressionError
+
+from cli_package import check_binary_paths
 
 from . import VerificationError
 from .failures import android_result, cargo_result, flutter_result
@@ -64,6 +69,50 @@ def _pub_lock(path):
         return None
 
 
+def _windows_bundle_ready(app):
+    # Flutter selects its host architecture. Another build tree can be stale.
+    override = os.environ.get("FLUTTER_HOST_ARCH", "").lower()
+    arch = override if override in ("x64", "arm64") else (
+        "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
+    )
+    bundle = app / "build/windows" / arch / "runner/Release"
+    runner = bundle / "nextreader.exe"
+    if runner.is_symlink() or not runner.is_file() or not runner.stat().st_size:
+        return False
+    forbidden = {"nextreader_speech.lib", "nextreader_vault.lib"}
+    try:
+        home = Path.home()
+        for item in bundle.rglob("*"):
+            if item.is_symlink() or item.name.casefold() in forbidden:
+                return False
+            if item.suffix.lower() in (".exe", ".dll", ".so"):
+                with item.open("rb") as stream:
+                    check_binary_paths(stream, (home,))
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return True
+
+
+def _android_bundle_ready(apk):
+    # The platform check covers identity, ABI and required entries. Scan the
+    # compiled libraries too. Flutter can embed the registrant's file URI.
+    if apk.is_symlink() or not apk.is_file():
+        return False
+    try:
+        home = Path.home()
+        with ZipFile(apk) as package:
+            libraries = [item for item in package.infolist()
+                         if item.filename.startswith("lib/") and item.filename.endswith(".so")]
+            if not libraries or sum(item.file_size for item in libraries) > 512 * 1024 * 1024:
+                return False
+            for item in libraries:
+                with package.open(item) as stream:
+                    check_binary_paths(stream, (home,))
+    except (OSError, RuntimeError, ValueError, BadZipFile, EOFError, CompressionError):
+        return False
+    return True
+
+
 def _check(step, root, release_lock=None):
     def lock_current():
         if release_lock is None:
@@ -82,6 +131,14 @@ def _check(step, root, release_lock=None):
         row = {"status": "passed" if code == 0 else "failed", "exitCode": code}
         if invalid_lock:
             row["hint"] = "pubspec.lock changed or is unavailable. Discard release outputs before rebuilding."
+        elif code == 0 and step.key == "windows.package" and not _windows_bundle_ready(root / step.cwd):
+            row.update(status="failed", exitCode=1,
+                       hint="Check the Windows release runner, exclude static libraries and build outside the user profile.")
+        elif code == 0 and step.key == "android.package" and not _android_bundle_ready(
+            root / "app/build/app/outputs/flutter-apk/app-release.apk"
+        ):
+            row.update(status="failed", exitCode=1,
+                       hint="Check the APK libraries and rebuild outside the user profile.")
         elif code and suites and step.key == "flutter.test":
             row["hint"] = "From app, run flutter test --no-pub " + " ".join(suites)
         elif code and suites and step.key == "native.android":

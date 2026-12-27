@@ -4006,13 +4006,21 @@ Future<OfflineCaptionList?> offlineMediaCaptions({
 Future<OfflineCaptionList> offlineMediaSaveCaption({
   required String dir,
   required String id,
-  required OfflineCaptionSave request,
+  required String ticket,
+  required int index,
+  required String language,
+  required String revision,
+  int? replace,
   required bool approved,
   required bool incognito,
 }) async {
   final value = await httpApiClient.call('offline_media_save_caption', {
     'id': id,
-    'request': request.toJson(),
+    'ticket': ticket,
+    'index': index,
+    'language': language,
+    'revision': revision,
+    'replace': replace,
     'approved': approved,
     'incognito': incognito,
   });
@@ -4409,11 +4417,17 @@ Future<String> wasmAttachmentPrepareImport({
   required String db,
   required String dir,
   required WasmSourceSelection selection,
-  required AttachmentImportRequest request,
+  required String bookUrl,
+  required String id,
+  required List<String> approvedOrigins,
+  required String operationId,
   required bool consent,
 }) async => (await httpApiClient.call('wasm_attachment_prepare_import', {
   'selection': selection.toJson(),
-  'request': request.toJson(),
+  'bookUrl': bookUrl,
+  'id': id,
+  'approvedOrigins': approvedOrigins,
+  'operationId': operationId,
   'consent': consent,
 })) as String;
 
@@ -4421,12 +4435,18 @@ Future<int> wasmAttachmentFinishImport({
   required String db,
   required String dir,
   required WasmSourceSelection selection,
-  required AttachmentImportRequest request,
+  required String bookUrl,
+  required String id,
+  required List<String> approvedOrigins,
+  required String operationId,
   required String receipt,
   required bool consent,
 }) async => (await httpApiClient.call('wasm_attachment_finish_import', {
   'selection': selection.toJson(),
-  'request': request.toJson(),
+  'bookUrl': bookUrl,
+  'id': id,
+  'approvedOrigins': approvedOrigins,
+  'operationId': operationId,
   'receipt': receipt,
   'consent': consent,
 })) as int;
@@ -4496,12 +4516,20 @@ Future<VideoResolutionReview?> wasmVideoResolutionPlan({
 Future<VideoQualityPage> wasmVideoResolve({
   required String dir,
   required WasmSourceSelection selection,
-  required VideoResolutionRequest request,
+  required String bookUrl,
+  required String choiceId,
+  required int page,
+  required String token,
+  required String operationId,
   required bool consent,
 }) async {
   final value = await httpApiClient.call('wasm_video_resolve', {
     'selection': selection.toJson(),
-    'request': request.toJson(),
+    'bookUrl': bookUrl,
+    'choiceId': choiceId,
+    'page': page,
+    'token': token,
+    'operationId': operationId,
     'consent': consent,
   });
   return _one(value, VideoQualityPage.fromJson);

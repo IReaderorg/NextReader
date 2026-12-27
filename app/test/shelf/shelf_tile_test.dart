@@ -590,6 +590,24 @@ void main() {
         await tester.tap(resume);
         expect(resumed, layout.index + 1);
       }
+      const large = Book(
+        id: 4,
+        title: 'نور',
+        author: 'B',
+        count: 12345,
+        downloaded: 0,
+      );
+      await mount(large, ShelfLayout.compact, defaults);
+      final number = labels.formatNumber(large.count);
+      expect(number, isNot('12345'));
+      final badge = find.text(number);
+      expect(badge, findsOneWidget);
+      final spoken = labels.shelfBadge(labels.unread, number);
+      expect(tester.getSemantics(badge).label, contains(spoken));
+      await mount(large, ShelfLayout.list, defaults);
+      expect(find.text(spoken), findsOneWidget);
+      expect(find.text(number), findsNothing);
+
       await mount(
         const Book(id: 3, title: 'Unknown', author: '', count: 1),
         ShelfLayout.compact,

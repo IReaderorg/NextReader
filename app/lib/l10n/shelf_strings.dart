@@ -78,8 +78,8 @@ extension ShelfStrings on AppStrings {
   String get shelfAutomatic =>
       _text('shelf.automatic', 'Show automatic categories');
   String get shelfOpenLast => _text('shelf.openLast', 'Open last chapter');
-  String shelfBadge(String label, int count) =>
-      _text('shelf.badge', '{0} {1}', [label, formatNumber(count)]);
+  String shelfBadge(String label, String formattedCount) =>
+      _text('shelf.badge', '{0} {1}', [label, formattedCount]);
   String get shelfUnfile =>
       _text('shelf.unfile', 'Remove from favorites and categories?');
   String shelfUnfileDetails(int count) =>

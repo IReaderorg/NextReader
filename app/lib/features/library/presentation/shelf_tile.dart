@@ -160,9 +160,10 @@ class _BookBadges extends StatelessWidget {
     );
 
     Widget count(String name, int value, Color fill, Color foreground) {
-      final label = strings.shelfBadge(name, value);
+      final number = strings.formatNumber(value);
+      final label = strings.shelfBadge(name, number);
       final item = badge(
-        inline ? label : strings.formatNumber(value),
+        inline ? label : number,
         fill,
         foreground,
         label: label,

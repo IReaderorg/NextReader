@@ -68,6 +68,53 @@ internal fun launchNotificationPermission(
     launch(android.Manifest.permission.POST_NOTIFICATIONS)
 }
 
+// Callers disarm the recipient first. A broken registry must not prevent
+// another launcher from being detached or consume a pending Flutter reply.
+internal fun unregisterActivityResult(release: () -> Unit): Boolean = try {
+    release()
+    true
+} catch (_: Exception) {
+    false
+}
+
+// Android restores registry keys across recreation, but a Flutter result
+// belongs to one engine attachment. Never reuse an earlier attachment's key.
+internal class ReaderDocumentResult<T>(kind: String) {
+    val key = "dev.nextreader.app.picker." + kind + ":" + java.util.UUID.randomUUID()
+    private var pending: ((T) -> Unit)? = null
+
+    fun launch(receive: (T) -> Unit, open: () -> Unit) {
+        check(pending == null)
+        pending = receive
+        try {
+            open()
+        } catch (failure: Exception) {
+            pending = null
+            throw failure
+        }
+    }
+
+    fun deliver(value: T) {
+        val receive = pending ?: return
+        pending = null
+        receive(value)
+    }
+
+    fun detach() {
+        pending = null
+    }
+}
+
+internal fun detachReaderPickers(
+    document: ReaderDocumentResult<*>, books: ReaderDocumentResult<*>,
+    releaseDocument: () -> Unit, releaseBooks: () -> Unit,
+) {
+    document.detach()
+    books.detach()
+    unregisterActivityResult(releaseDocument)
+    unregisterActivityResult(releaseBooks)
+}
+
 open class MainActivity : FlutterFragmentActivity() {
     private var tracking: MethodChannel? = null
     private var translation: MethodChannel? = null
@@ -75,19 +122,8 @@ open class MainActivity : FlutterFragmentActivity() {
     private var deepLinks: MethodChannel? = null
     private var folders: BackupFolders? = null
     private var downloads: DownloadPlugin? = null
-    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        downloads?.permissionResult()
-    }
     private var photos: ReaderPhotoChannel? = null
-    private val photoDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
-        photos?.selected(it)
-    }
-    private var bookPickerOwner: ReaderPhotoChannel? = null
-    private val bookDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
-        val owner = bookPickerOwner
-        bookPickerOwner = null
-        if (owner === photos) owner?.selectedBooks(it)
-    }
+    private var detachPickers: (() -> Unit)? = null
     private lateinit var readerLinks: ReaderDeepLinks
     private val readerKeys = ReaderKeys { display?.invokeMethod("volumeKey", it) }
     private var readerResumed = false
@@ -172,29 +208,59 @@ open class MainActivity : FlutterFragmentActivity() {
         ).also { it.setMethodCallHandler(DeviceTranslation::handle) }
         folders?.close()
         folders = BackupFolders(this, flutterEngine.dartExecutor.binaryMessenger)
+        detachPickers?.invoke()
         photos?.close()
-        photos = ReaderPhotoChannel(
+        val document = ReaderDocumentResult<Uri?>("document")
+        val books = ReaderDocumentResult<List<Uri>>("books")
+        // Register inside the chooser's existing failure boundary. A failed
+        // registration can retry without leaving a half-attached engine.
+        val photoDocument = lazy(LazyThreadSafetyMode.NONE) {
+            activityResultRegistry.register(
+                document.key, ActivityResultContracts.OpenDocument(),
+            ) { document.deliver(it) }
+        }
+        val bookDocuments = lazy(LazyThreadSafetyMode.NONE) {
+            activityResultRegistry.register(
+                books.key, ActivityResultContracts.OpenMultipleDocuments(),
+            ) { books.deliver(it) }
+        }
+        detachPickers = {
+            detachReaderPickers(
+                document, books,
+                { if (photoDocument.isInitialized()) photoDocument.value.unregister() },
+                { if (bookDocuments.isInitialized()) bookDocuments.value.unregister() },
+            )
+        }
+        lateinit var owner: ReaderPhotoChannel
+        owner = ReaderPhotoChannel(
             applicationContext, flutterEngine.dartExecutor.binaryMessenger,
             launchBooks = {
-                check(readerResumed && hasWindowFocus() && !isFinishing && !isDestroyed)
-                check(bookPickerOwner == null)
-                bookPickerOwner = checkNotNull(photos)
-                try {
-                    bookDocuments.launch(arrayOf("*/*"))
-                } catch (failure: Exception) {
-                    bookPickerOwner = null
-                    throw failure
-                }
+                check(photos === owner && readerResumed && hasWindowFocus() && !isFinishing && !isDestroyed)
+                books.launch(owner::selectedBooks) { bookDocuments.value.launch(arrayOf("*/*")) }
             },
         ) { backup ->
-            check(readerResumed && hasWindowFocus())
-            photoDocument.launch(if (backup) arrayOf("*/*") else arrayOf("image/png", "image/jpeg"))
+            check(photos === owner && readerResumed && hasWindowFocus() && !isFinishing && !isDestroyed)
+            document.launch(owner::selected) {
+                photoDocument.value.launch(if (backup) arrayOf("*/*") else arrayOf("image/png", "image/jpeg"))
+            }
         }
+        photos = owner
         downloads?.close()
-        downloads = DownloadPlugin(applicationContext, flutterEngine.dartExecutor.binaryMessenger) {
-            launchNotificationPermission(
-                readerResumed, hasWindowFocus(), isFinishing, isDestroyed, permission::launch,
-            )
+        downloads = DownloadPlugin(applicationContext, flutterEngine.dartExecutor.binaryMessenger) { deliver ->
+            // A restored result must never be routed to a new engine or a later retry.
+            val launcher = activityResultRegistry.register(
+                "notifications:" + java.util.UUID.randomUUID(),
+                ActivityResultContracts.RequestPermission(),
+            ) { granted -> deliver(granted) }
+            try {
+                launchNotificationPermission(
+                    readerResumed, hasWindowFocus(), isFinishing, isDestroyed, launcher::launch,
+                )
+            } catch (failure: Exception) {
+                unregisterActivityResult(launcher::unregister)
+                throw failure
+            }
+            launcher::unregister
         }
 
         tracking?.setMethodCallHandler(null)
@@ -330,6 +396,11 @@ open class MainActivity : FlutterFragmentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        downloads?.stop()
+        super.onStop()
+    }
+
     private fun onValidatedWifi(): Boolean = try {
         val manager = getSystemService(ConnectivityManager::class.java)
         val caps = manager?.getNetworkCapabilities(manager.activeNetwork)
@@ -350,9 +421,10 @@ open class MainActivity : FlutterFragmentActivity() {
         readerResumed = false
         readerImmersive(false)
         readerBrightness.update(null)
+        detachPickers?.invoke()
+        detachPickers = null
         photos?.close()
         photos = null
-        bookPickerOwner = null
         readerKeys.enabled = false
         folders?.close()
         folders = null

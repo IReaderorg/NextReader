@@ -879,7 +879,10 @@ class _BookPickerState extends State<_BookPicker> {
                     when language.isNotEmpty)
                   language,
                 if (book.downloaded case final downloaded?)
-                  s.shelfBadge(s.downloadedChapters, downloaded),
+                  s.shelfBadge(
+                    s.downloadedChapters,
+                    s.formatNumber(downloaded),
+                  ),
               ].join(' · '),
             ),
             onTap: () {

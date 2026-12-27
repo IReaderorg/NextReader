@@ -25,38 +25,6 @@ class AttachmentCatalog {
           truncated == other.truncated;
 }
 
-/// One reviewed publication, shared by preparation and commit. Consent is checked separately at each step.
-class AttachmentImportRequest {
-  final String bookUrl;
-  final String id;
-  final List<String> approvedOrigins;
-  final String operationId;
-
-  const AttachmentImportRequest({
-    required this.bookUrl,
-    required this.id,
-    required this.approvedOrigins,
-    required this.operationId,
-  });
-
-  @override
-  int get hashCode =>
-      bookUrl.hashCode ^
-      id.hashCode ^
-      approvedOrigins.hashCode ^
-      operationId.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is AttachmentImportRequest &&
-          runtimeType == other.runtimeType &&
-          bookUrl == other.bookUrl &&
-          id == other.id &&
-          approvedOrigins == other.approvedOrigins &&
-          operationId == other.operationId;
-}
-
 class AttachmentItem {
   final String id;
   final String kind;

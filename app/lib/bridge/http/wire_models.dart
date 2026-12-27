@@ -8551,39 +8551,6 @@ class OfflineCaptionList {
   };
 }
 
-class OfflineCaptionSave {
-  final String ticket;
-  final int index;
-  final String language;
-  final String revision;
-  final int? replace;
-
-  const OfflineCaptionSave({
-    required this.ticket,
-    required this.index,
-    required this.language,
-    required this.revision,
-    this.replace,
-  });
-
-  factory OfflineCaptionSave.fromJson(Map<String, dynamic> json) =>
-      OfflineCaptionSave(
-        ticket: json['ticket'] as String,
-        index: (json['index'] as num).toInt(),
-        language: json['language'] as String,
-        revision: json['revision'] as String,
-        replace: (json['replace'] as num?)?.toInt(),
-      );
-
-  Map<String, dynamic> toJson() => {
-    'ticket': ticket,
-    'index': index,
-    'language': language,
-    'revision': revision,
-    'replace': replace,
-  };
-}
-
 class OfflineEdition {
   final OfflineEpisode episode;
   final String? language;
@@ -9312,35 +9279,6 @@ class AttachmentCatalog {
   Map<String, dynamic> toJson() => {
     'items': [for (final e in items) e.toJson()],
     'truncated': truncated,
-  };
-}
-
-class AttachmentImportRequest {
-  final String bookUrl;
-  final String id;
-  final List<String> approvedOrigins;
-  final String operationId;
-
-  const AttachmentImportRequest({
-    required this.bookUrl,
-    required this.id,
-    required this.approvedOrigins,
-    required this.operationId,
-  });
-
-  factory AttachmentImportRequest.fromJson(Map<String, dynamic> json) =>
-      AttachmentImportRequest(
-        bookUrl: json['bookUrl'] as String,
-        id: json['id'] as String,
-        approvedOrigins: List<String>.from(json['approvedOrigins'] as List),
-        operationId: json['operationId'] as String,
-      );
-
-  Map<String, dynamic> toJson() => {
-    'bookUrl': bookUrl,
-    'id': id,
-    'approvedOrigins': List<String>.from(approvedOrigins),
-    'operationId': operationId,
   };
 }
 
@@ -10248,39 +10186,6 @@ class VideoQualityPage {
   Map<String, dynamic> toJson() => {
     'choices': [for (final e in choices) e.toJson()],
     'hasNextPage': hasNextPage,
-  };
-}
-
-class VideoResolutionRequest {
-  final String bookUrl;
-  final String choiceId;
-  final int page;
-  final String token;
-  final String operationId;
-
-  const VideoResolutionRequest({
-    required this.bookUrl,
-    required this.choiceId,
-    required this.page,
-    required this.token,
-    required this.operationId,
-  });
-
-  factory VideoResolutionRequest.fromJson(Map<String, dynamic> json) =>
-      VideoResolutionRequest(
-        bookUrl: json['bookUrl'] as String,
-        choiceId: json['choiceId'] as String,
-        page: (json['page'] as num).toInt(),
-        token: json['token'] as String,
-        operationId: json['operationId'] as String,
-      );
-
-  Map<String, dynamic> toJson() => {
-    'bookUrl': bookUrl,
-    'choiceId': choiceId,
-    'page': page,
-    'token': token,
-    'operationId': operationId,
   };
 }
 

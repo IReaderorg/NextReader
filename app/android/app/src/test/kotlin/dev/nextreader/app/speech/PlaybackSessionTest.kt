@@ -267,6 +267,26 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun lateCompletionAfterALiveSwitchCannotFinishTheReplacementOrConsumeItsSuccessor() {
+        val current = PlaybackSession(chapter).apply { ready = true }
+        val previous = requireNotNull(current.next())
+        val target = Chapter("b", "Next", "New text.")
+        val replacement = requireNotNull(current.replace(chapter.id, target))
+        current.pause()
+        val next = Chapter("c", "Last", "More prose.")
+        replacement.enqueue(target.id, next)
+        val active = requireNotNull(replacement.next())
+
+        assertFalse(replacement.complete(previous.id))
+        assertTrue(replacement.active(active.id))
+        assertEquals(0, replacement.bookmark.offset)
+        assertNull(replacement.takeNextChapter())
+        assertTrue(replacement.complete(active.id))
+        assertEquals(next, replacement.takeNextChapter())
+        assertNull(replacement.takeNextChapter())
+    }
+
+    @Test
     fun tapSeekRequiresExactChapterAndValidUtf16AndKeepsPause() {
         val tapped = Chapter("tap", "Testing", "First\n🪶 paragraph.\nLast.  ", offset = 6)
         val session = PlaybackSession(tapped).apply { ready = true }
