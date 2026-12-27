@@ -111,6 +111,20 @@ impl Task {
         self.current(SqliteLibrary::open(db)?.connection())
     }
 
+    // Recheck the approved copy before each dispatch, including retries.
+    // Frequent host liveness probes stay independent of chapter size.
+    fn dispatchable(&self, db: &str, paced: Option<SqliteLibrary>) -> Result<bool, String> {
+        if self.cancelled() {
+            return Ok(false);
+        }
+        let mut library = match paced {
+            Some(library) => library,
+            None => SqliteLibrary::open(db)?,
+        };
+        let conn = library.connection();
+        Ok(self.still_matches(conn)? && !self.cancelled() && self.current(conn)?)
+    }
+
     fn still_matches(&self, conn: &Connection) -> Result<bool, String> {
         match &self.repair_token {
             Some(token) => {
@@ -222,26 +236,35 @@ type Fetch<'a> = dyn Fn(&Task, &(dyn Fn() -> bool + Sync)) -> Result<ChapterPart
 
 /// Only queued chapter transfers wait. Interactive reads never enter this path.
 /// Wait outside SQLite and source locks, waking promptly on cancellation or
-/// a policy change. Retries use the worker's existing backoff separately.
-fn pace(db: &str, lease: &Lease, task: &Task) -> Result<(), String> {
+/// a policy change. If no wait is needed, reuse the open connection for
+/// the first dispatch check. Retries use the worker's backoff separately.
+fn pace(db: &str, lease: &Lease, task: &Task) -> Result<Option<SqliteLibrary>, String> {
     loop {
+        if task.cancelled() {
+            return Ok(None);
+        }
         let version = lease.version();
-        let millis = SqliteLibrary::open(db)?
+        let mut library = SqliteLibrary::open(db)?;
+        let millis = library
             .connection()
-            .query_row(
+            .prepare_cached(
                 "SELECT max(0, min(delay_ms, 10000,
                     completed_ms + delay_ms - CAST(unixepoch('subsec')*1000 AS INTEGER)))
              FROM download_pacing WHERE singleton=1",
-                [],
-                |row| row.get::<_, u32>(0),
             )
+            .map_err(db_error)?
+            .query_row([], |row| row.get::<_, u32>(0))
             .map_err(db_error)?;
+        if millis == 0 {
+            return Ok(Some(library));
+        }
+        drop(library);
         let start = std::time::Instant::now();
         let budget = Duration::from_millis(u64::from(millis));
         loop {
             let remaining = budget.saturating_sub(start.elapsed());
             if remaining.is_zero() || task.cancelled() {
-                return Ok(());
+                return Ok(None);
             }
             // JNI may revoke a scheduled slice without signalling the lease.
             let wait = if task.deferred.is_some() {
@@ -252,7 +275,7 @@ fn pace(db: &str, lease: &Lease, task: &Task) -> Result<(), String> {
             lease.wait(version, wait);
             if lease.version() != version {
                 if !task.pending(db)? {
-                    return Ok(());
+                    return Ok(None);
                 }
                 break;
             }
@@ -272,17 +295,11 @@ fn payload_rate(bytes: u64, elapsed: Duration) -> Option<u32> {
 
 fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Result<bool, String> {
     lease.begin(task)?;
-    pace(db, lease, task)?;
+    let mut paced = pace(db, lease, task)?;
     let mut retries = BACKOFF.into_iter();
     loop {
         let version = lease.version();
-        // Recheck the approved copy before each dispatch, including retries.
-        // Leave the frequent host liveness probes independent of chapter size.
-        if (task.repair_token.is_some()
-            && !task.still_matches(SqliteLibrary::open(db)?.connection())?)
-            || task.cancelled()
-            || !task.pending(db)?
-        {
+        if !task.dispatchable(db, paced.take())? {
             return task.checkpoint(db, lease, Err(Failure::Changed.into()));
         }
         let active = || !task.cancelled() && task.pending(db).unwrap_or(false);
