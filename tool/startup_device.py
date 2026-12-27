@@ -91,12 +91,10 @@ def preserve(home, source):
     return verified_copy(home, expected)
 
 
-def command(args, *, wait=20, quiet=False, allow_absent=False):
+def command(args, *, wait=20, quiet=False):
     result = subprocess.run(args, cwd=ROOT, timeout=wait, check=False,
                             stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL if quiet else subprocess.PIPE)
-    if allow_absent and result.returncode == 1 and not result.stdout:
-        return ''
     require(result.returncode == 0, 'probe_command_failed')
     raw = result.stdout or b''
     require(len(raw) <= 1024 * 1024, 'oversize')
@@ -147,8 +145,12 @@ class Device:
         return installed_digest(self.shell('toybox','sha256sum',path),path)
 
     def pid(self):
-        pid = self.shell('pidof',PACKAGE,allow_absent=True)
-        require(not pid or re.fullmatch(r'[1-9][0-9]{0,8}',pid), 'unknown_process')
+        # A disconnected adb also exits 1 with empty stdout. Only the device
+        # can confirm that pidof ran and found no matching process.
+        pid = self.shell(f'pidof {PACKAGE} || {{ [ "$?" = 1 ] && echo stopped; }}')
+        if pid == 'stopped':
+            return ''
+        require(re.fullmatch(r'[1-9][0-9]{0,8}',pid), 'unknown_process')
         return pid
 
     def build(self, home):

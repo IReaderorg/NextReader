@@ -113,18 +113,31 @@ function adb {
         $global:stopped++
         return
     }
-    if ($args -contains 'pidof') { return '123' }
+    if ($args -contains 'pidof') {
+        if ($global:reported -and $mode -eq 'exited') {
+            if ($args[-1] -like '*echo stopped*') { return 'stopped' }
+            $global:LASTEXITCODE = 1
+            return
+        }
+        if ($global:reported -and $mode -eq 'lost') { $global:LASTEXITCODE = 1; return }
+        if ($global:reported -and $mode -eq 'multiple') { return '123','456' }
+        return '123'
+    }
     if ($args -notcontains 'logcat') { throw 'Unexpected command' }
     'sensitive'
     'NextReader probe old passed (99 cases)'
     "NextReader probe $global:ticket passed (1 cases) sensitive"
     "NextReader progress $global:ticket 4"
-    if ($mode -eq 'passed') { "NextReader probe $global:ticket passed (5 cases)" }
+    if ($mode -in 'passed','lost','multiple','exited') {
+        $global:reported = $true
+        "NextReader probe $global:ticket passed (5 cases)"
+    }
     if ($mode -eq 'case') { "NextReader probe $global:ticket failed (5 cases) at 3" }
     if ($mode -eq 'empty') { "NextReader probe $global:ticket failed (0 cases) at 0" }
 }
 $global:stopped=0
-foreach ($mode in 'passed','case','empty','timeout') {
+foreach ($mode in 'passed','case','empty','timeout','lost','multiple','exited') {
+    $global:reported = $false
     try { & ./tool/android-probe.ps1 -Device synthetic; "success $mode" }
     catch { "failure $mode" }
 }
@@ -137,5 +150,59 @@ foreach ($mode in 'passed','case','empty','timeout') {
             self.assertIn(b"stopped 4", output.stdout)
             self.assertIn(b"success passed", output.stdout)
             self.assertNotIn(b"success case", output.stdout)
+            self.assertIn(b"failure lost", output.stdout)
+            self.assertIn(b"failure multiple", output.stdout)
+            self.assertIn(b"success exited", output.stdout)
+            self.assertEqual(output.stdout.count(b"NextReader probe passed"), 2)
             for reason in (b"case 3", b"empty", b"timeout 4"):
                 self.assertIn(b"NextReader Android failure " + reason, output.stdout)
+
+    def test_render_disconnect_requires_proof_before_cleanup_and_success(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            shutil.copyfile(ROOT / "tool/render-probe.ps1", root / "render-probe.ps1")
+            (root / "install-android.ps1").write_text(
+                "param($ProbeId)\n$global:ticket=$ProbeId\n", encoding="utf-8")
+            fake = r"""
+function Start-Sleep { param($Seconds) }
+function python {
+    if ($global:phase -ne 'exited') { throw 'Unexpected report' }
+    $global:LASTEXITCODE = 0
+    'reported after exit'
+}
+function adb {
+    $global:LASTEXITCODE = 0
+    if ($args -contains 'get-state') { return 'device' }
+    if ($args -contains 'start') { return }
+    if ($args -contains 'force-stop') { $global:stopped++; return }
+    if ($args -contains 'pidof') {
+        if ($global:reported) {
+            if ($global:phase -eq 'exited' -and $args[-1] -like '*echo stopped*') { return 'stopped' }
+            $global:LASTEXITCODE = 1
+            return
+        }
+        return '123'
+    }
+    if ($args -notcontains 'logcat') { throw 'Unexpected command' }
+    if ($global:phase -eq 'before') { $global:LASTEXITCODE = 1; return }
+    $global:reported = $true
+    "NextReader render $global:ticket " + '{"seq":0,"kind":"start","workload":{}}'
+    "NextReader render $global:ticket " + '{"seq":1,"kind":"complete"}'
+}
+$global:stopped=0
+foreach ($global:phase in 'before','after','exited') {
+    $global:reported = $false
+    & ./render-probe.ps1 -Device synthetic -Lab 1
+    "result $LASTEXITCODE"
+}
+"stopped $global:stopped"
+"""
+            (root / "host.ps1").write_text(fake, encoding="utf-8")
+            output = subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-File", "host.ps1"],
+                                    cwd=root, capture_output=True, timeout=30, check=True)
+            self.assertIn(b"probe_interrupted", output.stdout)
+            self.assertIn(b"probe_cleanup_failed", output.stdout)
+            self.assertEqual(output.stdout.count(b"result 2"), 2)
+            self.assertIn(b"reported after exit", output.stdout)
+            self.assertEqual(output.stdout.count(b"result 0"), 1)
+            self.assertIn(b"stopped 0", output.stdout)

@@ -132,9 +132,12 @@ def journey(device, apk, mode, iteration):
         raise Invalid('probe_timed_out')
     finally:
         # Only the foreground process just started, under the same signed APK.
-        require(device.installed()==expected and device.pid()==pid,'cleanup_scope_changed')
-        device.shell('am','force-stop','--user',device.user,PACKAGE)
-        require(not device.pid(),'cleanup_failed')
+        require(device.installed()==expected, 'cleanup_scope_changed')
+        current = device.pid()
+        if current != '':  # Only a device-confirmed exit skips force-stop.
+            require(current == pid, 'cleanup_scope_changed')
+            device.shell('am','force-stop','--user',device.user,PACKAGE)
+            require(not device.pid(),'cleanup_failed')
 
 
 def prepare(device, home, action):

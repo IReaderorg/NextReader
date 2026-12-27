@@ -20,16 +20,18 @@ $package = 'dev.nextreader.app.probe'
 $nonce = [Guid]::NewGuid().ToString('N')
 $marker = "NextReader render $nonce "
 $problem = 'probe_unavailable'
-$process = $null
+$ownedProcess = $null
 
 function Stop-ReaderRenderProbe {
     param([string] $StartedProcess)
     if (!$StartedProcess -or $StartedProcess -notmatch '^\d+$') { return }
-    $current = adb -s $Device shell pidof $package 2>$null
-    if (!$LASTEXITCODE -and $current -is [string] -and $current -ceq $StartedProcess) {
-        adb -s $Device shell am force-stop $package *> $null
-        if ($LASTEXITCODE) { throw 'Probe cleanup failed.' }
+    $current = adb -s $Device shell pidof $package '|| { [ $? = 1 ] && echo stopped; }' 2>$null
+    if (!$LASTEXITCODE -and $current -is [string] -and $current -ceq 'stopped') { return }
+    if ($LASTEXITCODE -or $current -isnot [string] -or $current -cne $StartedProcess) {
+        throw 'Cannot confirm render probe ownership.'
     }
+    adb -s $Device shell am force-stop $package *> $null
+    if ($LASTEXITCODE) { throw 'Probe cleanup failed.' }
 }
 
 try {
@@ -84,6 +86,7 @@ try {
                 throw 'Missing or repeated event.'
             }
             $events.Add($marker + $json)
+            $ownedProcess = $process
             if ($row.kind -in @('complete','failed')) {
                 $finished = $true
                 break
@@ -92,8 +95,8 @@ try {
     } until ($finished -or [DateTime]::UtcNow -ge $deadline)
     if (!$finished) { throw 'Timed out.' }
     $problem = 'probe_cleanup_failed'
+    $ownedProcess = $null
     Stop-ReaderRenderProbe -StartedProcess $process
-    $process = $null
     $problem = 'invalid_measurement'
     $arguments = @('-B', "$PSScriptRoot/render_report.py", '--lab', $Lab)
     if ($Baseline) { $arguments += @('--baseline', $Baseline) }
@@ -105,9 +108,9 @@ try {
     Write-Output (@{version=1; error=$problem} | ConvertTo-Json -Compress)
     exit 2
 } finally {
-    if ($process) {
+    if ($ownedProcess) {
         try {
-            Stop-ReaderRenderProbe -StartedProcess $process
+            Stop-ReaderRenderProbe -StartedProcess $ownedProcess
         } catch {
             # The selected device may have disconnected during a failed run.
         }

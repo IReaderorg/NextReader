@@ -54,6 +54,23 @@ class Scope(unittest.TestCase):
             with self.assertRaises(Invalid):
                 device.installed_digest(bad, APK)
 
+    def test_disconnected_adb_cannot_confirm_a_stopped_startup_probe(self):
+        target = device.Device('synthetic')
+        with patch.object(device.subprocess, 'run') as run:
+            run.return_value = Mock(returncode=1, stdout=b'')
+            with self.assertRaisesRegex(Invalid, 'probe_command_failed'):
+                target.pid()
+            run.return_value = Mock(returncode=1, stdout=b'stopped\n')
+            with self.assertRaisesRegex(Invalid, 'probe_command_failed'):
+                target.pid()
+            run.return_value = Mock(returncode=0, stdout=b'')
+            with self.assertRaisesRegex(Invalid, 'unknown_process'):
+                target.pid()
+            run.return_value = Mock(returncode=0, stdout=b'stopped\n')
+            self.assertEqual(target.pid(), '')
+            run.return_value = Mock(returncode=0, stdout=b'42\n')
+            self.assertEqual(target.pid(), '42')
+
     def test_no_other_package_or_incompatible_upgrade(self):
         old = device.identity(identity())
         other = device.identity(identity(owner=NONCE))
@@ -141,6 +158,22 @@ class Scope(unittest.TestCase):
                 probe.prepare(target,Path('.'),'upgrade')
             self.assertEqual(check.call_args.args[2:],('check',0))
             target.install.assert_not_called()
+
+    def test_verified_startup_may_exit_before_cleanup_but_cannot_change_pid(self):
+        for current in ('', '15'):
+            target = Mock(user='0')
+            target.installed.return_value = DIGEST
+            target.pid.side_effect = ['', '14', '14', current]
+            target.shell.return_value = 'Status: ok'
+            target.adb.return_value = line(dict(version=1, kind='verified', iteration=0))
+            with patch.object(probe.secrets, 'token_hex', return_value=NONCE):
+                if current:
+                    with self.assertRaisesRegex(Invalid, 'cleanup_scope_changed'):
+                        probe.journey(target, dict(digest=DIGEST, owner=OWNER), 'check', 0)
+                else:
+                    probe.journey(target, dict(digest=DIGEST, owner=OWNER), 'check', 0)
+            self.assertEqual(target.shell.call_count, 1)
+            self.assertEqual(target.shell.call_args.args[:2], ('am', 'start'))
 
     def test_exact_hash_is_required_before_post_launch_cleanup(self):
         target = Mock(user='0')

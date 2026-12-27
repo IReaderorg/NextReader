@@ -15,11 +15,12 @@ try {
     if ($LASTEXITCODE) { throw 'Probe launch failed.' }
     $deadline = [DateTime]::UtcNow.AddMinutes(2)
     $completed = 0
+    $passed = $null
     do {
         Start-Sleep -Seconds 2
         $stage = 'process'
         $process = adb -s $Device shell pidof $package
-        if ($LASTEXITCODE -or $process -notmatch '^\d+$') { throw 'Probe process exited.' }
+        if ($LASTEXITCODE -or $process -isnot [string] -or $process -notmatch '^\d+$') { throw 'Probe process exited.' }
         $stage = 'log'
         $lines = adb -s $Device logcat "--pid=$process" -d -v raw -s flutter |
             Where-Object { $_ -clike "NextReader * $nonce *" }
@@ -30,8 +31,8 @@ try {
                 $ownedProcess = $process
             } elseif ($line -cmatch "^NextReader probe $nonce passed \(([1-9][0-9]{0,3}) cases\)$") {
                 $ownedProcess = $process
-                Write-Output "NextReader probe passed ($($Matches[1]) cases)"
-                return
+                $passed = $Matches[1]
+                break
             } elseif ($line -cmatch "^NextReader probe $nonce failed \(([0-9]{1,4}) cases\) at ([0-9]{1,4})$") {
                 $ownedProcess = $process
                 $failed = [int]$Matches[2]
@@ -39,9 +40,11 @@ try {
                 throw 'Integration test failure.'
             }
         }
-    } until ([DateTime]::UtcNow -ge $deadline)
-    $stage = "timeout $completed"
-    throw 'Current integration run timed out.'
+    } until ($passed -or [DateTime]::UtcNow -ge $deadline)
+    if (!$passed) {
+        $stage = "timeout $completed"
+        throw 'Current integration run timed out.'
+    }
 } catch {
     Write-Output "NextReader Android failure $stage"
     throw
@@ -49,10 +52,14 @@ try {
     Pop-Location
     # Close only this run's synthetic window, including on assertion failure.
     if ($ownedProcess) {
-        $current = adb -s $Device shell pidof $package
-        if ($LASTEXITCODE -eq 0 -and $current -ceq $ownedProcess) {
+        $current = adb -s $Device shell pidof $package '|| { [ $? = 1 ] && echo stopped; }'
+        if ($LASTEXITCODE -or $current -isnot [string] -or $current -cnotin @('stopped', $ownedProcess)) {
+            throw 'Cannot confirm test window ownership.'
+        }
+        if ($current -ceq $ownedProcess) {
             adb -s $Device shell am force-stop $package | Out-Null
             if ($LASTEXITCODE) { throw 'Test window cleanup failed.' }
         }
     }
 }
+Write-Output "NextReader probe passed ($passed cases)"
