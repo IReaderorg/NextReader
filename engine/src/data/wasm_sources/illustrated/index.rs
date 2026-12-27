@@ -343,3 +343,121 @@ pub fn close(
 pub fn cancel(dir: &str, selection: &WasmSourceSelection, operation: &str) -> Result<(), String> {
     jobs::cancel(dir, selection, operation)
 }
+
+#[test]
+fn reviewed_page_rechecks_consent_and_installed_grant_on_cached_reads() {
+    use super::{Grant, image, revoke};
+    use crate::data::wasm_sources::install_from_bytes;
+    use nextreader_source_host::repository::SourceInstaller;
+
+    const SITE: &str = "https://fixture.example.test";
+    const BOOK: &str = "https://fixture.example.test/title/1";
+    const CDN: &str = "https://pages.example.test";
+
+    let root = tempfile::tempdir().expect("private profile");
+    let sources = root.path().join("wasm_sources");
+    let dir = sources.to_str().expect("path");
+    let module = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm"
+    ))
+    .expect("compiled fixture");
+    let installed = install_from_bytes(dir, &module, vec![SITE.into()], vec![]).expect("install");
+    let selection = WasmSourceSelection::from(&installed);
+
+    // Use the fixture for its real grant. Supply the already resolved chapter
+    // at the plan boundary so neither guest resolution nor HTTP is needed.
+    let source = Source {
+        grant: Grant::authority(dir, &selection).expect("grant"),
+        wasm: module,
+        work: "title/1".into(),
+        metadata_only: false,
+    };
+    let part = Part {
+        key: "chapter/1".into(),
+        kind: "chapter".into(),
+        title: "Chapter 1".into(),
+        segments: vec![content::Segment {
+            key: "page/1".into(),
+            kind: "image".into(),
+            metadata: content::Metadata::from([(
+                "nextreader.illustrated".into(),
+                content::MetadataValue {
+                    version: 1,
+                    values: [("origin".into(), "review".into())].into(),
+                },
+            )]),
+            tracks: vec![content::Track {
+                key: "image/1".into(),
+                kind: "image".into(),
+                label: "Page 1".into(),
+                url: Some(format!("{CDN}/page.png")),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let chapter = source.chapter(&part).expect("chapter");
+    let key = binding(dir, &selection, BOOK, &chapter.key).expect("binding");
+    let plan = {
+        let job = Job::start(dir, &selection, "reviewed-page").expect("lookup job");
+        let slot = cache::Metadata::start(dir, &installed.id, Arc::clone(&job.0)).expect("slot");
+        describe(
+            dir,
+            BOOK,
+            key.clone(),
+            source,
+            ("Book".into(), chapter, part),
+            &slot,
+            Some(&Lookup::new(&job, "manga")),
+        )
+        .expect("reviewable plan")
+    };
+    assert_eq!(plan.origins, [CDN]);
+    let page = &plan.pages[0].id;
+    let session = cache::find(&key, page).expect("active plan");
+    assert_eq!(session.pages[page].review_origin.as_deref(), Some(CDN));
+    assert_eq!(session.grant.policy.approved_origins, [SITE]);
+    session.images.put(page, b"cached preview", None);
+
+    let read = |chapter: &str, id: &str, origin: &str, consent| {
+        image(
+            dir,
+            &selection,
+            BOOK,
+            chapter,
+            id,
+            vec![origin.into()],
+            consent,
+        )
+    };
+    let chapter = &plan.chapter.key;
+    assert_eq!(read(chapter, page, CDN, false).expect_err("denied"), DENIED);
+    assert_eq!(read(chapter, page, SITE, true).expect_err("denied"), DENIED);
+    assert_eq!(
+        read(chapter, page, "https://other.example.test", true).expect_err("other host"),
+        DENIED
+    );
+    assert_eq!(
+        read(chapter, &"a".repeat(64), CDN, true).expect_err("denied"),
+        STALE
+    );
+    assert_eq!(
+        read(&"b".repeat(64), page, CDN, true).expect_err("denied"),
+        STALE
+    );
+    assert_eq!(
+        read(chapter, page, CDN, true).expect("approved"),
+        b"cached preview"
+    );
+
+    // Change only the installation first, before the in-memory revocation sweep.
+    SourceInstaller::new(dir)
+        .set_enabled(&installed.id, false)
+        .expect("disable");
+    assert_eq!(read(chapter, page, CDN, true).expect_err("disabled"), STALE);
+    revoke(dir, Some(&installed.id));
+    assert!(session.cancelled.load(Ordering::Acquire));
+    assert_eq!(read(chapter, page, CDN, true).expect_err("revoked"), STALE);
+}

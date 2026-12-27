@@ -2,6 +2,7 @@
 //! untrusted content out of Debug output and out of durable identity fields.
 mod validation;
 mod wire;
+pub use validation::image_origin_for_review;
 pub(crate) use validation::share_path;
 pub(crate) use wire::{rows, strings};
 

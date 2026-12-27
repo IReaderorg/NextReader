@@ -209,6 +209,22 @@ pub fn source_filter_fields(
     inspect_filters(dir, selection, fields)
 }
 
+fn offline_definitions(source: &str, bytes: &[u8]) -> Result<Vec<FilterDef>, String> {
+    let mut isolated = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+    host()
+        .for_source(source)?
+        .filters(bytes, &mut isolated)
+        .map_err(|_| INVALID.into())
+}
+
+/// Do not disclose even a syntactically valid language suffix unless this
+/// exact module offers it as a choice without network or account access.
+pub(super) fn offers_language(source: &str, bytes: &[u8], language: &str) -> Result<bool, String> {
+    Ok(choices(offline_definitions(source, bytes)?)?
+        .iter()
+        .any(|field| field.id == "language" && field.options.iter().any(|value| value == language)))
+}
+
 fn inspect_filters(
     dir: &str,
     selection: &WasmSourceSelection,
@@ -224,12 +240,7 @@ fn inspect_filters(
     };
     let started = std::time::Instant::now();
     let result = trace_scope::measure(dir, Layer::Source, "source_filters", || {
-        let mut isolated = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-        let offered = host()
-            .for_source(&selection.source_id)?
-            .filters(&bytes, &mut isolated)
-            .map_err(|_| INVALID)?;
-        project(offered)
+        project(offline_definitions(&selection.source_id, &bytes)?)
     });
     let _guard = source_guard();
     review(&installer, selection)?;

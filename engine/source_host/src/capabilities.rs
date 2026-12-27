@@ -5,6 +5,8 @@ use std::collections::HashSet;
 
 pub const INVALID: &str = "source.capabilities";
 pub const INCOMPATIBLE: &str = "source.incompatible";
+/// Map a reviewed legacy language choice to the illustrated edition path.
+pub const ILLUSTRATED_LANGUAGE: &str = "source.illustrated.language";
 
 /// Exact contracts implemented by this host. A later version can coexist
 /// with the same operation at version 1 while older guests still use it.
@@ -30,6 +32,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     (crate::content::ID, crate::content::VERSION),
     (crate::content::RESOLVE_ID, crate::content::VERSION),
     (crate::content::ILLUSTRATED_ID, crate::content::VERSION),
+    (ILLUSTRATED_LANGUAGE, 1),
     (crate::content::PLAYBACK_INDEX_ID, crate::content::VERSION),
     (crate::storyboard::ID, crate::storyboard::VERSION),
     ("source.filters", 1),
@@ -77,6 +80,7 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
         (crate::content::ILLUSTRATED_ID | crate::content::PLAYBACK_INDEX_ID, 1) => {
             &[(crate::content::RESOLVE_ID, 1)]
         }
+        (ILLUSTRATED_LANGUAGE, 1) => &[(crate::content::ILLUSTRATED_ID, 1)],
         (crate::content::EXTRACTOR_ONLY_ID, 1) => &[("source.extractor", 1)],
         (
             "source.extractor"

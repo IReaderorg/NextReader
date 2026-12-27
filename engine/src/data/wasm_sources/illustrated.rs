@@ -48,6 +48,7 @@ struct Page {
     ordinal: u32,
     key: String,
     track: Track,
+    review_origin: Option<String>,
     extractor: Option<String>,
 }
 
@@ -414,6 +415,7 @@ fn describe(
     let mut segments = HashSet::new();
     let mut extractors = HashMap::new();
     let mut origins = BTreeSet::new();
+    let mut chapter_origin = None;
     let mut budget = 2 * 1024 * 1024usize;
     chapter.direction = source.segments(&part, request, lookup, |segment| {
         request.current()?;
@@ -439,7 +441,18 @@ fn describe(
         let track = chosen(segment, source.metadata_only).ok_or(UNSUPPORTED)?;
         let other = extractor(dir, &source.grant, track, request, &mut extractors)?;
         let grant = other.unwrap_or(&source.grant);
-        if let Some(raw) = &track.url {
+        let review_origin = content::image_origin_for_review(segment)?;
+        if let Some(candidate) = &review_origin {
+            if lookup.is_none() || other.is_some() || source.metadata_only {
+                return Err(DENIED.into());
+            }
+            // A chapter can span multiple resolve responses. Bind one review
+            // origin across all cursors without extending the source's grants.
+            if chapter_origin.get_or_insert_with(|| candidate.clone()) != candidate {
+                return Err(INVALID.into());
+            }
+            origins.insert(candidate.clone());
+        } else if let Some(raw) = &track.url {
             origins.insert(origin(raw, grant)?);
         } else {
             // A deferred resolution has not selected a host yet. Display its
@@ -475,6 +488,7 @@ fn describe(
                 ordinal: pages.len() as u32,
                 key: key.clone(),
                 track: track.clone(),
+                review_origin,
                 extractor: other.map(|g| g.source_id.clone()),
             },
         );

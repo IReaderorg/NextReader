@@ -285,6 +285,57 @@ fn request_and_response_limits_reject_bad_identities_and_oversize_payloads() {
 }
 
 #[test]
+fn illustrated_language_requires_the_complete_v1_chain() {
+    // Declare children first so losing content requires transitive pruning.
+    let chain = [
+        "source.illustrated.language",
+        "source.illustrated",
+        "source.resolve",
+        "source.content",
+    ]
+    .map(|id| Capability {
+        id: id.into(),
+        version: 1,
+        required: false,
+    });
+    let full = capabilities::negotiate(chain.clone()).expect("optional v1 chain");
+    assert_eq!(full.enabled, chain);
+    assert!(full.skipped.is_empty());
+
+    let mut required = chain.clone();
+    required[0].required = true;
+    let strict = capabilities::negotiate(required).expect("supported required language");
+    for (index, parent) in chain.iter().enumerate().skip(1) {
+        let mut partial = chain.to_vec();
+        partial.remove(index);
+        let report = capabilities::negotiate(partial.clone()).expect("optional fallback");
+        assert_eq!(report.enabled, chain[index + 1..]);
+        assert!(report.skipped.contains(&chain[0]));
+        partial[0].required = true;
+        assert_eq!(
+            capabilities::negotiate(partial).expect_err("missing ancestor"),
+            capabilities::INCOMPATIBLE
+        );
+        assert!(
+            !strict
+                .restricted_to(|id, _| id != parent.id.as_str())
+                .compatible()
+        );
+    }
+
+    let mut future = chain.clone();
+    future[0].version = 2;
+    let report = capabilities::negotiate(future.clone()).expect("unknown optional version");
+    assert_eq!(report.enabled, chain[1..]);
+    assert_eq!(report.skipped, future[..1]);
+    future[0].required = true;
+    assert_eq!(
+        capabilities::negotiate(future).expect_err("unknown required version"),
+        capabilities::INCOMPATIBLE
+    );
+}
+
+#[test]
 fn dedicated_extractors_cannot_fall_back_to_a_legacy_catalog() {
     let inspect = |features: &Value| {
         let reply = json!({
@@ -408,5 +459,150 @@ fn dedicated_content_and_resolution_reject_a_deferred_second_track() {
         };
         check(&response, offline).expect("mixed catalog may defer playback");
         check(&response, Lookup::Standard).expect("mixed provider may return other choices");
+    }
+}
+
+mod illustrated_origin {
+    use super::{NetworkPolicy, ORIGIN, Value, json};
+    use crate::content::{Lookup, Request, Response, checked_response};
+
+    const PAGE: &str = "https://pages.example.test/one.jpg";
+
+    fn selected() -> Request {
+        Request {
+            work_key: "work-3".into(),
+            part_key: Some("chapter".into()),
+            ..Default::default()
+        }
+    }
+
+    fn image(key: &str, url: &str) -> Value {
+        json!({"key":key,"kind":"image","metadata":{
+            "nextreader.illustrated":{"version":1,"values":{"origin":"review"}}
+        },"tracks":[{"key":format!("track-{key}"),"kind":"image","label":"Page","url":url}]})
+    }
+
+    fn check(segments: &[Value], req: &Request, lookup: Lookup) -> Result<Response, String> {
+        let kind = if lookup == Lookup::ResolvePlayback {
+            "movie"
+        } else {
+            "manga"
+        };
+        let reply = json!({"kind":"content","version":1,"work":{
+            "key":"work-3","kind":kind,"title":"Book",
+            "parts":[{"key":"chapter","kind":"chapter","title":"One","segments":segments}]
+        }});
+        let policy = NetworkPolicy::strict(vec![ORIGIN.into()]);
+        let result = checked_response(reply.to_string().as_bytes(), req, &policy, lookup);
+        // A review candidate must never authorize a guest request or cover fetch.
+        assert_eq!(policy.approved_origins, [ORIGIN]);
+        assert!(policy.cover_origins.is_empty());
+        assert!(policy.validate_cached_response(PAGE, "").is_err());
+        result
+    }
+
+    fn rejected(result: Result<Response, String>) {
+        assert!(matches!(
+            result.err().as_deref(),
+            Some("source.permission" | "source.invalid_response")
+        ));
+    }
+
+    #[test]
+    fn only_a_selected_illustrated_chapter_can_preview_one_ungranted_origin() {
+        let mut req = selected();
+        let pages = [
+            image("p1", PAGE),
+            image("p2", "https://pages.example.test/two.jpg"),
+        ];
+        let result = check(&pages, &req, Lookup::ResolveIllustrated).expect("one preview origin");
+        let segments = &result.work.parts[0].segments;
+        assert_eq!(segments.len(), 2);
+        assert_eq!(segments[0].tracks[0].url.as_deref(), Some(PAGE));
+
+        let mut unmarked = pages.clone();
+        unmarked[1]["metadata"] = json!({});
+        assert_eq!(
+            check(&unmarked[1..], &req, Lookup::Standard)
+                .err()
+                .as_deref(),
+            Some("source.permission")
+        );
+        assert_eq!(
+            check(&unmarked[1..], &req, Lookup::ResolveIllustrated)
+                .err()
+                .as_deref(),
+            Some("source.permission")
+        );
+        rejected(check(&unmarked, &req, Lookup::ResolveIllustrated));
+        let offline = Lookup::Offline {
+            illustrated: true,
+            playback: false,
+        };
+        rejected(check(&pages, &req, offline));
+        rejected(check(&pages, &req, Lookup::Standard));
+        req.asset_key = Some("track-p1".into());
+        rejected(check(&pages, &req, Lookup::ResolveIllustrated));
+        req.asset_key = None;
+        req.part_key = None;
+        rejected(check(&pages, &req, Lookup::ResolveIllustrated));
+        rejected(check(&pages, &req, Lookup::Extractor));
+        let mut video = image("feature", "https://pages.example.test/film.mp4");
+        video["kind"] = json!("video");
+        video["tracks"][0]["kind"] = json!("video");
+        rejected(check(&[video], &req, Lookup::ResolvePlayback));
+    }
+
+    #[test]
+    fn review_rejects_ambiguous_hosts_or_tracks_and_invalid_markers() {
+        let invalid = |pages: &[Value]| {
+            assert_eq!(
+                check(pages, &selected(), Lookup::ResolveIllustrated)
+                    .err()
+                    .as_deref(),
+                Some("source.invalid_response")
+            );
+        };
+        invalid(&[
+            image("p1", PAGE),
+            image("p2", "https://other.pages.example.test/two.jpg"),
+        ]);
+        let mut page = image("p1", PAGE);
+        page["tracks"] = json!([page["tracks"][0], image("p2", PAGE)["tracks"][0]]);
+        invalid(&[page]);
+        let mut page = image("p1", PAGE);
+        page["tracks"][0] = json!({"key":"track-p1","kind":"image","label":"Page",
+            "deferred_key":"later"});
+        invalid(&[page]);
+        for marker in [
+            json!({"version":0,"values":{"origin":"review"}}),
+            json!({"version":1,"values":{"origin":"allow"}}),
+        ] {
+            let mut page = image("p1", PAGE);
+            page["metadata"]["nextreader.illustrated"] = marker;
+            invalid(&[page]);
+        }
+    }
+
+    #[test]
+    fn review_excludes_non_https_private_literal_and_credentialed_origins() {
+        for url in [
+            "http://pages.example.test/page",
+            "https://localhost/page",
+            "https://images.internal/page",
+            "https://127.0.0.1/page",
+            "https://8.8.8.8/page",
+            "https://[2001:4860:4860::8888]/page",
+            "https://reader@pages.example.test/page",
+            "https://pages.example.test:8443/page",
+            "https://pages.example.test/page?number=1",
+            "https://pages.example.test/page#section",
+        ] {
+            rejected(check(
+                &[image("p1", url)],
+                &selected(),
+                Lookup::ResolveIllustrated,
+            ));
+        }
     }
 }

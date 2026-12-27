@@ -288,7 +288,20 @@ fn load(
         }
     }
     let raw = resolved.url.as_deref().ok_or(INVALID)?;
-    let destination = origin(raw, grant)?;
+    let destination = if let Some(reviewed) = &page.review_origin {
+        // Only the exact, directly reviewed page may use this destination.
+        // A later deferred lookup or an extractor cannot inherit its approval.
+        if page.extractor.is_some() || page.track.url.as_deref() != Some(raw) {
+            return Err(DENIED.into());
+        }
+        let url = super::validate_public_https_url(raw).map_err(|_| DENIED)?;
+        if NetworkPolicy::canonical_origin(&url).map_err(|_| DENIED)? != *reviewed {
+            return Err(DENIED.into());
+        }
+        reviewed.clone()
+    } else {
+        origin(raw, grant)?
+    };
     if !session.origins.contains(&destination) {
         return Err(DENIED.into());
     }

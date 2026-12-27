@@ -6,7 +6,7 @@ use super::{
     DENIED, Grant, INVALID, STALE, SourceContext, WasmSourceSelection, host, is_valid_source_id,
 };
 use nextreader_source_host::{
-    capabilities::Negotiation,
+    capabilities::{ILLUSTRATED_LANGUAGE, Negotiation},
     media::ManifestReview,
     repository::{SourceFeatures, approve_manifest_origins},
 };
@@ -131,7 +131,20 @@ impl BookSource {
             features,
             ..
         } = snapshot;
-        let work = work_key(book_url, &grant.policy.approved_origins).map_err(|_| DENIED)?;
+        let mut work = work_key(book_url, &grant.policy.approved_origins).map_err(|_| DENIED)?;
+        if features
+            .enabled
+            .iter()
+            .any(|f| f.id == ILLUSTRATED_LANGUAGE && f.version == 1)
+        {
+            work = edition_key(work, book_url)?;
+            if book_url.contains('?') {
+                let (_, language) = work.rsplit_once('/').ok_or(DENIED)?;
+                if !super::super::filters::offers_language(&grant.source_id, &wasm, language)? {
+                    return Err(DENIED.into());
+                }
+            }
+        }
         let metadata_only = features.enabled.iter().any(|f| f.id == "source.metadata");
         Ok(Some(Self {
             grant,
@@ -139,5 +152,116 @@ impl BookSource {
             work,
             metadata_only,
         }))
+    }
+}
+
+// The library keeps the exact provider key. A media guest receives only the
+// normal validated path plus one canonical language, never a query or fragment.
+fn edition_key(mut work: String, book_url: &str) -> Result<String, String> {
+    fn language(value: &str) -> bool {
+        let lower = |text: &str| text.bytes().all(|b| b.is_ascii_lowercase());
+        let (code, region) = value
+            .split_once('-')
+            .map_or((value, None), |(code, region)| (code, Some(region)));
+        (2..=3).contains(&code.len())
+            && lower(code)
+            && region.is_none_or(|region| region.len() == 2 && lower(region))
+    }
+    if book_url.contains('#') {
+        return Err(DENIED.into());
+    }
+    let Some((_, query)) = book_url.split_once('?') else {
+        return Ok(work);
+    };
+    let choice = query
+        .strip_prefix("lang=")
+        .filter(|v| language(v))
+        .ok_or(DENIED)?;
+    if work.ends_with('/')
+        || work
+            .rsplit_once('/')
+            .is_some_and(|(_, tail)| language(tail))
+        || work.len() + 1 + choice.len() > 256
+    {
+        return Err(DENIED.into());
+    }
+    work.push('/');
+    work.push_str(choice);
+    Ok(work)
+}
+
+#[cfg(test)]
+mod edition_key_tests {
+    use super::edition_key;
+
+    fn key(path: &str, suffix: &str) -> Result<String, String> {
+        let url = format!("https://fixture.invalid/{path}{suffix}");
+        edition_key(path.to_owned(), &url)
+    }
+
+    #[test]
+    fn clean_paths_and_exact_language_suffixes_agree() {
+        assert_eq!(key("title/42", "").expect("original path"), "title/42");
+        for lang in ["es", "eng", "es-la", "pt-br", "eng-us"] {
+            let path = format!("title/42/{lang}");
+            assert_eq!(key(&path, "").expect("path edition"), path);
+            assert_eq!(
+                key("title/42", &format!("?lang={lang}")).expect("query edition"),
+                path
+            );
+        }
+    }
+
+    #[test]
+    fn ambiguous_or_noncanonical_editions_are_rejected() {
+        for suffix in [
+            "?",
+            "?other=es",
+            "?other=x&lang=es",
+            "?lang=es&other=x",
+            "?lang=es&lang=es",
+            "?lang=es&lang=en",
+            "?lang=es&",
+            "?lang=es?lang=en",
+            "#part",
+            "#part?lang=es",
+            "?lang=es#part",
+            "?lang=es#",
+            "?lang",
+            "?lang=",
+            "?lang=e",
+            "?lang=engl",
+            "?lang=ES",
+            "?lang=es-LA",
+            "?lang=es-",
+            "?lang=es-l",
+            "?lang=es-lat",
+            "?lang=es-la-mx",
+            "?lang=es_la",
+            "?lang=e1",
+            "?lang=éa",
+            "?lang=es/x",
+            "?lang=es+",
+            "?lang=es ",
+            "?l%61ng=es",
+            "?lang=%65s",
+            "?lang=es%2Dla",
+            "?lang=es%26x",
+            "?lang=e\ts",
+            "?lang=es\n",
+            "?lang=es\0",
+        ] {
+            assert!(key("title/42", suffix).is_err(), "{suffix:?}");
+        }
+        for path in ["title/42/", "title/42/en", "title/42/es"] {
+            assert!(key(path, "?lang=es").is_err(), "{path}");
+        }
+    }
+
+    #[test]
+    fn work_key_limit_includes_the_separator_and_edition() {
+        let path = format!("title/{}", "a".repeat(247));
+        assert_eq!(key(&path, "?lang=es").expect("256-byte key").len(), 256);
+        assert!(key(&format!("{path}a"), "?lang=es").is_err());
     }
 }

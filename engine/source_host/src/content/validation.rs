@@ -164,6 +164,59 @@ fn link(raw: &str, policy: &NetworkPolicy, share: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// The optional v1 marker nominates a single direct image destination for
+/// display. It is never an HTTP grant. Offline, extractor and asset lookups
+/// cannot opt in, and the caller must still obtain consent for this chapter.
+pub fn image_origin_for_review(segment: &Segment) -> Result<Option<String>, String> {
+    let Some(marker) = segment.metadata.get(super::ILLUSTRATED) else {
+        return Ok(None);
+    };
+    let Some(mode) = marker.values.get("origin") else {
+        return Ok(None);
+    };
+    let [track] = segment.tracks.as_slice() else {
+        return Err(INVALID.into());
+    };
+    if marker.version != VERSION
+        || marker.values.len() != 1
+        || mode != "review"
+        || segment.kind != "image"
+        || track.kind != "image"
+        || track.deferred_key.is_some()
+        || track.adaptive
+        || track.cast
+    {
+        return Err(INVALID.into());
+    }
+    let raw = track.url.as_deref().ok_or(INVALID)?;
+    let url = validate_public_https_url(raw).map_err(|_| PERMISSION)?;
+    let domain = url.domain().ok_or(PERMISSION)?;
+    // Compare the original bytes as well as the parsed URL. A noncanonical
+    // authority, path normalization or hidden separator changes what is sent.
+    if domain.len() > 253
+        || !domain.contains('.')
+        || domain.split('.').any(|label| {
+            !(1..=63).contains(&label.len())
+                || label.starts_with('-')
+                || label.ends_with('-')
+                || !label
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        })
+        || url.port().is_some()
+        || url.query().is_some()
+        || url.path() == "/"
+        || url.path().contains("//")
+        || !share_path(url.path())
+        || url.as_str() != raw && raw != format!("https://{domain}:443{}", url.path())
+    {
+        return Err(PERMISSION.into());
+    }
+    NetworkPolicy::canonical_origin(&url)
+        .map(Some)
+        .map_err(|_| PERMISSION.into())
+}
+
 pub(super) fn response(
     reply: &Response,
     req: &Request,
@@ -227,6 +280,7 @@ pub(super) fn response(
         .duration_since(UNIX_EPOCH)
         .map_err(|_| EXPIRED)?
         .as_secs();
+    let mut review_origin = None;
     let mut parts = HashSet::new();
     let (mut segment_count, mut cue_count, mut track_count) = (0, 0, 0);
     for part in &work.parts {
@@ -295,6 +349,15 @@ pub(super) fn response(
             {
                 return Err(INVALID.into());
             }
+            let pending = image_origin_for_review(segment)?;
+            if let Some(candidate) = &pending {
+                if !illustrated || req.part_key.is_none() || req.asset_key.is_some() {
+                    return Err(PERMISSION.into());
+                }
+                if review_origin.get_or_insert_with(|| candidate.clone()) != candidate {
+                    return Err(INVALID.into());
+                }
+            }
             let selected = req.asset_key.as_ref() == Some(&segment.key);
             resolved |= selected
                 && (segment.text.is_some()
@@ -307,7 +370,7 @@ pub(super) fn response(
                 if lookup == super::Lookup::Extractor && track.deferred_key.is_some() {
                     return Err(PERMISSION.into());
                 }
-                check_track(track, policy, now)?;
+                check_track(track, policy, now, pending.is_some())?;
                 resolved |= track.url.is_some()
                     && (req.asset_key.as_ref() == Some(&track.key)
                         || selected && track.kind == segment.kind);
@@ -390,7 +453,12 @@ fn compatible(segment: &str, track: &str) -> bool {
         )
 }
 
-fn check_track(track: &Track, policy: &NetworkPolicy, now: u64) -> Result<(), String> {
+fn check_track(
+    track: &Track,
+    policy: &NetworkPolicy,
+    now: u64,
+    pending_review: bool,
+) -> Result<(), String> {
     if !key(&track.key)
         || !label(&track.label, 256)
         || !language(&track.language)
@@ -427,6 +495,8 @@ fn check_track(track: &Track, policy: &NetworkPolicy, now: u64) -> Result<(), St
         return Err(EXPIRED.into());
     }
     match (track.url.as_deref(), track.deferred_key.as_deref()) {
+        // image_origin_for_review validated this segment's only direct link.
+        (Some(_), None) if pending_review => Ok(()),
         (Some(url), None) => link(url, policy, false),
         (None, Some(handle)) if key(handle) => Ok(()),
         _ => Err(INVALID.into()),

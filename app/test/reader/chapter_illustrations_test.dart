@@ -8,6 +8,8 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/domain/notebook.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
@@ -15,11 +17,18 @@ import 'package:nextreader/features/reader/presentation/image_viewer.dart';
 import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
 import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
+import 'package:nextreader/features/reader/presentation/source_illustrated_action.dart';
+import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:nextreader/features/sources/domain/source_illustrations.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
+import '../downloads/queue_probe.dart';
+import '../downloads/source_library_test.dart' show Store, TestCatalog;
 import '../l10n/feature_locale.dart';
+import '../sources/fixtures.dart';
 
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -199,7 +208,251 @@ List<String> _prose(WidgetTester tester) => tester
     .map((body) => body.text)
     .toList();
 
+class _OnlinePictures extends Store implements IllustratedSource {
+  _OnlinePictures(this.origin);
+
+  final String origin;
+  final reads = <String>[];
+  static const chapters = <IllustratedChapter>[
+    (key: 'a', title: 'Uno', direction: null),
+    (key: 'b', title: 'Dos', direction: null),
+  ];
+
+  @override
+  Future<List<IllustratedChapter>> illustratedChapters(
+    Source source,
+    Uri book,
+  ) async => chapters;
+
+  @override
+  Future<IllustratedPlan> illustratedPlan(
+    Source source,
+    Uri book,
+    String chapter,
+  ) async => (
+    chapter: chapters.singleWhere((row) => row.key == chapter),
+    origins: [origin],
+    pages: [
+      (
+        id: chapter,
+        key: chapter,
+        width: 1,
+        height: 1,
+        alt: null,
+        beforeText: const <String>[],
+        afterText: const <String>[],
+      ),
+    ],
+    textOmitted: false,
+    download: null,
+  );
+
+  @override
+  Future<Uint8List> illustratedImage(
+    Source source,
+    Uri book,
+    String chapter,
+    String page, {
+    required List<String> approvedOrigins,
+    required bool Function() approved,
+  }) async {
+    reads.add(chapter);
+    expect(approvedOrigins, [origin]);
+    expect(approved(), isTrue);
+    return Uint8List.fromList(_png);
+  }
+
+  @override
+  Future<void> closeIllustratedPlan(
+    Source source,
+    Uri book,
+    IllustratedPlan plan,
+  ) async {}
+}
+
+class _RotatingPictures extends _OnlinePictures implements IllustratedLookup {
+  _RotatingPictures() : super('https://second.example');
+
+  final first = _OnlinePictures('https://first.example');
+  final plans = <String>[];
+
+  @override
+  Future<IllustratedIndex> illustratedIndex(Source source, Uri book) async => (
+    chapters: const <IllustratedChapter>[],
+    origins: source.origins,
+    token: 'review',
+  );
+
+  @override
+  IllustratedRequest<IllustratedIndex> resolveIllustratedIndex(
+    Source source,
+    Uri book,
+    IllustratedIndex review, {
+    required bool Function() approved,
+  }) {
+    expect(approved(), isTrue);
+    return (
+      result: Future<IllustratedIndex>.value((
+        chapters: _OnlinePictures.chapters,
+        origins: review.origins,
+        token: 'resolved',
+      )),
+      cancel: () async {},
+    );
+  }
+
+  @override
+  IllustratedRequest<IllustratedPlan> resolveIllustratedPlan(
+    Source source,
+    Uri book,
+    IllustratedIndex index,
+    String chapter, {
+    required bool Function() approved,
+  }) {
+    expect(approved(), isTrue);
+    plans.add(chapter);
+    final host = plans.length == 1 ? first : this;
+    return (
+      result: host.illustratedPlan(source, book, chapter),
+      cancel: () async {},
+    );
+  }
+
+  @override
+  Future<void> closeIllustratedIndex(
+    Source source,
+    Uri book,
+    IllustratedIndex index,
+  ) async {}
+}
+
 void main() {
+  testWidgets(
+    'late approval cannot authorize a changed host for the same chapter',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final backend = _RotatingPictures();
+      final registry = SourceRegistry(backend);
+      await registry.install([testSource], null);
+      final catalog = TestCatalog();
+      final downloads = SourceLibrary(
+        PreviewLibrary(empty: true),
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: localizedFeature(
+            Scaffold(
+              body: SourceIllustratedAction.forSource(
+                match: (source: testSource, book: catalog.book),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(SourceIllustratedAction)).l10n;
+      await tapVisible(tester, find.text(s.imageReaderOnline));
+      await tapVisible(tester, find.text(s.imageReaderLoadChapters));
+      final approve = find.widgetWithText(FilledButton, s.approve);
+      expect(find.text(backend.first.origin), findsOneWidget);
+      final lateApproval = tester.widget<FilledButton>(approve).onPressed!;
+
+      for (final title in ['Dos', 'Uno']) {
+        await tapVisible(tester, find.byTooltip(s.chapters));
+        await tapVisible(tester, find.text(title));
+      }
+      expect(backend.plans, ['a', 'b', 'a']);
+      expect(find.text(backend.first.origin), findsNothing);
+      expect(find.text(backend.origin), findsOneWidget);
+      lateApproval();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(backend.reads, isEmpty);
+      expect(find.text(backend.origin), findsOneWidget);
+      await tapVisible(tester, approve);
+      await tester.pumpAndSettle();
+      expect(backend.reads, ['a']);
+      expect(find.byType(Image), findsOneWidget);
+    },
+  );
+
+  for (final temporary in [true, false]) {
+    testWidgets(
+      temporary
+          ? 'a repeated chapter-only image host needs fresh approval'
+          : 'only a foreground approval carries over for an installed host',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final origin = temporary
+            ? 'https://pages.example'
+            : testSource.base.origin;
+        final backend = _OnlinePictures(origin);
+        final registry = SourceRegistry(backend);
+        await registry.install([testSource], null);
+        final catalog = TestCatalog();
+        final downloads = SourceLibrary(
+          PreviewLibrary(empty: true),
+          registry,
+          catalog,
+          QueueProbe(),
+        );
+        addTearDown(downloads.dispose);
+        await tester.pumpWidget(
+          DownloadScope(
+            downloads: downloads,
+            child: localizedFeature(
+              Scaffold(
+                body: SourceIllustratedAction.forSource(
+                  match: (source: testSource, book: catalog.book),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final s = tester.element(find.byType(SourceIllustratedAction)).l10n;
+        await tapVisible(tester, find.text(s.imageReaderOnline));
+        final approve = find.widgetWithText(FilledButton, s.approve);
+        expect(find.text(origin), findsOneWidget);
+        expect(backend.reads, isEmpty);
+        final first = tester.widget<FilledButton>(approve).onPressed!;
+        if (!temporary) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          first();
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pumpAndSettle();
+          expect(approve, findsOneWidget);
+          expect(backend.reads, isEmpty);
+        }
+        await tapVisible(tester, approve);
+        await tester.pumpAndSettle();
+        expect(backend.reads, ['a']);
+        _viewer(tester).onBoundary(ReadingAction.forward);
+        await tester.pumpAndSettle();
+        if (temporary) {
+          first();
+          await tester.pumpAndSettle();
+          expect(find.text(origin), findsOneWidget);
+          expect(backend.reads, ['a']);
+          await tapVisible(tester, approve);
+        }
+        await tester.pumpAndSettle();
+        expect(backend.reads, ['a', 'b']);
+      },
+    );
+  }
+
   testWidgets(
     'a mixed chapter preserves the original quote after a non-BMP character and an illustration',
     (tester) async {

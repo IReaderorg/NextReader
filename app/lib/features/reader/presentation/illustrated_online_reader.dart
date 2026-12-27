@@ -569,7 +569,11 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         }
         if (saved != null) _position = _restore(plan, saved);
         _restoring = null;
-        if (listEquals(_approved, plan.origins) && !_positionMoved) {
+        // A chapter-only host can recur in a later plan. Only reuse an
+        // explicit session approval for the source's installed origins.
+        if (!_positionMoved &&
+            listEquals(_approved, plan.origins) &&
+            plan.origins.every(selection.source.effectiveOrigins.contains)) {
           _activate(plan);
         } else {
           _approved = null;
@@ -952,6 +956,11 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   Widget _review(BuildContext context) {
     final s = context.l10n;
     final issue = _issue;
+    final revision = _revision;
+    VoidCallback reviewed(VoidCallback action) => () {
+      if (_tickerEnabled && !_drawer && _canLookup(revision)) action();
+    };
+
     if (!_expired && _cancelLookup != null) {
       return _IllustratedLookupProgress(
         label: _needsReview
@@ -964,7 +973,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       return _IllustratedLookupReview(
         selection: widget.selection,
         issue: issue,
-        approve: _approveLookup,
+        approve: reviewed(_approveLookup),
       );
     }
     if (_expired || issue != null) {
@@ -974,7 +983,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         action: TextButton(
           onPressed: _expired
               ? () => Navigator.pop(context)
-              : () => _open(_chapter, position: _position, saved: _restoring),
+              : reviewed(
+                  () => _open(_chapter, position: _position, saved: _restoring),
+                ),
           child: Text(_expired ? s.close : s.retry),
         ),
       );
@@ -1029,7 +1040,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
             ..._illustratedOrigins(theme, plan.origins),
             const SizedBox(height: Space.xl),
             FilledButton(
-              onPressed: () => _approve(plan),
+              onPressed: reviewed(() => _approve(plan)),
               child: Text(s.approve),
             ),
             TextButton(
