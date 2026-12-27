@@ -537,6 +537,49 @@ fn legacy_queue_is_a_paused_library_checkpoint_not_an_editable_preference() {
 }
 
 #[test]
+fn late_legacy_checkpoint_cannot_follow_a_replaced_source() {
+    use nextreader_engine::{api, domain::migration::MigrationDraft};
+
+    let (_dir, db) = library();
+    let id = book(&db, "Sea");
+    save_download(
+        &mut linked::open(&db).expect("library"),
+        id,
+        "https://books.example/Sea/1",
+        "Saved",
+    )
+    .expect("first chapter");
+    let old =
+        entry(json!([{"id":id,"title":"Sea","state":"queued","chapters":[0,1],"completed":1}]));
+    let prior = old.value_json.clone();
+
+    let mut target = details("Reprint", &[3, 1, 2]);
+    target.title = "Sea".into();
+    target.source_id = "other.external".into();
+    let draft = MigrationDraft {
+        book_id: id,
+        target,
+        choices: vec![],
+    };
+    let plan = api::preview_migration(db.clone(), draft.clone()).expect("preview");
+    api::apply_migration(db.clone(), draft, plan.token).expect("replace source");
+    kv::import_legacy(&db, LegacySource::Native, vec![old]).expect("late import");
+
+    assert!(queue::load(&db).expect("queue").jobs.is_empty());
+    let retained: String = Connection::open(&db)
+        .expect("library")
+        .query_row(
+            "SELECT recovery_json FROM feature_imports WHERE name=?1",
+            [KEY],
+            |r| r.get(0),
+        )
+        .expect("original snapshot");
+    assert_eq!(retained, prior);
+    queue::add(&db, id, vec![0, 1]).expect("explicit selection");
+    assert_eq!(pending(&db, id), [1]);
+}
+
+#[test]
 fn damaged_legacy_rows_do_not_consume_new_book_ids_or_discard_valid_neighbors() {
     let (_dir, db) = library();
     let ok = book(&db, "Good");

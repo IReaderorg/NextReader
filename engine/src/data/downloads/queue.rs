@@ -713,7 +713,9 @@ fn append(conn: &Connection, id: u32, chapters: &[u32], origin: Origin) -> Resul
         ..
     } = &origin
     {
-        if existing.is_some() || expected != &title {
+        // A source switch preserves IDs, titles and ordinals. The old queue
+        // has no link revision or chapter keys to authorize the replacement.
+        if revision != 0 || existing.is_some() || expected != &title {
             return Err(INVALID.into());
         }
         *completed as usize
