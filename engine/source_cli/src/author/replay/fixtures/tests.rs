@@ -39,11 +39,16 @@ fn fixture(headers: Value) -> Value {
 fn wordpress_page_count_reaches_only_an_approved_legacy_replay() {
     let offline = Offline::default();
     let mut cookies = CookieJar::new();
-    let request = HostHttpRequest::get(URL.to_owned());
+    // Keep strict transport policy without resolving a .test domain. The
+    // in-memory Offline transport consumes the reply and opens no socket.
+    let origin = "https://8.8.8.8";
+    let url = format!("{origin}/books?page=2");
+    let request = HostHttpRequest::get(url.clone());
     let denied = NetworkPolicy::strict(Vec::new());
-    let allowed = NetworkPolicy::strict(vec!["https://catalog.example.test".into()]);
+    let allowed = NetworkPolicy::strict(vec![origin.to_owned()]);
     for total in ["0", "17", "4294967295"] {
-        let data = fixture(json!({"x-wp-totalpages":total}));
+        let mut data = fixture(json!({"x-wp-totalpages":total}));
+        data["url"] = json!(url);
         let reply = response(&data).expect("numeric pagination header");
         offline.0.lock().expect("state").replies.push_back(reply);
         assert!(
