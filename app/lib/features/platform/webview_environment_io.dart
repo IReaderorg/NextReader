@@ -37,3 +37,60 @@ enum ReaderWebProfile {
     );
   }
 }
+
+/// One Windows sign-in handoff. Never enter the reusable profile cache.
+final class IsolatedWebProfile {
+  IsolatedWebProfile._(this._folder, this.environment);
+
+  final Directory _folder;
+  final WebViewEnvironment environment;
+  Future<void>? _closing;
+
+  static Future<IsolatedWebProfile> open() async {
+    if (!Platform.isWindows ||
+        Platform.environment.containsKey('WEBVIEW2_USER_DATA_FOLDER') ||
+        PlatformInAppWebViewController.debugLoggingSettings.enabled) {
+      throw UnsupportedError('source.webviewUnavailable');
+    }
+    final folder = await Directory.systemTemp.createTemp('omnira-session-');
+    WebViewEnvironment? environment;
+    try {
+      environment = await WebViewEnvironment.create(
+        settings: WebViewEnvironmentSettings(userDataFolder: folder.path),
+      );
+      // Older runtimes silently ignore the InPrivate controller option.
+      if (!await environment.isInterfaceSupported(
+        WebViewInterface.ICoreWebView2Environment10,
+      )) {
+        throw UnsupportedError('source.webviewUnavailable');
+      }
+      return IsolatedWebProfile._(folder, environment);
+    } catch (_) {
+      await _discard(folder, environment);
+      throw UnsupportedError('source.webviewUnavailable');
+    }
+  }
+
+  Future<void> dispose() => _closing ??= _discard(_folder, environment);
+
+  static Future<void> _discard(
+    Directory folder,
+    WebViewEnvironment? environment,
+  ) async {
+    try {
+      await environment?.dispose().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // Still remove only the directory this operation created.
+    }
+    // WebView2 can keep its profile locked briefly after the view closes.
+    for (var attempt = 0; attempt < 6; attempt++) {
+      try {
+        await folder.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        if (attempt == 5) return;
+        await Future<void>.delayed(Duration(milliseconds: 100 << attempt));
+      }
+    }
+  }
+}

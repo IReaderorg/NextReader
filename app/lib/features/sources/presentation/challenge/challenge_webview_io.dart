@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Directory, FileSystemException, Platform;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -17,16 +16,16 @@ class _InAppChallengeWebView implements ChallengeWebView {
     required this.url,
     required this.userAgent,
     required this.onPageChanged,
-    this.environment,
+    WebViewEnvironment? environment,
     this.session,
-  });
+  }) : environment = session?.profile.environment ?? environment;
 
   final String url;
   final String userAgent;
   final VoidCallback onPageChanged;
   final WebViewEnvironment? environment;
   InAppWebViewController? _controller;
-  final ({Uri approved, Directory folder})? session;
+  final ({Uri approved, IsolatedWebProfile profile})? session;
   bool _disposed = false;
 
   bool _allowed(WebUri? target) =>
@@ -232,28 +231,7 @@ class _InAppChallengeWebView implements ChallengeWebView {
     _disposed = true;
     _controller = null;
     if (session case final scope?) {
-      unawaited(_discardSession(scope.folder, environment));
-    }
-  }
-}
-
-Future<void> _discardSession(
-  Directory folder,
-  WebViewEnvironment? environment,
-) async {
-  try {
-    await environment?.dispose();
-  } catch (_) {
-    // Still remove only the directory this operation created.
-  }
-  // WebView2 can keep its profile locked briefly after the view closes.
-  for (var attempt = 0; attempt < 6; attempt++) {
-    try {
-      await folder.delete(recursive: true);
-      return;
-    } on FileSystemException {
-      if (attempt == 5) return;
-      await Future<void>.delayed(Duration(milliseconds: 100 << attempt));
+      unawaited(scope.profile.dispose());
     }
   }
 }
@@ -314,33 +292,14 @@ Future<ChallengeWebView> openSessionWebView({
   required VoidCallback onPageChanged,
 }) async {
   final approved = sessionLocation(url);
-  if (!Platform.isWindows ||
-      approved == null ||
-      Platform.environment.containsKey('WEBVIEW2_USER_DATA_FOLDER') ||
-      PlatformInAppWebViewController.debugLoggingSettings.enabled) {
+  if (approved == null) {
     throw UnsupportedError('source.webviewUnavailable');
   }
-  final folder = await Directory.systemTemp.createTemp('omnira-session-');
-  WebViewEnvironment? environment;
-  try {
-    environment = await WebViewEnvironment.create(
-      settings: WebViewEnvironmentSettings(userDataFolder: folder.path),
-    );
-    // Older runtimes silently ignore the InPrivate controller option.
-    if (!await environment.isInterfaceSupported(
-      WebViewInterface.ICoreWebView2Environment10,
-    )) {
-      throw UnsupportedError('source.webviewUnavailable');
-    }
-    return _InAppChallengeWebView(
-      url: url,
-      userAgent: userAgent,
-      onPageChanged: onPageChanged,
-      environment: environment,
-      session: (approved: approved, folder: folder),
-    );
-  } catch (_) {
-    await _discardSession(folder, environment);
-    throw UnsupportedError('source.webviewUnavailable');
-  }
+  final profile = await IsolatedWebProfile.open();
+  return _InAppChallengeWebView(
+    url: url,
+    userAgent: userAgent,
+    onPageChanged: onPageChanged,
+    session: (approved: approved, profile: profile),
+  );
 }
