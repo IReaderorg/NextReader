@@ -35,9 +35,17 @@ internal class SpeechPlayer(
     fun update(playback: PlaybackSession?, resumeOnFocus: Boolean = false) {
         val chapter = playback?.chapter
         val target = playback?.window
+        val nextStatus = playback?.phase ?: "idle"
+        val nextSuspended = nextStatus == "paused" && resumeOnFocus
+        val windowChanged = target != paragraphWindow
+        val chapterChanged = chapter?.id != chapterId || chapter?.mediaTitle != mediaTitle
+        // Word offsets and utterance boundaries within one paragraph do not
+        // change Media3's playlist, commands or playback state.
+        if (playback != null && !chapterChanged && !windowChanged &&
+            nextStatus == status && nextSuspended == suspended) return
         if (chapter == null || target == null) {
             items = emptyList()
-        } else if (chapter.id != chapterId || chapter.mediaTitle != mediaTitle || target != paragraphWindow) {
+        } else if (chapterChanged || windowChanged) {
             val metadata = MediaMetadata.Builder()
                 .setTitle(chapter.mediaTitle)
                 .setArtist("Omnira")
@@ -56,19 +64,22 @@ internal class SpeechPlayer(
         }
         chapterId = chapter?.id
         mediaTitle = chapter?.mediaTitle
-        paragraphWindow = target
-        commands = defaults.buildUpon().apply {
-            if (playback?.canPrevious == true) {
-                add(Player.COMMAND_SEEK_TO_PREVIOUS)
-                add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-            }
-            if (playback?.canNext == true) {
-                add(Player.COMMAND_SEEK_TO_NEXT)
-                add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-            }
-        }.build()
-        status = playback?.phase ?: "idle"
-        suspended = status == "paused" && resumeOnFocus
+        if (windowChanged) {
+            // The window index and its neighbors determine both skip commands.
+            paragraphWindow = target
+            commands = defaults.buildUpon().apply {
+                if (playback?.canPrevious == true) {
+                    add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                    add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                }
+                if (playback?.canNext == true) {
+                    add(Player.COMMAND_SEEK_TO_NEXT)
+                    add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                }
+            }.build()
+        }
+        status = nextStatus
+        suspended = nextSuspended
         invalidateState()
     }
 
