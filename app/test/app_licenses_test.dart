@@ -1,9 +1,31 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:nextreader/app_licenses.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) {
+    // Flutter's browser test binding ignores platform asset messages. Serve
+    // the same real bundle mounted at /assets/ instead of synthesizing files.
+    setUp(() {
+      final messenger = binding.defaultBinaryMessenger;
+      messenger.setMockMessageHandler('flutter/assets', (message) async {
+        final key = utf8.decode(Uint8List.sublistView(message!));
+        final url = Uri.base.resolve('/assets/$key');
+        if (url.origin != Uri.base.origin || !url.path.startsWith('/assets/')) {
+          throw StateError('Expected a local test asset');
+        }
+        final bytes = await http.readBytes(url);
+        return ByteData.sublistView(bytes);
+      });
+      addTearDown(
+        () => messenger.setMockMessageHandler('flutter/assets', null),
+      );
+    });
+  }
   for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {
     test('offline runtime notices match $platform', () async {
       final original = debugDefaultTargetPlatformOverride;
