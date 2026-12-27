@@ -175,15 +175,17 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
         return true
     }
 
-    fun snapshot(deadline: Long = 0L, now: Long = 0L) = mapOf(
-        "offset" to queue.offset,
-        "mergedEnd" to queue.mergedEnd,
-        "remainingMs" to (deadline - now).coerceIn(0L, 7_200_000L).toInt(),
-        "phase" to phase,
-        "id" to chapter.id,
-        "title" to chapter.title,
-        "progress" to progress,
-        "canPrevious" to canPrevious,
-        "canNext" to canNext,
-    )
+    // Each event owns fresh fields so the service can append its two values
+    // without copying the full cursor map on every range update.
+    fun snapshot(deadline: Long = 0L, now: Long = 0L) = LinkedHashMap<String, Any>(16).apply {
+        put("offset", queue.offset)
+        put("mergedEnd", queue.mergedEnd)
+        put("remainingMs", (deadline - now).coerceIn(0L, 7_200_000L).toInt())
+        put("phase", phase)
+        put("id", chapter.id)
+        put("title", chapter.title)
+        put("progress", progress)
+        put("canPrevious", canPrevious)
+        put("canNext", canNext)
+    }
 }

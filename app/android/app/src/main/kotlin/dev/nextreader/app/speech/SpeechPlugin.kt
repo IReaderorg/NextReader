@@ -105,16 +105,17 @@ internal object SpeechHost {
         val events = channels.events ?: return
         val state = pending?.snapshot() ?: service?.snapshot()
             ?: mapOf("phase" to if (error == null) "idle" else "failed")
-        events.success(state + mapOf(
-            "error" to error,
-            "hasPosition" to hasPosition,
-            "voice" to options.voice,
-            "engine" to options.engine,
-            "online" to options.online,
-            "rate" to options.rate.toDouble(),
-            "pitch" to options.pitch.toDouble(),
-            "minutes" to options.minutes,
-        ))
+        events.success(buildMap<String, Any?>(state.size + 8) {
+            putAll(state)
+            put("error", error)
+            put("hasPosition", hasPosition)
+            put("voice", options.voice)
+            put("engine", options.engine)
+            put("online", options.online)
+            put("rate", options.rate.toDouble())
+            put("pitch", options.pitch.toDouble())
+            put("minutes", options.minutes)
+        })
     }
 }
 
