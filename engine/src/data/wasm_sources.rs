@@ -714,6 +714,16 @@ pub fn list_sources(dir: &str) -> Result<Vec<WasmInstalledSource>, String> {
         .collect())
 }
 
+/// Use the same validated registry snapshot without building source manager rows.
+pub(super) fn installed_languages(
+    dir: &str,
+) -> Result<impl Iterator<Item = (String, String)>, String> {
+    Ok(SourceInstaller::new(dir)
+        .list_sources()?
+        .into_iter()
+        .map(|source| (source.id, source.lang)))
+}
+
 /// Read declared capabilities from the same closed sandbox as module review.
 pub fn review_module(
     wasm_bytes: &[u8],

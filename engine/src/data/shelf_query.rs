@@ -15,7 +15,6 @@ use crate::domain::{
 use rusqlite::{
     Connection, OptionalExtension, Row, Rows, TransactionBehavior, params, params_from_iter,
 };
-use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -215,16 +214,16 @@ fn with_info(
     ))
 }
 
-fn shelf_info(
-    row: &Row<'_>,
-    language: impl FnOnce(&str) -> Option<String>,
-) -> rusqlite::Result<ShelfInfo> {
+fn shelf_info(row: &Row<'_>, linked: impl FnOnce(&str)) -> rusqlite::Result<ShelfInfo> {
     let link: Option<String> = row.get("linked_source")?;
     let old: Option<i64> = row.get("legacy_source")?;
+    if let Some(id) = link.as_deref() {
+        linked(id);
+    }
     Ok(ShelfInfo {
         is_local: link.is_none() && old.is_none_or(|id| id == LOCAL_SOURCE),
         next_chapter: row.get("next_chapter")?,
-        source_language: link.as_deref().and_then(language),
+        source_language: None,
         source_id: link.or_else(|| old.map(|id| id.to_string())),
         fetched_at: row.get("fetched_at")?,
         publication_status: row.get("publication_status")?,
@@ -237,27 +236,44 @@ fn labels<'a>(row: &'a Row<'_>) -> rusqlite::Result<(&'a str, &'a str)> {
 }
 
 // Missing, stale or corrupt optional catalog metadata never blocks reading.
-// Consult one bounded registry per page, without loading or running modules.
-fn languages(db: &str) -> HashMap<String, String> {
+// Group only visible links. A numeric legacy ID can coincide with an installed
+// source ID and must never acquire that source's badge.
+fn fill_languages(
+    db: &str,
+    mut links: HashMap<String, Vec<u32>>,
+    books: &mut HashMap<u32, BookSummary>,
+) {
+    if links.is_empty() {
+        return;
+    }
     let Some(dir) = Path::new(db).parent().map(|root| root.join("wasm_sources")) else {
-        return HashMap::new();
+        return;
     };
     let Some(sources) = dir
         .to_str()
-        .and_then(|path| super::wasm_sources::list_sources(path).ok())
+        .and_then(|path| super::wasm_sources::installed_languages(path).ok())
     else {
-        return HashMap::new();
+        return;
     };
-    sources
-        .into_iter()
-        .filter_map(|s| {
-            // A multilingual catalog is not an edition language. In particular
-            // "multi" must not prefill a provider link or a shelf badge as MU.
-            let code = s.lang.split(['-', '_']).next()?;
-            ((2..=3).contains(&code.len()) && code.bytes().all(|c| c.is_ascii_alphabetic()))
-                .then(|| (s.id, code.to_ascii_uppercase()))
-        })
-        .collect()
+    for (id, lang) in sources {
+        let Some(ids) = links.remove(&id) else {
+            continue;
+        };
+        // A multilingual catalog is not an edition language. In particular
+        // "multi" must not prefill a provider link or a shelf badge as MU.
+        if let Some(code) = lang.split(['-', '_']).next().filter(|code| {
+            (2..=3).contains(&code.len()) && code.bytes().all(|c| c.is_ascii_alphabetic())
+        }) {
+            for id in ids {
+                if let Some(info) = books.get_mut(&id).and_then(|book| book.shelf.as_mut()) {
+                    info.source_language = Some(code.to_ascii_uppercase());
+                }
+            }
+        }
+        if links.is_empty() {
+            break;
+        }
+    }
 }
 
 pub(super) fn scan(
@@ -307,7 +323,7 @@ pub(super) fn scan(
     while let Some(row) = rows.next().map_err(db_error)? {
         let (mut book, pinned) = shelf_values(row).map_err(db_error)?;
         if needs_info {
-            book.shelf = Some(shelf_info(row, |_| None).map_err(db_error)?);
+            book.shelf = Some(shelf_info(row, |_| {}).map_err(db_error)?);
         }
         ids.clear();
         while let Some((book_id, category_id)) = next
@@ -339,20 +355,27 @@ pub(super) fn hydrate(
     if shelf_db.is_some() {
         sql = with_info(conn, &sql, None)?;
     }
-    let registry = OnceCell::new();
+    let mut links = HashMap::<String, Vec<u32>>::new();
     let mut by_id = HashMap::with_capacity(ids.len());
     let mut statement = conn.prepare_cached(&sql).map_err(db_error)?;
     let mut rows = statement.query(params_from_iter(ids)).map_err(db_error)?;
     while let Some(row) = rows.next().map_err(db_error)? {
         let mut book = summary(row).map_err(db_error)?;
-        if let Some(db) = shelf_db {
-            let info = shelf_info(row, |id| {
-                registry.get_or_init(|| languages(db)).get(id).cloned()
+        if shelf_db.is_some() {
+            let info = shelf_info(row, |source| {
+                if let Some(ids) = links.get_mut(source) {
+                    ids.push(book.id);
+                } else {
+                    links.insert(source.to_owned(), vec![book.id]);
+                }
             })
             .map_err(db_error)?;
             book.shelf = Some(info);
         }
         by_id.insert(book.id, book);
+    }
+    if let Some(db) = shelf_db {
+        fill_languages(db, links, &mut by_id);
     }
     ids.iter()
         .map(|id| by_id.remove(id).ok_or_else(|| STALE.into()))
