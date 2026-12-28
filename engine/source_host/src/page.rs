@@ -111,8 +111,12 @@ impl Document {
                 continue;
             };
             if let Node::Element(el) = item.value() {
+                // The marker labels text already shown to the reader. Never
+                // forward arbitrary microdata values, identifiers or URLs.
+                let author_span = el.name() == "span" && el.attr("itemprop") == Some("author");
                 el.attrs.retain(|(name, value)| match name.local.as_ref() {
                     "class" | "id" | "dir" | "title" | "alt" | "lang" => true,
+                    "itemprop" => author_span,
                     "href" | "src" => {
                         !value.is_empty()
                             && !value.contains(['?', '#', '@', '\\'])
@@ -304,6 +308,46 @@ mod tests {
         assert!(page.markup.contains("href=\"/chapter/1\""));
         assert!(!text.contains("href=") && !text.contains("src=") && !text.contains("<img"));
         assert!(text.contains("&lt;img"));
+    }
+
+    #[test]
+    fn only_visible_author_spans_keep_the_parser_marker() {
+        let input = r#"<h1>Lantern</h1>
+        <span itemprop="author" itemscope itemtype="private-type" itemid="private-id"
+              itemref="private-ref" content="private-content" data-name="private-data"
+              custom="private-attribute" onclick="private-handler">Mira &amp; Co</span>
+        <span itemprop="author editor">Editor</span><span itemprop="private-marker">Guest</span>
+        <strong itemprop="author">Publisher</strong>
+        <span hidden itemprop="author">private-hidden</span>
+        <div aria-hidden="true"><span itemprop="author">private-nested</span></div>
+        <input type="hidden" itemprop="author" value="private-field">
+        <meta itemprop="author" content="private-meta">
+        <figure class="cover"><img src="/covers/lantern.jpg" data-src="/private-lazy"></figure>
+        <img itemprop="author" data-src="/private-only"><img src="/private-art?x=1">
+        <img src="https://other.invalid/private-cover">"#;
+        let (page, lines) = Document::review_plain(KEY, input).expect("public page");
+        assert_eq!(lines, ["Lantern", "Mira & Co", "Editor", "Guest", "Publisher"]);
+
+        let html = Html::parse_document(&page.markup);
+        let selector = scraper::Selector::parse("span[itemprop=author]").expect("author selector");
+        let author = html.select(&selector).next().expect("reviewed author");
+        assert_eq!(author.text().collect::<String>(), "Mira & Co");
+        assert_eq!(author.value().attrs.len(), 1);
+        assert_eq!(page.markup.matches("itemprop=").count(), 1);
+        assert!(!page.markup.contains("private"));
+        assert!(!page.markup.contains("data-"));
+        assert!(!page.markup.contains("<input"));
+        assert_eq!(page.markup.matches("src=").count(), 1);
+        assert!(page.markup.contains(r#"src="/covers/lantern.jpg""#));
+
+        let (native, bytes) = Document::review(KEY, input).expect("native review");
+        assert_eq!(native.markup, page.markup);
+        let preview = String::from_utf8(bytes).expect("preview");
+        assert!(preview.contains("<p dir=auto>Mira &amp; Co</p>"));
+        assert!(preview.contains("default-src 'none'"));
+        for excluded in ["private", "itemprop", "<span", "<img", "src=", "/covers/"] {
+            assert!(!preview.contains(excluded));
+        }
     }
 
     #[test]
