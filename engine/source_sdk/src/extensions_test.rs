@@ -9,9 +9,8 @@ fn actions() -> Vec<Action> {
     vec![Action::BookDetails, Action::Chapters]
 }
 
-#[test]
-fn additive_fields_leave_v1_manifest_readable() {
-    let manifest = SourceManifest {
+fn test_manifest() -> SourceManifest {
+    SourceManifest {
         id: "org.omnira.en.freewebnovel".into(),
         name: "FreeWebNovel".into(),
         lang: "en".into(),
@@ -20,11 +19,42 @@ fn additive_fields_leave_v1_manifest_readable() {
         nsfw: false,
         supports_latest: true,
         description: String::new(),
+    }
+}
+
+#[test]
+fn dedicated_extractors_cannot_advertise_a_legacy_catalog_fallback() {
+    use crate::capabilities::{CONTENT, EXTRACTOR, EXTRACTOR_ONLY};
+    let encode_role = |features| {
+        let mut manifest = test_manifest();
+        manifest.supports_latest = false;
+        encode_manifest(manifest, None, vec![], features)
     };
+    let invalid = error("source.incompatible");
+    let required = vec![
+        CONTENT.required(),
+        EXTRACTOR.required(),
+        EXTRACTOR_ONLY.required(),
+    ];
+    for i in 0..3 {
+        let mut partial = required.clone();
+        partial[i].required = false;
+        assert_eq!(encode_role(partial), invalid);
+    }
+    assert_ne!(encode_role(required), invalid);
+    let mut mixed = vec![CONTENT.optional(), EXTRACTOR.optional()];
+    assert_ne!(encode_role(mixed.clone()), invalid);
+    mixed.push(Capability::optional(EXTRACTOR_ONLY.id, 2));
+    assert_ne!(encode_role(mixed), invalid);
+}
+
+#[test]
+fn additive_fields_leave_v1_manifest_readable() {
+    let manifest = test_manifest();
     let original = SourceResponse::Manifest {
         manifest: manifest.clone(),
     };
-    let raw = encode_manifest(manifest.clone(), None, vec![]);
+    let raw = encode_manifest(manifest.clone(), None, vec![], vec![]);
     assert_eq!(raw, serde_json::to_vec(&original).expect("v1"));
     let ad = media::Advertisement {
         version: 1,
@@ -32,7 +62,7 @@ fn additive_fields_leave_v1_manifest_readable() {
         capabilities: vec!["text".into(), "images".into()],
         required: false,
     };
-    let ext = encode_manifest(manifest, Some(ad), actions());
+    let ext = encode_manifest(manifest, Some(ad), actions(), vec![]);
     assert_eq!(
         serde_json::from_slice::<SourceResponse>(&ext).expect("legacy reader"),
         original
@@ -72,6 +102,71 @@ fn page_input_preserves_only_the_authorized_document() {
     };
     assert!(!format!("{command:?}").contains("example.test"));
     assert!(!format!("{command:?}").contains("body"));
+}
+
+#[derive(Default)]
+struct FailingPage;
+
+impl Source for FailingPage {
+    fn manifest(&self) -> SourceManifest {
+        test_manifest()
+    }
+
+    // No legacy catalog fallback for a supplied document.
+    crate::extractor_catalog!();
+}
+
+impl ExtendedSource for FailingPage {
+    fn page_actions(&self) -> Vec<Action> {
+        actions()
+    }
+
+    fn page_details(&self, _: &str, response: &HostHttpResponse) -> Result<BookDetails, String> {
+        Err(response.body.clone())
+    }
+
+    fn page_chapters(&self, _: &str, response: &HostHttpResponse) -> Result<ChapterPage, String> {
+        Err(response.body.clone())
+    }
+}
+
+fn dispatch_page_failure(action: Action, message: &str) -> Vec<u8> {
+    let input = encode(&Command {
+        op: Operation::Page,
+        version: page::VERSION,
+        action,
+        book_key: "abc".into(),
+        url: "https://example.test/title".into(),
+        html: message.into(),
+    });
+    crate::dispatch_extended::<FailingPage>(&input)
+}
+
+#[test]
+fn reviewed_chapters_preserve_only_exact_public_errors() {
+    for code in ["page.incomplete", "source.invalid_response"] {
+        assert_eq!(dispatch_page_failure(Action::Chapters, code), error(code));
+    }
+    for message in [
+        "page.incomplete: private suffix",
+        "source.invalid_response: private suffix",
+        "arbitrary guest message",
+    ] {
+        assert_eq!(
+            dispatch_page_failure(Action::Chapters, message),
+            error("page.invalid")
+        );
+    }
+}
+
+#[test]
+fn reviewed_book_details_redact_even_public_chapter_errors() {
+    for code in ["page.incomplete", "source.invalid_response"] {
+        assert_eq!(
+            dispatch_page_failure(Action::BookDetails, code),
+            error("page.invalid")
+        );
+    }
 }
 
 #[test]

@@ -20,7 +20,7 @@ Add features through optional, versioned capabilities. Omission retains legacy b
 
 ## Omnira 1.0 media freeze
 
-The 1.0 interface shape is frozen for stabilization. Automated, interoperability and device acceptance are pending. Keep the public SDK in `Omnira-sources/sdk`, with its direct API independent of `simple` and `templates`. Do not change the novel contract, WASM imports or permission meanings. Internal draft implementations may be simplified. Add future features under separately negotiated versions.
+The 1.0 interface shape is frozen for stabilization. Automated, interoperability and device acceptance are pending. Keep the public SDK in `engine/source_sdk`, with its direct API independent of `simple` and `templates`. Do not change the novel contract, WASM imports or permission meanings. Internal draft implementations may be simplified. Add future features under separately negotiated versions.
 
 | Content v1 | Parts and selection | Rights and recovery |
 | --- | --- | --- |

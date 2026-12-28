@@ -1,11 +1,21 @@
+pub mod accounts;
+pub mod broadcast;
+pub mod capabilities;
+pub mod content;
+pub mod dependencies;
+pub mod discovery;
 mod extensions;
 pub mod host;
 pub mod media;
 pub mod page;
 pub mod protocol;
 pub mod simple;
+pub mod storyboard;
+pub mod updates;
 
 pub use extensions::{ExtendedSource, dispatch_extended};
+#[doc(hidden)]
+pub use extensions::{dispatch_extended_ireader, dispatch_ireader};
 
 use protocol::{
     BookDetails, BookPage, ChapterPage, ChapterPageContent, FilterDef, FilterValue, Listing,
@@ -98,7 +108,10 @@ macro_rules! export_source {
     ($source_ty:ty) => {
         $crate::export_source!($source_ty, dispatch);
     };
-    ($source_ty:ty, $dispatch:ident) => {
+    ($source_ty:ty, ireader_ids = [$($id:literal),+ $(,)?]) => {
+        $crate::export_source!($source_ty, dispatch_ireader, &[$($id),+]);
+    };
+    ($source_ty:ty, $dispatch:ident $(, $arg:expr)*) => {
         #[unsafe(no_mangle)]
         pub extern "C" fn omnira_abi_version() -> u32 {
             $crate::protocol::ABI_VERSION
@@ -132,7 +145,7 @@ macro_rules! export_source {
             } else {
                 unsafe { std::slice::from_raw_parts(ptr as *const u8, len as usize) }
             };
-            let mut output = $crate::$dispatch::<$source_ty>(input);
+            let mut output = $crate::$dispatch::<$source_ty>(input $(, $arg)*);
             output.shrink_to_fit();
             let out_ptr = output.as_mut_ptr() as i32;
             let out_len = output.len() as i32;
@@ -145,7 +158,14 @@ macro_rules! export_source {
 /// Exports the same ABI for a source opting into media or supplied pages.
 #[macro_export]
 macro_rules! export_extended_source {
+    ($source_ty:ty, ireader_ids = [$($id:literal),+ $(,)?]) => {
+        $crate::export_source!($source_ty, dispatch_extended_ireader, &[$($id),+]);
+    };
     ($source_ty:ty) => {
         $crate::export_source!($source_ty, dispatch_extended);
     };
 }
+
+pub mod preferences;
+pub mod templates;
+pub use templates::dispatch_variants;

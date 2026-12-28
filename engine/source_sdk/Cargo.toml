@@ -2,7 +2,11 @@
 name = "omnira_source_sdk"
 version = "0.1.0"
 edition = "2024"
-publish = false
+license = "Apache-2.0"
+repository = "https://github.com/IReaderorg/Omnira"
+description = "Rust SDK and optional source factories for the Omnira WebAssembly reader"
+readme = "README.md"
+include = ["src/**", "README.md", "Cargo.toml"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

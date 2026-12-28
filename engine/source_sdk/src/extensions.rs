@@ -1,5 +1,7 @@
 use crate::{
-    Source, dispatch, media, page,
+    Source,
+    capabilities::{Capability, Failure},
+    content, dispatch, media, page,
     protocol::{BookDetails, ChapterPage, HostHttpResponse, SourceManifest, SourceResponse},
 };
 use serde::{Deserialize, Serialize};
@@ -7,6 +9,55 @@ use serde::{Deserialize, Serialize};
 /// Opt into additional operations with export_extended_source!. All v1 methods
 /// remain available unchanged. Omitted declarations do not enable callbacks.
 pub trait ExtendedSource: Source {
+    /// An absent declaration keeps ordinary ABI 1 dispatch unchanged.
+    fn capabilities(&self) -> Vec<Capability> {
+        Vec::new()
+    }
+
+    /// Requires an explicit source.content declaration. The host can request
+    /// a bounded page, one part, or one deferred asset in that part.
+    fn content(&self, _request: &content::Request) -> Result<content::Page, Failure> {
+        Err(Failure::Unsupported)
+    }
+
+    /// Called only on selection when source.resolve and source.content are
+    /// negotiated. Use the same keys and descriptor types as offline content.
+    fn resolve(&self, request: &content::Request) -> Result<content::Page, Failure> {
+        self.content(request)
+    }
+
+    /// Optional chapter upserts, negotiated separately from ordinary listings.
+    fn updates(
+        &self,
+        _request: &crate::updates::Request,
+    ) -> Result<crate::updates::Response, Failure> {
+        Err(Failure::Unsupported)
+    }
+
+    /// Optional source.discovery schema and explicit interactive requests.
+    fn discovery(
+        &self,
+        _request: &crate::discovery::Request,
+    ) -> Result<crate::discovery::Response, Failure> {
+        Err(Failure::Unsupported)
+    }
+
+    /// One to sixteen distinct offline requirements, only for sources
+    /// declaring capabilities::DEPENDENCIES.required().
+    fn dependencies(&self) -> Result<Vec<crate::dependencies::Requirement>, Failure> {
+        Err(Failure::Unsupported)
+    }
+
+    /// Optional public device clients. The host never supplies account data.
+    fn accounts(&self) -> Result<Vec<crate::accounts::DeviceAccount>, Failure> {
+        Err(Failure::Unsupported)
+    }
+
+    /// Optional versioned controls. Account credentials stay in the host.
+    fn preferences(&self) -> Result<crate::preferences::Schema, Failure> {
+        Err(Failure::Unsupported)
+    }
+
     fn media_advertisement(&self) -> Option<media::Advertisement> {
         None
     }
@@ -51,9 +102,12 @@ fn encode_manifest(
     manifest: SourceManifest,
     media: Option<media::Advertisement>,
     actions: Vec<page::Action>,
+    capabilities: Vec<Capability>,
 ) -> Vec<u8> {
     #[derive(Serialize)]
     struct Extensions {
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        capabilities: Vec<Capability>,
         #[serde(skip_serializing_if = "Option::is_none")]
         media: Option<media::Advertisement>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -65,7 +119,39 @@ fn encode_manifest(
         manifest: SourceManifest,
         extensions: Extensions,
     }
-    if media.is_none() && actions.is_empty() {
+    if capabilities
+        .iter()
+        .any(|entry| entry.id == crate::dependencies::ID && !entry.required)
+    {
+        return error("source.incompatible");
+    }
+    // A dedicated extractor has no ABI 1 catalog fallback. Check this before
+    // advertising its role, including to a host without capability negotiation.
+    if capabilities
+        .iter()
+        .any(|entry| entry.id == content::EXTRACTOR_ONLY_ID && entry.version == content::VERSION)
+        && [
+            content::ID,
+            content::EXTRACTOR_ID,
+            content::EXTRACTOR_ONLY_ID,
+        ]
+        .iter()
+        .any(|id| {
+            !capabilities
+                .iter()
+                .any(|entry| entry.id == *id && entry.version == content::VERSION && entry.required)
+        })
+    {
+        return error("source.incompatible");
+    }
+    // Older ABI 1 readers ignore unknown manifest fields. Refuse to
+    // advertise a required feature when they cannot enforce negotiation.
+    // A guest with only optional features retains normal legacy dispatch.
+    #[cfg(target_arch = "wasm32")]
+    if capabilities.iter().any(|entry| entry.required) && !crate::host::contract(None, None) {
+        return error("source.incompatible");
+    }
+    if media.is_none() && actions.is_empty() && capabilities.is_empty() {
         return encode(&SourceResponse::Manifest { manifest });
     }
     let page = (!actions.is_empty()).then_some(page::Advertisement {
@@ -75,13 +161,77 @@ fn encode_manifest(
     encode(&Manifest {
         kind: "manifest",
         manifest,
-        extensions: Extensions { media, page },
+        extensions: Extensions {
+            media,
+            page,
+            capabilities,
+        },
     })
+}
+
+/// IReader IDs are lookup hints only. These values never identify a chapter,
+/// authorize an origin or imply consent to a migration.
+fn aliases(input: &[u8], ids: &[i64]) -> Option<Vec<u8>> {
+    #[derive(Deserialize)]
+    struct Request<'a> {
+        op: &'a str,
+        version: Option<u32>,
+    }
+    #[derive(Serialize)]
+    struct Reply<'a> {
+        kind: &'static str,
+        version: u32,
+        ids: &'a [i64],
+    }
+    let req: Request<'_> = serde_json::from_slice(input).ok()?;
+    if req.op != "ireader" {
+        return None;
+    }
+    Some(if req.version == Some(1) {
+        encode(&Reply {
+            kind: "ireader",
+            version: 1,
+            ids,
+        })
+    } else {
+        error("source.unsupported")
+    })
+}
+
+#[doc(hidden)]
+pub fn dispatch_ireader<S: Source>(input: &[u8], ids: &[i64]) -> Vec<u8> {
+    if let Some(reply) = aliases(input, ids) {
+        return reply;
+    }
+    if matches!(
+        serde_json::from_slice(input),
+        Ok(crate::protocol::SourceRequest::Manifest)
+    ) {
+        return encode_manifest(
+            S::default().manifest(),
+            None,
+            Vec::new(),
+            vec![crate::capabilities::IREADER.optional()],
+        );
+    }
+    dispatch::<S>(input)
+}
+
+#[doc(hidden)]
+pub fn dispatch_extended_ireader<S: ExtendedSource>(input: &[u8], ids: &[i64]) -> Vec<u8> {
+    if let Some(reply) = aliases(input, ids) {
+        return reply;
+    }
+    dispatch_with::<S>(input, true)
 }
 
 /// Negotiated extensions share ABI 1. The host is the authority for grants,
 /// input/output bounds, cancellation and validation of returned descriptors.
 pub fn dispatch_extended<S: ExtendedSource>(input: &[u8]) -> Vec<u8> {
+    dispatch_with::<S>(input, false)
+}
+
+fn dispatch_with<S: ExtendedSource>(input: &[u8], ireader: bool) -> Vec<u8> {
     #[derive(Deserialize)]
     struct Header<'a> {
         op: &'a str,
@@ -92,11 +242,115 @@ pub fn dispatch_extended<S: ExtendedSource>(input: &[u8]) -> Vec<u8> {
     match header.op {
         "manifest" => {
             let source = S::default();
+            let mut capabilities = source.capabilities();
+            if ireader {
+                capabilities.push(crate::capabilities::IREADER.optional());
+            }
             encode_manifest(
                 source.manifest(),
                 source.media_advertisement(),
                 source.page_actions(),
+                capabilities,
             )
+        }
+        "updates" => {
+            crate::updates::dispatch::<S>(input).unwrap_or_else(|issue| error(issue.code()))
+        }
+        "discovery" => {
+            crate::discovery::dispatch::<S>(input).unwrap_or_else(|issue| error(issue.code()))
+        }
+        "dependencies" => {
+            crate::dependencies::dispatch::<S>(input).unwrap_or_else(|issue| error(issue.code()))
+        }
+        "accounts" => {
+            crate::accounts::dispatch::<S>(input).unwrap_or_else(|issue| error(issue.code()))
+        }
+        "preferences" => {
+            use crate::preferences::{ID, Schema, VERSION};
+            #[derive(Deserialize)]
+            struct Input {
+                version: u32,
+            }
+            #[derive(Serialize)]
+            struct Output {
+                kind: &'static str,
+                version: u32,
+                schema: Schema,
+            }
+            let source = S::default();
+            if !serde_json::from_slice::<Input>(input).is_ok_and(|c| c.version == VERSION)
+                || !source
+                    .capabilities()
+                    .iter()
+                    .any(|entry| entry.id == ID && entry.version == VERSION)
+            {
+                return error(Failure::Unsupported.code());
+            }
+            match source.preferences() {
+                Ok(schema) => encode(&Output {
+                    kind: "preferences",
+                    version: VERSION,
+                    schema,
+                }),
+                Err(issue) => error(issue.code()),
+            }
+        }
+        "content" | "resolve" => {
+            #[derive(Deserialize)]
+            struct Command {
+                version: u32,
+                #[serde(flatten)]
+                request: content::Request,
+            }
+            #[derive(Serialize)]
+            struct Reply {
+                kind: &'static str,
+                version: u32,
+                work: content::Work,
+                #[serde(skip_serializing_if = "Option::is_none")]
+                next_cursor: Option<String>,
+            }
+            let source = S::default();
+            let Ok(command) = serde_json::from_slice::<Command>(input) else {
+                return error(Failure::InvalidResponse.code());
+            };
+            let resolving = header.op == "resolve";
+            let capabilities = source.capabilities();
+            let declares = |id: &str| {
+                capabilities
+                    .iter()
+                    .any(|entry| entry.id == id && entry.version == content::VERSION)
+            };
+            // A guest with an offline index can defer a chosen server without
+            // enabling general online catalog resolution.
+            let can_resolve = || {
+                command.request.asset_key.is_some()
+                    || declares(content::EXTRACTOR_ID)
+                    || declares(content::ILLUSTRATED_ID)
+                    || (command.request.part_key.is_none() && declares(content::PLAYBACK_INDEX_ID))
+                    || (declares(content::PLAYBACK_LINKS_ID)
+                        && matches!(command.request.playback_links(), Ok(Some(_))))
+            };
+            if command.version != content::VERSION
+                || !declares(content::ID)
+                || (resolving && (!declares(content::RESOLVE_ID) || !can_resolve()))
+            {
+                return error(Failure::Unsupported.code());
+            }
+            let page = if resolving {
+                source.resolve(&command.request)
+            } else {
+                source.content(&command.request)
+            };
+            match page {
+                Ok(page) => encode(&Reply {
+                    kind: "content",
+                    version: content::VERSION,
+                    work: page.work,
+                    next_cursor: page.next_cursor,
+                }),
+                Err(issue) => error(issue.code()),
+            }
         }
         "media" => {
             let source = S::default();
@@ -148,6 +402,13 @@ pub fn dispatch_extended<S: ExtendedSource>(input: &[u8]) -> Vec<u8> {
             };
             match result {
                 Ok(reply) => encode(&reply),
+                // Only a chapter index has a completeness contract. Preserve
+                // its exact public errors without exposing guest diagnostics.
+                Err(reason) if action == page::Action::Chapters => match reason.as_str() {
+                    "page.incomplete" => error("page.incomplete"),
+                    "source.invalid_response" => error(Failure::InvalidResponse.code()),
+                    _ => error("page.invalid"),
+                },
                 Err(_) => error("page.invalid"),
             }
         }
