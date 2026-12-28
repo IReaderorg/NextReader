@@ -131,5 +131,5 @@ fn a_concurrent_progress_edit_is_preserved_and_sync_returns_a_redacted_conflict(
     let position = case.ok(&[&remote[..], &["book", "progress", "1"]].concat());
     assert_eq!(position["chapter"], 2);
     assert_eq!(position["progress"], 0.875);
-    server.stop();
+    drop(server);
 }

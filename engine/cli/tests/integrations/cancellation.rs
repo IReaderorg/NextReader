@@ -1,7 +1,7 @@
 //! The persistent task ID is shared by retries. Only one invocation owns
 //! the right to poll and cancel its own attempt, even before a receipt.
 use super::{Action, Case, TRANSLATE, api};
-use nextreader_server::{ServerConfig, ServerState, instance, rpc, start};
+use nextreader_server::{ServerConfig, ServerState, instance, rpc};
 use serde_json::{Value, json};
 use std::{
     io::{Read, Write},
@@ -37,9 +37,7 @@ fn disconnected_client_waiting_on_sqlite_cannot_launch_translation() {
     case.seed();
     let address = case.start("timeout");
     let revision = case.translation(&address);
-    let mut config = ServerConfig::new(case.root());
-    config.bind = "127.0.0.1:0".into();
-    let server = start(config).expect("reader server");
+    let server = case.serve();
     let endpoint = instance::discover(&case.root())
         .expect("discovery")
         .expect("registered");
@@ -73,7 +71,7 @@ fn disconnected_client_waiting_on_sqlite_cannot_launch_translation() {
             .expect("no dispatchable row"),
         0
     );
-    server.stop();
+    drop(server);
 }
 
 #[test]
@@ -214,14 +212,12 @@ fn remote_deadline_cancels_the_accepted_attempt() {
     case.seed();
     let address = case.start("timeout");
     case.translation(&address);
-    let mut config = ServerConfig::new(case.root());
-    config.bind = "127.0.0.1:0".into();
-    let server = start(config).expect("reader server");
+    let server = case.serve();
     let args = ["--mode", "server"];
     let command = [&args[..], TRANSLATE, &["--consent", "--timeout", "1s"]].concat();
     assert_eq!(case.call(&command, None, 124)["code"], "timeout");
     let view = case.ok(&[&args[..], &["translation", "queue"]].concat());
     assert_eq!(view["total"], 1);
     assert_eq!(view["items"][0]["status"], "cancelled");
-    server.stop();
+    drop(server);
 }

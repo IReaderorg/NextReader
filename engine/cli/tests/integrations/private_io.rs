@@ -99,14 +99,12 @@ fn sync_dry_run_with_consent_never_registers_a_device_or_contacts_the_project() 
     assert_eq!(result["dryRun"], true);
     assert_eq!(result["includeManifest"], true);
     assert_eq!(case.ok(&["sync", "status"])["devices"], 0);
-    let mut config = nextreader_server::ServerConfig::new(case.root());
-    config.bind = "127.0.0.1:0".into();
-    let server = nextreader_server::start(config).expect("reader server");
+    let server = case.serve();
     assert_eq!(
         case.ok(&[&["--mode", "server"][..], &dry[..]].concat()),
         result
     );
-    server.stop();
+    drop(server);
     assert_eq!(
         std::fs::read(case.db()).expect("unmodified library"),
         before

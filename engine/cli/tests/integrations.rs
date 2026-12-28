@@ -17,6 +17,7 @@ use std::{
     io::Write,
     path::PathBuf,
     process::{Command, Stdio},
+    sync::{Mutex, MutexGuard},
 };
 
 #[path = "integrations/cancellation.rs"]
@@ -33,6 +34,14 @@ struct Case {
     running: bool,
 }
 
+// The embedded servers share the process-wide two-worker diagnostic budget.
+// Reserve it per fixture, leaving concurrent clients of that server independent.
+// Drop the listener before admitting another profile.
+struct ReaderFixture {
+    _server: nextreader_server::RunningServer,
+    _reservation: MutexGuard<'static, ()>,
+}
+
 impl Case {
     fn new() -> Self {
         let case = Self {
@@ -42,7 +51,7 @@ impl Case {
         fs::create_dir(case.root()).expect("library root");
         case
     }
-    fn reader_server(&self) -> nextreader_server::RunningServer {
+    fn reader_server(&self) -> ReaderFixture {
         // Device keys are process-local. Run credential operations in the
         // unlocked reader, never pass the key to a CLI subprocess.
         #[cfg(not(windows))]
@@ -52,9 +61,19 @@ impl Case {
             api::device_vault_unlock(self.db(), key).expect("unlock fixture");
         }
         self.release_owner();
+        self.serve()
+    }
+    fn serve(&self) -> ReaderFixture {
+        static SERVER: Mutex<()> = Mutex::new(());
+        let reservation = SERVER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut config = nextreader_server::ServerConfig::new(self.root());
         config.bind = "127.0.0.1:0".into();
-        nextreader_server::start(config).expect("reader server")
+        ReaderFixture {
+            _server: nextreader_server::start(config).expect("reader server"),
+            _reservation: reservation,
+        }
     }
     fn root(&self) -> PathBuf {
         self.dir.path().join("data")
@@ -643,9 +662,7 @@ fn loopback_server_reuses_the_recorded_profile_and_rejects_transient_secrets() {
     case.speech(&address);
     case.translation(&address);
     let local = case.ok(&["rules", "list"]);
-    let mut config = nextreader_server::ServerConfig::new(case.root());
-    config.bind = "127.0.0.1:0".to_owned();
-    let server = nextreader_server::start(config).expect("reader server");
+    let server = case.serve();
     let remote = &["--mode", "server"];
     assert_eq!(case.ok(&[&remote[..], &["rules", "list"]].concat()), local);
     let denied = [&remote[..], TRANSLATE, &["--consent", "--key-stdin"]].concat();
@@ -666,7 +683,7 @@ fn loopback_server_reuses_the_recorded_profile_and_rejects_transient_secrets() {
         "--consent",
     ];
     assert_eq!(case.ok(&[&remote[..], &speech[..]].concat())["bytes"], 3244);
-    server.stop();
+    drop(server);
 }
 
 #[cfg(windows)]
