@@ -263,20 +263,25 @@ mod tests {
             );
             assert!(provider(&work, handle).is_err());
         }
-        work.metadata.get_mut(key).unwrap().values = BTreeMap::from([
+        work.metadata
+            .get_mut(key)
+            .expect("provider metadata")
+            .values = BTreeMap::from([
             ("origin".into(), "https://movie.test".into()),
             ("title".into(), "A public title".into()),
         ]);
-        let (site, title) = provider(&work, handle).unwrap();
+        let (site, title) = provider(&work, handle).expect("canonical provider");
         assert_eq!(site, "https://movie.test");
         assert_eq!(title.as_deref(), Some("A public title"));
         assert!(provider(&work, "links.v1.builtin.other.movie.tt42").is_err());
-        work.metadata.get_mut(key).unwrap().version = 2;
-        assert!(provider(&work, handle).is_err());
-        work.metadata.get_mut(key).unwrap().version = 1;
         work.metadata
             .get_mut(key)
-            .unwrap()
+            .expect("provider metadata")
+            .version = 2;
+        assert!(provider(&work, handle).is_err());
+        let metadata = work.metadata.get_mut(key).expect("provider metadata");
+        metadata.version = 1;
+        metadata
             .values
             .insert("title".into(), "https://other.test".into());
         assert!(provider(&work, handle).is_err());
@@ -310,12 +315,12 @@ mod tests {
             "@reader.playback.1.manifest",
             "https://player.test/v1/manifest.json",
         )
-        .unwrap();
+        .expect("approve manifest");
         change(
             "@reader.playback.1.media",
             "https://cdn.test, https://captions.test",
         )
-        .unwrap();
+        .expect("approve media origins");
         assert_eq!(configured(&data, "profile-1", &selection)[0].media.len(), 2);
         assert!(configured(&data, "profile-2", &selection).is_empty());
         let mut swapped = selection.clone();
@@ -337,7 +342,7 @@ mod tests {
             "@reader.playback.1.manifest",
             &["https://player.test/v2/manifest.json".into()],
         )
-        .unwrap();
+        .expect("replace manifest");
         assert!(slots[0].media.is_empty());
         edit(
             &mut data,
@@ -347,7 +352,7 @@ mod tests {
             "@reader.playback.1.manifest",
             &[],
         )
-        .unwrap();
+        .expect("clear manifest");
         assert!(data.is_empty() && slots.is_empty());
     }
 
