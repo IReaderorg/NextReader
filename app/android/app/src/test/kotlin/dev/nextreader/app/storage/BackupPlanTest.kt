@@ -135,6 +135,26 @@ class BackupPlanTest {
         assertThrows(IllegalStateException::class.java) { queued.requireCurrent() }
     }
 
+    @Test fun backupApprovalCannotOutliveItsFinalPrivacyCheck() {
+        var open = true
+        val approval = BackupApproval { open }
+        assertThrows(IllegalStateException::class.java) {
+            approval.requireCurrent {
+                open = false
+                true
+            }
+        }
+        val fresh = BackupApproval { true }
+        assertThrows(IllegalStateException::class.java) { fresh.requireCurrent { false } }
+        fresh.requireCurrent { true }
+        assertThrows(IllegalStateException::class.java) {
+            fresh.requireCurrent {
+                BackupApproval.invalidate()
+                true
+            }
+        }
+    }
+
     @Test fun noApprovalCanBeInferredOrRedirected() {
         for (invalid in listOf(
             mapOf("autoBackupEnabled" to true), input - "consent", input - "covers",

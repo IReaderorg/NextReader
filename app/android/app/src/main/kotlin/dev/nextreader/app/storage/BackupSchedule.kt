@@ -84,7 +84,8 @@ internal object BackupSchedule {
 
     @Synchronized
     fun approve(context: Context, request: Map<*, *>, approval: BackupApproval) {
-        check(allowed(context) && NativeBackup.available)
+        val session = WorkerSession()
+        approval.requireCurrent { allowed(context, session) && NativeBackup.available }
         val journal = BackupJournal(context)
         check(journal.read()?.status != "active")
         val hours = requireNotNull(request["hours"] as? Int)
@@ -93,8 +94,7 @@ internal object BackupSchedule {
             .build()
         val plan = BackupPlan.create(job.id, library(context), request)
         require(!plan.rolling || Build.VERSION.SDK_INT >= 30)
-        approval.requireCurrent()
-        check(allowed(context))
+        approval.requireCurrent { allowed(context, session) }
         revoke(context)
         try {
             journal.enroll(plan)

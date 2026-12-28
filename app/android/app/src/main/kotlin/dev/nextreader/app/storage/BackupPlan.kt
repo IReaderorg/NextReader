@@ -12,7 +12,11 @@ import java.util.UUID
 internal class BackupApproval(private val open: () -> Boolean) {
     private val captured = generation
 
-    fun requireCurrent() = check(open() && captured === generation)
+    private fun current() = open() && captured === generation
+
+    // A keyguard or profile read can finish after the activity closes.
+    fun requireCurrent(permitted: () -> Boolean = { true }) =
+        check(current() && permitted() && current())
 
     companion object {
         @Volatile private var generation = Any()
