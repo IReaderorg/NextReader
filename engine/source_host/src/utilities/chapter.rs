@@ -163,7 +163,7 @@ pub(super) fn project(input: &Value) -> Result<Value, String> {
     let html = field(input, "html", MAX_BODY)?;
     let base = Url::parse(field(input, "base_url", 4096)?).map_err(|_| INVALID)?;
     let origins = input["image_origins"].as_array().ok_or(INVALID)?;
-    if !public_reference(&base) || origins.len() > 32 {
+    if !public_reference(&base) || origins.len() > 32 || html.trim().is_empty() {
         return Err(INVALID.into());
     }
     let origins = origins
@@ -221,8 +221,48 @@ pub(super) fn project(input: &Value) -> Result<Value, String> {
         stack.extend(node.children().rev().map(|child| (child, depth + 1, false)));
     }
     chapter.end()?;
-    if chapter.parts.is_empty() {
-        return Err(INVALID.into());
-    }
+    // A valid fragment may contain only separators or excluded material.
+    // Let the guest try its remaining content. The reader still requires a
+    // complete final chapter with visible text or approved images.
     serde_json::to_value(chapter.parts).map_err(|_| INVALID.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn fragment(html: &str) -> Value {
+        json!({
+            "html": html,
+            "base_url": "https://reader.example.test/works/14",
+            "image_origins": ["https://reader.example.test"],
+            "skip_selector": ".notes"
+        })
+    }
+
+    #[test]
+    fn a_filtered_fragment_can_be_empty_without_exposing_hidden_or_foreign_parts() {
+        for html in [
+            "<p><br></p>",
+            "<p>&nbsp;</p>",
+            "<div class='notes'><p>Afterword</p></div>",
+            "<p hidden>Preview</p><img src='https://elsewhere.example.test/drawing'>",
+        ] {
+            assert_eq!(project(&fragment(html)), Ok(json!([])));
+        }
+    }
+
+    #[test]
+    fn projection_preserves_errors_even_when_no_text_would_survive() {
+        assert_eq!(project(&fragment(" ")), Err(INVALID.into()));
+        let mut invalid = fragment("<br>");
+        invalid["skip_selector"] = json!("[");
+        assert_eq!(project(&invalid), Err(INVALID.into()));
+        let mut invalid = fragment("<br>");
+        invalid["image_origins"] = json!(["https://reader.example.test/private"]);
+        assert_eq!(project(&invalid), Err(INVALID.into()));
+        let deep = "<div>".repeat(130);
+        assert_eq!(project(&fragment(&deep)), Err(LIMIT.into()));
+    }
 }
