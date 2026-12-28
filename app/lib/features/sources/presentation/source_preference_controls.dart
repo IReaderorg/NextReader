@@ -1,5 +1,40 @@
 part of 'source_settings_page.dart';
 
+// These fields belong to the host. A guest label cannot change the wording
+// of the review, and a guest preference never becomes a playback permission.
+extension _PreferenceDisplay on SourcePreference {
+  ({int slot, bool media})? get playback => kind != SourcePreferenceKind.text
+      ? null
+      : switch (key) {
+          '@reader.playback.1.manifest' => (slot: 1, media: false),
+          '@reader.playback.1.media' => (slot: 1, media: true),
+          '@reader.playback.2.manifest' => (slot: 2, media: false),
+          '@reader.playback.2.media' => (slot: 2, media: true),
+          _ => null,
+        };
+
+  String titleFor(AppStrings s) => switch (playback) {
+    (slot: final slot, media: false) => s.sourcePlaybackService(slot),
+    (slot: final slot, media: true) => s.sourcePlaybackMedia(slot),
+    null => label,
+  };
+
+  String? hintFor(AppStrings s) => switch (playback?.media) {
+    false => s.sourcePlaybackManifestHint,
+    true => s.sourcePlaybackMediaHint,
+    null => hint,
+  };
+}
+
+extension PlaybackPreferenceStatus on SourcePreferences {
+  bool get needsPlaybackService {
+    final slots = items.where(
+      (field) => field.visible && field.playback?.media == false,
+    );
+    return slots.isNotEmpty && slots.every((field) => field.values.isEmpty);
+  }
+}
+
 class _PreferenceFields extends StatelessWidget {
   const _PreferenceFields({
     required this.items,
@@ -45,12 +80,20 @@ class _PreferenceFields extends StatelessWidget {
       rows = [];
     }
 
+    var hasGuestFields = false;
     for (final item in items) {
       if (!item.visible) continue;
       if (item.kind == SourcePreferenceKind.group) {
         finishGroup();
         group = item;
       } else {
+        final playback = item.playback;
+        if (playback == null) {
+          hasGuestFields = true;
+        } else if (!playback.media) {
+          finishGroup();
+          group = null;
+        }
         rows.add(_field(context, item));
       }
     }
@@ -59,8 +102,10 @@ class _PreferenceFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(s.sourcePreferenceHint),
-        const SizedBox(height: Space.md),
+        if (hasGuestFields) ...[
+          Text(s.sourcePreferenceHint),
+          const SizedBox(height: Space.md),
+        ],
         ...sections,
       ],
     );
@@ -70,7 +115,7 @@ class _PreferenceFields extends StatelessWidget {
     final s = context.l10n;
     final kind = item.kind;
     final hint = [
-      ?item.hint,
+      ?item.hintFor(s),
       if (item.requiredValue) s.sourcePreferenceRequired,
     ];
     if (kind == SourcePreferenceKind.toggle) {
@@ -140,8 +185,11 @@ class _PreferenceFields extends StatelessWidget {
           if (item.values.contains(choice.key)) choice.label,
       ].join(' · '),
     };
+    final playback = item.playback;
     return ActionTile(
       icon: switch (kind) {
+        SourcePreferenceKind.text when playback != null =>
+          playback.media ? Icons.public_rounded : Icons.dns_outlined,
         SourcePreferenceKind.text => Icons.edit_outlined,
         SourcePreferenceKind.multi => Icons.checklist_rounded,
         SourcePreferenceKind.slider => Icons.tune_rounded,
@@ -151,9 +199,12 @@ class _PreferenceFields extends StatelessWidget {
         SourcePreferenceKind.server => Icons.dns_outlined,
         _ => Icons.radio_button_checked_rounded,
       },
-      title: item.label,
+      title: item.titleFor(s),
       subtitle: [
-        value.isEmpty ? s.safeSettingsBlank : value,
+        if (value.isEmpty)
+          s.safeSettingsBlank
+        else
+          playback == null ? value : '\u2066$value\u2069',
         ...hint,
       ].join('\n'),
       onTap: saving ? null : () => onChange(item),
@@ -188,6 +239,7 @@ class _PreferenceEditorState extends State<_PreferenceEditor> {
     final s = context.l10n;
     final type = Theme.of(context).textTheme;
     final text = item.kind == SourcePreferenceKind.text;
+    final playback = item.playback;
     final slider = item.kind == SourcePreferenceKind.slider;
     final multi = item.kind == SourcePreferenceKind.multi;
     final values = text
@@ -204,16 +256,20 @@ class _PreferenceEditorState extends State<_PreferenceEditor> {
       shrinkWrap: true,
       padding: Space.sheet,
       children: [
-        Text(item.label, style: type.titleLarge),
-        if (item.hint case final hint?) Text(hint),
+        Text(item.titleFor(s), style: type.titleLarge),
+        if (item.hintFor(s) case final hint?) Text(hint),
         if (item.requiredValue)
           Text(s.sourcePreferenceRequired, style: type.labelLarge),
         const SizedBox(height: Space.md),
         if (text) ...[
-          Text(s.sourcePreferenceHint),
-          const SizedBox(height: Space.md),
+          if (playback == null) ...[
+            Text(s.sourcePreferenceHint),
+            const SizedBox(height: Space.md),
+          ],
           TextField(
             controller: _text,
+            keyboardType: playback == null ? null : TextInputType.url,
+            textDirection: playback == null ? null : TextDirection.ltr,
             maxLength: item.limit,
             maxLengthEnforcement: MaxLengthEnforcement.none,
             autocorrect: false,

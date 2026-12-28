@@ -387,6 +387,7 @@ class _VideoChoicesState extends State<_VideoChoices>
   late bool _online = widget.selection.review != null;
   late bool _needsLookup = widget.selection.review != null;
   bool _loadingCatalog = false;
+  bool _needsPlaybackSetup = false;
   bool _asking = false;
   ModalRoute<dynamic>? _approval;
   StreamIterator<List<PlaybackEpisode>>? _catalogRows;
@@ -524,6 +525,7 @@ class _VideoChoicesState extends State<_VideoChoices>
   void _invalidate() {
     _cancelResolution();
     _initialReview = null;
+    _needsPlaybackSetup = false;
     _resolved.clear();
     if (!_online && _authorized) return;
     _schedule?.cancel();
@@ -728,6 +730,7 @@ class _VideoChoicesState extends State<_VideoChoices>
       _busy = _loadingCatalog = true;
       _issue = null;
     });
+    var approved = false;
     try {
       final selection = widget.selection;
       final initial = initialLoad ? _initialReview : null;
@@ -749,7 +752,6 @@ class _VideoChoicesState extends State<_VideoChoices>
           return;
         }
         final provider = selection.backend as PlaybackCatalogSource;
-        var approved = false;
         final rows = _catalogRows = StreamIterator(
           provider.resolveVideoCatalog(
             selection.source,
@@ -791,9 +793,18 @@ class _VideoChoicesState extends State<_VideoChoices>
         if (!await rows.moveNext() || !current() || !approved) return;
         episodes = rows.current;
       }
+      final setup =
+          approved &&
+          episodes.any((row) => row.broadcast == null && row.choices.isEmpty) &&
+          await SourceRecovery.needsPlaybackSetup(
+            selection.registry,
+            selection.source,
+          );
+      if (!current()) return;
       setState(() {
         _online = review != null;
         _needsLookup = false;
+        _needsPlaybackSetup = setup;
         if (_online) _resolved.clear();
         _issue = null;
         _episodes = episodes;
@@ -807,6 +818,24 @@ class _VideoChoicesState extends State<_VideoChoices>
     } finally {
       if (mounted && request == _revision) setState(_cancelResolution);
     }
+  }
+
+  Future<void> _afterPlaybackSettings() async {
+    if (!_canOpen || !_authorized || _busy) return;
+    final request = _revision;
+    final selection = widget.selection;
+    final stillEmpty = await SourceRecovery.needsPlaybackSetup(
+      selection.registry,
+      selection.source,
+    );
+    if (stillEmpty || !_canOpen || !_authorized || request != _revision) return;
+    // Keep the catalog and its filters. Discard old selections and ask for
+    // fresh approval before loading any streams with the new service.
+    setState(() {
+      _needsPlaybackSetup = false;
+      _resolved.clear();
+    });
+    await _refresh();
   }
 
   // Only link consecutive numbers from the same unambiguous season. The
@@ -1070,14 +1099,24 @@ class _VideoChoicesState extends State<_VideoChoices>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            _guide
-                ? s.videoGuide
-                : _episodes.length == 1
-                ? (_audioOnly(_episodes) ? s.videoServers : s.videoQuality)
-                : s.videoEpisodes,
-            style: theme.textTheme.titleLarge,
-          ),
+          if (_needsPlaybackSetup && _authorized && !_busy)
+            SourceRecovery(
+              issue: SourceIssue.contentUnavailable,
+              source: widget.selection.source,
+              registry: widget.selection.registry,
+              onPlaybackSettingsClosed: _afterPlaybackSettings,
+            ),
+          if (_guide ||
+              _episodes.length != 1 ||
+              _episodes.single.choices.isNotEmpty)
+            Text(
+              _guide
+                  ? s.videoGuide
+                  : _episodes.length == 1
+                  ? (_audioOnly(_episodes) ? s.videoServers : s.videoQuality)
+                  : s.videoEpisodes,
+              style: theme.textTheme.titleLarge,
+            ),
           if (_searchable) ...[
             const SizedBox(height: Space.sm),
             TextField(
@@ -1309,6 +1348,17 @@ class _VideoChoicesState extends State<_VideoChoices>
                             row.season,
                             row.episode,
                           );
+                          final title = row.title.isNotEmpty
+                              ? row.title
+                              : number ??
+                                    (_episodes.length == 1
+                                        ? widget.selection.book.title
+                                        : s.videoEpisode(
+                                            s.formatNumber(original + 1),
+                                          ));
+                          final subtitle = number != null && row.title.isNotEmpty
+                              ? Text(number)
+                              : null;
                           return Padding(
                             key: ValueKey(row.key),
                             padding: const EdgeInsets.only(bottom: Space.sm),
@@ -1324,6 +1374,18 @@ class _VideoChoicesState extends State<_VideoChoices>
                                         _edition(row, item),
                                     ],
                                   )
+                                else if (row.choices.isEmpty)
+                                  ListTile(
+                                    title: Text(title),
+                                    subtitle: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        ?subtitle,
+                                        Text(s.videoNoStream),
+                                      ],
+                                    ),
+                                  )
                                 else if (_episodes.length > 1)
                                   ExpansionTile(
                                     key: row.key == _revealedKey
@@ -1332,18 +1394,8 @@ class _VideoChoicesState extends State<_VideoChoices>
                                     initiallyExpanded:
                                         row.key == _revealedKey || index == 1,
                                     shape: const Border(),
-                                    title: Text(
-                                      row.title.isEmpty
-                                          ? number ??
-                                                s.videoEpisode(
-                                                  s.formatNumber(original + 1),
-                                                )
-                                          : row.title,
-                                    ),
-                                    subtitle:
-                                        number != null && row.title.isNotEmpty
-                                        ? Text(number)
-                                        : null,
+                                    title: Text(title),
+                                    subtitle: subtitle,
                                     children: [
                                       for (final item in row.choices)
                                         _edition(row, item),

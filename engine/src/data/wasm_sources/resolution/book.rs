@@ -6,7 +6,7 @@ use super::{
     DENIED, Grant, INVALID, STALE, SourceContext, WasmSourceSelection, host, is_valid_source_id,
 };
 use omnira_source_host::{
-    capabilities::{ILLUSTRATED_LANGUAGE, Negotiation},
+    capabilities::{ILLUSTRATED_LANGUAGE, Negotiation, PLAYBACK_SERVICES},
     media::ManifestReview,
     repository::{SourceFeatures, approve_manifest_origins},
 };
@@ -82,11 +82,19 @@ pub fn inspect(
         }
         None => Some(first),
     };
-    let snapshot = inspect_reader(dir, selection, false)?;
+    let mut snapshot = inspect_reader(dir, selection, false)?;
     let known = SourceFeatures::from_review(&snapshot.review, &snapshot.features);
     let supported = area.supported(&known);
     if let Some(mut slot) = pending {
         *slot = Some(known);
+    }
+    if supported
+        && matches!(area, Area::Video)
+        && snapshot.features.enabled.iter().any(|entry| {
+            entry.id == PLAYBACK_SERVICES && entry.version == 1
+        })
+    {
+        snapshot.grant.attach_services(selection)?;
     }
     Ok(supported.then_some(snapshot))
 }

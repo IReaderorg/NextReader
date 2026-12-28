@@ -220,7 +220,8 @@ pub(super) fn response(
         && matches!(lookup, super::Lookup::Offline { illustrated, playback }
             if illustrated && super::illustrated_index(work) || playback && super::playback_index(work));
     let illustrated = lookup == super::Lookup::ResolveIllustrated;
-    let playback = lookup == super::Lookup::ResolvePlayback;
+    let services = lookup == super::Lookup::ResolvePlaybackServices;
+    let playback = services || lookup == super::Lookup::ResolvePlayback;
     let nested_catalog = |values: &Metadata| {
         super::online(values, super::PLAYBACK)
             || playback && super::online(values, super::ILLUSTRATED)
@@ -283,8 +284,13 @@ pub(super) fn response(
         {
             return Err(INVALID.into());
         }
-        // valid_segment also requires a primary track of the matching kind.
+        // A catalog entry without a configured service is display-only.
+        // Keep the ordinary playback and extractor contracts unchanged.
+        let listing = services
+            && matches!(part.kind.as_str(), "movie" | "episode")
+            && part.segments.is_empty();
         if playback
+            && !listing
             && (!matches!(
                 part.kind.as_str(),
                 "chapter" | "episode" | "special" | "volume" | "track" | "movie"

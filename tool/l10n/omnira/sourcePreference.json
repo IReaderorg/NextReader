@@ -52,5 +52,47 @@
     "es": "Máximo de selecciones · {0}",
     "fa": "حداکثر انتخاب‌ها · {0}",
     "ar": "الحد الأقصى للاختيارات · {0}"
+  },
+  "sourcePreference.playbackService": {
+    "en": "Playback service {0}",
+    "es": "Servicio de reproducción {0}",
+    "fa": "سرویس پخش {0}",
+    "ar": "خدمة التشغيل {0}"
+  },
+  "sourcePreference.playbackSetup": {
+    "en": "No playback service is set up. Add a compatible service in Source settings to look for streams.",
+    "es": "No hay servicios de reproducción configurados. Añade un servicio compatible en los ajustes de la fuente para buscar transmisiones.",
+    "fa": "هیچ سرویس پخشی تنظیم نشده است. برای جستجوی پخش، یک سرویس سازگار در تنظیمات منبع اضافه کنید.",
+    "ar": "لم يتم إعداد خدمة تشغيل. أضف خدمة متوافقة في إعدادات المصدر للبحث عن بث."
+  },
+  "sourcePreference.playbackMedia": {
+    "en": "Media and subtitle sites for service {0}",
+    "es": "Sitios de vídeo y subtítulos del servicio {0}",
+    "fa": "سایت‌های رسانه و زیرنویس سرویس {0}",
+    "ar": "مواقع الوسائط والترجمة للخدمة {0}"
+  },
+  "sourcePreference.playbackManifestHint": {
+    "en": "Enter a public HTTPS address ending in /manifest.json without a query, password or token. Changing it clears this service’s media sites.",
+    "es": "Introduce una dirección HTTPS pública que termine en /manifest.json, sin parámetros de consulta, contraseñas ni tokens. Si la cambias, se borrarán los sitios de vídeo de este servicio.",
+    "fa": "یک نشانی عمومی HTTPS وارد کنید که به \u2066/manifest.json\u2069 ختم شود و پارامتر جست‌وجو، گذرواژه یا توکن نداشته باشد. با تغییر آن، سایت‌های رسانهٔ این سرویس پاک می‌شوند.",
+    "ar": "أدخل عنوان HTTPS عامًا ينتهي بـ \u2066/manifest.json\u2069 دون معلمات استعلام أو كلمة مرور أو رمز وصول. يؤدي تغييره إلى مسح مواقع الوسائط لهذه الخدمة."
+  },
+  "sourcePreference.playbackMediaHint": {
+    "en": "Optional. Separate HTTPS sites with commas. Omit paths and credentials. Leave blank to use only the service’s own site.",
+    "es": "Opcional. Separa los sitios HTTPS con comas, sin rutas ni credenciales. Deja el campo en blanco para usar solo el sitio del servicio.",
+    "fa": "اختیاری است. سایت‌های HTTPS را بدون مسیر یا اطلاعات ورود، با ویرگول انگلیسی جدا کنید. برای استفاده از سایت خود سرویس به‌تنهایی، این بخش را خالی بگذارید.",
+    "ar": "اختياري. افصل مواقع HTTPS بفواصل إنجليزية دون مسارات أو بيانات تسجيل دخول. اترك الحقل فارغًا لاستخدام موقع الخدمة وحده."
+  },
+  "sourcePreference.playbackManifestReview": {
+    "en": "To find streams, Omnira sends the selected movie or episode ID to this service. It can also receive media and subtitle requests. Use only media you have permission to watch. Never include credentials.\n\n{0}",
+    "es": "Para encontrar opciones de reproducción, Omnira envía a este servicio el identificador de la película o del episodio que elijas. También puede recibir solicitudes de vídeo y subtítulos. Usa solo contenido que tengas permiso para ver. No incluyas credenciales.\n\n{0}",
+    "fa": "برای یافتن گزینه‌های پخش، Omnira شناسهٔ فیلم یا قسمت انتخابی را به این سرویس می‌فرستد. این سرویس ممکن است درخواست‌های رسانه و زیرنویس را نیز دریافت کند. فقط محتوایی را تماشا کنید که مجوزش را دارید. اطلاعات ورود را وارد نکنید.\n\n{0}",
+    "ar": "للعثور على خيارات البث، يرسل Omnira معرّف الفيلم أو الحلقة التي تختارها إلى هذه الخدمة. وقد تتلقى أيضًا طلبات الوسائط والترجمة. استخدم فقط المحتوى المصرّح لك بمشاهدته. لا تُدرج بيانات تسجيل الدخول.\n\n{0}"
+  },
+  "sourcePreference.playbackMediaReview": {
+    "en": "Allow these sites to receive media and subtitle requests? Only approve sites you trust for media you can legally watch. Never include credentials.\n\nPlayback service\n{0}\n\nMedia and subtitle sites\n{1}",
+    "es": "¿Permitir que estos sitios reciban solicitudes de vídeo y subtítulos? Aprueba solo sitios de confianza para contenido que tengas permiso para ver. No incluyas credenciales.\n\nServicio de reproducción\n{0}\n\nSitios de vídeo y subtítulos\n{1}",
+    "fa": "این سایت‌ها اجازهٔ دریافت درخواست‌های رسانه و زیرنویس را داشته باشند؟ فقط سایت‌های مورداعتماد را برای محتوایی تأیید کنید که مجوز تماشای آن را دارید. اطلاعات ورود را وارد نکنید.\n\nسرویس پخش\n{0}\n\nسایت‌های رسانه و زیرنویس\n{1}",
+    "ar": "هل تسمح لهذه المواقع بتلقّي طلبات الوسائط والترجمة؟ وافق فقط على المواقع التي تثق بها للمحتوى المصرّح لك بمشاهدته. لا تُدرج بيانات تسجيل الدخول.\n\nخدمة التشغيل\n{0}\n\nمواقع الوسائط والترجمة\n{1}"
   }
 }

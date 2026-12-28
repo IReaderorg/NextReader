@@ -241,8 +241,14 @@ impl VideoAsset {
                 .validate_cached_response(target.as_str(), "")
                 .map_err(|_| DENIED.into());
         }
-        // The playback review names one exact host. Even a different catalog
-        // origin on the same installation needs a media decision.
+        // A selected service can have separately reviewed CDN and caption
+        // sites. Catalog origins and other services never belong to this set.
+        if self.extractor.as_ref().is_some_and(|grant| grant.is_playback_service())
+            && self.policy().validate_cached_response(target.as_str(), "").is_ok()
+        {
+            return Ok(());
+        }
+        // Unknown destinations still need a scoped decision on a real redirect.
         let origin = NetworkPolicy::reviewable_origin(target).map_err(|_| DENIED)?;
         self.redirects
             .0

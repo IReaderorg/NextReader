@@ -40,6 +40,8 @@ extension VideoStrings on AppStrings {
       _text('video.busy', 'Close another player and try again.');
   String get videoUnavailable =>
       _text('video.unavailable', 'Could not open this video. Try again.');
+  String get videoNoStream =>
+      _text('video.noStream', 'No stream available for this title.');
   String get videoWatch => _text('video.watch', 'Watch video');
   String get videoEpisodes => _text('video.episodes', 'Episodes');
   String videoEpisode(String v0) => _text('video.episode', 'Episode {0}', [v0]);

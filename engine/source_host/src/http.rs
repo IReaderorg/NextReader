@@ -68,6 +68,14 @@ fn redirect_response(base: &Url, raw: &RawHttpResponse) -> Result<Url, String> {
 }
 
 pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (compatible; Omnira/1.0)";
+pub(crate) const DEFAULT_HEADERS: &[(&str, &str)] = &[
+    ("User-Agent", DEFAULT_USER_AGENT),
+    (
+        "Accept",
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    ),
+    ("Accept-Language", "en-US,en;q=0.9"),
+];
 
 #[derive(Debug, Clone)]
 pub struct RawHttpResponse {
@@ -656,14 +664,7 @@ impl<'a> HttpBroker<'a> {
                     out_headers.push((k.clone(), v.clone()));
                 }
             }
-            const DEFAULT_HEADERS: &[(&str, &str)] = &[
-                ("User-Agent", DEFAULT_USER_AGENT),
-                (
-                    "Accept",
-                    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-                ),
-                ("Accept-Language", "en-US,en;q=0.9"),
-            ];
+
             for &(name, value) in DEFAULT_HEADERS {
                 let lower = name.to_ascii_lowercase();
                 if !seen_lower.iter().any(|existing| existing == &lower) {

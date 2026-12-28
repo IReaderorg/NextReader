@@ -5,6 +5,7 @@ import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
+import '../domain/source_preferences.dart';
 import '../domain/wasm_backend.dart';
 import '../source_services.dart' show openExternalBrowser;
 import 'shared.dart';
@@ -20,6 +21,7 @@ class SourceRecovery extends StatelessWidget {
     this.registry,
     this.name,
     this.retry,
+    this.onPlaybackSettingsClosed,
   });
 
   final SourceIssue issue;
@@ -27,6 +29,26 @@ class SourceRecovery extends StatelessWidget {
   final SourceRegistry? registry;
   final String? name;
   final VoidCallback? retry;
+  final VoidCallback? onPlaybackSettingsClosed;
+
+  // Only an empty host-managed playback schema can offer setup. Never
+  // interpret a source's error message as a request to configure a server.
+  static Future<bool> needsPlaybackSetup(
+    SourceRegistry registry,
+    Source source,
+  ) async {
+    final Object backend = registry.repository;
+    if (backend is! WasmSourceBackend || backend is! SourcePreferenceStore) {
+      return false;
+    }
+    try {
+      final settings = await backend.sourcePreferences(source);
+      return settings?.needsPlaybackService == true;
+    } catch (_) {
+      // If the local settings are unavailable, keep the playback error.
+      return false;
+    }
+  }
 
   InstalledSource? _current() {
     final selected = source;
@@ -134,14 +156,15 @@ class SourceRecovery extends StatelessWidget {
           label: Text(s.sourceOpenSite),
           onPressed: () => _open(context, item, site),
         );
+      case SourceIssue.contentUnavailable when onPlaybackSettingsClosed != null:
       case SourceIssue.permissionDenied:
         if (backend is! WasmSourceBackend) return null;
         return TextButton.icon(
           icon: const Icon(Icons.tune_rounded),
           label: Text(s.sourceReportSettings),
-          onPressed: () {
+          onPressed: () async {
             if (!identical(_current(), item)) return;
-            Navigator.of(context).push<void>(
+            await Navigator.of(context).push<void>(
               MaterialPageRoute(
                 builder: (_) => sourceAccess(
                   owner,
@@ -154,6 +177,9 @@ class SourceRecovery extends StatelessWidget {
                 ),
               ),
             );
+            if (context.mounted && identical(_current(), item)) {
+              onPlaybackSettingsClosed?.call();
+            }
           },
         );
       case SourceIssue.incompatible:
@@ -193,7 +219,12 @@ class SourceRecovery extends StatelessWidget {
     }
     // A plain verification code has no challenge URL or cookie handoff.
     final verification = issue == SourceIssue.verificationRequired;
-    final message = verification ? s.sourceHealthVerify : issue.label(s);
+    final message = switch (issue) {
+      SourceIssue.contentUnavailable when onPlaybackSettingsClosed != null =>
+        s.sourcePlaybackSetup,
+      SourceIssue.verificationRequired => s.sourceHealthVerify,
+      _ => issue.label(s),
+    };
     final action = _action(context);
     final sourceName = name;
     return SourceMessage(
@@ -211,7 +242,9 @@ class SourceRecovery extends StatelessWidget {
       },
       // Re-fetch a truncated catalog only for the selected source. Keep it
       // out of the shared retry policy for multi-source searches.
-      retry: issue.canRetry || issue == SourceIssue.catalogLimit
+      retry: issue.canRetry ||
+              issue == SourceIssue.catalogLimit ||
+              onPlaybackSettingsClosed != null
           ? _retry(context)
           : null,
       action: verification && action == null

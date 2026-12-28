@@ -1,11 +1,14 @@
 use super::{
-    NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection, host, sha256_hex,
-    source_guard, source_write_guard,
+    NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection, host, playback_services,
+    sha256_hex, source_guard, source_write_guard,
 };
 use crate::domain::source_preferences::{
     SourcePreference, SourcePreferenceChoice, SourcePreferences,
 };
-use omnira_source_host::preferences::{INVALID, Schema};
+use omnira_source_host::{
+    capabilities::PLAYBACK_SERVICES,
+    preferences::{INVALID, Schema},
+};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -15,11 +18,13 @@ const UNAVAILABLE: &str = "source.preference.unavailable";
 struct Stored {
     schema: Arc<Schema>,
     data: BTreeMap<String, String>,
+    services: Option<Vec<playback_services::Service>>,
 }
 
 impl Stored {
     fn open(
         installer: &SourceInstaller,
+        dir: &str,
         selection: &WasmSourceSelection,
     ) -> Result<Option<Self>, String> {
         let id = &selection.source_id;
@@ -35,14 +40,40 @@ impl Stored {
             .ok_or(STALE)?;
         let wasm = installer.read_wasm(id).map_err(|_| STALE)?;
         let ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-        let Some(schema) = host().for_source(id)?.preferences(&wasm, &ctx)? else {
+        let runtime = host().for_source(id)?;
+        let Some(schema) = runtime.preferences(&wasm, &ctx)? else {
             return Ok(None);
         };
+        // A schema is returned only for negotiated source.preferences.
+        // Never derive playback support from a field name, value or default.
+        let (review, features) = runtime.inspect_contract(&wasm, &ctx)?;
+        if review.manifest.id != id.as_str() {
+            return Err(STALE.into());
+        }
         let data = installer.checked_settings(id).map_err(|_| UNAVAILABLE)?;
-        Ok(Some(Self { schema, data }))
+        let services = if features
+            .enabled
+            .iter()
+            .any(|feature| feature.id == PLAYBACK_SERVICES && feature.version == 1)
+        {
+            Some(playback_services::configured(&data, dir, selection))
+        } else {
+            None
+        };
+        Ok(Some(Self {
+            schema,
+            data,
+            services,
+        }))
     }
 
-    fn revision(&self, selection: &WasmSourceSelection) -> Result<String, String> {
+    fn revision(&self, dir: &str, selection: &WasmSourceSelection) -> Result<String, String> {
+        if self.services.is_some() {
+            // A review opened against another profile or grant set cannot
+            // authorize an edit, even when both sets of controls are blank.
+            let stamp = ("playback/v1", dir, selection, self.schema.version, &self.data);
+            return Ok(sha256_hex(&serde_json::to_vec(&stamp).map_err(|_| INVALID)?));
+        }
         let stamp = (
             &selection.source_id,
             &selection.expected_sha256,
@@ -54,9 +85,13 @@ impl Stored {
         ))
     }
 
-    fn view(&self, selection: &WasmSourceSelection) -> Result<SourcePreferences, String> {
+    fn view(
+        &self,
+        dir: &str,
+        selection: &WasmSourceSelection,
+    ) -> Result<SourcePreferences, String> {
         let values = self.schema.fields(&self.data);
-        let items = self
+        let mut items: Vec<_> = self
             .schema
             .items
             .iter()
@@ -91,9 +126,12 @@ impl Stored {
                 }
             })
             .collect();
+        if let Some(services) = &self.services {
+            playback_services::append_fields(&mut items, services);
+        }
         Ok(SourcePreferences {
             version: self.schema.version,
-            revision: self.revision(selection)?,
+            revision: self.revision(dir, selection)?,
             items,
         })
     }
@@ -128,8 +166,8 @@ pub fn read(
 ) -> Result<Option<SourcePreferences>, String> {
     let _guard = source_guard();
     let installer = SourceInstaller::new(dir);
-    Stored::open(&installer, selection)?
-        .map(|s| s.view(selection))
+    Stored::open(&installer, dir, selection)?
+        .map(|s| s.view(dir, selection))
         .transpose()
 }
 
@@ -145,13 +183,22 @@ pub fn edit(
     }
     let _guard = source_write_guard();
     let installer = SourceInstaller::new(dir);
-    let mut stored = Stored::open(&installer, selection)?.ok_or(STALE)?;
-    if stored.revision(selection)? != revision {
+    let mut stored = Stored::open(&installer, dir, selection)?.ok_or(STALE)?;
+    if stored.revision(dir, selection)? != revision {
         return Err(STALE.into());
     }
-    stored.schema.edit(&mut stored.data, key, &values)?;
-    let snapshot = stored.view(selection)?;
+    if omnira_source_host::preferences::reserved(key) {
+        let services = stored.services.as_mut().ok_or(INVALID)?;
+        playback_services::edit(&mut stored.data, dir, selection, services, key, &values)?;
+    } else {
+        stored.schema.edit(&mut stored.data, key, &values)?;
+    }
+    let snapshot = stored.view(dir, selection)?;
     if snapshot.revision != revision {
+        // Never publish a map that checked_settings would reject on reopen.
+        if serde_json::to_vec(&stored.data).map_err(|_| INVALID)?.len() > 4 * 1024 * 1024 {
+            return Err("source.limit".into());
+        }
         installer
             .save_settings(&selection.source_id, &stored.data)
             .map_err(|_| UNAVAILABLE)?;

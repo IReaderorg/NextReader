@@ -31,6 +31,7 @@ pub mod illustrated;
 pub(in crate::data) mod jobs;
 mod pagination;
 pub(crate) mod parts;
+mod playback_services;
 pub mod preferences;
 pub mod repositories;
 mod resolution;

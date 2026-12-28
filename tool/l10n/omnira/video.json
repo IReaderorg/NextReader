@@ -107,6 +107,12 @@
     "fa": "باز کردن ویدیو ممکن نبود. دوباره تلاش کنید.",
     "ar": "تعذّر فتح الفيديو. أعد المحاولة."
   },
+  "video.noStream": {
+    "en": "No stream available for this title.",
+    "es": "No hay transmisiones disponibles para este título.",
+    "fa": "برای این عنوان پخشی در دسترس نیست.",
+    "ar": "لا يتوفر بث لهذا العنوان."
+  },
   "video.watch": {
     "en": "Watch video",
     "es": "Ver vídeo",

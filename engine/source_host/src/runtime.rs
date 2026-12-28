@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use wasmi::errors::LimiterError;
 use wasmi::{Caller, Config, Engine, Linker, Module, ResourceLimiter, Store};
 
+mod playback;
 mod variants;
 
 const MAX_CACHED_MODULES: usize = 32;
@@ -186,6 +187,14 @@ pub struct InstallationReview {
     pub dependencies: Vec<crate::dependencies::Requirement>,
     pub discovery: Option<crate::discovery::Schema>,
     pub bundled: bool,
+}
+
+/// Information from a reader-reviewed service, scoped to a single anonymous
+/// invocation. Indexing receives just display names. An approved link lookup
+/// receives one public manifest, never the other service or any saved settings.
+pub enum PlaybackAccess<'a> {
+    Index(&'a [(u8, &'a str)]),
+    Selected { slot: u8, manifest: &'a str },
 }
 
 pub struct SourceContext {
@@ -898,7 +907,7 @@ impl WasmSourceHost {
         request: &content::Request,
         ctx: &mut SourceContext,
     ) -> Result<content::Response, String> {
-        self.resolve_selected(wasm, request, ctx, false)
+        self.resolve_selected(wasm, request, ctx, false, None)
     }
 
     /// Resolve one page of the explicitly reviewed playback catalog. The caller
@@ -913,7 +922,23 @@ impl WasmSourceHost {
         if request.part_key.is_some() || request.asset_key.is_some() {
             return Err("source.permission".into());
         }
-        self.resolve_selected(wasm, request, ctx, true)
+        self.resolve_selected(wasm, request, ctx, true, None)
+    }
+
+    /// Resolve a catalog or one server under a separate, reader-approved
+    /// service grant. The caller pins the installation and service revision.
+    pub fn resolve_playback_service(
+        &self,
+        wasm: &[u8],
+        request: &content::Request,
+        ctx: &SourceContext,
+        access: PlaybackAccess<'_>,
+    ) -> Result<content::Response, String> {
+        if request.part_key.is_some() || request.asset_key.is_some() {
+            return Err("source.permission".into());
+        }
+        let index = matches!(&access, PlaybackAccess::Index(_));
+        self.resolve_selected(wasm, request, ctx, index, Some(access))
     }
 
     fn resolve_selected(
@@ -922,6 +947,7 @@ impl WasmSourceHost {
         request: &content::Request,
         ctx: &SourceContext,
         playback: bool,
+        access: Option<PlaybackAccess<'_>>,
     ) -> Result<content::Response, String> {
         let command = content::resolve_command(request)?;
         let id = self
@@ -930,7 +956,7 @@ impl WasmSourceHost {
             .ok_or("source.selection_required")?;
         // Share the selected module, transport and rate schedule only. A
         // caller's authenticated host must not lend its account to a resolver.
-        let resolver = Self {
+        let mut resolver = Self {
             access: None,
             webview: None,
             ..self.clone()
@@ -958,7 +984,11 @@ impl WasmSourceHost {
             if !enabled(content::PLAYBACK_INDEX_ID) || features.extractor_only() {
                 return Err("source.unsupported".into());
             }
-            content::Lookup::ResolvePlayback
+            if enabled(crate::capabilities::PLAYBACK_SERVICES) {
+                content::Lookup::ResolvePlaybackServices
+            } else {
+                content::Lookup::ResolvePlayback
+            }
         } else if features.extractor_only()
             || enabled(content::PLAYBACK_LINKS_ID)
                 && content::playback_handle(&request.work_key)
@@ -975,10 +1005,72 @@ impl WasmSourceHost {
         } else if request.part_key.is_none() && enabled(content::PLAYBACK_INDEX_ID) {
             // The generic author command can infer playback only when it is
             // the sole supported work-level role, before invoking the guest.
-            content::Lookup::ResolvePlayback
+            if enabled(crate::capabilities::PLAYBACK_SERVICES) {
+                content::Lookup::ResolvePlaybackServices
+            } else {
+                content::Lookup::ResolvePlayback
+            }
         } else {
             return Err("source.permission".into());
         };
+        let response_policy = ctx.policy.clone();
+        if let Some(access) = access {
+            if !enabled(crate::capabilities::PLAYBACK_SERVICES) || features.extractor_only() {
+                return Err("source.unsupported".into());
+            }
+            match access {
+                PlaybackAccess::Index(services) => {
+                    if services.len() > 2 || content::playback_handle(&request.work_key) {
+                        return Err("source.permission".into());
+                    }
+                    for &(slot, origin) in services {
+                        let url = crate::policy::validate_public_https_url(origin)
+                            .map_err(|_| "source.permission")?;
+                        if !matches!(slot, 1 | 2)
+                            || NetworkPolicy::reviewable_origin(&url).as_deref() != Ok(origin)
+                        {
+                            return Err("source.permission".into());
+                        }
+                        let name = url.domain().ok_or("source.permission")?;
+                        ctx.settings.insert(format!("playback.service.{slot}"), name.into());
+                    }
+                }
+                PlaybackAccess::Selected { slot, manifest } => {
+                    if !matches!(slot, 1 | 2)
+                        || !content::playback_handle(&request.work_key)
+                        || ctx.policy.allow_loopback
+                        || !ctx.policy.cover_origins.is_empty()
+                        || ctx.policy.approved_origins.len() > 7
+                    {
+                        return Err("source.permission".into());
+                    }
+                    let url = ctx.policy.validate_cached_url(manifest, false)
+                        .map_err(|_| "source.permission")?;
+                    let origin = NetworkPolicy::reviewable_origin(&url)
+                        .map_err(|_| "source.permission")?;
+                    if ctx.policy.approved_origins.first() != Some(&origin) {
+                        return Err("source.permission".into());
+                    }
+                    let origins = serde_json::to_string(&ctx.policy.approved_origins)
+                        .map_err(|_| INVALID_RESPONSE)?;
+                    ctx.settings.insert("playback.manifest".into(), manifest.into());
+                    ctx.settings.insert("playback.origins".into(), origins);
+                    // Media origins may be returned to the player. They are
+                    // never request origins for the resolver itself.
+                    ctx.policy = NetworkPolicy::strict(vec![origin]);
+                    ctx.limits.max_redirects = 0;
+                    let target = request.work_key
+                        .strip_prefix(&format!("links.v1.svc.{slot}."))
+                        .ok_or("source.permission")?;
+                    resolver.transport = playback::scoped(
+                        Arc::clone(&resolver.transport),
+                        manifest,
+                        target,
+                        Arc::clone(&ctx.cancelled),
+                    )?;
+                }
+            }
+        }
         ctx.http_cache.bind_owner(id, &digest)?;
         let bytes = resolver
             .invoke_active(
@@ -995,12 +1087,12 @@ impl WasmSourceHost {
                     error
                 }
             })?;
-        let mut response = content::checked_response(&bytes, request, &ctx.policy, lookup)?;
+        let mut response = content::checked_response(&bytes, request, &response_policy, lookup)?;
         crate::broadcast::require(&response.work, enabled(crate::broadcast::ID))?;
         crate::storyboard::apply(
             &mut response.work,
             enabled(crate::storyboard::ID),
-            &ctx.policy,
+            &response_policy,
         );
         Ok(response)
     }

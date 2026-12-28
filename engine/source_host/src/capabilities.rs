@@ -7,6 +7,9 @@ pub const INVALID: &str = "source.capabilities";
 pub const INCOMPATIBLE: &str = "source.incompatible";
 /// Map a reviewed legacy language choice to the illustrated edition path.
 pub const ILLUSTRATED_LANGUAGE: &str = "source.illustrated.language";
+/// A reader can review an HTTPS service for one selected playback lookup.
+/// Declaring this feature never grants a catalog or extractor network access.
+pub const PLAYBACK_SERVICES: &str = "source.playback_services";
 
 /// Exact contracts implemented by this host. A later version can coexist
 /// with the same operation at version 1 while older guests still use it.
@@ -36,6 +39,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     (ILLUSTRATED_LANGUAGE, 1),
     (crate::content::PLAYBACK_INDEX_ID, crate::content::VERSION),
     (crate::content::PLAYBACK_LINKS_ID, crate::content::VERSION),
+    (PLAYBACK_SERVICES, 1),
     (crate::storyboard::ID, crate::storyboard::VERSION),
     ("source.filters", 1),
     (crate::broadcast::ID, crate::broadcast::VERSION),
@@ -87,6 +91,11 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
             1,
         ) => &[(crate::content::RESOLVE_ID, 1)],
         (ILLUSTRATED_LANGUAGE, 1) => &[(crate::content::ILLUSTRATED_ID, 1)],
+        (PLAYBACK_SERVICES, 1) => &[
+            (crate::content::PLAYBACK_INDEX_ID, 1),
+            (crate::content::PLAYBACK_LINKS_ID, 1),
+            (crate::preferences::ID, 1),
+        ],
         (crate::content::EXTRACTOR_ONLY_ID, 1) => &[("source.extractor", 1)],
         (
             "source.extractor"

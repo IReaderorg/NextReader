@@ -11,7 +11,7 @@ use crate::domain::video::{
 };
 use omnira_source_host::{
     content::{Request, Response, Segment, Track},
-    policy::validate_public_https_url,
+    policy::{NetworkPolicy, validate_public_https_url},
     runtime::SourceContext,
 };
 use omnira_source_sdk::media::{Subtitle, VideoChoice};
@@ -65,7 +65,12 @@ struct Caption {
     downloadable: bool,
 }
 
-fn subtitles(segment: &Segment, origin: &Url, owner: Option<&Segment>) -> Vec<Caption> {
+fn subtitles(
+    segment: &Segment,
+    origin: &Url,
+    owner: Option<&Segment>,
+    service: Option<&NetworkPolicy>,
+) -> Vec<Caption> {
     segment
         .tracks
         .iter()
@@ -75,7 +80,11 @@ fn subtitles(segment: &Segment, origin: &Url, owner: Option<&Segment>) -> Vec<Ca
             }
             let value = track.url.as_ref()?;
             let url = validate_public_https_url(value).ok()?;
-            if url.origin() != origin.origin() {
+            // Existing extractors remain same-origin. A separate caption
+            // origin must be part of this exact service's reviewed policy.
+            if url.origin() != origin.origin()
+                && !service.is_some_and(|p| p.validate_cached_response(value, "").is_ok())
+            {
                 return None;
             }
             let format = caption_format(&url, track.format.as_deref())?;
@@ -109,7 +118,7 @@ fn subtitles(segment: &Segment, origin: &Url, owner: Option<&Segment>) -> Vec<Ca
                     format: Some(format),
                 },
                 // A resolver cannot silently upgrade a streaming-only permission.
-                downloadable: track.download
+                downloadable: service.is_none() && track.download
                     && (owner.is_none() || original.is_some_and(|it| it.download)),
             })
         })
@@ -172,9 +181,10 @@ fn playable(
     track: &Track,
     guide: Option<&Guide>,
     owner: Option<&Segment>,
+    service: Option<&NetworkPolicy>,
 ) -> Result<Selected, String> {
     let url = direct(track)?.ok_or(UNSUPPORTED)?;
-    let captions = subtitles(segment, &url, owner);
+    let captions = subtitles(segment, &url, owner, service);
     let quality = describe(id, &captions, track, Some(&url), guide)?;
     let access = captions.iter().map(|c| c.access).collect();
     let mut choice = VideoChoice {
@@ -236,6 +246,7 @@ struct OriginalTrack<'a> {
     rights: &'a VideoQuality,
     segment: &'a Segment,
     guide: Option<&'a Guide>,
+    service: Option<&'a NetworkPolicy>,
 }
 
 fn extracted(
@@ -339,15 +350,22 @@ fn extract_choice(
                         if out.choices.len() >= 128 {
                             return Err(LIMIT.into());
                         }
-                        let captions = subtitles(segment, &url, Some(original.segment));
+                        let captions =
+                            subtitles(segment, &url, Some(original.segment), original.service);
                         let mut value =
                             describe(id.clone(), &captions, track, Some(&url), guide.as_ref())?;
                         restrict(&mut value, entry)?;
                         out.choices.push(value);
                     }
                     if first.is_none() {
-                        let mut value =
-                            playable(id, segment, track, guide.as_ref(), Some(original.segment))?;
+                        let mut value = playable(
+                            id,
+                            segment,
+                            track,
+                            guide.as_ref(),
+                            Some(original.segment),
+                            original.service,
+                        )?;
                         restrict(&mut value.quality, entry)?;
                         broadcast::apply(&mut value.choice, &value.quality)?;
                         first = Some(value);
@@ -495,7 +513,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                     };
                     let captions = url
                         .as_ref()
-                        .map(|u| subtitles(segment, u, None))
+                        .map(|u| subtitles(segment, u, None, None))
                         .unwrap_or_default();
                     let entry =
                         describe(id.clone(), &captions, track, url.as_ref(), guide.as_ref())?;
@@ -523,19 +541,27 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                             if target != id {
                                 return Err(STALE.into());
                             }
-                            picked =
-                                Some((playable(id, segment, track, guide.as_ref(), None)?, None));
+                            let selected = playable(id, segment, track, guide.as_ref(), None, None)?;
+                            picked = Some((selected, None));
                         } else if let Some(handle) = links {
                             if !network {
                                 return Err(super::DENIED.into());
                             }
-                            if !lookup.inspect(grant, grant, &id, true)? {
+                            let service = grant.playback_service(handle)?;
+                            let provider = service.as_ref().unwrap_or(grant);
+                            if service.is_some() {
+                                // A reader-approved service authorizes playback only.
+                                rights.download_allowed = false;
+                                rights.cast_allowed = false;
+                            }
+                            if !lookup.inspect(grant, provider, &id, true)? {
                                 let result = extract_choice(
-                                    &grant.revision,
+                                    &provider.revision,
                                     OriginalTrack {
                                         rights: &rights,
                                         segment,
                                         guide: guide.as_ref(),
+                                        service: service.as_ref().map(|g| &g.policy),
                                     },
                                     target,
                                     previews.take(),
@@ -547,17 +573,17 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                         };
                                         lookup.load(
                                             grant,
-                                            grant,
+                                            provider,
                                             &id,
                                             page,
                                             request.cursor.as_deref(),
                                             |cancelled| {
-                                                grant.selected_page(wasm, &request, cancelled)
+                                                provider.selected_page(wasm, &request, cancelled)
                                             },
                                         )
                                     },
                                 )?;
-                                picked = result.map(|choice| (choice, None));
+                                picked = result.map(|choice| (choice, service));
                             }
                         } else if let Some(extractor) =
                             Extraction::from_reference(dir, grant, track.deferred_key.as_deref())?
@@ -570,6 +596,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                         rights: &rights,
                                         segment,
                                         guide: guide.as_ref(),
+                                        service: None,
                                     },
                                     target,
                                     previews.take(),
@@ -635,6 +662,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                 actual,
                                 resolved_guide.as_ref(),
                                 Some(segment),
+                                None,
                             )?;
                             // A successful resolve cannot add playback destinations.
                             restrict(&mut value.quality, &rights)?;
@@ -645,7 +673,10 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                     choices.push(entry);
                 }
             }
-            if choices.is_empty() && guide.is_none() {
+            let listing_only = online.is_some()
+                && grant.allows_playback_listings()
+                && part.segments.is_empty();
+            if choices.is_empty() && guide.is_none() && !listing_only {
                 continue;
             }
             if episodes.len() == MAX_EPISODES {
@@ -983,6 +1014,7 @@ fn an_audio_choice_after_a_video_only_extractor_page_stays_selectable() {
         rights: &entry,
         segment: &segment,
         guide: None,
+        service: None,
     };
     let mut first = VideoQualityPage::default();
     let choice = extract_choice(
@@ -1036,6 +1068,7 @@ fn extractor_preview_rejects_reused_rendition_ids_across_pages() {
         rights: &entry,
         segment: &segment,
         guide: None,
+        service: None,
     };
     let pages = |later: &'static str| {
         move |page: u32, cursor: Option<String>| {

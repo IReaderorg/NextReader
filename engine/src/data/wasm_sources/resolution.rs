@@ -4,9 +4,9 @@ pub(super) mod book;
 
 use super::{
     NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection, host, is_valid_source_id,
-    map_installed, source_guard,
+    map_installed, playback_services::{self, Service}, source_guard,
 };
-use omnira_source_host::{content, repository::approve_manifest_origins};
+use omnira_source_host::{content, repository::approve_manifest_origins, runtime::PlaybackAccess};
 use omnira_source_sdk::protocol::ABI_VERSION;
 
 use std::{
@@ -21,7 +21,13 @@ const DENIED: &str = "source.permission";
 const STALE: &str = "source.stale";
 const INVALID: &str = "source.invalid_response";
 
-/// Retain the approved installation fingerprint, never its cookie jar or settings.
+enum Playback {
+    Disabled,
+    Index(Vec<Service>),
+    Selected(Service),
+}
+
+/// Retain the approved installation fingerprint, never its cookie jar or ordinary settings.
 pub(super) struct Grant {
     installer: SourceInstaller,
     pub profile: String,
@@ -30,6 +36,8 @@ pub(super) struct Grant {
     pub revision: String,
     adult: bool,
     digest: String,
+    primary: String,
+    playback: Playback,
 }
 
 impl Grant {
@@ -90,9 +98,66 @@ impl Grant {
             adult: row.nsfw,
             source_id: row.id,
             digest: row.sha256,
+            primary: primary.clone(),
+            playback: Playback::Disabled,
             policy: NetworkPolicy::strict(row.approved_origins),
             revision,
         })
+    }
+
+    /// Only negotiated video installations can contribute reader-owned service
+    /// settings. Hold the source guard while joining them to this snapshot.
+    fn attach_services(&mut self, selection: &WasmSourceSelection) -> Result<(), String> {
+        let guard = source_guard();
+        self.current_guarded(&guard)?;
+        // inspect_reader has already loaded and negotiated this exact WASM.
+        // Do not reopen it or execute guest code while holding the settings lock.
+        let data = self.installer.checked_settings(&self.source_id).map_err(|_| STALE)?;
+        self.playback = Playback::Index(playback_services::configured(
+            &data,
+            &self.profile,
+            selection,
+        ));
+        Ok(())
+    }
+
+    pub fn is_playback_service(&self) -> bool {
+        matches!(&self.playback, Playback::Selected(_))
+    }
+
+    pub fn allows_playback_listings(&self) -> bool {
+        matches!(&self.playback, Playback::Index(_))
+    }
+
+    /// Keep a second, narrower grant for a selected service. Its network
+    /// policy is separate from the catalog, but revocation still follows the
+    /// original grant, module and reviewed settings in this profile.
+    pub fn playback_service(&self, handle: &str) -> Result<Option<Self>, String> {
+        let Playback::Index(services) = &self.playback else {
+            return Ok(None);
+        };
+        let Some(target) = handle.strip_prefix("links.v1.svc.") else {
+            return Ok(None);
+        };
+        let slot = match target.split_once('.') {
+            Some(("1", _)) => 1,
+            Some(("2", _)) => 2,
+            _ => return Err(DENIED.into()),
+        };
+        let service = services.iter().find(|s| s.slot == slot).ok_or(DENIED)?;
+        let mut origins = vec![service.origin.clone()];
+        origins.extend_from_slice(&service.media);
+        Ok(Some(Self {
+            installer: SourceInstaller::new(&self.profile),
+            profile: self.profile.clone(),
+            source_id: self.source_id.clone(),
+            policy: NetworkPolicy::strict(origins),
+            revision: self.revision.clone(),
+            adult: self.adult,
+            digest: self.digest.clone(),
+            primary: self.primary.clone(),
+            playback: Playback::Selected(service.clone()),
+        }))
     }
 
     /// Only call after a user has approved all origins on this exact grant.
@@ -136,12 +201,21 @@ impl Grant {
             .iter()
             .any(|entry| entry.id == content::RESOLVE_ID && entry.version == content::VERSION);
         let started = std::time::Instant::now();
-        let result = if playback_index {
-            runtime.resolve_playback_index(wasm, request, &mut ctx)
-        } else if online {
-            runtime.resolve_content(wasm, request, &mut ctx)
-        } else {
-            runtime.content(wasm, request, &ctx)
+        let result = match (&self.playback, playback_index) {
+            (Playback::Index(services), true) if !services.is_empty() => {
+                let names: Vec<_> = services.iter().map(|s| (s.slot, s.origin.as_str())).collect();
+                runtime.resolve_playback_service(wasm, request, &ctx, PlaybackAccess::Index(&names))
+            }
+            (Playback::Selected(service), false) => runtime.resolve_playback_service(
+                wasm,
+                request,
+                &ctx,
+                PlaybackAccess::Selected { slot: service.slot, manifest: &service.manifest },
+            ),
+            (Playback::Selected(_), true) => Err(DENIED.into()),
+            (_, true) => runtime.resolve_playback_index(wasm, request, &mut ctx),
+            (_, false) if online => runtime.resolve_content(wasm, request, &mut ctx),
+            (_, false) => runtime.content(wasm, request, &ctx),
         };
         if ctx.cancelled.load(Ordering::Acquire) {
             return Err("source.cancelled".into());
@@ -176,10 +250,9 @@ impl Grant {
         &self,
         _held: &std::sync::RwLockReadGuard<'_, ()>,
     ) -> Result<(), String> {
-        let primary = self.policy.approved_origins.first().ok_or(DENIED)?;
         let now = self
             .installer
-            .webview_revision(&self.source_id, primary)
+            .webview_revision(&self.source_id, &self.primary)
             .map_err(|_| STALE)?;
         if now != self.revision {
             return Err(STALE.into());

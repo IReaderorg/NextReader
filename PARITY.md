@@ -2,6 +2,8 @@
 
 ## Integrated working changes · unverified
 
+- CineStream separates catalog and episode browsing from playback. A title without an eligible stream can list its episodes and offer Source settings. Readers can review up to two public HTTPS playback services and their media sites. No service is preconfigured. Direct media, optional services, subtitles and switching qualities still need authorized in-app playback evidence.
+
 - Linked comics open a downloaded chapter first. Otherwise, the illustrated reader requests the selected chapter and loads pages near the viewport, with separate approval for new origins. Reading does not start a download. A failed image can be retried independently. The viewer shares the book drawer and supports continuous vertical strips, paged reading in either direction, per-title display choices and illustrated positions.
 - Eligible page previews can reopen from the same profile for up to seven days, subject to site limits, revocation and eviction. The shared limit is 512 pages or 64 MiB. A missing page offers an explicit online retry. Private reading and adult previews skip the disk cache. Only a complete explicit download counts as a durable offline chapter. Source and device checks remain open.
 - A direct Internet Archive file can follow an HTTPS storage redirect for the exact selected file, including permitted captions and downloads. Unknown destinations remain subject to review. Live playback is unverified.

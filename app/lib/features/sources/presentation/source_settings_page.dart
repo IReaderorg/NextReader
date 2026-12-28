@@ -198,6 +198,38 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
     }
     setState(() => _saving = true);
     try {
+      final playback = item.playback;
+      if (playback != null && values.isNotEmpty) {
+        final s = context.l10n;
+        final String review;
+        if (playback.media) {
+          final manifest = snapshot.items
+              .where(
+                (field) =>
+                    field.playback == (slot: playback.slot, media: false),
+              )
+              .singleOrNull
+              ?.values
+              .singleOrNull;
+          if (manifest == null || manifest.isEmpty) {
+            notify(context, s.sourcePreferenceStale);
+            await _reload();
+            return;
+          }
+          review = s.sourcePlaybackMediaReview(manifest, values.single);
+        } else {
+          review = s.sourcePlaybackManifestReview(values.single);
+        }
+        final accepted = await confirmReaderAction(
+          context,
+          item.titleFor(s),
+          review,
+          action: s.approve,
+        );
+        if (!mounted || !accepted || !approved() || snapshot != _preferences) {
+          return;
+        }
+      }
       final updated = await store.editPreference(
         widget.source,
         revision: snapshot.revision,

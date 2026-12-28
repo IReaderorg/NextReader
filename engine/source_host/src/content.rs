@@ -247,6 +247,9 @@ pub(crate) enum Lookup {
     Offline { illustrated: bool, playback: bool },
     ResolveIllustrated,
     ResolvePlayback,
+    // Opt-in episode listings can include real titles without a player.
+    // These parts have no tracks, destinations or playback rights.
+    ResolvePlaybackServices,
 }
 
 /// Private references are opaque identifiers, never URLs, paths or credentials.
@@ -309,4 +312,29 @@ pub(crate) fn checked_response(
     let response = wire::decode(bytes)?;
     validation::response(&response, request, policy, lookup)?;
     Ok(response)
+}
+
+#[cfg(test)]
+#[test]
+fn only_negotiated_service_catalogs_can_list_films_and_episodes_without_a_stream() {
+    let request = Request { work_key: "work".into(), ..Request::default() };
+    let policy = crate::policy::NetworkPolicy::strict(Vec::new());
+    let check = |part: &str, segments: serde_json::Value, lookup| {
+        let data = serde_json::json!({
+            "kind": "content",
+            "version": VERSION,
+            "work": {
+                "key": "work", "kind": "series", "title": "Show",
+                "parts": [{"key":"s1-e1","kind":part,"title":"First","segments":segments}]
+            }
+        });
+        checked_response(data.to_string().as_bytes(), &request, &policy, lookup)
+    };
+    for kind in ["movie", "episode"] {
+        assert!(check(kind, serde_json::json!([]), Lookup::ResolvePlaybackServices).is_ok());
+        assert!(check(kind, serde_json::json!([]), Lookup::ResolvePlayback).is_err());
+    }
+    assert!(check("track", serde_json::json!([]), Lookup::ResolvePlaybackServices).is_err());
+    let invalid = serde_json::json!([{"key":"v", "kind":"video","tracks":[]}]);
+    assert!(check("episode", invalid, Lookup::ResolvePlaybackServices).is_err());
 }
