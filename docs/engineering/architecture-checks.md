@@ -51,9 +51,9 @@ profile and stored library alone. Use `--dry-run` to validate the request
 without starting Python.
 
 ```sh
-nextreader --json dev architecture check --project "$PWD"
-nextreader --json dev architecture report --project "$PWD" --base HEAD~1
-nextreader --json dev architecture dependencies --project "$PWD"
+omnira --json dev architecture check --project "$PWD"
+omnira --json dev architecture report --project "$PWD" --base HEAD~1
+omnira --json dev architecture dependencies --project "$PWD"
 ```
 
 The CLI accepts local branch, tag and commit names with optional ancestry

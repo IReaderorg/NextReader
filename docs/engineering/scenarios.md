@@ -3,11 +3,11 @@
 Run a single workflow from a fresh synthetic library, or run the standalone set. Every command uses the typed Rust operations called by the app. No Flutter launch, personal account, installed catalog or running server is required.
 
 ```sh
-nextreader dev scenario list
-nextreader dev scenario run download-and-read
-nextreader --json dev scenario run sync-conflict
-nextreader --json dev scenario run --all --dry-run
-nextreader --json dev scenario run --all
+omnira dev scenario list
+omnira dev scenario run download-and-read
+omnira --json dev scenario run sync-conflict
+omnira --json dev scenario run --all --dry-run
+omnira --json dev scenario run --all
 ```
 
 The runner seeds one [disposable fixture](fixtures.md) per case. Reopen steps release idle handles and read the same temporary database again. Failed checks stop the run and identify the scenario and stage. Use [the reproduction ID](reproductions.md) to repeat a recorded failure, or run the same case by name. Add `--record` to retain passing cases or `--no-record` to skip capture. The runner reports no chapter content, service payload, credential or local path. `--dry-run` plans the selection without creating a library, reading a module or starting a listener.
@@ -49,8 +49,8 @@ From the repository root, build the existing test-only Rust fixture. When using 
 
 ```sh
 cargo build --manifest-path engine/source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --release --locked
-nextreader dev scenario run source-lifecycle --fixture-wasm engine/source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm
-nextreader --json dev scenario run --all --fixture-wasm engine/source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm
+omnira dev scenario run source-lifecycle --fixture-wasm engine/source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm
+omnira --json dev scenario run --all --fixture-wasm engine/source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm
 ```
 
 Use your build of `fixture_novel`. The CLI reads at most 8 MiB from the supplied regular file and inspects the manifest without network access. The fixture identity, version, language and declared synthetic origin are checked before installation. Those checks do not authenticate an unfamiliar binary. The installer verifies the digest against the selected bytes. The local test policy permits only the new listener's origin. The declared test address supplies stable HTTPS keys for library records. The production source policy remains unchanged.
@@ -70,7 +70,7 @@ The headless results cover durable state, protocol and sandbox behavior. Run the
 Build the fixture first. Run these focused checks from the repository root.
 
 ```sh
-cargo test --manifest-path engine/Cargo.toml --locked -p nextreader_cli --test dev --test services --jobs 2
-cargo test --manifest-path engine/Cargo.toml --locked -p nextreader_engine --lib data::downloads::worker
-cargo test --manifest-path engine/Cargo.toml --locked -p nextreader_engine --test translation_service
+cargo test --manifest-path engine/Cargo.toml --locked -p omnira_cli --test dev --test services --jobs 2
+cargo test --manifest-path engine/Cargo.toml --locked -p omnira_engine --lib data::downloads::worker
+cargo test --manifest-path engine/Cargo.toml --locked -p omnira_engine --test translation_service
 ```

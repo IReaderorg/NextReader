@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:nextreader/features/reader/domain/chapter_stream.dart';
+import 'package:omnira/features/reader/domain/chapter_stream.dart';
 
 ReaderSection _part(int index) {
   final text = (title: 'Part $index', text: 'Local test $index');

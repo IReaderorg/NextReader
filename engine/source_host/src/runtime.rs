@@ -12,8 +12,8 @@ use crate::policy::NetworkPolicy;
 use crate::webview::{
     UnavailableWebView, WebViewFetcher, parse_webview_required, webview_required_error,
 };
-use nextreader_source_sdk::media::{Command, Operation, Request, Response, VERSION};
-use nextreader_source_sdk::protocol::{
+use omnira_source_sdk::media::{Command, Operation, Request, Response, VERSION};
+use omnira_source_sdk::protocol::{
     ABI_VERSION, BookDetails, BookPage, ChapterPage, ChapterPageContent, FilterDef, FilterValue,
     HostHttpRequest, HostWebViewRequest, Listing, SourceManifest, SourceRequest, SourceResponse,
     pack_ptr_len, unpack_ptr_len,
@@ -1040,7 +1040,7 @@ impl WasmSourceHost {
         wasm_bytes: &[u8],
         book_key: &str,
         document: &crate::page::Document,
-        action: nextreader_source_sdk::page::Action,
+        action: omnira_source_sdk::page::Action,
         ctx: &SourceContext,
     ) -> Result<SourceResponse, String> {
         let (digest, module) = self.compile_cached(wasm_bytes)?;
@@ -1108,8 +1108,8 @@ impl WasmSourceHost {
             .map_err(|e| format!("failed instantiating WASM module: {e}"))?;
 
         let abi_fn = instance
-            .get_typed_func::<(), u32>(&store, "nextreader_abi_version")
-            .map_err(|_| "WASM module missing nextreader_abi_version export".to_string())?;
+            .get_typed_func::<(), u32>(&store, "omnira_abi_version")
+            .map_err(|_| "WASM module missing omnira_abi_version export".to_string())?;
         let abi = abi_fn
             .call(&mut store, ())
             .map_err(|e| map_trap_error("ABI check failed", e))?;
@@ -1124,14 +1124,13 @@ impl WasmSourceHost {
         let (in_ptr, in_len) = write_guest_bytes(&mut store, &instance, &payload)?;
 
         let call_fn = instance
-            .get_typed_func::<(i32, i32), i64>(&store, "nextreader_call")
-            .map_err(|_| "WASM module missing nextreader_call export".to_string())?;
+            .get_typed_func::<(i32, i32), i64>(&store, "omnira_call")
+            .map_err(|_| "WASM module missing omnira_call export".to_string())?;
         let packed = call_fn
             .call(&mut store, (in_ptr, in_len))
             .map_err(|e| map_trap_error("source execution failed", e))?;
 
-        if let Ok(dealloc) = instance.get_typed_func::<(i32, i32), ()>(&store, "nextreader_dealloc")
-        {
+        if let Ok(dealloc) = instance.get_typed_func::<(i32, i32), ()>(&store, "omnira_dealloc") {
             let _ = dealloc.call(&mut store, (in_ptr, in_len));
         }
 
@@ -1318,8 +1317,8 @@ fn write_guest_bytes(
         return Err("host payload exceeds guest memory transfer limit".into());
     }
     let alloc = instance
-        .get_typed_func::<i32, i32>(&*store, "nextreader_alloc")
-        .map_err(|_| "WASM module missing nextreader_alloc export".to_string())?;
+        .get_typed_func::<i32, i32>(&*store, "omnira_alloc")
+        .map_err(|_| "WASM module missing omnira_alloc export".to_string())?;
     let len = i32::try_from(bytes.len()).map_err(|_| "payload too large".to_string())?;
     let ptr = alloc
         .call(&mut *store, len)
@@ -1387,7 +1386,7 @@ fn write_caller_bytes(caller: &mut Caller<'_, CallState<'_>>, bytes: &[u8]) -> i
         return 0;
     }
     let Some(alloc) = caller
-        .get_export("nextreader_alloc")
+        .get_export("omnira_alloc")
         .and_then(|e| e.into_func())
         .and_then(|f| f.typed::<i32, i32>(&*caller).ok())
     else {
@@ -1447,7 +1446,7 @@ fn extended_request(state: &mut CallState<'_>, bytes: &[u8]) -> Result<http::Rep
 fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), String> {
     linker
         .func_wrap(
-            "nextreader_host",
+            "omnira_host",
             "http_request",
             |mut caller: Caller<'_, CallState<'_>>, ptr: i32, len: i32| -> i64 {
                 #[derive(serde::Deserialize)]
@@ -1509,7 +1508,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                     ("", None) => {}
                     _ => return http_error(&mut caller, "source.unsupported"),
                 }
-                let result: Result<nextreader_source_sdk::protocol::HostHttpResponse, String> =
+                let result: Result<omnira_source_sdk::protocol::HostHttpResponse, String> =
                     (|| {
                         let req: HostHttpRequest =
                             serde_json::from_slice(&req_bytes).map_err(|_| INVALID_RESPONSE)?;
@@ -1571,10 +1570,10 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "nextreader_host",
+            "omnira_host",
             "webview_fetch",
             |mut caller: Caller<'_, CallState<'_>>, ptr: i32, len: i32| -> i64 {
-                let result: Result<nextreader_source_sdk::protocol::HostHttpResponse, String> =
+                let result: Result<omnira_source_sdk::protocol::HostHttpResponse, String> =
                     (|| {
                         caller.data().check_alive()?;
                         let req_bytes = read_caller_bytes(&caller, ptr, len)?;
@@ -1623,7 +1622,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "nextreader_host",
+            "omnira_host",
             "html_parse",
             |mut caller: Caller<'_, CallState<'_>>, ptr: i32, len: i32| -> i32 {
                 if caller.data().check_alive().is_err() {
@@ -1640,7 +1639,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "nextreader_host",
+            "omnira_host",
             "html_select",
             |mut caller: Caller<'_, CallState<'_>>, handle: i32, ptr: i32, len: i32| -> i64 {
                 let result: Result<Vec<i32>, String> = (|| {
@@ -1657,7 +1656,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "nextreader_host",
+            "omnira_host",
             "html_text",
             |mut caller: Caller<'_, CallState<'_>>, handle: i32| -> i64 {
                 if caller.data().check_alive().is_err() {
@@ -1671,7 +1670,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "nextreader_host",
+            "omnira_host",
             "html_attr",
             |mut caller: Caller<'_, CallState<'_>>, handle: i32, ptr: i32, len: i32| -> i64 {
                 if caller.data().check_alive().is_err() {
@@ -1688,7 +1687,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "nextreader_host",
+            "omnira_host",
             "html_outer",
             |mut caller: Caller<'_, CallState<'_>>, handle: i32| -> i64 {
                 if caller.data().check_alive().is_err() {
@@ -1702,7 +1701,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "nextreader_host",
+            "omnira_host",
             "html_drop",
             |mut caller: Caller<'_, CallState<'_>>, handle: i32| {
                 caller.data_mut().html.drop_handle(handle);
@@ -1712,7 +1711,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "nextreader_host",
+            "omnira_host",
             "setting_get",
             |mut caller: Caller<'_, CallState<'_>>, ptr: i32, len: i32| -> i64 {
                 let value: Option<String> = read_caller_bytes(&caller, ptr, len)
@@ -1727,7 +1726,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "nextreader_host",
+            "omnira_host",
             "setting_set",
             |mut caller: Caller<'_, CallState<'_>>,
              k_ptr: i32,

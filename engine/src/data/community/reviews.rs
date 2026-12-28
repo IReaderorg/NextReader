@@ -162,7 +162,7 @@ fn preview<'db>(db: &'db str, scope: Scope<'_>) -> Result<(Client<'db>, Communit
     let (domain, fields): (&[u8], _) = match scope {
         // Preserve the original review digest, including the unmodified draft.
         Scope::Review(input) => (
-            b"nextreader/public-review/v1\0",
+            b"omnira/public-review/v1\0",
             serde_json::to_vec(&(
                 db,
                 &destination,
@@ -173,7 +173,7 @@ fn preview<'db>(db: &'db str, scope: Scope<'_>) -> Result<(Client<'db>, Communit
             )),
         ),
         Scope::Submission(kind) => (
-            b"nextreader/community-submission/v1\0",
+            b"omnira/community-submission/v1\0",
             serde_json::to_vec(&(db, &destination, user, &account, role, kind)),
         ),
     };

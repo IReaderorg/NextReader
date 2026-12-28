@@ -37,8 +37,8 @@ final class PlatformSpeech
     return null;
   }
 
-  static const _channel = MethodChannel('dev.nextreader.app/speech');
-  static const _events = EventChannel('dev.nextreader.app/speech/state');
+  static const _channel = MethodChannel('dev.omnira.app/speech');
+  static const _events = EventChannel('dev.omnira.app/speech/state');
   @override
   final feed = SpeechFeed(_events.receiveBroadcastStream().map(decode));
 
@@ -78,7 +78,7 @@ final class PlatformSpeech
   // Private channel keys, independent of the isolate and of the renderer.
   // Keep the existing per-book encoding for explicit recovery and old callers.
   String _scope(String value) =>
-      sha256.convert(utf8.encode('nextreader:speech:$value')).toString();
+      sha256.convert(utf8.encode('omnira:speech:$value')).toString();
 
   Map<String, Object> _chapter(Narration chapter) => {
     'id': chapter.id,

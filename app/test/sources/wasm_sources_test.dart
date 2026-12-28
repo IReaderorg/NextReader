@@ -2,17 +2,17 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/sources/domain/registry.dart';
-import 'package:nextreader/features/sources/domain/repositories/directory.dart';
-import 'package:nextreader/features/sources/domain/repositories/updates.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/sources/domain/wasm_backend.dart';
-import 'package:nextreader/features/sources/domain/webview_handoff.dart';
-import 'package:nextreader/features/sources/presentation/add_source_page.dart';
-import 'package:nextreader/features/sources/presentation/repositories/repositories_page.dart';
-import 'package:nextreader/features/sources/presentation/source_install_controls.dart';
-import 'package:nextreader/features/sources/presentation/source_settings_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/features/sources/domain/repositories/directory.dart';
+import 'package:omnira/features/sources/domain/repositories/updates.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/wasm_backend.dart';
+import 'package:omnira/features/sources/domain/webview_handoff.dart';
+import 'package:omnira/features/sources/presentation/add_source_page.dart';
+import 'package:omnira/features/sources/presentation/repositories/repositories_page.dart';
+import 'package:omnira/features/sources/presentation/source_install_controls.dart';
+import 'package:omnira/features/sources/presentation/source_settings_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 final class _FakeWasmBackend implements WasmSourceBackend, SourceArtwork {
   final icons = <(Uri, WasmRepoEntry)>[];

@@ -35,7 +35,7 @@ impl Default for Config {
     }
 }
 
-const NAME: &str = "nextreader-cli.v1.json";
+const NAME: &str = "omnira-cli.v1.json";
 
 impl Config {
     pub(crate) fn load(root: &Path) -> CliResult<Self> {

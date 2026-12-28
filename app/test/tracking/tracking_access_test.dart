@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/tracking/tracking.dart';
+import 'package:omnira/features/tracking/tracking.dart';
 
 import 'tracking_fixture.dart';
 

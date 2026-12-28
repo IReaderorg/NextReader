@@ -16,18 +16,18 @@ class Archives(unittest.TestCase):
     def test_explicit_contents_reproducibility_and_no_clobber(self):
         with tempfile.TemporaryDirectory() as home:
             folder = Path(home)
-            exe = folder / "nextreader"
+            exe = folder / "omnira"
             exe.write_bytes(b"fixture")
             (folder / "private.db").write_bytes(b"secret")
-            name = "nextreader-cli-0.1.0-local"
-            contents = {"nextreader": exe, "LICENSE": cli_package.ROOT / "LICENSE"}
+            name = "omnira-cli-0.1.0-local"
+            contents = {"omnira": exe, "LICENSE": cli_package.ROOT / "LICENSE"}
             first = cli_package.package(folder / "run", name, contents)
             second = cli_package.package(folder / "repeat", name, contents)
             self.assertEqual(first.read_bytes(), second.read_bytes())
             with ZipFile(first) as archive:
-                self.assertEqual(sorted(archive.namelist()), ["LICENSE", "nextreader"])
-                self.assertTrue(archive.getinfo("nextreader").external_attr >> 16 & 0o111)
-                self.assertEqual(archive.read("nextreader"), b"fixture")
+                self.assertEqual(sorted(archive.namelist()), ["LICENSE", "omnira"])
+                self.assertTrue(archive.getinfo("omnira").external_attr >> 16 & 0o111)
+                self.assertEqual(archive.read("omnira"), b"fixture")
             digest = hashlib.sha256(first.read_bytes()).hexdigest()
             self.assertEqual(first.with_suffix(".zip.sha256").read_text().split()[0], digest)
             self.assertRaises(FileExistsError, cli_package.package, first.parent, name, contents)
@@ -35,7 +35,7 @@ class Archives(unittest.TestCase):
     def test_release_archive_keeps_offline_notices_and_integrations_guide(self):
         with tempfile.TemporaryDirectory() as home:
             folder = Path(home)
-            binary = folder / "nextreader"
+            binary = folder / "omnira"
             binary.write_bytes(b"synthetic CLI")
             output = folder / "dist"
             identity = {"version": "0.1.0", "platform": "fixture"}
@@ -47,7 +47,7 @@ class Archives(unittest.TestCase):
                 cli_package.main()
 
             notices = "app/assets/licenses/native/Rust.txt"
-            with ZipFile(output / "nextreader-cli-0.1.0-fixture.zip") as archive:
+            with ZipFile(output / "omnira-cli-0.1.0-fixture.zip") as archive:
                 self.assertCountEqual(archive.namelist(), [
                     binary.name, "LICENSE", "NOTICE.md", notices, *cli_package.GUIDES,
                 ])
@@ -65,7 +65,7 @@ class Archives(unittest.TestCase):
         with (tempfile.TemporaryDirectory() as home,
               patch.object(cli_package, "release_roots", return_value=roots)):
             folder = Path(home)
-            binary = folder / "nextreader.exe"
+            binary = folder / "omnira.exe"
             output = folder / "dist"
             for payload in (
                 b"/home/synthetic/.rustup/library",
@@ -90,7 +90,7 @@ class Archives(unittest.TestCase):
         registrant = b"/app/.dart_tool/flutter_build/dart_plugin_registrant.dart"
         with (tempfile.TemporaryDirectory() as work,
               patch.object(cli_package, "release_roots", return_value=(private,))):
-            binary = Path(work) / "nextreader.exe"
+            binary = Path(work) / "omnira.exe"
             output = Path(work) / "dist"
             binary.write_bytes(b"\0file:///C:/Users/Fixture%20%231" + registrant + b"\0")
             with self.assertRaisesRegex(ValueError, "^Private build path in CLI executable$"):
@@ -105,7 +105,7 @@ class Archives(unittest.TestCase):
     def test_release_requires_known_build_roots(self):
         with tempfile.TemporaryDirectory() as home:
             folder = Path(home)
-            binary = folder / "nextreader"
+            binary = folder / "omnira"
             binary.write_bytes(b"fixture")
             with patch.object(cli_package, "release_roots", return_value=()):
                 with self.assertRaisesRegex(ValueError, "^Cannot verify CLI build roots$"):
@@ -120,10 +120,10 @@ class Archives(unittest.TestCase):
 
     def test_source_build_reports_only_verified_executable_metadata(self):
         with tempfile.TemporaryDirectory() as home:
-            binary = Path(home) / "nextreader-source"
+            binary = Path(home) / "omnira-source"
             data = b"synthetic author CLI"
             binary.write_bytes(data)
-            identity = dict(name="nextreader-source", version="0.1.0", protocol=1, abi=1)
+            identity = dict(name="omnira-source", version="0.1.0", protocol=1, abi=1)
             commands = ["new", "build", "test", "inspect", "compare", "run", "package", "validate",
                         "selector", "docs", "popular", "search", "details", "chapters", "chapter"]
             report = dict(identity, packageVariants=1, commands=commands, path=str(binary))

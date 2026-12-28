@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/downloads/presentation/downloads_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/downloads/presentation/downloads_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
 
 import 'books.dart';
 import 'catalog.dart';

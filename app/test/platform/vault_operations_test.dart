@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/platform/secure_vault_io.dart';
-import 'package:nextreader/platform/vault_operations.dart';
+import 'package:omnira/platform/secure_vault_io.dart';
+import 'package:omnira/platform/vault_operations.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

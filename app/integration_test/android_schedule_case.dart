@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/engine.dart';
+import 'package:omnira/bridge/api_client_io.dart' as api;
+import 'package:omnira/bridge/engine.dart';
 
 void androidScheduleCase() {
   testWidgets('scheduled refresh checks the current SQLite privacy choice', (
@@ -11,7 +11,7 @@ void androidScheduleCase() {
   ) async {
     final db = await EngineDatabase().path;
     final root = await File(db).parent.resolveSymbolicLinks();
-    if (!RegExp(r'^/data/(user/0|data)/dev\.nextreader\.app\.probe/files$')
+    if (!RegExp(r'^/data/(user/0|data)/dev\.omnira\.app\.probe/files$')
         .hasMatch(root)) {
       fail('This check needs the isolated integration package.');
     }
@@ -32,7 +32,7 @@ void androidScheduleCase() {
         );
       }
     });
-    const channel = MethodChannel('dev.nextreader.app/notifications');
+    const channel = MethodChannel('dev.omnira.app/notifications');
     Future<void> check(bool private) async {
       await api.kvSet(
         db: db,

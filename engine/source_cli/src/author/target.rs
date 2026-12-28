@@ -2,12 +2,12 @@
 //! sandbox's supported set. Never load a target runtime, consult a repository,
 //! alter a grant, or treat a supplied version report as evidence of execution.
 use super::{Result, manifest::Contract, read};
-use nextreader_source_host::protocol::ABI_VERSION;
+use omnira_source_host::protocol::ABI_VERSION;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-const BAD: &str = "use --target-host legacy or a UTF-8 nextreader-source --version --json report containing hostContracts";
+const BAD: &str = "use --target-host legacy or a UTF-8 omnira-source --version --json report containing hostContracts";
 
 pub(super) fn assessment(input: &str, contracts: &[Contract]) -> Result<(Value, bool)> {
     let legacy = input == "legacy";
@@ -19,7 +19,7 @@ pub(super) fn assessment(input: &str, contracts: &[Contract]) -> Result<(Value, 
         let report: Value =
             serde_json::from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes))
                 .map_err(|_| BAD)?;
-        if report["name"] != "nextreader-source" || report["protocol"] != 1 {
+        if report["name"] != "omnira-source" || report["protocol"] != 1 {
             return Err(BAD);
         }
         let number = |value: &Value| {

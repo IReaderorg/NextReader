@@ -52,7 +52,7 @@ fn sync_settings_reject_stale_writes_and_keep_keys_out_of_views() {
 fn tracking_rpc_is_typed_and_does_not_expose_the_legacy_vault() {
     let server = TestServer::start();
     let addr = server.addr();
-    let raw = json!({"namespace":"nextreader_tracking","key":"nextreader.tracking.v1.aniList","value":"private-token"});
+    let raw = json!({"namespace":"omnira_tracking","key":"omnira.tracking.v1.aniList","value":"private-token"});
     for method in ["vault_read", "vault_replace"] {
         assert_eq!(rpc_err(addr, method, raw.clone()), "tracking.rejected");
     }
@@ -135,16 +135,16 @@ fn tracking_rpc_is_typed_and_does_not_expose_the_legacy_vault() {
 #[cfg(target_os = "windows")]
 #[test]
 fn protected_tracking_migration_recovers_siblings_and_never_resurrects_sign_out() {
-    use nextreader_server::dpapi::{protect_vault_bytes, unprotect_vault_bytes};
+    use omnira_server::dpapi::{protect_vault_bytes, unprotect_vault_bytes};
     let server = TestServer::start();
     let addr = server.addr();
     let path = server.data_dir().join("vault.json");
     let legacy = json!({"provider":"aniList","token":"private-tracker-test-000001","id":"8","name":"Reader","books":[
         {"book":9,"id":"11","title":"A Winter Passage","total":10,"auto":true,"reading":{"chapter":2,"status":"reading","score":6}}
     ]});
-    let old = json!({"nextreader_lock":{"pin":"keep"},"nextreader_tracking":{
-        "nextreader.tracking.v1.aniList":legacy.to_string(),
-        "nextreader.tracking.v1.kitsu":"invalid"
+    let old = json!({"omnira_lock":{"pin":"keep"},"omnira_tracking":{
+        "omnira.tracking.v1.aniList":legacy.to_string(),
+        "omnira.tracking.v1.kitsu":"invalid"
     }});
     std::fs::write(
         &path,
@@ -166,7 +166,7 @@ fn protected_tracking_migration_recovers_siblings_and_never_resurrects_sign_out(
     assert!(!accounts.to_string().contains("private-tracker-test"));
     assert_eq!(
         file(),
-        json!({"nextreader_lock":{"pin":"keep"},"nextreader_tracking":{"nextreader.tracking.v1.kitsu":"invalid"}})
+        json!({"omnira_lock":{"pin":"keep"},"omnira_tracking":{"omnira.tracking.v1.kitsu":"invalid"}})
     );
     assert!(rpc_ok(addr, "tracking_accounts", json!({}))[0]["link"].is_null());
     let disconnect = json!({"change":{"tracker":"aniList","revision":accounts[0]["revision"],"action":"disconnect"}});

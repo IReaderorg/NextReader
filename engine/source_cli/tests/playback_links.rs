@@ -1,5 +1,5 @@
 //! Exercise the real author CLI and anonymous host resolver with static replies.
-use nextreader_source_host::protocol::pack_ptr_len;
+use omnira_source_host::protocol::pack_ptr_len;
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf, process::Command};
 
@@ -16,8 +16,8 @@ fn module() -> Vec<u8> {
     const MODULE: &[u8] = b"\0asm\x01\0\0\0\
         \x01\x10\x03\x60\0\x01\x7f\x60\x01\x7f\x01\x7f\x60\x02\x7f\x7f\x01\x7e\
         \x03\x04\x03\0\x01\x02\x05\x04\x01\x01\x01\x01\
-        \x07\x48\x04\x06memory\x02\0\x16nextreader_abi_version\0\0\
-        \x10nextreader_alloc\0\x01\x0fnextreader_call\0\x02\
+        \x07\x48\x04\x06memory\x02\0\x16omnira_abi_version\0\0\
+        \x10omnira_alloc\0\x01\x0fomnira_call\0\x02\
         \x0a\x1a\x03\x04\0\x41\x01\x0b\x05\0\x41\x80\x20\x0b\
         \x0d\0\x20\0\x2d\0\x07\x41\x03\x74\x29\x03\0\x0b\
         \x0b\x87\x20\x01\0\x41\0\x0b\x80\x20";
@@ -69,11 +69,11 @@ impl Drop for Fixture {
 
 #[test]
 fn packaged_types_are_compared_as_labels_and_checked_against_the_release() {
-    let dir = std::env::temp_dir().join(format!("nextreader-link-types-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("omnira-link-types-{}", std::process::id()));
     fs::create_dir(&dir).expect("exclusive fixture directory");
     let fixture = Fixture(dir);
     let run = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_nextreader-source"))
+        Command::new(env!("CARGO_BIN_EXE_omnira-source"))
             .current_dir(&fixture.0)
             .args(args)
             .output()
@@ -155,12 +155,12 @@ fn selected_server_replay_scopes_each_grant_and_redacts_the_result() {
         {"name":"partIsNotServer","request":with_part,"grants":[MEDIA],
          "expectError":"source.permission"}
     ]});
-    let dir = std::env::temp_dir().join(format!("nextreader-links-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("omnira-links-{}", std::process::id()));
     fs::create_dir(&dir).expect("exclusive fixture directory");
     let fixture = Fixture(dir);
     fs::write(fixture.0.join("links.wasm"), module()).expect("static module");
     fs::write(fixture.0.join("cases.json"), suite.to_string()).expect("offline cases");
-    let output = Command::new(env!("CARGO_BIN_EXE_nextreader-source"))
+    let output = Command::new(env!("CARGO_BIN_EXE_omnira-source"))
         .current_dir(&fixture.0)
         .args(["test", "links.wasm", "--cases", "cases.json", "--trace"])
         .output()

@@ -2213,130 +2213,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
-name = "nextreader_cli"
-version = "0.1.0"
-dependencies = [
- "base64 0.23.1",
- "clap",
- "clap_complete",
- "ctrlc",
- "getrandom 0.4.4",
- "httparse",
- "libc",
- "nextreader_engine",
- "nextreader_server",
- "nextreader_source_host",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "windows-sys 0.61.2",
- "zeroize",
-]
-
-[[package]]
-name = "nextreader_engine"
-version = "0.1.0"
-dependencies = [
- "ab_glyph_rasterizer",
- "argon2",
- "base64 0.23.1",
- "flate2",
- "flutter_rust_bridge",
- "getrandom 0.4.4",
- "httparse",
- "image",
- "jni",
- "libc",
- "lopdf",
- "nextreader_source_host",
- "nextreader_source_sdk",
- "prost",
- "regex",
- "reqwest",
- "ring",
- "roxmltree",
- "rusqlite",
- "rustybuzz",
- "scraper",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "time",
- "tokio",
- "unicode-bidi",
- "unicode-segmentation",
- "unicode-width",
- "url",
- "windows-sys 0.61.2",
- "zeroize",
- "zip",
-]
-
-[[package]]
-name = "nextreader_server"
-version = "0.1.0"
-dependencies = [
- "base64 0.23.1",
- "getrandom 0.4.4",
- "mio",
- "nextreader_engine",
- "nextreader_source_host",
- "rustls",
- "serde",
- "serde_json",
- "tao",
- "tempfile",
- "wry",
- "zeroize",
-]
-
-[[package]]
-name = "nextreader_source_cli"
-version = "0.1.0"
-dependencies = [
- "nextreader_engine",
- "nextreader_source_host",
- "serde_json",
-]
-
-[[package]]
-name = "nextreader_source_host"
-version = "0.1.0"
-dependencies = [
- "encoding_rs",
- "flate2",
- "image",
- "nextreader_source_sdk",
- "regex",
- "reqwest",
- "ring",
- "roxmltree",
- "rustls",
- "scraper",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "time",
- "tungstenite",
- "ureq",
- "url",
- "wasmi",
- "zip",
-]
-
-[[package]]
-name = "nextreader_source_sdk"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "nix"
 version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2604,6 +2480,130 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dd229a0361b9d0d4396176e02d65897f487eebeab7caa6d443855ee152ca0b9c"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "omnira_cli"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "clap",
+ "clap_complete",
+ "ctrlc",
+ "getrandom 0.4.4",
+ "httparse",
+ "libc",
+ "omnira_engine",
+ "omnira_server",
+ "omnira_source_host",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
+name = "omnira_engine"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph_rasterizer",
+ "argon2",
+ "base64 0.23.1",
+ "flate2",
+ "flutter_rust_bridge",
+ "getrandom 0.4.4",
+ "httparse",
+ "image",
+ "jni",
+ "libc",
+ "lopdf",
+ "omnira_source_host",
+ "omnira_source_sdk",
+ "prost",
+ "regex",
+ "reqwest",
+ "ring",
+ "roxmltree",
+ "rusqlite",
+ "rustybuzz",
+ "scraper",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "time",
+ "tokio",
+ "unicode-bidi",
+ "unicode-segmentation",
+ "unicode-width",
+ "url",
+ "windows-sys 0.61.2",
+ "zeroize",
+ "zip",
+]
+
+[[package]]
+name = "omnira_server"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "getrandom 0.4.4",
+ "mio",
+ "omnira_engine",
+ "omnira_source_host",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tao",
+ "tempfile",
+ "wry",
+ "zeroize",
+]
+
+[[package]]
+name = "omnira_source_cli"
+version = "0.1.0"
+dependencies = [
+ "omnira_engine",
+ "omnira_source_host",
+ "serde_json",
+]
+
+[[package]]
+name = "omnira_source_host"
+version = "0.1.0"
+dependencies = [
+ "encoding_rs",
+ "flate2",
+ "image",
+ "omnira_source_sdk",
+ "regex",
+ "reqwest",
+ "ring",
+ "roxmltree",
+ "rustls",
+ "scraper",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "time",
+ "tungstenite",
+ "ureq",
+ "url",
+ "wasmi",
+ "zip",
+]
+
+[[package]]
+name = "omnira_source_sdk"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

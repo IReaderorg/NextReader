@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/speech/domain/playback.dart';
-import 'package:nextreader/features/speech/domain/playback_controls.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
-import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/speech/domain/playback.dart';
+import 'package:omnira/features/speech/domain/playback_controls.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/presentation/speech_sheet.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'narration_identity_test.dart' show repeatedBook;
 import 'playback_test.dart' show TestSpeech;

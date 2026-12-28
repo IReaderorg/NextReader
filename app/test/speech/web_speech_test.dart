@@ -2,15 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/speech/data/listening_store.dart';
-import 'package:nextreader/features/speech/data/web_speech_controller.dart';
-import 'package:nextreader/features/speech/data/web_speech_voices.dart';
-import 'package:nextreader/features/speech/domain/listening_preferences.dart';
-import 'package:nextreader/features/speech/domain/narration_sequence.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
-import 'package:nextreader/features/speech/domain/voices.dart';
-import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/speech/data/listening_store.dart';
+import 'package:omnira/features/speech/data/web_speech_controller.dart';
+import 'package:omnira/features/speech/data/web_speech_voices.dart';
+import 'package:omnira/features/speech/domain/listening_preferences.dart';
+import 'package:omnira/features/speech/domain/narration_sequence.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/domain/voices.dart';
+import 'package:omnira/features/speech/presentation/speech_sheet.dart';
+import 'package:omnira/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'narration_identity_test.dart' show repeatedBook;

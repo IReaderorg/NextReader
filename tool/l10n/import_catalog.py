@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 KEYS = Path(__file__).with_name("catalog.json")
-LOCAL = Path(__file__).with_name("nextreader")
+LOCAL = Path(__file__).with_name("omnira")
 FALLBACKS = Path(__file__).with_name("local_fallbacks.json")
 COVERAGE = Path(__file__).with_name("fallback_coverage.json")
 OUTPUT = ROOT / "app/assets/l10n"

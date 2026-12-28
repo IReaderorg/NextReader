@@ -3,20 +3,20 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/features/reader/domain/reader_options.dart';
-import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
-import 'package:nextreader/features/reader/presentation/paged_chapter.dart';
-import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
-import 'package:nextreader/features/reader/presentation/reader_page.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
-import 'package:nextreader/features/speech/presentation/speech_sheet.dart'
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/features/reader/domain/reader_options.dart';
+import 'package:omnira/features/reader/presentation/notebook/notebook.dart';
+import 'package:omnira/features/reader/presentation/paged_chapter.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation.dart';
+import 'package:omnira/features/reader/presentation/reader_page.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/presentation/speech_sheet.dart'
     show SpeechSheet;
-import 'package:nextreader/features/speech/speech_services.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/speech/speech_services.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/features/reader/presentation/preferences_sheet.dart';
+import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../speech/speech_fixture.dart' show SpeechProfileFixture;
@@ -325,7 +325,7 @@ void main() {
   testWidgets(
     'volume controls are released on overlays and use the same page action as keys',
     (tester) async {
-      const channel = MethodChannel('dev.nextreader.app/display');
+      const channel = MethodChannel('dev.omnira.app/display');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final enabled = <bool>[];
@@ -583,7 +583,7 @@ class _SpeechPlatform {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockStreamHandler(
-      const EventChannel('dev.nextreader.app/speech/state'),
+      const EventChannel('dev.omnira.app/speech/state'),
       MockStreamHandler.inline(
         onListen: (_, sink) {
           calls.add('listen');
@@ -593,7 +593,7 @@ class _SpeechPlatform {
       ),
     );
     messenger.setMockMethodCallHandler(
-      const MethodChannel('dev.nextreader.app/speech'),
+      const MethodChannel('dev.omnira.app/speech'),
       (request) async {
         calls.add(request.method);
         return null;

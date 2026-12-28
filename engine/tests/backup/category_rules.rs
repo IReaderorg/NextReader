@@ -1,5 +1,5 @@
 use super::{MAGIC, encode_frames, export, fixture, restore, seed};
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::{
         category_rules as stored,
@@ -359,7 +359,7 @@ fn rechecks_distinct_rule_limit_after_preview_and_allows_updates_at_capacity() {
 
 #[test]
 fn v9_preview_keeps_v15_intact_then_apply_preserves_both_local_and_archived_rules() {
-    use nextreader_engine::data::sqlite::{SCHEMA_VERSION, evict_path};
+    use omnira_engine::data::sqlite::{SCHEMA_VERSION, evict_path};
     let (_tmp, _, path, target) = fixture();
     let local = api::create_category(target.clone(), "Local".into(), None).expect("library");
     evict_path(&target);

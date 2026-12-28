@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/generated/data/kv.dart' show KvEntry;
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/library/data/reviews_store.dart';
-import 'package:nextreader/features/library/domain/reviews.dart';
+import 'package:omnira/bridge/api_client_io.dart' as api;
+import 'package:omnira/bridge/generated/data/kv.dart' show KvEntry;
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/library/data/reviews_store.dart';
+import 'package:omnira/features/library/domain/reviews.dart';
 
 final _when = DateTime.utc(2026, 12, 18, 1, 2, 3, 123, 456);
 
@@ -37,7 +37,7 @@ void reviewTests() {
     late int id;
 
     setUp(() async {
-      dir = await Directory.systemTemp.createTemp('nextreader-reviews-');
+      dir = await Directory.systemTemp.createTemp('omnira-reviews-');
       addTearDown(() => dir.delete(recursive: true));
       db = '${dir.path}/library.sqlite3';
       library = NativeLibrary(database: db);

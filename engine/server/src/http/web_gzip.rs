@@ -1,8 +1,8 @@
 //! Optional precompressed variants of fixed Flutter bundle members.
 //! All other paths retain their existing response, including the SPA fallback.
 use super::{Headers, Response, ServerState, content_type, file_response};
-use nextreader_engine::data::ownership::{link, open_single};
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_engine::data::ownership::{link, open_single};
+use omnira_source_host::runtime::sha256_hex;
 use std::{fs::OpenOptions, io::Read, path::Path};
 
 const MAX_SOURCE: u64 = 32 * 1024 * 1024;
@@ -116,7 +116,7 @@ fn compressed(state: &ServerState, dir: &Path, name: &str, path: &Path) -> Optio
     }
     let raw = read(path, MAX_SOURCE)?;
     let expected = format!(
-        "nextreader.web.gzip.v1 {} {}\n",
+        "omnira.web.gzip.v1 {} {}\n",
         sha256_hex(&raw),
         sha256_hex(payload)
     );

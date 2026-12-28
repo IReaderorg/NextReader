@@ -1,13 +1,13 @@
-import 'package:nextreader/design/motion.dart';
+import 'package:omnira/design/motion.dart';
 
 import 'dart:async';
 
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_list.dart';
-import 'package:nextreader/design/controls.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/chapter_list.dart';
+import 'package:omnira/design/controls.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../domain/chapter_stream.dart';
 import 'reader_chapter.dart';

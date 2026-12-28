@@ -19,4 +19,4 @@ pub mod updates;
 pub mod utilities;
 pub mod webview;
 
-pub use nextreader_source_sdk::protocol;
+pub use omnira_source_sdk::protocol;

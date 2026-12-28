@@ -13,7 +13,7 @@ const FILE: &str = concat!(
 
 #[test]
 fn legacy_commands_use_bounded_file_errors_and_keep_the_explicit_origin_harness() {
-    let exe = env!("CARGO_BIN_EXE_nextreader-source");
+    let exe = env!("CARGO_BIN_EXE_omnira-source");
     let inspect = Command::new(exe)
         .args(["inspect", FILE])
         .output()

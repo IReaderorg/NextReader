@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::category_rules::{apply, delete, overview, save},
     domain::{
@@ -180,8 +180,8 @@ fn rule_progress_and_smart_read_flags_are_independent() {
     assert_eq!(smart.uncategorized, 0);
 }
 
-fn snapshot(key: &str, rows: serde_json::Value) -> nextreader_engine::data::kv::KvEntry {
-    nextreader_engine::data::kv::KvEntry {
+fn snapshot(key: &str, rows: serde_json::Value) -> omnira_engine::data::kv::KvEntry {
+    omnira_engine::data::kv::KvEntry {
         key: key.into(),
         value_type: "String".into(),
         value_json: serde_json::to_string(&rows.to_string()).expect("legacy JSON"),
@@ -190,7 +190,7 @@ fn snapshot(key: &str, rows: serde_json::Value) -> nextreader_engine::data::kv::
 
 #[test]
 fn legacy_preferences_keep_valid_siblings_in_order_and_quarantine_unknown_content() {
-    use nextreader_engine::data::kv::{self, LegacySource};
+    use omnira_engine::data::kv::{self, LegacySource};
     use serde_json::json;
     let (_dir, db) = database();
     let cat = category(&db, "Imported");
@@ -233,7 +233,7 @@ fn legacy_preferences_keep_valid_siblings_in_order_and_quarantine_unknown_conten
 
 #[test]
 fn upgrade_of_original_and_prefixed_keys_is_retryable_on_late_sql_failure() {
-    use nextreader_engine::data::sqlite::evict_path;
+    use omnira_engine::data::sqlite::evict_path;
     use serde_json::json;
     let (_dir, db) = database();
     let cat = category(&db, "Upgrade");
@@ -356,7 +356,7 @@ fn ten_thousand_books_use_real_membership_counts_even_when_the_backup_limit_is_r
 
 #[test]
 fn an_oversized_collection_migrates_up_to_the_cap_and_existing_rules_remain_editable() {
-    use nextreader_engine::{
+    use omnira_engine::{
         data::kv::{self, LegacySource},
         domain::category_rules::MAX_RULES,
     };

@@ -30,7 +30,7 @@ def certificates(directory):
         )
 
     generate("req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
-             "-x509", "-nodes", "-days", "1", "-subj", "/CN=NextReader test root",
+             "-x509", "-nodes", "-days", "1", "-subj", "/CN=Omnira test root",
              "-out", "ca.crt", "-keyout", "ca.key",
              "-addext", "basicConstraints=critical,CA:TRUE",
              "-addext", "keyUsage=critical,keyCertSign,cRLSign")
@@ -54,10 +54,10 @@ class LanTest(unittest.TestCase):
             root = Path(folder)
             certificates(root)
             environment = dict(os.environ)
-            environment.pop("NEXTREADER_ALLOWED_ORIGIN", None)
+            environment.pop("OMNIRA_ALLOWED_ORIGIN", None)
             for variable, file in (("CERT", "server.crt"), ("KEY", "server.key"),
                                    ("CLIENT_CA", "ca.crt")):
-                environment["NEXTREADER_LAN_" + variable] = str(root / file)
+                environment["OMNIRA_LAN_" + variable] = str(root / file)
             web = root / "web"
             web.mkdir()
             (web / "index.html").write_text("Private test", encoding="ascii")
@@ -65,9 +65,9 @@ class LanTest(unittest.TestCase):
                        "--bind", "127.0.0.1:0", "--data-dir", str(root / "library")]
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             for overrides, hint in (
-                ({"NEXTREADER_LAN_CERT": ""}, "NEXTREADER_LAN_CERT"),
-                ({"NEXTREADER_LAN_KEY": str(root / "client.key")}, "server identity"),
-                ({"NEXTREADER_ALLOWED_ORIGIN": "http://localhost:8080"}, "same-origin"),
+                ({"OMNIRA_LAN_CERT": ""}, "OMNIRA_LAN_CERT"),
+                ({"OMNIRA_LAN_KEY": str(root / "client.key")}, "server identity"),
+                ({"OMNIRA_ALLOWED_ORIGIN": "http://localhost:8080"}, "same-origin"),
             ):
                 failed = subprocess.run(command, env=environment | overrides, text=True,
                                         capture_output=True, timeout=10, creationflags=flags)

@@ -8,7 +8,7 @@ import sys
 ENGINE = Path(__file__).resolve().parents[1] / "engine"
 
 
-def executable(lines, name="nextreader"):
+def executable(lines, name="omnira"):
     artifact = None
     for line in lines:
         try:
@@ -65,14 +65,14 @@ def release_environment(command):
 
 
 def build(*, release, source=False):
-    name = "nextreader-source" if source else "nextreader"
-    package = "nextreader_source_cli" if source else "nextreader_cli"
+    name = "omnira-source" if source else "omnira"
+    package = "omnira_source_cli" if source else "omnira_cli"
     command = ["cargo", "build", "--locked", "--jobs", "3", "-p", package,
                "--bin", name, "--message-format=json-render-diagnostics"]
     key = None
     if release:
         command.append("--release")
-    elif Path(os.getenv("NEXTREADER_DEV_HOME", "")).is_relative_to(ENGINE.parent / ".local/workspaces"):
+    elif Path(os.getenv("OMNIRA_DEV_HOME", "")).is_relative_to(ENGINE.parent / ".local/workspaces"):
         import warm_inputs
         try:
             key = warm_inputs.inputs(ENGINE.parent)

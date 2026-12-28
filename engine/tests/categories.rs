@@ -1,8 +1,8 @@
-use nextreader_engine::api::{
+use omnira_engine::api::{
     categories, categories_for_book, category_books, create_category, delete_category,
     read_chapter, save_book, set_membership,
 };
-use nextreader_engine::domain::Chapter;
+use omnira_engine::domain::Chapter;
 
 #[test]
 fn categories_persist_independently_of_book_deletion() {

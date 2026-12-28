@@ -9,7 +9,7 @@ import measure_startup as startup
 class StartupProbe(unittest.TestCase):
     def test_only_literal_ephemeral_loopback_ports(self):
         self.assertEqual(
-            startup.assigned_port("NextReader server listening on http://127.0.0.1:38473\n"),
+            startup.assigned_port("Omnira server listening on http://127.0.0.1:38473\n"),
             38473,
         )
         for announcement in [
@@ -17,10 +17,10 @@ class StartupProbe(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 startup.assigned_port(
-                    "NextReader server listening on http://127.0.0.1:" + announcement
+                    "Omnira server listening on http://127.0.0.1:" + announcement
                 )
         with self.assertRaises(ValueError):
-            startup.assigned_port("NextReader server listening on http://example.test:3890")
+            startup.assigned_port("Omnira server listening on http://example.test:3890")
 
     def test_no_creation_next_to_missing_executable(self):
         with tempfile.TemporaryDirectory() as work:

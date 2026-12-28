@@ -1,10 +1,10 @@
 use super::*;
-use nextreader_source_host::http::RawHttpResponse;
+use omnira_source_host::http::RawHttpResponse;
 use serde_json::{Value, json};
 use std::io::Cursor;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const ID: &str = "org.nextreader.en.freewebnovel";
+const ID: &str = "org.omnira.en.freewebnovel";
 // Existing test transport convention. A public numeric address avoids DNS.
 // Every call has an injected transport. No request goes to the network.
 const INDEX: &str = "https://8.8.8.8/index.json";
@@ -183,12 +183,12 @@ fn only_the_current_review_can_request_the_matching_art_for_its_profile() {
 }
 
 #[test]
-#[ignore = "requires the two packaged sources and original separate PNG in NEXTREADER_TEST_REPO"]
+#[ignore = "requires the two packaged sources and original separate PNG in OMNIRA_TEST_REPO"]
 fn packaged_artwork_reopens_and_tracks_the_installed_module() {
     use crate::data::wasm_sources::{host, set_source_enabled, uninstall_source};
-    use nextreader_source_host::repository::{WasmVerification, read_module};
+    use omnira_source_host::repository::{WasmVerification, read_module};
     let root =
-        PathBuf::from(std::env::var_os("NEXTREADER_TEST_REPO").expect("private package directory"));
+        PathBuf::from(std::env::var_os("OMNIRA_TEST_REPO").expect("private package directory"));
     let profile = tempfile::tempdir().expect("profile");
     let dir = profile.path().to_str().expect("directory");
     let mut index: Value =

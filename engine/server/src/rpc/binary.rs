@@ -90,7 +90,7 @@ pub(super) fn handler(method: &str) -> Option<Handler> {
             drop(collection_lock(state)?);
             let revision = value(params, "revision")?
                 .as_str()
-                .filter(|value| nextreader_engine::domain::valid_position_revision(value))
+                .filter(|value| omnira_engine::domain::valid_position_revision(value))
                 .ok_or("export.stale")?;
             api::export_selected_epub(
                 state.db_path(),

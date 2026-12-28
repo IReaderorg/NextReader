@@ -359,7 +359,7 @@ pub(crate) fn digest_with_illustrations<'a>(
         return Ok(text.into());
     }
     let mut hash = Sha256::new()
-        .chain_update(b"nextreader/local-illustrations/v1\0")
+        .chain_update(b"omnira/local-illustrations/v1\0")
         .chain_update(text);
     for (ordinal, (pages, pixels)) in images.0 {
         if ordinal as usize >= count {

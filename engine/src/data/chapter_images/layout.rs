@@ -70,7 +70,7 @@ fn current(conn: &Connection, db: &str, id: u32) -> Result<(u32, ImageBookLayout
                 let version: u32 = row.get(2)?;
                 let stored: Option<String> = row.get(3)?;
                 let digest = Sha256::new()
-                    .chain_update(b"nextreader/image-layout/v1\0")
+                    .chain_update(b"omnira/image-layout/v1\0")
                     .chain_update(id.to_be_bytes())
                     .chain_update(identity)
                     .chain_update(link.to_be_bytes())

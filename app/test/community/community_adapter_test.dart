@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/community/community_services.dart';
-import 'package:nextreader/features/community/data/engine_community_repository.dart';
-import 'package:nextreader/features/storage/domain/sync_config.dart';
+import 'package:omnira/features/community/community_services.dart';
+import 'package:omnira/features/community/data/engine_community_repository.dart';
+import 'package:omnira/features/storage/domain/sync_config.dart';
 
 class _InterruptedSettings extends Fake implements SyncConfigStore {
   int loads = 0;

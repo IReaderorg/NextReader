@@ -21,24 +21,24 @@ add_executable(${BINARY_NAME} WIN32
 apply_standard_settings(${BINARY_NAME})
 
 # Keep WinRT and C++20 exception handling local to the speech adapter.
-add_library(nextreader_speech STATIC "speech_engine.cpp" "speech_plugin.cpp" "speech_store.cpp")
-target_compile_features(nextreader_speech PRIVATE cxx_std_20)
-target_compile_options(nextreader_speech PRIVATE /W4 /WX /wd4100 /EHsc /utf-8)
-target_compile_definitions(nextreader_speech PRIVATE NOMINMAX)
-target_link_libraries(nextreader_speech PRIVATE flutter flutter_wrapper_app windowsapp.lib bcrypt.lib shell32.lib ole32.lib)
-target_link_libraries(${BINARY_NAME} PRIVATE nextreader_speech)
+add_library(omnira_speech STATIC "speech_engine.cpp" "speech_plugin.cpp" "speech_store.cpp")
+target_compile_features(omnira_speech PRIVATE cxx_std_20)
+target_compile_options(omnira_speech PRIVATE /W4 /WX /wd4100 /EHsc /utf-8)
+target_compile_definitions(omnira_speech PRIVATE NOMINMAX)
+target_link_libraries(omnira_speech PRIVATE flutter flutter_wrapper_app windowsapp.lib bcrypt.lib shell32.lib ole32.lib)
+target_link_libraries(${BINARY_NAME} PRIVATE omnira_speech)
 
 # Native Windows DPAPI vault (pure Win32 crypt32.lib, zero C++ ATL dependency).
-add_library(nextreader_vault STATIC "vault_store.cpp" "vault_plugin.cpp")
-target_compile_features(nextreader_vault PRIVATE cxx_std_20)
-target_compile_options(nextreader_vault PRIVATE /W4 /WX /wd4100 /EHsc /utf-8)
-target_compile_definitions(nextreader_vault PRIVATE NOMINMAX)
-target_link_libraries(nextreader_vault PRIVATE flutter flutter_wrapper_app crypt32.lib shell32.lib ole32.lib)
-target_link_libraries(${BINARY_NAME} PRIVATE nextreader_vault)
+add_library(omnira_vault STATIC "vault_store.cpp" "vault_plugin.cpp")
+target_compile_features(omnira_vault PRIVATE cxx_std_20)
+target_compile_options(omnira_vault PRIVATE /W4 /WX /wd4100 /EHsc /utf-8)
+target_compile_definitions(omnira_vault PRIVATE NOMINMAX)
+target_link_libraries(omnira_vault PRIVATE flutter flutter_wrapper_app crypt32.lib shell32.lib ole32.lib)
+target_link_libraries(${BINARY_NAME} PRIVATE omnira_vault)
 
 # Flutter ships the runner output directory. Keep these link-only archives
 # outside it, with Visual Studio's separate output for each configuration.
-set_target_properties(nextreader_speech nextreader_vault PROPERTIES
+set_target_properties(omnira_speech omnira_vault PROPERTIES
   ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/runner_archives")
 
 # Only Flutter's generated integration-test listener gets a disposable vault.
@@ -49,7 +49,7 @@ foreach(entry IN LISTS flutter_env)
   string(REPLACE "\\" "/" normalized "${entry}")
   if(normalized MATCHES "^FLUTTER_TARGET=.*/build/test/listener_[0-9]+[.]dart$")
     target_compile_definitions(${BINARY_NAME} PRIVATE
-      "$<$<CONFIG:Debug>:NEXTREADER_INTEGRATION_TEST>")
+      "$<$<CONFIG:Debug>:OMNIRA_INTEGRATION_TEST>")
   endif()
 endforeach()
 

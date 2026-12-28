@@ -2,12 +2,12 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/features/sources/domain/public_book_page.dart';
-import 'package:nextreader/features/sources/presentation/android_book_snapshot.dart';
-import 'package:nextreader/features/sources/presentation/book_web_page.dart';
-import 'package:nextreader/features/sources/presentation/book_web_view.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/app_services.dart';
+import 'package:omnira/features/sources/domain/public_book_page.dart';
+import 'package:omnira/features/sources/presentation/android_book_snapshot.dart';
+import 'package:omnira/features/sources/presentation/book_web_page.dart';
+import 'package:omnira/features/sources/presentation/book_web_view.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 final _book = (
   bookId: 7,

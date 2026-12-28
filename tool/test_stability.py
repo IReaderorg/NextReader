@@ -64,12 +64,12 @@ class StabilityTests(unittest.TestCase):
             stability.checkpoint({**queue, "items": [task, task]}, 2, "failed", task["id"])
 
     def test_child_environment_has_no_inherited_reader_or_proxy(self):
-        with patch.dict("os.environ", {"HTTPS_PROXY": "unused", "NEXTREADER_BIND": "unused",
-                                       "NEXTREADER_DATA_DIR": "ordinary"}):
+        with patch.dict("os.environ", {"HTTPS_PROXY": "unused", "OMNIRA_BIND": "unused",
+                                       "OMNIRA_DATA_DIR": "ordinary"}):
             lab = Lab(self.root, (None, None), 10, {})
         self.assertNotIn("HTTPS_PROXY", lab.env)
-        self.assertNotIn("NEXTREADER_BIND", lab.env)
-        for key in ("NEXTREADER_DATA_DIR", "NEXTREADER_DEV_HOME", "USERPROFILE", "APPDATA",
+        self.assertNotIn("OMNIRA_BIND", lab.env)
+        for key in ("OMNIRA_DATA_DIR", "OMNIRA_DEV_HOME", "USERPROFILE", "APPDATA",
                     "LOCALAPPDATA", "HOME", "XDG_DATA_HOME", "TEMP"):
             self.assertTrue(Path(lab.env[key]).is_relative_to(self.root))
 

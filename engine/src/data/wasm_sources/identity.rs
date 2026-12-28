@@ -5,8 +5,8 @@ use super::{
     resolution::book::BookSource, validate_public_https_url, video::work_key,
 };
 use crate::domain::migration::{ProviderIdentity, provider_links::external};
-use nextreader_source_host::content::Request;
-use nextreader_source_host::repository::{InstalledWasmSource, SourceFeatures};
+use omnira_source_host::content::Request;
+use omnira_source_host::repository::{InstalledWasmSource, SourceFeatures};
 use std::time::Duration;
 
 /// Different IReader extensions can share an ID and language. Only a
@@ -45,13 +45,7 @@ pub(super) fn declaration(
     dir: &str,
     selection: &WasmSourceSelection,
     book_url: &str,
-) -> Result<
-    Option<(
-        super::resolution::Grant,
-        nextreader_source_host::content::Work,
-    )>,
-    String,
-> {
+) -> Result<Option<(super::resolution::Grant, omnira_source_host::content::Work)>, String> {
     // Relative work keys cannot identify books distinguished only by query.
     if book_url.len() > 4096 || book_url.contains(['?', '#']) {
         return Ok(None);

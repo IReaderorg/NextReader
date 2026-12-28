@@ -1,5 +1,5 @@
 use super::{Case, api};
-use nextreader_server::{ServerConfig, ServerState, rpc};
+use omnira_server::{ServerConfig, ServerState, rpc};
 use serde_json::json;
 
 #[test]

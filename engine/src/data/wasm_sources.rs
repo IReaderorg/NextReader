@@ -1,15 +1,15 @@
 use super::{telemetry::Layer, trace_scope};
-use nextreader_source_host::cookies::StoredCookie;
-use nextreader_source_host::http::{BrowserTransport, HttpTransport};
-use nextreader_source_host::media::{PackageTypes, SourceTypes};
-use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
-use nextreader_source_host::repository::{
+use omnira_source_host::cookies::StoredCookie;
+use omnira_source_host::http::{BrowserTransport, HttpTransport};
+use omnira_source_host::media::{PackageTypes, SourceTypes};
+use omnira_source_host::policy::{NetworkPolicy, validate_public_https_url};
+use omnira_source_host::repository::{
     CatalogSession, InstalledWasmSource, RepoSourceEntry, RepositoryIndex, SOURCE_ID_MISMATCH,
     SourceInstaller, WasmVerification, is_valid_source_id, parse_repository_with_icons,
 };
-use nextreader_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
-use nextreader_source_host::webview::{parse_webview_required, webview_required_error};
-use nextreader_source_sdk::protocol::ChapterPageContent;
+use omnira_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
+use omnira_source_host::webview::{parse_webview_required, webview_required_error};
+use omnira_source_sdk::protocol::ChapterPageContent;
 use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
@@ -452,7 +452,7 @@ fn map_repo_entry(e: RepoSourceEntry, types: Option<&SourceTypes>) -> WasmRepoEn
     }
 }
 
-fn map_book_page(page: nextreader_source_sdk::protocol::BookPage) -> WasmBookPage {
+fn map_book_page(page: omnira_source_sdk::protocol::BookPage) -> WasmBookPage {
     WasmBookPage {
         books: page
             .books
@@ -727,7 +727,7 @@ pub(super) fn installed_languages(
 /// Read declared capabilities from the same closed sandbox as module review.
 pub fn review_module(
     wasm_bytes: &[u8],
-) -> Result<nextreader_source_host::media::ManifestReview, String> {
+) -> Result<omnira_source_host::media::ManifestReview, String> {
     host().inspect_media(
         wasm_bytes,
         &SourceContext::new(NetworkPolicy::strict(Vec::new())),
@@ -767,7 +767,7 @@ pub fn inspect_variants(wasm_bytes: &[u8]) -> Result<Vec<WasmSourceInspect>, Str
 }
 
 fn inspection(
-    manifest: nextreader_source_sdk::protocol::SourceManifest,
+    manifest: omnira_source_sdk::protocol::SourceManifest,
     sha256: String,
     supported_types: Vec<String>,
 ) -> WasmSourceInspect {
@@ -1045,7 +1045,7 @@ fn rollback_pair(
 }
 
 fn recovery_rows(
-    plan: &[nextreader_source_host::repository::SourceRecovery],
+    plan: &[omnira_source_host::repository::SourceRecovery],
 ) -> Vec<WasmSourceRecovery> {
     plan.iter()
         .map(|item| WasmSourceRecovery {
@@ -1335,7 +1335,7 @@ pub fn source_get_settings(dir: &str, source_id: &str) -> Result<Vec<WasmSetting
     let map = preferences::legacy(&SourceInstaller::new(dir), source_id)?;
     Ok(map
         .into_iter()
-        .filter(|(key, _)| !nextreader_source_host::preferences::reserved(key))
+        .filter(|(key, _)| !omnira_source_host::preferences::reserved(key))
         .map(|(key, value)| WasmSettingEntry { key, value })
         .collect())
 }
@@ -1351,7 +1351,7 @@ pub fn source_set_setting(
     if key.is_empty()
         || key.len() > 128
         || value.len() > 4096
-        || nextreader_source_host::preferences::reserved(&key)
+        || omnira_source_host::preferences::reserved(&key)
     {
         return Err("source.preference.invalid".into());
     }

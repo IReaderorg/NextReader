@@ -9,14 +9,13 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use url::Url;
 
-const MAX_DECISIONS: usize = nextreader_source_host::http::DEFAULT_MAX_REDIRECTS;
+const MAX_DECISIONS: usize = omnira_source_host::http::DEFAULT_MAX_REDIRECTS;
 const REVIEW_TIME: Duration = Duration::from_secs(90);
 
 // Share Location parsing with HTTP and cover requests. Media additionally
 // requires a public HTTPS destination and an asset-scoped decision below.
 pub(super) fn destination(base: &Url, reference: &str) -> Result<Url, String> {
-    let target =
-        nextreader_source_host::http::redirect_target(base, reference).map_err(|_| DENIED)?;
+    let target = omnira_source_host::http::redirect_target(base, reference).map_err(|_| DENIED)?;
     validate_public_https_url(target.as_str()).map_err(|_| DENIED.into())
 }
 
@@ -86,7 +85,7 @@ impl<'a> FileRoute<'a> {
     ) -> Self {
         // open_while has already validated this selected URL against its
         // current source grant. Never extend the exception to an extractor.
-        let archive_file = if asset.grant.source_id == "org.nextreader.en.internetarchive.movies"
+        let archive_file = if asset.grant.source_id == "org.omnira.en.internetarchive.movies"
             && asset.extractor.is_none()
             && !asset.quality.live
             && !asset.quality.adaptive
@@ -110,7 +109,10 @@ impl<'a> FileRoute<'a> {
     }
 
     pub(super) fn follow(&self, target: &Url) -> Result<(), String> {
-        if self.subtitle.is_some_and(|i| !self.asset.caption_current(i)) {
+        if self
+            .subtitle
+            .is_some_and(|i| !self.asset.caption_current(i))
+        {
             return Err(EXPIRED.into());
         }
         if !self
@@ -152,9 +154,10 @@ fn archive_download(url: &Url, subtitle: bool) -> Option<&str> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
         || path.split('/').any(str::is_empty)
-        || path.as_bytes().windows(3).any(|part| {
-            part.eq_ignore_ascii_case(b"%2f") || part.eq_ignore_ascii_case(b"%5c")
-        })
+        || path
+            .as_bytes()
+            .windows(3)
+            .any(|part| part.eq_ignore_ascii_case(b"%2f") || part.eq_ignore_ascii_case(b"%5c"))
     {
         return None;
     }

@@ -4,17 +4,17 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/book_page.dart';
-import 'package:nextreader/features/platform/platform_services.dart';
-import 'package:nextreader/features/platform/presentation/platform_settings_page.dart';
-import 'package:nextreader/features/reader/presentation/reader_page.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/security_controller.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/app_services.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/book_page.dart';
+import 'package:omnira/features/platform/platform_services.dart';
+import 'package:omnira/features/platform/presentation/platform_settings_page.dart';
+import 'package:omnira/features/reader/presentation/reader_page.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../security/session_case.dart' show TestVerifier, TestVault;
@@ -56,7 +56,7 @@ Future<SecurityController> _locked(WidgetTester tester, _Books books) async {
     supportsDevice: () async => true,
   );
   addTearDown(owner.dispose);
-  await tester.pumpWidget(NextReader(library: books, security: owner));
+  await tester.pumpWidget(Omnira(library: books, security: owner));
   await tester.pumpAndSettle();
   expect(find.text('Unlock'), findsOneWidget);
   return owner;
@@ -75,7 +75,7 @@ void main() {
     testWidgets(
       'a pending initial link expires at cover before ${delayed ? 'the first frame' : 'the platform reply'}',
       (tester) async {
-        const channel = MethodChannel('dev.nextreader.app/deep_links');
+        const channel = MethodChannel('dev.omnira.app/deep_links');
         final messenger = tester.binding.defaultBinaryMessenger;
         final result = Completer<String>();
         var requests = 0;
@@ -95,7 +95,7 @@ void main() {
         expect(requests, 1);
         if (delayed) {
           await owner.session.changePrivacy(delay: LockDelay.minute);
-          result.complete('nextreader://book/2');
+          result.complete('omnira://book/2');
           await tester.idle();
         }
         tester.binding.handleAppLifecycleStateChanged(
@@ -115,12 +115,12 @@ void main() {
         expect(owner.sealed, !delayed);
         if (!delayed) {
           await _unlock(tester);
-          result.complete('nextreader://book/2');
+          result.complete('omnira://book/2');
           await tester.pumpAndSettle();
         }
         expect(books.lookups, isEmpty);
         expect(find.byType(BookPage, skipOffstage: false), findsNothing);
-        deepLinkChannel.dispatchRaw('nextreader://book/1');
+        deepLinkChannel.dispatchRaw('omnira://book/1');
         await tester.pumpAndSettle();
         expect(books.lookups, [
           [1],
@@ -199,7 +199,7 @@ void main() {
       final services = AppServices.create(bookWindows: windows);
       addTearDown(services.dispose);
       await tester.pumpWidget(
-        NextReader(
+        Omnira(
           library: _Books(),
           services: services,
           preferences: await SharedPreferences.getInstance(),
@@ -267,7 +267,7 @@ void main() {
       deepLinkChannel.captureWindowLaunch(
         AppDeepLink.buildWindowArguments(bookId: 1, chapter: 0),
       );
-      await tester.pumpWidget(NextReader(library: books));
+      await tester.pumpWidget(Omnira(library: books));
       await tester.pumpAndSettle();
       expect(books.lookups, [
         [1],
@@ -288,11 +288,11 @@ void main() {
       final books = _Books();
       final paused = books.wait = Completer<void>();
       deepLinkChannel.captureWindowLaunch(['--book', '2']);
-      await tester.pumpWidget(NextReader(library: books));
+      await tester.pumpWidget(Omnira(library: books));
       await tester.pumpAndSettle();
       expect(books.lookups.single, [2]);
       books.wait = null;
-      deepLinkChannel.dispatchRaw('nextreader://book/1');
+      deepLinkChannel.dispatchRaw('omnira://book/1');
       await tester.pumpAndSettle();
       expect(tester.widget<BookPage>(find.byType(BookPage)).book.id, 1);
       paused.complete();
@@ -321,13 +321,13 @@ void main() {
         ['--book', '2', '--chapter', '0', '--chapter', '1'],
         ['--chapter', '1', '--book', '1'],
         ['--book', '1', '--profile', 'private'],
-        ['nextreader://book/1'],
+        ['omnira://book/1'],
       ]) {
         deepLinkChannel.captureWindowLaunch(args);
         expect(await deepLinkChannel.initialLink(), isNull);
       }
       final books = _Books();
-      await tester.pumpWidget(NextReader(library: books));
+      await tester.pumpWidget(Omnira(library: books));
       await tester.pumpAndSettle();
       expect(books.lookups, isEmpty);
       expect(find.byType(BookPage), findsNothing);
@@ -344,7 +344,7 @@ void main() {
     final owner = await _locked(tester, books);
     await _unlock(tester);
     final pause = books.wait = Completer<void>();
-    deepLinkChannel.dispatchRaw('nextreader://book/2');
+    deepLinkChannel.dispatchRaw('omnira://book/2');
     await tester.pump();
     expect(books.lookups, [
       [2],

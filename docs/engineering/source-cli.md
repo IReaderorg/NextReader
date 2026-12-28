@@ -1,19 +1,19 @@
 # Sources and downloads in the terminal
 
-Use the unified `nextreader` binary for installed modules and library jobs. Choose the intended profile or data directory explicitly. Use an isolated development profile for examples and testing. Add `--json` for one versioned report and `--verbose` for progress on stderr.
+Use the unified `omnira` binary for installed modules and library jobs. Choose the intended profile or data directory explicitly. Use an isolated development profile for examples and testing. Add `--json` for one versioned report and `--verbose` for progress on stderr.
 
 ## Review a module
 
 These shell examples use variables for a local file, the selected public origin and the digest from inspection. Supply values you reviewed.
 
 ```sh
-nextreader source inspect "$MODULE"
-nextreader source install "$MODULE" --approve-origin "$ORIGIN" --expect-sha256 "$DIGEST" --dry-run
-nextreader source install "$MODULE" --approve-origin "$ORIGIN" --expect-sha256 "$DIGEST" --yes --consent
-nextreader source list
-nextreader source diagnose "$ID"
-nextreader source disable "$ID" --yes
-nextreader source enable "$ID" --yes --consent
+omnira source inspect "$MODULE"
+omnira source install "$MODULE" --approve-origin "$ORIGIN" --expect-sha256 "$DIGEST" --dry-run
+omnira source install "$MODULE" --approve-origin "$ORIGIN" --expect-sha256 "$DIGEST" --yes --consent
+omnira source list
+omnira source diagnose "$ID"
+omnira source disable "$ID" --yes
+omnira source enable "$ID" --yes --consent
 ```
 
 Inspection runs the manifest in the existing network-disabled sandbox. The file limit is 8 MiB. Installation requires at least one explicitly named HTTPS origin from the manifest. Repeat `--approve-origin` for additional approvals. The terminal does not grant cover hosts. The optional digest check protects the interval between inspection and installation. A dry run reads and validates the module without installing it or creating a library.
@@ -25,15 +25,15 @@ An approved installation may initialize a missing library. A damaged or locked l
 Use an existing profile or data directory. Read `revision` from `plugin list --json` before each change. Copy the exact lowercase SHA-256 from the reviewed local file or catalog entry. A changed digest or stale revision requires another review.
 
 ```sh
-nextreader plugin list --json
-nextreader plugin inspect "$FILE" --json
-nextreader plugin import "$FILE" --expect-sha256 "$DIGEST" --revision "$REV" --yes --consent
-nextreader plugin catalog "$INDEX" --consent --json
-nextreader plugin install "$INDEX" "$ID" --expect-sha256 "$DIGEST" --revision "$REV" --yes --consent
-nextreader plugin disable "$ID" --revision "$REV" --yes
-nextreader plugin enable "$ID" --revision "$REV" --yes --consent
-nextreader plugin rollback "$ID" --revision "$REV" --yes --consent
-nextreader plugin remove "$ID" --revision "$REV" --yes
+omnira plugin list --json
+omnira plugin inspect "$FILE" --json
+omnira plugin import "$FILE" --expect-sha256 "$DIGEST" --revision "$REV" --yes --consent
+omnira plugin catalog "$INDEX" --consent --json
+omnira plugin install "$INDEX" "$ID" --expect-sha256 "$DIGEST" --revision "$REV" --yes --consent
+omnira plugin disable "$ID" --revision "$REV" --yes
+omnira plugin enable "$ID" --revision "$REV" --yes --consent
+omnira plugin rollback "$ID" --revision "$REV" --yes --consent
+omnira plugin remove "$ID" --revision "$REV" --yes
 ```
 
 Choose either a local JSON file up to 32 KiB or a public HTTPS repository index without credentials, queries or fragments. Repeat the same installation command with a higher version from the same channel to update. Updates preserve disabled state. Rollback restores the preceding version once. Remove deletes both copies.
@@ -43,14 +43,14 @@ Only `catalog` and `install` contact the repository. Their `--dry-run` checks ar
 ## Browse approved sources
 
 ```sh
-nextreader source search "$ID" "$TITLE" --consent
-nextreader source popular "$ID" --page 1 --page-size 20 --consent
-nextreader source filters "$ID"
-nextreader source popular "$ID" --filter "$FIELD=$OPTION" --consent
-nextreader source search "$ID" "$TITLE" --filter "$FIELD=$OPTION" --consent
-nextreader source details "$ID" "$BOOK_KEY" --consent
-nextreader source chapters "$ID" "$BOOK_KEY" --page 1 --consent
-nextreader source compare "$TITLE" --source "$ID" --source "$OTHER_ID" --consent
+omnira source search "$ID" "$TITLE" --consent
+omnira source popular "$ID" --page 1 --page-size 20 --consent
+omnira source filters "$ID"
+omnira source popular "$ID" --filter "$FIELD=$OPTION" --consent
+omnira source search "$ID" "$TITLE" --filter "$FIELD=$OPTION" --consent
+omnira source details "$ID" "$BOOK_KEY" --consent
+omnira source chapters "$ID" "$BOOK_KEY" --page 1 --consent
+omnira source compare "$TITLE" --source "$ID" --source "$OTHER_ID" --consent
 ```
 
 Use `source filters` to read the installed module's public Select choices offline. Choose a returned field ID and its exact option text. Repeat `--filter` for different fields. The module decides which choices affect browsing and search, and may ignore a choice. Omit the flag for the original unfiltered operation. The dry run checks the command and input shape without invoking a guest. An actual request also checks the current module, approved origins and offered options. Filter inputs are for public choices only. Never pass account details or secrets through your shell.
@@ -62,13 +62,13 @@ Module pages start at 1. Within each provider page, pass the returned `nextOffse
 ## Run and recover queue jobs
 
 ```sh
-nextreader download add --book 42 --unread --enqueue-only
-nextreader download list
-nextreader download resume --book 42 --consent --wait
-nextreader download status
-nextreader download pause --book 42
-nextreader download retry --consent
-nextreader download cancel --book 42 --yes
+omnira download add --book 42 --unread --enqueue-only
+omnira download list
+omnira download resume --book 42 --consent --wait
+omnira download status
+omnira download pause --book 42
+omnira download retry --consent
+omnira download cancel --book 42 --yes
 ```
 
 Omit `--unread` to select all missing linked chapters. The selection count includes matching chapters already pending. With `--enqueue-only` the selection is saved paused and no request starts. A normal add, resume or retry requires `--consent`. Pause and resume accept an optional book ID. Retry targets failed jobs. Cancel requires `--yes` and removes pending work, leaving completed chapters intact. Without `--book`, cancel affects the whole queue. A restricted source can block a bulk action. Restore permissions or target a visible book explicitly.
@@ -85,7 +85,7 @@ Use `--mode server` to require an existing registered server. Auto mode can dele
 
 ## Standalone source authoring
 
-**Implementation draft, unverified.** Source authors use `AUTHORING.md` at the root of `nextreader-sources`. That checkout owns the direct SDK, the optional factory, templates, synthetic cases and `tools/source.py`. The app checkout owns the sandbox, validation, installer and the standalone executable. Existing `nextreader source` commands still operate on an app profile.
+**Implementation draft, unverified.** Source authors use `AUTHORING.md` at the root of `Omnira-sources`. That checkout owns the direct SDK, the optional factory, templates, synthetic cases and `tools/source.py`. The app checkout owns the sandbox, validation, installer and the standalone executable. Existing `omnira source` commands still operate on an app profile.
 
 Run the following commands in the source checkout with the locked dependencies available offline. The two example crates live in `sources/novels/en/testsource/` and `sources/novels/en/freewebnovel/`. Both keep their original Cargo package names and ABI 1 identities.
 
@@ -104,7 +104,7 @@ python tools/source.py test novels/en/testsource --cases tools/cases/testsource.
 python tools/source.py test novels/en/freewebnovel --cases tools/cases/freewebnovel.json
 ```
 
-The new `nextreader-source` author protocol uses `--version --json` with tool name, version, protocol 1, ABI 1 and command names. The additive `hostContracts` list comes from the embedded sandbox. It describes recognized feature versions only. It grants no permissions and provides no evidence of app or replay coverage. `new` and `build` run from the source checkout. `run` and `test` are offline, with explicit case selection, tracing and watch mode. `selector` handles local synthetic HTML. `inspect`, `docs`, `validate` and `package` accept existing local artifacts. Use `nextreader-source compare PREVIOUS.wasm PROPOSED.wasm` to review both offline manifests, origins, capabilities, versions and setting changes. Add `--source ID` for one variant and `--previous-source OLD_ID` for a renamed identity. Add `--cases FILE` to run the same synthetic responses on both modules, optionally with `--case NAME`. Use the proposed ID in the fixture. The command returns a failure for changed behavior or an unmet expectation. A comparison cannot certify an upgrade, preservation of saved data or rollback. A valid digest alone says nothing about a particular site's behavior. Only an independently supplied trusted key and signature can authorize the signature result. The app profile additionally enforces previously accepted index sequences.
+The new `omnira-source` author protocol uses `--version --json` with tool name, version, protocol 1, ABI 1 and command names. The additive `hostContracts` list comes from the embedded sandbox. It describes recognized feature versions only. It grants no permissions and provides no evidence of app or replay coverage. `new` and `build` run from the source checkout. `run` and `test` are offline, with explicit case selection, tracing and watch mode. `selector` handles local synthetic HTML. `inspect`, `docs`, `validate` and `package` accept existing local artifacts. Use `omnira-source compare PREVIOUS.wasm PROPOSED.wasm` to review both offline manifests, origins, capabilities, versions and setting changes. Add `--source ID` for one variant and `--previous-source OLD_ID` for a renamed identity. Add `--cases FILE` to run the same synthetic responses on both modules, optionally with `--case NAME`. Use the proposed ID in the fixture. The command returns a failure for changed behavior or an unmet expectation. A comparison cannot certify an upgrade, preservation of saved data or rollback. A valid digest alone says nothing about a particular site's behavior. Only an independently supplied trusted key and signature can authorize the signature result. The app profile additionally enforces previously accepted index sequences.
 
 For a source with versioned dependencies, supply the matching release index and primary URL to `validate` or `package`. The tool compares the offline declaration with the indexed requirements. Only the reader can inspect a profile, resolve held releases, obtain consent for new grants and commit or restore a set. `compare` reports incompatible changes between a catalog and a dedicated extractor.
 
@@ -145,7 +145,7 @@ Use your module's source ID, declared origins and synthetic expectations.
 }
 ```
 
-Run `nextreader-source test <module.wasm> --cases cases.json --trace`.
+Run `omnira-source test <module.wasm> --cases cases.json --trace`.
 Add `--case server` to isolate the selection. The report gives counts and
 result digests. Put expected fields in the fixture to check private results.
 An HTTP lookup needs matching ordered synthetic `responses`. Only response
@@ -160,7 +160,7 @@ multi-page limits or actual playback.
 
 ### Maintainer distribution gate
 
-No standalone release or reviewed artifact digests exist yet. On a clean worker for each supported OS and architecture, run `python -B tool/cli_package.py --source` from the app checkout. It builds the locked release tool, checks the executable for private build paths and verifies the version, protocol, ABI and command list. It reports the byte count and SHA-256 without creating an archive. The default output is `engine/target/release/nextreader-source` (`.exe` on Windows). An explicit `CARGO_TARGET_DIR` replaces `engine/target`.
+No standalone release or reviewed artifact digests exist yet. On a clean worker for each supported OS and architecture, run `python -B tool/cli_package.py --source` from the app checkout. It builds the locked release tool, checks the executable for private build paths and verifies the version, protocol, ABI and command list. It reports the byte count and SHA-256 without creating an archive. The default output is `engine/target/release/omnira-source` (`.exe` on Windows). An explicit `CARGO_TARGET_DIR` replaces `engine/target`.
 
 Use a neutral checkout path. A custom target configuration can override Cargo's build flags. If the privacy check fails, preserve the required compiler options in `CARGO_ENCODED_RUSTFLAGS` and rebuild with the same command. Record the exact revision and digest of the executable that authors will run. Keep it out of the reader and the separate terminal ZIP.
 
@@ -170,7 +170,7 @@ Before pinning an artifact, run the matching tool against a clean source checkou
 
 The app stops requesting pages from each installed guest when that guest reports its last page. This also applies to a nonempty last page and to an unfiltered global search. In Chrome through the Windows server, the compiled fixture returned two cached pages each for Popular, Latest, global search and a filtered listing. Before the fix the unfiltered paths continued to a third request and showed a spurious error. The fixture accepts a Select option without changing the books it returns. Test provider-specific filtering separately.
 
-The separate `nextreader-source` developer utility retains its raw `inspect`, `popular`, `search`, `details`, `chapters` and `chapter` commands. It continues to operate directly on an explicit file and origin, independently of the installed registry. Its HTTP test exception is restricted to the exact loopback hosts used by controlled fixtures. Raw output may include module payloads. Keep it out of diagnostics.
+The separate `omnira-source` developer utility retains its raw `inspect`, `popular`, `search`, `details`, `chapters` and `chapter` commands. It continues to operate directly on an explicit file and origin, independently of the installed registry. Its HTTP test exception is restricted to the exact loopback hosts used by controlled fixtures. Raw output may include module payloads. Keep it out of diagnostics.
 
 Run the focused tests from `engine/`. The `playback_links` test supplies its own
 import-free WASM replies and needs no server. The legacy `wasm` test uses a
@@ -179,8 +179,8 @@ the Rust verification plan in [smart tests](smart-tests.md). The library
 tests use synthetic cached pages in temporary libraries.
 
 ```sh
-cargo test --locked -p nextreader_source_cli --test wasm
-cargo test --locked -p nextreader_source_cli --test playback_links
-cargo test --locked -p nextreader_engine --lib data::downloads
-cargo test --locked -p nextreader_cli --test sources --test downloads
+cargo test --locked -p omnira_source_cli --test wasm
+cargo test --locked -p omnira_source_cli --test playback_links
+cargo test --locked -p omnira_engine --lib data::downloads
+cargo test --locked -p omnira_cli --test sources --test downloads
 ```

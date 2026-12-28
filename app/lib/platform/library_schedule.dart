@@ -20,7 +20,7 @@ class LibrarySchedule {
   final bool enabled, wifiOnly, charging, skipEmpty, queueNew, notifications;
   final int intervalHours, completed, sourceCount;
   final String fingerprint;
-  static const _channel = MethodChannel('dev.nextreader.app/notifications');
+  static const _channel = MethodChannel('dev.omnira.app/notifications');
 
   static bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;

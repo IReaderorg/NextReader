@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/shared/domain/numbers.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_view.dart';
+import 'package:omnira/shared/domain/numbers.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_view.dart';
 
 const chapters = <ChapterInfo>[
   (

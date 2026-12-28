@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/onboarding/domain/onboarding.dart';
+import 'package:omnira/features/onboarding/domain/onboarding.dart';
 
 import 'setup_repository.dart';
 

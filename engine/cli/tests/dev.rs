@@ -2,7 +2,7 @@
 #[path = "dev/reproduction.rs"]
 mod reproduction;
 
-use nextreader_engine::{api, data::ownership};
+use omnira_engine::{api, data::ownership};
 use serde_json::Value;
 use std::{
     fs,
@@ -30,9 +30,9 @@ impl Home {
 
     fn call(&self, args: &[&str], expected: i32) -> Value {
         let production = self.0.path().join("do-not-open");
-        let run = Command::new(env!("CARGO_BIN_EXE_nextreader"))
-            .env("NEXTREADER_DATA_DIR", &production)
-            .env("NEXTREADER_DEV_HOME", self.root())
+        let run = Command::new(env!("CARGO_BIN_EXE_omnira"))
+            .env("OMNIRA_DATA_DIR", &production)
+            .env("OMNIRA_DEV_HOME", self.root())
             .args(["--json", "--quiet"])
             .args(args)
             .output()
@@ -122,7 +122,7 @@ fn separate_profiles_reopen_and_reset_only_the_authorized_generation() {
     assert_eq!(second["fixture"]["preset"], "small");
     let first_db = home.db("agent-1");
     let second_db = home.db("agent-2");
-    let local = |db: &str| nextreader_engine::data::kv::get_all(db).expect("settings");
+    let local = |db: &str| omnira_engine::data::kv::get_all(db).expect("settings");
     assert!(
         local(&first_db)
             .iter()
@@ -146,9 +146,9 @@ fn configured_profiles_can_reset_after_a_loopback_server_stops() {
         "12",
     ]);
     let before = home.active("configured");
-    let mut config = nextreader_server::ServerConfig::new(&before);
+    let mut config = omnira_server::ServerConfig::new(&before);
     config.bind = "127.0.0.1:0".to_owned();
-    let server = nextreader_server::start(config).expect("loopback server");
+    let server = omnira_server::start(config).expect("loopback server");
     let reset = ["dev", "profile", "reset", "configured", "--yes"];
     assert_eq!(home.call(&reset, 5)["code"], "busy");
     server.stop();

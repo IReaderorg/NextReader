@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/reader/domain/reader_font.dart';
+import 'package:omnira/features/reader/domain/reader_font.dart';
 
 import 'session_checks.dart' show exerciseFontSession;
 

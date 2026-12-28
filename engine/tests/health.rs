@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::health::scan,
     domain::health::ChapterHealthReason as Reason,

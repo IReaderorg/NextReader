@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace nextreader {
+namespace omnira {
 
 enum class SpeechCommand { resume, pause, previous, next, stop };
 
@@ -102,4 +102,4 @@ class SpeechEngine {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace nextreader
+}  // namespace omnira

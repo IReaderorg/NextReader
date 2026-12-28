@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     data::{
         backup, downloads as queue,
         kv::{self, KvEntry, LegacySource},
@@ -324,7 +324,7 @@ fn synthetic_shelf(db: &str, books: u32, chapters: u32) -> Connection {
 
 #[test]
 fn shelf_download_full_job_list_still_accepts_an_existing_book() {
-    use nextreader_engine::domain::downloads::MAX_JOBS;
+    use omnira_engine::domain::downloads::MAX_JOBS;
     let (_dir, db) = library();
     let extra = MAX_JOBS as u32 + 1;
     let conn = synthetic_shelf(&db, extra, 2);
@@ -344,7 +344,7 @@ fn shelf_download_full_job_list_still_accepts_an_existing_book() {
 
 #[test]
 fn shelf_download_five_hundred_books_keep_last_slot_for_a_smaller_selection() {
-    use nextreader_engine::domain::{downloads::MAX_PENDING, shelf_query::MAX_PAGE};
+    use omnira_engine::domain::{downloads::MAX_PENDING, shelf_query::MAX_PAGE};
     let (_dir, db) = library();
     let conn = synthetic_shelf(&db, 500, 200);
     conn.execute(
@@ -440,9 +440,9 @@ fn portable_downloads_round_trip(legacy: bool) {
     .expect("checkpoint");
     let path = storage.path().join("queue.nrb").display().to_string();
     let bytes = backup::export(&db).expect("export");
-    let current = b"NextReader\x1a\x0f";
+    let current = b"OmniraBook\x1a\x0f";
     assert!(bytes.starts_with(if legacy {
-        b"NextReader\x1a\x0b"
+        b"OmniraBook\x1a\x0b"
     } else {
         current
     }));
@@ -476,7 +476,7 @@ fn portable_downloads_round_trip(legacy: bool) {
     queue::control(&db, Action::Cancel, None).expect("cancel");
     let after_cancel = backup::export(&db).expect("export");
     assert!(after_cancel.starts_with(if legacy {
-        b"NextReader\x1a\x02"
+        b"OmniraBook\x1a\x02"
     } else {
         current
     }));
@@ -495,7 +495,7 @@ fn disabled_or_absent_installed_source_does_not_retry_or_report_arbitrary_errors
             assert_eq!(result.jobs[0].state, State::Failed);
             assert_eq!(
                 result.jobs[0].failure,
-                Some(nextreader_engine::domain::downloads::DownloadFailure::Unavailable)
+                Some(omnira_engine::domain::downloads::DownloadFailure::Unavailable)
             );
             assert!(result.wake_after_ms.is_none());
             break;
@@ -538,7 +538,7 @@ fn legacy_queue_is_a_paused_library_checkpoint_not_an_editable_preference() {
 
 #[test]
 fn late_legacy_checkpoint_cannot_follow_a_replaced_source() {
-    use nextreader_engine::{api, domain::migration::MigrationDraft};
+    use omnira_engine::{api, domain::migration::MigrationDraft};
 
     let (_dir, db) = library();
     let id = book(&db, "Sea");
@@ -714,7 +714,7 @@ fn v17_queue_upgrade_rolls_back_and_can_be_retried() {
     assert_eq!(pending(&db, id), [1, 2]);
     assert_eq!(
         count("PRAGMA user_version"),
-        nextreader_engine::data::sqlite::SCHEMA_VERSION
+        omnira_engine::data::sqlite::SCHEMA_VERSION
     );
     assert_eq!(count("SELECT count(*) FROM app_kv"), 0);
 }

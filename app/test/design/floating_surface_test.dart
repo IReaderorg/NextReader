@@ -4,14 +4,14 @@ import 'package:flutter/rendering.dart' show BackdropFilterLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/navigation.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
-import 'package:nextreader/features/reader/presentation/reader_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/navigation.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation.dart';
+import 'package:omnira/features/reader/presentation/reader_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final _home = find.byType(ReaderNavigation);
@@ -41,7 +41,7 @@ Future<PreviewLibrary> _start(WidgetTester tester, Palette palette) async {
   ]);
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
-    NextReader(library: library, preferences: preferences),
+    Omnira(library: library, preferences: preferences),
   );
   await tester.pumpAndSettle();
   expect(Directionality.of(tester.element(_home)), TextDirection.rtl);

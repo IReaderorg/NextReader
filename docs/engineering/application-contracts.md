@@ -136,7 +136,7 @@ terminal also requires explicit confirmation. Verification is pending.
 The web client can request `resultEncoding: "bytes-v1"` on the existing RPC
 envelope for covers, thumbnails, illustrated pages, EPUBs, notebooks and
 portable backups. The same handlers can return the original JSON result.
-A successful direct response uses `application/vnd.nextreader.bytes.v1`
+A successful direct response uses `application/vnd.omnira.bytes.v1`
 and a declared length. Missing covers and errors stay in JSON. The client
 never retries with a second encoding. Direct delivery avoids the base64 copy.
 The browser still holds the bounded file in memory for the save dialog.
@@ -408,7 +408,7 @@ queue revision. The WebView approval path remains separate. These are app
 controls. Terminal worker permissions stay unchanged.
 
 `recover_portable_options` returns the eligible book slots for an
-Omnira or NextReader backup. `recover_portable_selected` requires a
+Omnira backup. `recover_portable_selected` requires a
 nonempty selection and its preview ID. Both support local paths and the
 corresponding `_upload` operations. The terminal has only the confirmed
 selected write. Old servers reject these requests. A rejected request
@@ -417,7 +417,7 @@ never falls back to normal restore or all-books recovery.
 Use `recover_portable_illustrated_options` and
 `recover_portable_illustrated_selected` for missing illustrated chapters.
 The corresponding `_upload` methods take the same bounded input as text
-recovery. The server advertises `NextReader-Illustrated-Recovery: 1`.
+recovery. The server advertises `Omnira-Illustrated-Recovery: 1`.
 Text and illustrated previews are independent. Neither can authorize the
 other. The terminal exposes only the confirmed selected write. Applying a
 review saves each complete chapter and its pictures in one transaction
@@ -459,14 +459,14 @@ their existing reader calls. Update the server to use the new capabilities.
 
 ## Run the checks
 
-Run `nextreader dev contracts verify` anywhere. It compares native calls and in-process server RPC responses on two temporary synthetic libraries. Each case checks an expected success or failure. This command works without Python, a checkout or an account.
+Run `omnira dev contracts verify` anywhere. It compares native calls and in-process server RPC responses on two temporary synthetic libraries. Each case checks an expected success or failure. This command works without Python, a checkout or an account.
 
 To audit the source as well, choose an absolute path to a local Omnira checkout you trust. The commands below use the current directory in a POSIX shell. In PowerShell, pass `(Get-Location).Path` for the project path.
 
 ```sh
-nextreader dev contracts verify --project "$PWD" --json
-nextreader dev contracts coverage --project "$PWD" --json
-nextreader dev contracts diff --project "$PWD" --base HEAD --json
+omnira dev contracts verify --project "$PWD" --json
+omnira dev contracts coverage --project "$PWD" --json
+omnira dev contracts diff --project "$PWD" --base HEAD --json
 ```
 
 `verify --project` runs the source audit first and adds its summary under `audit` in the dynamic result. The dynamic cases belong to the installed CLI. Build that CLI from the selected revision when testing a release. `coverage` and `diff` require a project. `--dry-run` validates the request and checkout location without executing Python or creating fixtures.
@@ -518,7 +518,7 @@ The native bridge, web adapter, server and explicit terminal allowlist expose ei
 | Workflow | Operations | Compatibility and evidence |
 | --- | --- | --- |
 | [Shelf and publication](library-cli.md) | `shelf_page`, `shelf_query`, `shelf_window`, linked details and catalog or page reviews | Optional shelf and publication fields. Request new sorts or the Completed filter only from updated engines. Missing or unknown labels preserve known status. Repeat unconfirmed migration previews after upgrade. Keep completed reading separate from publication. |
-| Updates & History activity query | `library_activity_query`, `clear_updates`, `remove_history_entry`, CLI `updates list` / `updates clear` / `history list` / `history remove` / `history clear` | Additive `ActivityScope` (`all`, `uncategorized`, `category`) and optional `ActivityQuery` fields (`search`, `groupByNovel`, `since`, `until`) filter in SQLite before `LIMIT`/`OFFSET`, preserving `library_activity` for unfiltered defaults and older servers. `clear_updates` (CLI `--yes` / `--dry-run`) writes an additive cutoff in `app_kv` (`nextreader.updatesAfter.v1`) preserving `chapters.added_at`, offline text, bookmarks, and History. `remove_history_entry` (and CLI `history remove` / `history clear`, terminal-allowlisted) clears only `visited_at` while keeping progress, read state, bookmarks, and offline text. |
+| Updates & History activity query | `library_activity_query`, `clear_updates`, `remove_history_entry`, CLI `updates list` / `updates clear` / `history list` / `history remove` / `history clear` | Additive `ActivityScope` (`all`, `uncategorized`, `category`) and optional `ActivityQuery` fields (`search`, `groupByNovel`, `since`, `until`) filter in SQLite before `LIMIT`/`OFFSET`, preserving `library_activity` for unfiltered defaults and older servers. `clear_updates` (CLI `--yes` / `--dry-run`) writes an additive cutoff in `app_kv` (`omnira.updatesAfter.v1`) preserving `chapters.added_at`, offline text, bookmarks, and History. `remove_history_entry` (and CLI `history remove` / `history clear`, terminal-allowlisted) clears only `visited_at` while keeping progress, read state, bookmarks, and offline text. |
 | [Missing IReader text](transfer-cli.md#recover-missing-ireader-text) | `recover_legacy_preview`, `recover_legacy_options`, `recover_legacy_checked`, `recover_legacy_selected` | HTTP previews request `withChoices` to avoid resending the archive to older servers. Selected writes use a distinct operation and preview ID. HTTP encodes slots in a fixed 1,250-byte bitmap with the least significant bit first, then standard Base64. Native clients pass slot numbers directly. Reject changed labels, files or matches. No LAN exposure. |
 | [Reading progress](library-cli.md) | `reader_position`, `set_position_checked` | `PreparedChapter.position` is optional. Conflicts return the current position without writing. The CLI reports a conflict with exit 5. |
 | Chapter opening | `open_reader_chapter` | Native and GUI HTTP return text, rules, artwork, position and matching translation from one read transaction. A damaged translation does not block the original. Older servers fall back to `read_prepared_chapter` with a translation warning. CLI reads and prefetch remain independent of private translations. |

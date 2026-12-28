@@ -1,7 +1,7 @@
 //! All invocations use a different developer home from the ordinary library.
 use super::{Home, Value, fs};
 
-const FILE: &str = ".nextreader-reproductions.json";
+const FILE: &str = ".omnira-reproductions.json";
 
 fn record(home: &Home) -> String {
     let run = home.ok(&["dev", "scenario", "run", "download-and-read", "--record"]);
@@ -9,7 +9,7 @@ fn record(home: &Home) -> String {
     let first = &run["recordings"][0];
     assert_eq!(first["scenario"], "download-and-read");
     let id = first["reproductionId"].as_str().expect("opaque ID");
-    assert!(nextreader_engine::data::telemetry::valid_id(id));
+    assert!(omnira_engine::data::telemetry::valid_id(id));
     id.to_owned()
 }
 

@@ -6,10 +6,10 @@ extension CloudSyncStrings on AppStrings {
     'This sign-in link is no longer supported. Start again in Sync & Cloud Backup.',
   );
   String get cloudLinkTitle =>
-      _text('cloudSync.linkTitle', 'OS Deep Links (nextreader://)');
+      _text('cloudSync.linkTitle', 'OS Deep Links (omnira://)');
   String get cloudLinkHint => _text(
     'cloudSync.linkHint',
-    'Try nextreader://book/1, nextreader://reader/1/0, nextreader://settings or nextreader://community. To add a repository, use nextreader://source/add?repo=<https>.',
+    'Try omnira://book/1, omnira://reader/1/0, omnira://settings or omnira://community. To add a repository, use omnira://source/add?repo=<https>.',
   );
   String get cloudLinkInput =>
       _text('cloudSync.linkInput', 'Test deep link URI');
@@ -107,7 +107,7 @@ extension CloudSyncStrings on AppStrings {
       _text('cloudSync.schedule', 'Scheduled local backups');
   String get cloudScheduleHint => _text(
     'cloudSync.scheduleHint',
-    'Save unencrypted .nrb files in Download/NextReader Backups on this device. The schedule stops at your limit and never deletes backups.',
+    'Save unencrypted .nrb files in Download/Omnira Backups on this device. The schedule stops at your limit and never deletes backups.',
   );
   String get cloudScheduleConsent => _text(
     'cloudSync.scheduleConsent',

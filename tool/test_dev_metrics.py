@@ -23,7 +23,7 @@ def receipt(number=1, *, checks=None, duration=100, jobs=2, level="feature", cle
                   row("rust.test", 20, 50, wait=20), row("flutter.test", 75, 20)]
     passed = all(result["status"] == "passed" for result in checks)
     return {
-        "schemaVersion": 1, "owner": "nextreader.verification.v1", "runId": f"{number:032x}",
+        "schemaVersion": 1, "owner": "omnira.verification.v1", "runId": f"{number:032x}",
         "recordedAtMs": 1_800_000_000_000 + 1_000 * number, "command": "verify",
         "status": "passed" if passed else "failed",
         "evidence": {"version": 1, "revision": "a" * 40, "inputDigest": "b" * 64,

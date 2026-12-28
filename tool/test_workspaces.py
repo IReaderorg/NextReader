@@ -162,7 +162,7 @@ class Workspaces(unittest.TestCase):
         (self.root / "tool/dev.py").write_text(
             "import os, sys, pathlib\n"
             "assert sys.argv[1:] == ['verify', '--feature', 'downloads', '--json']\n"
-            "path = pathlib.Path(os.environ['NEXTREADER_DEV_HOME'])\n"
+            "path = pathlib.Path(os.environ['OMNIRA_DEV_HOME'])\n"
             "tmp = pathlib.Path(os.environ['TMPDIR'])\n"
             "assert tmp.parent == path.parent and tmp.is_dir()\n"
             "assert os.environ['TMP'] == os.environ['TEMP'] == str(tmp)\n"
@@ -205,7 +205,7 @@ class Workspaces(unittest.TestCase):
             "from pathlib import Path\n"
             "import json, os\n"
             "target = Path(os.environ['CARGO_TARGET_DIR'])\n"
-            "assert target == Path(os.environ['NEXTREADER_DEV_HOME']).parent / 'cargo'\n"
+            "assert target == Path(os.environ['OMNIRA_DEV_HOME']).parent / 'cargo'\n"
             "(target / 'artifact').write_text('built')\n"
             + self.success_report("dedicated")
         )

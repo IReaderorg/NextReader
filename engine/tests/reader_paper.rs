@@ -1,5 +1,5 @@
 use image::{DynamicImage, ImageFormat};
-use nextreader_engine::data::{ownership, reader_paper as paper};
+use omnira_engine::data::{ownership, reader_paper as paper};
 use std::fs;
 use std::io::Cursor;
 use std::path::PathBuf;
@@ -36,7 +36,7 @@ fn rotated_photo() -> Vec<u8> {
 fn preview_and_saved_pixels_match_without_exif_or_original_files() {
     let (_root, db, folder) = library();
     let camera = rotated_photo();
-    let cover = nextreader_engine::api::cover_thumbnail(camera.clone()).expect("cover thumbnail");
+    let cover = omnira_engine::api::cover_thumbnail(camera.clone()).expect("cover thumbnail");
     let thumbnail = image::load_from_memory(&cover).expect("thumbnail");
     assert_eq!((thumbnail.width(), thumbnail.height()), (5, 3));
     let preview = paper::prepare(&camera).expect("oriented preview");

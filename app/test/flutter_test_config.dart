@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
-import 'package:nextreader/bridge/engine.dart';
-import 'package:nextreader/features/speech/speech_services.dart';
-import 'package:nextreader/features/tracking/tracking.dart';
-import 'package:nextreader/features/translation/data/settings_store.dart';
-import 'package:nextreader/features/translation/data/translation_service.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/bridge/engine.dart';
+import 'package:omnira/features/speech/speech_services.dart';
+import 'package:omnira/features/tracking/tracking.dart';
+import 'package:omnira/features/translation/data/settings_store.dart';
+import 'package:omnira/features/translation/data/translation_service.dart';
+import 'package:omnira/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'speech/speech_fixture.dart';

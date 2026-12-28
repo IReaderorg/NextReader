@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/storage/data/device_setup.dart';
-import 'package:nextreader/features/storage/data/preview_folders.dart';
-import 'package:nextreader/features/storage/domain/destination.dart';
+import 'package:omnira/features/storage/data/device_setup.dart';
+import 'package:omnira/features/storage/data/preview_folders.dart';
+import 'package:omnira/features/storage/domain/destination.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class RecordingArchive implements BackupArchive {
@@ -84,7 +84,7 @@ void main() {
     expect(archive.requests.single.directory, 'content://reader/tree/one');
     expect(
       driver.writes.single,
-      matches(RegExp(r'^content://reader/tree/one/NextReader-[0-9T-]+\.nrb$')),
+      matches(RegExp(r'^content://reader/tree/one/Omnira-[0-9T-]+\.nrb$')),
     );
     driver.next = (id: 'content://reader/tree/two', label: 'Library');
     await reopened.chooseFolder();
@@ -131,7 +131,7 @@ void main() {
     'browser export leaves the actual destination with the server',
     () async {
       const folders = ServerFolders();
-      const name = 'NextReader-2026-12-17T234512123456.nrb';
+      const name = 'Omnira-2026-12-17T234512123456.nrb';
       const legacy = '/legacy/private/location';
       final archive = RecordingArchive();
       await folders.write(legacy, name, archive);

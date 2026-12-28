@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/translation/data/settings_store.dart';
-import 'package:nextreader/features/translation/data/translation_service.dart';
-import 'package:nextreader/features/translation/domain/translation_service.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/translation/data/settings_store.dart';
+import 'package:omnira/features/translation/data/translation_service.dart';
+import 'package:omnira/features/translation/domain/translation_service.dart';
 
 import '../chapters/fixtures.dart';
 import 'test_settings_store.dart';

@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/library/domain/category_rules.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
-import 'package:nextreader/features/library/presentation/collections_sheet.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/features/library/domain/category_rules.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/features/library/presentation/collections_sheet.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 
 import '../support/category_rules_fixture.dart';
 

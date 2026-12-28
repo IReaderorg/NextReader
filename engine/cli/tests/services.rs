@@ -16,11 +16,11 @@ impl Home {
     }
 
     fn command(&self, profile: &str) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_nextreader"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_omnira"));
         command
             .current_dir(self.0.path())
-            .env("NEXTREADER_DATA_DIR", self.0.path().join("do-not-open"))
-            .env("NEXTREADER_DEV_HOME", self.0.path().join("dev"))
+            .env("OMNIRA_DATA_DIR", self.0.path().join("do-not-open"))
+            .env("OMNIRA_DEV_HOME", self.0.path().join("dev"))
             .args(["--quiet", "--json", "--profile", profile, "dev", "services"]);
         command
     }
@@ -324,11 +324,11 @@ fn foreign_control_data_is_preserved_and_idle_services_expire() {
 
 #[test]
 fn existing_speech_clients_decode_real_pcm_and_compiled_wasm_reads_the_same_server() {
-    use nextreader_engine::{
+    use omnira_engine::{
         data::speech_service,
         domain::speech_service::{SpeechProvider as Kind, SpeechServer},
     };
-    use nextreader_source_host::{
+    use omnira_source_host::{
         http::UreqTransport,
         policy::NetworkPolicy,
         runtime::{SourceContext, WasmSourceHost},

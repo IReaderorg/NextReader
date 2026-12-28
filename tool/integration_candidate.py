@@ -29,7 +29,7 @@ def _git(root, *args, allow_one=False, data=None, source=None, output=subprocess
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="file",
                GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1")
     for role in ("AUTHOR", "COMMITTER"):
-        env.update({f"GIT_{role}_NAME": "NextReader Queue",
+        env.update({f"GIT_{role}_NAME": "Omnira Queue",
                     f"GIT_{role}_EMAIL": "queue@example.invalid",
                     f"GIT_{role}_DATE": "2000-01-01T00:00:00Z"})
     try:
@@ -135,10 +135,10 @@ def _environment(work, target):
     # Keep SDK caches. Never inherit a profile, live Git index or shared build output.
     temp = str(directory(work, "tmp"))
     owned = dict(TMP=temp, TEMP=temp, TMPDIR=temp, CARGO_TARGET_DIR=str(target),
-                 NEXTREADER_DATA_DIR=str(directory(work, "reader")),
-                 NEXTREADER_DEV_HOME=str(directory(work, "home")))
+                 OMNIRA_DATA_DIR=str(directory(work, "reader")),
+                 OMNIRA_DEV_HOME=str(directory(work, "home")))
     keys = set(owned) | {"ANDROID_SERIAL"}
-    keys.update(k for k in os.environ if k.startswith(("GIT_", "NEXTREADER_")))
+    keys.update(k for k in os.environ if k.startswith(("GIT_", "OMNIRA_")))
     saved = {k: os.environ.pop(k) for k in keys if k in os.environ}
     try:
         os.environ.update(owned)
@@ -183,7 +183,7 @@ class Candidates:
         if not oid(tree, self.size):
             raise CandidateError("mergeFailed")
         candidate = _git(self.repo, "commit-tree", tree, "-p", accepted, "-p", head,
-                         "-m", "Temporary NextReader integration")
+                         "-m", "Temporary Omnira integration")
         if not oid(candidate, self.size):
             raise CandidateError("mergeFailed")
         return candidate

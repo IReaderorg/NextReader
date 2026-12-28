@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/storage/data/native_folders.dart';
-import 'package:nextreader/features/storage/domain/destination.dart';
+import 'package:omnira/features/storage/data/native_folders.dart';
+import 'package:omnira/features/storage/domain/destination.dart';
 import 'package:path/path.dart' as path;
 
 import 'storage_test.dart' show RecordingArchive;
@@ -12,10 +12,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory root;
   setUp(() async {
-    root = await Directory.systemTemp.createTemp('nextreader-folders-');
+    root = await Directory.systemTemp.createTemp('omnira-folders-');
   });
   tearDown(() => root.delete(recursive: true));
-  const name = 'NextReader-2026-12-17T234512123456.nrb';
+  const name = 'Omnira-2026-12-17T234512123456.nrb';
 
   test(
     'desktop publishes via the archive using the canonical original grant',
@@ -100,9 +100,9 @@ void main() {
   );
 
   group('Android', () {
-    const channel = MethodChannel('dev.nextreader.app/folders');
+    const channel = MethodChannel('dev.omnira.app/folders');
     const id = 'content://reader/tree/123';
-    const stage = '.nextreader-0123456789abcdef0123456789abcdef.tmp';
+    const stage = '.omnira-0123456789abcdef0123456789abcdef.tmp';
     late NativeFolders folder;
     late Directory staging;
     Future<String> prepare() async =>
@@ -113,7 +113,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
     setUp(() {
-      staging = Directory(path.join(root.path, 'nextreader-manual-backups'));
+      staging = Directory(path.join(root.path, 'omnira-manual-backups'));
       messages = [];
       revoked = false;
       folder = NativeFolders.android(temporary: () async => root);
@@ -340,8 +340,8 @@ void main() {
           '..\\$stage',
           stage.toUpperCase(),
           '$stage\n',
-          '.nextreader-0123456789abcdef.tmp',
-          '.nextreader-0123456789abcdef0123456789abcdef0.tmp',
+          '.omnira-0123456789abcdef.tmp',
+          '.omnira-0123456789abcdef0123456789abcdef0.tmp',
         ]) {
           archive.onExport = (_, _) async => invalid;
           await expectLater(folder.write(id, name, archive), throwsStateError);

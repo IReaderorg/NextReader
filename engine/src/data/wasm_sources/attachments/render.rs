@@ -5,7 +5,7 @@ use crate::{
     data::{epub, pdf, xml_text},
     domain::video::subtitles,
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     content::{Part, Segment, Work},
     page::Document,
 };

@@ -40,7 +40,7 @@ class DartTests(unittest.TestCase):
           // Text('Not active')
           /* import 'dart:io'; /* a nested comment */ Text('Old label'); */
           import 'package:material_ui/material_ui.dart';
-          import 'package:nextreader/features/books/domain/book.dart';
+          import 'package:omnira/features/books/domain/book.dart';
           const example = "Text('documentation')";
           Text(context.l10n.library);
           Text(AppStrings.lookup(context).bookTitle('id'));
@@ -61,7 +61,7 @@ class DartTests(unittest.TestCase):
           export 'fake.dart'
             if (dart.library.io) 'package:http/http.dart';
           import '../../../bridge/generated/api.dart' as api;
-          import 'package:nextreader/bridge/wire.dart';
+          import 'package:omnira/bridge/wire.dart';
           import '../data/concrete_store.dart';
           import 'package:some_new_sdk/io.dart';
         """
@@ -235,7 +235,7 @@ class HistoryTests(unittest.TestCase):
 
     def test_removed_catalog_key_and_invalid_placeholders(self):
         strings = "app/lib/l10n/books_strings.dart"
-        catalog = "tool/l10n/nextreader/books.json"
+        catalog = "tool/l10n/omnira/books.json"
         self.make(strings, "String get read => _text('books.read', 'Read');")
         self.make(catalog, '{"books.read":{"en":"Read","es":"Leer"}}')
         base = self.snapshot()
@@ -260,16 +260,16 @@ class HistoryTests(unittest.TestCase):
 
     def test_production_manifest_cycle_and_frontend_feature_regression(self):
         self.make("engine/Cargo.toml",
-                  '[package]\nname="nextreader_engine"\n[dependencies]\nserde="1"\n')
+                  '[package]\nname="omnira_engine"\n[dependencies]\nserde="1"\n')
         cli = "engine/cli/Cargo.toml"
-        self.make(cli, '[package]\nname="nextreader_cli"\n[dependencies]\n'
-                  'nextreader_engine={path="..",default-features=false}\n')
+        self.make(cli, '[package]\nname="omnira_cli"\n[dependencies]\n'
+                  'omnira_engine={path="..",default-features=false}\n')
         self.make("app/pubspec.yaml", "dependencies:\n  flutter:\n    sdk: flutter\n")
         base = self.snapshot()
-        self.make(cli, '[package]\nname="nextreader_cli"\n[dependencies]\n'
-                  'nextreader_engine={path=".."}\n')
-        self.make("engine/Cargo.toml", '[package]\nname="nextreader_engine"\n[dependencies]\n'
-                  'serde="1"\nnextreader_cli={path="cli"}\n')
+        self.make(cli, '[package]\nname="omnira_cli"\n[dependencies]\n'
+                  'omnira_engine={path=".."}\n')
+        self.make("engine/Cargo.toml", '[package]\nname="omnira_engine"\n[dependencies]\n'
+                  'serde="1"\nomnira_cli={path="cli"}\n')
         self.make("app/pubspec.yaml", "dependencies:\n  flutter:\n    sdk: flutter\n  vendor_sdk: ^2\n")
         result = architecture.report(self.root, "check", base)
         rules = {row["rule"] for row in result["findings"]}
@@ -391,7 +391,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual([row["rule"] for row in result["findings"]], ["schema.history"])
 
     def test_bad_translation_does_not_invent_missing_keys_for_valid_messages(self):
-        catalog = "tool/l10n/nextreader/books.json"
+        catalog = "tool/l10n/omnira/books.json"
         self.make("app/lib/l10n/books_strings.dart",
                   "String get read => _text('books.read', 'Read');")
         self.make(catalog, '{"books.read":{"en":"Read"}}')
@@ -402,11 +402,11 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual([row["rule"] for row in result["findings"]], ["localization.invalid"])
 
     def test_reverse_engine_dependency_is_blocked_without_needing_a_cycle(self):
-        self.make("engine/Cargo.toml", '[package]\nname="nextreader_engine"\n')
+        self.make("engine/Cargo.toml", '[package]\nname="omnira_engine"\n')
         base = self.snapshot()
-        self.make("engine/Cargo.toml", '[package]\nname="nextreader_engine"\n'
+        self.make("engine/Cargo.toml", '[package]\nname="omnira_engine"\n'
                   '[target.\'cfg(windows)\'.dependencies]\n'
-                  'front={package="nextreader_server",path="./server"}\n')
+                  'front={package="omnira_server",path="./server"}\n')
         result = architecture.report(self.root, "check", base)
         self.assertEqual({row["rule"] for row in result["findings"]},
                          {"manifest.dependency", "cargo.direction"})
@@ -445,7 +445,7 @@ pub fn dispatch(method: &str) {
         self.make("app/lib/bridge/http/http_api.dart",
                   "Future<int> listBooks({required String db}) async => httpApiClient.call('list_books', {});")
         self.make("app/flutter_rust_bridge.yaml", "rust_input: crate::api")
-        self.make("engine/Cargo.toml", '[package]\nname="nextreader_engine"\n[dependencies]\nflutter_rust_bridge="=2.13.0"\n')
+        self.make("engine/Cargo.toml", '[package]\nname="omnira_engine"\n[dependencies]\nflutter_rust_bridge="=2.13.0"\n')
         self.make("app/pubspec.yaml", "dependencies:\n  flutter_rust_bridge: 2.13.0\n")
         self.make("tool/gen_http_models.py", "SOURCES = []\nraise AssertionError('private')\n")
         import contracts
@@ -508,8 +508,8 @@ pub fn dispatch(method: &str) {
         return body
 
     def test_checkout_reports_closed_counts_and_approved_workspace_edges(self):
-        self.make("engine/Cargo.toml", '[package]\nname="nextreader_engine"\n[dependencies]\nprivate_vendor="1"\n')
-        self.make("engine/server/Cargo.toml", '[package]\nname="nextreader_server"\n[dependencies]\nnextreader_engine={path=".."}\n')
+        self.make("engine/Cargo.toml", '[package]\nname="omnira_engine"\n[dependencies]\nprivate_vendor="1"\n')
+        self.make("engine/server/Cargo.toml", '[package]\nname="omnira_server"\n[dependencies]\nomnira_engine={path=".."}\n')
         self.make("app/pubspec.yaml", "dependencies:\n  private_widget: ^1\n")
         self.make("app/lib/features/private/presentation/example.dart", "import '../../books/presentation/shelf.dart';")
         base = self.snapshot()
@@ -524,7 +524,7 @@ pub fn dispatch(method: &str) {
             result = self.checkout(op, "--base", base)
             self.assertEqual(result["summary"], failed["summary"])
             deps = result["dependencies"]
-            self.assertEqual(deps["workspace"], [{"source":"nextreader_server","target":"nextreader_engine"}])
+            self.assertEqual(deps["workspace"], [{"source":"omnira_server","target":"omnira_engine"}])
             self.assertEqual((deps["cargoEdges"],deps["pubEdges"],deps["featureEdges"]),(2,1,1))
         for args in (("--base", "private-unknown"), ("--base", "0"*40),
                      ("--artifact", "private", "--max-bytes", "20")):

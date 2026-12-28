@@ -27,7 +27,7 @@ fn illustrated(db: &str, texts: &[&str]) -> u32 {
         LinkedDetails {
             genres: None,
             publication_status: None,
-            source_id: "org.nextreader.testsource".into(),
+            source_id: "org.omnira.testsource".into(),
             book_url: "https://books.example/story".into(),
             title: "Illustrations".into(),
             author: "".into(),

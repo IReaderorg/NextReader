@@ -3,14 +3,14 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/features/reader/domain/reader_font.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/security_controller.dart';
-import 'package:nextreader/features/storage/data/device_setup.dart';
-import 'package:nextreader/features/storage/domain/destination.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/features/reader/domain/reader_font.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/features/storage/data/device_setup.dart';
+import 'package:omnira/features/storage/domain/destination.dart';
+import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'session_case.dart' show TestVault, TestVerifier;
@@ -77,7 +77,7 @@ Future<SecurityController> _locked(WidgetTester tester, _Fonts files) async {
   );
   addTearDown(security.dispose);
   await tester.pumpWidget(
-    NextReader(
+    Omnira(
       library: PreviewLibrary(),
       preferences: await _saved(),
       fontRepository: files,
@@ -185,7 +185,7 @@ void main() {
       final store = await _saved();
       final storage = DeviceSetup(store, _AppOnly());
       await tester.pumpWidget(
-        NextReader(
+        Omnira(
           library: PreviewLibrary(),
           preferences: store,
           storage: storage,

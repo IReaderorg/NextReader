@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 /// Source rows can sit in a narrower pane than the window. Keep the package
 /// identity readable and move the entire action group below it when needed.

@@ -1,12 +1,12 @@
-import 'package:nextreader/design/motion.dart';
+import 'package:omnira/design/motion.dart';
 
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../domain/bilingual.dart';
 import '../domain/reader_options.dart';

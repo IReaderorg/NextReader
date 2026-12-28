@@ -135,7 +135,7 @@ fn current(conn: &Connection, id: u32, digest: &[u8]) -> Result<ProviderState, S
     // the active-source digest but never the key of a linked work.
     Ok(ProviderState {
         book_id: id,
-        work_key: fingerprint(b"nextreader/provider-work/v1\0", &(id, digest))?,
+        work_key: fingerprint(b"omnira/provider-work/v1\0", &(id, digest))?,
         revision: 0,
         editions: Vec::new(),
     })
@@ -237,10 +237,7 @@ pub(super) fn bind_review(
     }
     // Changing even an alias or the edition kind while the review is open
     // invalidates the plan. Profiles without editions retain the old tokens.
-    review.token = fingerprint(
-        b"nextreader/provider-migration/v1\0",
-        &(&review.token, state),
-    )?;
+    review.token = fingerprint(b"omnira/provider-migration/v1\0", &(&review.token, state))?;
     Ok(())
 }
 
@@ -356,7 +353,7 @@ fn review(conn: &Connection, draft: ProviderDraft) -> Result<ProviderReview, Str
     }
     let matches: Vec<_> = matches.into_values().collect();
     let token = fingerprint(
-        b"nextreader/provider-review/v1\0",
+        b"omnira/provider-review/v1\0",
         &(before, active, targets, &state, &matches),
     )?;
     Ok(ProviderReview {

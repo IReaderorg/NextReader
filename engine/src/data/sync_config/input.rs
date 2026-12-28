@@ -2,7 +2,7 @@
 //! a key from another. No parsing error contains the submitted text.
 use super::{INVALID, Profile, SyncDefaults, SyncProject as Role, SyncProjectInput};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use nextreader_source_host::policy::validate_public_https_url;
+use omnira_source_host::policy::validate_public_https_url;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use url::Url;

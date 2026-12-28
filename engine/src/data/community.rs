@@ -143,8 +143,7 @@ fn https(value: &str, required: bool) -> Result<&str> {
     if !required && value.is_empty() {
         return Ok(value);
     }
-    nextreader_source_host::policy::validate_public_https_url(value)
-        .map_err(|_| "community.url")?;
+    omnira_source_host::policy::validate_public_https_url(value).map_err(|_| "community.url")?;
     Ok(value)
 }
 

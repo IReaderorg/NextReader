@@ -2,13 +2,13 @@ import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
-import 'package:nextreader/features/reader/domain/reader_options.dart';
-import 'package:nextreader/features/reader/presentation/paged_chapter.dart';
-import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
-import 'package:nextreader/features/reader/presentation/reader_page.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart' show ReadingScope;
+import 'package:omnira/features/reader/domain/reader_options.dart';
+import 'package:omnira/features/reader/presentation/paged_chapter.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation.dart';
+import 'package:omnira/features/reader/presentation/reader_page.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
 
 import '../l10n/feature_locale.dart';
 

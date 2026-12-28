@@ -1,7 +1,7 @@
 use super::{FilingSelection, book_summary, invalid, page};
 use crate::{CliResult, Context};
 use clap::Subcommand;
-use nextreader_engine::domain::shelf::FilingPurpose;
+use omnira_engine::domain::shelf::FilingPurpose;
 use serde_json::{Value, json};
 
 #[derive(Subcommand)]

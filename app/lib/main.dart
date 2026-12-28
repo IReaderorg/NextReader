@@ -38,7 +38,7 @@ Future<void> main([List<String> arguments = const []]) async {
           ? androidBookSnapshot(EngineBookPage(plain: false))
           : null,
     );
-    return NextReader(
+    return Omnira(
       library: createLibrary(),
       backdrop: EngineReaderBackdropStore(),
       security: security,

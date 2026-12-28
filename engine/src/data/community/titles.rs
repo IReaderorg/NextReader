@@ -143,7 +143,7 @@ fn scope(
         serde_json::to_vec(&(user, origin, revision, owned, enabled)).map_err(|_| INVALID)?;
     Ok(hex_digest(
         &Sha256::new()
-            .chain_update(b"nextreader/title-shelf/v1\0")
+            .chain_update(b"omnira/title-shelf/v1\0")
             .chain_update(bytes)
             .finalize(),
     ))

@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::{
         kv::{self, KvEntry, LegacySource},
@@ -86,7 +86,7 @@ fn legacy_cloud_state_retires_the_blob_without_preserving_oauth_nonces_or_raw_er
     }
 }
 
-use nextreader_engine::{
+use omnira_engine::{
     data::{backup, cloud_sync as cloud},
     domain::cloud_sync::{CloudChoice, CloudStrategy},
 };
@@ -152,7 +152,7 @@ fn portable_backup_preserves_only_an_explicit_strategy_and_never_overrides_a_loc
     assert_eq!(backup::export(&db).expect("unchanged"), original);
     kv::import_legacy(&db, LegacySource::Native, vec![legacy(prior())]).expect("import");
     let bytes = backup::export(&db).expect("portable strategy");
-    assert!(bytes.starts_with(b"NextReader\x1a\x0c"));
+    assert!(bytes.starts_with(b"OmniraBook\x1a\x0c"));
     let state = cloud::load(&db, "windows".into()).expect("metadata");
     assert_eq!(state.queue.len(), 1);
     assert_eq!(state.conflicts.len(), 1);
@@ -281,7 +281,7 @@ fn failed_v18_upgrade_is_atomic_and_retryable() {
     assert_eq!(state.queue.len(), 1);
     assert_eq!(
         count("PRAGMA user_version"),
-        nextreader_engine::data::sqlite::SCHEMA_VERSION
+        omnira_engine::data::sqlite::SCHEMA_VERSION
     );
     assert_eq!(count("SELECT count(*) FROM app_kv"), 0);
 }
@@ -301,7 +301,7 @@ fn legacy_default_does_not_force_a_cloud_archive_or_override_a_deliberate_settin
     assert!(
         backup::export(&db)
             .expect("explicit backup")
-            .starts_with(b"NextReader\x1a\x0c")
+            .starts_with(b"OmniraBook\x1a\x0c")
     );
 }
 
@@ -320,7 +320,7 @@ fn stale_oauth_flags_do_not_claim_a_connection_without_vault_credentials() {
 #[cfg(target_os = "windows")]
 #[test]
 fn late_vault_import_controls_drive_status_and_signout_prevents_reimport() {
-    use nextreader_engine::data::credentials;
+    use omnira_engine::data::credentials;
     let (_dir, db, _) = library();
     kv::import_legacy(&db, LegacySource::Server, vec![legacy(prior())]).expect("migrate");
     let key = credentials::KEYS[0];

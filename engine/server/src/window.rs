@@ -1,4 +1,4 @@
-//! Desktop window mode: runs `nextreader-server` as a native Windows
+//! Desktop window mode: runs `omnira-server` as a native Windows
 //! application whose UI is the embedded web build.
 //!
 //! The server still listens on a loopback port so the web UI talks to the Rust
@@ -157,7 +157,7 @@ mod imp {
             let mut context = WebContext::new(Some(data_dir.join("webview").join("challenge")));
             let webview = WebViewBuilder::new_with_web_context(&mut context)
                 .with_url("about:blank")
-                .with_user_agent(nextreader_engine::api::wasm_source_user_agent())
+                .with_user_agent(omnira_engine::api::wasm_source_user_agent())
                 .with_theme(Theme::Auto)
                 .build(&window)
                 .map_err(|_| ())?;

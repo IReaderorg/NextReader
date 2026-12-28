@@ -8,7 +8,7 @@ Run from the repository root with Python 3, the [pinned Rust toolchain](../../en
 
 ```text
 python -B tool/build_metrics.py --json rust --cold --repeat 3 --no-debug-info
-python -B tool/build_metrics.py --json rust --package nextreader_source_sdk --cold --repeat 2 --no-debug-info
+python -B tool/build_metrics.py --json rust --package omnira_source_sdk --cold --repeat 2 --no-debug-info
 python -B tool/build_metrics.py --json dependencies
 python -B tool/build_metrics.py --json sizes --gzip app/build/web/main.dart.js
 python -B -m unittest discover -s tool -p test_build_metrics.py
@@ -17,7 +17,7 @@ python -B -m unittest discover -s tool -p test_build_metrics.py
 - `rust` times `cargo build --lib --locked --offline` in `engine`. The default is two jobs. Use `--package` to choose another library and `--repeat` for one to ten consecutive calls. Each sample includes process startup and Cargo's checks. It reports elapsed milliseconds, counts of compiled and fresh Cargo artifacts, and the final library outputs in bytes.
 - `--cold` uses one unique target below the ignored `.local/` directory. Only the first sample starts with an empty target. The utility releases this temporary directory after the sequence, including on build failure or interruption. It leaves the dependency registry, operating system file cache and any external compiler cache alone. Without this option Cargo uses the current target configuration. A cold engine run needs appreciable free disk space.
 - `--no-debug-info` sets `CARGO_PROFILE_DEV_DEBUG=0` for this invocation. Omit it for normal debugging. `--release` measures the release profile separately. Keep the profile, features, toolchain, flags and jobs fixed when comparing runs.
-- `dependencies` counts distinct package name and version pairs in the selected host tree, including its root and normal and build edges. Repeated edges count once. Inspect individual versions with `cargo tree --locked --offline -p nextreader_engine -i NAME@VERSION` in `engine/`.
+- `dependencies` counts distinct package name and version pairs in the selected host tree, including its root and normal and build edges. Repeated edges count once. Inspect individual versions with `cargo tree --locked --offline -p omnira_engine -i NAME@VERSION` in `engine/`.
 - `sizes` reports regular files in argument order, without their paths. `--gzip` additionally counts a level-9 gzip stream per file in memory-bounded chunks. Use original bytes for already-compressed packages. Web transfer measurements still need the actual server response and the assets used on first load.
 - The version 1 JSON report stays on stdout. Errors use stable codes. For `cargo.failed`, rerun the matching Cargo command locally to inspect compiler diagnostics. The report intentionally omits raw compiler logs. Interruption exits with status 130.
 
@@ -37,7 +37,7 @@ Windows x64 build 28000, 16 logical processors, Rust and Cargo 1.98.1, LLVM 22.1
 | Source SDK with bundled Rust LLD | 7.432 s | Separate fresh target, same options |
 | Source SDK, no edit | 0.333 s median | Three runs, 18 fresh artifacts each |
 
-The edit probe changed and restored a single internal backup error constant in an isolated engine copy after priming it. That copy contains some independent feature work, so compare only its paired edit runs. Cargo reported a hard-link fallback to file copies. The comparison used the command-line override `--config profile.dev.package.nextreader_engine.incremental=false`. The measurements support keeping incremental compilation. No project configuration changed.
+The edit probe changed and restored a single internal backup error constant in an isolated engine copy after priming it. That copy contains some independent feature work, so compare only its paired edit runs. Cargo reported a hard-link fallback to file copies. The comparison used the command-line override `--config profile.dev.package.omnira_engine.incremental=false`. The measurements support keeping incremental compilation. No project configuration changed.
 
 The initial clean target contained 1,554,109,693 logical bytes, counting each directory entry even when two paths share storage. The engine DLL measured 40,363,008 bytes and the rlib 91,998,776 bytes. A separate PDB was present. These are development artifacts. Recheck release packages independently.
 

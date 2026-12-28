@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/speech/data/server_synthesis.dart';
-import 'package:nextreader/features/speech/domain/speech_server.dart';
+import 'package:omnira/features/speech/data/server_synthesis.dart';
+import 'package:omnira/features/speech/domain/speech_server.dart';
 
 import 'session_checks.dart';
 

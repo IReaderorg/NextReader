@@ -11,7 +11,7 @@
 //! WebView2 window; the pure helpers in this module (marker parsing, script
 //! generation and result decoding) are shared and unit-tested everywhere.
 
-use nextreader_source_host::webview::find_webview_required;
+use omnira_source_host::webview::find_webview_required;
 use serde_json::Value;
 
 /// The URL, optional wait selector and optional timeout requested by a source.
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn parses_direct_and_wrapped_challenge_errors() {
-        let marker = nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
+        let marker = omnira_source_host::webview::WEBVIEW_REQUIRED_MARKER;
         let direct = format!(
             "{marker}{{\"url\":\"https://example.org/sort/\",\"wait_selector\":\"ul.books\",\"timeout_ms\":15000}}"
         );

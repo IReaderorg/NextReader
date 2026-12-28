@@ -3,13 +3,13 @@
 Use one profile for each worker. Keep the profile name short and free of private information, as the CLI returns it in JSON. These commands exercise the Rust application engine and run without Flutter, a source catalog, external services or reader credentials.
 
 ```sh
-nextreader dev profile create agent-1
-nextreader dev profile create agent-2 --preset downloads
-nextreader dev profile list
-nextreader dev profile inspect agent-2
-nextreader --profile agent-2 --json database verify
-nextreader dev profile reset agent-1 --preset rtl --seed 42 --dry-run
-nextreader dev profile reset agent-1 --preset rtl --seed 42 --yes
+omnira dev profile create agent-1
+omnira dev profile create agent-2 --preset downloads
+omnira dev profile list
+omnira dev profile inspect agent-2
+omnira --profile agent-2 --json database verify
+omnira dev profile reset agent-1 --preset rtl --seed 42 --dry-run
+omnira dev profile reset agent-1 --preset rtl --seed 42 --yes
 ```
 
 Creating a profile defaults to an empty current-schema library. Names contain 1â€“48 ASCII letters, digits, hyphens or underscores, must start with a letter or digit and must avoid Windows device names. Keep the original case when reusing a profile. Creation refuses existing names, including unmarked directories.
@@ -17,9 +17,9 @@ Creating a profile defaults to an empty current-schema library. Names contain 1â
 ## Generate a corpus
 
 ```sh
-nextreader --json dev fixture create --preset small
-nextreader --json dev fixture create --preset large --keep
-nextreader --profile bulk-1 dev fixture create --books 10000 --chapters 100000 --categories 200 --seed 42
+omnira --json dev fixture create --preset small
+omnira --json dev fixture create --preset large --keep
+omnira --profile bulk-1 dev fixture create --books 10000 --chapters 100000 --categories 200 --seed 42
 ```
 
 For repeated test runs, [seal a reusable fixture snapshot](fixture-snapshots.md) and restore independent copies into new profiles.
@@ -50,7 +50,7 @@ The migration and corrupted presets pass fixture verification only for the expec
 
 ## Ownership and cleanup
 
-Set `NEXTREADER_DEV_HOME` to an absolute, dedicated, initially empty directory to override the per-user default. The defaults are `%LOCALAPPDATA%/NextReaderDev` on Windows, `~/Library/Caches/NextReaderDev` on macOS, and `$XDG_CACHE_HOME/NextReaderDev` or `~/.cache/NextReaderDev` on other Unix systems. Use separate storage from the ordinary reader profile. A nonempty home needs the tool-created `.nextreader-dev-home-v1` directory. Linked directories and Windows reparse points are refused.
+Set `OMNIRA_DEV_HOME` to an absolute, dedicated, initially empty directory to override the per-user default. The defaults are `%LOCALAPPDATA%/OmniraDev` on Windows, `~/Library/Caches/OmniraDev` on macOS, and `$XDG_CACHE_HOME/OmniraDev` or `~/.cache/OmniraDev` on other Unix systems. Use separate storage from the ordinary reader profile. A nonempty home needs the tool-created `.omnira-dev-home-v1` directory. Linked directories and Windows reparse points are refused.
 
 Each profile has a permanent `.lease` file and a bounded, versioned `.owner.json` manifest pointing to one `run-<opaque id>` directory. Its SQLite database owns preferences, jobs and synthetic sync state. The source directory, device vault namespace, temporary directory and logs belong to that same generation. Credentials start empty. Synthetic cloud selections are unbound to any real account. Placeholder identities use reserved invalid hosts. No executable source or network permission is installed. `serverPort: 0` means request an OS-assigned ephemeral port if starting a test server. Profile creation starts no listener.
 
@@ -61,14 +61,14 @@ Reset first stages the new generation, closes its database handles and verifies 
 ## Developer verification
 
 ```sh
-nextreader dev diagnostics
-nextreader dev contracts verify
-nextreader dev migration test
-nextreader dev scenario list
-nextreader dev scenario run download-and-read
-nextreader dev scenario run backup-restore
-nextreader dev scenario run sync-conflict
-nextreader --json dev scenario run --all
+omnira dev diagnostics
+omnira dev contracts verify
+omnira dev migration test
+omnira dev scenario list
+omnira dev scenario run download-and-read
+omnira dev scenario run backup-restore
+omnira dev scenario run sync-conflict
+omnira --json dev scenario run --all
 ```
 
 Contract verification compares typed native operations with the in-process server RPC envelope using independently seeded databases. The CLI process test in `engine/cli/tests/dev_server.rs` exercises real loopback HTTP separately. Migration verification builds schemas 1, 3 and 5 from their original SQL, checks rollback on an intentionally interrupted upgrade and verifies content and reading state on two fresh opens.

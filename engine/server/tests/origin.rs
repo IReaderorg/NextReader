@@ -1,8 +1,6 @@
 //! Exercise the actual listener with an empty, isolated library. No browser,
 //! external provider or installed application storage participates.
-use nextreader_server::{
-    LanIdentity, RunningServer, ServerConfig, ServerState, rpc::dispatch, start,
-};
+use omnira_server::{LanIdentity, RunningServer, ServerConfig, ServerState, rpc::dispatch, start};
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::time::Duration;

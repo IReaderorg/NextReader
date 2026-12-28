@@ -1,7 +1,7 @@
 //! CLI file handoff. The engine is responsible for decoding the contents.
 use crate::{CliError, CliResult};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use nextreader_engine::data::ownership;
+use omnira_engine::data::ownership;
 use std::{
     fs::{File, OpenOptions},
     io::{Read, Write},

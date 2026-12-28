@@ -10,7 +10,7 @@ from owned_files import Busy, UnsafePath, atomic_record, directory, lease, plain
 from .resources import groups
 
 
-OWNER = "nextreader.verification.v1"
+OWNER = "omnira.verification.v1"
 LIMIT = 64
 MAX_BYTES = 128 * 1024
 # Only deterministic repository and model checks without native, device,

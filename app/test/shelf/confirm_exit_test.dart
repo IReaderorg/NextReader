@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/features/preferences/presentation/preference_pages.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -134,7 +134,7 @@ void main() {
 
       final store = await SharedPreferences.getInstance();
       await tester.pumpWidget(
-        NextReader(library: PreviewLibrary(empty: true), preferences: store),
+        Omnira(library: PreviewLibrary(empty: true), preferences: store),
       );
       await tester.pumpAndSettle();
 

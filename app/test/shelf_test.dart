@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/design/theme.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/design/theme.dart';
 
 void main() {
   testWidgets('search and clear on a narrow phone without losing the shelf', (
@@ -12,7 +12,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final library = PreviewLibrary();
-    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpWidget(Omnira(library: library));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Search library'));
     await tester.pumpAndSettle();

@@ -77,7 +77,7 @@ pub(crate) struct Options {
 #[derive(Args)]
 pub(crate) struct BaselineArgs {
     /// Baseline JSON file. Save never replaces an existing file.
-    #[arg(long, default_value = "nextreader-benchmark.json")]
+    #[arg(long, default_value = "omnira-benchmark.json")]
     file: PathBuf,
     /// Save defaults to all. Compare inherits omitted options from the file.
     #[arg(long, value_enum)]

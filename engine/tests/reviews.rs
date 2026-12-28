@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::{
         reviews::{chapter_count, chapters, delete, get, import_legacy, save, upsert_if_newer},
@@ -261,7 +261,7 @@ fn a_database_error_rolls_back_import_and_interactive_edits() {
 
 #[test]
 fn bounded_merge_keeps_the_book_readable_and_preserves_overflow_input() {
-    use nextreader_engine::domain::reviews::{MAX_BODY_BYTES, MAX_LIST_BYTES};
+    use omnira_engine::domain::reviews::{MAX_BODY_BYTES, MAX_LIST_BYTES};
     let dir = tempfile::tempdir().expect("library");
     let db = dir.path().join("library.sqlite3").display().to_string();
     let path = dir.path().join("Voyage.txt");

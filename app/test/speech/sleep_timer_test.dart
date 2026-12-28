@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
-import 'package:nextreader/features/speech/domain/speech_feed.dart';
-import 'package:nextreader/features/speech/domain/narration_sequence.dart';
-import 'package:nextreader/features/speech/presentation/sleep_timer.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/domain/speech_feed.dart';
+import 'package:omnira/features/speech/domain/narration_sequence.dart';
+import 'package:omnira/features/speech/presentation/sleep_timer.dart';
 
 import 'playback_test.dart' show TestSpeech;
 

@@ -1,6 +1,6 @@
 # Local diagnostics and operation traces
 
-Start with `nextreader doctor --json` on the intended profile. The [terminal guide](cli-reference.md) explains how to select a library. Use a disposable profile for development. The CLI never needs the contents of a real book to test tracing.
+Start with `omnira doctor --json` on the intended profile. The [terminal guide](cli-reference.md) explains how to select a library. Use a disposable profile for development. The CLI never needs the contents of a real book to test tracing.
 
 ## Inspect without enabling recording
 
@@ -20,13 +20,13 @@ In Flutter, open **More → Diagnostics**. The first snapshot counts records. **
 Select an existing, unlocked test profile for all commands. In this example the profile already has a synthetic book. Replace `OPERATION_ID` with the opaque value in the JSON envelope.
 
 ```sh
-nextreader --profile lab diagnostics configure --level detailed --dry-run
-nextreader --profile lab diagnostics configure --level detailed
-nextreader --profile lab --json library search fixture
-nextreader --profile lab --json trace show OPERATION_ID
-nextreader --profile lab --json diagnostics performance
-nextreader --profile lab diagnostics export --output summary.json
-nextreader --profile lab diagnostics configure --level off --yes
+omnira --profile lab diagnostics configure --level detailed --dry-run
+omnira --profile lab diagnostics configure --level detailed
+omnira --profile lab --json library search fixture
+omnira --profile lab --json trace show OPERATION_ID
+omnira --profile lab --json diagnostics performance
+omnira --profile lab diagnostics export --output summary.json
+omnira --profile lab diagnostics configure --level off --yes
 ```
 
 Tracing is **off by default**. `timings` stores completion times, durations, operation categories and outcomes. `detailed` adds available byte counts, retries, queue time and cache hits. Changing an active level clears the recording and requires `--yes`. Older in-flight operations cannot refill a cleared recording. Recording is per profile. No data is sent to telemetry services.
@@ -37,7 +37,7 @@ Events are listed in completion order. They can overlap. Do not sum their durati
 
 ## Privacy and retention
 
-The profile's `.nextreader.trace` is limited to 1 MiB. It keeps recent complete events when space runs out. The engine validates names and failure categories on write and read. Event records omit SQL, source URLs, request bodies, tokens, paths, book text, user names and free-form errors. Keep the profile private. Timing, counts and usage patterns are still sensitive.
+The profile's `.omnira.trace` is limited to 1 MiB. It keeps recent complete events when space runs out. The engine validates names and failure categories on write and read. Event records omit SQL, source URLs, request bodies, tokens, paths, book text, user names and free-form errors. Keep the profile private. Timing, counts and usage patterns are still sensitive.
 
 The export includes the doctor snapshot and aggregate performance for an accessible, readable database. It excludes raw events, their timestamps and correlation IDs. A damaged or missing database can still produce a basic report. Exporting never repairs the database. Review every report before sharing, and obtain consent before sending anything. Keep application results and unfiltered process output out of reports.
 

@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/translation/data/saved_translations_store.dart';
-import 'package:nextreader/features/translation/data/settings_store.dart';
-import 'package:nextreader/features/translation/data/translation_service.dart';
-import 'package:nextreader/features/translation/domain/reading_rules.dart';
-import 'package:nextreader/features/translation/domain/translation_service.dart';
-import 'package:nextreader/features/translation/domain/translation_settings.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/translation/data/saved_translations_store.dart';
+import 'package:omnira/features/translation/data/settings_store.dart';
+import 'package:omnira/features/translation/data/translation_service.dart';
+import 'package:omnira/features/translation/domain/reading_rules.dart';
+import 'package:omnira/features/translation/domain/translation_service.dart';
+import 'package:omnira/features/translation/domain/translation_settings.dart';
 
 void translationServiceTests() {
   testWidgets(

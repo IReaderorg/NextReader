@@ -2,12 +2,12 @@
 # data shared with the host and never enter a performance report.
 function Read-StartupProfile {
     param([string] $PackageLine, [string[]] $Manifest, [string[]] $Certificates)
-    if ($PackageLine -cnotmatch "^package: name='dev\.nextreader\.app\.probe\.startup' versionCode='([1-9][0-9]{0,9})'") {
+    if ($PackageLine -cnotmatch "^package: name='dev\.omnira\.app\.probe\.startup' versionCode='([1-9][0-9]{0,9})'") {
         throw 'Unexpected startup package.'
     }
     $version = [int]$Matches[1]
-    if (($Manifest -cmatch 'android\.permission\.INTERNET|android\.intent\.category\.BROWSABLE|dev\.nextreader\.app\.MainActivity') -or
-        !($Manifest -cmatch 'android:name[^=]*="dev\.nextreader\.app\.probe\.startup\.StartupActivity"') -or
+    if (($Manifest -cmatch 'android\.permission\.INTERNET|android\.intent\.category\.BROWSABLE|dev\.omnira\.app\.MainActivity') -or
+        !($Manifest -cmatch 'android:name[^=]*="dev\.omnira\.app\.probe\.startup\.StartupActivity"') -or
         !($Manifest -cmatch 'android:permission[^=]*="android\.permission\.DUMP"') -or
         !($Manifest -cmatch 'android:allowBackup[^=]*=\(type 0x12\)0x0\s*$') -or
         !($Manifest -cmatch 'android:fullBackupContent[^=]*=\(type 0x12\)0x0\s*$') -or
@@ -19,7 +19,7 @@ function Read-StartupProfile {
         throw 'Missing startup scope.'
     }
     $owner = $Matches[1]
-    return @{package='dev.nextreader.app.probe.startup';versionCode=$version;scope=1;
+    return @{package='dev.omnira.app.probe.startup';versionCode=$version;scope=1;
              owner=$owner;signer=(Read-ProbeSigner $Certificates)}
 }
 

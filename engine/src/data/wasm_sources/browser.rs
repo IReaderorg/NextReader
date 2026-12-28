@@ -2,8 +2,8 @@
 //! receipt, opaque revisions, issue time and a weak session link while open.
 use super::access::browser::{Ticket, session_digest};
 use super::{WasmCookie, cover_preview, source_guard, source_write_guard};
-use nextreader_source_host::{cookies::StoredCookie, repository::SourceInstaller};
-use nextreader_source_sdk::protocol::HostHttpResponse;
+use omnira_source_host::{cookies::StoredCookie, repository::SourceInstaller};
+use omnira_source_sdk::protocol::HostHttpResponse;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -139,7 +139,7 @@ pub fn source_cache_webview_checked(
         if !pending.matches(&current, Instant::now()) {
             return Err(CONFLICT.into());
         }
-        if bytes > nextreader_source_host::cache::MAX_CACHED_ENTRY_BYTES {
+        if bytes > omnira_source_host::cache::MAX_CACHED_ENTRY_BYTES {
             return Err("catalog.limit".into());
         }
         let (origin, replacement) = session::capture(url, final_url, cookies)?;

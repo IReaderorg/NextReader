@@ -10,7 +10,7 @@ use super::{Fetch, Lease, Task, next_for, process, session, wasm_sources, write}
 use crate::data::downloads::{STORAGE, registry};
 use crate::data::wasm_sources::WasmInstalledSource;
 use crate::domain::downloads::MAX_JOBS;
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::runtime::sha256_hex;
 use rusqlite::params;
 use std::sync::{
     Arc,

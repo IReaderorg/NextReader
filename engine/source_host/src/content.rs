@@ -184,8 +184,8 @@ fn playback_kind(work: &Work) -> bool {
     )
 }
 
-const ILLUSTRATED: &str = "nextreader.illustrated";
-const PLAYBACK: &str = "nextreader.playback";
+const ILLUSTRATED: &str = "omnira.illustrated";
+const PLAYBACK: &str = "omnira.playback";
 
 fn online(metadata: &Metadata, name: &str) -> bool {
     metadata.get(name).is_some_and(|entry| {

@@ -1,4 +1,4 @@
-use nextreader_engine::api;
+use omnira_engine::api;
 use std::io::Write;
 
 // Build independent fixtures with real byte offsets. Physical object order deliberately
@@ -284,7 +284,7 @@ fn ignores_image_only_pages_and_preserves_surrounding_page_order() {
 #[test]
 fn inspects_scanned_pages_and_extracts_embedded_jpeg_cover() {
     use image::{ImageFormat, RgbImage};
-    use nextreader_engine::data::pdf::{extract_page_images, inspect_pdf_pages};
+    use omnira_engine::data::pdf::{extract_page_images, inspect_pdf_pages};
     use std::io::Cursor;
 
     let mut jpeg = Vec::new();
@@ -338,7 +338,7 @@ fn inspects_scanned_pages_and_extracts_embedded_jpeg_cover() {
 
 #[test]
 fn image_aliases_do_not_repeat_allocations_and_distinct_images_keep_their_order() {
-    use nextreader_engine::data::pdf::{extract_page_images, inspect_pdf_pages};
+    use omnira_engine::data::pdf::{extract_page_images, inspect_pdf_pages};
     let mut parts = objects(&[stream(b"q /Scan0 Do Q", "")]);
     let first = parts.len() + 1;
     let refs = (0..128)
@@ -366,7 +366,7 @@ fn image_aliases_do_not_repeat_allocations_and_distinct_images_keep_their_order(
 
 #[test]
 fn inspection_and_image_extraction_reject_oversized_pdf_input_before_parsing() {
-    use nextreader_engine::data::pdf::{extract_page_images, inspect_pdf_pages};
+    use omnira_engine::data::pdf::{extract_page_images, inspect_pdf_pages};
     let oversized = vec![0; 32 * 1024 * 1024 + 1];
     for failure in [
         inspect_pdf_pages(&oversized).expect_err("oversize"),
@@ -378,7 +378,7 @@ fn inspection_and_image_extraction_reject_oversized_pdf_input_before_parsing() {
 
 #[test]
 fn excessive_image_fanout_fails_explicit_extraction_without_hiding_readable_text() {
-    use nextreader_engine::data::pdf::extract_page_images;
+    use omnira_engine::data::pdf::extract_page_images;
     let mut parts = objects(&[page("Page text.")]);
     let mut refs = String::new();
     for index in 0..257 {

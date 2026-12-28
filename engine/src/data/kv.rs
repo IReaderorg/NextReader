@@ -1,6 +1,6 @@
 //! Unified Rust SQLite key-value store (`app_kv`) backing Omnira app
 //! preferences, category rules, sync configs, cloud sync queue, and
-//! TTS profiles identically across Windows native, Android, and `nextreader-server`.
+//! TTS profiles identically across Windows native, Android, and `omnira-server`.
 
 #[cfg(any(test, target_os = "android"))]
 pub(crate) mod worker;

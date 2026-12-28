@@ -7,14 +7,14 @@ import 'package:flutter/services.dart'
         KeyRepeatEvent,
         LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart'
+import 'package:omnira/design/controls.dart'
     show ActionTile, MetadataLabel, SettingsGroup, notify;
-import 'package:nextreader/design/navigation.dart' show SectionHeader;
-import 'package:nextreader/design/reader_tabs.dart';
-import 'package:nextreader/design/reading_bottom_bar.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/navigation.dart' show SectionHeader;
+import 'package:omnira/design/reader_tabs.dart';
+import 'package:omnira/design/reading_bottom_bar.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
 
 import '../../preferences/presentation/reader_controls.dart';
 import '../../translation/translation.dart';

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/downloads/domain/source_library.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:omnira/features/downloads/domain/source_library.dart';
+import 'package:omnira/features/sources/domain/source.dart';
 
 import 'restored.dart';
 

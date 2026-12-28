@@ -4,12 +4,12 @@ use crate::{
     config::Config,
     diagnostics, fixture, messages, transport,
 };
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::ownership,
     domain::diagnostics::{LibraryDiagnosticCounts, LibraryDiagnostics, RuntimeDiagnostics},
 };
-use nextreader_server::{
+use omnira_server::{
     ServerConfig, ServerState,
     instance::{self, Endpoint},
 };
@@ -68,7 +68,7 @@ impl Context {
                 None => {
                     let selected = args
                         .data_dir
-                        .unwrap_or_else(nextreader_server::default_data_dir);
+                        .unwrap_or_else(omnira_server::default_data_dir);
                     if selected.as_os_str().is_empty() {
                         return Err(invalid());
                     }
@@ -121,7 +121,7 @@ impl Context {
         Ok(())
     }
     pub(crate) fn request_id(&self) -> CliResult<String> {
-        nextreader_engine::data::telemetry::fresh_id().map_err(CliError::engine)
+        omnira_engine::data::telemetry::fresh_id().map_err(CliError::engine)
     }
     pub(crate) fn cancelled(&self) -> bool {
         self.check().is_err()
@@ -265,12 +265,9 @@ impl Context {
                 check,
             )
         } else {
-            nextreader_server::rpc::terminal_with_cancel(
-                self.local_state()?,
-                method,
-                &params,
-                &|| check().is_err(),
-            )
+            omnira_server::rpc::terminal_with_cancel(self.local_state()?, method, &params, &|| {
+                check().is_err()
+            })
             .map_err(CliError::engine)
         }
     }
@@ -326,7 +323,7 @@ impl Context {
         self.check()?;
         fs::create_dir_all(&self.root)?;
         let file = ownership::open_single(
-            &self.root.join(".nextreader-cli.lock"),
+            &self.root.join(".omnira-cli.lock"),
             OpenOptions::new().read(true).write(true).create(true),
         )?;
         file.try_lock().map_err(|_| CliError::new("busy"))?;

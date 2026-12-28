@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
-import 'package:nextreader/features/library/presentation/library_options.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/controls.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/features/library/presentation/library_options.dart';
+import 'package:omnira/settings.dart';
 
 void main() {
   testWidgets(

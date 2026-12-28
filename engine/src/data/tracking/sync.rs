@@ -5,7 +5,7 @@ use crate::{
     data::{credentials, sqlite::SqliteLibrary},
     domain::tracking::{TrackingLinkedBook, TrackingSyncEvent, TrackingSyncPolicy},
 };
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::runtime::sha256_hex;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 const KEY: &str = "tracking.syncLimits.v1";

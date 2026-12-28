@@ -38,7 +38,7 @@ def programs(root, target, release):
     for part in (*parts, "release" if release else "debug"):
         folder /= part
         guard(plain(folder, directory=True), "build")
-    names = ("nextreader", "nextreader-server")
+    names = ("omnira", "omnira-server")
     binaries = tuple(folder / (name + (".exe" if os.name == "nt" else "")) for name in names)
     for binary in binaries:
         # Cargo can hard-link binaries into its output directory. We never modify them.
@@ -94,8 +94,8 @@ class Lab:
             folder = work / "AppData" / name
             folder.mkdir(mode=0o700, parents=True)
             self.env[key] = str(folder)
-        self.env.update(NEXTREADER_DEV_HOME=str(work / "development"),
-                        NEXTREADER_DATA_DIR=str(work / "unused"))
+        self.env.update(OMNIRA_DEV_HOME=str(work / "development"),
+                        OMNIRA_DATA_DIR=str(work / "unused"))
 
     def budget(self, cap=10):
         left = self.deadline - time.monotonic()
@@ -146,7 +146,7 @@ class Lab:
     @contextmanager
     def server(self):
         key = secrets.token_hex(32)
-        env = dict(self.env, NEXTREADER_SERVED_WORKSPACE=key)
+        env = dict(self.env, OMNIRA_SERVED_WORKSPACE=key)
         argv = [self.host, "--headless", "--no-webview", "--bind", "127.0.0.1:0",
                 "--data-dir", self.data, "--web-root", self.work / "empty"]
         with self.launch(argv, env) as child:
@@ -183,7 +183,7 @@ class Lab:
         env = self.env
         if self.child:
             self.alive()
-            env = dict(env, NEXTREADER_EXPECT_WORKSPACE=self.expected)
+            env = dict(env, OMNIRA_EXPECT_WORKSPACE=self.expected)
         argv = [self.cli, "--json", "--data-dir", self.data, "--page-size", "128",
                 "--mode", "server" if self.child else "local", *args]
         with self.launch(argv, env) as child:

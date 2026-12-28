@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/storage/data/sync_config_store.dart';
-import 'package:nextreader/features/storage/domain/sync_config.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/storage/data/sync_config_store.dart';
+import 'package:omnira/features/storage/domain/sync_config.dart';
 
 void syncConfigTests() {
   testWidgets(

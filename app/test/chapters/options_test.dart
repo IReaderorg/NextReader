@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_options.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_transfers.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_view.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_options.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_transfers.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_view.dart';
 
 import 'fixtures.dart';
 

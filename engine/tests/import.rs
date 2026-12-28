@@ -1,4 +1,4 @@
-use nextreader_engine::api::{import_file, list_books, read_chapter, set_position};
+use omnira_engine::api::{import_file, list_books, read_chapter, set_position};
 
 #[test]
 fn imported_book_reopens_offline_and_reimport_preserves_position() {
@@ -29,10 +29,10 @@ fn imported_book_reopens_offline_and_reimport_preserves_position() {
 
 #[test]
 fn downloaded_chapters_keep_order_and_reader_marks_until_removal() {
-    use nextreader_engine::api::{
+    use omnira_engine::api::{
         bookmark, contents, cover, export_book, remove_book, save_book, set_favorite,
     };
-    use nextreader_engine::domain::Chapter;
+    use omnira_engine::domain::Chapter;
     let dir = tempfile::tempdir().expect("create library");
     let db = dir.path().join("books.db").display().to_string();
     let chapters = vec![Chapter {
@@ -50,7 +50,7 @@ fn downloaded_chapters_keep_order_and_reader_marks_until_removal() {
     assert!(list_books(db.clone()).expect("library")[0].favorite);
     assert!(cover(db.clone(), id).expect("cover").is_none());
     let exported = export_book(db.clone(), id).expect("export");
-    let book = nextreader_engine::data::epub::parse(&exported).expect("round trip");
+    let book = omnira_engine::data::epub::parse(&exported).expect("round trip");
     assert_eq!(book.chapters[0].text, "My story");
     remove_book(db.clone(), id).expect("delete");
     assert!(list_books(db.clone()).expect("library").is_empty());
@@ -78,12 +78,12 @@ fn padded_text_and_markdown_keep_the_heading_without_inventing_a_new_part() {
         assert_eq!(chapter.title, expected);
         assert_eq!(chapter.text, "Night falls. 海\n\nHome.");
     }
-    nextreader_engine::api::release_idle_library(db);
+    omnira_engine::api::release_idle_library(db);
 }
 
 #[test]
 fn a_reader_handed_an_open_document_reads_the_whole_file() {
-    use nextreader_engine::data::local;
+    use omnira_engine::data::local;
     use std::io::{Seek, SeekFrom};
     let dir = tempfile::tempdir().expect("input");
     let path = dir.path().join("story.md");
@@ -97,7 +97,7 @@ fn a_reader_handed_an_open_document_reads_the_whole_file() {
 
 #[test]
 fn epub_export_rejects_missing_or_misnumbered_rows_without_losing_recoverable_chapters() {
-    use nextreader_engine::api;
+    use omnira_engine::api;
     use rusqlite::Connection;
     let dir = tempfile::tempdir().expect("input");
     let db = dir.path().join("books.db").display().to_string();
@@ -125,7 +125,7 @@ fn epub_export_rejects_missing_or_misnumbered_rows_without_losing_recoverable_ch
 #[cfg(any(unix, windows))]
 #[test]
 fn explicit_book_links_preserve_ordinary_files_and_reject_non_documents() {
-    use nextreader_engine::data::local;
+    use omnira_engine::data::local;
     let dir = tempfile::tempdir().expect("private inputs");
     let folder = dir.path().join("not-a-document.txt");
     std::fs::create_dir(&folder).expect("folder");

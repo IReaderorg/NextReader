@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/sources/domain/source_video.dart';
-import 'package:nextreader/features/video/presentation/video_redirect.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/sources/domain/source_video.dart';
+import 'package:omnira/features/video/presentation/video_redirect.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 Future<BuildContext> _owner(WidgetTester tester) async {
   await tester.pumpWidget(

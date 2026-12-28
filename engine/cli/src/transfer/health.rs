@@ -1,7 +1,7 @@
 //! Page through the engine's offline chapter scan. A terminal report contains
 //! counts and a bounded sample of finding IDs, never titles or chapter text.
 use crate::{CliError, CliResult, Context};
-use nextreader_engine::domain::{
+use omnira_engine::domain::{
     health::{ChapterHealthPage, ChapterHealthReason},
     shelf_query::{ShelfOrder, ShelfQuery, ShelfSnapshot},
 };
@@ -124,7 +124,7 @@ pub(super) fn repair(
     chapter: u32,
     preview_id: Option<String>,
 ) -> CliResult<Value> {
-    use nextreader_engine::domain::downloads::{DownloadQueue, DownloadState};
+    use omnira_engine::domain::downloads::{DownloadQueue, DownloadState};
 
     let index = chapter
         .checked_sub(1)

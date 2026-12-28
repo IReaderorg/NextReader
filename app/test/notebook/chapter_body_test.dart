@@ -1,7 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
+import 'package:omnira/design/chapter_body.dart';
 
 void main() {
   testWidgets(

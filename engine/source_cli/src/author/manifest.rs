@@ -1,16 +1,14 @@
 use super::{Options, Result, USAGE, module, read};
-use nextreader_source_host::capabilities::{Capability, Negotiation, SUPPORTED};
-use nextreader_source_host::dependencies::{self, Requirement};
-use nextreader_source_host::media::{ManifestReview, SourceTypes};
-use nextreader_source_host::policy::NetworkPolicy;
-use nextreader_source_host::preferences::Schema;
-use nextreader_source_host::protocol::ABI_VERSION;
-use nextreader_source_host::repository::{
+use omnira_source_host::capabilities::{Capability, Negotiation, SUPPORTED};
+use omnira_source_host::dependencies::{self, Requirement};
+use omnira_source_host::media::{ManifestReview, SourceTypes};
+use omnira_source_host::policy::NetworkPolicy;
+use omnira_source_host::preferences::Schema;
+use omnira_source_host::protocol::ABI_VERSION;
+use omnira_source_host::repository::{
     WASM_LIMIT, is_valid_source_id, manifest_origins, releases, verify_release_requirements,
 };
-use nextreader_source_host::runtime::{
-    InstallationReview, SourceContext, WasmSourceHost, sha256_hex,
-};
+use omnira_source_host::runtime::{InstallationReview, SourceContext, WasmSourceHost, sha256_hex};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -29,7 +27,7 @@ const REQUIREMENTS: &str = "release requirements differ from the selected guest.
 const UTILITIES: &str = "Prefer host.utilities v1 for JSON paths, XML, regex, encoding, dates, images, archives and playlists. Keep parsers and codecs out of the guest.";
 
 pub(super) struct Contract {
-    pub listings: Option<Vec<nextreader_source_host::protocol::Listing>>,
+    pub listings: Option<Vec<omnira_source_host::protocol::Listing>>,
     pub supported_types: Vec<String>,
     pub ireader_ids: Vec<i64>,
     pub review: ManifestReview,
@@ -48,9 +46,9 @@ pub(super) fn inspect(host: &WasmSourceHost, bytes: &[u8]) -> Result<Contract> {
     let installation =
         host.installation_review(bytes).map_err(|(operation, error)| match (operation, error.as_str()) {
             ("source.ireader", _) => "invalid source.ireader migration IDs. Use one to eight distinct positive integers",
-            (nextreader_source_host::preferences::ID, _) => "invalid guest preferences schema",
-            (nextreader_source_host::accounts::ID, _) => "invalid public device-account configuration",
-            (nextreader_source_host::discovery::ID, _) => "invalid guest discovery schema",
+            (omnira_source_host::preferences::ID, _) => "invalid guest preferences schema",
+            (omnira_source_host::accounts::ID, _) => "invalid public device-account configuration",
+            (omnira_source_host::discovery::ID, _) => "invalid guest discovery schema",
             (dependencies::ID, _) => "invalid source.dependencies contract. Declare required v1 and 1 to 16 distinct package IDs with valid versions and optional SHA-256 pins",
             (_, "source.selection_required") => "select a bundle variant with --source ID",
             (_, "source.incompatible") => "this guest needs an unsupported capability version",
@@ -347,7 +345,7 @@ fn write_package(output: &Path, bytes: &[u8]) -> Result<()> {
     const ERROR: &str =
         "cannot create package. Choose a new path in a writable directory that supports hard links";
     let parent = output.parent().ok_or(ERROR)?;
-    let temporary = parent.join(format!(".nextreader-build-{}.tmp", std::process::id()));
+    let temporary = parent.join(format!(".omnira-build-{}.tmp", std::process::id()));
     if temporary == output {
         return Err(ERROR);
     }

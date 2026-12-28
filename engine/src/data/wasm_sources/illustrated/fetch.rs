@@ -8,7 +8,7 @@ use crate::data::{
     cover,
     wasm_sources::{jobs::Job, transport},
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     cookies::CookieJar,
     http::{
         ControlledRequest, DEFAULT_MAX_COVER_BYTES, HttpBroker, HttpTransport, RawHttpResponse,
@@ -431,14 +431,21 @@ fn preview_lifetime(headers: &[(String, String)]) -> usize {
         } else if key.eq_ignore_ascii_case("set-cookie")
             || (key.eq_ignore_ascii_case("pragma") && value.eq_ignore_ascii_case("no-cache"))
             || (key.eq_ignore_ascii_case("vary")
-                && value.split(',').any(|name| matches!(
-                    name.trim().to_ascii_lowercase().as_str(), "*" | "authorization" | "cookie"
-                )))
+                && value.split(',').any(|name| {
+                    matches!(
+                        name.trim().to_ascii_lowercase().as_str(),
+                        "*" | "authorization" | "cookie"
+                    )
+                }))
         {
             return 0;
         }
     }
-    if expires && !explicit { 0 } else { ttl.saturating_sub(age) }
+    if expires && !explicit {
+        0
+    } else {
+        ttl.saturating_sub(age)
+    }
 }
 
 struct Wire<'a> {
@@ -488,7 +495,8 @@ impl HttpTransport for Wire<'_> {
                 _ => NETWORK,
             })?;
         if !self.saving && self.session.preview.is_some() {
-            self.ttl.fetch_min(preview_lifetime(&response.headers), Ordering::Relaxed);
+            self.ttl
+                .fetch_min(preview_lifetime(&response.headers), Ordering::Relaxed);
         }
         self.remaining
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {

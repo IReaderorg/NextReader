@@ -3,9 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/community/community_services.dart';
-import 'package:nextreader/features/community/presentation/art_detail.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/community/community_services.dart';
+import 'package:omnira/features/community/presentation/art_detail.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'community_fixture.dart';
 

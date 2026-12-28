@@ -3,7 +3,7 @@ use super::{
     MAX_PAGES, MAX_PUBLICATION, NetworkPolicy, Part, Purpose, Request, STALE, Segment, Source,
     Track, UNSUPPORTED, origin, player, render, validate_public_https_url,
 };
-use nextreader_source_host::http::{ControlledRequest, HttpTransport};
+use omnira_source_host::http::{ControlledRequest, HttpTransport};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

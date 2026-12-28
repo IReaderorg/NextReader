@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/preferences/presentation/reader_controls.dart'
+import 'package:omnira/features/preferences/presentation/reader_controls.dart'
     show PaletteChips;
-import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 /// The chapter slider and the within-chapter slider share the same space.
 Future<Slider> readerProgressSlider(WidgetTester tester) async {

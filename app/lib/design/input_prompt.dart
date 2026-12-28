@@ -1,4 +1,4 @@
-import 'package:nextreader/design/motion.dart';
+import 'package:omnira/design/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_strings.dart';

@@ -1,7 +1,7 @@
 //! Terminal commands select a scope. Eligibility, stale checks and the
 //! transactional write are owned by the shared downloads engine.
 use super::{Args, CliError, CliResult, Context, Subcommand, Value, contract, invalid, json};
-use nextreader_engine::domain::storage::{StoragePage, StoragePreview};
+use omnira_engine::domain::storage::{StoragePage, StoragePreview};
 
 #[derive(Subcommand)]
 pub(crate) enum StorageCommand {

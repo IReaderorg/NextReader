@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/features/reader/domain/reader_options.dart';
-import 'package:nextreader/features/reader/presentation/reader_navigation_controls.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/features/reader/domain/reader_options.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation_controls.dart';
+import 'package:omnira/settings.dart';
 
 import 'display_checks.dart' show checkDisplayOptions;
 import 'emphasis_checks.dart' show checkEmphasis;

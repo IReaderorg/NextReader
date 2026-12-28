@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/speech/domain/listening_book.dart';
-import 'package:nextreader/features/speech/domain/narration_sequence.dart';
-import 'package:nextreader/features/speech/domain/playback_controls.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
-import 'package:nextreader/features/speech/domain/speech_server.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/speech/domain/listening_book.dart';
+import 'package:omnira/features/speech/domain/narration_sequence.dart';
+import 'package:omnira/features/speech/domain/playback_controls.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/domain/speech_server.dart';
 
 import 'playback_test.dart' show TestSpeech;
 

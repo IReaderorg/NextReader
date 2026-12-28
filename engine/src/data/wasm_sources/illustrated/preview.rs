@@ -55,7 +55,10 @@ impl Index {
         let record: Self = serde_json::from_slice(bytes).ok()?;
         let mut seen = HashSet::new();
         if !digest(&record.chapter)
-            || !matches!(record.direction.as_deref(), None | Some("vertical" | "ltr" | "rtl"))
+            || !matches!(
+                record.direction.as_deref(),
+                None | Some("vertical" | "ltr" | "rtl")
+            )
             || !(1..=MAX_PAGES).contains(&record.pages.len())
             || record.pages.iter().any(|page| {
                 !digest(&page.key)
@@ -82,26 +85,40 @@ impl Preview {
         // A URL list from the original chapter API uses the existing linked
         // offline policy. Negotiated content must explicitly allow retention.
         // Never reconstruct prose from just a subset of its illustrations.
-        if omitted || pages.iter().any(|item| {
-            item.before_text.is_some() || item.after_text.is_some()
-        }) || descriptors.values().any(|page| {
-            !(page.track.download || reading.legacy)
-                || page.track.url.is_none()
-                || page.track.expires_at.is_some()
-                || page.track.deferred_key.is_some()
-                || page.review_origin.is_some()
-                || page.extractor.is_some()
-        }) {
+        if omitted
+            || pages
+                .iter()
+                .any(|item| item.before_text.is_some() || item.after_text.is_some())
+            || descriptors.values().any(|page| {
+                !(page.track.download || reading.legacy)
+                    || page.track.url.is_none()
+                    || page.track.expires_at.is_some()
+                    || page.track.deferred_key.is_some()
+                    || page.review_origin.is_some()
+                    || page.extractor.is_some()
+            })
+        {
             return None;
         }
         let index = serde_json::to_vec(&Index {
             chapter: chapter.key.clone(),
             direction: chapter.direction.clone(),
-            pages: pages.iter().map(|p| Leaf {
-                key: p.key.clone(), width: p.width, height: p.height,
-            }).collect(),
-        }).ok()?;
-        Some(Self { location, edition: sha256_hex(&index), index, offline: false })
+            pages: pages
+                .iter()
+                .map(|p| Leaf {
+                    key: p.key.clone(),
+                    width: p.width,
+                    height: p.height,
+                })
+                .collect(),
+        })
+        .ok()?;
+        Some(Self {
+            location,
+            edition: sha256_hex(&index),
+            index,
+            offline: false,
+        })
     }
 
     // Bind pages to the entire stable edition. Inserting or reordering a
@@ -112,7 +129,10 @@ impl Preview {
 
     pub(super) fn read(&self, dir: &str, key: &str) -> Option<Vec<u8>> {
         let stored = disk::read(
-            dir, &self.location.scope, &self.location.chapter, &self.page(key),
+            dir,
+            &self.location.scope,
+            &self.location.chapter,
+            &self.page(key),
         )?;
         let (header, image) = stored.split_at_checked(8)?;
         let expires = u64::from_be_bytes(header.try_into().ok()?);
@@ -122,9 +142,7 @@ impl Preview {
         Some(image.to_vec())
     }
 
-    pub(super) fn save(
-        &self, dir: &str, key: &str, png: &[u8], ttl: u64, cancelled: &AtomicBool,
-    ) {
+    pub(super) fn save(&self, dir: &str, key: &str, png: &[u8], ttl: u64, cancelled: &AtomicBool) {
         if self.offline || ttl == 0 || cancelled.load(std::sync::atomic::Ordering::Acquire) {
             return;
         }
@@ -133,8 +151,13 @@ impl Preview {
         bytes.extend_from_slice(&now.saturating_add(ttl).to_be_bytes());
         bytes.extend_from_slice(png);
         disk::save(
-            dir, &self.location.scope, &self.location.chapter,
-            &self.page(key), &self.index, &bytes, cancelled,
+            dir,
+            &self.location.scope,
+            &self.location.chapter,
+            &self.page(key),
+            &self.index,
+            &bytes,
+            cancelled,
         );
     }
 }
@@ -146,12 +169,18 @@ pub(super) fn reopen(
     source: Source,
     slot: &cache::Metadata,
 ) -> Result<Option<IllustratedPlan>, String> {
-    let Some(reading) = slot.reading.as_ref() else { return Ok(None) };
-    let Some(location) = reading.location.clone() else { return Ok(None) };
+    let Some(reading) = slot.reading.as_ref() else {
+        return Ok(None);
+    };
+    let Some(location) = reading.location.clone() else {
+        return Ok(None);
+    };
     let Some(index) = disk::load_index(dir, &location.scope, &location.chapter) else {
         return Ok(None);
     };
-    let Some(record) = Index::decode(&index) else { return Ok(None) };
+    let Some(record) = Index::decode(&index) else {
+        return Ok(None);
+    };
     let chapter = IllustratedChapter {
         title: request.chapter_title.clone(),
         key: record.chapter,
@@ -164,14 +193,17 @@ pub(super) fn reopen(
     let mut descriptors = HashMap::with_capacity(record.pages.len());
     for (ordinal, leaf) in record.pages.into_iter().enumerate() {
         let page_id = id(&("illustrated-local/v1", &binding, nonce, &leaf.key))?;
-        descriptors.insert(page_id.clone(), Page {
-            key: leaf.key.clone(),
-            ordinal: ordinal as u32,
-            segment: String::new(),
-            track: Track::default(),
-            review_origin: None,
-            extractor: None,
-        });
+        descriptors.insert(
+            page_id.clone(),
+            Page {
+                key: leaf.key.clone(),
+                ordinal: ordinal as u32,
+                segment: String::new(),
+                track: Track::default(),
+                review_origin: None,
+                extractor: None,
+            },
+        );
         pages.push(IllustratedPage {
             id: page_id,
             key: leaf.key,
@@ -184,28 +216,31 @@ pub(super) fn reopen(
     }
     let origins = super::index::allowed(&source)?;
     source.grant.current()?;
-    cache::remember(Session {
-        binding,
-        chapter_title: chapter.title.clone(),
-        next_title: None,
-        grant: source.grant,
-        work: source.work,
-        part: String::new(),
-        pages: descriptors,
-        download: None,
-        origins: origins.clone(),
-        extractors: HashMap::new(),
-        cancelled: Default::default(),
-        reads: Default::default(),
-        images: Default::default(),
-        linked: reading.link.clone(),
-        preview: Some(Preview {
-            location,
-            edition: sha256_hex(&index),
-            index,
-            offline: true,
-        }),
-    }, slot)?;
+    cache::remember(
+        Session {
+            binding,
+            chapter_title: chapter.title.clone(),
+            next_title: None,
+            grant: source.grant,
+            work: source.work,
+            part: String::new(),
+            pages: descriptors,
+            download: None,
+            origins: origins.clone(),
+            extractors: HashMap::new(),
+            cancelled: Default::default(),
+            reads: Default::default(),
+            images: Default::default(),
+            linked: reading.link.clone(),
+            preview: Some(Preview {
+                location,
+                edition: sha256_hex(&index),
+                index,
+                offline: true,
+            }),
+        },
+        slot,
+    )?;
     Ok(Some(IllustratedPlan {
         chapter,
         pages,

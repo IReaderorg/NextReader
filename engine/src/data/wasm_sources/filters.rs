@@ -5,8 +5,8 @@ use super::{
     WasmSourceFilter, WasmSourceSelection, host, map_book_page, source_guard, source_write_guard,
 };
 use crate::data::{telemetry::Layer, trace_scope};
-use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
-use nextreader_source_sdk::protocol::{
+use omnira_source_host::webview::WEBVIEW_REQUIRED_MARKER;
+use omnira_source_sdk::protocol::{
     ABI_VERSION, FilterDef, FilterValue, SourceRequest, SourceResponse,
 };
 use std::collections::HashSet;

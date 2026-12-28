@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
-import 'package:nextreader/design/controls.dart' hide notify;
-import 'package:nextreader/design/mira.dart';
-import 'package:nextreader/design/motion.dart' show LoadingBar;
-import 'package:nextreader/design/navigation.dart' show SectionHeader;
-import 'package:nextreader/design/theme.dart';
+import 'package:omnira/design/chapter_body.dart' show ReadingScope;
+import 'package:omnira/design/controls.dart' hide notify;
+import 'package:omnira/design/mira.dart';
+import 'package:omnira/design/motion.dart' show LoadingBar;
+import 'package:omnira/design/navigation.dart' show SectionHeader;
+import 'package:omnira/design/theme.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../security/presentation/security_controls.dart';

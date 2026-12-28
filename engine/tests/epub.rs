@@ -1,4 +1,4 @@
-use nextreader_engine::data::epub;
+use omnira_engine::data::epub;
 use std::io::{Cursor, Seek, SeekFrom, Write};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -76,7 +76,7 @@ fn reads_epub3_cover_image_without_treating_it_as_a_chapter() {
 
 #[test]
 fn exports_valid_epub_with_uncompressed_mime_first_and_escaped_markup() {
-    use nextreader_engine::domain::{Chapter, Manuscript};
+    use omnira_engine::domain::{Chapter, Manuscript};
     let book = Manuscript {
         title: "A < B & C".into(),
         author: "یک نویسنده".into(),
@@ -133,7 +133,7 @@ fn single_chapter(href: &str, chapter: &[u8]) -> Vec<u8> {
 
 #[test]
 fn hidden_headings_do_not_block_export_or_change_the_visible_chapter() {
-    use nextreader_engine::api;
+    use omnira_engine::api;
 
     let dir = tempfile::tempdir().expect("private library");
     let db = dir.path().join("library.db").display().to_string();
@@ -194,7 +194,7 @@ fn headings_follow_the_same_visibility_rules_as_body_text() {
 
 #[test]
 fn malformed_heading_retry_preserves_an_earlier_copy_and_its_marks() {
-    use nextreader_engine::{api, domain::Chapter};
+    use omnira_engine::{api, domain::Chapter};
 
     let dir = tempfile::tempdir().expect("private library");
     let db = dir.path().join("library.db").display().to_string();
@@ -309,7 +309,7 @@ fn rejects_ambiguous_manifests_and_excessively_complex_markup() {
 
 #[test]
 fn configured_export_keeps_navigation_valid_and_formats_only_the_exported_copy() {
-    use nextreader_engine::domain::{Chapter, EpubOptions, Manuscript};
+    use omnira_engine::domain::{Chapter, EpubOptions, Manuscript};
     use std::io::Read;
     let book = Manuscript {
         title: "A \"quoted\" title & a <tag>".into(),
@@ -390,7 +390,7 @@ fn a_long_visible_heading_remains_readable_in_the_body_and_survives_export() {
     let original = epub::parse(&single_chapter("c.xhtml", page.as_bytes())).expect("boundary");
     assert_eq!(original.chapters[0].title, at_limit);
     assert_eq!(original.chapters[0].text, "After");
-    let options = nextreader_engine::domain::EpubOptions {
+    let options = omnira_engine::domain::EpubOptions {
         numbered_chapters: true,
         ..Default::default()
     };
@@ -416,10 +416,8 @@ fn title_and_author_share_the_export_budget_before_a_first_import() {
             ("OEBPS/c.xhtml", b"<p>Story.</p>"),
         ]);
         std::fs::write(&path, bytes).expect("fixture");
-        let result = nextreader_engine::api::import_file(
-            db.display().to_string(),
-            path.display().to_string(),
-        );
+        let result =
+            omnira_engine::api::import_file(db.display().to_string(), path.display().to_string());
         if delta > 0 {
             assert!(result.is_err());
             assert!(!db.exists());
@@ -427,7 +425,7 @@ fn title_and_author_share_the_export_budget_before_a_first_import() {
             let book = result.expect("title and author fit");
             assert_eq!(book.title, title);
             assert_eq!(book.author, author);
-            nextreader_engine::api::release_idle_library(db.display().to_string());
+            omnira_engine::api::release_idle_library(db.display().to_string());
         }
     }
 }
@@ -446,7 +444,7 @@ fn utf16_chapters_must_also_fit_the_decoded_entry_budget() {
 
 #[test]
 fn export_does_not_create_a_chapter_the_reader_will_reject_for_excessive_tags() {
-    use nextreader_engine::domain::{Chapter, Manuscript};
+    use omnira_engine::domain::{Chapter, Manuscript};
     let mut book = Manuscript {
         title: "Sea".into(),
         author: String::new(),
@@ -467,7 +465,7 @@ fn export_does_not_create_a_chapter_the_reader_will_reject_for_excessive_tags() 
 
 #[test]
 fn a_failed_epub_writer_reports_only_the_stable_storage_error() {
-    use nextreader_engine::domain::{Chapter, Manuscript};
+    use omnira_engine::domain::{Chapter, Manuscript};
     let dir = tempfile::tempdir().expect("private destination");
     let path = dir.path().join("private.epub");
     std::fs::write(&path, b"retained").expect("existing");

@@ -157,7 +157,7 @@ fn project(url: &str, key: &str) -> Result<SyncProjectInput, String> {
 
 fn binding(origin: &str, session: &ProjectSession) -> [u8; 32] {
     Sha256::new()
-        .chain_update(b"nextreader/personal/v1\0")
+        .chain_update(b"omnira/personal/v1\0")
         .chain_update(origin)
         .chain_update(b"\0")
         .chain_update(&session.user_id)
@@ -595,7 +595,7 @@ enum Recovery<'a> {
 
 fn selection_token(local: &Local, client: &providers::Client) -> Result<Sha256, String> {
     let token = Sha256::new()
-        .chain_update(b"nextreader/recover-selected/v1")
+        .chain_update(b"omnira/recover-selected/v1")
         .chain_update(serde_json::to_vec(&local.status.selection).map_err(|_| INVALID)?);
     account_token(local, client, token)
 }
@@ -654,7 +654,7 @@ fn recovery(
         return Err(LIMIT.into());
     }
     let scope = match request {
-        Recovery::All(_) => Sha256::new().chain_update(b"nextreader/recover/v1"),
+        Recovery::All(_) => Sha256::new().chain_update(b"omnira/recover/v1"),
         Recovery::Options | Recovery::Selected(_, _) => selection_token(&local, &client)?
             .chain_update(existing.version.unwrap_or(-1).to_be_bytes()),
     };
@@ -819,7 +819,7 @@ pub fn run(
         let stamp = now()?.max(existing.version.unwrap_or_default().saturating_add(1));
         combined["timestamp"] = json!(stamp);
         // Keep the original account's identifier out of the public device label.
-        combined["deviceId"] = json!("NextReader");
+        combined["deviceId"] = json!("Omnira");
         transaction(db, Deferred, input_still_current)?;
         client.save(&combined, existing.version, stamp)?;
     }
@@ -833,7 +833,7 @@ pub fn run(
         if prefs.tracking {
             applied = applied.saturating_add(import_links(conn, &existing.document)?);
         }
-        let settings = settings.map(PersonalReader::for_nextreader);
+        let settings = settings.map(PersonalReader::for_omnira);
         let baseline = settings
             .map(|value| serde_json::to_string(&value))
             .transpose()

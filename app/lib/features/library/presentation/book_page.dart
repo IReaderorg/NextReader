@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderBox;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../../../app_services.dart';
 import '../../../design/controls.dart';
@@ -49,7 +49,7 @@ import 'chapter_actions/chapter_options.dart';
 import 'chapter_actions/chapter_bar.dart';
 import 'chapter_actions/chapter_jump.dart';
 
-import 'package:nextreader/design/chapter_list.dart';
+import 'package:omnira/design/chapter_list.dart';
 
 import 'chapter_actions/chapter_transfers.dart';
 

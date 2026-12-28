@@ -23,7 +23,7 @@ use args::{Action, Cli};
 use clap::{CommandFactory, FromArgMatches, error::ErrorKind};
 use context::Context;
 use error::{CliError, CliResult};
-use nextreader_engine::data::{
+use omnira_engine::data::{
     telemetry::{Layer, Metrics, Trace},
     trace_scope,
 };
@@ -110,7 +110,7 @@ fn start() -> u8 {
     output.spanish = cli.globals.locale.as_deref() == Some("es");
     if let Action::Completion { shell } = cli.command {
         let mut script = Vec::new();
-        clap_complete::generate(shell, &mut Cli::command(), "nextreader", &mut script);
+        clap_complete::generate(shell, &mut Cli::command(), "omnira", &mut script);
         if output.json {
             return output.finish(
                 "completion",

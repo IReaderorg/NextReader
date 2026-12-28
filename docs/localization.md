@@ -4,7 +4,7 @@ The app ships 31 interface catalogs using IReader’s existing translations. Sel
 
 ## Integration
 
-Import `package:nextreader/l10n/app_strings.dart`. Configure the Material app with the following bindings.
+Import `package:omnira/l10n/app_strings.dart`. Configure the Material app with the following bindings.
 
 | Material app property | Binding |
 | --- | --- |
@@ -34,7 +34,7 @@ Coverage varies by language. Missing translations use the English fallback for t
 
 Reuse an existing `AppStrings` accessor when it has the right meaning. For a new message, add a typed accessor in the feature’s `AppStrings` extension under `app/lib/l10n/`. Declare the file as a part of `app_strings.dart`. Pass the English fallback to `_text` or `_plural` and use the accessor through `context.l10n` in widgets.
 
-Add the same English message and its translations to `tool/l10n/nextreader/<feature>.json`. The first segment of each dotted key must match the filename. For example, `review.json` contains entries like this one.
+Add the same English message and its translations to `tool/l10n/omnira/<feature>.json`. The first segment of each dotted key must match the filename. For example, `review.json` contains entries like this one.
 
 ```json
 {

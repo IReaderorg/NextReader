@@ -5,7 +5,7 @@ use crate::data::{
     backup::{MAX_ARCHIVE_IMAGES, MAX_ARCHIVE_PIXELS},
     wasm_sources::parts::{self, Asset, ChapterImage, MAX_ALT, MAX_IMAGES, MAX_PIXELS, MAX_STORED},
 };
-use nextreader_source_host::http::DEFAULT_MAX_COVER_BYTES;
+use omnira_source_host::http::DEFAULT_MAX_COVER_BYTES;
 use scraper::ElementRef;
 use std::collections::{BTreeMap, HashMap};
 

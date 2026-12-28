@@ -173,7 +173,7 @@ fn valid_revision(value: &str) -> bool {
 }
 
 pub(super) fn revision() -> Option<&'static str> {
-    option_env!("NEXTREADER_REVISION").filter(|value| valid_revision(value))
+    option_env!("OMNIRA_REVISION").filter(|value| valid_revision(value))
 }
 
 #[derive(Debug, Deserialize, Serialize)]

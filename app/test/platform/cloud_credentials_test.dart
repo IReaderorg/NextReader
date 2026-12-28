@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/platform/cloud_credentials.dart';
+import 'package:omnira/platform/cloud_credentials.dart';
 
 import '../support/preference_fixtures.dart';
 

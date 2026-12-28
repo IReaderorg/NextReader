@@ -2,9 +2,9 @@
 //! opens a player, fetches content, or grants permission for a later request.
 use crate::capabilities::{self, Capability, Negotiation};
 use crate::policy::{NetworkPolicy, validate_public_https_url};
-use nextreader_source_sdk::media::{Advertisement, Part, Request, Response, VERSION, VideoChoice};
-use nextreader_source_sdk::page::{self, Action};
-use nextreader_source_sdk::protocol::{SourceManifest, SourceResponse};
+use omnira_source_sdk::media::{Advertisement, Part, Request, Response, VERSION, VideoChoice};
+use omnira_source_sdk::page::{self, Action};
+use omnira_source_sdk::protocol::{SourceManifest, SourceResponse};
 use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
 use serde::{Deserialize, Deserializer};
 use std::collections::HashSet;

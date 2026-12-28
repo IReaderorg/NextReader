@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/downloads/domain/downloads.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_transfer.dart';
+import 'package:omnira/features/downloads/domain/downloads.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_transfer.dart';
 
 void main() {
   test(

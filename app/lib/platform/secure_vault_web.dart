@@ -2,7 +2,7 @@ import '../bridge/http/http_api.dart' as http_api;
 import 'domain/secure_vault.dart';
 import 'vault_operations.dart';
 
-/// Server-backed vault used by the web UI when talking to `nextreader-server`.
+/// Server-backed vault used by the web UI when talking to `omnira-server`.
 final class PlatformVault implements SecureVault {
   PlatformVault(this._namespace);
 

@@ -1,7 +1,7 @@
 //! The persistent task ID is shared by retries. Only one invocation owns
 //! the right to poll and cancel its own attempt, even before a receipt.
 use super::{Action, Case, TRANSLATE, api};
-use nextreader_server::{ServerConfig, ServerState, instance, rpc};
+use omnira_server::{ServerConfig, ServerState, instance, rpc};
 use serde_json::{Value, json};
 use std::{
     io::{Read, Write},
@@ -171,8 +171,8 @@ fn lost_receipt_cleanup_cannot_cancel_a_replacement_or_other_operator() {
     let active = api::translation_state(case.db()).expect("reader operation");
     assert!(matches!(
         active.tasks[0].status,
-        nextreader_engine::domain::translation_service::TranslationTaskStatus::Running
-            | nextreader_engine::domain::translation_service::TranslationTaskStatus::Queued
+        omnira_engine::domain::translation_service::TranslationTaskStatus::Running
+            | omnira_engine::domain::translation_service::TranslationTaskStatus::Queued
     ));
     api::translation_control(case.db(), Action::Cancel, Some(id.clone()), None)
         .expect("reader cancel");

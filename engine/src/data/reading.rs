@@ -189,7 +189,7 @@ fn field(digest: &mut Sha256, value: &[u8]) {
 
 fn seed(row: &Row<'_>, db: &str, id: u32, index: u32) -> rusqlite::Result<Sha256> {
     let mut digest = Sha256::new()
-        .chain_update(b"nextreader/preload/v1\0")
+        .chain_update(b"omnira/preload/v1\0")
         .chain_update(id.to_be_bytes())
         .chain_update(index.to_be_bytes())
         .chain_update(row.get_ref(0)?.as_blob()?)

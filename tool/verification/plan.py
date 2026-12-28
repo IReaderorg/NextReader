@@ -107,13 +107,13 @@ def _rust(steps, selection, verify):
     workspace = "all_rust" in gates
     packages = set()
     if "contracts" in gates:
-        packages.add("nextreader_server")
+        packages.add("omnira_server")
     if "source_host" in gates or "cli" in gates:
-        packages.update(("nextreader_source_host", "nextreader_source_sdk", "nextreader_source_cli"))
+        packages.update(("omnira_source_host", "omnira_source_sdk", "omnira_source_cli"))
     if "cli" in gates:
-        packages.add("nextreader_cli")
+        packages.add("omnira_cli")
     if selection.rust:
-        packages.add("nextreader_engine")
+        packages.add("omnira_engine")
     if not workspace and not packages:
         return
     locked = ("--locked", "--jobs", "3")
@@ -138,20 +138,20 @@ def _rust(steps, selection, verify):
         if selection.rust:
             integration = [arg for target in sorted(selection.rust) for arg in ("--test", target)]
             steps.append(Step("rust.test", (
-                "cargo", "test", "-p", "nextreader_engine", *locked, "--lib", *integration,
+                "cargo", "test", "-p", "omnira_engine", *locked, "--lib", *integration,
             ), "engine", ("rust.fixture",)))
-        for name, package in (("server", "nextreader_server"), ("sources", "nextreader_source_host"),
-                              ("sdk", "nextreader_source_sdk"), ("source-cli", "nextreader_source_cli"),
-                              ("cli", "nextreader_cli")):
+        for name, package in (("server", "omnira_server"), ("sources", "omnira_source_host"),
+                              ("sdk", "omnira_source_sdk"), ("source-cli", "omnira_source_cli"),
+                              ("cli", "omnira_cli")):
             if package in packages:
                 steps.append(Step(name + ".test", ("cargo", "test", "-p", package, *locked),
                                   "engine", ("rust.fixture",)))
     if "lan" in gates:
         steps.append(Step("server.build", (
-            "cargo", "build", "-p", "nextreader_server", *locked,
+            "cargo", "build", "-p", "omnira_server", *locked,
         ), "engine"))
         steps.append(Step("web.lan", (
-            "python", "-B", "../tool/test_lan.py", "<cargo-target>/debug/nextreader-server",
+            "python", "-B", "../tool/test_lan.py", "<cargo-target>/debug/omnira-server",
         ), "engine", ("server.build",)))
 
 

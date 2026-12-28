@@ -3,16 +3,16 @@
 Create one snapshot from a [fixture recipe](fixtures.md), then copy it into a new developer profile for each worker. The original database is seeded in a disposable directory. This command accepts no existing database, source profile, backup or file path.
 
 ```sh
-nextreader dev fixture snapshot create baseline --books 100 --chapters 1000 --seed 42
-nextreader dev fixture snapshot create scale --preset large
-nextreader dev fixture snapshot list --json
-nextreader dev fixture snapshot inspect baseline
-nextreader --profile worker-a dev fixture snapshot restore baseline --dry-run
-nextreader --profile worker-a dev fixture snapshot restore baseline
-nextreader --profile worker-b dev fixture snapshot restore baseline
-nextreader --profile worker-a database verify
-nextreader dev fixture snapshot remove baseline --dry-run
-nextreader dev fixture snapshot remove baseline --yes
+omnira dev fixture snapshot create baseline --books 100 --chapters 1000 --seed 42
+omnira dev fixture snapshot create scale --preset large
+omnira dev fixture snapshot list --json
+omnira dev fixture snapshot inspect baseline
+omnira --profile worker-a dev fixture snapshot restore baseline --dry-run
+omnira --profile worker-a dev fixture snapshot restore baseline
+omnira --profile worker-b dev fixture snapshot restore baseline
+omnira --profile worker-a database verify
+omnira dev fixture snapshot remove baseline --dry-run
+omnira dev fixture snapshot remove baseline --yes
 ```
 
 Use short, nonprivate names. The snapshot and profile names follow the same rules and occupy separate namespaces. Creation refuses to replace an existing snapshot. Restoration requires a fresh `--profile` name, even with `--yes`. For an existing profile, choose a new destination or use the separate [profile reset workflow](fixtures.md) to reseed it.

@@ -2,8 +2,8 @@
 //! controls before a user can choose any parser. No browser profile is used.
 use crate::media::ManifestReview;
 use crate::policy::{NetworkPolicy, validate_public_https_url};
-use nextreader_source_sdk::page::{Action, Command, Operation, VERSION};
-use nextreader_source_sdk::protocol::SourceResponse;
+use omnira_source_sdk::page::{Action, Command, Operation, VERSION};
+use omnira_source_sdk::protocol::SourceResponse;
 use scraper::{Html, Node};
 use std::collections::HashSet;
 

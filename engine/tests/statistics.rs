@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::restore::{RestoreNotice, RestoreNoticeKind},
     data::statistics::open,
@@ -403,14 +403,14 @@ fn competing_writers_keep_the_highest_checkpoint() {
 
 fn backup_file(folder: &tempfile::TempDir, db: &str, name: &str) -> String {
     let path = folder.path().join(name);
-    let bytes = nextreader_engine::data::backup::export(db).expect("export");
+    let bytes = omnira_engine::data::backup::export(db).expect("export");
     std::fs::write(&path, bytes).expect("archive");
     path.display().to_string()
 }
 
 #[test]
 fn review_then_restore_sessions_once_with_local_goals_winning_and_longest_checkpoint_preserved() {
-    use nextreader_engine::data::backup::restore;
+    use omnira_engine::data::backup::restore;
     let (folder, db, id) = fixture();
     let mut src = open(&db).expect("open");
     let dst = folder.path().join("other.db").display().to_string();
@@ -466,7 +466,7 @@ fn review_then_restore_sessions_once_with_local_goals_winning_and_longest_checkp
     let revised = reading_statistics(&mut src, MONDAY).expect("current source");
     assert_eq!(
         revised.insights.as_ref().expect("profile").buddy,
-        nextreader_engine::domain::statistics::ReadingPrompt::ContinueStreak
+        omnira_engine::domain::statistics::ReadingPrompt::ContinueStreak
     );
     assert_eq!(
         reading_statistics(&mut target, MONDAY).expect("merged once"),
@@ -476,7 +476,7 @@ fn review_then_restore_sessions_once_with_local_goals_winning_and_longest_checkp
 
 #[test]
 fn deleting_a_book_preserves_only_numeric_activity_and_still_restores_without_books() {
-    use nextreader_engine::data::backup::restore;
+    use omnira_engine::data::backup::restore;
     use std::io::Read;
     let (folder, db, id) = fixture();
     let mut src = open(&db).expect("open");
@@ -484,7 +484,7 @@ fn deleting_a_book_preserves_only_numeric_activity_and_still_restores_without_bo
     api::remove_book(db.clone(), id).expect("remove");
     let archive = backup_file(&folder, &db, "statistics.nrb");
     let bytes = std::fs::read(&archive).expect("read");
-    assert_eq!(&bytes[..12], b"NextReader\x1a\x05");
+    assert_eq!(&bytes[..12], b"OmniraBook\x1a\x05");
     let mut raw = Vec::new();
     flate2::read::GzDecoder::new(&bytes[12..])
         .read_to_end(&mut raw)
@@ -518,7 +518,7 @@ fn deleting_a_book_preserves_only_numeric_activity_and_still_restores_without_bo
 
 #[test]
 fn a_late_session_failure_rolls_back_books_goals_and_checkpoints_and_can_retry() {
-    use nextreader_engine::data::backup::restore;
+    use omnira_engine::data::backup::restore;
     let (folder, db, id) = fixture();
     let mut src = open(&db).expect("open");
     save_reading_goals(
@@ -560,7 +560,7 @@ fn a_late_session_failure_rolls_back_books_goals_and_checkpoints_and_can_retry()
 
 #[test]
 fn unavailable_chapters_are_excluded_and_source_replacement_keeps_completion_credit() {
-    use nextreader_engine::{
+    use omnira_engine::{
         data::backup::restore,
         domain::{
             linked::{LinkedChapter, LinkedDetails},
@@ -637,7 +637,7 @@ fn unavailable_chapters_are_excluded_and_source_replacement_keeps_completion_cre
 #[test]
 fn malformed_session_frames_and_unsupported_headers_are_rejected_before_opening_a_database() {
     use flate2::{Compression, read::GzDecoder, write::GzEncoder};
-    use nextreader_engine::data::backup::{export, restore};
+    use omnira_engine::data::backup::{export, restore};
     use std::io::{Read, Write};
     let (folder, db, id) = fixture();
     let mut repo = open(&db).expect("open");
@@ -683,7 +683,7 @@ fn malformed_session_frames_and_unsupported_headers_are_rejected_before_opening_
 
 #[test]
 fn duplicate_session_ids_never_cross_books_and_conflicting_merge_reverts_everything() {
-    use nextreader_engine::data::backup::restore;
+    use omnira_engine::data::backup::restore;
     let (folder, db, id) = fixture();
     let mut src = open(&db).expect("open");
     record_reading(&mut src, reading(id, 1, MONDAY, 12000, 1.0)).expect("session");
@@ -709,7 +709,7 @@ fn duplicate_session_ids_never_cross_books_and_conflicting_merge_reverts_everyth
 
 #[test]
 fn a_newer_chapter_in_an_existing_linked_book_remains_portable_if_destination_toc_is_shorter() {
-    use nextreader_engine::{
+    use omnira_engine::{
         data::backup::restore,
         domain::linked::{LinkedChapter, LinkedDetails},
     };
@@ -762,7 +762,7 @@ fn a_newer_chapter_in_an_existing_linked_book_remains_portable_if_destination_to
 }
 
 fn linked_reading(db: &str, order: [&str; 3], index: u32, key: u32, elapsed: u32) -> u32 {
-    use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
+    use omnira_engine::domain::linked::{LinkedChapter, LinkedDetails};
     let details = LinkedDetails {
         genres: None,
         publication_status: None,
@@ -820,7 +820,7 @@ fn restored_sessions_count_distinct_chapter_keys_after_reordering_and_replay() {
         }
         let merged = backup_file(&folder, &dst, "merged.nrb");
         let fresh = path("fresh.db");
-        nextreader_engine::data::backup::restore(&fresh, &merged, true).expect("reopen");
+        omnira_engine::data::backup::restore(&fresh, &merged, true).expect("reopen");
         let stats = api::reading_statistics(fresh, MONDAY).expect("restored");
         assert_eq!((stats.chapters, stats.words), (expected, expected * 5));
     }
@@ -828,7 +828,7 @@ fn restored_sessions_count_distinct_chapter_keys_after_reordering_and_replay() {
 
 #[test]
 fn reordered_session_checkpoints_require_the_same_chapter_key() {
-    use nextreader_engine::data::backup::restore;
+    use omnira_engine::data::backup::restore;
     let folder = tempfile::tempdir().expect("workspace");
     let path = |name: &str| folder.path().join(name).display().to_string();
     let dst = path("local.db");
@@ -862,7 +862,7 @@ fn reordered_session_checkpoints_require_the_same_chapter_key() {
 
 #[test]
 fn an_unmatched_chapter_cannot_extend_an_attached_checkpoint() {
-    use nextreader_engine::data::backup::restore;
+    use omnira_engine::data::backup::restore;
     let folder = tempfile::tempdir().expect("workspace");
     let path = |name: &str| folder.path().join(name).display().to_string();
     let dst = path("local.db");
@@ -962,7 +962,7 @@ fn detached_history_does_not_suppress_the_first_local_completion() {
 
 #[test]
 fn detached_history_rejects_another_or_unprovable_key_for_the_same_session() {
-    use nextreader_engine::data::backup::restore;
+    use omnira_engine::data::backup::restore;
     let folder = tempfile::tempdir().expect("workspace");
     let path = |name: &str| folder.path().join(name).display().to_string();
     let dst = path("local.db");
@@ -994,7 +994,7 @@ fn detached_history_rejects_another_or_unprovable_key_for_the_same_session() {
         if code == "unknown" {
             assert_eq!(
                 &std::fs::read(&archive).expect("old format")[..12],
-                b"NextReader\x1a\x05"
+                b"OmniraBook\x1a\x05"
             );
         }
         for apply in [false, true] {
@@ -1031,7 +1031,7 @@ fn detached_history_extends_the_same_key_once_despite_an_ordinal_change() {
 
 #[test]
 fn detached_history_attaches_at_the_exact_new_slot_and_accepts_a_live_checkpoint() {
-    use nextreader_engine::domain::linked::LinkedChapter;
+    use omnira_engine::domain::linked::LinkedChapter;
     let folder = tempfile::tempdir().expect("workspace");
     let path = |name: &str| folder.path().join(name).display().to_string();
     let dst = path("local.db");
@@ -1082,7 +1082,7 @@ fn detached_history_attaches_at_the_exact_new_slot_and_accepts_a_live_checkpoint
 
 #[test]
 fn detached_history_upgrades_only_on_apply_and_detects_changed_identity() {
-    use nextreader_engine::data::sqlite::evict_path;
+    use omnira_engine::data::sqlite::evict_path;
     let folder = tempfile::tempdir().expect("workspace");
     let path = |name: &str| folder.path().join(name).display().to_string();
     let dst = path("local.db");
@@ -1101,7 +1101,7 @@ fn detached_history_upgrades_only_on_apply_and_detects_changed_identity() {
     let plan = api::restore_backup_preview(dst.clone(), archive.clone()).expect("review");
     assert_eq!(version(), 24);
     api::restore_backup_checked(dst.clone(), archive.clone(), plan.preview_id).expect("apply");
-    assert_eq!(version(), nextreader_engine::data::sqlite::SCHEMA_VERSION);
+    assert_eq!(version(), omnira_engine::data::sqlite::SCHEMA_VERSION);
     let plan = api::restore_backup_preview(dst.clone(), archive.clone()).expect("replay");
     assert_eq!(
         conn.execute(
@@ -1121,7 +1121,7 @@ fn detached_history_upgrades_only_on_apply_and_detects_changed_identity() {
 
 #[test]
 fn detached_history_promotion_and_link_append_roll_back_together() {
-    use nextreader_engine::domain::linked::LinkedChapter;
+    use omnira_engine::domain::linked::LinkedChapter;
     let folder = tempfile::tempdir().expect("workspace");
     let path = |name: &str| folder.path().join(name).display().to_string();
     let dst = path("local.db");
@@ -1183,13 +1183,13 @@ fn detached_history_explicit_removal_drops_pending_identity_and_keeps_numeric_ac
     merge_history(&dst, &backup_file(&folder, &src, "incoming.nrb"));
     assert_eq!(
         &api::backup_library(dst.clone()).expect("pending")[..12],
-        b"NextReader\x1a\x0f"
+        b"OmniraBook\x1a\x0f"
     );
     api::remove_book(dst.clone(), id).expect("forget identity");
     let removed = backup_file(&folder, &dst, "removed.nrb");
     assert_eq!(
         &std::fs::read(&removed).expect("old numeric format")[..12],
-        b"NextReader\x1a\x05"
+        b"OmniraBook\x1a\x05"
     );
     let other = path("empty.db");
     merge_history(&other, &removed);
@@ -1209,7 +1209,7 @@ fn detached_history_explicit_removal_drops_pending_identity_and_keeps_numeric_ac
 #[test]
 fn detached_history_requires_its_version_and_bounded_scoped_identity() {
     use flate2::{Compression, read::GzDecoder, write::GzEncoder};
-    use nextreader_engine::data::backup::restore;
+    use omnira_engine::data::backup::restore;
     use std::io::{Read, Write};
     let folder = tempfile::tempdir().expect("workspace");
     let path = |name: &str| folder.path().join(name).display().to_string();
@@ -1226,10 +1226,10 @@ fn detached_history_requires_its_version_and_bounded_scoped_identity() {
             .expect("simulate a pre-27 source link");
     }
     let mut plain = api::backup_library(src.clone()).expect("linked");
-    assert_eq!(&plain[..12], b"NextReader\x1a\x05");
+    assert_eq!(&plain[..12], b"OmniraBook\x1a\x05");
     merge_history(&dst, &backup_file(&folder, &src, "incoming.nrb"));
     let bytes = api::backup_library(dst).expect("pending");
-    assert_eq!(&bytes[..12], b"NextReader\x1a\x0d");
+    assert_eq!(&bytes[..12], b"OmniraBook\x1a\x0d");
     let mut frames = Vec::new();
     GzDecoder::new(&bytes[12..])
         .read_to_end(&mut frames)
@@ -1299,7 +1299,7 @@ fn replacing_a_link_invalidates_an_approved_session_merge() {
 
 #[test]
 fn goals_only_preview_does_not_upgrade_a_v6_library_or_invent_time_from_history() {
-    use nextreader_engine::data::backup::restore;
+    use omnira_engine::data::backup::restore;
     let (folder, db, id) = fixture();
     api::set_position(db.clone(), id, 1, 0.95).expect("existing history");
     let previous = rusqlite::Connection::open(&db).expect("SQLite");
@@ -1332,7 +1332,7 @@ fn goals_only_preview_does_not_upgrade_a_v6_library_or_invent_time_from_history(
     );
     assert_eq!(version(), 6);
     restore(&db, &archive, true).expect("apply");
-    assert_eq!(version(), nextreader_engine::data::sqlite::SCHEMA_VERSION);
+    assert_eq!(version(), omnira_engine::data::sqlite::SCHEMA_VERSION);
     let stats = reading_statistics(&mut open(&db).expect("open"), MONDAY).expect("summary");
     assert_eq!(stats.goals, goals);
     assert_eq!(

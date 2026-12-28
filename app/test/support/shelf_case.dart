@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_mutations.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_mutations.dart';
 
 Future<void> verifyShelf(
   LibraryRepository library,

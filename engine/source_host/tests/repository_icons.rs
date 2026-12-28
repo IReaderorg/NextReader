@@ -1,4 +1,4 @@
-use nextreader_source_host::repository::parse_repository_index;
+use omnira_source_host::repository::parse_repository_index;
 use serde_json::{Value, json};
 
 // The old packaged row has icon_url and no pins. Keep the existing identity,
@@ -7,7 +7,7 @@ fn packaged_row() -> Value {
     json!({
         "repo_version":1,
         "sources":[{
-            "id":"org.nextreader.en.freewebnovel","name":"FreeWebNovel","version":1,"abi":1,
+            "id":"org.omnira.en.freewebnovel","name":"FreeWebNovel","version":1,"abi":1,
             "lang":"en","origins":["https://books.example.test"],
             "wasm_url":"https://repo.example.test/source.wasm","sha256":"a".repeat(64),
             "icon_url":"https://repo.example.test/icon.png"
@@ -45,7 +45,7 @@ fn invalid_optional_artwork_does_not_invalidate_the_source_or_expose_bad_links()
 
 #[test]
 fn metadata_pins_are_optional_and_restricted_to_the_exact_index_origin() {
-    use nextreader_source_host::repository::parse_repository_with_icons;
+    use omnira_source_host::repository::parse_repository_with_icons;
     let review = |raw: &Value| {
         parse_repository_with_icons(
             raw.to_string().as_bytes(),

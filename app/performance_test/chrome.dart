@@ -1,10 +1,10 @@
 // Only the render probe mounts these input-blocked synthetic scenes.
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/navigation.dart';
-import 'package:nextreader/features/reader/presentation/auto_scroll.dart';
-import 'package:nextreader/features/reader/presentation/reader_chapter.dart';
-import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/navigation.dart';
+import 'package:omnira/features/reader/presentation/auto_scroll.dart';
+import 'package:omnira/features/reader/presentation/reader_chapter.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation.dart';
 
 Never _blocked() => throw StateError('unexpected interaction');
 

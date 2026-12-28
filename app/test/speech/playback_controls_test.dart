@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/speech/domain/playback_controls.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/domain/playback_controls.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
 
-import 'package:nextreader/features/speech/presentation/text_windows.dart';
+import 'package:omnira/features/speech/presentation/text_windows.dart';
 
 import 'playback_test.dart' show TestSpeech;
 

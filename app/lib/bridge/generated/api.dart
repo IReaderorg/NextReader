@@ -3,10 +3,12 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import 'data/chapter_images.dart';
 import 'data/drive.dart';
 import 'data/kv.dart';
 import 'data/restore.dart';
 import 'data/wasm_sources.dart';
+import 'data/wasm_sources/illustrated/selected.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
@@ -58,7 +60,7 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `measured_query`, `plugin_consent`, `portable_recovery`, `selected_portable_recovery`
+// These functions are ignored because they are not marked as `pub`: `illustrated_page_variant`, `measured_query`, `plugin_consent`, `portable_recovery`, `selected_portable_recovery`
 
 Future<String> createLockVerifier({required String secret}) =>
     RustLib.instance.api.crateApiCreateLockVerifier(secret: secret);
@@ -1699,6 +1701,18 @@ Future<ProviderIdentity?> wasmSourceIdentity({
   bookUrl: bookUrl,
 );
 
+Future<IllustratedChapterOpen> wasmIllustratedOpenChapter({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required IllustratedChapterRequest request,
+}) => RustLib.instance.api.crateApiWasmIllustratedOpenChapter(
+  db: db,
+  dir: dir,
+  selection: selection,
+  request: request,
+);
+
 Future<IllustratedIndex> wasmIllustratedIndex({
   required String dir,
   required WasmSourceSelection selection,
@@ -1814,6 +1828,16 @@ Future<Uint8List> wasmIllustratedReadPage({
   required WasmSourceSelection selection,
   required IllustratedRead request,
 }) => RustLib.instance.api.crateApiWasmIllustratedReadPage(
+  dir: dir,
+  selection: selection,
+  request: request,
+);
+
+Future<Uint8List> wasmIllustratedReadTrimmedPage({
+  required String dir,
+  required WasmSourceSelection selection,
+  required IllustratedRead request,
+}) => RustLib.instance.api.crateApiWasmIllustratedReadTrimmedPage(
   dir: dir,
   selection: selection,
   request: request,

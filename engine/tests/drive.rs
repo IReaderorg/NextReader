@@ -1,5 +1,5 @@
 //! These tests never use an installed library or contact Google.
-use nextreader_engine::data::{cloud_sync, drive};
+use omnira_engine::data::{cloud_sync, drive};
 #[cfg(target_os = "windows")]
 use url::Url;
 
@@ -103,7 +103,7 @@ fn a_new_attempt_invalidates_previous_state_and_never_connects_on_a_redirect_alo
 #[cfg(target_os = "windows")]
 #[test]
 fn tokens_are_local_and_sign_out_stops_new_requests_without_contacting_a_provider() {
-    use nextreader_engine::data::credentials;
+    use omnira_engine::data::credentials;
     let (_root, db, revision) = library();
     let saved =
         drive::save_token(&db, "private-access", Some("private-refresh"), revision).expect("save");

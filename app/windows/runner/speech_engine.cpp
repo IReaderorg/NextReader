@@ -20,7 +20,7 @@
 #include "speech_server.h"
 #include "speech_store.h"
 
-namespace nextreader {
+namespace omnira {
 namespace {
 using namespace winrt::Windows::Media;
 using namespace winrt::Windows::Media::SpeechSynthesis;
@@ -837,4 +837,4 @@ bool SpeechEngine::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) noe
     return true;
   }
 }
-}  // namespace nextreader
+}  // namespace omnira

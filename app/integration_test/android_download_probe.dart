@@ -8,22 +8,22 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart'
     show debugPrintSynchronously, kDebugMode;
 import 'package:flutter/widgets.dart';
-import 'package:nextreader/bridge/api_client.dart' as api;
-import 'package:nextreader/bridge/engine.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/downloads/data/engine_downloads.dart';
-import 'package:nextreader/features/downloads/domain/downloads.dart';
-import 'package:nextreader/features/library/domain/library_diagnostics.dart';
-import 'package:nextreader/features/platform/platform_services.dart';
-import 'package:nextreader/features/sources/data/wasm_backend_native.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/bridge/api_client.dart' as api;
+import 'package:omnira/bridge/engine.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/downloads/data/engine_downloads.dart';
+import 'package:omnira/features/downloads/domain/downloads.dart';
+import 'package:omnira/features/library/domain/library_diagnostics.dart';
+import 'package:omnira/features/platform/platform_services.dart';
+import 'package:omnira/features/sources/data/wasm_backend_native.dart';
+import 'package:omnira/l10n/app_strings.dart';
 import 'package:path_provider/path_provider.dart';
 
-const _run = String.fromEnvironment('NEXTREADER_PROBE_ID');
+const _run = String.fromEnvironment('OMNIRA_PROBE_ID');
 const _source = 'test.fixture.novel';
 const _origin = 'https://fixture.example.test';
 const _chapters = 96;
-const _ready = 'nextreader-download-ready-1';
+const _ready = 'omnira-download-ready-1';
 
 void _check(bool ok) {
   if (!ok) throw const FormatException();
@@ -46,7 +46,7 @@ Future<String> _small(File file) async {
 enum _Boot { entry, binding, directories, cache, ticket, connected, failed }
 
 void _boot(_Boot stage) =>
-    debugPrintSynchronously('NextReader jobs $_run ${stage.name}');
+    debugPrintSynchronously('Omnira jobs $_run ${stage.name}');
 
 Future<void> main() async {
   if (!kDebugMode ||
@@ -66,7 +66,7 @@ Future<void> main() async {
     _boot(_Boot.directories);
     final path = await files.resolveSymbolicLinks();
     _check(
-      RegExp(r'^/data/(user/0|data)/dev\.nextreader\.app\.probe\.jobs/files$')
+      RegExp(r'^/data/(user/0|data)/dev\.omnira\.app\.probe\.jobs/files$')
           .hasMatch(path),
     );
     _boot(_Boot.cache);

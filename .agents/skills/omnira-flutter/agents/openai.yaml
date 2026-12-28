@@ -1,0 +1,4 @@
+interface:
+  display_name: "Omnira Flutter"
+  short_description: "Design and verify adaptive Omnira screens"
+  default_prompt: "Use $omnira-flutter to implement and verify this Omnira change."

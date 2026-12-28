@@ -42,7 +42,7 @@ class AndroidFailure(unittest.TestCase):
     def test_only_stage_and_bounded_case_numbers_are_retained(self):
         for reason in ("install", "launch", "process", "log", "timeout 0", "timeout 53", "case 12", "empty"):
             with self.subTest(reason=reason):
-                raw = f"sensitive\nNextReader Android failure {reason}\r\nsensitive\n".encode()
+                raw = f"sensitive\nOmnira Android failure {reason}\r\nsensitive\n".encode()
                 hint = self.report(raw)
                 self.assertIn(f"Android probe {reason}.", hint)
                 self.assertIn(hint, self.progress)
@@ -50,7 +50,7 @@ class AndroidFailure(unittest.TestCase):
                 self.assertEqual(self.report(raw, 0), "")
 
     def test_bad_markers_do_not_supply_hints(self):
-        line = b"NextReader Android failure "
+        line = b"Omnira Android failure "
         for raw in (line + b"case 12345\n", line + b"case 0\n", line + b"case 01\n",
                     line + b"case 12 sensitive\n", line + b"sensitive\n", line + b"launch",
                     b"!" * 8192 + line + b"log\n", line + b"timeout -1\n"):
@@ -109,7 +109,7 @@ function adb {
     $global:LASTEXITCODE = 0
     if ($args -contains 'start') { return 'Status: timeout' }
     if ($args -contains 'force-stop') {
-        if ($args[-1] -cne 'dev.nextreader.app.probe') { throw 'Wrong cleanup target' }
+        if ($args[-1] -cne 'dev.omnira.app.probe') { throw 'Wrong cleanup target' }
         $global:stopped++
         return
     }
@@ -125,15 +125,15 @@ function adb {
     }
     if ($args -notcontains 'logcat') { throw 'Unexpected command' }
     'sensitive'
-    'NextReader probe old passed (99 cases)'
-    "NextReader probe $global:ticket passed (1 cases) sensitive"
-    "NextReader progress $global:ticket 4"
+    'Omnira probe old passed (99 cases)'
+    "Omnira probe $global:ticket passed (1 cases) sensitive"
+    "Omnira progress $global:ticket 4"
     if ($mode -in 'passed','lost','multiple','exited') {
         $global:reported = $true
-        "NextReader probe $global:ticket passed (5 cases)"
+        "Omnira probe $global:ticket passed (5 cases)"
     }
-    if ($mode -eq 'case') { "NextReader probe $global:ticket failed (5 cases) at 3" }
-    if ($mode -eq 'empty') { "NextReader probe $global:ticket failed (0 cases) at 0" }
+    if ($mode -eq 'case') { "Omnira probe $global:ticket failed (5 cases) at 3" }
+    if ($mode -eq 'empty') { "Omnira probe $global:ticket failed (0 cases) at 0" }
 }
 $global:stopped=0
 foreach ($mode in 'passed','case','empty','timeout','lost','multiple','exited') {
@@ -153,9 +153,9 @@ foreach ($mode in 'passed','case','empty','timeout','lost','multiple','exited') 
             self.assertIn(b"failure lost", output.stdout)
             self.assertIn(b"failure multiple", output.stdout)
             self.assertIn(b"success exited", output.stdout)
-            self.assertEqual(output.stdout.count(b"NextReader probe passed"), 2)
+            self.assertEqual(output.stdout.count(b"Omnira probe passed"), 2)
             for reason in (b"case 3", b"empty", b"timeout 4"):
-                self.assertIn(b"NextReader Android failure " + reason, output.stdout)
+                self.assertIn(b"Omnira Android failure " + reason, output.stdout)
 
     def test_render_disconnect_requires_proof_before_cleanup_and_success(self):
         with tempfile.TemporaryDirectory() as work:
@@ -186,8 +186,8 @@ function adb {
     if ($args -notcontains 'logcat') { throw 'Unexpected command' }
     if ($global:phase -eq 'before') { $global:LASTEXITCODE = 1; return }
     $global:reported = $true
-    "NextReader render $global:ticket " + '{"seq":0,"kind":"start","workload":{}}'
-    "NextReader render $global:ticket " + '{"seq":1,"kind":"complete"}'
+    "Omnira render $global:ticket " + '{"seq":0,"kind":"start","workload":{}}'
+    "Omnira render $global:ticket " + '{"seq":1,"kind":"complete"}'
 }
 $global:stopped=0
 foreach ($global:phase in 'before','after','exited') {

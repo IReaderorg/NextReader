@@ -1,10 +1,10 @@
-use nextreader_source_sdk::Source;
-use nextreader_source_sdk::host::{html::Node, http, settings, webview};
-use nextreader_source_sdk::protocol::{
+use omnira_source_sdk::Source;
+use omnira_source_sdk::host::{html::Node, http, settings, webview};
+use omnira_source_sdk::protocol::{
     BookDetails, BookPage, ChapterPage, ChapterPageContent, FilterDef, FilterValue,
     HostHttpRequest, Listing, SourceManifest,
 };
-use nextreader_source_sdk::simple::{
+use omnira_source_sdk::simple::{
     SimpleHtmlSite, encode_query_component, extract_chapters, extract_details, resolve_relative,
 };
 
@@ -222,6 +222,6 @@ fn chapters(base: &str, html: &str) -> Result<ChapterPage, String> {
 }
 
 #[cfg(not(feature = "extensions"))]
-nextreader_source_sdk::export_source!(FixtureNovel);
+omnira_source_sdk::export_source!(FixtureNovel);
 #[cfg(feature = "extensions")]
-nextreader_source_sdk::export_extended_source!(FixtureNovel);
+omnira_source_sdk::export_extended_source!(FixtureNovel);

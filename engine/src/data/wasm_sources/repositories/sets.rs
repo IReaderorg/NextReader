@@ -3,8 +3,8 @@
 //! rather than combining requirements from unrelated releases.
 use super::{InstalledWasmSource, Release, fetch, sha256_hex};
 use crate::domain::repositories::RepositoryMember;
-use nextreader_source_host::{dependencies::Requirement, repository::DependencySnapshot};
-use nextreader_source_sdk::protocol::ABI_VERSION;
+use omnira_source_host::{dependencies::Requirement, repository::DependencySnapshot};
+use omnira_source_sdk::protocol::ABI_VERSION;
 use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_MEMBERS: usize = 32;
@@ -144,7 +144,7 @@ impl<'a> Resolver<'a> {
                 && !self.held.contains(entry.id.as_str())
                 && old.version < entry.version
                 && old.sha256 != entry.sha256
-                && nextreader_source_host::repository::same_grants(
+                && omnira_source_host::repository::same_grants(
                     old.approved_origins.first(),
                     entry.origins.first(),
                 )

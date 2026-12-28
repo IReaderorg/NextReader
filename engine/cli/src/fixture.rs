@@ -1,11 +1,11 @@
 //! Single owner for private, disposable benchmark and development libraries.
 pub(crate) mod legacy;
 pub(crate) mod profile;
-pub(crate) use nextreader_engine::data::dev_fixture::{Preset, Recipe, VERSION};
+pub(crate) use omnira_engine::data::dev_fixture::{Preset, Recipe, VERSION};
 pub(crate) use profile::resolve;
 
 use crate::{CliError, CliResult};
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::dev_fixture::{self, Error},
     domain::diagnostics::{LibraryDiagnostics, LibraryHealth},
@@ -127,7 +127,7 @@ impl Fixture {
     }
 
     pub(crate) fn from_recipe(recipe: Recipe, cancelled: impl FnMut() -> bool) -> CliResult<Self> {
-        let root = directory(None, "nextreader-dev-", profile::GENERATION_DIGITS)?;
+        let root = directory(None, "omnira-dev-", profile::GENERATION_DIGITS)?;
         let db = root.path().join("library.sqlite3");
         let db = db
             .to_str()

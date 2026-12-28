@@ -1,5 +1,5 @@
 use super::*;
-use nextreader_source_sdk::protocol::{ChapterItem, ChapterPage};
+use omnira_source_sdk::protocol::{ChapterItem, ChapterPage};
 
 #[test]
 fn publication_labels_preserve_known_states_and_ignore_other_source_text() {
@@ -132,7 +132,7 @@ fn chapter_count_individual_fields_and_aggregate_text_are_bounded() {
 
 #[test]
 fn only_an_approved_gui_challenge_can_contain_an_origin() {
-    use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
+    use omnira_source_host::webview::WEBVIEW_REQUIRED_MARKER;
     let origins = vec!["https://fixture.example.test".to_owned()];
     let marker = format!(
         r#"{WEBVIEW_REQUIRED_MARKER}{{"url":"https://fixture.example.test/check","timeout_ms":5000}}"#

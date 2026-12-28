@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     data::speech_service as speech,
     domain::speech_service::{SpeechProvider as Kind, SpeechServer},
 };
@@ -408,9 +408,7 @@ fn gradio_stops_oversized_live_events_before_downloading_any_file() {
 
 #[test]
 fn seven_day_cleanup_requires_a_current_review_and_preserves_the_saved_voice() {
-    use nextreader_engine::{
-        api, data::sqlite::evict_path, domain::speech_profiles::SpeechProfile,
-    };
+    use omnira_engine::{api, data::sqlite::evict_path, domain::speech_profiles::SpeechProfile};
     use std::{fs, time::SystemTime};
 
     let root = tempfile::tempdir().expect("profile directory");

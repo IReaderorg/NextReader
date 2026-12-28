@@ -4,7 +4,7 @@ import 'dart:convert' show utf8;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';

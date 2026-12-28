@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/features/tracking/data/authorization.dart';
-import 'package:nextreader/features/tracking/domain/tracking.dart';
-import 'package:nextreader/features/tracking/presentation/tracking_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/features/tracking/data/authorization.dart';
+import 'package:omnira/features/tracking/domain/tracking.dart';
+import 'package:omnira/features/tracking/presentation/tracking_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
 
 import 'tracking_fixture.dart';
 

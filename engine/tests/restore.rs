@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::restore::{RestoreNoticeKind, restore},
 };
@@ -111,7 +111,7 @@ fn aborting_a_late_chapter_rolls_back_the_entire_restore_and_all_metadata() {
         db.clone(),
         "Already here".into(),
         "A".into(),
-        vec![nextreader_engine::domain::Chapter {
+        vec![omnira_engine::domain::Chapter {
             title: "Initial".into(),
             text: "Existing content.".into(),
         }],
@@ -226,7 +226,7 @@ fn both_restore_previews_refuse_unusable_profiles_without_replacement() {
 
 #[test]
 fn prepared_restores_hold_the_validated_input_and_replan_after_intervening_edits() {
-    use nextreader_engine::data::restore::PreparedRestore;
+    use omnira_engine::data::restore::PreparedRestore;
     let (source, source_db, legacy) = fixture(vec![book("/harbour")]);
     restore(&source_db, &legacy, true).expect("source");
     let portable = source.path().join("archive.nrb");

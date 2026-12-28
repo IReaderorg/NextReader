@@ -7,7 +7,7 @@ use rusqlite::{
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
-const UPDATES_AFTER_KEY: &str = "nextreader.updatesAfter.v1";
+const UPDATES_AFTER_KEY: &str = "omnira.updatesAfter.v1";
 const UNDISMISSED_UPDATE: &str = "NOT EXISTS (
     SELECT 1 FROM dismissed_updates d
     WHERE d.book_id=c.book_id AND d.ordinal=c.ordinal AND d.added_at=c.added_at
@@ -550,7 +550,7 @@ fn activity_clear_scope(conn: &Connection, history: bool) -> Result<ActivityClea
     let mut statement = conn.prepare(&sql).map_err(db_error)?;
     let mut rows = statement.query([after]).map_err(db_error)?;
     let mut hash = Sha256::new();
-    hash.update(b"nextreader.activity.clear.v1");
+    hash.update(b"omnira.activity.clear.v1");
     hash.update([u8::from(history)]);
     hash.update(after.to_bits().to_le_bytes());
     let mut count = 0u32;

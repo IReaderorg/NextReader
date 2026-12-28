@@ -1,6 +1,6 @@
 mod pagination;
 use crate::cookies::CookieJar;
-use nextreader_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
+use omnira_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
 pub use pagination::Continuations;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

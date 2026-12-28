@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::restore::RestoreNoticeKind,
     domain::{
@@ -74,7 +74,7 @@ fn portable_rules_follow_the_book_and_local_terms_win_on_repeat_restore() {
     )
     .expect("server");
     let data = api::backup_library(original.clone()).expect("backup");
-    assert!(data.starts_with(b"NextReader\x1a\x0a"));
+    assert!(data.starts_with(b"OmniraBook\x1a\x0a"));
     std::fs::write(&backup, &data).expect("archive");
     let first = book(&db, "Another book");
     assert_eq!(id, first);
@@ -166,7 +166,7 @@ fn two_rule_scopes_cannot_claim_the_same_book_in_preview_or_restore() {
     put(&origin, Some(first), "ferry", "boat");
     put(&origin, Some(second), "ferry", "ship");
     let archive = api::backup_library(origin).expect("backup");
-    let (magic, body) = archive.split_at(b"NextReader\x1a\x0a".len());
+    let (magic, body) = archive.split_at(b"OmniraBook\x1a\x0a".len());
     let mut bytes = Vec::new();
     flate2::read::GzDecoder::new(body)
         .read_to_end(&mut bytes)

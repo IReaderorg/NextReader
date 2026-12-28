@@ -1,5 +1,5 @@
 //! An explicit recovery can fill missing legacy text. Duplicate restore stays additive.
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::restore::{PreparedRestore, checked_error, restore},
     domain::{
@@ -125,7 +125,7 @@ fn legacy_preview_distinguishes_an_oversized_file_from_invalid_input() {
     };
     std::fs::File::create(&file)
         .expect("fixture")
-        .set_len(nextreader_engine::data::legacy::MAX_FILE_BYTES as u64 + 1)
+        .set_len(omnira_engine::data::legacy::MAX_FILE_BYTES as u64 + 1)
         .expect("over the file bound");
     assert_eq!(preview(), "restore.limit");
     std::fs::write(&file, [0xff]).expect("malformed fixture");
@@ -695,7 +695,7 @@ fn a_simultaneous_download_and_undo_both_invalidate_original_approval() {
     );
     api::downloads_control(
         db.clone(),
-        nextreader_engine::domain::downloads::DownloadAction::Cancel,
+        omnira_engine::domain::downloads::DownloadAction::Cancel,
         Some(id),
     )
     .expect("cancel");

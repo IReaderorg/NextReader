@@ -72,7 +72,7 @@ fn recipient(
     }
     Ok(Recipient {
         binding: fingerprint(
-            b"nextreader/provider-online/recipient/v1\0",
+            b"omnira/provider-online/recipient/v1\0",
             &(id, &digest, revision, &owner, &state),
         )?,
         digest,
@@ -110,7 +110,7 @@ impl<'a> Review<'a> {
         // Check the reviewed target before contacting it, then check the
         // catalog fingerprint again before fetching any chapter.
         let target = fingerprint(
-            b"nextreader/provider-online/target/v1\0",
+            b"omnira/provider-online/target/v1\0",
             &(db, dir, selection, &draft, &recipient.binding),
         )?;
         if expected.is_some_and(|token| !token.starts_with(&target)) {
@@ -143,7 +143,7 @@ impl<'a> Review<'a> {
         let (mut rows, next_start) = candidates(&self.draft, &local, remote)?;
         protect_missing(conn, id, &mut rows)?;
         let snapshot = fingerprint(
-            b"nextreader/provider-online/review/v1\0",
+            b"omnira/provider-online/review/v1\0",
             &(&self.target, &self.source.binding, title, &rows, next_start),
         )?;
         let target_titles = rows

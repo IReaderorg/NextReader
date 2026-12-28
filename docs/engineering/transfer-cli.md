@@ -5,17 +5,17 @@ The CLI uses the same book parsers, chapter health checks, portable backup forma
 ## Import and export
 
 ```sh
-nextreader import book.epub --dry-run
-nextreader import book.epub --json
-nextreader import document.pdf
-nextreader import story.md
-nextreader export --book 42 --format epub --output chapter-collection.epub
-nextreader export --book 42 --no-cover --no-toc --numbered-chapters --relaxed-spacing --output sample.epub
-nextreader export --book 42 --font-family sans-serif --font-size 18 --heading-percent 140 --paragraph-spacing 75 --output styled.epub
-nextreader export --book 42 --chapter 2,5 --translated --output selection.epub --dry-run --json
-nextreader export --book 42 --chapter 2,5 --translated --output selection.epub --preview-id REVIEW_ID
-nextreader health scan --book 42 --json
-nextreader health scan --all --page-size 20 --json
+omnira import book.epub --dry-run
+omnira import book.epub --json
+omnira import document.pdf
+omnira import story.md
+omnira export --book 42 --format epub --output chapter-collection.epub
+omnira export --book 42 --no-cover --no-toc --numbered-chapters --relaxed-spacing --output sample.epub
+omnira export --book 42 --font-family sans-serif --font-size 18 --heading-percent 140 --paragraph-spacing 75 --output styled.epub
+omnira export --book 42 --chapter 2,5 --translated --output selection.epub --dry-run --json
+omnira export --book 42 --chapter 2,5 --translated --output selection.epub --preview-id REVIEW_ID
+omnira health scan --book 42 --json
+omnira health scan --all --page-size 20 --json
 ```
 
 - Import accepts EPUB, CBZ, PDF, TXT and Markdown. Text and Markdown use UTF-8 or UTF-16 with a byte order mark. Both the original and decoded text must fit within 32 MiB. A dry run parses the document and validates its content identity. The result gives the chapter count. An actual import also returns the book ID. Repeating an identical import reuses the same book.
@@ -30,14 +30,14 @@ nextreader health scan --all --page-size 20 --json
 ## Archive workflow
 
 ```sh
-nextreader backup create --output library.nrb
-nextreader backup create --no-covers --output compact.nrb
-nextreader library export --no-covers --output portable.nrb
-nextreader backup inspect library.nrb --json
-nextreader backup preview library.nrb --json
+omnira backup create --output library.nrb
+omnira backup create --no-covers --output compact.nrb
+omnira library export --no-covers --output portable.nrb
+omnira backup inspect library.nrb --json
+omnira backup preview library.nrb --json
 # After reviewing the counts and warnings, set PREVIEW_ID to result.previewId.
-nextreader backup restore library.nrb --preview-id "$PREVIEW_ID" --dry-run --json
-nextreader backup restore library.nrb --preview-id "$PREVIEW_ID" --yes --json
+omnira backup restore library.nrb --preview-id "$PREVIEW_ID" --dry-run --json
+omnira backup restore library.nrb --preview-id "$PREVIEW_ID" --yes --json
 ```
 
 Create defaults to `backup.nrb` and uses the library’s saved cover preference. New libraries include covers. Use `--no-covers` to skip covers in one archive. This preserves the saved preference, original images and source links. An older server rejects that option. A dry run checks the library and destination without writing a snapshot.
@@ -61,9 +61,9 @@ use a copy of the archive containing offline text. Run the dry run in the
 same profile as the eventual write.
 
 ```sh
-nextreader backup recover-missing complete.gz --dry-run --json
+omnira backup recover-missing complete.gz --dry-run --json
 # Check result.books and result.chapters, then set TEXT_ID to result.previewId.
-nextreader backup recover-missing complete.gz --preview-id "$TEXT_ID" --yes --json
+omnira backup recover-missing complete.gz --preview-id "$TEXT_ID" --yes --json
 ```
 
 To recover a subset, request the eligible archive slots first. Include
@@ -71,10 +71,10 @@ To recover a subset, request the eligible archive slots first. Include
 `--page-size` and the returned `nextOffset` as `--offset`.
 
 ```sh
-nextreader --mode local backup recover-missing complete.gz --dry-run --choices --include-names --json
+omnira --mode local backup recover-missing complete.gz --dry-run --choices --include-names --json
 # Use the returned previewId and only the slots you reviewed.
-nextreader backup recover-missing complete.gz --slot 0 --slot 2 --preview-id "$CHOICES_ID" --dry-run
-nextreader backup recover-missing complete.gz --slot 0 --slot 2 --preview-id "$CHOICES_ID" --yes
+omnira backup recover-missing complete.gz --slot 0 --slot 2 --preview-id "$CHOICES_ID" --dry-run
+omnira backup recover-missing complete.gz --slot 0 --slot 2 --preview-id "$CHOICES_ID" --yes
 ```
 
 Slot numbers are specific to one archive and may have gaps. Selected
@@ -99,10 +99,10 @@ chapter identities still match. It skips replacements, images and books with
 download jobs. Existing text, metadata and the download queue stay unchanged.
 
 ```sh
-nextreader backup recover-missing library.nrb --dry-run --choices --json
+omnira backup recover-missing library.nrb --dry-run --choices --json
 # Set CHOICES_ID to result.previewId. Replace 0 and 2 with reviewed slot numbers.
-nextreader backup recover-missing library.nrb --slot 0 --slot 2 --preview-id "$CHOICES_ID" --dry-run --json
-nextreader backup recover-missing library.nrb --slot 0 --slot 2 --preview-id "$CHOICES_ID" --yes --json
+omnira backup recover-missing library.nrb --slot 0 --slot 2 --preview-id "$CHOICES_ID" --dry-run --json
+omnira backup recover-missing library.nrb --slot 0 --slot 2 --preview-id "$CHOICES_ID" --yes --json
 ```
 
 Each choice shows a slot and a chapter count. For private viewing, add
@@ -126,25 +126,25 @@ Use `--mode local --include-names` with `--choices` to see private names.
 Text recovery IDs and legacy backups are ineligible.
 
 ```sh
-nextreader backup recover-missing library.nrb --illustrated --dry-run --choices --json
+omnira backup recover-missing library.nrb --illustrated --dry-run --choices --json
 # Use the returned previewId and a reviewed slot.
-nextreader backup recover-missing library.nrb --illustrated --slot 2 --preview-id "$ILLUSTRATED_ID" --dry-run --json
-nextreader backup recover-missing library.nrb --illustrated --slot 2 --preview-id "$ILLUSTRATED_ID" --yes --json
+omnira backup recover-missing library.nrb --illustrated --slot 2 --preview-id "$ILLUSTRATED_ID" --dry-run --json
+omnira backup recover-missing library.nrb --illustrated --slot 2 --preview-id "$ILLUSTRATED_ID" --yes --json
 ```
 
 ## When the application cannot open
 
-1. Run `nextreader recovery inspect --json` for a read-only integrity check. Check the reported database status before attempting a restore. A lock, active writer or incompatible schema requires separate attention.
+1. Run `omnira recovery inspect --json` for a read-only integrity check. Check the reported database status before attempting a restore. A lock, active writer or incompatible schema requires separate attention.
 2. Preserve the affected data directory, including SQLite sidecar files. Close any process using it before making a filesystem copy. Keep the original unchanged if the database is damaged or inconsistent.
-3. Validate a known backup with `nextreader backup inspect library.nrb`.
+3. Validate a known backup with `omnira backup inspect library.nrb`.
 4. Preview in a **new data directory** and check the counts. Apply only after reviewing the plan.
 
 ```sh
-nextreader --data-dir ./recovered backup preview library.nrb --json
+omnira --data-dir ./recovered backup preview library.nrb --json
 # Review this destination and use its own preview ID.
-nextreader --data-dir ./recovered backup restore library.nrb --preview-id "$RECOVERY_PREVIEW_ID" --yes
-nextreader --data-dir ./recovered database verify
-nextreader --data-dir ./recovered health scan --all
+omnira --data-dir ./recovered backup restore library.nrb --preview-id "$RECOVERY_PREVIEW_ID" --yes
+omnira --data-dir ./recovered database verify
+omnira --data-dir ./recovered health scan --all
 ```
 
 `canRestoreHere` describes the database condition. Profile ownership, application locks, disk space and archive validation still apply. Recovery inspection does not repair databases or reset credentials. Portable backups contain private reading material. Keep them in protected storage.
@@ -170,7 +170,7 @@ The engine limits EPUB input and backups to 128 MiB each, PDF and plain text to 
 Run the focused checks from the repository root. Tests use synthetic data, temporary profiles and an ephemeral loopback server.
 
 ```sh
-cargo test --manifest-path engine/Cargo.toml --locked -p nextreader_cli --test transfer --jobs 2
-cargo test --manifest-path engine/Cargo.toml --locked -p nextreader_cli --bin nextreader --jobs 2 transfer
-cargo test --manifest-path engine/Cargo.toml --locked -p nextreader_server --lib --jobs 2 terminal::transfer
+cargo test --manifest-path engine/Cargo.toml --locked -p omnira_cli --test transfer --jobs 2
+cargo test --manifest-path engine/Cargo.toml --locked -p omnira_cli --bin omnira --jobs 2 transfer
+cargo test --manifest-path engine/Cargo.toml --locked -p omnira_server --lib --jobs 2 terminal::transfer
 ```

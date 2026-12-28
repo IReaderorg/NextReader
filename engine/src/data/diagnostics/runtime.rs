@@ -14,7 +14,7 @@ use crate::{
         downloads::{MAX_JOBS, MAX_PENDING},
     },
 };
-use nextreader_source_host::repository::is_valid_source_id;
+use omnira_source_host::repository::is_valid_source_id;
 use rusqlite::{Connection, ErrorCode, InterruptHandle, OpenFlags};
 use std::{
     fs, io,

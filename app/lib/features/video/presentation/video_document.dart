@@ -469,19 +469,19 @@ const _mediaScript = r'''
 
   function notify(name, value) {
     if (embedded) {
-      window.parent.postMessage('nextreader.' + name + (value == null ? '' : ':' + value), '*');
+      window.parent.postMessage('omnira.' + name + (value == null ? '' : ':' + value), '*');
     } else if (window.flutter_inappwebview && name === 'action') {
-      window.flutter_inappwebview.callHandler('nextReaderVideoAction', value);
+      window.flutter_inappwebview.callHandler('omniraVideoAction', value);
     } else if (window.flutter_inappwebview && name === 'item') {
-      window.flutter_inappwebview.callHandler('nextReaderVideoItem');
+      window.flutter_inappwebview.callHandler('omniraVideoItem');
     } else if (window.flutter_inappwebview && name === 'text') {
-      window.flutter_inappwebview.callHandler('nextReaderVideoText', value);
+      window.flutter_inappwebview.callHandler('omniraVideoText', value);
     } else if (window.flutter_inappwebview && name === 'status') {
-      window.flutter_inappwebview.callHandler('nextReaderVideoStatus', value);
+      window.flutter_inappwebview.callHandler('omniraVideoStatus', value);
     } else if (window.flutter_inappwebview && name === 'seek') {
-      window.flutter_inappwebview.callHandler('nextReaderVideoSeek', value);
+      window.flutter_inappwebview.callHandler('omniraVideoSeek', value);
     } else if (window.flutter_inappwebview && name === 'progress') {
-      window.flutter_inappwebview.callHandler('nextReaderVideoProgress', value);
+      window.flutter_inappwebview.callHandler('omniraVideoProgress', value);
     }
   }
 
@@ -1589,7 +1589,7 @@ const _mediaScript = r'''
     }
   }
 
-  window.nextReaderMedia = command;
+  window.omniraMedia = command;
   if (embedded) {
     window.addEventListener('message', event => {
       if (event.source !== window.parent || typeof event.data !== 'string') return;

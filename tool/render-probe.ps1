@@ -16,9 +16,9 @@ param(
     [switch] $Chrome
 )
 $ErrorActionPreference = 'Stop'
-$package = 'dev.nextreader.app.probe'
+$package = 'dev.omnira.app.probe'
 $nonce = [Guid]::NewGuid().ToString('N')
-$marker = "NextReader render $nonce "
+$marker = "Omnira render $nonce "
 $problem = 'probe_unavailable'
 $ownedProcess = $null
 
@@ -49,7 +49,7 @@ try {
     if ($LASTEXITCODE) { throw 'Probe installation failed.' }
 
     $problem = 'probe_launch_failed'
-    adb -s $Device shell am start -S -W -n "$package/dev.nextreader.app.MainActivity" *> $null
+    adb -s $Device shell am start -S -W -n "$package/dev.omnira.app.MainActivity" *> $null
     if ($LASTEXITCODE) { throw 'Probe launch failed.' }
     $process = adb -s $Device shell pidof $package 2>$null
     if ($LASTEXITCODE -or $process -isnot [string] -or $process -notmatch '^\d+$') {

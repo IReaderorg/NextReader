@@ -14,7 +14,7 @@ fn worker_paths_preserve_ireader_edition_names_without_double_encoding() {
             "unknown_openai chatgpt",
             "unknown_openai%20chatgpt",
         ),
-        ("nextreader", "unknown_nextreader", "unknown_nextreader"),
+        ("omnira", "unknown_omnira", "unknown_omnira"),
         (
             "ollama (local llm)",
             "7_0_ollama local llm",

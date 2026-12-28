@@ -66,7 +66,7 @@ enum Palette {
 
   const Palette([this.iReaderId]);
 
-  /// Built-in theme identity in IReader. Existing NextReader presets use names.
+  /// Built-in theme identity in IReader. Existing Omnira presets use names.
   final int? iReaderId;
 
   static const classics = <Palette>[
@@ -172,12 +172,12 @@ abstract final class Space {
 abstract final class ReaderDesign {
   static const _family = 'Roboto';
   static const _arabic = 'NotoNaskhArabic';
-  static const _bengali = 'NextReader UI Bengali';
-  static const _devanagari = 'NextReader UI Devanagari';
-  static const _malayalam = 'NextReader UI Malayalam';
-  static const _tamil = 'NextReader UI Tamil';
-  static const _sinhala = 'NextReader UI Sinhala';
-  static const _thai = 'NextReader UI Thai';
+  static const _bengali = 'Omnira UI Bengali';
+  static const _devanagari = 'Omnira UI Devanagari';
+  static const _malayalam = 'Omnira UI Malayalam';
+  static const _tamil = 'Omnira UI Tamil';
+  static const _sinhala = 'Omnira UI Sinhala';
+  static const _thai = 'Omnira UI Thai';
   static const proseFallback = [
     _arabic,
     _bengali,
@@ -187,10 +187,10 @@ abstract final class ReaderDesign {
     _sinhala,
     _thai,
   ];
-  static const _jp = 'NextReader UI JP';
-  static const _kr = 'NextReader UI KR';
-  static const _sc = 'NextReader UI SC';
-  static const _tc = 'NextReader UI TC';
+  static const _jp = 'Omnira UI JP';
+  static const _kr = 'Omnira UI KR';
+  static const _sc = 'Omnira UI SC';
+  static const _tc = 'Omnira UI TC';
 
   /// Resolve only the active label's scripts. JP also carries the arrows
   /// and rating star in English fallback messages. The regional faces

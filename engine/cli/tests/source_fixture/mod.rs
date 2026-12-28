@@ -1,5 +1,5 @@
 //! Real compiled module, controlled pages and an isolated CLI data directory.
-use nextreader_source_host::{protocol::HostHttpResponse, repository::SourceInstaller};
+use omnira_source_host::{protocol::HostHttpResponse, repository::SourceInstaller};
 use serde_json::Value;
 use std::{path::Path, process::Command, time::Duration};
 
@@ -11,14 +11,14 @@ pub const FILE: &str = concat!(
 );
 
 pub fn run(root: &Path, args: &[&str], code: i32) -> Value {
-    let child = Command::new(env!("CARGO_BIN_EXE_nextreader"))
+    let child = Command::new(env!("CARGO_BIN_EXE_omnira"))
         .arg("--data-dir")
         .arg(root)
         .arg("--json")
-        .env("NEXTREADER_DEV_HOME", root.join("unused"))
+        .env("OMNIRA_DEV_HOME", root.join("unused"))
         .args(args)
         .output()
-        .expect("run nextreader");
+        .expect("run omnira");
     for channel in [&child.stdout, &child.stderr] {
         let output = String::from_utf8_lossy(channel);
         assert!(!output.contains("sensitive-example"));

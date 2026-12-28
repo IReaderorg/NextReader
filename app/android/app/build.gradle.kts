@@ -5,7 +5,7 @@ plugins {
 }
 
 val readerTarget = providers.gradleProperty("target").orNull?.replace('\\', '/').orEmpty()
-val nextreaderNano = providers.gradleProperty("nextreaderNano").orNull == "true"
+val omniraNano = providers.gradleProperty("omniraNano").orNull == "true"
 val flutterRoot = rootProject.projectDir.parentFile
 val readerEntrypoint = readerTarget.isEmpty() ||
     flutterRoot.resolve(readerTarget).canonicalFile == flutterRoot.resolve("lib/main.dart").canonicalFile
@@ -13,8 +13,8 @@ val renderProbe = Regex("""(?:^|/)performance_test/render_probe\.dart$""").conta
 
 val startupProbe = Regex("""(?:^|/)performance_test/startup_probe\.dart$""").containsMatchIn(readerTarget)
 
-val speechOwner = providers.environmentVariable("NEXTREADER_SPEECH_ID").orNull.orEmpty()
-val downloadOwner = providers.environmentVariable("NEXTREADER_DOWNLOAD_ID").orNull.orEmpty()
+val speechOwner = providers.environmentVariable("OMNIRA_SPEECH_ID").orNull.orEmpty()
+val downloadOwner = providers.environmentVariable("OMNIRA_DOWNLOAD_ID").orNull.orEmpty()
 val integrationTarget = Regex("""(?:^|/)integration_test/android_probe\.dart$""").containsMatchIn(readerTarget)
 val downloadTarget = Regex("""(?:^|/)integration_test/android_download_probe\.dart$""").containsMatchIn(readerTarget)
 require(downloadTarget == downloadOwner.isNotEmpty() &&
@@ -27,11 +27,11 @@ if (speechOwner.isNotEmpty()) {
 }
 
 android {
-    namespace = "dev.nextreader.app"
+    namespace = "dev.omnira.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
     sourceSets.getByName("main").java.srcDir(
-        if (nextreaderNano) "src/nano/kotlin" else "src/basic/kotlin"
+        if (omniraNano) "src/nano/kotlin" else "src/basic/kotlin"
     )
 
     compileOptions {
@@ -56,19 +56,19 @@ android {
             ndk.abiFilters.addAll(flutterAbis)
         }
         applicationId = when {
-            startupProbe -> "dev.nextreader.app.probe.startup"
-            renderProbe -> "dev.nextreader.app.probe"
-            else -> "dev.nextreader.app"
+            startupProbe -> "dev.omnira.app.probe.startup"
+            renderProbe -> "dev.omnira.app.probe"
+            else -> "dev.omnira.app"
         }
         if (startupProbe) {
-            val owner = providers.environmentVariable("NEXTREADER_STARTUP_ID").orNull.orEmpty()
+            val owner = providers.environmentVariable("OMNIRA_STARTUP_ID").orNull.orEmpty()
             require(owner.matches(Regex("[a-f0-9]{32}"))) { "Missing startup identifier." }
             manifestPlaceholders["startupOwner"] = "startup-v1-$owner"
         }
         manifestPlaceholders["readerLabel"] = if (renderProbe || startupProbe) "Omnira tests" else "Omnira"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = if (nextreaderNano) maxOf(26, flutter.minSdkVersion) else flutter.minSdkVersion
+        minSdk = if (omniraNano) maxOf(26, flutter.minSdkVersion) else flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -160,7 +160,7 @@ flutter {
 
 dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
-    if (nextreaderNano) implementation("com.google.mlkit:genai-prompt:1.0.0")
+    if (omniraNano) implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("androidx.work:work-runtime:2.12.0")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.media3:media3-session:1.6.1")

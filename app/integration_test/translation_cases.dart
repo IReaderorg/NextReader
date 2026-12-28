@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/translation/data/saved_translations_store.dart';
-import 'package:nextreader/features/translation/domain/saved_translation.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/translation/data/saved_translations_store.dart';
+import 'package:omnira/features/translation/domain/saved_translation.dart';
 
 const _original = '🌊 Harbor footbridge 海';
 const _translated = '🌊 Puente del puerto';
@@ -31,7 +31,7 @@ void translationTests() {
     late EngineSavedTranslationRepository saved;
 
     setUp(() async {
-      dir = await Directory.systemTemp.createTemp('nextreader-translations-');
+      dir = await Directory.systemTemp.createTemp('omnira-translations-');
       addTearDown(() => dir.delete(recursive: true));
       library = NativeLibrary(database: '${dir.path}/library.sqlite3');
       addTearDown(library.releaseIdleConnections);

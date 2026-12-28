@@ -4,9 +4,9 @@
 //! - Content-addressed custom reader font storage (`<data-dir>/reader-fonts-v1/`)
 
 use crate::ServerState;
-use nextreader_engine::data::credentials as cloud;
-use nextreader_engine::data::kv::{self, KvEntry, LegacySource};
-use nextreader_engine::data::{library_access, reader_fonts};
+use omnira_engine::data::credentials as cloud;
+use omnira_engine::data::kv::{self, KvEntry, LegacySource};
+use omnira_engine::data::{library_access, reader_fonts};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -16,8 +16,8 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 
 const MAX_VALUE_BYTES: usize = 64 * 1024;
-const CLOUD_NAMESPACE: &str = "nextreader_cloud";
-const TRACKING_NAMESPACE: &str = "nextreader_tracking";
+const CLOUD_NAMESPACE: &str = "omnira_cloud";
+const TRACKING_NAMESPACE: &str = "omnira_tracking";
 
 type VaultMap = BTreeMap<String, BTreeMap<String, String>>;
 
@@ -193,7 +193,7 @@ pub(crate) fn prepare_cloud_service(state: &ServerState) -> Result<(), String> {
 /// successful import is idempotent if the process exits before replacement.
 /// A damaged provider stays in the old vault until repaired or disconnected.
 pub(crate) fn prepare_tracking_service(state: &ServerState) -> Result<(), String> {
-    use nextreader_engine::domain::tracking::Tracker;
+    use omnira_engine::domain::tracking::Tracker;
     const STORAGE: &str = "tracking.storage";
     let _guard = state
         .platform_lock
@@ -208,13 +208,9 @@ pub(crate) fn prepare_tracking_service(state: &ServerState) -> Result<(), String
     if let Some(namespace) = vault.get_mut(TRACKING_NAMESPACE) {
         let _db_guard = state.db_lock.lock().unwrap_or_else(|e| e.into_inner());
         for tracker in Tracker::ALL {
-            let key = format!("nextreader.tracking.v1.{}", tracker.key());
+            let key = format!("omnira.tracking.v1.{}", tracker.key());
             if let Some(legacy) = namespace.get(&key) {
-                if nextreader_engine::api::tracking_import(
-                    state.db_path(),
-                    tracker,
-                    legacy.clone(),
-                )? {
+                if omnira_engine::api::tracking_import(state.db_path(), tracker, legacy.clone())? {
                     namespace.remove(&key);
                     changed = true;
                 } else {
@@ -296,14 +292,14 @@ pub fn storage_write_backup(
     data: &[u8],
 ) -> Result<String, String> {
     let directory = backup_directory(state)?;
-    nextreader_engine::data::backup::write_to_folder(&directory, name, data).map_err(|code| {
-        match code.as_str() {
+    omnira_engine::data::backup::write_to_folder(&directory, name, data).map_err(
+        |code| match code.as_str() {
             "backup.name" => "invalid backup name",
             "backup.exists" => "a backup file already has this name",
             "backup.size" => "backup size is invalid",
             _ => "cannot write backup",
-        }
-    })?;
+        },
+    )?;
     Ok(state
         .backups_dir()
         .join(name)
@@ -440,7 +436,7 @@ fn migrate_credentials(
         write_vault(state, &vault)?;
     }
     if !remove.is_empty() {
-        nextreader_engine::api::kv_clear(db, String::new(), Some(remove))?;
+        omnira_engine::api::kv_clear(db, String::new(), Some(remove))?;
     }
     Ok(true)
 }
@@ -565,7 +561,7 @@ pub fn prefs_set(state: &ServerState, key: &str, kind: &str, value: Value) -> Re
     }
     let value_json =
         serde_json::to_string(&value).map_err(|e| format!("cannot encode preference: {e}"))?;
-    nextreader_engine::api::kv_set(
+    omnira_engine::api::kv_set(
         state.db_path(),
         key.to_string(),
         kind.to_string(),
@@ -589,7 +585,7 @@ pub fn prefs_remove(state: &ServerState, key: &str) -> Result<(), String> {
     if state.prefs_path().try_exists().unwrap_or(true) {
         migrate_preferences(state, PreferenceAccess::Remove)?;
     }
-    nextreader_engine::api::kv_remove(state.db_path(), key.to_string())
+    omnira_engine::api::kv_remove(state.db_path(), key.to_string())
 }
 
 pub fn prefs_clear(
@@ -617,5 +613,5 @@ pub fn prefs_clear(
                 .collect(),
         )
     };
-    nextreader_engine::api::kv_clear(state.db_path(), prefix.to_string(), allowed)
+    omnira_engine::api::kv_clear(state.db_path(), prefix.to_string(), allowed)
 }

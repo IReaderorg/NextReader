@@ -9,7 +9,7 @@ use super::{
     SourceContext, SourceInstaller, WasmRequestAccess, WasmRequestApproval, WasmSourceHost,
     WasmSourceSelection, host, source_guard,
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     capabilities::Negotiation, cookies::CookieJar, http::Access, policy::NetworkPolicy,
     repository::InstalledWasmSource,
 };

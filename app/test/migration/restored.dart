@@ -1,9 +1,9 @@
-import 'package:nextreader/features/downloads/domain/source_library.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/migration/domain/migration.dart';
-import 'package:nextreader/features/sources/domain/registry.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/features/downloads/domain/source_library.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/migration/domain/migration.dart';
+import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/preview.dart';
 
 import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store, TestCatalog;

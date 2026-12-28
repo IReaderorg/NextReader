@@ -6,7 +6,7 @@ use super::{
     Website, grants, host, source_guard, website,
 };
 use crate::domain::source_accounts::{SourceAccountInfo, SourceAccountPrompt, SourceAccountResult};
-use nextreader_source_host::{accounts::DeviceAccount, runtime::sha256_hex};
+use omnira_source_host::{accounts::DeviceAccount, runtime::sha256_hex};
 use std::{
     sync::{
         Arc, Mutex,

@@ -2,10 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/plugins/domain/plugins.dart';
-import 'package:nextreader/features/plugins/plugin_scope.dart';
-import 'package:nextreader/features/plugins/presentation/plugins_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/plugins/domain/plugins.dart';
+import 'package:omnira/features/plugins/plugin_scope.dart';
+import 'package:omnira/features/plugins/presentation/plugins_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 const _url = 'https://repo.example.org/index.min.json';
 

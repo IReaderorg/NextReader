@@ -5,7 +5,7 @@ use super::super::video::work_key;
 use super::{
     DENIED, Grant, INVALID, STALE, SourceContext, WasmSourceSelection, host, is_valid_source_id,
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     capabilities::{ILLUSTRATED_LANGUAGE, Negotiation},
     media::ManifestReview,
     repository::{SourceFeatures, approve_manifest_origins},

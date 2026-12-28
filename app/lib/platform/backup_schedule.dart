@@ -23,7 +23,7 @@ final platformBackupSchedule = PlatformBackupSchedule._();
 /// never receives a directory, account, book or saved privacy credential.
 final class PlatformBackupSchedule extends ChangeNotifier {
   PlatformBackupSchedule._();
-  static const _channel = MethodChannel('dev.nextreader.app/folders');
+  static const _channel = MethodChannel('dev.omnira.app/folders');
   bool get supportedPlatform =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   int _restores = 0;

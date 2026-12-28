@@ -2,7 +2,7 @@
 //! error message or arbitrary caller-supplied label. No IO or polling.
 use super::{WasmSourceSelection, is_valid_source_id};
 use crate::domain::source_health::SourceHealth;
-use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
+use omnira_source_host::webview::WEBVIEW_REQUIRED_MARKER;
 use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,

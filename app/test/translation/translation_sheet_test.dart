@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart';
-import 'package:nextreader/features/translation/domain/shared_translation.dart';
-import 'package:nextreader/features/translation/domain/translation_service.dart';
-import 'package:nextreader/settings.dart';
-import 'package:nextreader/features/translation/presentation/translation_sheet.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/controls.dart';
+import 'package:omnira/features/translation/domain/shared_translation.dart';
+import 'package:omnira/features/translation/domain/translation_service.dart';
+import 'package:omnira/settings.dart';
+import 'package:omnira/features/translation/presentation/translation_sheet.dart';
+import 'package:omnira/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_settings_store.dart';

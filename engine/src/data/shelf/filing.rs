@@ -45,7 +45,7 @@ fn inspect(
 ) -> Result<FilingReview, String> {
     let unfile = purpose == FilingPurpose::Unfile;
     let mut digest = Sha256::new()
-        .chain_update(b"nextreader/shelf/filing/v1\0")
+        .chain_update(b"omnira/shelf/filing/v1\0")
         .chain_update([u8::from(unfile)]);
     let path = std::path::absolute(db).map_err(|_| STORAGE)?;
     field(&mut digest, path.as_os_str().as_encoded_bytes());

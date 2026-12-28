@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/mira.dart';
+import 'package:omnira/design/mira.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';

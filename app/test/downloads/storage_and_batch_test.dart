@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/downloads/domain/downloads.dart';
+import 'package:omnira/features/downloads/domain/downloads.dart';
 
 import 'queue_probe.dart';
 

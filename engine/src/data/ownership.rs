@@ -192,7 +192,7 @@ fn lock_file(root: &Path) -> Result<File, String> {
         return Err(UNSAFE.into());
     }
     open_single(
-        &root.join(".nextreader.lock"),
+        &root.join(".omnira.lock"),
         OpenOptions::new().read(true).write(true).create(true),
     )
     .map_err(|e| {

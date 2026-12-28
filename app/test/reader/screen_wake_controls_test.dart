@@ -2,13 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
-import 'package:nextreader/features/reader/presentation/reader_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/features/preferences/presentation/preference_pages.dart';
+import 'package:omnira/features/reader/presentation/reader_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/features/reader/presentation/preferences_sheet.dart';
+import 'package:omnira/settings.dart';
 
 Widget _app(Widget body) => MaterialApp(
   locale: AppStrings.localeFor('es'),
@@ -101,7 +101,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final settings = ReadingPreferences(null);
       addTearDown(settings.dispose);
-      const channel = MethodChannel('dev.nextreader.app/display');
+      const channel = MethodChannel('dev.omnira.app/display');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final calls = <bool>[];

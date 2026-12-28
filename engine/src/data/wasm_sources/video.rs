@@ -8,8 +8,8 @@ use super::{
     sha256_hex, validate_public_https_url,
 };
 use crate::domain::video::{VideoEpisode, VideoQuality, VideoQualityPage, VideoTimeline};
-use nextreader_source_host::media::supports;
-use nextreader_source_sdk::media::{Part, Request, Response, VideoChoice};
+use omnira_source_host::media::supports;
+use omnira_source_sdk::media::{Part, Request, Response, VideoChoice};
 use std::time::{SystemTime, UNIX_EPOCH};
 use url::{Position, Url};
 
@@ -436,7 +436,7 @@ fn resolve(
         let broadcast = features
             .enabled
             .iter()
-            .any(|e| e.id == nextreader_source_host::broadcast::ID);
+            .any(|e| e.id == omnira_source_host::broadcast::ID);
         match content::resolve(content::Query {
             dir,
             grant: &grant,
@@ -447,14 +447,14 @@ fn resolve(
             previews,
             metadata_only,
             playback_links: features.enabled.iter().any(|e| {
-                e.id == nextreader_source_host::content::PLAYBACK_LINKS_ID
-                    && e.version == nextreader_source_host::content::VERSION
+                e.id == omnira_source_host::content::PLAYBACK_LINKS_ID
+                    && e.version == omnira_source_host::content::VERSION
             }),
             lookup,
             network: features
                 .enabled
                 .iter()
-                .any(|e| e.id == nextreader_source_host::content::RESOLVE_ID),
+                .any(|e| e.id == omnira_source_host::content::RESOLVE_ID),
         }) {
             Ok((episodes, chosen)) if !episodes.is_empty() => {
                 grant.current()?;

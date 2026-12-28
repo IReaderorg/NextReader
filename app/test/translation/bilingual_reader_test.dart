@@ -2,19 +2,19 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/features/reader/domain/bilingual.dart';
-import 'package:nextreader/features/reader/domain/reader_options.dart';
-import 'package:nextreader/features/reader/presentation/reader_navigation.dart'
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/features/reader/domain/bilingual.dart';
+import 'package:omnira/features/reader/domain/reader_options.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation.dart'
     show ReaderEdition;
-import 'package:nextreader/features/reader/presentation/reader_page.dart';
-import 'package:nextreader/features/translation/data/translation_service.dart';
-import 'package:nextreader/features/translation/domain/saved_translation.dart';
-import 'package:nextreader/features/translation/domain/translation_service.dart';
-import 'package:nextreader/features/translation/translation.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/reader/presentation/reader_page.dart';
+import 'package:omnira/features/translation/data/translation_service.dart';
+import 'package:omnira/features/translation/domain/saved_translation.dart';
+import 'package:omnira/features/translation/domain/translation_service.dart';
+import 'package:omnira/features/translation/translation.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
 
 import 'translation_fixture.dart';
 

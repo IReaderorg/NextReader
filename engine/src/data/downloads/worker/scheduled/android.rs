@@ -17,7 +17,7 @@ use jni::{
     objects::{JObject, JString},
     sys::{jboolean, jint, jintArray, jlong},
 };
-use nextreader_source_host::{http::BrowserTransport, runtime::WasmSourceHost};
+use omnira_source_host::{http::BrowserTransport, runtime::WasmSourceHost};
 use rusqlite::{Connection, OpenFlags};
 use std::{
     io::ErrorKind,
@@ -116,14 +116,14 @@ impl Library {
     }
 }
 
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_protocol")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeDownloads_protocol")]
 pub extern "system" fn protocol(_: JNIEnv<'_>, _: JObject<'_>) -> jint {
     1
 }
 
 // Private JNI operations use only the app-owned directory. A missing,
 // incomplete or corrupt profile never grants work or optional alerts.
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_session")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeDownloads_session")]
 pub extern "system" fn session_epoch(
     mut env: JNIEnv<'_>,
     _: JObject<'_>,
@@ -142,12 +142,12 @@ pub extern "system" fn session_epoch(
     .unwrap_or(0)
 }
 
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_alertRevision")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeDownloads_alertRevision")]
 pub extern "system" fn alert_revision(_: JNIEnv<'_>, _: JObject<'_>) -> jlong {
     worker::alert_revision()
 }
 
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_quietHours")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeDownloads_quietHours")]
 pub extern "system" fn quiet_hours(
     mut env: JNIEnv<'_>,
     _: JObject<'_>,
@@ -167,7 +167,7 @@ pub extern "system" fn quiet_hours(
     .unwrap_or(std::ptr::null_mut())
 }
 
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_control")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeDownloads_control")]
 pub extern "system" fn control(
     mut env: JNIEnv<'_>,
     _: JObject<'_>,
@@ -200,12 +200,12 @@ pub extern "system" fn control(
     })
 }
 
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_interrupt")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeDownloads_interrupt")]
 pub extern "system" fn interrupt(_: JNIEnv<'_>, _: JObject<'_>, id: jlong) {
     let _ = catch_unwind(|| Slice::interrupt(id));
 }
 
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_periodicControl")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeDownloads_periodicControl")]
 pub extern "system" fn periodic_control(
     mut env: JNIEnv<'_>,
     _: JObject<'_>,
@@ -235,7 +235,7 @@ pub extern "system" fn periodic_control(
     })
 }
 
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_periodicSlice")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeDownloads_periodicSlice")]
 pub extern "system" fn periodic_slice(
     mut env: JNIEnv<'_>,
     _: JObject<'_>,
@@ -281,7 +281,7 @@ pub extern "system" fn periodic_slice(
         };
         let host = WasmSourceHost::new(
             Arc::new(slice.guard_anonymous(transport, deadline, session)),
-            Arc::new(nextreader_source_host::webview::UnavailableWebView),
+            Arc::new(omnira_source_host::webview::UnavailableWebView),
         );
         for _ in 0..8 {
             if Instant::now() >= deadline {
@@ -311,7 +311,7 @@ pub extern "system" fn periodic_slice(
     })
 }
 
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeDownloads_runSlice")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeDownloads_runSlice")]
 pub extern "system" fn run_slice(
     mut env: JNIEnv<'_>,
     _: JObject<'_>,
@@ -348,7 +348,7 @@ pub extern "system" fn run_slice(
         let transport = BrowserTransport::for_scheduled_downloads(wifi)?;
         let host = WasmSourceHost::new(
             Arc::new(slice.guard(transport, deadline)),
-            Arc::new(nextreader_source_host::webview::UnavailableWebView),
+            Arc::new(omnira_source_host::webview::UnavailableWebView),
         );
         let outcome = download_batch(
             || Instant::now() >= deadline,

@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart' show Space;
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/theme.dart' show Space;
+import 'package:omnira/l10n/app_strings.dart';
 
 /// Owned by one gallery or story. Closing that view also retires its dialog,
 /// even if another route (such as the app lock) now covers it.

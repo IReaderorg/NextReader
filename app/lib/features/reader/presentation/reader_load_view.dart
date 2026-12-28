@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/motion.dart';
-import 'package:nextreader/design/theme.dart';
+import 'package:omnira/design/motion.dart';
+import 'package:omnira/design/theme.dart';
 
 /// Back stays outside the scrollable retry or cancellation panel. Let the
 /// route handle it so keyboard, system and touch exits save the same position.

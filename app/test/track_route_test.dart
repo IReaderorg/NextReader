@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/features/more/presentation/more_page.dart';
-import 'package:nextreader/features/tracking/presentation/tracking_page.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/features/more/presentation/more_page.dart';
+import 'package:omnira/features/tracking/presentation/tracking_page.dart';
+import 'package:omnira/preview.dart';
 
 void main() {
   testWidgets(
@@ -13,7 +13,7 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({});
       final library = PreviewLibrary(empty: true);
       final book = await library.importBook();
-      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpWidget(Omnira(library: library));
       await tester.pumpAndSettle();
       await tester.tap(find.text(book.title).first);
       await tester.pumpAndSettle();

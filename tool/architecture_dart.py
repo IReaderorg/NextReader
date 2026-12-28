@@ -82,8 +82,8 @@ def tokens(text):
 def forbidden(path, target, domain):
     if target.startswith("dart:"):
         return target in IO or (domain and target == "dart:ui")
-    if target.startswith("package:nextreader/"):
-        local = "app/lib/" + target.removeprefix("package:nextreader/")
+    if target.startswith("package:omnira/"):
+        local = "app/lib/" + target.removeprefix("package:omnira/")
     elif target.startswith("package:"):
         package = target.removeprefix("package:").split("/", 1)[0]
         return domain or package not in UI_PACKAGES

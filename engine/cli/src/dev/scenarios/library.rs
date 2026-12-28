@@ -1,5 +1,5 @@
 use super::{Check, Failure, Fixture, Trial};
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::{
         annotations::AnnotationDraft,
@@ -166,7 +166,7 @@ pub(super) fn reader(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
 }
 
 pub(super) fn settings(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
-    use nextreader_engine::domain::reading_rules::{RuleKind, TermType, TextRule};
+    use omnira_engine::domain::reading_rules::{RuleKind, TermType, TextRule};
     let chapter = api::read_chapter(fixture.db(), 2, 0)?;
     let before = api::reading_preferences(fixture.db())?;
     let replacement = TextRule {

@@ -1,10 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/sources/data/engine_source_comparison.dart';
-import 'package:nextreader/features/sources/data/wasm_backend_native.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/sources/domain/source_comparison.dart';
+import 'package:omnira/features/sources/data/engine_source_comparison.dart';
+import 'package:omnira/features/sources/data/wasm_backend_native.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/source_comparison.dart';
 
 void sourceComparisonTests() {
   testWidgets(

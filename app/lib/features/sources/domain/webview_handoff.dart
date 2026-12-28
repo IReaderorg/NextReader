@@ -22,7 +22,7 @@ class HarvestedCookie {
 
 /// Marker the Rust source host embeds in errors when a WASM source calls its
 /// `webview_fetch` import and no rendered page has been provided yet.
-const String webViewRequiredMarker = 'NEXTREADER_WEBVIEW_REQUIRED:';
+const String webViewRequiredMarker = 'OMNIRA_WEBVIEW_REQUIRED:';
 
 /// A page a WASM source asked the host to load through a native WebView
 /// (Cloudflare/WAF challenge or JS-rendered content).

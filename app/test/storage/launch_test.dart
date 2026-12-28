@@ -2,12 +2,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/design/navigation.dart';
-import 'package:nextreader/features/more/presentation/more_page.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/features/storage/data/device_setup.dart';
-import 'package:nextreader/features/storage/domain/destination.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/design/navigation.dart';
+import 'package:omnira/features/more/presentation/more_page.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/features/storage/data/device_setup.dart';
+import 'package:omnira/features/storage/domain/destination.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'storage_test.dart' show FakeDriver;
@@ -62,7 +62,7 @@ void main() {
 
       Future<void> start() async {
         await tester.pumpWidget(
-          NextReader(
+          Omnira(
             library: library,
             preferences: prefs,
             storage: DeviceSetup(prefs, driver),
@@ -106,7 +106,7 @@ void main() {
       expect(find.text('Backup saved.'), findsOneWidget);
       expect(
         driver.writes.single,
-        startsWith('content://tree/123/NextReader-'),
+        startsWith('content://tree/123/Omnira-'),
       );
       library.denied = true;
       await tap('Create Backup');

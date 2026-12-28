@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:nextreader/features/speech/domain/speech_server.dart';
-import 'package:nextreader/features/speech/domain/server_session.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/domain/speech_server.dart';
+import 'package:omnira/features/speech/domain/server_session.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
 
 class _Speech implements SpeechSynthesis {
   String? received;

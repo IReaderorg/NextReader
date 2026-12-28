@@ -3,8 +3,8 @@
 Run either spelling against the selected local profile or its registered loopback server. Both update chapter listings for every linked book. Local imports stay untouched.
 
 ```console
-nextreader --profile example library update --dry-run --json
-nextreader --profile example update --all --consent --json
+omnira --profile example library update --dry-run --json
+omnira --profile example update --all --consent --json
 ```
 
 Use the name of a profile you already created. The shorter top-level command requires `--all` to make its scope explicit. `library update` has the same scope. The commands leave source installations and the chapter download queue alone.

@@ -1,7 +1,7 @@
 //! Host-side projection for novel sites that mix text nodes, breaks and art.
 //! This is a pure parser. The reader still checks each requested asset.
 use super::{INVALID, LIMIT, Url, Value, field};
-use nextreader_source_sdk::protocol::ChapterPageContent as Part;
+use omnira_source_sdk::protocol::ChapterPageContent as Part;
 use scraper::{ElementRef, Html, Node, Selector, node::Element};
 use std::collections::HashSet;
 

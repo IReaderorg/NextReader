@@ -54,8 +54,7 @@ fn address(raw: &str) -> Result<String, String> {
     {
         return Err(INVALID.into());
     }
-    let url =
-        nextreader_source_host::policy::validate_public_https_url(raw).map_err(|_| INVALID)?;
+    let url = omnira_source_host::policy::validate_public_https_url(raw).map_err(|_| INVALID)?;
     Ok(url.to_string())
 }
 
@@ -70,7 +69,7 @@ pub fn source(url: &str) -> Result<String, String> {
 pub fn target(folder: &str) -> Result<String, String> {
     let folder = address(folder)?;
     let url = source(&format!(
-        "{}/NextReader-{}.nrb",
+        "{}/Omnira-{}.nrb",
         folder.trim_end_matches('/'),
         random()?
     ))?;

@@ -1,17 +1,17 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/downloads/download_services.dart';
-import 'package:nextreader/features/sources/presentation/details_page.dart';
+import 'package:omnira/features/downloads/download_services.dart';
+import 'package:omnira/features/sources/presentation/details_page.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/design/chapter_list.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
-import 'package:nextreader/features/library/domain/chapter_health.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/downloads/domain/downloads.dart';
-import 'package:nextreader/features/downloads/domain/source_library.dart';
-import 'package:nextreader/features/sources/domain/registry.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/design/chapter_list.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_bar.dart';
+import 'package:omnira/features/library/domain/chapter_health.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/downloads/domain/downloads.dart';
+import 'package:omnira/features/downloads/domain/source_library.dart';
+import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 
 import '../sources/fixtures.dart';
 import 'queue_probe.dart';
@@ -81,7 +81,7 @@ void main() {
     final saved = await linked.save(testSource, catalog.current, []);
     final first = catalog.current.chapters.first;
     await library.storeLinked(saved.id, 0, 0, first.url, 'Saved');
-    await tester.pumpWidget(NextReader(library: library, downloads: linked));
+    await tester.pumpWidget(Omnira(library: library, downloads: linked));
     await tester.pumpAndSettle();
     await tester.tap(find.text(saved.title).first);
     await tester.pumpAndSettle();
@@ -128,7 +128,7 @@ void main() {
     (tester) async {
       final library = UnavailableLibrary();
       final book = await library.importBook();
-      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpWidget(Omnira(library: library));
       await tester.pumpAndSettle();
       await tester.tap(find.text(book.title).first);
       await tester.pumpAndSettle();
@@ -176,7 +176,7 @@ void main() {
       await tester.tap(find.text(labels.addToLibrary));
       await tester.pumpAndSettle();
       expect(catalog.calls, isEmpty);
-      await tester.pumpWidget(NextReader(library: library, downloads: linked));
+      await tester.pumpWidget(Omnira(library: library, downloads: linked));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Waves').first);
       await tester.pumpAndSettle();
@@ -280,7 +280,7 @@ void main() {
           ? snapshot(2, DownloadState.paused)
           : snapshot(3, DownloadState.queued);
     };
-    await tester.pumpWidget(NextReader(library: library, downloads: linked));
+    await tester.pumpWidget(Omnira(library: library, downloads: linked));
     await tester.pumpAndSettle();
     await tester.tap(find.text('More').last);
     await tester.pumpAndSettle();

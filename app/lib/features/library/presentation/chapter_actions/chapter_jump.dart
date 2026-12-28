@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart' show confirmReaderAction;
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/shared/domain/numbers.dart' show positiveInteger;
+import 'package:omnira/design/controls.dart' show confirmReaderAction;
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/shared/domain/numbers.dart' show positiveInteger;
 
 import '../../domain/library.dart';
 

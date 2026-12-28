@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
-import 'package:nextreader/features/translation/data/settings_store.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/features/reader/presentation/preferences_sheet.dart';
+import 'package:omnira/features/translation/data/settings_store.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'translation/test_settings_store.dart';
@@ -27,7 +27,7 @@ void main() {
         expect(glossary, isFalse);
         return text.replaceAll('ferry', 'boat');
       };
-      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpWidget(Omnira(library: library));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Open last chapter').first);
       await tester.pumpAndSettle();

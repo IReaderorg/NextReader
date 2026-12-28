@@ -110,7 +110,7 @@ fn illustrated_review_still_requires_one_explicit_direct_canonical_page() {
         None
     );
     page.metadata.insert(
-        "nextreader.illustrated".into(),
+        "omnira.illustrated".into(),
         MetadataValue {
             version: VERSION,
             values: [("origin".into(), "review".into())].into(),

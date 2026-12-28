@@ -2,15 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/downloads/domain/downloads.dart';
-import 'package:nextreader/features/downloads/domain/source_library.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_view.dart';
-import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
-import 'package:nextreader/features/sources/domain/registry.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/downloads/domain/downloads.dart';
+import 'package:omnira/features/downloads/domain/source_library.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_bar.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_view.dart';
+import 'package:omnira/features/reader/presentation/notebook/notebook.dart';
+import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
 
 import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store, TestCatalog;

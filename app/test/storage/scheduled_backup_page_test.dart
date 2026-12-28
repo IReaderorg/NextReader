@@ -2,12 +2,12 @@ import 'package:flutter/foundation.dart' show TargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/security_controller.dart';
-import 'package:nextreader/features/storage/domain/sync_config.dart';
-import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/features/storage/domain/sync_config.dart';
+import 'package:omnira/features/storage/presentation/sync_backup_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 
 import '../security/session_case.dart' show TestVault, TestVerifier;
 import 'cloud_fixture.dart';
@@ -22,7 +22,7 @@ Future<void> _press(WidgetTester tester, Finder finder) async {
 
 void main() {
   final android = TargetPlatformVariant.only(TargetPlatform.android);
-  const channel = MethodChannel('dev.nextreader.app/folders');
+  const channel = MethodChannel('dev.omnira.app/folders');
   const schedule = ValueKey('backup-schedule');
   const accept = ValueKey('backup-schedule-approve');
   const refresh = ValueKey('backup-schedule-refresh');
@@ -126,7 +126,7 @@ void main() {
       expect(
         find.descendant(
           of: dialog,
-          matching: find.textContaining('Download/NextReader Backups'),
+          matching: find.textContaining('Download/Omnira Backups'),
         ),
         findsOneWidget,
       );

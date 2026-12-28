@@ -14,7 +14,7 @@ from owned_files import Busy, UnsafePath, atomic_record, directory, lease, plain
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ["flutter", "build", "web", "--no-pub"]
-OWNER = "nextreader.web.v1"
+OWNER = "omnira.web.v1"
 
 
 class BuildError(RuntimeError):

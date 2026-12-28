@@ -1,7 +1,7 @@
 //! Explicitly authorized HTTPS hops. No ambient credentials or header forwarding.
 use super::{DENIED, INVALID, LIMIT, UNSUPPORTED, extension};
 use crate::data::service_http::PublicResolver;
-use nextreader_source_host::http::DEFAULT_MAX_REDIRECTS;
+use omnira_source_host::http::DEFAULT_MAX_REDIRECTS;
 use reqwest::{
     StatusCode,
     blocking::{Client, Request, Response},
@@ -406,7 +406,7 @@ fn request_chain(
             .get(url.clone())
             .header(
                 USER_AGENT,
-                "Omnira/1.0 (+https://github.com/IReaderorg/NextReader)",
+                "Omnira/1.0 (+https://github.com/IReaderorg/Omnira)",
             )
             .header(ACCEPT, accept)
             .header(ACCEPT_ENCODING, "identity");
@@ -886,7 +886,7 @@ fn media_range_request_identifies_omnira() {
     assert_eq!(values("accept-encoding"), ["identity"]);
     assert_eq!(
         values("user-agent"),
-        ["Omnira/1.0 (+https://github.com/IReaderorg/NextReader)"]
+        ["Omnira/1.0 (+https://github.com/IReaderorg/Omnira)"]
     );
 }
 

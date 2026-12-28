@@ -77,41 +77,41 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
     final data = event.data;
     if (data == null || !data.isA<JSString>()) return;
     final message = (data as JSString).toDart;
-    const action = 'nextreader.action:';
+    const action = 'omnira.action:';
     if (message.startsWith(action) && message.length <= action.length + 16) {
       widget.onAction?.call(message.substring(action.length));
       return;
     }
-    const progress = 'nextreader.progress:';
+    const progress = 'omnira.progress:';
     if (message.startsWith(progress)) {
       if (message.length <= progress.length + 47) {
         widget.onProgress(message.substring(progress.length));
       }
       return;
     }
-    const text = 'nextreader.text:';
+    const text = 'omnira.text:';
     if (message.startsWith(text)) {
       widget.onText(message.substring(text.length));
       return;
     }
-    const status = 'nextreader.status:';
+    const status = 'omnira.status:';
     if (message.startsWith(status)) {
       final code = int.tryParse(message.substring(status.length));
       if (code != null) widget.onStatus(code);
       return;
     }
-    const prefix = 'nextreader.seek:';
+    const prefix = 'omnira.seek:';
     if (message.startsWith(prefix)) {
       final index = int.tryParse(message.substring(prefix.length));
       if (index != null) widget.onSeek(index);
       return;
     }
     switch (message) {
-      case 'nextreader.ready':
+      case 'omnira.ready':
         widget.onReady(_send);
-      case 'nextreader.item':
+      case 'omnira.item':
         widget.onItem();
-      case 'nextreader.unavailable':
+      case 'omnira.unavailable':
         widget.onUnavailable();
     }
   }

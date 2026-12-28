@@ -1,7 +1,7 @@
 //! All guest requests in this suite use the fixture's WebView-only path.
 //! Never resolve a provider or call HTTP to verify a cache miss.
 use super::*;
-use nextreader_source_host::{cache::MAX_CACHED_ENTRY_BYTES, webview::find_webview_required};
+use omnira_source_host::{cache::MAX_CACHED_ENTRY_BYTES, webview::find_webview_required};
 
 const ORIGIN: &str = "https://fixture.example.test";
 const ID: &str = "test.fixture.novel";

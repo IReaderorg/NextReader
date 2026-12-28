@@ -1,7 +1,7 @@
-use nextreader_engine::api;
-use nextreader_engine::data::wasm_sources::{WasmFilterValue, WasmSourceSelection};
-use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
-use nextreader_source_host::{
+use omnira_engine::api;
+use omnira_engine::data::wasm_sources::{WasmFilterValue, WasmSourceSelection};
+use omnira_engine::domain::linked::{LinkedChapter, LinkedDetails};
+use omnira_source_host::{
     repository::{parse_repository_index, read_module},
     runtime::WasmSourceHost,
 };
@@ -12,20 +12,20 @@ use std::path::PathBuf;
 mod upgrade;
 
 #[test]
-#[ignore = "requires an existing staged test-source repository in NEXTREADER_TEST_REPO"]
+#[ignore = "requires an existing staged test-source repository in OMNIRA_TEST_REPO"]
 fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
     let repo =
-        PathBuf::from(std::env::var_os("NEXTREADER_TEST_REPO").expect("select a test repository"));
+        PathBuf::from(std::env::var_os("OMNIRA_TEST_REPO").expect("select a test repository"));
     assert!(
         repo.is_absolute() && repo.is_dir(),
         "expected an absolute repository directory"
     );
     let index_path = repo.join("index.min.json");
-    let wasm_path = repo.join("wasm/org.nextreader.testsource.wasm");
+    let wasm_path = repo.join("wasm/org.omnira.testsource.wasm");
 
     // 1. Validate the selected repository locally without fetching from a URL.
     let mut index_bytes = vec![];
-    nextreader_engine::data::ownership::open_single(
+    omnira_engine::data::ownership::open_single(
         &index_path,
         std::fs::OpenOptions::new().read(true),
     )
@@ -38,7 +38,7 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
     let entry = parsed
         .sources
         .iter()
-        .find(|s| s.id == "org.nextreader.testsource")
+        .find(|s| s.id == "org.omnira.testsource")
         .expect("testsource entry in index");
 
     // 2. Verify SHA-256 matches compiled .wasm and inspect inside zero-network wasmi sandbox.
@@ -59,7 +59,7 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
     assert_eq!(inspected.lang, entry.lang);
     assert_eq!(inspected.nsfw, entry.nsfw);
 
-    // 3. Install into an isolated temp NextReader sources dir + temp SQLite library.
+    // 3. Install into an isolated temp Omnira sources dir + temp SQLite library.
     let tmp = tempfile::tempdir().expect("temp dir");
     let sources_dir = tmp
         .path()
@@ -75,7 +75,7 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
         entry.cover_origins.clone(),
     )
     .expect("install testsource");
-    assert_eq!(installed.id, "org.nextreader.testsource");
+    assert_eq!(installed.id, "org.omnira.testsource");
     assert_eq!(
         api::wasm_list_sources(sources_dir.clone())
             .expect("list")
@@ -83,7 +83,7 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
         1
     );
 
-    // 4. Browse, search, load details, paginated chapters, and chapter text through NextReader API.
+    // 4. Browse, search, load details, paginated chapters, and chapter text through Omnira API.
     let page1 = api::wasm_source_book_list(
         sources_dir.clone(),
         installed.id.clone(),
@@ -200,7 +200,7 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
         .join("\n\n");
     assert!(joined.contains("lantern room"));
 
-    // 5. Link book into NextReader SQLite library, save offline chapter, then uninstall source.
+    // 5. Link book into Omnira SQLite library, save offline chapter, then uninstall source.
     let saved_book = api::link_source_book(
         db.clone(),
         LinkedDetails {
@@ -260,5 +260,5 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
     // Offline chapter remains readable even after removing the external WASM source.
     let offline = api::read_chapter(db.clone(), saved_book.id, 0).expect("read offline chapter");
     assert_eq!(offline.text, joined);
-    nextreader_engine::data::sqlite::evict_path(&db);
+    omnira_engine::data::sqlite::evict_path(&db);
 }

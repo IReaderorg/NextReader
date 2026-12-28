@@ -26,7 +26,7 @@ fn fingerprint(conn: &Connection, id: u32) -> Result<String, String> {
     // Guard binds the database path and frames typed, borrowed row values with
     // a cumulative byte and row limit. Equal-length body changes matter, even
     // when the linked book's digest only identifies its source and URL.
-    let domain = Sha256::digest(b"nextreader/book-removal/v1\0");
+    let domain = Sha256::digest(b"omnira/book-removal/v1\0");
     let db = conn.path().filter(|s| !s.is_empty()).unwrap_or(".");
     let mut guard = Guard::new(db, &domain.into()).map_err(|_| STORAGE)?;
     // Only the u32 primary key varies at runtime. Scan in index order and use

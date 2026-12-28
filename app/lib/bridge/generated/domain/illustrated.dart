@@ -32,6 +32,93 @@ class IllustratedChapter {
           direction == other.direction;
 }
 
+/// An offline miss leaves the plan empty. A cached plan can serve only
+/// local bytes. Renewing it online requires a separate approved request.
+class IllustratedChapterOpen {
+  final IllustratedPlan? plan;
+  final IllustratedProgress? progress;
+  final bool cached;
+
+  const IllustratedChapterOpen({
+    this.plan,
+    this.progress,
+    required this.cached,
+  });
+
+  @override
+  int get hashCode => plan.hashCode ^ progress.hashCode ^ cached.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is IllustratedChapterOpen &&
+          runtimeType == other.runtimeType &&
+          plan == other.plan &&
+          progress == other.progress &&
+          cached == other.cached;
+}
+
+/// Select one catalog row. For a saved book all three link fields are
+/// required together. No approved origins means a strictly local lookup.
+class IllustratedChapterRequest {
+  final String bookUrl;
+  final String chapterUrl;
+  final String chapterTitle;
+  final int? bookId;
+  final int? linkRevision;
+  final int? ordinal;
+  final String operationId;
+  final List<String> approvedOrigins;
+  final bool consent;
+  final bool adultConsent;
+  final bool privateReading;
+
+  const IllustratedChapterRequest({
+    required this.bookUrl,
+    required this.chapterUrl,
+    required this.chapterTitle,
+    this.bookId,
+    this.linkRevision,
+    this.ordinal,
+    required this.operationId,
+    required this.approvedOrigins,
+    required this.consent,
+    required this.adultConsent,
+    required this.privateReading,
+  });
+
+  @override
+  int get hashCode =>
+      bookUrl.hashCode ^
+      chapterUrl.hashCode ^
+      chapterTitle.hashCode ^
+      bookId.hashCode ^
+      linkRevision.hashCode ^
+      ordinal.hashCode ^
+      operationId.hashCode ^
+      approvedOrigins.hashCode ^
+      consent.hashCode ^
+      adultConsent.hashCode ^
+      privateReading.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is IllustratedChapterRequest &&
+          runtimeType == other.runtimeType &&
+          bookUrl == other.bookUrl &&
+          chapterUrl == other.chapterUrl &&
+          chapterTitle == other.chapterTitle &&
+          bookId == other.bookId &&
+          linkRevision == other.linkRevision &&
+          ordinal == other.ordinal &&
+          operationId == other.operationId &&
+          approvedOrigins == other.approvedOrigins &&
+          consent == other.consent &&
+          adultConsent == other.adultConsent &&
+          privateReading == other.privateReading;
+}
+
 class IllustratedEdit {
   final int bookId;
   final int revision;

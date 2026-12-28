@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/navigation.dart';
-import 'package:nextreader/features/reader/presentation/reader_chapter.dart';
-import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/navigation.dart';
+import 'package:omnira/features/reader/presentation/reader_chapter.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation.dart';
+import 'package:omnira/settings.dart';
 
 import '../../performance_test/chrome.dart';
 import '../../performance_test/fixtures.dart';

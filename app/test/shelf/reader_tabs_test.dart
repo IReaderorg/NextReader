@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/reader_tabs.dart';
+import 'package:omnira/design/reader_tabs.dart';
 
 void main() {
   testWidgets(

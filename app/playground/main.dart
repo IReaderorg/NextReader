@@ -4,6 +4,6 @@ import 'catalog.dart';
 import 'workbench.dart';
 
 void main() {
-  const define = String.fromEnvironment('NEXTREADER_STORY');
+  const define = String.fromEnvironment('OMNIRA_STORY');
   runApp(Playground(initial: Preview.launch(Uri.base, define)));
 }

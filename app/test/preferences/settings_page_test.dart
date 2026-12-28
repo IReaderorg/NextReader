@@ -1,19 +1,19 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/downloads/presentation/downloads_page.dart';
-import 'package:nextreader/features/platform/presentation/platform_settings_page.dart';
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/features/library/presentation/backup_page.dart';
-import 'package:nextreader/features/translation/presentation/settings_page.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/downloads/presentation/downloads_page.dart';
+import 'package:omnira/features/platform/presentation/platform_settings_page.dart';
+import 'package:omnira/app_services.dart';
+import 'package:omnira/features/library/presentation/backup_page.dart';
+import 'package:omnira/features/translation/presentation/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:nextreader/features/preferences/presentation/library_display.dart';
-import 'package:nextreader/features/preferences/presentation/reader_controls.dart';
-import 'package:nextreader/features/preferences/settings_page.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/preferences/presentation/library_display.dart';
+import 'package:omnira/features/preferences/presentation/reader_controls.dart';
+import 'package:omnira/features/preferences/settings_page.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
 
 import '../support/category_rules_fixture.dart';
 import '../support/manual_downloads.dart';
@@ -133,7 +133,7 @@ void main() {
     'manual downloads remain reachable without promising a Wi-Fi restriction',
     (tester) async {
       useManualDownloads(tester);
-      await tester.pumpWidget(NextReader(library: PreviewLibrary()));
+      await tester.pumpWidget(Omnira(library: PreviewLibrary()));
       await tester.pumpAndSettle();
       await tester.tap(find.text('More').last);
       await tester.pumpAndSettle();

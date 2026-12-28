@@ -5,22 +5,22 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
-import 'package:nextreader/features/downloads/domain/source_library.dart';
-import 'package:nextreader/features/downloads/download_services.dart';
-import 'package:nextreader/features/sources/domain/registry.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/sources/domain/source_video.dart';
-import 'package:nextreader/features/video/presentation/caption_appearance.dart';
-import 'package:nextreader/features/video/presentation/source_video_action.dart';
-import 'package:nextreader/features/video/presentation/subtitle_controls.dart';
-import 'package:nextreader/features/video/presentation/video_player_options.dart';
-import 'package:nextreader/features/video/presentation/video_player_page.dart';
-import 'package:nextreader/features/video/presentation/video_surface.dart';
-import 'package:nextreader/features/video/presentation/video_surface_io.dart'
-    if (dart.library.js_interop) 'package:nextreader/features/video/presentation/video_surface_web.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart' show ReadingScope;
+import 'package:omnira/features/downloads/domain/source_library.dart';
+import 'package:omnira/features/downloads/download_services.dart';
+import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/source_video.dart';
+import 'package:omnira/features/video/presentation/caption_appearance.dart';
+import 'package:omnira/features/video/presentation/source_video_action.dart';
+import 'package:omnira/features/video/presentation/subtitle_controls.dart';
+import 'package:omnira/features/video/presentation/video_player_options.dart';
+import 'package:omnira/features/video/presentation/video_player_page.dart';
+import 'package:omnira/features/video/presentation/video_surface.dart';
+import 'package:omnira/features/video/presentation/video_surface_io.dart'
+    if (dart.library.js_interop) 'package:omnira/features/video/presentation/video_surface_web.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 PlaybackEdition _option(String id, String label, {bool deferred = false}) => (

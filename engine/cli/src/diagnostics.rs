@@ -1,9 +1,9 @@
 use crate::{CliError, CliResult, Context, args::DatabaseCommand, files, resources};
 use clap::{Subcommand, ValueEnum};
-use nextreader_engine::data::telemetry::{self, Level};
+use omnira_engine::data::telemetry::{self, Level};
 use std::path::PathBuf;
 mod performance;
-use nextreader_engine::{
+use omnira_engine::{
     data::sqlite::SCHEMA_VERSION,
     domain::diagnostics::{LibraryDiagnostics, LibraryHealth},
 };
@@ -43,7 +43,7 @@ pub(crate) fn database(ctx: &Context, command: DatabaseCommand) -> CliResult<Val
 pub(crate) fn doctor(ctx: &Context, extended: bool) -> CliResult<Value> {
     let data = ctx.diagnostics(false)?;
     let mut report = json!({
-        "version":env!("CARGO_PKG_VERSION"),"platform":env!("NEXTREADER_TARGET"),
+        "version":env!("CARGO_PKG_VERSION"),"platform":env!("OMNIRA_TARGET"),
         "mode":if ctx.is_server() {"server"}else{"local"},
         "database":data,"targetSchema":SCHEMA_VERSION,
         "offline":true,"authRequired":false,
@@ -51,7 +51,7 @@ pub(crate) fn doctor(ctx: &Context, extended: bool) -> CliResult<Value> {
     });
     if extended {
         let process = resources::snapshot();
-        report["runtime"] = json!({"profile":env!("NEXTREADER_PROFILE"),"rust":env!("NEXTREADER_RUSTC"),"availableThreads":std::thread::available_parallelism().ok().map(|n|n.get()),"binaryBytes":std::env::current_exe().and_then(std::fs::metadata).ok().map(|file|file.len())});
+        report["runtime"] = json!({"profile":env!("OMNIRA_PROFILE"),"rust":env!("OMNIRA_RUSTC"),"availableThreads":std::thread::available_parallelism().ok().map(|n|n.get()),"binaryBytes":std::env::current_exe().and_then(std::fs::metadata).ok().map(|file|file.len())});
         report["runtime"]["cliProcess"] = json!({
             "cpuUs":process.cpu_us,"residentBytes":process.resident_bytes,"peakBytes":process.peak_bytes
         });
@@ -77,7 +77,7 @@ pub(crate) enum Command {
     Cache,
     /// Save a private local summary. No raw events or operation identifiers.
     Export {
-        #[arg(long, default_value = "nextreader-diagnostics.json")]
+        #[arg(long, default_value = "omnira-diagnostics.json")]
         output: PathBuf,
     },
     /// Set local tracing. Changing an active level clears the recording and requires --yes.

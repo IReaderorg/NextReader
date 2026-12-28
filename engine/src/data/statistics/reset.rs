@@ -29,7 +29,7 @@ fn plan(conn: &Connection, db: &str) -> Result<ReadingResetPlan, String> {
     // Guard binds the database location, frames every typed field and caps
     // total rows and bytes. A pending link has the session ID as its primary
     // key, so each session contributes exactly one row to this scan.
-    let domain = Sha256::digest(b"nextreader/reading-reset/v1\0");
+    let domain = Sha256::digest(b"omnira/reading-reset/v1\0");
     let mut guard = Guard::new(db, &domain.into()).map_err(guard_error)?;
     guard
         .scan(

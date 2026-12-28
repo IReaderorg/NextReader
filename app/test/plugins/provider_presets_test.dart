@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/plugins/plugin_scope.dart';
-import 'package:nextreader/features/speech/domain/speech_server.dart';
-import 'package:nextreader/features/speech/presentation/audio_studio_page.dart';
-import 'package:nextreader/features/translation/domain/translation_settings.dart';
-import 'package:nextreader/features/translation/presentation/editors.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/plugins/plugin_scope.dart';
+import 'package:omnira/features/speech/domain/speech_server.dart';
+import 'package:omnira/features/speech/presentation/audio_studio_page.dart';
+import 'package:omnira/features/translation/domain/translation_settings.dart';
+import 'package:omnira/features/translation/presentation/editors.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../speech/speech_fixture.dart';
 import '../translation/test_settings_store.dart';

@@ -7,7 +7,7 @@ import '../domain/webview_handoff.dart';
 import 'wasm_backend_native.dart';
 
 /// The web build runs WASM sources in the Rust engine hosted by
-/// nextreader-server and reaches them through JSON RPC.
+/// omnira-server and reaches them through JSON RPC.
 WasmSourceBackend createWasmBackend({
   void Function(Source source, Uri book, Uri image)? onCover,
   void Function(String sourceId)? onSessionChanged,

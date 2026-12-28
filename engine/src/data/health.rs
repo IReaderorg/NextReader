@@ -45,7 +45,7 @@ fn scan_query(links: &str) -> String {
 fn fingerprint(row: &Row<'_>, id: u32, index: u32) -> Result<Option<String>, String> {
     let revision: u32 = row.get("link_revision").map_err(db_error)?;
     let mut digest = Sha256::new()
-        .chain_update(b"nextreader/chapter-repair/v1\0")
+        .chain_update(b"omnira/chapter-repair/v1\0")
         .chain_update(id.to_be_bytes())
         .chain_update(index.to_be_bytes())
         .chain_update(revision.to_be_bytes());

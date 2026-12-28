@@ -1,4 +1,4 @@
-use nextreader_engine::data::{
+use omnira_engine::data::{
     kv::{self, KvEntry, LegacySource},
     sqlite::evict_path,
 };
@@ -59,9 +59,9 @@ fn legacy_device_settings_in_either_order_are_retired_once() {
     }
 }
 
-use nextreader_engine::data::speech_profiles as profiles;
-use nextreader_engine::domain::speech_profiles::SpeechProfile;
-use nextreader_engine::domain::speech_service::{SpeechProvider, SpeechServer};
+use omnira_engine::data::speech_profiles as profiles;
+use omnira_engine::domain::speech_profiles::SpeechProfile;
+use omnira_engine::domain::speech_service::{SpeechProvider, SpeechServer};
 
 fn new_profile() -> SpeechProfile {
     SpeechProfile {

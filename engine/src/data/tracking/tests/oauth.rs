@@ -29,7 +29,7 @@ fn callback(path: &str, query: &str, host: &str) -> String {
 #[test]
 fn mal_binds_before_launch_checks_state_consumes_code_once_and_handles_cancel() {
     let (_dir, db) = library();
-    let start = || authorize(&db, MyAnimeList, CLIENT, "Return to NextReader").expect("begin");
+    let start = || authorize(&db, MyAnimeList, CLIENT, "Return to Omnira").expect("begin");
     let first = start();
     let id = first.attempt_id.expect("MAL attempt");
     assert_eq!(finish(&db, &id), Err("tracking.pending".into()));
@@ -46,7 +46,7 @@ fn mal_binds_before_launch_checks_state_consumes_code_once_and_handles_cancel() 
     let state = &params["state"];
     assert!(
         callback(
-            "/nextreader/mal",
+            "/omnira/mal",
             &format!("state={state}&code=abc"),
             "127.0.0.1:48652"
         )
@@ -72,13 +72,10 @@ fn mal_binds_before_launch_checks_state_consumes_code_once_and_handles_cancel() 
         .collect();
     let id = next.attempt_id.expect("MAL attempt");
     assert_eq!(args["code_challenge_method"], "plain");
-    assert_eq!(
-        args["redirect_uri"],
-        "http://127.0.0.1:48652/nextreader/mal"
-    );
+    assert_eq!(args["redirect_uri"], "http://127.0.0.1:48652/omnira/mal");
     let state = &args["state"];
     let host = "127.0.0.1:48652";
-    let path = "/nextreader/mal";
+    let path = "/omnira/mal";
     let code = format!("state={state}&code=abc");
     for (p, q, h) in [
         (path, "state=wrong&code=test", host),
@@ -92,7 +89,7 @@ fn mal_binds_before_launch_checks_state_consumes_code_once_and_handles_cancel() 
         assert_eq!(finish(&db, &id), Err("tracking.pending".into()));
     }
     let reply = callback(path, &code, host);
-    assert!(reply.ends_with("Return to NextReader"));
+    assert!(reply.ends_with("Return to Omnira"));
     assert!(!reply.contains(state));
     let ((result, api), grant) = provider(MAL_AUTH, vec![json(ACCESS)], || {
         provider(MAL, vec![json(r#"{"id":15,"name":"Reader"}"#)], || {

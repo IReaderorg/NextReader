@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:nextreader/features/reader/domain/reader_options.dart';
+import 'package:omnira/features/reader/domain/reader_options.dart';
 
 void _check(bool result, String message) {
   if (!result) throw StateError(message);

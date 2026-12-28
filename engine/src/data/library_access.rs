@@ -85,7 +85,7 @@ fn file(path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
 #[serde(deny_unknown_fields)]
 struct LockNamespace {
     #[serde(
-        rename = "nextreader.privacy.v1",
+        rename = "omnira.privacy.v1",
         default,
         deserialize_with = "required_string"
     )]
@@ -99,7 +99,7 @@ fn required_string<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Stri
 #[derive(Deserialize)]
 struct Vault {
     #[serde(default)]
-    nextreader_lock: LockNamespace,
+    omnira_lock: LockNamespace,
 }
 
 /// The server and CLI must distinguish a new profile from a damaged lock.
@@ -120,7 +120,7 @@ fn server_lock(root: &Path) -> Result<Option<Zeroizing<String>>, String> {
         return Ok(None);
     };
     let vault = serde_json::from_slice::<Vault>(&bytes).map_err(|_| LOCKED)?;
-    Ok(vault.nextreader_lock.value.map(Zeroizing::new))
+    Ok(vault.omnira_lock.value.map(Zeroizing::new))
 }
 
 fn require_unlocked_server(root: &Path) -> Result<(), String> {
@@ -245,7 +245,7 @@ mod tests {
 
     #[cfg(windows)]
     fn web_fixture(file: &Path, value: &str) {
-        let raw = json!({"nextreader_lock":{"nextreader.privacy.v1":value}}).to_string();
+        let raw = json!({"omnira_lock":{"omnira.privacy.v1":value}}).to_string();
         std::fs::write(
             file,
             dpapi::protect_vault_bytes(raw.as_bytes()).expect("seal"),
@@ -256,7 +256,7 @@ mod tests {
     #[cfg(windows)]
     fn native_fixture(file: &Path, value: &str) {
         let mut plain = 1u32.to_le_bytes().to_vec();
-        for entry in [b"nextreader.privacy.v1".as_slice(), value.as_bytes()] {
+        for entry in [b"omnira.privacy.v1".as_slice(), value.as_bytes()] {
             plain.extend((entry.len() as u32).to_le_bytes());
             plain.extend(entry);
         }
@@ -409,9 +409,9 @@ mod tests {
             " ",
             "[]",
             "null",
-            r#"{"nextreader_lock":null}"#,
-            r#"{"nextreader_lock":{"nextreader.privacy.v1":null}}"#,
-            r#"{"nextreader_lock":{"nextreader.privacy.v1":"invalid"}}"#,
+            r#"{"omnira_lock":null}"#,
+            r#"{"omnira_lock":{"omnira.privacy.v1":null}}"#,
+            r#"{"omnira_lock":{"omnira.privacy.v1":"invalid"}}"#,
         ] {
             std::fs::write(&target, input).expect("record");
             assert_eq!(

@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/design/navigation.dart';
-import 'package:nextreader/features/more/presentation/more_page.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/security_controller.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/design/navigation.dart';
+import 'package:omnira/features/more/presentation/more_page.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../security/session_case.dart' show TestVault, TestVerifier;
@@ -37,7 +37,7 @@ void main() {
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(NextReader(library: PreviewLibrary()));
+    await tester.pumpWidget(Omnira(library: PreviewLibrary()));
     await tester.pumpAndSettle();
 
     for (final tab in ReaderTab.values.where((t) => t != ReaderTab.library)) {
@@ -56,7 +56,7 @@ void main() {
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(NextReader(library: PreviewLibrary()));
+    await tester.pumpWidget(Omnira(library: PreviewLibrary()));
     await tester.pumpAndSettle();
     await _select(tester, ReaderTab.more);
 
@@ -94,7 +94,7 @@ void main() {
       highContrast: true,
     );
     addTearDown(display.clearAccessibilityFeaturesTestValue);
-    await tester.pumpWidget(NextReader(library: PreviewLibrary()));
+    await tester.pumpWidget(Omnira(library: PreviewLibrary()));
     await tester.pumpAndSettle();
     await _select(tester, ReaderTab.more);
     final navigation = find.byType(ReaderNavigation);
@@ -122,7 +122,7 @@ void main() {
     addTearDown(() => SharedPreferences.setMockInitialValues({}));
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
-      NextReader(library: PreviewLibrary(), preferences: prefs),
+      Omnira(library: PreviewLibrary(), preferences: prefs),
     );
     await tester.pumpAndSettle();
     final rail = find.byType(ReaderNavigation);
@@ -139,7 +139,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final library = PreviewLibrary(empty: true);
     await library.importBook();
-    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpWidget(Omnira(library: library));
     await tester.pumpAndSettle();
     await _select(tester, ReaderTab.updates);
     await tester.tap(find.text('Chapter 2').first);
@@ -166,7 +166,7 @@ void main() {
   testWidgets('Library still consumes Back for selection and search', (
     tester,
   ) async {
-    await tester.pumpWidget(NextReader(library: PreviewLibrary()));
+    await tester.pumpWidget(Omnira(library: PreviewLibrary()));
     await tester.pumpAndSettle();
     final bar = find.byType(ReaderNavigation);
     final labels = tester.element(bar).l10n;
@@ -196,7 +196,7 @@ void main() {
     );
     addTearDown(controller.dispose);
     await tester.pumpWidget(
-      NextReader(library: PreviewLibrary(), security: controller),
+      Omnira(library: PreviewLibrary(), security: controller),
     );
     await tester.pumpAndSettle();
     const pin = '1234';
@@ -221,7 +221,7 @@ void main() {
       addTearDown(tester.view.reset);
       final library = PreviewLibrary(empty: true);
       await library.importBook();
-      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpWidget(Omnira(library: library));
       await tester.pumpAndSettle();
 
       await _select(tester, ReaderTab.updates);
@@ -250,7 +250,7 @@ void main() {
       final library = PreviewLibrary(empty: true);
       final book = await library.importBook();
       await library.position(book.id, 0, 0.5);
-      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpWidget(Omnira(library: library));
       await tester.pumpAndSettle();
 
       await _select(tester, ReaderTab.history);

@@ -2,15 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/library/domain/library.dart'
+import 'package:omnira/bridge/api_client_io.dart' as api;
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/library/domain/library.dart'
     show BackupNoticeKind;
-import 'package:nextreader/features/storage/data/cloud_sync_store.dart';
-import 'package:nextreader/features/storage/domain/cloud_sync.dart';
-import 'package:nextreader/platform/cloud_credentials.dart';
-import 'package:nextreader/platform/engine_vault_io.dart';
-import 'package:nextreader/platform/secure_vault.dart';
+import 'package:omnira/features/storage/data/cloud_sync_store.dart';
+import 'package:omnira/features/storage/domain/cloud_sync.dart';
+import 'package:omnira/platform/cloud_credentials.dart';
+import 'package:omnira/platform/engine_vault_io.dart';
+import 'package:omnira/platform/secure_vault.dart';
 
 void cloudTests() {
   group('Engine cloud accounts', () {
@@ -27,14 +27,14 @@ void cloudTests() {
       if (!Platform.isWindows) {
         final alias = 'device.v1.${await api.deviceVaultSlot(db: path)}';
         addTearDown(
-          () => PlatformVault('nextreader_cloud').replace(alias, null),
+          () => PlatformVault('omnira_cloud').replace(alias, null),
         );
       }
       return path;
     }
 
     setUp(() async {
-      root = await Directory.systemTemp.createTemp('nextreader-cloud-');
+      root = await Directory.systemTemp.createTemp('omnira-cloud-');
       addTearDown(() => root.delete(recursive: true));
       db = await libraryPath('local');
       library = NativeLibrary(database: db);
@@ -123,7 +123,7 @@ void cloudTests() {
     testWidgets(
       'a lost OS key cannot be replaced, migration retries on recovery',
       (_) async {
-        final os = PlatformVault('nextreader_cloud');
+        final os = PlatformVault('omnira_cloud');
         final alias = 'device.v1.${await api.deviceVaultSlot(db: db)}';
         final key = await os.read(alias);
         expect(key, isNotNull);

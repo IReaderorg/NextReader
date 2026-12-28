@@ -2775,7 +2775,7 @@ pub fn wasm_source_merge_cookies(
 /// User agent used by the Rust HTTP client for source requests. Native WebView
 /// challenge screens should use the same value so clearance cookies stay valid.
 pub fn wasm_source_user_agent() -> String {
-    nextreader_source_host::http::DEFAULT_USER_AGENT.to_string()
+    omnira_source_host::http::DEFAULT_USER_AGENT.to_string()
 }
 
 /// Approve one bounded, single-use handoff for this installation and account.

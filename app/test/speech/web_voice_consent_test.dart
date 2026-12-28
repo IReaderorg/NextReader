@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/speech/data/web_speech_voices.dart';
+import 'package:omnira/features/speech/data/web_speech_voices.dart';
 
 void main() {
   const local = WebVoiceInfo(

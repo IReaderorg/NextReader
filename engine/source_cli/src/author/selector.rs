@@ -1,6 +1,6 @@
 use super::{Options, Result, USAGE, read};
-use nextreader_source_host::html::HtmlTable;
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::html::HtmlTable;
+use omnira_source_host::runtime::sha256_hex;
 use serde_json::json;
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::Path;

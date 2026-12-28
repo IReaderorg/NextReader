@@ -1,15 +1,15 @@
 use flate2::Compression;
 use flate2::write::GzEncoder;
-use nextreader_source_host::cookies::StoredCookie;
-use nextreader_source_host::http::UreqTransport;
-use nextreader_source_host::policy::NetworkPolicy;
-use nextreader_source_host::repository::{
+use omnira_source_host::cookies::StoredCookie;
+use omnira_source_host::http::UreqTransport;
+use omnira_source_host::policy::NetworkPolicy;
+use omnira_source_host::repository::{
     REPO_SCHEMA_VERSION, RepoSourceEntry, RepositoryIndex, SourceInstaller, WasmVerification,
     parse_repository_index,
 };
-use nextreader_source_host::runtime::{ExecutionLimits, SourceContext, WasmSourceHost, sha256_hex};
-use nextreader_source_host::webview::{WebViewChallengeCache, WebViewFetcher, WebViewResult};
-use nextreader_source_sdk::protocol::{
+use omnira_source_host::runtime::{ExecutionLimits, SourceContext, WasmSourceHost, sha256_hex};
+use omnira_source_host::webview::{WebViewChallengeCache, WebViewFetcher, WebViewResult};
+use omnira_source_sdk::protocol::{
     ABI_VERSION, ChapterPageContent, HostHttpResponse, HostWebViewRequest, SourceManifest,
     SourceRequest, SourceResponse,
 };
@@ -25,13 +25,11 @@ use std::thread;
 #[test]
 #[ignore = "requires existing Fixture Novel compiled with --features extensions"]
 fn direct_sdk_negotiates_media_and_complete_reader_supplied_pages() {
-    use nextreader_source_host::page::Document;
-    use nextreader_source_sdk::media::{Direction, Part, Request};
-    use nextreader_source_sdk::page::Action;
-    let path =
-        std::env::var_os("NEXTREADER_TEST_EXTENDED_FIXTURE").expect("compiled opt-in fixture");
-    let wasm =
-        nextreader_source_host::repository::read_module(&PathBuf::from(path)).expect("fixture");
+    use omnira_source_host::page::Document;
+    use omnira_source_sdk::media::{Direction, Part, Request};
+    use omnira_source_sdk::page::Action;
+    let path = std::env::var_os("OMNIRA_TEST_EXTENDED_FIXTURE").expect("compiled opt-in fixture");
+    let wasm = omnira_source_host::repository::read_module(&PathBuf::from(path)).expect("fixture");
     let host = WasmSourceHost::default();
     let origin = "https://fixture.example.test";
     let mut ctx = SourceContext::new(NetworkPolicy::strict(vec![origin.into()]));
@@ -116,12 +114,12 @@ fn direct_sdk_negotiates_media_and_complete_reader_supplied_pages() {
 
 #[test]
 fn supplied_page_operations_are_optional_and_strictly_negotiated() {
-    use nextreader_source_sdk::page::Action;
+    use omnira_source_sdk::page::Action;
     let inspect = |extension: &str| {
         let reply = format!(
             r#"{{"kind":"manifest","manifest":{{"id":"test.fixture.novel","name":"Fixture Novel","lang":"en","version":1,"base_urls":[]}},"extensions":{{"page":{extension}}}}}"#
         );
-        nextreader_source_host::media::decode_manifest(reply.as_bytes())
+        omnira_source_host::media::decode_manifest(reply.as_bytes())
     };
     let allowed = inspect(r#"{"version":1,"actions":["book_details","chapters","later"]}"#)
         .expect("known actions");
@@ -218,7 +216,7 @@ mod manifest_extensions {
     use serde_json::Value;
 
     fn reviewed_envelope(bytes: &[u8]) -> Result<Value, String> {
-        let reviewed = nextreader_source_host::media::decode_manifest(bytes)?;
+        let reviewed = omnira_source_host::media::decode_manifest(bytes)?;
         let mut wire = json!(SourceResponse::Manifest {
             manifest: reviewed.manifest
         });
@@ -302,7 +300,7 @@ mod manifest_extensions {
 
 #[test]
 fn legacy_fixture_declines_the_new_operation_without_inheriting_session_state() {
-    use nextreader_source_sdk::media::Request;
+    use omnira_source_sdk::media::Request;
     let guest = load_fixture_wasm();
     let host = WasmSourceHost::default();
     let mut ctx = SourceContext::new(NetworkPolicy::strict(vec![
@@ -331,7 +329,7 @@ fn legacy_fixture_declines_the_new_operation_without_inheriting_session_state() 
 
 #[test]
 fn incompatible_required_metadata_and_duplicate_keys_fail_closed() {
-    use nextreader_source_host::media::decode_manifest;
+    use omnira_source_host::media::decode_manifest;
     let original = json!(fixture_manifest_reply());
     let mut reply = original.clone();
     let future = json!({"version":2,"kinds":["novel"],"capabilities":["text"]});
@@ -1168,7 +1166,7 @@ fn webview_challenge_cache_round_trip_serves_solved_page() {
     let error = host
         .chapter_content(&wasm, "/chapter/csr-challenge", &mut ctx)
         .expect_err("challenge required before WebView solve");
-    let request = nextreader_source_host::webview::find_webview_required(&error)
+    let request = omnira_source_host::webview::find_webview_required(&error)
         .expect("structured WebView request in host error");
     let url = format!("{}/chapter/csr-challenge", server.base_url);
     assert_eq!(request.url, url);

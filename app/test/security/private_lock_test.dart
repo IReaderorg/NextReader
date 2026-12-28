@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/security/data/privacy_store.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/presentation/privacy_gate.dart';
-import 'package:nextreader/features/security/security_controller.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/platform/domain/secure_vault.dart';
+import 'package:omnira/features/security/data/privacy_store.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/presentation/privacy_gate.dart';
+import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/platform/domain/secure_vault.dart';
 
 import 'session_case.dart' show TestVault;
 

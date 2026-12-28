@@ -1,4 +1,4 @@
-use nextreader_engine::api::{create_lock_verifier, verify_lock_secret};
+use omnira_engine::api::{create_lock_verifier, verify_lock_secret};
 
 #[test]
 fn local_lock_salts_every_verifier_and_never_accepts_damaged_or_unbounded_records() {

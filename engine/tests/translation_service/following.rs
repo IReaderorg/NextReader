@@ -1,5 +1,5 @@
 use super::*;
-use nextreader_engine::domain::translation_service::NextTranslation;
+use omnira_engine::domain::translation_service::NextTranslation;
 
 fn review(f: &Fixture) -> NextTranslation {
     service::review_next(&f.db, f.book, 0, f.revision)

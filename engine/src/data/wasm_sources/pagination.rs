@@ -1,7 +1,7 @@
 //! Foreground catalog pagination only. One volatile window per exact source
 //! session, never saved in HTTP files, account settings, backups or logs.
 use super::{CatalogSession, SourceContext, sha256_hex};
-use nextreader_source_host::cache::Continuations;
+use omnira_source_host::cache::Continuations;
 use std::collections::VecDeque;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};

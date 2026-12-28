@@ -252,7 +252,7 @@ fn library_manifest_upload_uses_stable_ids_and_no_chapter_content() {
     let (_tmp, db, id) = library();
     let state = snapshot(&db);
     let key = &state.queue[0].entity_id;
-    let link = format!("nextreader://book/{id}");
+    let link = format!("omnira://book/{id}");
     let mut paths = Vec::new();
     let mut actor = String::new();
     let result = serve(

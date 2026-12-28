@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/reader/presentation/paged_chapter.dart';
-import 'package:nextreader/features/reader/presentation/reader_chapter.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/reader/presentation/paged_chapter.dart';
+import 'package:omnira/features/reader/presentation/reader_chapter.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
 
 import '../l10n/feature_locale.dart';
 

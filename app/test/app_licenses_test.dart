@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:nextreader/app_licenses.dart';
+import 'package:omnira/app_licenses.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -34,7 +34,7 @@ void main() {
       registerAssetLicenses();
       registerAssetLicenses();
       final expected = <String, List<String>>{
-        'nextreader_engine': [
+        'omnira_engine': [
           'wasmi ',
           'rusqlite ',
           'reqwest ',
@@ -72,7 +72,7 @@ void main() {
         unorderedEquals(
           !kIsWeb && platform == TargetPlatform.android
               ? expected.keys
-              : ['nextreader_engine'],
+              : ['omnira_engine'],
         ),
       );
     });
@@ -90,7 +90,7 @@ void main() {
         'Roboto': 'Copyright 2011 Google Inc.',
         'Lora': 'The Lora Project Authors',
         'Noto Naskh Arabic': 'Copyright 2014 Google Inc.',
-        'NextReader UI': 'NextReader UI fallback fonts',
+        'Omnira UI': 'Omnira UI fallback fonts',
       };
       final found = <String>[];
       await for (final entry in LicenseRegistry.licenses) {
@@ -103,13 +103,13 @@ void main() {
               const {
                     'Lora',
                     'Noto Naskh Arabic',
-                    'NextReader UI',
+                    'Omnira UI',
                   }.contains(name)
                   ? 'SIL OPEN FONT LICENSE'
                   : 'Apache License',
             ),
           );
-          if (name == 'NextReader UI') {
+          if (name == 'Omnira UI') {
             for (final family in [
               'Bengali',
               'Devanagari',
@@ -122,7 +122,7 @@ void main() {
               'SC',
               'TC',
             ]) {
-              expect(text, contains('NextReader UI $family'));
+              expect(text, contains('Omnira UI $family'));
             }
             expect(text, contains('Copyright 2025 The Noto Project Authors'));
             expect(text, contains("Reserved Font Name 'Source'"));

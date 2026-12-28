@@ -34,7 +34,7 @@ class PlatformSettingsPage extends StatefulWidget {
 }
 
 class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
-  final _deepLinkCtrl = TextEditingController(text: 'nextreader://book/1');
+  final _deepLinkCtrl = TextEditingController(text: 'omnira://book/1');
   AppDeepLink? _deepLinkPreview;
 
   @override

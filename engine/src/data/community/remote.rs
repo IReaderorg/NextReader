@@ -68,7 +68,7 @@ impl Route {
 
 pub(super) const USERS: Route = Route::new(Auth, "users", false);
 pub(super) const USER_TITLES: Route = Route::new(Auth, "user_titles", false);
-pub(super) const TITLE_PURCHASE: Route = Route::new(Auth, "rpc/nextreader_title_purchase", false);
+pub(super) const TITLE_PURCHASE: Route = Route::new(Auth, "rpc/omnira_title_purchase", false);
 pub(super) const FOLLOWS: Route = Route::new(Auth, "user_follows", false);
 pub(super) const READING_ACTIVITY: Route = Route::new(Auth, "reading_activity", false);
 pub(super) const COMMENTS: Route = Route::new(Auth, "profile_comments", false);

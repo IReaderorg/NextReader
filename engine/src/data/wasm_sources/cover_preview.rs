@@ -5,7 +5,7 @@ use crate::data::{
     telemetry::{Layer, Metrics},
     trace_scope,
 };
-use nextreader_source_host::http::{HttpBroker, RawHttpResponse};
+use omnira_source_host::http::{HttpBroker, RawHttpResponse};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 

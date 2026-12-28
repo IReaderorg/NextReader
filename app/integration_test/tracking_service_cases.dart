@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/bridge/wire.dart' as wire;
-import 'package:nextreader/features/tracking/data/tracking_store.dart';
-import 'package:nextreader/features/tracking/domain/tracking.dart';
-import 'package:nextreader/platform/secure_vault.dart';
+import 'package:omnira/bridge/api_client_io.dart' as api;
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/bridge/wire.dart' as wire;
+import 'package:omnira/features/tracking/data/tracking_store.dart';
+import 'package:omnira/features/tracking/domain/tracking.dart';
+import 'package:omnira/platform/secure_vault.dart';
 
 void trackingServiceTests() {
   testWidgets(
@@ -27,7 +27,7 @@ void trackingServiceTests() {
       if (!Platform.isWindows) {
         final alias = 'device.v1.${await api.deviceVaultSlot(db: db)}';
         addTearDown(
-          () => PlatformVault('nextreader_cloud').replace(alias, null),
+          () => PlatformVault('omnira_cloud').replace(alias, null),
         );
       }
 

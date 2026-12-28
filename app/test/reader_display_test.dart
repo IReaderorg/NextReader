@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'reader/reader_controls.dart';
@@ -12,7 +12,7 @@ void main() {
     'the reader releases the display request while inactive, covered or closed',
     (tester) async {
       final requests = <bool>[];
-      const channel = MethodChannel('dev.nextreader.app/display');
+      const channel = MethodChannel('dev.omnira.app/display');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (method) async {
@@ -25,7 +25,7 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(
-        NextReader(library: PreviewLibrary(), preferences: prefs),
+        Omnira(library: PreviewLibrary(), preferences: prefs),
       );
       await tester.pumpAndSettle();
       expect(requests, isEmpty);

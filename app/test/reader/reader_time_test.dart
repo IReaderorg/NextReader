@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/reader/presentation/reader_time.dart';
+import 'package:omnira/features/reader/presentation/reader_time.dart';
 
 void main() {
   testWidgets('inactive and muted clocks resume from the current source', (

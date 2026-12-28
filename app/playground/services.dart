@@ -1,14 +1,14 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/community/domain/community_models.dart';
-import 'package:nextreader/features/community/presentation/community_controls.dart';
-import 'package:nextreader/features/sources/presentation/installed_source_tile.dart';
-import 'package:nextreader/features/speech/presentation/playback_bar.dart';
-import 'package:nextreader/features/translation/domain/reading_rules.dart';
-import 'package:nextreader/features/translation/domain/translation_settings.dart';
-import 'package:nextreader/features/translation/presentation/editors.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/controls.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/community/domain/community_models.dart';
+import 'package:omnira/features/community/presentation/community_controls.dart';
+import 'package:omnira/features/sources/presentation/installed_source_tile.dart';
+import 'package:omnira/features/speech/presentation/playback_bar.dart';
+import 'package:omnira/features/translation/domain/reading_rules.dart';
+import 'package:omnira/features/translation/domain/translation_settings.dart';
+import 'package:omnira/features/translation/presentation/editors.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'catalog.dart';
 

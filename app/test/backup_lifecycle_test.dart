@@ -2,14 +2,14 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/backup_page.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/presentation/privacy_gate.dart';
-import 'package:nextreader/features/security/security_controller.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart' show ReadingPreferences;
+import 'package:omnira/design/chapter_body.dart' show ReadingScope;
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/backup_page.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/presentation/privacy_gate.dart';
+import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart' show ReadingPreferences;
 
 import 'security/session_case.dart' show TestVault, TestVerifier;
 

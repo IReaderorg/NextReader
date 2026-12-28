@@ -5,7 +5,7 @@
 #include <string_view>
 #include <utility>
 
-namespace nextreader {
+namespace omnira {
 
 // Windows speech synthesis accepts UTF-16. Synthesize at most one short
 // utterance ahead so that changing voice, seeking or stopping stays responsive.
@@ -113,4 +113,4 @@ class SpeechSession {
   size_t previous_ = std::wstring::npos;
 };
 
-}  // namespace nextreader
+}  // namespace omnira

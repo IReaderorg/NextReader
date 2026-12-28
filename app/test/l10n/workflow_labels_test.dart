@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/controls.dart';
-import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
-import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
-import 'package:nextreader/features/tracking/presentation/tracking_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/controls.dart';
+import 'package:omnira/features/reader/presentation/notebook/notebook.dart';
+import 'package:omnira/features/statistics/presentation/reading_hub.dart';
+import 'package:omnira/features/tracking/presentation/tracking_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../notebook/memory_notebook.dart';
 import '../statistics/statistics_fixture.dart';

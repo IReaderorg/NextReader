@@ -1,6 +1,6 @@
 # Web UI with the local engine server
 
-`nextreader-server` (crate `engine/server`) runs the real Rust engine on your
+`omnira-server` (crate `engine/server`) runs the real Rust engine on your
 computer, serves the compiled Flutter web build, and answers JSON RPC calls on
 `POST /rpc`. The UI then uses the same library database and installed WASM
 sources as the native app. It runs either as a native Windows desktop window
@@ -27,10 +27,10 @@ Flags and environment variables for the binary:
 | Flag / variable | Effect |
 | --- | --- |
 | `--window` / `--headless` | Force the desktop window or the headless server (default: window on Windows, headless elsewhere) |
-| `NEXTREADER_HEADLESS=1` | Same as `--headless` |
-| `--bind 127.0.0.1:8787` | Listen address (also `NEXTREADER_BIND`); in window mode a busy default port falls back to an ephemeral loopback port |
-| `--data-dir <dir>` | Data directory (also `NEXTREADER_DATA_DIR`) |
-| `--web-root <dir>` | Serve a different web build (also `NEXTREADER_WEB_ROOT`) |
+| `OMNIRA_HEADLESS=1` | Same as `--headless` |
+| `--bind 127.0.0.1:8787` | Listen address (also `OMNIRA_BIND`); in window mode a busy default port falls back to an ephemeral loopback port |
+| `--data-dir <dir>` | Data directory (also `OMNIRA_DATA_DIR`) |
+| `--web-root <dir>` | Serve a different web build (also `OMNIRA_WEB_ROOT`) |
 
 For a standalone bundle, place the trusted web build in `web` beside the executable. Adjacent `app/build/web` and `build/web` layouts also work. A normal workspace Cargo build recognizes the corresponding app checkout. Other layouts need an explicit web root. Invalid explicit roots stop startup. The launcher no longer searches the current directory or arbitrary parents.
 
@@ -59,24 +59,24 @@ instead of the browser's viewer HTML, so source JSON parsing keeps working.
 
 Then open <http://127.0.0.1:8787>. The task builds `app/build/web`, starts the
 server with `--headless` and your normal data directory
-(`%APPDATA%\dev.nextreader\NextReader` on Windows), and serves both the UI and
+(`%APPDATA%\dev.omnira\Omnira` on Windows), and serves both the UI and
 the API on one origin.
 
 Options:
 
 | Flag / variable | Effect |
 | --- | --- |
-| `-Bind 127.0.0.1:9000` | Listen address (also `NEXTREADER_BIND`) |
+| `-Bind 127.0.0.1:9000` | Listen address (also `OMNIRA_BIND`) |
 | `-Lan` | Use HTTPS and require a client certificate on every connection. See the setup below. |
-| `-DataDir <dir>` | Use another data directory (also `NEXTREADER_DATA_DIR`) |
+| `-DataDir <dir>` | Use another data directory (also `OMNIRA_DATA_DIR`) |
 | `-SkipWebBuild` | Require an already validated `app/build/web` build and fail on stale or missing assets |
-| `NEXTREADER_WEB_ROOT` | Serve a different web build directory |
-| `NEXTREADER_ALLOWED_ORIGIN` or server flag `--allow-origin` | Allow one exact local development origin, including its port and without a trailing slash |
-| `--dart-define=NEXTREADER_SERVER=http://127.0.0.1:8787` | Point a separately served UI (for example `./tool/dev.ps1 web`) at the server |
+| `OMNIRA_WEB_ROOT` | Serve a different web build directory |
+| `OMNIRA_ALLOWED_ORIGIN` or server flag `--allow-origin` | Allow one exact local development origin, including its port and without a trailing slash |
+| `--dart-define=OMNIRA_SERVER=http://127.0.0.1:8787` | Point a separately served UI (for example `./tool/dev.ps1 web`) at the server |
 
 For the normal app, open the URL printed by `serve`. The built UI and the API share an origin. Browser requests from other origins are blocked by default.
 
-For hot restart with a separate development server, set `$env:NEXTREADER_ALLOWED_ORIGIN = 'http://localhost:8080'` in the terminal launching `./tool/dev.ps1 serve`. Run `./tool/dev.ps1 web` in a second terminal and open that exact origin. If you browse with `127.0.0.1`, set the matching origin instead. Only grant this access to a trusted local development server. Clear the variable after testing.
+For hot restart with a separate development server, set `$env:OMNIRA_ALLOWED_ORIGIN = 'http://localhost:8080'` in the terminal launching `./tool/dev.ps1 serve`. Run `./tool/dev.ps1 web` in a second terminal and open that exact origin. If you browse with `127.0.0.1`, set the matching origin instead. Only grant this access to a trusted local development server. Clear the variable after testing.
 
 ## WiFi access on a trusted network
 
@@ -100,10 +100,10 @@ you control.
    development origin override. Start the server on the computer's private IP.
 
 ```powershell
-Remove-Item Env:NEXTREADER_ALLOWED_ORIGIN -ErrorAction SilentlyContinue
-$env:NEXTREADER_LAN_CERT = 'C:\private\server-chain.pem'
-$env:NEXTREADER_LAN_KEY = 'C:\private\server-key.pem'
-$env:NEXTREADER_LAN_CLIENT_CA = 'C:\private\trusted-client-ca.pem'
+Remove-Item Env:OMNIRA_ALLOWED_ORIGIN -ErrorAction SilentlyContinue
+$env:OMNIRA_LAN_CERT = 'C:\private\server-chain.pem'
+$env:OMNIRA_LAN_KEY = 'C:\private\server-key.pem'
+$env:OMNIRA_LAN_CLIENT_CA = 'C:\private\trusted-client-ca.pem'
 ./tool/dev.ps1 serve -Lan -Bind 192.168.1.20:18787
 ```
 
@@ -120,7 +120,7 @@ $env:NEXTREADER_LAN_CLIENT_CA = 'C:\private\trusted-client-ca.pem'
 
 The CLI equivalent is `--headless --lan`. A missing identity, a development
 origin override or a mismatched private key fails startup. Plain HTTP is never
-used as a fallback. Run `python -B tool/test_lan.py engine/target/debug/nextreader-server.exe`
+used as a fallback. Run `python -B tool/test_lan.py engine/target/debug/omnira-server.exe`
 after a debug server build on Windows to exercise the protocol on loopback.
 The test uses temporary OpenSSL certificates and a disposable library.
 
@@ -128,14 +128,14 @@ The test uses temporary OpenSSL certificates and a disposable library.
 
 `POST /rpc` accepts `{"method": "<name>", "params": {...}}` and returns
 `{"ok": true, "result": ...}` or `{"ok": false, "error": "..."}`. Method names
-are the snake_case names of `nextreader_engine::api`; the server injects the
+are the snake_case names of `omnira_engine::api`; the server injects the
 database path and WASM sources directory, and encodes `Vec<u8>` values as
 base64. Browser uploads send the selected name and bytes. A file name
 never authorizes a path on the server.
 
-After a successful JSON response with `NextReader-Document: 1`, the browser
+After a successful JSON response with `Omnira-Document: 1`, the browser
 can send files larger than 256 KiB to the same endpoint using
-`application/vnd.nextreader.document.v1`. A four-byte big-endian length
+`application/vnd.omnira.document.v1`. A four-byte big-endian length
 precedes up to 16 KiB of UTF-8 JSON with `method` and `params` (without
 `data`), then the original bytes. This covers book imports, reviewed backup
 and recovery operations, and the backup required to clear books. The server
@@ -392,7 +392,7 @@ error. See [pattern compatibility and limits](translation.md#compatibility-and-r
 - On Windows, both `--window` (`./tool/dev.ps1 app`) and `--headless`
   (`./tool/dev.ps1 serve`) run the native WebView2 verification window on demand
   when a WASM source needs Cloudflare/WAF verification or JS rendering. Pass
-  `--no-webview` (or `NEXTREADER_NO_WEBVIEW=1`) on headless CI machines without
+  `--no-webview` (or `OMNIRA_NO_WEBVIEW=1`) on headless CI machines without
   a desktop display. On non-Windows hosts, WebView verification is currently
   unavailable in headless mode.
 - The Listening Player uses the browser's native Web Speech API

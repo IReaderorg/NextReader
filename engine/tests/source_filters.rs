@@ -1,5 +1,5 @@
 //! Use the installed in-tree guest and only synthetic, preverified pages.
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::wasm_sources::{WasmFilterValue, WasmSourceSelection},
 };

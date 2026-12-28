@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/book_tile.dart';
-import 'package:nextreader/features/library/presentation/book_viewport.dart';
-import 'package:nextreader/features/library/presentation/shelf.dart';
-import 'package:nextreader/features/library/presentation/shelf_tile.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/book_tile.dart';
+import 'package:omnira/features/library/presentation/book_viewport.dart';
+import 'package:omnira/features/library/presentation/shelf.dart';
+import 'package:omnira/features/library/presentation/shelf_tile.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
 
 void main() {
   Future<void> scrollShelf(WidgetTester tester, int columns) async {

@@ -180,7 +180,7 @@ fn checkout_failures_cannot_publish_checkout_supplied_strings() {
     let c = Checkout::new();
     c.script(
         r#"import json, os, sys
-assert 'NEXTREADER_SECRET' not in os.environ and 'PYTHONPATH' not in os.environ
+assert 'OMNIRA_SECRET' not in os.environ and 'PYTHONPATH' not in os.environ
 assert sys.argv[1:] == ['contracts', 'coverage', '--json']
 print('private-string',file=sys.stderr)
 print(json.dumps(dict(command='contracts',schemaVersion=1,operation='coverage',

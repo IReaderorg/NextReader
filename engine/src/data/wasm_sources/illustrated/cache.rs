@@ -42,7 +42,10 @@ impl Metadata {
             extractors: Vec::new(),
             cancelled: Arc::clone(&cancelled),
         });
-        Ok(Self { cancelled, reading: None })
+        Ok(Self {
+            cancelled,
+            reading: None,
+        })
     }
 
     pub(super) fn pin(&self, id: &str) -> Result<(), String> {

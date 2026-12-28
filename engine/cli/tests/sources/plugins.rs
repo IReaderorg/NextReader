@@ -16,7 +16,7 @@ fn package(file: &Path, version: u32) -> String {
     }))
     .expect("encode");
     fs::write(file, &bytes).expect("package");
-    nextreader_source_host::runtime::sha256_hex(&bytes)
+    omnira_source_host::runtime::sha256_hex(&bytes)
 }
 
 #[test]
@@ -68,9 +68,9 @@ fn lifecycle(mode: &str) {
     let tmp = tempfile::tempdir().expect("temp");
     let root = tmp.path();
     let _server = (mode == "server").then(|| {
-        let mut config = nextreader_server::ServerConfig::new(root.to_owned());
+        let mut config = omnira_server::ServerConfig::new(root.to_owned());
         config.bind = "127.0.0.1:0".into();
-        nextreader_server::start(config).expect("loopback server")
+        omnira_server::start(config).expect("loopback server")
     });
     let call = |args: &[&str], code| run(root, &[&["--mode", mode][..], args].concat(), code);
     let file = root.join("sensitive-example.json");

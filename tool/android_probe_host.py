@@ -13,10 +13,10 @@ from render_report import Invalid
 import startup_device as apk
 
 ROOT = Path(__file__).resolve().parents[1]
-DOWNLOAD_PACKAGE = "dev.nextreader.app.probe.jobs"
-SPEECH_PACKAGE = "dev.nextreader.app.probe.voice"
+DOWNLOAD_PACKAGE = "dev.omnira.app.probe.jobs"
+SPEECH_PACKAGE = "dev.omnira.app.probe.voice"
 PACKAGES = {"download": DOWNLOAD_PACKAGE, "speech": SPEECH_PACKAGE}
-TAG = "nextreader.android-probe.v1"
+TAG = "omnira.android-probe.v1"
 
 
 class Refused(Exception):
@@ -144,7 +144,7 @@ def install(adb, purpose, run, finish=None):
 # listings, installed package lists, raw library data or logs leave the device.
 _PROFILE = """
 set -eu
-for f in files cache shared_prefs files/wasm_sources files/library.sqlite3* files/.download-probe-owner shared_prefs/nextreader_downloads.xml* shared_prefs/FlutterSharedPreferences*; do
+for f in files cache shared_prefs files/wasm_sources files/library.sqlite3* files/.download-probe-owner shared_prefs/omnira_downloads.xml* shared_prefs/FlutterSharedPreferences*; do
   [ ! -L "$f" ] || exit 1
 done
 if [ -f files/.download-probe-owner ]; then
@@ -153,7 +153,7 @@ if [ -f files/.download-probe-owner ]; then
   grep -qx '{marker}' files/.download-probe-owner || exit 1
   echo {state}
 else
-  for f in files/* files/.[!.]* files/..?* shared_prefs/nextreader* shared_prefs/FlutterSharedPreferences*; do
+  for f in files/* files/.[!.]* files/..?* shared_prefs/omnira* shared_prefs/FlutterSharedPreferences*; do
     # This framework marker can exist before a probe creates a library.
     # Keep it in place. It must not be a link or stand in for app data.
     if [ "$f" = files/profileInstalled ]; then
@@ -175,7 +175,7 @@ def _profile(adb, package, marker, state):
 def preflight(adb, purpose, run=None):
     record = _trusted(adb, purpose, run)
     if record:
-        state = _profile(adb, PACKAGES[purpose], "nextreader-download-ready-1", "owned")
+        state = _profile(adb, PACKAGES[purpose], "omnira-download-ready-1", "owned")
         require(state == b"fresh" or (purpose == "download" and state == b"owned"))
     return record
 

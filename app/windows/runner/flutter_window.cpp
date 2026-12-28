@@ -81,13 +81,13 @@ bool OpenVlc(REFKNOWNFOLDERID folder, const std::string& address) {
 }
 }  // namespace
 
-#ifdef NEXTREADER_INTEGRATION_TEST
+#ifdef OMNIRA_INTEGRATION_TEST
 #include "utils.h"
 
 namespace {
 const std::filesystem::path& IntegrationVaultPath() {
   static const auto path = std::filesystem::temp_directory_path() /
-      (L"nextreader-vault-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+      (L"omnira-vault-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
        std::to_wstring(GetTickCount64()) + L".dpapi");
   return path;
 }
@@ -115,23 +115,23 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
-  speech_ = std::make_unique<nextreader::SpeechPlugin>(
+  speech_ = std::make_unique<omnira::SpeechPlugin>(
       GetHandle(), flutter_controller_->engine()->messenger());
-#ifdef NEXTREADER_INTEGRATION_TEST
-  vault_ = std::make_unique<nextreader::VaultPlugin>(
+#ifdef OMNIRA_INTEGRATION_TEST
+  vault_ = std::make_unique<omnira::VaultPlugin>(
       flutter_controller_->engine()->messenger(), IntegrationVaultPath());
 #else
-  vault_ = std::make_unique<nextreader::VaultPlugin>(
+  vault_ = std::make_unique<omnira::VaultPlugin>(
       flutter_controller_->engine()->messenger());
 #endif
   using Value = flutter::EncodableValue;
   display_ = std::make_unique<flutter::MethodChannel<Value>>(
-      flutter_controller_->engine()->messenger(), "dev.nextreader.app/display",
+      flutter_controller_->engine()->messenger(), "dev.omnira.app/display",
       &flutter::StandardMethodCodec::GetInstance());
   display_->SetMethodCallHandler(
       [this](const flutter::MethodCall<Value>& call,
              std::unique_ptr<flutter::MethodResult<Value>> result) {
-#ifdef NEXTREADER_INTEGRATION_TEST
+#ifdef OMNIRA_INTEGRATION_TEST
         if (call.method_name() == "integrationVaultPath") {
           result->Success(Value(Utf8FromUtf16(IntegrationVaultPath().c_str())));
           return;

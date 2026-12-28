@@ -1,7 +1,7 @@
 import 'dart:collection';
 import 'dart:convert';
 
-import 'package:nextreader/shared/domain/numbers.dart';
+import 'package:omnira/shared/domain/numbers.dart';
 
 import '../../domain/library.dart';
 import '../../domain/shelf/shelf_selection.dart';

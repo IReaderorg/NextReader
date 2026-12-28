@@ -8,7 +8,7 @@ use crate::data::{
     },
 };
 use crate::domain::Illustrations;
-use nextreader_source_host::http::DEFAULT_MAX_COVER_BYTES;
+use omnira_source_host::http::DEFAULT_MAX_COVER_BYTES;
 use prost::Message;
 use rusqlite::Connection;
 use std::{

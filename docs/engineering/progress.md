@@ -8,7 +8,7 @@ The [release handoff](../../RELEASE_HANDOFF.md#current-integration) records app 
 
 ## 2026-12-28 · Omnira 1.0 offline draft repairs
 
-Local coding checkpoints reach app `4fc2677d` and sources `12076d1b`, with the [migration decisions](../../../nextreader-sources/MIGRATIONS.md#offline-draft-repairs-28-december) in `7dc27725`. The previous pair passed 154 of 167 draft modules in both offline forms. Verification resumed on 28 December. App `bf188373` and sources `75859e45` passed 57 focused Rust tests, seven extended fixture tests, 81 SDK tests, strict native and WASM Clippy and all 344 offline cases across the 13 repaired drafts using the local CLI from `2cde9c26`. The full candidate remains open. Resume from the [current integration](../../RELEASE_HANDOFF.md#current-integration) and [gate order](../../RELEASE_HANDOFF.md#exact-continuation-order). The earlier installer predates the current host.
+Local coding checkpoints reach app `4fc2677d` and sources `12076d1b`, with the [migration decisions](../../../Omnira-sources/MIGRATIONS.md#offline-draft-repairs-28-december) in `7dc27725`. The previous pair passed 154 of 167 draft modules in both offline forms. Verification resumed on 28 December. App `bf188373` and sources `75859e45` passed 57 focused Rust tests, seven extended fixture tests, 81 SDK tests, strict native and WASM Clippy and all 344 offline cases across the 13 repaired drafts using the local CLI from `2cde9c26`. The full candidate remains open. Resume from the [current integration](../../RELEASE_HANDOFF.md#current-integration) and [gate order](../../RELEASE_HANDOFF.md#exact-continuation-order). The earlier installer predates the current host.
 
 ## 2026-12-27 · Omnira 1.0 cleanup baseline
 
@@ -52,7 +52,7 @@ See [RELEASE_HANDOFF.md](../../RELEASE_HANDOFF.md#validation-log) for focused re
 - Verification started after `2fc80659`. [Validation log](../../RELEASE_HANDOFF.md#validation-log) has the scoped SDK results at `0114198`, application fixes and checks through `3dd0d028`. Keep the profile byte limit, Flutter regressions, combined checks and all device gates open.
 - The [parity notes](../../PARITY.md#reader-and-media-changes--unverified) describe the main app changes. When verification resumes, cover cancellation and duplicate handling during multi-file imports, guarded clears, offline subtitles and progress, restore on earlier data, interrupted Android work and navigation on older hardware.
 
-- The [author CLI](source-cli.md#standalone-source-authoring) and [extension contracts](source-compatibility.md#extension-lifecycle) are drafts. See `AUTHORING.md` in the separate `nextreader-sources` checkout. The existing ABI 1 and optional HTML factory remain the authoring baseline. The separately authorized IReader novel ports are unpublished drafts in the sources checkout. They are paused while the main app takes priority. No standalone release or distribution pins are available. Keep the transitional app SDK until the coordinated migration.
+- The [author CLI](source-cli.md#standalone-source-authoring) and [extension contracts](source-compatibility.md#extension-lifecycle) are drafts. See `AUTHORING.md` in the separate `Omnira-sources` checkout. The existing ABI 1 and optional HTML factory remain the authoring baseline. The separately authorized IReader novel ports are unpublished drafts in the sources checkout. They are paused while the main app takes priority. No standalone release or distribution pins are available. Keep the transitional app SDK until the coordinated migration.
 - Work spans reader and book navigation, plugin and source reviews, accounts, provider recovery and switching, discovery, mixed publications, dynamic illustrated catalogs and playback. Database changes cover versions 42–50, including device-local image layouts, optional publication metadata and saved translation limits. Keep an earlier backup for rollback before opening a newer schema. Optional portable sections use v17 for provider links and v18 for saved titles and illustrated reading data. Keep these drafts and the existing user changes together for integration.
 - Dedicated extractors remain manageable outside search. Versioned WASM dependency plans review each new grant, reuse compatible installs, commit once and offer an offline group rollback. Exercise conflicts, stale approvals, shared consumers, disabled packages, interrupted writes and a mixed upgrade with a new dependency when checks resume.
 - Verification is paused by request. Source generation is not acceptance evidence. Resume with affected Rust, CLI, Flutter, server, catalog and boundary checks, then the combined milestone gates. Include both guests, offline replay, rollback, restore, older hardware and Android document-provider behavior. Prior receipts apply only to their recorded revisions.
@@ -81,7 +81,7 @@ analyze --no-pub` (0 issues across `app/`), and full `flutter test --no-pub`
 preloading was updated to opt-in (default `false`) and scoped to plain
 `LibraryRepository` readers so `ReaderChapterOpener.openReading` retains
 exclusive explicit-entry and position-conflict semantics. Against an isolated
-Windows-backed `nextreader-server` (`127.0.0.1:18991`, release web build, 2
+Windows-backed `omnira-server` (`127.0.0.1:18991`, release web build, 2
 seeded Markdown books), Chrome verified `Auto-scroll speed` (`1` → `3`),
 `Auto-scroll interval` (`16 ms` → `24 ms`), opt-in `Preload next chapter`
 toggle, 20-palette `All`/`Light`/`Dark` filter (`Nord` applied, `Lavender` and
@@ -103,14 +103,14 @@ end-to-end: `tool/contracts.py verify --require-stamp` and `diff --base HEAD`
 warnings`, `cargo test --workspace --locked`, `flutter analyze --no-pub` (0
 issues across `app/`), and full `flutter test --no-pub` (**1255 passed, 1
 skipped, 0 failed**, including all 23/23 goldens). Against an isolated
-Windows-backed `nextreader-server` (`127.0.0.1:18991`, release web build, 2
+Windows-backed `omnira-server` (`127.0.0.1:18991`, release web build, 2
 seeded Markdown books), Chrome verified Book Detail `Date Fetched` chapter
 sorting (`starlight` remained ordered with both offline chapters), Reader
 `Letter spacing` (`0.00 px`), `Reading speed` (`225 WPM` adjusted to `250
 WPM`), `Scrollbar width` (`2`) and `Scrollbar padding` (`4`) sliders, Appearance
 `Save theme` (`Warm Dusk`), `Backup all` bundle copy SnackBar, chip deletion
 disabling `Backup all`, Storage & cleanup `Reset custom themes` confirmation
-(`Custom themes cleared.` and tile removed), and Material 3 `About NextReader`
+(`Custom themes cleared.` and tile removed), and Material 3 `About Omnira`
 version card (`Build type: Release`, `v0.1.0`) with `Copy version info`
 SnackBar — with zero console or uncaught page errors (one harmless aborted
 `/rpc` during navigation).
@@ -170,7 +170,7 @@ Verified the 5-feature batch (`6eb44de`, `ca7becd`, `d24d284`, `46d2d58`,
 passed all affected suites (`listening_player_test.dart` 7/7,
 `confirm_exit_test.dart` 3/3, `home_back_test.dart`, `test/preferences/`,
 `test/platform/`, `test/shelf/`, `test/downloads/`, `test/more/`). Against an
-isolated Windows-backed `nextreader-server` (`127.0.0.1:18991`, release web
+isolated Windows-backed `omnira-server` (`127.0.0.1:18991`, release web
 build, 2 seeded Markdown books), Chrome verified Library overflow menu icons
 and local `Refresh`, Book Detail `Share`/`Book Info` and `Chapter Number`
 reordering (`1` → `2` → `10`), Appearance `Use True Black (AMOLED)` pure black
@@ -275,7 +275,7 @@ The combined **Updates + History** major milestone (`f3d084e`, `b87fde4`)
 passed all 19/19 integrated verification checks in 608.181 s on unchanged
 inputs (`runId: c9ebf9df726c4eaa80a9e8535e45992a`), including Rust, Flutter,
 contract audit, architecture, localization, LAN, web build, Windows native, and
-the isolated Android probe. On an isolated Windows-backed `nextreader-server`
+the isolated Android probe. On an isolated Windows-backed `omnira-server`
 seeded with 3 books, 2 categories and 3 reading visits, CLI `updates list` and
 `history list` matched across `server` and `auto` modes. Chrome verified
 Updates category filtering, multi-select bulk Mark as read and Clear updates
@@ -313,7 +313,7 @@ Updates now support multi-select (`Checkbox` per row, `Shift+Space`, Select All,
 Invert, Select Between), bulk download/bookmark/mark read/unread, toolbar
 Download All Updates, and Clear Updates via the additive `clear_updates`
 operation (CLI `updates clear --yes` / `--dry-run`). Clearing stores a
-`nextreader.updatesAfter.v1` cutoff in `app_kv` without modifying
+`omnira.updatesAfter.v1` cutoff in `app_kv` without modifying
 `chapters.added_at`, preserving `Date Fetched` sorting, offline text,
 bookmarks, and History. The root `PopScope` in `app.dart` stays mounted around
 the body so toggling selection preserves `ActivityPage` state and Back clears
@@ -343,7 +343,7 @@ and invalid `library_activity_query` calls. Focused Rust (`activity`), server
 Flutter widget tests (including matches beyond page 1, day headers, refresh
 preservation, missing-category reset, stale fetch/download cancellation,
 History omitting the filter control, and 320 dp Arabic RTL at 2× text scale)
-passed. On an isolated Windows-backed `nextreader-server` profile seeded with
+passed. On an isolated Windows-backed `omnira-server` profile seeded with
 64 chapters across 3 books and 3 categories, Chrome verified that `"Hidden
 Match Ch 1"` in `Fantasy` (beyond unfiltered page 1) appeared immediately
 when filtered, `Empty` offered reset to `All categories`, `Uncategorized`
@@ -477,7 +477,7 @@ combined 147-test Flutter run took 29 s. A focused CLI contract regression
 took 0.22 s to reproduce and the three checks passed in 1.48 s after the
 fix, excluding compilation. All 19 native and RPC comparisons passed.
 
-In `nextreader-sources`, `6a61549` adds optional SDK operations and
+In `Omnira-sources`, `6a61549` adds optional SDK operations and
 `aa71137` verifies package replacement, icon pins and optional gzip.
 Both original guests built directly against the SDK before factory use.
 Raw and optimized modules passed the existing controlled host tests.
@@ -549,7 +549,7 @@ The first two-tab check resumed a stale chapter from book details. Five new test
 
 The Phase 16 Python and Rust commands agreed on all three architecture reports against both `f581e24` and `c4bca11`. The latter comparison isolated one reviewed dependency on the existing download message translator and no blocking changes. All 35 architecture tests, 17 contract tests and 44 focused verification tests passed, followed by 11 CLI checkout cases and two unit checks. The independent contract check, coverage and diff remained current.
 
-The earlier server assertion and storage lint failures both returned Cargo exit 101. Their captured summaries now select the relevant package or checked-in test without forwarding the build output. Running the new checkout tests before adding their CLI command reproduced the failure through the actual runner. It selected `cargo test --locked -p nextreader_cli --test checkout`. The same target passed after implementation.
+The earlier server assertion and storage lint failures both returned Cargo exit 101. Their captured summaries now select the relevant package or checked-in test without forwarding the build output. Running the new checkout tests before adding their CLI command reproduced the failure through the actual runner. It selected `cargo test --locked -p omnira_cli --test checkout`. The same target passed after implementation.
 
 The first combined schema 24 run passed 17 of 19 checks, including Windows and Android native tests. The two failures were 18 disallowed test unwraps and a server test expecting the older prepared chapter response. Clippy, nine storage tests and the exact server regression passed after adding diagnostic expectations and comparing the embedded position with `reader_position`. Six opt-in Rust tests passed separately.
 

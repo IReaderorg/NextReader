@@ -470,9 +470,9 @@ fn engine_id(provider: &str) -> &'static str {
         "ollama" => "ollama (local llm)",
         "libreTranslate" => "libretranslate",
         "huggingFace" => "ai translation (no api key)",
-        "deepL" => "nextreader deepl",
-        "openAiCompatible" => "nextreader openai compatible",
-        _ => "nextreader unknown",
+        "deepL" => "omnira deepl",
+        "openAiCompatible" => "omnira openai compatible",
+        _ => "omnira unknown",
     }
 }
 

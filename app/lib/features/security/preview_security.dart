@@ -5,12 +5,12 @@ import 'data/privacy_store.dart';
 import 'domain/app_lock.dart';
 import 'security_controller.dart';
 
-/// Server-backed security controller for the web UI (`nextreader-server`).
+/// Server-backed security controller for the web UI (`omnira-server`).
 /// Uses the real Rust Argon2id verifier and server-persisted vault; device
 /// biometrics and OS screenshot protection are unavailable in a browser.
 SecurityController createSecurity() => SecurityController(
   AppLock(
-    PrivacyStore(PlatformVault('nextreader_lock')),
+    PrivacyStore(PlatformVault('omnira_lock')),
     const RustLocalVerifier(),
   ),
   protect: (_) async => false,

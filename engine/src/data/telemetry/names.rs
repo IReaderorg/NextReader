@@ -5,7 +5,7 @@ pub(super) fn operation(name: &str) -> &'static str {
     if name.len() > 96 {
         return "other";
     }
-    let name = name.strip_prefix("nextreader ").unwrap_or(name);
+    let name = name.strip_prefix("omnira ").unwrap_or(name);
     match name {
         "recover_legacy_preview"
         | "recover_legacy_options"

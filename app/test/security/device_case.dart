@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:nextreader/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
 
 import 'session_case.dart' show TestVault, TestVerifier, check;
 

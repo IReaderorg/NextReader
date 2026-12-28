@@ -77,7 +77,7 @@ pub(in crate::data) fn publish(
 ) -> Result<bool, String> {
     let root = folder(path);
     let mut builder = tempfile::Builder::new();
-    builder.prefix(".nextreader-init-");
+    builder.prefix(".omnira-init-");
     #[cfg(unix)]
     {
         use std::{fs::Permissions, os::unix::fs::PermissionsExt};

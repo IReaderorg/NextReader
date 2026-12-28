@@ -10,7 +10,7 @@ use crate::{
     CliError, CliResult, Context,
     fixture::{Fixture, FixtureSpec},
 };
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::{
         diagnostics::LibraryHealth,
@@ -121,8 +121,8 @@ fn launch(ctx: &Context, exe: &Path, root: &Path) -> CliResult<()> {
     let mut child = Command::new(exe)
         .arg("--version")
         .current_dir(root)
-        .env("NEXTREADER_DATA_DIR", root.join("child"))
-        .env("NEXTREADER_DEV_HOME", root.join("dev"))
+        .env("OMNIRA_DATA_DIR", root.join("child"))
+        .env("OMNIRA_DEV_HOME", root.join("dev"))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

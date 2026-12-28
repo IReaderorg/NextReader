@@ -646,7 +646,7 @@ fn compiled_fixture() -> Vec<u8> {
 
 #[test]
 fn compiled_source_reads_local_http_and_worker_checkpoints_text_offline() {
-    use nextreader_source_host::{
+    use omnira_source_host::{
         http::UreqTransport,
         policy::NetworkPolicy,
         runtime::{SourceContext, WasmSourceHost},

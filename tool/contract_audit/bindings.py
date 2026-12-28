@@ -74,7 +74,7 @@ def stamp(files, api, models):
              for name, m in models.items()}
     native = (functions, types, files.get(BRIDGE), _version(files.get(ENGINE, "")),
               _version(files.get(APP, "")))
-    return {"version": 1, "owner": "nextreader.contracts", "algorithm": "sha256",
+    return {"version": 1, "owner": "omnira.contracts", "algorithm": "sha256",
             "rust": _digest(native), "http": _digest(files.get(GENERATOR, ""))}
 
 

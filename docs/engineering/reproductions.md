@@ -3,10 +3,10 @@
 A failed [standalone scenario](scenarios.md) can return a `reproductionId` in its error details. Run the same case in a fresh temporary library with that ID. A successful replay after a fix can differ from the original failure.
 
 ```sh
-nextreader --json dev scenario run download-and-read --record
-nextreader --json dev reproduce "$ID" --dry-run
-nextreader --json dev reproduce "$ID"
-nextreader --json --verbose dev reproduce "$ID"
+omnira --json dev scenario run download-and-read --record
+omnira --json dev reproduce "$ID" --dry-run
+omnira --json dev reproduce "$ID"
+omnira --json --verbose dev reproduce "$ID"
 ```
 
 Set `ID` to the 32 lowercase hexadecimal characters in `error.details.reproductionId` for a failure or `result.recordings[0].reproductionId` for an explicitly recorded pass. The ID is the original operation ID. It has no path or command syntax.
@@ -28,6 +28,6 @@ Only the 13 built-in headless cases and their versioned [fixture recipes](fixtur
 
 ## Storage and recovery
 
-The [developer home](fixtures.md) holds a private journal named `.nextreader-reproductions.json` beside a permanent `.nextreader-reproductions.lock`. Each write locks the journal, checks all current records, keeps the newest 16 and atomically replaces the file. The journal cannot exceed 128 KiB. Reads reject links, unexpected fields, invalid IDs, unsupported settings, inconsistent assertion histories and malformed timing rows. A different version, recipe or seed returns `incompatible`. A missing or evicted ID returns `not_found`.
+The [developer home](fixtures.md) holds a private journal named `.omnira-reproductions.json` beside a permanent `.omnira-reproductions.lock`. Each write locks the journal, checks all current records, keeps the newest 16 and atomically replaces the file. The journal cannot exceed 128 KiB. Reads reject links, unexpected fields, invalid IDs, unsupported settings, inconsistent assertion histories and malformed timing rows. A different version, recipe or seed returns `incompatible`. A missing or evicted ID returns `not_found`.
 
 A busy journal can be retried. A damaged or incompatible one remains in place. After all developer commands finish, move only that journal aside before starting a new capture. Avoid sharing it without first reviewing the scenario and timing information. Diagnostics are local and this mechanism does not authenticate a report from another machine.

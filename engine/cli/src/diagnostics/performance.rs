@@ -1,7 +1,7 @@
 //! Aggregate by the engine's closed vocabulary. A diagnostic export never
 //! includes individual observations, timestamps or opaque identifiers.
 use crate::{CliError, CliResult, Context, benchmark::percentile};
-use nextreader_engine::data::telemetry::{self, Layer};
+use omnira_engine::data::telemetry::{self, Layer};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 

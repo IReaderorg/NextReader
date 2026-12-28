@@ -91,7 +91,7 @@ pub(super) fn dispatch(
             typed(params, "revision").map_err(|_| REJECTED)?,
         )?),
         "translation_enqueue_next" => {
-            let request: nextreader_engine::domain::translation_service::TranslationRequest =
+            let request: omnira_engine::domain::translation_service::TranslationRequest =
                 typed(params, "request").map_err(|_| REJECTED)?;
             if !request.api_key.is_empty() {
                 return Err(REJECTED.into());
@@ -104,7 +104,7 @@ pub(super) fn dispatch(
             )?)
         }
         "translation_start_exclusive" => {
-            let request: nextreader_engine::domain::translation_service::TranslationRequest =
+            let request: omnira_engine::domain::translation_service::TranslationRequest =
                 typed(params, "request").map_err(|_| REJECTED)?;
             if !request.api_key.is_empty() {
                 return Err(REJECTED.into());
@@ -116,7 +116,7 @@ pub(super) fn dispatch(
             )?)
         }
         "translation_start" => {
-            let request: nextreader_engine::domain::translation_service::TranslationRequest =
+            let request: omnira_engine::domain::translation_service::TranslationRequest =
                 typed(params, "request").map_err(|_| REJECTED)?;
             if !request.api_key.is_empty() {
                 return Err(REJECTED.into());

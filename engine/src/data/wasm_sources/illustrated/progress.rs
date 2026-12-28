@@ -401,8 +401,10 @@ fn save_position(
         link.current(&tx)?;
         let stamp = link.last_read.lock().map_err(|_| STALE)?;
         let last_read = || -> Result<Option<f64>, String> {
-            tx.query_row("SELECT last_read FROM books WHERE id=?", [book_id], |r| r.get(0))
-                .map_err(|_| STORAGE.into())
+            tx.query_row("SELECT last_read FROM books WHERE id=?", [book_id], |r| {
+                r.get(0)
+            })
+            .map_err(|_| STORAGE.into())
         };
         if *stamp != last_read()? {
             return Err(STALE.into());
@@ -414,7 +416,8 @@ fn save_position(
             (f64::from(page.ordinal) + f64::from(edit.offset) / f64::from(SCALE)) / count
         };
         if crate::data::sqlite::write_illustrated_position(&tx, book_id, link.ordinal, fraction)
-            .map_err(|_| STORAGE)? != 1
+            .map_err(|_| STORAGE)?
+            != 1
         {
             return Err(STALE.into());
         }

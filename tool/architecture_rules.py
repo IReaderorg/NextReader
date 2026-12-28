@@ -37,8 +37,8 @@ class Source:
 
 SCHEMA = "engine/src/data/sqlite.rs"
 BACKUP = "engine/src/data/backup.rs"
-LIBRARIES = {"nextreader_engine", "nextreader_source_host", "nextreader_source_sdk"}
-FRONTENDS = {"nextreader_cli", "nextreader_server", "nextreader_source_cli"}
+LIBRARIES = {"omnira_engine", "omnira_source_host", "omnira_source_sdk"}
+FRONTENDS = {"omnira_cli", "omnira_server", "omnira_source_cli"}
 NETWORK = {"http", "dio", "graphql", "web_socket_channel", "web_socket", "retrofit"}
 PROCESSORS = {"jsonDecode", "jsonEncode", "openDatabase", "ZipDecoder", "HttpClient",
               "WebSocket", "GZipDecoder", "SqliteDatabase", "File"}
@@ -77,8 +77,8 @@ def dart(path, text, doc):
             directive = ""
         elif directive and token.literal is not None:
             value = token.literal
-            if value.startswith("package:nextreader/"):
-                target = "app/lib/" + value.removeprefix("package:nextreader/")
+            if value.startswith("package:omnira/"):
+                target = "app/lib/" + value.removeprefix("package:omnira/")
             elif value.startswith(("package:", "dart:")):
                 vendor = value.removeprefix("package:").split("/", 1)[0]
                 if owner and not presentation and "/domain/" not in path:
@@ -134,7 +134,7 @@ def catalog(path, text, doc):
 
 def manifest(path, text, doc):
     if path == "app/pubspec.yaml":
-        doc.package = "nextreader"
+        doc.package = "omnira"
         production = False
         for line in text.splitlines():
             if not line.strip() or line.lstrip().startswith("#"):
@@ -161,9 +161,9 @@ def manifest(path, text, doc):
                 doc.packages.add(name)
                 if doc.package in LIBRARIES and name in FRONTENDS:
                     doc.issues.append(Issue(path, 1, "cargo.direction", name))
-                if doc.package == "nextreader_cli" and (
+                if doc.package == "omnira_cli" and (
                     name in {"flutter_rust_bridge", "tao", "wry"}
-                    or (name in {"nextreader_engine", "nextreader_server"}
+                    or (name in {"omnira_engine", "omnira_server"}
                         and (config.get("default-features") is not False
                              or {"flutter", "desktop", "default"} & set(config.get("features", []))))
                 ):
@@ -177,7 +177,7 @@ def manifest(path, text, doc):
 RUST = re.compile(r'//[^\n]*|/\*|(?:b|c)?r(?P<h>#{0,255})".*?"(?P=h)|(?:b|c)?"(?:\\.|[^"\\])*"'
                   r"|'(?:\\.|[^'\\])'|::|\w+|\S", re.DOTALL)
 PLATFORM = {"rusqlite", "sqlx", "diesel", "reqwest", "ureq", "flutter_rust_bridge",
-            "nextreader_server", "nextreader_source_host", "wasmi"}
+            "omnira_server", "omnira_source_host", "wasmi"}
 PERSISTENCE = {"rusqlite", "sqlx", "diesel"}
 
 

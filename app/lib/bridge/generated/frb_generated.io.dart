@@ -9,10 +9,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
 
+import 'data/chapter_images.dart';
 import 'data/drive.dart';
 import 'data/kv.dart';
 import 'data/restore.dart';
 import 'data/wasm_sources.dart';
+import 'data/wasm_sources/illustrated/selected.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
@@ -71,6 +73,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     required super.generalizedFrbRustBinding,
     required super.portManager,
   });
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_LinkPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLinkPtr;
+
+  @protected
+  Link
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    dynamic raw,
+  );
+
+  @protected
+  Link
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    dynamic raw,
+  );
 
   @protected
   String dco_decode_String(dynamic raw);
@@ -131,6 +148,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  Link
+  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    dynamic raw,
+  );
 
   @protected
   ActiveBookLink dco_decode_box_autoadd_active_book_link(dynamic raw);
@@ -294,10 +317,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  IllustratedChapterRequest dco_decode_box_autoadd_illustrated_chapter_request(
+    dynamic raw,
+  );
+
+  @protected
   IllustratedEdit dco_decode_box_autoadd_illustrated_edit(dynamic raw);
 
   @protected
   IllustratedOwner dco_decode_box_autoadd_illustrated_owner(dynamic raw);
+
+  @protected
+  IllustratedPlan dco_decode_box_autoadd_illustrated_plan(dynamic raw);
 
   @protected
   IllustratedPosition dco_decode_box_autoadd_illustrated_position(dynamic raw);
@@ -330,6 +361,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkedState dco_decode_box_autoadd_linked_state(dynamic raw);
+
+  @protected
+  Location dco_decode_box_autoadd_location(dynamic raw);
 
   @protected
   MigrationDraft dco_decode_box_autoadd_migration_draft(dynamic raw);
@@ -885,6 +919,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IllustratedChapter dco_decode_illustrated_chapter(dynamic raw);
 
   @protected
+  IllustratedChapterOpen dco_decode_illustrated_chapter_open(dynamic raw);
+
+  @protected
+  IllustratedChapterRequest dco_decode_illustrated_chapter_request(dynamic raw);
+
+  @protected
   IllustratedEdit dco_decode_illustrated_edit(dynamic raw);
 
   @protected
@@ -1420,6 +1460,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LocalIssueCounts dco_decode_local_issue_counts(dynamic raw);
 
   @protected
+  Location dco_decode_location(dynamic raw);
+
+  @protected
   MigrationCandidates dco_decode_migration_candidates(dynamic raw);
 
   @protected
@@ -1475,6 +1518,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  Link?
+  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    dynamic raw,
+  );
 
   @protected
   ActiveBookLink? dco_decode_opt_box_autoadd_active_book_link(dynamic raw);
@@ -1562,6 +1611,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IllustratedOwner? dco_decode_opt_box_autoadd_illustrated_owner(dynamic raw);
 
   @protected
+  IllustratedPlan? dco_decode_opt_box_autoadd_illustrated_plan(dynamic raw);
+
+  @protected
   IllustratedPosition? dco_decode_opt_box_autoadd_illustrated_position(
     dynamic raw,
   );
@@ -1597,6 +1649,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkedState? dco_decode_opt_box_autoadd_linked_state(dynamic raw);
+
+  @protected
+  Location? dco_decode_opt_box_autoadd_location(dynamic raw);
 
   @protected
   MigrationOrigin? dco_decode_opt_box_autoadd_migration_origin(dynamic raw);
@@ -2033,9 +2088,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingStatistics dco_decode_reading_statistics(dynamic raw);
 
   @protected
-  ReadingStatus dco_decode_reading_status(dynamic raw);
-
-  @protected
   RefreshResult dco_decode_refresh_result(dynamic raw);
 
   @protected
@@ -2324,6 +2376,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UserBadgeItem dco_decode_user_badge_item(dynamic raw);
 
   @protected
+  BigInt dco_decode_usize(dynamic raw);
+
+  @protected
   VideoBroadcast dco_decode_video_broadcast(dynamic raw);
 
   @protected
@@ -2444,6 +2499,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmSourceSelection dco_decode_wasm_source_selection(dynamic raw);
 
   @protected
+  Link
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Link
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
@@ -2504,6 +2571,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  Link
+  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ActiveBookLink sse_decode_box_autoadd_active_book_link(
@@ -2731,12 +2804,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  IllustratedChapterRequest sse_decode_box_autoadd_illustrated_chapter_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   IllustratedEdit sse_decode_box_autoadd_illustrated_edit(
     SseDeserializer deserializer,
   );
 
   @protected
   IllustratedOwner sse_decode_box_autoadd_illustrated_owner(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedPlan sse_decode_box_autoadd_illustrated_plan(
     SseDeserializer deserializer,
   );
 
@@ -2787,6 +2870,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkedState sse_decode_box_autoadd_linked_state(SseDeserializer deserializer);
+
+  @protected
+  Location sse_decode_box_autoadd_location(SseDeserializer deserializer);
 
   @protected
   MigrationDraft sse_decode_box_autoadd_migration_draft(
@@ -3516,6 +3602,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   IllustratedChapter sse_decode_illustrated_chapter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedChapterOpen sse_decode_illustrated_chapter_open(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedChapterRequest sse_decode_illustrated_chapter_request(
     SseDeserializer deserializer,
   );
 
@@ -4259,6 +4355,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LocalIssueCounts sse_decode_local_issue_counts(SseDeserializer deserializer);
 
   @protected
+  Location sse_decode_location(SseDeserializer deserializer);
+
+  @protected
   MigrationCandidates sse_decode_migration_candidates(
     SseDeserializer deserializer,
   );
@@ -4320,6 +4419,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  Link?
+  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ActiveBookLink? sse_decode_opt_box_autoadd_active_book_link(
@@ -4443,6 +4548,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  IllustratedPlan? sse_decode_opt_box_autoadd_illustrated_plan(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   IllustratedPosition? sse_decode_opt_box_autoadd_illustrated_position(
     SseDeserializer deserializer,
   );
@@ -4486,6 +4596,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LinkedState? sse_decode_opt_box_autoadd_linked_state(
     SseDeserializer deserializer,
   );
+
+  @protected
+  Location? sse_decode_opt_box_autoadd_location(SseDeserializer deserializer);
 
   @protected
   MigrationOrigin? sse_decode_opt_box_autoadd_migration_origin(
@@ -5028,9 +5141,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingStatistics sse_decode_reading_statistics(SseDeserializer deserializer);
 
   @protected
-  ReadingStatus sse_decode_reading_status(SseDeserializer deserializer);
-
-  @protected
   RefreshResult sse_decode_refresh_result(SseDeserializer deserializer);
 
   @protected
@@ -5371,6 +5481,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UserBadgeItem sse_decode_user_badge_item(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
   VideoBroadcast sse_decode_video_broadcast(SseDeserializer deserializer);
 
   @protected
@@ -5523,6 +5636,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    Link self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    Link self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
@@ -5611,6 +5738,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void
+  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    Link self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_active_book_link(
@@ -5895,6 +6029,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_illustrated_chapter_request(
+    IllustratedChapterRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_illustrated_edit(
     IllustratedEdit self,
     SseSerializer serializer,
@@ -5903,6 +6043,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_illustrated_owner(
     IllustratedOwner self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_illustrated_plan(
+    IllustratedPlan self,
     SseSerializer serializer,
   );
 
@@ -5965,6 +6111,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     LinkedState self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_location(Location self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_migration_draft(
@@ -6893,6 +7042,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_illustrated_chapter(
     IllustratedChapter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_chapter_open(
+    IllustratedChapterOpen self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_chapter_request(
+    IllustratedChapterRequest self,
     SseSerializer serializer,
   );
 
@@ -7851,6 +8012,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_location(Location self, SseSerializer serializer);
+
+  @protected
   void sse_encode_migration_candidates(
     MigrationCandidates self,
     SseSerializer serializer,
@@ -7939,6 +8103,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void
+  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    Link? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_active_book_link(
@@ -8085,6 +8256,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_illustrated_plan(
+    IllustratedPlan? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_illustrated_position(
     IllustratedPosition? self,
     SseSerializer serializer,
@@ -8135,6 +8312,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_linked_state(
     LinkedState? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_location(
+    Location? self,
     SseSerializer serializer,
   );
 
@@ -8874,9 +9057,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_reading_status(ReadingStatus self, SseSerializer serializer);
-
-  @protected
   void sse_encode_refresh_result(RefreshResult self, SseSerializer serializer);
 
   @protected
@@ -9333,6 +9513,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_user_badge_item(UserBadgeItem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_video_broadcast(
     VideoBroadcast self,
     SseSerializer serializer,
@@ -9547,4 +9730,38 @@ class RustLibWire implements BaseWire {
   /// The symbols are looked up in [dynamicLibrary].
   RustLibWire(ffi.DynamicLibrary dynamicLibrary)
     : _lookup = dynamicLibrary.lookup;
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLinkPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_omnira_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLinkPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLinkPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_omnira_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLink =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLinkPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 }

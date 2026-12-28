@@ -4,7 +4,7 @@
 
 Omnira is a Flutter and Rust migration of [IReader](https://github.com/IReaderorg/IReader). The Android and Windows apps can import books, install supported sources, read offline, track progress and narrate chapters. Migration is in progress. Check [feature coverage](PARITY.md) before switching libraries.
 
-**Upgrading from NextReader?** Omnira is the new name for the same app. Update your existing installation in place to keep your library, settings and downloads. The rename leaves the Android package `dev.nextreader.app`, profile paths, `.nrb` backup format and `nextreader` commands unchanged.
+Omnira uses the Android package `dev.omnira.app` and a separate library profile. Keep a backup before changing installations.
 
 IReader has its own installation and storage. Keep your original books and IReader backups until you have checked your restored collection in Omnira.
 
@@ -28,7 +28,7 @@ Run these commands from the repository root in PowerShell.
 | --- | --- |
 | Check the local SDKs | `./tool/dev.ps1 doctor` |
 | Install and use the [headless Rust CLI](docs/engineering/cli-reference.md) | `python -B tool/dev.py cli dev diagnostics --json` |
-| Create a disposable [development fixture](docs/engineering/fixtures.md) | `nextreader dev fixture create --books 1000` |
+| Create a disposable [development fixture](docs/engineering/fixtures.md) | `omnira dev fixture create --books 1000` |
 | Measure [engine performance](docs/engineering/benchmarking.md) | `./tool/dev.ps1 benchmark` or `python -B tool/dev.py benchmark` |
 | Reserve a [parallel workspace](docs/engineering/workspaces.md) | `./tool/dev.ps1 workspace -Status` |
 | Preview an [integration queue](docs/engineering/integration-queue.md) | `./tool/dev.ps1 queue -Plan -Manifest .local/tasks.json` |
@@ -36,7 +36,7 @@ Run these commands from the repository root in PowerShell.
 | Check [warm tools](docs/engineering/warm-tools.md) | `python -B tool/dev.py warm status --resource web --resource gradle` |
 | Open the [component playground](docs/engineering/playground.md) | `./tool/dev.ps1 playground -Device chrome -Story reader` |
 | Measure [static web transfers](docs/engineering/web-transfer.md) on your local preview | `python -B tool/web_transfer.py --port 8787 --json` |
-| Replay a [synthetic case](docs/engineering/reproductions.md) | `nextreader dev reproduce <id> --dry-run` |
+| Replay a [synthetic case](docs/engineering/reproductions.md) | `omnira dev reproduce <id> --dry-run` |
 | Explain the checks for local edits | `./tool/dev.ps1 verify -Changed -DryRun` or `python -B tool/dev.py verify --changed --dry-run` |
 | Check one feature and related contracts | `./tool/dev.ps1 verify -Feature downloads` |
 | Run the full suite including Windows and web | `./tool/dev.ps1 verify -Full` and optionally `-Device <android-id>` |
@@ -55,11 +55,11 @@ Run these commands from the repository root in PowerShell.
 
 For parallel or serial verification see the [resource policy and measurements](docs/engineering/smart-tests.md#parallel-checks).
 
-For Android integration tests always use `./tool/dev.ps1 native -Device <id>`. The launcher verifies the built APK with Android SDK build-tools and installs the separate `dev.nextreader.app.probe` package. A direct `flutter test -d <android-id>` can pick up the reader package from a previous build and uninstall it during cleanup, including its library.
+For Android integration tests always use `./tool/dev.ps1 native -Device <id>`. The launcher verifies the built APK with Android SDK build-tools and installs the separate `dev.omnira.app.probe` package. A direct `flutter test -d <android-id>` can pick up the reader package from a previous build and uninstall it during cleanup, including its library.
 
 The debug integration probe can light the display to draw synthetic content over the lock screen. It has no launcher or deep links and does not unlock the device. Run it on an authorized test device. The host closes the identified test process after the run. Register integration cases with `testWidgets` so their failures count towards the Android result.
 
-`./tool/dev.ps1 app` runs `nextreader-server` as a native Windows window: it builds the Flutter web UI, hosts it in an embedded WebView2 window, and still talks to the Rust engine over loopback HTTP. In this mode Cloudflare/WAF verification opens a native verification window and retries the source call automatically. `./tool/dev.ps1 serve` starts the same server headlessly and serves the UI and API on one origin for browsers and tests using your normal data directory, so installed WASM sources and your library are visible in the browser. See [Web UI with the local engine server](docs/web-server.md) for options and API details. The in-memory preview discards its books on reload. The app builds the Rust library with a Flutter build hook. Most changes to screens need only hot reload. After changing the typed API, use `flutter_rust_bridge_codegen` 2.13.0, cargo-expand and libclang with `./tool/dev.ps1 generate`.
+`./tool/dev.ps1 app` runs `omnira-server` as a native Windows window: it builds the Flutter web UI, hosts it in an embedded WebView2 window, and still talks to the Rust engine over loopback HTTP. In this mode Cloudflare/WAF verification opens a native verification window and retries the source call automatically. `./tool/dev.ps1 serve` starts the same server headlessly and serves the UI and API on one origin for browsers and tests using your normal data directory, so installed WASM sources and your library are visible in the browser. See [Web UI with the local engine server](docs/web-server.md) for options and API details. The in-memory preview discards its books on reload. The app builds the Rust library with a Flutter build hook. Most changes to screens need only hot reload. After changing the typed API, use `flutter_rust_bridge_codegen` 2.13.0, cargo-expand and libclang with `./tool/dev.ps1 generate`.
 
 ## Bring your library
 

@@ -390,7 +390,7 @@ pub(super) fn start(db: &str, dir: &str) -> Result<(), String> {
     let trace = trace_scope::begin(&db, Layer::Worker, "downloads");
     let queued = trace.as_ref().map(|_| std::time::Instant::now());
     std::thread::Builder::new()
-        .name("nextreader-download".into())
+        .name("omnira-download".into())
         .spawn(move || {
             // Dispatch latency for this worker, independent of persisted chapter age.
             let queue_us =

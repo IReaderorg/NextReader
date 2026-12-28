@@ -1,7 +1,7 @@
 //! Disposable public page previews. The caller owns authorization and supplies
 //! only hashed keys, a sanitized partial index and an already bounded raster.
 use crate::data::{cover::MAX_RASTER_BYTES, ownership};
-use nextreader_source_host::repository::releases::hex;
+use omnira_source_host::repository::releases::hex;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::{

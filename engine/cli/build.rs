@@ -8,17 +8,17 @@ fn main() {
         .expect("query rustc");
     assert!(version.status.success(), "rustc -V failed");
     println!(
-        "cargo:rustc-env=NEXTREADER_RUSTC={}",
+        "cargo:rustc-env=OMNIRA_RUSTC={}",
         String::from_utf8_lossy(&version.stdout).trim()
     );
     for name in ["TARGET", "PROFILE"] {
         println!(
-            "cargo:rustc-env=NEXTREADER_{name}={}",
+            "cargo:rustc-env=OMNIRA_{name}={}",
             env::var(name).expect("Cargo build environment")
         );
     }
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rustc-env=NEXTREADER_REVISION={}", revision());
+    println!("cargo:rustc-env=OMNIRA_REVISION={}", revision());
 }
 
 // The executable carries only a validated commit ID, never a checkout path,
@@ -47,7 +47,7 @@ fn watch_git_path(name: &str) {
 }
 
 fn revision() -> String {
-    println!("cargo:rerun-if-env-changed=NEXTREADER_REVISION");
+    println!("cargo:rerun-if-env-changed=OMNIRA_REVISION");
     let commit = if git(&["rev-parse", "--show-prefix"]).as_deref() == Some("engine/cli/") {
         watch_git_path("HEAD");
         if let Some(name) = git(&["symbolic-ref", "-q", "HEAD"]) {
@@ -56,7 +56,7 @@ fn revision() -> String {
         }
         git(&["rev-parse", "--verify", "HEAD^{commit}"])
     } else {
-        env::var("NEXTREADER_REVISION").ok()
+        env::var("OMNIRA_REVISION").ok()
     };
     commit
         .filter(|id| {

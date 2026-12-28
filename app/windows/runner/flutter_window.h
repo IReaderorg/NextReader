@@ -10,7 +10,7 @@
 
 #include "win32_window.h"
 
-namespace nextreader {
+namespace omnira {
 class SpeechPlugin;
 class VaultPlugin;
 }
@@ -35,8 +35,8 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
-  std::unique_ptr<nextreader::SpeechPlugin> speech_;
-  std::unique_ptr<nextreader::VaultPlugin> vault_;
+  std::unique_ptr<omnira::SpeechPlugin> speech_;
+  std::unique_ptr<omnira::VaultPlugin> vault_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> display_;
   bool display_requested_ = false;
 };

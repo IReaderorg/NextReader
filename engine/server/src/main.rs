@@ -1,7 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use nextreader_server::window::{DesktopOptions, run_desktop};
-use nextreader_server::{LanIdentity, ServerConfig, default_data_dir, default_web_root, start};
+use omnira_server::window::{DesktopOptions, run_desktop};
+use omnira_server::{LanIdentity, ServerConfig, default_data_dir, default_web_root, start};
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -10,7 +10,7 @@ use std::time::Duration;
 
 fn usage() {
     eprintln!(
-        "Usage: nextreader-server [--headless | --window] [--no-webview] [--lan] [--bind 127.0.0.1:8787] [--allow-origin <origin>] [--data-dir <dir>] [--web-root <dir>] [--web-gzip-dir <dir>]\n\
+        "Usage: omnira-server [--headless | --window] [--no-webview] [--lan] [--bind 127.0.0.1:8787] [--allow-origin <origin>] [--data-dir <dir>] [--web-root <dir>] [--web-gzip-dir <dir>]\n\
          \n\
          By default, Windows opens Omnira in a desktop window with an embedded WebView2\n\
          browser. Other platforms serve the web UI only.\n\
@@ -20,11 +20,11 @@ fn usage() {
          --window      force the native desktop window (Windows only)\n\
          --bind        loopback address and port, or a private LAN listener with --lan\n\
          --lan         headless HTTPS with mandatory client certificates. Set PEM paths in\n\
-                       NEXTREADER_LAN_CERT, NEXTREADER_LAN_KEY and NEXTREADER_LAN_CLIENT_CA\n\
+                       OMNIRA_LAN_CERT, OMNIRA_LAN_KEY and OMNIRA_LAN_CLIENT_CA\n\
          --web-gzip-dir  optional precompressed variants prepared by the build tool\n\
          --allow-origin  exact development UI origin, for example http://localhost:8080\n\
          \n\
-         Environment: NEXTREADER_BIND, NEXTREADER_ALLOWED_ORIGIN, NEXTREADER_DATA_DIR, NEXTREADER_WEB_ROOT, NEXTREADER_HEADLESS, NEXTREADER_NO_WEBVIEW\n\
+         Environment: OMNIRA_BIND, OMNIRA_ALLOWED_ORIGIN, OMNIRA_DATA_DIR, OMNIRA_WEB_ROOT, OMNIRA_HEADLESS, OMNIRA_NO_WEBVIEW\n\
          Default data dir: {}",
         default_data_dir().display()
     );
@@ -32,12 +32,12 @@ fn usage() {
 
 fn run() -> Result<(), String> {
     let mut config = ServerConfig::new(default_data_dir());
-    config.bind = env::var("NEXTREADER_BIND").unwrap_or(config.bind);
-    config.allowed_origin = env::var("NEXTREADER_ALLOWED_ORIGIN").ok();
+    config.bind = env::var("OMNIRA_BIND").unwrap_or(config.bind);
+    config.allowed_origin = env::var("OMNIRA_ALLOWED_ORIGIN").ok();
     config.web_root = default_web_root();
     let mut window: Option<bool> = None;
     let mut lan = false;
-    let mut no_webview = env::var("NEXTREADER_NO_WEBVIEW")
+    let mut no_webview = env::var("OMNIRA_NO_WEBVIEW")
         .map(|value| {
             matches!(
                 value.trim().to_ascii_lowercase().as_str(),
@@ -83,7 +83,7 @@ fn run() -> Result<(), String> {
     let headless = match window {
         Some(force_window) => !force_window,
         None => {
-            let env_headless = env::var("NEXTREADER_HEADLESS")
+            let env_headless = env::var("OMNIRA_HEADLESS")
                 .map(|value| {
                     matches!(
                         value.trim().to_ascii_lowercase().as_str(),
@@ -106,9 +106,9 @@ fn run() -> Result<(), String> {
                 .ok_or_else(|| format!("Set {key} to a PEM file for --lan."))
         };
         config.lan = Some(LanIdentity {
-            certificate: required("NEXTREADER_LAN_CERT")?,
-            private_key: required("NEXTREADER_LAN_KEY")?,
-            client_ca: required("NEXTREADER_LAN_CLIENT_CA")?,
+            certificate: required("OMNIRA_LAN_CERT")?,
+            private_key: required("OMNIRA_LAN_KEY")?,
+            client_ca: required("OMNIRA_LAN_CLIENT_CA")?,
         });
     }
 

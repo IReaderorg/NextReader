@@ -7,7 +7,7 @@
 #include <optional>
 #include <string>
 
-namespace nextreader {
+namespace omnira {
 
 // Local-user Windows DPAPI (CryptProtectData/CryptUnprotectData) encrypted
 // key-value vault. Uses only standard Win32 crypt32/shell32 APIs (no ATL).
@@ -34,6 +34,6 @@ class VaultStore {
   mutable std::mutex mutex_;
 };
 
-}  // namespace nextreader
+}  // namespace omnira
 
 #endif  // RUNNER_VAULT_STORE_H_

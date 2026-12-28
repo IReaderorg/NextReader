@@ -5,7 +5,7 @@ import '../../l10n/app_strings.dart';
 import '../../shared/data/external_browser.dart';
 import 'domain/community_models.dart';
 
-const _project = 'https://github.com/IReaderorg/NextReader';
+const _project = 'https://github.com/IReaderorg/Omnira';
 
 enum ProjectLink {
   discord('https://discord.gg/HBU6zD8c5v'),

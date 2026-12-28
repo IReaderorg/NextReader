@@ -1,11 +1,11 @@
 //! Test-only vectors for direct SDK authors. No URL in a descriptor is fetched.
 use super::FixtureNovel;
-use nextreader_source_sdk::ExtendedSource;
-use nextreader_source_sdk::media::{
+use omnira_source_sdk::ExtendedSource;
+use omnira_source_sdk::media::{
     Advertisement, Direction, Item, Part, Request, Subtitle, VERSION, VideoChoice,
 };
-use nextreader_source_sdk::page::Action;
-use nextreader_source_sdk::protocol::{BookDetails, ChapterPage, HostHttpResponse};
+use omnira_source_sdk::page::Action;
+use omnira_source_sdk::protocol::{BookDetails, ChapterPage, HostHttpResponse};
 
 impl ExtendedSource for FixtureNovel {
     fn page_actions(&self) -> Vec<Action> {

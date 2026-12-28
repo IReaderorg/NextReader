@@ -2,7 +2,7 @@
 //! cookie or token. All state is dropped before playing the next module.
 use super::fixtures::fields;
 use crate::author::Result;
-use nextreader_source_host::{
+use omnira_source_host::{
     cookies::CookieJar,
     http::Access,
     policy::{NetworkPolicy, validate_public_https_url},

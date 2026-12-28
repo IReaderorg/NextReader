@@ -5,7 +5,7 @@ use super::{
 };
 use crate::data::cover::{self, ImageFailure};
 use image::{RgbaImage, imageops};
-use nextreader_source_host::{
+use omnira_source_host::{
     content::{Segment, Track},
     storyboard::{Sheet, for_track},
 };

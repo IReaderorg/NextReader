@@ -5,7 +5,7 @@ use super::{Asset, Player, VideoAsset, current, register};
 use crate::data::{ownership, wasm_sources::video::VideoStream};
 use crate::domain::offline_media::{OfflineEdition, OfflineEpisode, OfflineMedia};
 use crate::domain::video::{VideoCue, VideoTimeline};
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::runtime::sha256_hex;
 use std::{
     fs::OpenOptions,
     path::PathBuf,

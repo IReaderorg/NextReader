@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/reader/domain/reader_options.dart';
-import 'package:nextreader/features/reader/presentation/reader_scrollbar.dart';
-import 'package:nextreader/features/reader/presentation/reader_time.dart';
+import 'package:omnira/features/reader/domain/reader_options.dart';
+import 'package:omnira/features/reader/presentation/reader_scrollbar.dart';
+import 'package:omnira/features/reader/presentation/reader_time.dart';
 
 void main() {
   testWidgets('scrollbar track, thumb and display-only modes are distinct', (

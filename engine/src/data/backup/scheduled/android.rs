@@ -10,14 +10,14 @@ use std::{
     path::PathBuf,
 };
 
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeBackup_protocol")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeBackup_protocol")]
 pub extern "system" fn protocol(_: JNIEnv<'_>, _: JObject<'_>) -> jint {
     1
 }
 
 /// Return the oldest prefix eligible for Trash. Input contains only signed
 /// journal metadata (publication time and bytes), never paths or file IDs.
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeBackup_expired")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeBackup_expired")]
 pub extern "system" fn expired(
     env: JNIEnv<'_>,
     _: JObject<'_>,
@@ -65,7 +65,7 @@ pub extern "system" fn expired(
 
 /// The observer duplicates the descriptor synchronously. A path or byte
 /// array containing library data never crosses a method channel.
-#[unsafe(export_name = "Java_dev_nextreader_app_storage_NativeBackup_create")]
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeBackup_create")]
 pub extern "system" fn create(
     mut env: JNIEnv<'_>,
     _: JObject<'_>,

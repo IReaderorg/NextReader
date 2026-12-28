@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/statistics/domain/reading_clock.dart';
-import 'package:nextreader/features/statistics/domain/statistics.dart';
+import 'package:omnira/features/statistics/domain/reading_clock.dart';
+import 'package:omnira/features/statistics/domain/statistics.dart';
 
 class _Store implements StatisticsRepository {
   final visits = <ReadingSession>[];

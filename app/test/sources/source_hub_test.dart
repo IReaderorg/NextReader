@@ -3,19 +3,19 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/design/mira.dart';
-import 'package:nextreader/design/motion.dart' show LoadingBar, LoadingSpinner;
-import 'package:nextreader/design/navigation.dart' show ReaderTab;
-import 'package:nextreader/features/downloads/data/preview_downloads.dart';
-import 'package:nextreader/features/downloads/domain/source_library.dart';
-import 'package:nextreader/features/downloads/download_services.dart';
-import 'package:nextreader/features/sources/domain/registry.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/sources/domain/wasm_backend.dart';
-import 'package:nextreader/features/sources/presentation/sources_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/design/mira.dart';
+import 'package:omnira/design/motion.dart' show LoadingBar, LoadingSpinner;
+import 'package:omnira/design/navigation.dart' show ReaderTab;
+import 'package:omnira/features/downloads/data/preview_downloads.dart';
+import 'package:omnira/features/downloads/domain/source_library.dart';
+import 'package:omnira/features/downloads/download_services.dart';
+import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/wasm_backend.dart';
+import 'package:omnira/features/sources/presentation/sources_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures.dart';
@@ -125,7 +125,7 @@ Future<SourceRegistry> _openHub(WidgetTester tester, _Installed store) async {
     PreviewDownloads(library),
   );
   addTearDown(downloads.dispose);
-  await tester.pumpWidget(NextReader(library: library, downloads: downloads));
+  await tester.pumpWidget(Omnira(library: library, downloads: downloads));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey(ReaderTab.sources)));
   await tester.pumpAndSettle();
@@ -624,7 +624,7 @@ void main() {
       SharedPreferences.setMockInitialValues({'languageTag': 'es'});
       final prefs = await SharedPreferences.getInstance();
       await tester.pumpWidget(
-        NextReader(library: PreviewLibrary(), preferences: prefs),
+        Omnira(library: PreviewLibrary(), preferences: prefs),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Fuentes').last);

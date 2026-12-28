@@ -7,12 +7,12 @@ use crate::{
     dev::services::{Loopback, Preset},
     files,
 };
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::wasm_sources,
     domain::linked::{LinkedChapter, LinkedDetails},
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     policy::NetworkPolicy,
     protocol::ChapterPageContent,
     repository::SourceInstaller,

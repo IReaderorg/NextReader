@@ -7,7 +7,7 @@ pub(super) mod metrics;
 
 use crate::{CliError, CliResult, Context};
 use clap::Args;
-use nextreader_engine::data::ownership;
+use omnira_engine::data::ownership;
 use serde_json::Value;
 use std::{
     env,

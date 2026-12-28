@@ -15,11 +15,11 @@ if (($Arm64Release -and ($Probe -or $Startup -or $Worker)) -or
     ($Worker -and $ProbeId -cnotmatch '^[a-f0-9]{32}$') -or (!$Worker -and $ProbeId)) {
     throw 'Select only one valid probe identity.'
 }
-$expected = if ($Worker -eq 'download') { 'dev.nextreader.app.probe.jobs' }
-    elseif ($Worker -eq 'speech') { 'dev.nextreader.app.probe.voice' }
-    elseif ($Startup) { 'dev.nextreader.app.probe.startup' }
-    elseif ($Probe) { 'dev.nextreader.app.probe' }
-    else { 'dev.nextreader.app' }
+$expected = if ($Worker -eq 'download') { 'dev.omnira.app.probe.jobs' }
+    elseif ($Worker -eq 'speech') { 'dev.omnira.app.probe.voice' }
+    elseif ($Startup) { 'dev.omnira.app.probe.startup' }
+    elseif ($Probe) { 'dev.omnira.app.probe' }
+    else { 'dev.omnira.app' }
 $platformTools = Split-Path (Get-Command adb -CommandType Application).Source
 $roots = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Split-Path $platformTools))
 $aapt = $null
@@ -52,12 +52,12 @@ if ($Arm64Release) {
     }
     $entries = & $aapt list $path
     if ($LASTEXITCODE) { throw 'Cannot inspect the APK contents.' }
-    foreach ($library in 'libapp.so','libflutter.so','libnextreader_engine.so') {
+    foreach ($library in 'libapp.so','libflutter.so','libomnira_engine.so') {
         if ($entries -cnotcontains "lib/arm64-v8a/$library") {
             throw "Missing runtime library $library from the ARM64 release."
         }
     }
-    if ($entries -match '^lib/(?!arm64-v8a/)|(^|/)(integration_test|fixtures|playground)/|(^|/)nextreader[-_](cli|source|server)(\.|$)') {
+    if ($entries -match '^lib/(?!arm64-v8a/)|(^|/)(integration_test|fixtures|playground)/|(^|/)omnira[-_](cli|source|server)(\.|$)') {
         throw 'Unexpected architecture or development files in the release APK.'
     }
 }

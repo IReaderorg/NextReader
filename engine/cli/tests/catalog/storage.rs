@@ -1,6 +1,6 @@
 use super::{Library, api};
-use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
-use nextreader_server::{ServerConfig, start};
+use omnira_engine::domain::linked::{LinkedChapter, LinkedDetails};
+use omnira_server::{ServerConfig, start};
 
 impl Library {
     fn storage_fixture(&self) -> String {

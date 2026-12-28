@@ -8,7 +8,7 @@ mod translation;
 
 use crate::{CliError, CliResult, Context};
 use clap::{Args, Subcommand};
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::{
         reading_preferences::ReadingPreferences,
@@ -100,7 +100,7 @@ pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Valu
 
 // Reader search pages may include private titles and excerpts. Project only
 // the offsets needed to reproduce a hit on the same text.
-fn search_offsets(page: nextreader_engine::domain::annotations::SearchPage) -> Value {
+fn search_offsets(page: omnira_engine::domain::annotations::SearchPage) -> Value {
     let next = page.next_index.map(|_| page.next_utf16);
     let hits = page
         .hits

@@ -4,7 +4,7 @@
 use super::Result;
 use crate::{data::service_http, domain::tracking::TrackIssue};
 use TrackIssue::{Busy, Credentials, InvalidResponse, Rejected, Unavailable};
-use nextreader_source_host::policy::validate_public_https_url;
+use omnira_source_host::policy::validate_public_https_url;
 use serde_json::{Value, json};
 use std::time::Duration;
 use url::{Url, form_urlencoded::Serializer};

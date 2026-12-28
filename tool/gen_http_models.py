@@ -1,7 +1,7 @@
 """Generates plain JSON-serializable Dart models mirroring the FRB wire classes.
 
 The generated FRB bindings only compile on native platforms (they import
-`frb_generated.dart`). The Flutter web build talks to `nextreader-server`
+`frb_generated.dart`). The Flutter web build talks to `omnira-server`
 over JSON RPC, so it needs classes with the same names/fields plus
 `fromJson`/`toJson`. Run from the repository root:
 

@@ -61,7 +61,7 @@ book and character stay local until the user requests generation.
 
 **Spirit Stones.** Owned titles use the existing IReader `user_titles`
 records. The original debit function can charge for duplicate ownership.
-The optional [guarded title purchase migration](../supabase/nextreader_title_purchase.sql)
+The optional [guarded title purchase migration](../supabase/omnira_title_purchase.sql)
 adds a signed-in purchase check and enforces one active title per account.
 It requires operator review and deployment on the Auth project. It does
 not change purchases made by other clients using the old function. The

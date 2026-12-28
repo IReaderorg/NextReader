@@ -1,4 +1,4 @@
-"""Example automation. Run with an explicit, trusted nextreader binary."""
+"""Example automation. Run with an explicit, trusted omnira binary."""
 import json
 import os
 from pathlib import Path
@@ -8,10 +8,10 @@ import tempfile
 
 
 def verify(executable: Path):
-    with tempfile.TemporaryDirectory(prefix="nextreader-smoke-") as folder:
+    with tempfile.TemporaryDirectory(prefix="omnira-smoke-") as folder:
         root = Path(folder).resolve()
-        env = dict(os.environ, NEXTREADER_DATA_DIR=str(root / "ordinary"),
-                   NEXTREADER_DEV_HOME=str(root / "profiles"))
+        env = dict(os.environ, OMNIRA_DATA_DIR=str(root / "ordinary"),
+                   OMNIRA_DEV_HOME=str(root / "profiles"))
 
         def call(*args):
             result = subprocess.run([executable, "--json", "--quiet", *args],

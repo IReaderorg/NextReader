@@ -5,11 +5,11 @@ use super::{
     opt_string, opt_u32, parse_challenge, retry_with_challenge, store_verified_page, string,
     string_list, typed, u32_of,
 };
-use nextreader_engine::data::{
+use omnira_engine::data::{
     source_comparison,
     wasm_sources::{self, WasmInstalledSource},
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     policy::NetworkPolicy,
     repository::{WASM_LIMIT, approve_manifest_origins},
     webview::WEBVIEW_REQUIRED_MARKER,

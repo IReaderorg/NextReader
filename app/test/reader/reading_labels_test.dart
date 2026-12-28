@@ -1,16 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/speech/domain/listening_preferences.dart';
-import 'package:nextreader/design/command_palette.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
-import 'package:nextreader/features/reader/domain/reader_options.dart';
-import 'package:nextreader/features/reader/presentation/reader_navigation_controls.dart';
-import 'package:nextreader/features/speech/domain/listening_style.dart';
-import 'package:nextreader/features/speech/presentation/listening_appearance.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/speech/domain/listening_preferences.dart';
+import 'package:omnira/design/command_palette.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/preferences/presentation/preference_pages.dart';
+import 'package:omnira/features/reader/domain/reader_options.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation_controls.dart';
+import 'package:omnira/features/speech/domain/listening_style.dart';
+import 'package:omnira/features/speech/presentation/listening_appearance.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/features/reader/presentation/preferences_sheet.dart';
+import 'package:omnira/settings.dart';
 
 import 'reader_controls.dart';
 

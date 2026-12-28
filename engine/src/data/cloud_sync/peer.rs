@@ -3,7 +3,7 @@
 use super::{STALE, STORAGE, changes, peer_transport as transport, transaction};
 use crate::data::wasm_sources::jobs::{self, Job};
 use crate::domain::peer_sync::{PeerOffer, PeerPosition, PeerPreview, PeerReceiveProgress};
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::runtime::sha256_hex;
 use rusqlite::{
     Connection, OptionalExtension,
     TransactionBehavior::{Deferred, Immediate},
@@ -114,7 +114,7 @@ fn imported_chapter_key(conn: &Connection, book: u32, index: u32) -> Result<Stri
     };
     let key = key.filter(|s| !s.is_empty()).ok_or("cloud.unavailable")?;
     let digest = Sha256::new()
-        .chain_update(b"nextreader/peer/legacy-chapter/v1\0")
+        .chain_update(b"omnira/peer/legacy-chapter/v1\0")
         .chain_update(key)
         .finalize();
     Ok(format!("nr1-{index}-{}", super::hex_digest(&digest)))

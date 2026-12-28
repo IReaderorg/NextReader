@@ -6,13 +6,13 @@ These checks use existing compiled Rust guests. The application ships no modules
 
 ## Optional media migration
 
-The [migration reference](../../../nextreader-sources/MIGRATIONS.md) and [author guide](../../../nextreader-sources/AUTHORING.md#port-a-provider-in-stages) cover the provisional SDK additions. A guest requiring `source.playback_links` v1 must also declare content and resolution v1. An online playback index is independent. Older hosts reject a required unknown feature. When it is optional, offer direct tracks on unsupported hosts and never emit a deferred server they cannot resolve. A server selection must remain scoped to the reviewed source revision and part. Do not persist temporary links as identity.
+The [migration reference](../../../Omnira-sources/MIGRATIONS.md) and [author guide](../../../Omnira-sources/AUTHORING.md#port-a-provider-in-stages) cover the provisional SDK additions. A guest requiring `source.playback_links` v1 must also declare content and resolution v1. An online playback index is independent. Older hosts reject a required unknown feature. When it is optional, offer direct tracks on unsupported hosts and never emit a deferred server they cannot resolve. A server selection must remain scoped to the reviewed source revision and part. Do not persist temporary links as identity.
 
 Exercise direct ABI 1 builds, independently overridden factories, explicit index and server selection, extractor isolation, ordered images, live and replay rights, caption alternatives, redirect review and partial resume. Include unsupported hosts and saved data on upgrade, reopen and rollback. A fixture pass alone does not establish provider access or playback.
 
 ## Frozen novel API
 
-The established ABI 1 novel contract is frozen. The source reference is `nextreader-sources` revision `9ada51dc6fc6b0cf203bbcad4fdc02272fca16d6` and its matching `Cargo.lock`. Only the established surface in that repository’s authoring guide is covered. This snapshot carries no release or verification claim.
+The established ABI 1 novel contract is frozen. The source reference is `Omnira-sources` revision `9ada51dc6fc6b0cf203bbcad4fdc02272fca16d6` and its matching `Cargo.lock`. Only the established surface in that repository’s authoring guide is covered. This snapshot carries no release or verification claim.
 
 Keep existing compiled guests runnable and existing Rust sources buildable without edits. Preserve `Source`, `protocol`, `export_source!`, struct literals, the original imports and wire formats, and novel listing, search, details, chapter and content behavior. Keep the factory optional, with independent overrides and delegation. Preserve source and item identity, grants, preferences, downloads and reading progress through upgrades and rollback.
 
@@ -20,7 +20,7 @@ Add features through optional, versioned capabilities. Omission retains legacy b
 
 ## Omnira 1.0 media freeze
 
-The 1.0 interface shape is frozen for stabilization. Automated, interoperability and device acceptance are pending. Keep the public SDK in `nextreader-sources/sdk`, with its direct API independent of `simple` and `templates`. Do not change the novel contract, WASM imports or permission meanings. Internal draft implementations may be simplified. Add future features under separately negotiated versions.
+The 1.0 interface shape is frozen for stabilization. Automated, interoperability and device acceptance are pending. Keep the public SDK in `Omnira-sources/sdk`, with its direct API independent of `simple` and `templates`. Do not change the novel contract, WASM imports or permission meanings. Internal draft implementations may be simplified. Add future features under separately negotiated versions.
 
 | Content v1 | Parts and selection | Rights and recovery |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ The [standalone author workflow](source-cli.md#standalone-source-authoring) and 
 | `source.resolve` | 1 | Requires content v1. Plain content requests stay offline. Explicit selection permits a limited anonymous lookup with the reviewed provider and origins. Repeat the approval after a grant or package change. Keep keys stable across renewed links. |
 | `source.illustrated` | 1 | Requires resolve and content v1. A marked offline index requests explicit, anonymous access to the chapter list and each selected chapter’s page list. A session is scoped to the current installation, book and origins. Keep image access and offline copying separate. Older hosts need static chapter descriptors or a required capability that blocks activation. |
 | `source.illustrated.language` | 1 | Optional. Requires illustrated v1. Keep the exact saved catalog URL. For media lookup only, append the single `?lang=es` choice as `/es` after checking the module’s offline `language` select options. Support two or three lowercase letters and an optional two-letter lowercase region. Reject fragments, extra parameters and ambiguous or encoded values. Earlier hosts omit queries, so decline illustrated lookup when the edition is missing. Keep ABI 1 catalog and chapter operations available. |
-| `source.playback_index` | 1 | Requires content and resolve v1. The offline marker `nextreader.playback` v1 with `catalog=online` has no parts. Fetch only after a review bound to the installed digest, profile, grants, work, kind, title and language. Up to four pages, 512 unique parts, 1,024 choices, 4 MiB normalized and 24 seconds total. Keep per-call limits. A static response or a mandatory capability is required for older hosts. |
+| `source.playback_index` | 1 | Requires content and resolve v1. The offline marker `omnira.playback` v1 with `catalog=online` has no parts. Fetch only after a review bound to the installed digest, profile, grants, work, kind, title and language. Up to four pages, 512 unique parts, 1,024 choices, 4 MiB normalized and 24 seconds total. Keep per-call limits. A static response or a mandatory capability is required for older hosts. |
 | `source.storyboard` | 1 | Requires content v1. Ignore unavailable preview metadata. Only an authorized same-origin image can supply an on-demand frame. |
 | Legacy media and supplied pages | 1 | Existing advertisements remain authoritative. Unsupported optional actions are hidden. User-approved page parsing has no network or session. |
 | Bundle routing and repository index | 1 | Each variant must be selected by ID. Old clients cannot silently select a variant. Keep one stable head per source and put other channels in optional release rows. |
@@ -61,9 +61,9 @@ Acceptance remains open for all current changes. Exercise old and current compil
 
 ## What the host supports
 
-ABI v1 exchanges UTF-8 JSON through exported memory. The host checks `nextreader_abi_version() -> i32` for 1, writes the request with `nextreader_alloc(i32) -> i32` and reads the pointer and length returned by `nextreader_call(i32, i32) -> i64`. It calls `nextreader_dealloc(i32, i32)` when the guest exports it. All three guests below export these functions.
+ABI v1 exchanges UTF-8 JSON through exported memory. The host checks `omnira_abi_version() -> i32` for 1, writes the request with `omnira_alloc(i32) -> i32` and reads the pointer and length returned by `omnira_call(i32, i32) -> i64`. It calls `omnira_dealloc(i32, i32)` when the guest exports it. All three guests below export these functions.
 
-The SDK defines manifest, listings, filters, book list, search, details, chapter list and chapter content. The host registers ten imports under `nextreader_host`. The two HTML guests use HTTP, WebView and the HTML parse, select, text, attribute and drop functions. The in-tree fixture also reads settings. These guests supply no runtime evidence for `html_outer` or `setting_set`.
+The SDK defines manifest, listings, filters, book list, search, details, chapter list and chapter content. The host registers ten imports under `omnira_host`. The two HTML guests use HTTP, WebView and the HTML parse, select, text, attribute and drop functions. The in-tree fixture also reads settings. These guests supply no runtime evidence for `html_outer` or `setting_set`.
 
 | Existing guest or caller | Controlled evidence | Limits |
 | --- | --- | --- |
@@ -112,49 +112,49 @@ Use a previously reviewed, offline copy of the external source workspace. Build 
 | `sources/novels/en/testsource` | `source_en_testsource` | `source_en_testsource.wasm` |
 | `sources/novels/en/freewebnovel` | `source_en_freewebnovel` | `source_en_freewebnovel.wasm` |
 
-Keep the original checkout at its pinned layout. Selecting by package name works across both directory layouts. Build a second, release-1 pair from `26bb450` with a separate target directory. Set `$Original` and `$ReleaseOne` to the release directories containing the pinned original and release-1 modules. Use a private package of the matching release for `NEXTREADER_TEST_REPO`. Run the same-release guard first, then run the new pair with release 2 selected explicitly. Both retain ABI 1.
+Keep the original checkout at its pinned layout. Selecting by package name works across both directory layouts. Build a second, release-1 pair from `26bb450` with a separate target directory. Set `$Original` and `$ReleaseOne` to the release directories containing the pinned original and release-1 modules. Use a private package of the matching release for `OMNIRA_TEST_REPO`. Run the same-release guard first, then run the new pair with release 2 selected explicitly. Both retain ABI 1.
 
 ```powershell
 cargo build --offline --locked --manifest-path "$External/Cargo.toml" --target-dir $Output --target wasm32-unknown-unknown --release -p source_en_testsource -p source_en_freewebnovel
-$env:NEXTREADER_ORIGINAL_WASM_DIR = (Resolve-Path $Original).Path
-$env:NEXTREADER_TEST_WASM_DIR = (Resolve-Path $ReleaseOne).Path
-Remove-Item Env:NEXTREADER_TEST_RELEASE -ErrorAction SilentlyContinue
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host --test external_modules -- --ignored
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test wasm_api upgrade:: -- --ignored
-$env:NEXTREADER_TEST_RELEASE = '2'
-$env:NEXTREADER_TEST_WASM_DIR = (Resolve-Path "$Output/wasm32-unknown-unknown/release").Path
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host --test external_modules -- --ignored
+$env:OMNIRA_ORIGINAL_WASM_DIR = (Resolve-Path $Original).Path
+$env:OMNIRA_TEST_WASM_DIR = (Resolve-Path $ReleaseOne).Path
+Remove-Item Env:OMNIRA_TEST_RELEASE -ErrorAction SilentlyContinue
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_source_host --test external_modules -- --ignored
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_engine --test wasm_api upgrade:: -- --ignored
+$env:OMNIRA_TEST_RELEASE = '2'
+$env:OMNIRA_TEST_WASM_DIR = (Resolve-Path "$Output/wasm32-unknown-unknown/release").Path
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_source_host --test external_modules -- --ignored
 ```
 
-Use the migrated pair above. For both comparisons and rollback checks, set `NEXTREADER_ORIGINAL_WASM_DIR` to the corresponding absolute release directory built from the pinned originals. Set `NEXTREADER_TEST_REPO` to the private staged repository with both indexes, optimized modules and the separate icon. To check a legacy pair alone, filter the external test by `external_`.
+Use the migrated pair above. For both comparisons and rollback checks, set `OMNIRA_ORIGINAL_WASM_DIR` to the corresponding absolute release directory built from the pinned originals. Set `OMNIRA_TEST_REPO` to the private staged repository with both indexes, optimized modules and the separate icon. To check a legacy pair alone, filter the external test by `external_`.
 
 ```powershell
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test wasm_api -- --ignored
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --lib packaged_artwork -- --ignored
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_engine --test wasm_api -- --ignored
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_engine --lib packaged_artwork -- --ignored
 
 # Build a separate variant of the existing test fixture directly against the SDK.
 cargo build --offline --locked --manifest-path engine/source_examples/fixture_novel/Cargo.toml --target-dir "$Output/direct" --target wasm32-unknown-unknown --features extensions --release
-$env:NEXTREADER_TEST_EXTENDED_FIXTURE = (Resolve-Path "$Output/direct/wasm32-unknown-unknown/release/fixture_novel.wasm").Path
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host --test wasm_e2e direct_sdk -- --ignored
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --lib data::wasm_sources::approved -- --ignored --test-threads=1
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_cli --test sources offline_inspection_reports -- --ignored
-Remove-Item Env:NEXTREADER_TEST_RELEASE
+$env:OMNIRA_TEST_EXTENDED_FIXTURE = (Resolve-Path "$Output/direct/wasm32-unknown-unknown/release/fixture_novel.wasm").Path
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_source_host --test wasm_e2e direct_sdk -- --ignored
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_engine --lib data::wasm_sources::approved -- --ignored --test-threads=1
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_cli --test sources offline_inspection_reports -- --ignored
+Remove-Item Env:OMNIRA_TEST_RELEASE
 ```
 
 Build the existing in-tree fixture into the expected output directory before running the standard host, engine and server checks.
 
 ```powershell
 cargo build --offline --locked --manifest-path engine/source_examples/fixture_novel/Cargo.toml --target-dir engine/source_examples/fixture_novel/target --target wasm32-unknown-unknown --release
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --lib wasm_sources
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --lib source_comparison
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test source_catalog
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test source_comparison
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test source_filters
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_server --test server web_source_filters
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_server --test terminal_sources
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_server --test server webview_receipts
-cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_cli --test sources
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_source_host
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_engine --lib wasm_sources
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_engine --lib source_comparison
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_engine --test source_catalog
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_engine --test source_comparison
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_engine --test source_filters
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_server --test server web_source_filters
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_server --test terminal_sources
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_server --test server webview_receipts
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p omnira_cli --test sources
 ```
 
 See [source installation and approval](../wasm-sources.md) and [terminal workflows](source-cli.md) for the production paths.

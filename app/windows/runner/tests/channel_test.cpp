@@ -12,8 +12,8 @@ namespace {
 using Value = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
 const auto& codec = flutter::StandardMethodCodec::GetInstance();
-constexpr char kCommands[] = "dev.nextreader.app/speech";
-constexpr char kEvents[] = "dev.nextreader.app/speech/state";
+constexpr char kCommands[] = "dev.omnira.app/speech";
+constexpr char kEvents[] = "dev.omnira.app/speech/state";
 
 // Exercise the real plugin and Flutter's binary method codec without a view.
 class Messenger : public flutter::BinaryMessenger {
@@ -99,7 +99,7 @@ int main() {
   assert(SUCCEEDED(RoInitialize(RO_INIT_SINGLETHREADED)));
   Messenger host;
   {
-    nextreader::SpeechPlugin plugin(nullptr, &host, false, true);
+    omnira::SpeechPlugin plugin(nullptr, &host, false, true);
     assert(host.Call(kEvents, "listen") == "ok");
     assert(host.received == 1);
     assert(std::get<std::string>(host.state.at(Value("phase"))) == "idle");

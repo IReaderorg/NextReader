@@ -13,7 +13,7 @@ enum DeviceModelState {
 
 /// Thin Android model manager. Chapter data stays on the native worker.
 abstract final class DeviceTranslation {
-  static const _channel = MethodChannel('dev.nextreader.app/translation');
+  static const _channel = MethodChannel('dev.omnira.app/translation');
   static bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 

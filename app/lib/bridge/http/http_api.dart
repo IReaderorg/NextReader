@@ -1,6 +1,6 @@
 // JSON RPC client used by the Flutter web build. It mirrors the generated
 // FFI API surface (`generated/api.dart`) so platform-neutral callers work on
-// both native (FFI) and web (nextreader-server HTTP).
+// both native (FFI) and web (omnira-server HTTP).
 // ignore_for_file: non_constant_identifier_names
 
 import 'dart:convert';
@@ -23,7 +23,7 @@ final class RpcFailure implements Exception {
 }
 
 String defaultServerBaseUrl() {
-  const configured = String.fromEnvironment('NEXTREADER_SERVER');
+  const configured = String.fromEnvironment('OMNIRA_SERVER');
   if (configured.isNotEmpty) return configured.replaceAll(RegExp(r'/+$'), '');
   return Uri.base.origin;
 }
@@ -92,7 +92,7 @@ final class HttpApiClient {
   static final _operationId = RegExp(r'^[0-9a-f]{32}$');
   // Match the engine's 4 MiB PNG budget plus the JSON response envelope.
   static const _paperResponseLimit = ((_paperMaxBytes + 2) ~/ 3) * 4 + 1024;
-  static const _byteType = 'application/vnd.nextreader.bytes.v1';
+  static const _byteType = 'application/vnd.omnira.bytes.v1';
   static const _mib = 1024 * 1024;
   static const _byteLimits = {
     'cover': 8 * _mib,
@@ -169,7 +169,7 @@ final class HttpApiClient {
     if (declared != null && declared != body.length) {
       throw const RpcFailure('transfer.invalid');
     }
-    if (binary) _observe(headers['nextreader-operation']);
+    if (binary) _observe(headers['omnira-operation']);
     return (body: body, binary: binary);
   }
 
@@ -233,7 +233,7 @@ final class HttpApiClient {
             !paper && document == null && byteLimit == null && !illustrated;
       if (raw != null) {
         request
-          ..headers['content-type'] = 'application/vnd.nextreader.document.v1'
+          ..headers['content-type'] = 'application/vnd.omnira.document.v1'
           ..bodyBytes = _frame(
             method,
             // Earlier framed transports reject unknown metadata keys. Keep
@@ -273,17 +273,17 @@ final class HttpApiClient {
       if (!_documents && raw == null && status >= 200 && status < 300) {
         advertised = response.headers.entries.any(
           (header) =>
-              header.key.toLowerCase() == 'nextreader-document' &&
+              header.key.toLowerCase() == 'omnira-document' &&
               header.value.trim() == '1',
         );
         supportsIllustrated = response.headers.entries.any(
           (header) =>
-              header.key.toLowerCase() == 'nextreader-illustrated-recovery' &&
+              header.key.toLowerCase() == 'omnira-illustrated-recovery' &&
               header.value.trim() == '1',
         );
         supportsChoices = response.headers.entries.any(
           (header) =>
-              header.key.toLowerCase() == 'nextreader-recovery' &&
+              header.key.toLowerCase() == 'omnira-recovery' &&
               header.value.trim() == '1',
         );
       }

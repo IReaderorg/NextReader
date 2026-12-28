@@ -2,15 +2,15 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/platform/data/platform_services_impl.dart';
-import 'package:nextreader/features/platform/platform_services.dart';
-import 'package:nextreader/features/platform/presentation/platform_settings_page.dart';
-import 'package:nextreader/features/storage/data/cloud_sync_store.dart';
-import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
-import 'package:nextreader/features/storage/storage_scope.dart';
-import 'package:nextreader/features/tracking/presentation/tracking_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/platform/data/platform_services_impl.dart';
+import 'package:omnira/features/platform/platform_services.dart';
+import 'package:omnira/features/platform/presentation/platform_settings_page.dart';
+import 'package:omnira/features/storage/data/cloud_sync_store.dart';
+import 'package:omnira/features/storage/presentation/sync_backup_page.dart';
+import 'package:omnira/features/storage/storage_scope.dart';
+import 'package:omnira/features/tracking/presentation/tracking_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../storage/cloud_fixture.dart';
@@ -50,23 +50,23 @@ void main() {
         'https://reader.invalid/?book=1&chapter=oops',
         'https://reader.invalid/?book=1&book=2',
         'https://reader.invalid/?book=1&chapter=1&chapter=2',
-        'nextreader://book/0x2',
-        'nextreader://book/1/2',
-        'nextreader://book/1?id=2',
-        'nextreader://reader/1/0?chapter=1',
-        'nextreader://reader/2/4294967296',
-        'nextreader://reader?book=3&book=2',
+        'omnira://book/0x2',
+        'omnira://book/1/2',
+        'omnira://book/1?id=2',
+        'omnira://reader/1/0?chapter=1',
+        'omnira://reader/2/4294967296',
+        'omnira://reader?book=3&book=2',
       ]) {
         expect(AppDeepLink.parse(url).isValid, isFalse, reason: url);
       }
-      expect(AppDeepLink.parse('nextreader://book?id=12').bookId, 12);
-      expect(AppDeepLink.parse('nextreader://reader/12').chapterIndex, 0);
+      expect(AppDeepLink.parse('omnira://book?id=12').bookId, 12);
+      expect(AppDeepLink.parse('omnira://reader/12').chapterIndex, 0);
       expect(
-        AppDeepLink.parse('nextreader://reader/12?chapter=5').chapterIndex,
+        AppDeepLink.parse('omnira://reader/12?chapter=5').chapterIndex,
         5,
       );
       expect(
-        AppDeepLink.parse('nextreader://reader?book=12&chapter=0').chapterIndex,
+        AppDeepLink.parse('omnira://reader?book=12&chapter=0').chapterIndex,
         0,
       );
       expect(
@@ -77,19 +77,19 @@ void main() {
   );
 
   test(
-    'AppDeepLink parses nextreader:// schemes and web multi-window URIs',
+    'AppDeepLink parses omnira:// schemes and web multi-window URIs',
     () {
-      final book = AppDeepLink.parse('nextreader://book/42');
+      final book = AppDeepLink.parse('omnira://book/42');
       expect(book.kind, DeepLinkKind.book);
       expect(book.bookId, 42);
 
-      final reader = AppDeepLink.parse('nextreader://reader/42/5');
+      final reader = AppDeepLink.parse('omnira://reader/42/5');
       expect(reader.kind, DeepLinkKind.reader);
       expect(reader.bookId, 42);
       expect(reader.chapterIndex, 5);
 
       final oauth = AppDeepLink.parse(
-        'nextreader://oauth/callback?provider=gdrive&code=xyz&state=abc',
+        'omnira://oauth/callback?provider=gdrive&code=xyz&state=abc',
       );
       expect(oauth.kind, DeepLinkKind.oauthCallback);
       expect(oauth.repoUrl, isNull);
@@ -99,18 +99,18 @@ void main() {
         DeepLinkKind.oauthCallback,
       );
       expect(
-        AppDeepLink.parse('nextreader://oauth/callback').kind,
+        AppDeepLink.parse('omnira://oauth/callback').kind,
         DeepLinkKind.unknown,
       );
 
       final repoOk = AppDeepLink.parse(
-        'nextreader://source/add?repo=https://sources.example.org/index.json',
+        'omnira://source/add?repo=https://sources.example.org/index.json',
       );
       expect(repoOk.kind, DeepLinkKind.addRepository);
       expect(repoOk.repoUrl?.host, 'sources.example.org');
 
       final repoInsecure = AppDeepLink.parse(
-        'nextreader://source/add?repo=http://sources.example.org/index.json',
+        'omnira://source/add?repo=http://sources.example.org/index.json',
       );
       expect(repoInsecure.isValid, isFalse);
 
@@ -200,7 +200,7 @@ void main() {
   test(
     'Rust snapshots reading positions and rejects stale device edits',
     () async {
-      final root = await Directory.systemTemp.createTemp('nextreader-cloud-');
+      final root = await Directory.systemTemp.createTemp('omnira-cloud-');
       addTearDown(() => root.delete(recursive: true));
       final path = '${root.path}/library.db';
       final library = NativeLibrary(database: path);
@@ -293,13 +293,13 @@ void main() {
       await tester.ensureVisible(field);
       await tester.enterText(
         field,
-        'nextreader://oauth/callback?provider=gdrive&code=private-code&error=private-error',
+        'omnira://oauth/callback?provider=gdrive&code=private-code&error=private-error',
       );
       await tester.tap(find.text('Dispatch'));
       await tester.pumpAndSettle();
       expect(find.textContaining('private-code'), findsNothing);
       expect(find.textContaining('private-error'), findsNothing);
-      expect(find.textContaining('nextreader://oauth/callback'), findsNothing);
+      expect(find.textContaining('omnira://oauth/callback'), findsNothing);
     },
   );
 

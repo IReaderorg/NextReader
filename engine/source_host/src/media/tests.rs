@@ -45,8 +45,8 @@ fn video() -> Value {
 
 #[test]
 fn media_uses_a_separate_operation_with_strict_request_binding() {
-    use nextreader_source_sdk::media::{Command, Operation};
-    use nextreader_source_sdk::protocol::SourceRequest;
+    use omnira_source_sdk::media::{Command, Operation};
+    use omnira_source_sdk::protocol::SourceRequest;
     let req = request("movie");
     let wire = json!(Command {
         op: Operation::Media,
@@ -514,7 +514,7 @@ mod illustrated_origin {
 
     fn image(key: &str, url: &str) -> Value {
         json!({"key":key,"kind":"image","metadata":{
-            "nextreader.illustrated":{"version":1,"values":{"origin":"review"}}
+            "omnira.illustrated":{"version":1,"values":{"origin":"review"}}
         },"tracks":[{"key":format!("track-{key}"),"kind":"image","label":"Page","url":url}]})
     }
 
@@ -615,7 +615,7 @@ mod illustrated_origin {
             json!({"version":1,"values":{"origin":"allow"}}),
         ] {
             let mut page = image("p1", PAGE);
-            page["metadata"]["nextreader.illustrated"] = marker;
+            page["metadata"]["omnira.illustrated"] = marker;
             invalid(&[page]);
         }
     }

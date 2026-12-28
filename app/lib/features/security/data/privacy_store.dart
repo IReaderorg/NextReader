@@ -7,7 +7,7 @@ final class PrivacyStore implements PrivacyRepository {
   const PrivacyStore(this._vault, {this.revokeBackups});
   final SecureVault _vault;
   final Future<void> Function()? revokeBackups;
-  static const _key = 'nextreader.privacy.v1';
+  static const _key = 'omnira.privacy.v1';
   @override
   Future<PrivacyProfile> load() async {
     final PrivacyProfile profile;

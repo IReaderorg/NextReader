@@ -3,13 +3,13 @@ use super::{
     safe_text, selected,
 };
 use crate::output::page;
-use nextreader_engine::{
+use omnira_engine::{
     data::wasm_sources::{
         WasmBookDetails, WasmBookPage, WasmChapterPage, WasmFilterField, WasmFilterValue,
     },
     domain::source_comparison::SourceComparison,
 };
-use nextreader_source_host::repository::manifest_origins;
+use omnira_source_host::repository::manifest_origins;
 use serde_json::{Value, json};
 use std::{collections::HashSet, thread, time::Duration};
 

@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 /// Local bulk selection shares the existing long-press action. Descendant
 /// buttons (resume, transfer) and text fields retain their own key handling.

@@ -17,7 +17,7 @@ import workspaces
 
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNER = "nextreader-integration-queue-v1"
+OWNER = "omnira-integration-queue-v1"
 ROLES = ("coordinator", "engine", "flutter", "tooling")
 LEVELS = ("feature", "milestone", "release")
 

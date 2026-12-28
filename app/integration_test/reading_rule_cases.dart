@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/translation/data/settings_store.dart';
-import 'package:nextreader/features/translation/domain/reading_rules.dart';
-import 'package:nextreader/features/translation/domain/translation_settings.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/translation/data/settings_store.dart';
+import 'package:omnira/features/translation/domain/reading_rules.dart';
+import 'package:omnira/features/translation/domain/translation_settings.dart';
 
 void readingRuleTests() {
   group('Reading rules', () {
@@ -16,7 +16,7 @@ void readingRuleTests() {
 
     setUp(() async {
       final directory = await Directory.systemTemp.createTemp(
-        'nextreader-rules-',
+        'omnira-rules-',
       );
       addTearDown(() => directory.delete(recursive: true));
       library = NativeLibrary(database: '${directory.path}/library.sqlite3');

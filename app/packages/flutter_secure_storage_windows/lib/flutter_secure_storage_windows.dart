@@ -2,13 +2,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 
 /// Routes Windows `FlutterSecureStorage` operations to Omnira's native
-/// Win32 DPAPI runner channel (`dev.nextreader.app/vault`), avoiding the
+/// Win32 DPAPI runner channel (`dev.omnira.app/vault`), avoiding the
 /// upstream `flutter_secure_storage_windows` C++ ATL plugin prerequisite.
 final class FlutterSecureStorageWindows extends FlutterSecureStoragePlatform {
   FlutterSecureStorageWindows({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel(channelName);
 
-  static const channelName = 'dev.nextreader.app/vault';
+  static const channelName = 'dev.omnira.app/vault';
 
   final MethodChannel _channel;
 

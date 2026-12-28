@@ -14,8 +14,8 @@ import android_speech_probe as voice
 
 RUN = "1" * 32
 NEXT = "2" * 32
-JOBS = "dev.nextreader.app.probe.jobs"
-VOICE = "dev.nextreader.app.probe.voice"
+JOBS = "dev.omnira.app.probe.jobs"
+VOICE = "dev.omnira.app.probe.voice"
 
 
 class ProfilePredicate(unittest.TestCase):
@@ -85,7 +85,7 @@ class Profiles(unittest.TestCase):
             self.assertEqual(args[-1], package)
             # PackageManager returns substring matches, including startup for
             # the ordinary probe. A dedicated package must never select those.
-            installed = ["dev.nextreader.app.probe", "dev.nextreader.app.probe.startup"]
+            installed = ["dev.omnira.app.probe", "dev.omnira.app.probe.startup"]
             if self.current:
                 installed.append(package)
             return b"".join(f"package:{item}\n".encode() for item in installed if args[-1] in item)
@@ -113,8 +113,8 @@ class Profiles(unittest.TestCase):
             self.addCleanup(guard.stop)
 
     def test_components_and_empty_installs_do_not_select_a_sibling(self):
-        self.assertEqual(jobs.ACTIVITY, JOBS + "/dev.nextreader.app.MainActivity")
-        self.assertEqual(voice.COMPONENT, VOICE + "/dev.nextreader.app.speech.SpeechProbe")
+        self.assertEqual(jobs.ACTIVITY, JOBS + "/dev.omnira.app.MainActivity")
+        self.assertEqual(voice.COMPONENT, VOICE + "/dev.omnira.app.speech.SpeechProbe")
         for purpose, package in (("download", JOBS), ("speech", VOICE)):
             self.guards(package)
             self.apk.write_bytes(package.encode())
@@ -126,7 +126,7 @@ class Profiles(unittest.TestCase):
 
     def test_changed_apk_or_run_is_refused_before_any_profile_access(self):
         self.guards()
-        for package, run in ((JOBS, NEXT), (VOICE, RUN), ("dev.nextreader.app.probe", RUN)):
+        for package, run in ((JOBS, NEXT), (VOICE, RUN), ("dev.omnira.app.probe", RUN)):
             self.package, self.owner = package, run
             with self.assertRaises(host.Refused):
                 host.install(self.adb, "download", RUN)

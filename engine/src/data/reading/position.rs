@@ -31,7 +31,7 @@ pub(super) fn current(conn: &Connection, id: u32) -> Result<ReaderPosition, Stri
             let visited_at: f64 = row.get(6)?;
             let was_read: bool = row.get(7)?;
             let stamp = Sha256::new()
-                .chain_update(b"nextreader/position/v1\0")
+                .chain_update(b"omnira/position/v1\0")
                 .chain_update(id.to_be_bytes())
                 .chain_update(digest)
                 .chain_update(link_revision.to_be_bytes())

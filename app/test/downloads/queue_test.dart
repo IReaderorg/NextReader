@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/downloads/data/preview_downloads.dart';
-import 'package:nextreader/features/downloads/domain/downloads.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/features/downloads/data/preview_downloads.dart';
+import 'package:omnira/features/downloads/domain/downloads.dart';
+import 'package:omnira/preview.dart';
 
 import 'queue_probe.dart';
 import 'source_library_test.dart' show TestCatalog;

@@ -4,7 +4,7 @@ mod refresh;
 
 use super::{STORAGE, Step, Stop, fingerprint, registry, wasm_sources, write};
 use crate::domain::community_translations::mature_genres;
-use nextreader_source_host::runtime::WasmSourceHost;
+use omnira_source_host::runtime::WasmSourceHost;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
     collections::BTreeMap,
@@ -301,7 +301,7 @@ pub(super) fn step(
     }
     let _guard = wasm_sources::source_guard();
     let details = fetched.and_then(|(session, details)| {
-        let installer = nextreader_source_host::repository::SourceInstaller::new(dir);
+        let installer = omnira_source_host::repository::SourceInstaller::new(dir);
         session.verify(&installer, true).ok()?;
         Some(details)
     });

@@ -55,7 +55,7 @@ def flutter_result(argv, *, cwd: Path, **options) -> tuple[int, tuple[str, ...]]
         return code, ()
 
 
-_ANDROID = re.compile(rb"NextReader Android failure "
+_ANDROID = re.compile(rb"Omnira Android failure "
                       rb"(install|launch|process|log|empty|case [1-9][0-9]{0,3}|timeout (?:0|[1-9][0-9]{0,3}))")
 
 
@@ -69,9 +69,9 @@ def android_result(argv, **options) -> tuple[int, tuple[str, ...]]:
     return code, reason if code else ()
 
 
-_PACKAGES = {"nextreader_engine": "", "nextreader_server": "server/",
-             "nextreader_cli": "cli/", "nextreader_source_cli": "source_cli/",
-             "nextreader_source_sdk": "source_sdk/", "nextreader_source_host": "source_host/"}
+_PACKAGES = {"omnira_engine": "", "omnira_server": "server/",
+             "omnira_cli": "cli/", "omnira_source_cli": "source_cli/",
+             "omnira_source_sdk": "source_sdk/", "omnira_source_host": "source_host/"}
 _TEST = re.compile(rb"error: test failed, to rerun pass `-p (\w+) (--lib|--test [a-z][a-z0-9_]{0,62})`")
 _BUILD = re.compile(rb'error: could not compile `(\w+)` \((lib(?: test)?|test "[a-z][a-z0-9_]{0,62}")\)'
                     rb' due to \d+ previous errors?')

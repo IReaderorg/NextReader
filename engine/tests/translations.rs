@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::{
         sqlite::evict_path,
@@ -98,7 +98,7 @@ fn invalid_translation_data_keeps_the_chapter_readable_without_returning_private
     for (field, bytes) in [
         (
             "text",
-            nextreader_engine::domain::translations::MAX_TEXT_BYTES + 1,
+            omnira_engine::domain::translations::MAX_TEXT_BYTES + 1,
         ),
         ("title", 2049),
         ("source_lang", 33),

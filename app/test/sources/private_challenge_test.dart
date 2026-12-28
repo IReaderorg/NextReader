@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/sources/domain/webview_handoff.dart';
-import 'package:nextreader/features/sources/presentation/challenge/challenge_webview_stub.dart'
+import 'package:omnira/features/sources/domain/webview_handoff.dart';
+import 'package:omnira/features/sources/presentation/challenge/challenge_webview_stub.dart'
     as browser;
-import 'package:nextreader/features/sources/presentation/challenge/webview_challenge_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/sources/presentation/challenge/webview_challenge_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 void main() {
   testWidgets(
@@ -19,7 +19,7 @@ void main() {
             request: WebViewChallengeRequest(
               url: 'https://fixture.example.test/private-path',
             ),
-            userAgent: 'NextReader-Test/1.0',
+            userAgent: 'Omnira-Test/1.0',
             openWebView: browser.openChallengeWebView,
           ),
         ),
@@ -50,7 +50,7 @@ void main() {
           supportedLocales: AppStrings.supportedLocales,
           home: WebViewChallengePage(
             request: request,
-            userAgent: 'NextReader-Test/1.0',
+            userAgent: 'Omnira-Test/1.0',
             openWebView:
                 ({
                   required url,

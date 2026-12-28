@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::annotations::open,
     data::restore::RestoreNoticeKind,
@@ -101,7 +101,7 @@ fn selections_use_original_utf16_ranges_and_survive_reopen_edit_and_delete() {
 }
 
 fn linked(db: &str) -> (u32, String, String) {
-    use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
+    use omnira_engine::domain::linked::{LinkedChapter, LinkedDetails};
     let a = "https://book.example/a".to_string();
     let b = "https://book.example/b".to_string();
     let book = api::link_source_book(
@@ -363,7 +363,7 @@ fn portable_backup_remaps_book_ids_and_keeps_annotations_even_when_text_is_missi
 }
 
 fn portable_annotations_round_trip(legacy: bool) {
-    use nextreader_engine::data::backup::{export, restore};
+    use omnira_engine::data::backup::{export, restore};
     let (dir, db) = fixture();
     let target = dir.path().join("target.db").display().to_string();
     let path = dir.path().join("snapshot.nrb").display().to_string();
@@ -393,9 +393,9 @@ fn portable_annotations_round_trip(legacy: bool) {
     }
     let bytes = export(&db).expect("snapshot");
     let expected = if legacy {
-        b"NextReader\x1a\x03"
+        b"OmniraBook\x1a\x03"
     } else {
-        b"NextReader\x1a\x0f"
+        b"OmniraBook\x1a\x0f"
     };
     assert_eq!(&bytes[..12], expected);
     std::fs::write(&path, &bytes).expect("write");
@@ -417,7 +417,7 @@ fn portable_annotations_round_trip(legacy: bool) {
         .remove(0);
     assert_eq!(
         saved,
-        nextreader_engine::domain::annotations::ReaderAnnotation {
+        omnira_engine::domain::annotations::ReaderAnnotation {
             book_id: restored_id,
             ..local
         }
@@ -614,7 +614,7 @@ fn contradictory_context_does_not_move_a_note_to_either_repeat() {
 
 #[test]
 fn prepared_highlights_project_the_relocated_range_in_the_current_chapter() {
-    use nextreader_engine::{
+    use omnira_engine::{
         data::reading_rules,
         domain::reading_rules::{PreparedHighlight, RuleKind, TermType, TextRule},
     };

@@ -111,7 +111,7 @@ pub(super) fn chapter_key(conn: &Connection, book: u32, index: u32) -> Result<St
         return Err("cloud.unavailable".into());
     }
     let key = Sha256::new()
-        .chain_update(b"nextreader/progress/v1\0")
+        .chain_update(b"omnira/progress/v1\0")
         .chain_update(url.as_deref().unwrap_or(&title))
         .finalize();
     Ok(format!("nr1-{index}-{}", super::hex_digest(&key)))

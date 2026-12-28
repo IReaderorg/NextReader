@@ -12,7 +12,7 @@ use crate::domain::{
     },
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use nextreader_source_host::repository::is_valid_source_id;
+use omnira_source_host::repository::is_valid_source_id;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{

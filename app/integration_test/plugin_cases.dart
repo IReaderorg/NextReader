@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/plugins/data/engine_plugin_store.dart';
-import 'package:nextreader/features/plugins/domain/plugins.dart';
+import 'package:omnira/features/plugins/data/engine_plugin_store.dart';
+import 'package:omnira/features/plugins/domain/plugins.dart';
 
 void pluginTests() {
   testWidgets('a timer plugin upgrades, reopens and rolls back offline', (

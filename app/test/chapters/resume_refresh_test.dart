@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/book_page.dart';
-import 'package:nextreader/features/reader/presentation/reader_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/book_page.dart';
+import 'package:omnira/features/reader/presentation/reader_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'fixtures.dart';
 
@@ -35,7 +35,7 @@ Future<_Library> _setup(WidgetTester tester, {bool details = true}) async {
     (title: 'Same', text: 'Third'),
   ]);
   await library.position(1, 0, .37);
-  await tester.pumpWidget(NextReader(library: library));
+  await tester.pumpWidget(Omnira(library: library));
   await tester.pumpAndSettle();
   if (details) await press(tester, find.text('River').first);
   library.requests.clear();

@@ -5,8 +5,8 @@ mod images;
 mod legacy;
 #[path = "transfer/limits.rs"]
 mod limits;
-use nextreader_engine::api;
-use nextreader_server::{RunningServer, ServerConfig};
+use omnira_engine::api;
+use omnira_server::{RunningServer, ServerConfig};
 use serde_json::Value;
 use std::{fs, io::Write, path::PathBuf, process::Command};
 
@@ -23,7 +23,7 @@ impl Library {
         let server = remote.then(|| {
             let mut config = ServerConfig::new(root.clone());
             config.bind = "127.0.0.1:0".into();
-            nextreader_server::start(config).expect("loopback server")
+            omnira_server::start(config).expect("loopback server")
         });
         Self { work, root, server }
     }
@@ -40,7 +40,7 @@ impl Library {
             .server
             .as_ref()
             .map(|_| SERVER_CALL.lock().unwrap_or_else(|e| e.into_inner()));
-        let response = Command::new(env!("CARGO_BIN_EXE_nextreader"))
+        let response = Command::new(env!("CARGO_BIN_EXE_omnira"))
             .current_dir(self.work.path())
             .args([
                 "--json",
@@ -67,7 +67,7 @@ impl Library {
                 "iVBORw0KGgo",
                 "sensitive",
                 "hidden settings",
-                ".nextreader-transfer-",
+                ".omnira-transfer-",
                 self.work
                     .path()
                     .file_name()
@@ -85,7 +85,7 @@ impl Library {
             for entry in fs::read_dir(&self.root).expect("profile") {
                 let name = entry.expect("entry").file_name();
                 assert!(
-                    !name.to_string_lossy().starts_with(".nextreader-transfer-"),
+                    !name.to_string_lossy().starts_with(".omnira-transfer-"),
                     "orphaned handoff"
                 );
             }
@@ -417,7 +417,7 @@ fn malformed_archives_and_documents_leave_new_and_damaged_profiles_intact() {
         "permission"
     );
     assert_eq!(fs::read(&vault).expect("settings"), b"hidden settings");
-    let original = nextreader_engine::data::credentials::dpapi::protect_vault_bytes(
+    let original = omnira_engine::data::credentials::dpapi::protect_vault_bytes(
         br#"{"unrelated":{"name":"hidden settings"}}"#,
     )
     .expect("test credentials");
@@ -601,7 +601,7 @@ fn valid_pdf_uses_the_engine_parser_and_unrelated_files_survive_export() {
 
 #[test]
 fn export_preflight_checks_size_before_materializing_out_of_bounds_chapter_data() {
-    use nextreader_engine::domain::Chapter;
+    use omnira_engine::domain::Chapter;
     use rusqlite::Connection;
     let tmp = tempfile::tempdir().expect("private archive");
     let db = tmp.path().join("input.db").display().to_string();
@@ -702,7 +702,7 @@ fn export_options_change_the_shared_epub_without_changing_the_book() {
         assert_eq!(exported["options"]["numberedChapters"], true);
         assert_eq!(exported["options"]["includeToc"], false);
         let bytes = fs::read(lib.work.path().join("copy.epub")).expect("copy");
-        let copy = nextreader_engine::data::epub::parse(&bytes).expect("import");
+        let copy = omnira_engine::data::epub::parse(&bytes).expect("import");
         assert_eq!(copy.chapters.len(), 1);
         assert_eq!(copy.chapters[0].title, "1. Beacon");
         let saved = lib.call(&["book", "chapters", &id], 0);
@@ -739,7 +739,7 @@ fn export_dry_run_and_publish_both_stop_on_a_gap_in_the_stored_sequence() {
             .expect("repair fixture");
         lib.call(&["export", "--book", &id, "--output", "book.epub"], 0);
         let book =
-            nextreader_engine::data::epub::parse(&fs::read(output).expect("retry")).expect("valid");
+            omnira_engine::data::epub::parse(&fs::read(output).expect("retry")).expect("valid");
         assert_eq!(book.chapters.len(), 2);
     }
 }

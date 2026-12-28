@@ -11,12 +11,12 @@ import 'package:flutter/rendering.dart'
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart' show sheet;
-import 'package:nextreader/design/motion.dart' show activeMotion;
-import 'package:nextreader/design/reading_bottom_bar.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart' show ReadingPreferences;
+import 'package:omnira/design/controls.dart' show sheet;
+import 'package:omnira/design/motion.dart' show activeMotion;
+import 'package:omnira/design/reading_bottom_bar.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart' show ReadingPreferences;
 
 import '../../library/domain/library.dart' show ImageBookLayout;
 import '../../preferences/presentation/reader_controls.dart'

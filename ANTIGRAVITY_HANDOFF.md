@@ -1,6 +1,6 @@
 # Omnira handoff to Antigravity
 
-This historical handoff uses the previous name NextReader. See [current progress](docs/engineering/progress.md) for recent work.
+This historical handoff uses the previous name Omnira. See [current progress](docs/engineering/progress.md) for recent work.
 
 20 December 2026 · **Paused for reassignment.** The in-flight milestones are closed. No push, publication or release by this session.
 
@@ -15,15 +15,15 @@ This historical handoff uses the previous name NextReader. See [current progress
 git status --short --branch
 git worktree list
 git log -5 --oneline
-git -C ../nextreader-sources status --short --branch
-git -C ../nextreader-sources log -6 --oneline
+git -C ../Omnira-sources status --short --branch
+git -C ../Omnira-sources log -6 --oneline
 ```
 
 3. Compare [ActivityPage](app/lib/features/library/presentation/activity_page.dart) with IReader. Start with a failing [test](engine/tests/activity.rs) where the only match falls beyond the first page. Cover All, named and uncategorized books, empty results, day grouping, ordering, refresh, pending requests and correct row downloads.
 4. Filter before paging in [Rust](engine/src/data/activity.rs) and its [domain](engine/src/domain/activity.rs). Preserve `library_activity` and History behavior. Assess an additive query and [CLI](engine/cli/src/catalog/records.rs) exposure. Use the focused checks below before the combined checks.
 
 ```powershell
-cargo test --manifest-path engine/Cargo.toml --locked -p nextreader_engine --test activity
+cargo test --manifest-path engine/Cargo.toml --locked -p omnira_engine --test activity
 Push-Location app
 flutter test --no-pub test/activity_test.dart test/updates_download_test.dart test/bridge/http_api_test.dart
 Pop-Location
@@ -31,9 +31,9 @@ Pop-Location
 
 ## Verified commits and local state
 
-IReaderNext is on `main`. The last product commit is `54cb627`. The handoff itself is a separate documentation change. The observed tracking ref was `aa5866c` before local closeout. Three unrelated edits were left untouched in `.gitignore`, `app/windows/flutter/generated_plugin_registrant.cc` and `app/windows/flutter/generated_plugins.cmake`.
+Omnira is on `main`. The last product commit is `54cb627`. The handoff itself is a separate documentation change. The observed tracking ref was `aa5866c` before local closeout. Three unrelated edits were left untouched in `.gitignore`, `app/windows/flutter/generated_plugin_registrant.cc` and `app/windows/flutter/generated_plugins.cmake`.
 
-| NextReader commit | Verified work |
+| Omnira commit | Verified work |
 | --- | --- |
 | `54cb627` | Schema 27 and conditional v15 backup. Source, Date Fetched and Last Updated sorts. Optional Local and Language badges. Completed publication is distinct from Finished reading. Status survives source refresh, reviewed updates, replacement, undo and IReader restore. |
 | `aa5866c` | First-frame resume, offline UI fonts, responsive reader controls, tab positions, chapter search and jump, title actions and single-chapter Updates downloads. |
@@ -46,7 +46,7 @@ IReaderNext is on `main`. The last product commit is `54cb627`. The handoff itse
 
 ### Existing sources
 
-[nextreader-sources](../nextreader-sources/README.md) is at `9052e8a` on `main`. The local [source rules](../nextreader-sources/AGENTS.md) are untracked at handoff. Both guests at `4709ab3` built against the public SDK alone. `6a61549` extended the SDK, `aa71137` checked package replacement and `436939a` added the optional factory. `56ef198` migrated Test Source and `10f101c` migrated FreeWebNovel. `9052e8a` removed local paths and reduced download sizes.
+[Omnira-sources](../Omnira-sources/README.md) is at `9052e8a` on `main`. The local [source rules](../Omnira-sources/AGENTS.md) are untracked at handoff. Both guests at `4709ab3` built against the public SDK alone. `6a61549` extended the SDK, `aa71137` checked package replacement and `436939a` added the optional factory. `56ef198` migrated Test Source and `10f101c` migrated FreeWebNovel. `9052e8a` removed local paths and reduced download sizes.
 
 | Existing source | Optimized WASM | Gzip |
 | --- | ---: | ---: |
@@ -126,21 +126,21 @@ $device = ($devices[0] -split '\s')[0]
 [Repeat controlled source tests](docs/engineering/source-compatibility.md#repeat-the-checks) with the preserved fixtures. Rebuild them after changing inputs.
 
 ```powershell
-$env:NEXTREADER_TEST_EXTENDED_FIXTURE = (Resolve-Path .local/re31-extended/wasm32-unknown-unknown/release/fixture_novel.wasm).Path
-$env:NEXTREADER_ORIGINAL_WASM_DIR = (Resolve-Path .local/re31-original).Path
-$env:NEXTREADER_TEST_WASM_DIR = (Resolve-Path .local/re32-packed-guest).Path
-$env:NEXTREADER_TEST_REPO = (Resolve-Path .local/re32-packages).Path
+$env:OMNIRA_TEST_EXTENDED_FIXTURE = (Resolve-Path .local/re31-extended/wasm32-unknown-unknown/release/fixture_novel.wasm).Path
+$env:OMNIRA_ORIGINAL_WASM_DIR = (Resolve-Path .local/re31-original).Path
+$env:OMNIRA_TEST_WASM_DIR = (Resolve-Path .local/re32-packed-guest).Path
+$env:OMNIRA_TEST_REPO = (Resolve-Path .local/re32-packages).Path
 cargo test --manifest-path engine/Cargo.toml --locked --workspace --jobs 2 -- --ignored --test-threads=1
 ```
 
 For sibling changes use a fresh shell, separate output directory and `wasm-opt` for the size test.
 
 ```powershell
-Push-Location ../nextreader-sources
+Push-Location ../Omnira-sources
 cargo fmt --all --check
 cargo test --locked --workspace
 cargo clippy --locked --workspace --target wasm32-unknown-unknown --all-targets -- -D warnings
-cargo check --locked -p nextreader_source_sdk --target wasm32-unknown-unknown
+cargo check --locked -p omnira_source_sdk --target wasm32-unknown-unknown
 cargo build --locked --release --target wasm32-unknown-unknown -p source_en_testsource -p source_en_freewebnovel
 python -B -m unittest discover -s tools -p test_build_repo.py
 Pop-Location

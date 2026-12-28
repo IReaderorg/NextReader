@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace nextreader {
+namespace omnira {
 namespace {
 using Value = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
@@ -85,9 +85,9 @@ void VoicePreview(SpeechEngine& engine, const flutter::MethodCall<Value>& call,
 }  // namespace
 
 SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, bool persist, bool muted)
-    : commands_(messenger, "dev.nextreader.app/speech",
+    : commands_(messenger, "dev.omnira.app/speech",
                 &flutter::StandardMethodCodec::GetInstance()),
-      events_(messenger, "dev.nextreader.app/speech/state",
+      events_(messenger, "dev.omnira.app/speech/state",
               &flutter::StandardMethodCodec::GetInstance()),
       engine_(window, [this](const SpeechState& state) { Publish(state); },
               muted, persist ? SpeechStore::LocalFile().wstring() : std::wstring{}) {
@@ -269,4 +269,4 @@ void SpeechPlugin::Publish(const SpeechState& state) {
   sink_->Success(Value(std::move(event)));
 }
 
-}  // namespace nextreader
+}  // namespace omnira

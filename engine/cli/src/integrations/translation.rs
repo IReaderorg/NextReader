@@ -5,8 +5,8 @@ mod jobs;
 use super::{ListArgs, guard_revision, page, preferences};
 use crate::{CliError, CliResult, Context};
 use clap::{Args, Subcommand};
-use nextreader_engine::data::translations;
-use nextreader_engine::domain::{
+use omnira_engine::data::translations;
+use omnira_engine::domain::{
     translation_service::{
         TranslationAction as Action, TranslationIssue as Issue, TranslationRequest,
         TranslationState as State, TranslationTaskStatus as Status,

@@ -30,11 +30,11 @@ impl Checkout {
         for (path, text) in [
             (
                 "engine/Cargo.toml",
-                "[package]\nname=\"nextreader_engine\"\n[dependencies]\nprivate-string=\"1\"\n",
+                "[package]\nname=\"omnira_engine\"\n[dependencies]\nprivate-string=\"1\"\n",
             ),
             (
                 "engine/server/Cargo.toml",
-                "[package]\nname=\"nextreader_server\"\n[dependencies]\nnextreader_engine={path=\"..\"}\n",
+                "[package]\nname=\"omnira_server\"\n[dependencies]\nomnira_engine={path=\"..\"}\n",
             ),
             ("app/pubspec.yaml", "dependencies:\n  private_widget: ^1\n"),
             (
@@ -89,7 +89,7 @@ fn check_blocks_new_issues_and_reports_return_only_totals_and_owned_edges() {
         assert_eq!(deps["edgeCount"], 3);
         assert_eq!(
             deps["workspace"],
-            json!([{"source":"nextreader_server","target":"nextreader_engine"}])
+            json!([{"source":"omnira_server","target":"omnira_engine"}])
         );
         assert!(deps.get("edges").is_none());
     }
@@ -145,7 +145,7 @@ fn checkout_summaries_reject_unknown_rules_and_inconsistent_totals() {
     let c = Checkout::new();
     c.script(
         r#"import json, os, sys
-assert 'NEXTREADER_SECRET' not in os.environ and 'PYTHONPATH' not in os.environ
+assert 'OMNIRA_SECRET' not in os.environ and 'PYTHONPATH' not in os.environ
 assert sys.argv[1:] == ['architecture', 'check', '--json', '--base', 'HEAD~2']
 counts = dict(new=0, existing=1, resolved=0, blocking=0)
 print(json.dumps(dict(command='architecture',schemaVersion=1,operation='check',

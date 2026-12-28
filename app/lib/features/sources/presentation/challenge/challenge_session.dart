@@ -63,7 +63,7 @@ WebViewChallengeSolution sessionResult(
   );
 }
 
-const _channel = MethodChannel('dev.nextreader/source_session');
+const _channel = MethodChannel('dev.omnira/source_session');
 
 Future<WebViewChallengeSolution?> openAndroidSession(
   Uri approved, {

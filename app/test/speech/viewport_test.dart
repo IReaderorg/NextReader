@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/chapter_list.dart';
-import 'package:nextreader/features/speech/presentation/text_windows.dart';
-import 'package:nextreader/features/speech/presentation/listening_viewport.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/chapter_list.dart';
+import 'package:omnira/features/speech/presentation/text_windows.dart';
+import 'package:omnira/features/speech/presentation/listening_viewport.dart';
 
 import 'window_checks.dart' as checks;
 

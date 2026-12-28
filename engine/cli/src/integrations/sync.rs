@@ -1,7 +1,7 @@
 use super::{guard_revision, page};
 use crate::{CliError, CliResult, Context};
 use clap::{Args, Subcommand};
-use nextreader_engine::domain::{
+use omnira_engine::domain::{
     cloud_sync::{CloudOperation, CloudSyncState},
     sync_config::SyncConfigView,
 };

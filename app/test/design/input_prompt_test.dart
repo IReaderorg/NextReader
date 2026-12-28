@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/input_prompt.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/input_prompt.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 Future<BuildContext> _mount(WidgetTester tester) async {
   await tester.pumpWidget(

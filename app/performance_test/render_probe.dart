@@ -12,17 +12,17 @@ import 'package:flutter/foundation.dart'
         kProfileMode,
         kReleaseMode;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/book_viewport.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
-import 'package:nextreader/features/library/presentation/shelf.dart';
-import 'package:nextreader/features/reader/display.dart';
-import 'package:nextreader/features/reader/presentation/reader_chapter.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/book_viewport.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_bar.dart';
+import 'package:omnira/features/library/presentation/shelf.dart';
+import 'package:omnira/features/reader/display.dart';
+import 'package:omnira/features/reader/presentation/reader_chapter.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
 
 import 'chrome.dart';
 import 'fixtures.dart';
@@ -32,7 +32,7 @@ import 'sampler.dart';
 const _work = Workload();
 
 void main() {
-  const nonce = String.fromEnvironment('NEXTREADER_PROBE_ID');
+  const nonce = String.fromEnvironment('OMNIRA_PROBE_ID');
   final report = RenderReport(allowedNonce(nonce) ? nonce : 'local');
   runZonedGuarded(() {
     WidgetsFlutterBinding.ensureInitialized();

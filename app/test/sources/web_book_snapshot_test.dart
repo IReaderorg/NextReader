@@ -3,16 +3,16 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/sources/domain/public_book_page.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/sources/presentation/book_snapshot_session.dart';
-import 'package:nextreader/features/sources/presentation/book_web_page.dart';
-import 'package:nextreader/features/sources/presentation/book_web_view.dart';
-import 'package:nextreader/features/sources/presentation/web_book_snapshot.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/app_services.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/sources/domain/public_book_page.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/presentation/book_snapshot_session.dart';
+import 'package:omnira/features/sources/presentation/book_web_page.dart';
+import 'package:omnira/features/sources/presentation/book_web_view.dart';
+import 'package:omnira/features/sources/presentation/web_book_snapshot.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 final _target = (
   bookId: 7,

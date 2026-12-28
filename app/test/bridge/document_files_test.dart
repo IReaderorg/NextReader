@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/bridge/picked_file.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/bridge/picked_file.dart';
 
 class _Archive extends NativeLibrary {
   _Archive(DocumentSaver saver) : super(saver: saver);

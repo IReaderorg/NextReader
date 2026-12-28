@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/onboarding/onboarding_screen.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/controls.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/onboarding/onboarding_screen.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
 
 import 'setup_repository.dart';
 

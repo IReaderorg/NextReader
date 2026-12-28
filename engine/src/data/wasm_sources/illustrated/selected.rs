@@ -5,8 +5,8 @@ use super::super::{
 };
 use super::{
     DENIED, INVALID, LIMIT, MAX_ORIGINS, Part, Request, STALE, Source, UNSUPPORTED,
-    WasmSourceSelection, binding, cache, check_selection, describe, id, index, legacy,
-    preview, progress, sha256_hex, validate_public_https_url, work_key,
+    WasmSourceSelection, binding, cache, check_selection, describe, id, index, legacy, preview,
+    progress, sha256_hex, validate_public_https_url, work_key,
 };
 use crate::{
     data::{linked::linked_digest, sqlite::SqliteLibrary},
@@ -14,7 +14,7 @@ use crate::{
         IllustratedChapterOpen, IllustratedChapterRequest, IllustratedPlan, IllustratedProgress,
     },
 };
-use nextreader_source_host::repository::SourceFeatures;
+use omnira_source_host::repository::SourceFeatures;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::sync::{Arc, Mutex};
 
@@ -31,14 +31,14 @@ pub(super) struct Link {
 
 impl Link {
     pub(super) fn current(&self, db: &Connection) -> Result<(), String> {
-        let linked = crate::data::linked::linked_chapter_window(
-            db, self.book_id, &[self.ordinal],
-        )?.ok_or(STALE)?;
+        let linked = crate::data::linked::linked_chapter_window(db, self.book_id, &[self.ordinal])?
+            .ok_or(STALE)?;
         if linked.revision != self.revision
             || linked.ordinals.as_slice() != [self.ordinal]
-            || linked.chapters.first().is_none_or(|row| {
-                sha256_hex(row.url.as_bytes()) != self.chapter_digest
-            })
+            || linked
+                .chapters
+                .first()
+                .is_none_or(|row| sha256_hex(row.url.as_bytes()) != self.chapter_digest)
         {
             return Err(STALE.into());
         }
@@ -57,19 +57,24 @@ fn linked(
     source: &str,
     request: &IllustratedChapterRequest,
 ) -> Result<(Option<Link>, Option<IllustratedProgress>), String> {
-    let (book_id, ordinal, revision) = match (request.book_id, request.ordinal, request.link_revision) {
-        (None, None, None) => return Ok((None, None)),
-        (Some(book), Some(ordinal), Some(revision)) => (book, ordinal, revision),
-        _ => return Err(INVALID.into()),
-    };
+    let (book_id, ordinal, revision) =
+        match (request.book_id, request.ordinal, request.link_revision) {
+            (None, None, None) => return Ok((None, None)),
+            (Some(book), Some(ordinal), Some(revision)) => (book, ordinal, revision),
+            _ => return Err(INVALID.into()),
+        };
     let mut library = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
     let tx = library.connection().transaction().map_err(|_| STORAGE)?;
-    let last_read: Option<f64> = tx.query_row(
-        "SELECT b.last_read FROM books b JOIN linked_books l ON l.book_id=b.id
+    let last_read: Option<f64> = tx
+        .query_row(
+            "SELECT b.last_read FROM books b JOIN linked_books l ON l.book_id=b.id
          WHERE b.id=?1 AND l.source_id=?2 AND l.book_url=?3",
-        params![book_id, source, request.book_url],
-        |row| row.get(0),
-    ).optional().map_err(|_| STORAGE)?.ok_or(STALE)?;
+            params![book_id, source, request.book_url],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|_| STORAGE)?
+        .ok_or(STALE)?;
     let link = Link {
         book_id,
         ordinal,
@@ -82,7 +87,12 @@ fn linked(
         None
     } else {
         let work = linked_digest(source, &request.book_url);
-        Some(progress::positions_in(&progress::LINKED, &tx, book_id, &work)?)
+        Some(progress::positions_in(
+            &progress::LINKED,
+            &tx,
+            book_id,
+            &work,
+        )?)
     };
     Ok((Some(link), progress))
 }
@@ -106,16 +116,26 @@ fn resolve(
         let response = lookup.page(source, &query)?;
         let mut parts = response.work.parts.into_iter();
         let mut part = parts.next().ok_or(STALE)?;
-        if parts.next().is_some() || part.key != key || part.segments.is_empty()
-            || !matches!(part.kind.as_str(), "chapter" | "special" | "episode" | "volume")
-            || part.segments.iter().any(|s| !matches!(s.kind.as_str(), "image" | "text"))
+        if parts.next().is_some()
+            || part.key != key
+            || part.segments.is_empty()
+            || !matches!(
+                part.kind.as_str(),
+                "chapter" | "special" | "episode" | "volume"
+            )
+            || part
+                .segments
+                .iter()
+                .any(|s| !matches!(s.kind.as_str(), "image" | "text"))
         {
             return Err(INVALID.into());
         }
-        budget = budget.checked_sub(serde_json::to_vec(&part).map_err(|_| INVALID)?.len())
+        budget = budget
+            .checked_sub(serde_json::to_vec(&part).map_err(|_| INVALID)?.len())
             .ok_or(LIMIT)?;
         if let Some((_, first)) = &mut selected {
-            if first.kind != part.kind || first.direction != part.direction
+            if first.kind != part.kind
+                || first.direction != part.direction
                 || first.language != part.language
             {
                 return Err(STALE.into());
@@ -218,9 +238,13 @@ pub fn open(
     request: &IllustratedChapterRequest,
 ) -> Result<IllustratedChapterOpen, String> {
     check_selection(selection, &request.book_url)?;
-    if request.chapter_url.len() > 4096 || request.chapter_title.len() > 4096
+    if request.chapter_url.len() > 4096
+        || request.chapter_title.len() > 4096
         || request.approved_origins.len() > MAX_ORIGINS
-        || request.approved_origins.iter().any(|origin| origin.len() > 4096)
+        || request
+            .approved_origins
+            .iter()
+            .any(|origin| origin.len() > 4096)
     {
         return Err(LIMIT.into());
     }
@@ -263,7 +287,12 @@ pub fn open(
     });
     job.current()?;
     let plan = if request.consent {
-        let target = Target { dir, selection, request, job: &job };
+        let target = Target {
+            dir,
+            selection,
+            request,
+            job: &job,
+        };
         Some(target.describe(source, &mut slot, features.content)?)
     } else {
         preview::reopen(dir, selection, request, source, &slot)?
@@ -279,7 +308,13 @@ pub fn open(
         });
         if let Err(error) = result {
             if let Some(first) = active.pages.first() {
-                let _ = super::close(dir, selection, &request.book_url, &active.chapter.key, &first.id);
+                let _ = super::close(
+                    dir,
+                    selection,
+                    &request.book_url,
+                    &active.chapter.key,
+                    &first.id,
+                );
             }
             return Err(error);
         }

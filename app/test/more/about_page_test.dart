@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/more/presentation/info_pages.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/more/presentation/info_pages.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 void main() {
   testWidgets(

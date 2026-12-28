@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/reader/data/fonts/reader_font_store.dart';
-import 'package:nextreader/features/reader/domain/reader_font.dart';
+import 'package:omnira/features/reader/data/fonts/reader_font_store.dart';
+import 'package:omnira/features/reader/domain/reader_font.dart';
 
 void main() {
   test(

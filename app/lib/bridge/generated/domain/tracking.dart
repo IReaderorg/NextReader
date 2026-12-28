@@ -3,33 +3,11 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import '../data/chapter_images.dart';
+import '../data/wasm_sources/illustrated/selected.dart';
 import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-
-class Reading {
-  final int chapter;
-  final ReadingStatus status;
-
-  /// None always preserves the remote rating.
-  final int? score;
-
-  const Reading({required this.chapter, required this.status, this.score});
-
-  @override
-  int get hashCode => chapter.hashCode ^ status.hashCode ^ score.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is Reading &&
-          runtimeType == other.runtimeType &&
-          chapter == other.chapter &&
-          status == other.status &&
-          score == other.score;
-}
-
-enum ReadingStatus { reading, complete, hold, dropped, planned, repeating }
 
 enum TrackIssue {
   unavailable,

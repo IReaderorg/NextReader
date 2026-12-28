@@ -38,13 +38,11 @@ fn directory(id: &GUID) -> Result<PathBuf, String> {
     if path.is_empty() {
         return Err(LOCKED.into());
     }
-    Ok(PathBuf::from(path)
-        .join("dev.nextreader")
-        .join("NextReader"))
+    Ok(PathBuf::from(path).join("dev.omnira").join("Omnira"))
 }
 
-const PROFILE: &[u8] = b"nextreader.privacy.v1";
-const SCOPED_PROFILE: &[u8] = b"nextreader_lock:nextreader.privacy.v1";
+const PROFILE: &[u8] = b"omnira.privacy.v1";
+const SCOPED_PROFILE: &[u8] = b"omnira_lock:omnira.privacy.v1";
 
 fn size(data: &mut &[u8]) -> Option<usize> {
     let (length, rest) = data.split_at_checked(4)?;
@@ -86,7 +84,7 @@ fn read_profile(folder: &Path) -> Result<Option<Zeroizing<String>>, String> {
         if key == PROFILE {
             let value = std::str::from_utf8(value).map_err(|_| LOCKED)?;
             profile = Some(Zeroizing::new(value.to_owned()));
-        } else if key.starts_with(b"nextreader_lock:") || key.starts_with(b"nextreader.privacy.") {
+        } else if key.starts_with(b"omnira_lock:") || key.starts_with(b"omnira.privacy.") {
             return Err(LOCKED.into());
         }
     }
@@ -178,9 +176,9 @@ mod tests {
             (single(SCOPED_PROFILE, &pin), false),
             (single(SCOPED_PROFILE, &off), true),
             (single(SCOPED_PROFILE, "invalid"), false),
-            (single(b"nextreader_lock:pin", &off), false),
-            (single(b"nextreader.privacy.v2", &off), false),
-            (single(b"nextreader_tracking:anilist", "unrelated"), true),
+            (single(b"omnira_lock:pin", &off), false),
+            (single(b"omnira.privacy.v2", &off), false),
+            (single(b"omnira_tracking:anilist", "unrelated"), true),
             (duplicate(SCOPED_PROFILE), false),
             (duplicate(PROFILE), false),
             (vec![1, 0, 0, 0], false),

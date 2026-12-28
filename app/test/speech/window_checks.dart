@@ -1,6 +1,6 @@
 import 'package:characters/characters.dart';
-import 'package:nextreader/features/speech/presentation/text_windows.dart';
-import 'package:nextreader/features/speech/domain/passage.dart';
+import 'package:omnira/features/speech/presentation/text_windows.dart';
+import 'package:omnira/features/speech/domain/passage.dart';
 
 void _check(bool value, String reason) {
   if (!value) throw StateError(reason);

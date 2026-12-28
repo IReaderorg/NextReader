@@ -18,7 +18,7 @@ fn destination(client: &Client<'_>) -> Result<DiscordDestination> {
     } else {
         format!("{proxy}/v1/webhooks/discord")
     };
-    nextreader_source_host::policy::validate_public_https_url(&url).map_err(|_| ORIGIN)?;
+    omnira_source_host::policy::validate_public_https_url(&url).map_err(|_| ORIGIN)?;
     Ok(DiscordDestination {
         url,
         revision: client.config.revision,

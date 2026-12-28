@@ -3,17 +3,17 @@ import 'dart:ui' show SemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/design/command_palette.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/book_tile.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
-import 'package:nextreader/features/library/presentation/shelf_actions.dart';
-import 'package:nextreader/features/library/presentation/shelf_tile.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/design/command_palette.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/book_tile.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_bar.dart';
+import 'package:omnira/features/library/presentation/shelf_actions.dart';
+import 'package:omnira/features/library/presentation/shelf_tile.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
 
 Future<void> _select(WidgetTester tester, {bool repeat = false}) async {
   await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -46,7 +46,7 @@ void main() {
         (title: 'Sur', text: 'Montañas'),
       ]);
     }
-    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpWidget(Omnira(library: library));
     await tester.pumpAndSettle();
     final book = find.text('Brisa');
     await _tabTo(tester, book);

@@ -2,8 +2,8 @@
 //! sender owns a short-lived private directory. No RPC accepts a path.
 use super::super::{bool_of, collection_lock, encode, lock, string, typed, u32_of, upload};
 use crate::ServerState;
-use nextreader_engine::data::{backup, local, ownership};
-use nextreader_engine::domain::{EpubOptions, EpubTypography, valid_position_revision};
+use omnira_engine::data::{backup, local, ownership};
+use omnira_engine::domain::{EpubOptions, EpubTypography, valid_position_revision};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File, OpenOptions},
@@ -59,7 +59,7 @@ impl Handoff {
         }
         check_directory(root)?;
         Ok(Self {
-            directory: root.join(format!(".nextreader-transfer-{token}")),
+            directory: root.join(format!(".omnira-transfer-{token}")),
             token,
             owner: false,
         })

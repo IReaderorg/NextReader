@@ -7,8 +7,8 @@ use super::{
 use crate::domain::video::{
     VideoCatalog, VideoEpisode, VideoQualityPage, VideoResolutionRequest, VideoResolutionReview,
 };
-use nextreader_source_host::content::Response;
-use nextreader_source_host::content::{Request, Work};
+use omnira_source_host::content::Response;
+use omnira_source_host::content::{Request, Work};
 use std::{
     collections::VecDeque,
     sync::{

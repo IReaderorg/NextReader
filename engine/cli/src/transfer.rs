@@ -7,14 +7,14 @@ use crate::{CliError, CliResult, Context};
 use clap::{Args, Subcommand, ValueEnum};
 pub(crate) use handoff::output_path;
 use handoff::{Input, download};
-use nextreader_engine::{
+use omnira_engine::{
     data::{
         backup as portable, epub, legacy, local,
         restore::{self, RestoreReport},
     },
     domain::{EpubSelection, EpubTypography, diagnostics::LibraryHealth, valid_position_revision},
 };
-use nextreader_server::rpc::transfer::archive_error;
+use omnira_server::rpc::transfer::archive_error;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -208,7 +208,7 @@ pub(crate) fn chapter_image(
     path: &Path,
     trim_borders: bool,
 ) -> CliResult<Value> {
-    use nextreader_source_host::http::DEFAULT_MAX_COVER_BYTES as MAX_PNG;
+    use omnira_source_host::http::DEFAULT_MAX_COVER_BYTES as MAX_PNG;
 
     output_path(path, "png")?;
     let params = json!({"id":id,"index":index,"sequence":sequence,"revision":revision});
@@ -288,7 +288,7 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
     let format = match args.format {
         ExportFormat::Epub => "epub",
     };
-    let options = nextreader_engine::domain::EpubOptions {
+    let options = omnira_engine::domain::EpubOptions {
         include_cover: !args.no_cover,
         include_toc: !args.no_toc,
         numbered_chapters: args.numbered_chapters,

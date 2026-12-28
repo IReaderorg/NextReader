@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/generated/data/kv.dart' show KvEntry;
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/library/domain/library.dart'
+import 'package:omnira/bridge/api_client_io.dart' as api;
+import 'package:omnira/bridge/generated/data/kv.dart' show KvEntry;
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/library/domain/library.dart'
     show RestoreIssue;
-import 'package:nextreader/features/statistics/data/quotes_store.dart';
-import 'package:nextreader/features/statistics/domain/quotes.dart';
+import 'package:omnira/features/statistics/data/quotes_store.dart';
+import 'package:omnira/features/statistics/domain/quotes.dart';
 
 const _draft = SavedQuote(
   text: 'Light <falls> & lingers.',
@@ -45,7 +45,7 @@ void quoteTests() {
     late EngineQuoteStore store;
 
     setUp(() async {
-      dir = await Directory.systemTemp.createTemp('nextreader-quotes-');
+      dir = await Directory.systemTemp.createTemp('omnira-quotes-');
       addTearDown(() => dir.delete(recursive: true));
       db = '${dir.path}/library.sqlite3';
       library = NativeLibrary(database: db);

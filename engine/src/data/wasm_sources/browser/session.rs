@@ -1,7 +1,7 @@
 //! Only the approved HTTPS origin's cookies may enter a reviewed session.
 //! No page, redirect target or untrusted provider error is returned to WASM.
 use super::WasmCookie;
-use nextreader_source_host::{
+use omnira_source_host::{
     cookies::{CookieJar, StoredCookie},
     policy::{NetworkPolicy, validate_public_https_url},
 };

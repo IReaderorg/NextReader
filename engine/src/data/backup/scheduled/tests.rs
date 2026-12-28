@@ -93,7 +93,7 @@ fn an_unavailable_library_is_not_created_repaired_or_upgraded() {
     let path = temp.path().join("library.sqlite3");
     assert!(snapshot(temp.path(), true, || true).is_err());
     assert!(!path.exists());
-    assert!(!temp.path().join(".nextreader.lock").exists());
+    assert!(!temp.path().join(".omnira.lock").exists());
     for bytes in [&b""[..], &b"not a database"[..]] {
         std::fs::write(&path, bytes).expect("damaged");
         assert!(snapshot(temp.path(), true, || true).is_err());

@@ -1,5 +1,5 @@
 [package]
-name = "nextreader_source_host"
+name = "omnira_source_host"
 version = "0.1.0"
 edition = "2024"
 publish = false
@@ -13,7 +13,7 @@ ring = "0.17"
 roxmltree = "0.21"
 time = { version = "0.3.55", features = ["parsing"] }
 zip = { version = "9.9", default-features = false, features = ["deflate"] }
-nextreader_source_sdk = { path = "../source_sdk" }
+omnira_source_sdk = { path = "../source_sdk" }
 reqwest.workspace = true
 rustls.workspace = true
 scraper = "0.29"

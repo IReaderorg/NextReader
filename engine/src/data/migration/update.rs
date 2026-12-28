@@ -5,11 +5,11 @@ use crate::{
     data::{restore::preview_library, update_policy, wasm_sources},
     domain::shelf_query::MAX_PAGE,
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     repository::{InstalledWasmSource, SourceInstaller},
     runtime::sha256_hex,
 };
-use nextreader_source_sdk::protocol::ABI_VERSION;
+use omnira_source_sdk::protocol::ABI_VERSION;
 use rusqlite::{Connection, params_from_iter};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};

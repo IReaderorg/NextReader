@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/backup_page.dart';
-import 'package:nextreader/features/storage/domain/destination.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/backup_page.dart';
+import 'package:omnira/features/storage/domain/destination.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 class _Manual implements BackupRepository {
   int restores = 0;

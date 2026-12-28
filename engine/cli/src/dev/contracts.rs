@@ -5,14 +5,14 @@ use crate::{
     CliError, CliResult, Context, files,
     fixture::{Preset, Recipe, legacy},
 };
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::{
         activity::{ActivityQuery, ActivityScope},
         shelf::FilingPurpose,
     },
 };
-use nextreader_server::{ServerConfig, ServerState, rpc};
+use omnira_server::{ServerConfig, ServerState, rpc};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -70,7 +70,7 @@ pub(super) fn verify(ctx: &Context) -> CliResult<Value> {
         "author":"Fixture", "description":"Offline review", "kind":"translation",
         "config":{"provider":"openAi","endpoint":"https://api.openai.com","model":"gpt-3.5-turbo"}
     }))?;
-    let digest = nextreader_source_host::runtime::sha256_hex(&plugin);
+    let digest = omnira_source_host::runtime::sha256_hex(&plugin);
     checks.check(
         "plugin_inspect",
         json!({"bytes":files::encode(&plugin)}),

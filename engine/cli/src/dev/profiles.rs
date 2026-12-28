@@ -7,7 +7,7 @@ use crate::{
         profile::{self, GENERATION_DIGITS, MARKER, Manifest, refused},
     },
 };
-use nextreader_engine::{api, data::ownership};
+use omnira_engine::{api, data::ownership};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -130,7 +130,7 @@ pub(super) fn reset(ctx: &Context, name: &str, recipe: Recipe) -> CliResult<Valu
     // Taking an engine lease may create a file. A dry-run only inspects an
     // existing lock and never creates a lock or a staging directory.
     let engine = if ctx.dry_run {
-        let path = current.root.join(".nextreader.lock");
+        let path = current.root.join(".omnira.lock");
         match ownership::open_guarded(&path, fs::OpenOptions::new().read(true).write(true)) {
             Ok(file) => {
                 file.try_lock().map_err(|_| CliError::new("busy"))?;
@@ -189,12 +189,12 @@ fn disposable(root: &Path, path: &Path, is_dir: bool) -> CliResult<()> {
                 | "library.sqlite3-shm"
                 | "library.sqlite3-journal"
                 | "library.sqlite3.downloads.lock"
-                | ".nextreader.lock"
-                | ".nextreader-cli.lock"
-                | nextreader_engine::data::telemetry::FILE_NAME
-                | "nextreader-cli.v1.json"
-                | ".nextreader-server.lock"
-                | ".nextreader-server.v1.json"
+                | ".omnira.lock"
+                | ".omnira-cli.lock"
+                | omnira_engine::data::telemetry::FILE_NAME
+                | "omnira-cli.v1.json"
+                | ".omnira-server.lock"
+                | ".omnira-server.v1.json"
                 | "preferences.json"
                 | "vault.json",
             ]

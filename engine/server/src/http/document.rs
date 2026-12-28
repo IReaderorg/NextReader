@@ -2,7 +2,7 @@
 //! original bytes. The socket never supplies a local path or a CLI identity.
 use super::{Layer, MAX_BODY_BYTES, Response, ServerState, Trace, rpc, rpc_response};
 use crate::origin::Headers;
-use nextreader_engine::data::trace_scope;
+use omnira_engine::data::trace_scope;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::Read;

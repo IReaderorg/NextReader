@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/generated/data/kv.dart' show KvEntry;
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/library/data/category_rules_store.dart';
-import 'package:nextreader/features/library/domain/category_rules.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/bridge/api_client_io.dart' as api;
+import 'package:omnira/bridge/generated/data/kv.dart' show KvEntry;
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/library/data/category_rules_store.dart';
+import 'package:omnira/features/library/domain/category_rules.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
 
 Matcher _issue(CategoryRuleIssue issue) =>
     throwsA(isA<CategoryRuleFailure>().having((e) => e.issue, 'issue', issue));
@@ -22,7 +22,7 @@ void categoryRuleTests() {
     late int category;
 
     setUp(() async {
-      dir = await Directory.systemTemp.createTemp('nextreader-rules-');
+      dir = await Directory.systemTemp.createTemp('omnira-rules-');
       addTearDown(() => dir.delete(recursive: true));
       db = '${dir.path}/library.sqlite3';
       library = NativeLibrary(database: db);

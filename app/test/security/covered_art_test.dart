@@ -2,11 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/security/security_controller.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/presentation/covered_art.dart';
-import 'package:nextreader/features/library/presentation/book_cover.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/presentation/covered_art.dart';
+import 'package:omnira/features/library/presentation/book_cover.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'session_case.dart' show TestVault, TestVerifier;
 

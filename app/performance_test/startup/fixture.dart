@@ -1,12 +1,12 @@
 import 'dart:io';
 
-import 'package:nextreader/bridge/engine.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/bridge/platform_paths.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/domain/library_diagnostics.dart';
-import 'package:nextreader/features/storage/data/native_folders.dart';
-import 'package:nextreader/platform/server_preferences.dart';
+import 'package:omnira/bridge/engine.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/bridge/platform_paths.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/domain/library_diagnostics.dart';
+import 'package:omnira/features/storage/data/native_folders.dart';
+import 'package:omnira/platform/server_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fixtures.dart';

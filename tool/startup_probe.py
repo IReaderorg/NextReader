@@ -21,7 +21,7 @@ STAGES = frozenset('engine path open preferences setup save reopen verify compar
 
 def events(lines, nonce):
     token(nonce)
-    marker = f'NextReader startup {nonce} '
+    marker = f'Omnira startup {nonce} '
     rows = []
     for line in lines:
         if marker not in line:

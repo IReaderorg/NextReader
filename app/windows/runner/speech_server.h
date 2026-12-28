@@ -8,7 +8,7 @@
 
 #include "speech_engine.h"
 
-namespace nextreader {
+namespace omnira {
 
 // Invoked on the Flutter platform thread. Audio writes complete on a worker
 // and only post a generation-tagged notification back to the owning window.
@@ -100,4 +100,4 @@ class SpeechServer {
   uint32_t expected_ = 0;
 };
 
-}  // namespace nextreader
+}  // namespace omnira

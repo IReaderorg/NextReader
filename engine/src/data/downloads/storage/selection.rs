@@ -88,7 +88,7 @@ impl Scope {
     }
 
     pub(super) fn inspect(&self, tx: &Connection) -> Result<StoragePreview, String> {
-        let mut digest = Sha256::new().chain_update(b"nextreader/storage-preview/1\0");
+        let mut digest = Sha256::new().chain_update(b"omnira/storage-preview/1\0");
         digest.update(self.book_id.unwrap_or(0).to_be_bytes());
         digest.update([u8::from(self.only_read_chapters)]);
         let mut query = tx

@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_queries.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_queries.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
 
 void shelfQueryTests() {
   group('Shelf snapshots', () {
@@ -11,7 +11,7 @@ void shelfQueryTests() {
 
     setUp(() async {
       final directory = await Directory.systemTemp.createTemp(
-        'nextreader-shelf-',
+        'omnira-shelf-',
       );
       addTearDown(() => directory.delete(recursive: true));
       library = NativeLibrary(database: '${directory.path}/library.sqlite3');

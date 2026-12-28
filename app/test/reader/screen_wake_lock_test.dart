@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/reader/display.dart' show DisplayRequest;
-import 'package:nextreader/platform/browser_wake_lock.dart';
-import 'package:nextreader/platform/display.dart';
+import 'package:omnira/features/reader/display.dart' show DisplayRequest;
+import 'package:omnira/platform/browser_wake_lock.dart';
+import 'package:omnira/platform/display.dart';
 
 final class _Lock implements ScreenWakeHandle {
   @override
@@ -111,7 +111,7 @@ void main() {
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      const channel = MethodChannel('dev.nextreader.app/display');
+      const channel = MethodChannel('dev.omnira.app/display');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final calls = <bool>[];

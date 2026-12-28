@@ -1,10 +1,10 @@
 use super::{BASE64, HttpResponse, ServerConfig, send, start_with_challenge};
 use base64::Engine as _;
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::runtime::sha256_hex;
 use std::fs;
 
 fn request(
-    server: &nextreader_server::RunningServer,
+    server: &omnira_server::RunningServer,
     method: &str,
     path: &str,
     extra: &str,
@@ -35,7 +35,7 @@ fn web_gzip_negotiates_only_verified_public_assets_and_recovers_without_a_restar
         .decode("H4sIAAAAAAAA/0vOzysuUSjLTC1XsFUwtOZKHuWP8kf5o/xR/ih/lM813PkAxaGCVAAIAAA=")
         .expect("gzip fixture");
     let mut record = format!(
-        "nextreader.web.gzip.v1 {} {}\n",
+        "omnira.web.gzip.v1 {} {}\n",
         sha256_hex(&raw),
         sha256_hex(&encoded)
     )

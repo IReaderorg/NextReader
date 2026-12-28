@@ -1,7 +1,7 @@
 //! Explicit terminal surface. Preserve the normal request validation and
 //! avoid opening unattended verification windows on a CLI call.
 use super::{ServerState, Value, dispatch, lock};
-use nextreader_engine::data::{library_access, ownership};
+use omnira_engine::data::{library_access, ownership};
 mod integrations;
 pub mod transfer;
 mod update;
@@ -23,7 +23,7 @@ pub fn terminal_with_cancel(
     params: &Value,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Value, String> {
-    use nextreader_engine::data::{telemetry::Layer, trace_scope};
+    use omnira_engine::data::{telemetry::Layer, trace_scope};
     trace_scope::measure(&state.db_path(), Layer::Engine, method, || {
         dispatch_checked(state, method, params, cancelled)
     })
@@ -84,7 +84,7 @@ fn dispatch_checked(
                 .as_array()
                 .ok_or("collection.invalid")?
                 .len();
-            if !(1..=nextreader_engine::domain::shelf_query::MAX_PAGE).contains(&count) {
+            if !(1..=omnira_engine::domain::shelf_query::MAX_PAGE).contains(&count) {
                 return Err("collection.invalid".into());
             }
             let mut indices = super::u32_list(params, "indices")?;
@@ -95,7 +95,7 @@ fn dispatch_checked(
             drop(super::collection_lock(state)?);
             // The terminal can inspect counts without materializing chapter
             // titles or exposing flags for any other chapter.
-            let (revision, pending) = nextreader_engine::data::annotations::review_chapter_flags(
+            let (revision, pending) = omnira_engine::data::annotations::review_chapter_flags(
                 &state.db_path(),
                 id,
                 &indices,

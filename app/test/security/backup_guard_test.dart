@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/security/data/privacy_store.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/data/privacy_store.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
 
 import 'session_case.dart' show TestVerifier;
 import 'store_case.dart' show Box;

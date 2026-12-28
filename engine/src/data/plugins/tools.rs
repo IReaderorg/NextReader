@@ -420,8 +420,6 @@ pub fn run(
     }
     Ok(PluginToolResult {
         text: result,
-        filename: info
-            .suggested_extension
-            .map(|ext| format!("NextReader.{ext}")),
+        filename: info.suggested_extension.map(|ext| format!("Omnira.{ext}")),
     })
 }

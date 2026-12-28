@@ -5,7 +5,7 @@ use super::{
 use crate::domain::source_preferences::{
     SourcePreference, SourcePreferenceChoice, SourcePreferences,
 };
-use nextreader_source_host::preferences::{INVALID, Schema};
+use omnira_source_host::preferences::{INVALID, Schema};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

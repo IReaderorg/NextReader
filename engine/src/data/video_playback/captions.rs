@@ -6,7 +6,7 @@ use crate::data::wasm_sources::{
     jobs::{self, Job},
 };
 use crate::domain::{attachments::AttachmentCatalog, video::VideoCue};
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::runtime::sha256_hex;
 
 const STALE: &str = "video.stale";
 const INVALID: &str = "video.invalid";

@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/features/storage/domain/personal_sync.dart';
-import 'package:nextreader/features/storage/presentation/personal_schedule.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/app_services.dart';
+import 'package:omnira/features/storage/domain/personal_sync.dart';
+import 'package:omnira/features/storage/presentation/personal_schedule.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 class _LaunchStore extends Fake implements PersonalSyncStore {
   _LaunchStore(this.failures);

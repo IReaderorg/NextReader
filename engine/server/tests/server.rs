@@ -1,9 +1,9 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use nextreader_server::challenge::{
+use omnira_server::challenge::{
     ChallengeCookie, ChallengeRequest, ChallengeSolver, SolvedChallenge,
 };
-use nextreader_server::{RunningServer, ServerConfig, start_with_challenge};
+use omnira_server::{RunningServer, ServerConfig, start_with_challenge};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -90,7 +90,7 @@ impl TestServer {
         let web = tempfile::tempdir().expect("temp web root");
         std::fs::write(
             web.path().join("index.html"),
-            "<!doctype html><title>NextReader</title>hello",
+            "<!doctype html><title>Omnira</title>hello",
         )
         .expect("write index");
         std::fs::write(web.path().join("app.js"), "console.log('ok');").expect("write app.js");
@@ -246,7 +246,7 @@ fn serves_health_static_build_and_spa_fallback() {
     assert_eq!(health.status, 200);
     let health_json = health.json();
     assert_eq!(health_json["ok"], true);
-    assert_eq!(health_json["service"], "nextreader-server");
+    assert_eq!(health_json["service"], "omnira-server");
 
     let index = get(addr, "/");
     assert_eq!(index.status, 200);
@@ -272,7 +272,7 @@ fn serves_health_static_build_and_spa_fallback() {
     // Client-side routes fall back to index.html; missing assets do not.
     let route = get(addr, "/library/42");
     assert_eq!(route.status, 200);
-    assert!(route.text().contains("NextReader"));
+    assert!(route.text().contains("Omnira"));
 
     let missing = get(addr, "/missing.js");
     assert_eq!(missing.status, 404);
@@ -496,7 +496,7 @@ fn library_rpc_round_trip_and_error_envelopes() {
     let document = BASE64
         .decode(formatted.as_str().expect("export"))
         .expect("base64");
-    let restored = nextreader_engine::data::epub::parse(&document).expect("configured EPUB");
+    let restored = omnira_engine::data::epub::parse(&document).expect("configured EPUB");
     assert_eq!(restored.chapters.len(), 2);
     assert_eq!(restored.chapters[0].title, "1. Chapter 1");
     assert!(
@@ -540,7 +540,7 @@ fn uploaded_files_import_and_restore_without_leaving_temp_files() {
         addr,
         "restore_backup_upload",
         json!({
-            "name": "NextReader-backup.nrb",
+            "name": "Omnira-backup.nrb",
             "data": backups,
             "apply": false
         }),
@@ -787,7 +787,7 @@ fn legacy_preferences_reject_incomplete_batches_and_retry_after_repair() {
             std::fs::read_to_string(&old).expect("bad import preserved"),
             invalid
         );
-        let rows = nextreader_engine::api::kv_get_all(db.clone()).expect("stored settings");
+        let rows = omnira_engine::api::kv_get_all(db.clone()).expect("stored settings");
         assert_eq!(rows.len(), 1, "no partial import");
         assert_eq!(rows[0].value_json, "\"newer\"");
         assert!(
@@ -814,7 +814,7 @@ fn legacy_preferences_reject_incomplete_batches_and_retry_after_repair() {
 
 #[test]
 fn legacy_preferences_native_and_server_markers_remain_independent() {
-    use nextreader_engine::data::kv::{KvEntry, LegacySource, import_legacy};
+    use omnira_engine::data::kv::{KvEntry, LegacySource, import_legacy};
     for native_first in [true, false] {
         let server = TestServer::start();
         let addr = server.addr();
@@ -941,7 +941,7 @@ fn legacy_preferences_pending_vault_does_not_resurrect_removed_or_cleared_settin
     assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), remaining);
     assert!(!old.exists());
     assert_eq!(
-        nextreader_engine::data::credentials::read(
+        omnira_engine::data::credentials::read(
             &server
                 .data_dir()
                 .join("library.sqlite3")
@@ -967,7 +967,7 @@ fn library_path(server: &TestServer) -> String {
 #[cfg(target_os = "windows")]
 #[test]
 fn community_submission_reviews_are_local_and_bound_to_the_account_and_operation() {
-    use nextreader_engine::data::credentials;
+    use omnira_engine::data::credentials;
     let server = TestServer::start();
     let addr = server.addr();
     let db = library_path(&server);
@@ -1005,7 +1005,7 @@ fn community_submission_reviews_are_local_and_bound_to_the_account_and_operation
         ["badge", "proof", "story", "art", "check_in"].map(|kind| {
             let result = rpc_ok(addr, review, json!({"kind":kind,"db":"ignored"}));
             let approval = result["approval"].as_str().expect("opaque approval");
-            assert!(nextreader_engine::domain::valid_position_revision(approval));
+            assert!(omnira_engine::domain::valid_position_revision(approval));
             assert_eq!(
                 result,
                 json!({"account":"first@example.test","destination":origin,"approval":approval})
@@ -1164,7 +1164,7 @@ fn community_auth_requires_the_reviewed_project_and_revision_on_http() {
 #[cfg(target_os = "windows")]
 #[test]
 fn legacy_preferences_malformed_file_cannot_prevent_sign_out() {
-    use nextreader_engine::data::credentials;
+    use omnira_engine::data::credentials;
     let server = TestServer::start();
     let addr = server.addr();
     let old = server.data_dir().join("preferences.json");
@@ -1195,7 +1195,8 @@ fn cloud_credentials_never_cross_the_client_vault_boundary() {
         "future",
         "",
     ] {
-        let entry = json!({"namespace":"nextreader_cloud","key":key,"value":"private","expected":"previous"});
+        let entry =
+            json!({"namespace":"omnira_cloud","key":key,"value":"private","expected":"previous"});
         for method in ["vault_read", "vault_replace"] {
             assert_eq!(
                 rpc_err(server.addr(), method, entry.clone()),
@@ -1245,7 +1246,7 @@ fn cloud_credentials_move_from_both_preference_stores_before_rpc_returns() {
     let session = "community.supabaseSession.v1";
     let drive_secret = json!({"accessToken":"syntheticDrive","refreshToken":"refresh"}).to_string();
     let session_secret = json!({"accessToken":"syntheticSession"}).to_string();
-    nextreader_engine::api::kv_set(
+    omnira_engine::api::kv_set(
         db.clone(),
         format!("flutter.{drive}"),
         "String".into(),
@@ -1268,20 +1269,20 @@ fn cloud_credentials_move_from_both_preference_stores_before_rpc_returns() {
         json!({"flutter.theme":{"type":"String","value":"dark"}})
     );
     assert!(!old.exists());
-    let remaining = nextreader_engine::api::kv_get_all(db.clone()).expect("read DB");
+    let remaining = omnira_engine::api::kv_get_all(db.clone()).expect("read DB");
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].key, "flutter.theme");
     for (key, expected) in [(drive, drive_secret), (session, session_secret)] {
         assert_eq!(
-            nextreader_engine::data::credentials::read(&db, key).expect("shared secret"),
+            omnira_engine::data::credentials::read(&db, key).expect("shared secret"),
             Some(expected.clone())
         );
-        let request = json!({"namespace":"nextreader_cloud","key":key});
+        let request = json!({"namespace":"omnira_cloud","key":key});
         for method in ["vault_read", "vault_replace"] {
             assert_eq!(rpc_err(addr, method, request.clone()), "cloud.rejected");
         }
         assert_eq!(
-            nextreader_engine::data::credentials::read(&db, key).expect("unchanged"),
+            omnira_engine::data::credentials::read(&db, key).expect("unchanged"),
             Some(expected)
         );
     }
@@ -1295,7 +1296,7 @@ fn cloud_credentials_move_from_both_preference_stores_before_rpc_returns() {
 #[cfg(target_os = "windows")]
 #[test]
 fn cloud_credentials_are_shared_between_windows_and_web_with_stale_refresh_protection() {
-    use nextreader_engine::data::credentials;
+    use omnira_engine::data::credentials;
     let server = TestServer::start();
     let addr = server.addr();
     let db = library_path(&server);
@@ -1323,7 +1324,7 @@ fn cloud_credentials_are_shared_between_windows_and_web_with_stale_refresh_prote
     // Close the idle handles before examining the files. A concurrent WAL
     // checkpoint between these two reads can otherwise hide the envelope
     // from both byte snapshots even though the same row was just decrypted.
-    nextreader_engine::api::release_idle_library(db.clone());
+    omnira_engine::api::release_idle_library(db.clone());
     let mut protected = false;
     for path in [db.clone(), format!("{db}-wal")] {
         let bytes = match std::fs::read(path) {
@@ -1363,13 +1364,13 @@ fn cloud_credentials_upgrade_preserves_other_vault_namespaces() {
     let addr = server.addr();
     let db = library_path(&server);
     let path = server.data_dir().join("vault.json");
-    let previous = json!({"nextreader_cloud":{"storage.googleDriveTokens.v1":"protected"},"nextreader_lock":{"pin":"hash"}});
-    let encrypted = nextreader_server::dpapi::protect_vault_bytes(previous.to_string().as_bytes())
+    let previous = json!({"omnira_cloud":{"storage.googleDriveTokens.v1":"protected"},"omnira_lock":{"pin":"hash"}});
+    let encrypted = omnira_server::dpapi::protect_vault_bytes(previous.to_string().as_bytes())
         .expect("legacy file");
     std::fs::write(&path, encrypted).expect("old encrypted vault");
     rpc_ok(addr, "prefs_get_all", json!({}));
     assert_eq!(
-        nextreader_engine::data::credentials::read(&db, "storage.googleDriveTokens.v1")
+        omnira_engine::data::credentials::read(&db, "storage.googleDriveTokens.v1")
             .expect("migrated"),
         Some("protected".into())
     );
@@ -1377,28 +1378,28 @@ fn cloud_credentials_upgrade_preserves_other_vault_namespaces() {
         rpc_ok(
             addr,
             "vault_read",
-            json!({"namespace":"nextreader_lock","key":"pin"})
+            json!({"namespace":"omnira_lock","key":"pin"})
         ),
         json!("hash")
     );
     let bytes = std::fs::read(path).expect("preserved namespace");
     assert!(bytes.starts_with(b"NRDPAPI1"));
-    let clear = nextreader_server::dpapi::unprotect_vault_bytes(&bytes).expect("open");
+    let clear = omnira_server::dpapi::unprotect_vault_bytes(&bytes).expect("open");
     assert_eq!(
         serde_json::from_slice::<Value>(&clear).expect("vault"),
-        json!({"nextreader_lock":{"pin":"hash"}})
+        json!({"omnira_lock":{"pin":"hash"}})
     );
 }
 
 #[cfg(target_os = "windows")]
 #[test]
 fn cloud_credentials_after_startup_do_not_wait_on_the_library_lock() {
-    use nextreader_server::{ServerState, platform, rpc};
+    use omnira_server::{ServerState, platform, rpc};
     let data = tempfile::tempdir().expect("isolated data");
     let state = ServerState::new(ServerConfig::new(data.path())).expect("server state");
     platform::prefs_get_all(&state).expect("initial preference migration");
     let key = "community.supabaseSession.v1";
-    nextreader_engine::data::credentials::replace(&state.db_path(), key, Some("local".into()))
+    omnira_engine::data::credentials::replace(&state.db_path(), key, Some("local".into()))
         .expect("account");
     let state = &state;
     std::thread::scope(|scope| {
@@ -1418,7 +1419,7 @@ fn cloud_credentials_after_startup_do_not_wait_on_the_library_lock() {
             .expect("account sign out");
     });
     assert!(
-        nextreader_engine::data::credentials::read(&state.db_path(), key)
+        omnira_engine::data::credentials::read(&state.db_path(), key)
             .expect("signed out")
             .is_none()
     );
@@ -1427,7 +1428,7 @@ fn cloud_credentials_after_startup_do_not_wait_on_the_library_lock() {
 #[cfg(target_os = "windows")]
 #[test]
 fn cloud_credentials_never_overwrite_newer_vault_or_return_after_logout() {
-    use nextreader_engine::data::credentials;
+    use omnira_engine::data::credentials;
     let server = TestServer::start();
     let addr = server.addr();
     let old = server.data_dir().join("preferences.json");
@@ -1452,7 +1453,7 @@ fn cloud_credentials_never_overwrite_newer_vault_or_return_after_logout() {
 #[cfg(target_os = "windows")]
 #[test]
 fn cloud_credentials_preserve_originals_when_vault_is_broken_and_retry() {
-    use nextreader_engine::data::credentials;
+    use omnira_engine::data::credentials;
     let server = TestServer::start();
     let addr = server.addr();
     let old = server.data_dir().join("preferences.json");
@@ -1460,7 +1461,7 @@ fn cloud_credentials_preserve_originals_when_vault_is_broken_and_retry() {
     let db = library_path(&server);
     let secret = "syntheticPrivate";
     let key = "community.supabaseSession.v1";
-    nextreader_engine::api::kv_set(
+    omnira_engine::api::kv_set(
         db.clone(),
         key.to_string(),
         "String".into(),
@@ -1492,7 +1493,7 @@ fn cloud_credentials_preserve_originals_when_vault_is_broken_and_retry() {
         legacy.to_string()
     );
     assert_eq!(
-        nextreader_engine::api::kv_get_all(db.clone()).expect("DB survives")[0].key,
+        omnira_engine::api::kv_get_all(db.clone()).expect("DB survives")[0].key,
         key
     );
     std::fs::remove_file(vault).expect("restore vault availability");
@@ -1507,7 +1508,7 @@ fn cloud_credentials_preserve_originals_when_vault_is_broken_and_retry() {
     }
     assert!(!old.exists());
     assert!(
-        nextreader_engine::api::kv_get_all(db)
+        omnira_engine::api::kv_get_all(db)
             .expect("DB cleaned")
             .is_empty()
     );
@@ -1540,7 +1541,8 @@ fn cloud_credentials_stay_private_on_an_unsupported_server() {
         ),
         "community.storage"
     );
-    let entry = json!({"namespace":"nextreader_cloud","key":"storage.googleDriveTokens.v1","value":"token"});
+    let entry =
+        json!({"namespace":"omnira_cloud","key":"storage.googleDriveTokens.v1","value":"token"});
     for method in ["vault_read", "vault_replace"] {
         assert_eq!(
             rpc_err(server.addr(), method, entry.clone()),
@@ -1560,18 +1562,14 @@ fn damaged_native_vault_blocks_server_ownership_before_registration() {
     let result = start_with_challenge(config, None);
     assert!(matches!(result, Err(ref reason) if reason == "profile.locked"));
     assert_eq!(std::fs::read(path).expect("retained"), b"incomplete");
-    for name in [
-        "vault.json",
-        ".nextreader-server.v1.json",
-        "library.sqlite3",
-    ] {
+    for name in ["vault.json", ".omnira-server.v1.json", "library.sqlite3"] {
         assert!(!dir.path().join(name).exists());
     }
 }
 
 #[test]
 fn stopping_registered_server_releases_its_idle_profile_before_restart() {
-    use nextreader_engine::{api, data::ownership};
+    use omnira_engine::{api, data::ownership};
     let dir = tempfile::tempdir().expect("private retry profile");
     let path = dir.path();
     let mut config = ServerConfig::new(path);
@@ -1590,9 +1588,8 @@ fn damaged_vault_cannot_open_an_unlocked_session_or_be_replaced() {
     let server = TestServer::start();
     let addr = server.addr();
     let path = server.data_dir().join("vault.json");
-    let selection = json!({"namespace":"nextreader_lock","key":"nextreader.privacy.v1"});
-    let set =
-        json!({"namespace":"nextreader_lock","key":"nextreader.privacy.v1","value":"synthetic"});
+    let selection = json!({"namespace":"omnira_lock","key":"omnira.privacy.v1"});
+    let set = json!({"namespace":"omnira_lock","key":"omnira.privacy.v1","value":"synthetic"});
     assert!(rpc_ok(addr, "vault_read", selection.clone()).is_null());
     rpc_ok(addr, "vault_replace", set.clone());
     let saved = std::fs::read(&path).expect("working protected file");
@@ -1601,8 +1598,8 @@ fn damaged_vault_cannot_open_an_unlocked_session_or_be_replaced() {
         &b""[..],
         b" \t\r\n",
         b"NRDPAPI1invalid",
-        br#"{"nextreader_lock":{"nextreader.privacy.v1":"private"},"nextreader_lock":{}}"#,
-        br#"{"nextreader_lock":{"nextreader.privacy.v1":"private","nextreader.privacy.v1":"second"}}"#,
+        br#"{"omnira_lock":{"omnira.privacy.v1":"private"},"omnira_lock":{}}"#,
+        br#"{"omnira_lock":{"omnira.privacy.v1":"private","omnira.privacy.v1":"second"}}"#,
         br#"{"private": 3}"#,
     ] {
         std::fs::write(&path, invalid).expect("damaged fixture");
@@ -1630,14 +1627,14 @@ fn vault_storage_and_fonts_work_across_rpc() {
     let missing = rpc_ok(
         addr,
         "vault_read",
-        json!({ "namespace": "nextreader_lock", "key": "pin" }),
+        json!({ "namespace": "omnira_lock", "key": "pin" }),
     );
     assert!(missing.is_null());
 
     rpc_ok(
         addr,
         "vault_replace",
-        json!({ "namespace": "nextreader_lock", "key": "pin", "value": "argon2id-hash" }),
+        json!({ "namespace": "omnira_lock", "key": "pin", "value": "argon2id-hash" }),
     );
     rpc_ok(
         addr,
@@ -1648,7 +1645,7 @@ fn vault_storage_and_fonts_work_across_rpc() {
         rpc_ok(
             addr,
             "vault_read",
-            json!({ "namespace": "nextreader_lock", "key": "pin" }),
+            json!({ "namespace": "omnira_lock", "key": "pin" }),
         ),
         json!("argon2id-hash")
     );
@@ -1677,13 +1674,13 @@ fn vault_storage_and_fonts_work_across_rpc() {
     rpc_ok(
         addr,
         "vault_replace",
-        json!({ "namespace": "nextreader_lock", "key": "pin", "value": null }),
+        json!({ "namespace": "omnira_lock", "key": "pin", "value": null }),
     );
     assert!(
         rpc_ok(
             addr,
             "vault_read",
-            json!({ "namespace": "nextreader_lock", "key": "pin" }),
+            json!({ "namespace": "omnira_lock", "key": "pin" }),
         )
         .is_null()
     );
@@ -1697,7 +1694,7 @@ fn vault_storage_and_fonts_work_across_rpc() {
     let written = rpc_ok(
         addr,
         "storage_write_backup",
-        json!({ "name": "NextReader-2026-12-18T120000.nrb", "data": payload }),
+        json!({ "name": "Omnira-2026-12-18T120000.nrb", "data": payload }),
     );
     assert!(
         std::path::Path::new(written.as_str().expect("written path")).is_file(),
@@ -1706,7 +1703,7 @@ fn vault_storage_and_fonts_work_across_rpc() {
     let dup = rpc_err(
         addr,
         "storage_write_backup",
-        json!({ "name": "NextReader-2026-12-18T120000.nrb", "data": payload }),
+        json!({ "name": "Omnira-2026-12-18T120000.nrb", "data": payload }),
     );
     assert!(dup.contains("already"), "{dup}");
     let bad = rpc_err(
@@ -1718,7 +1715,7 @@ fn vault_storage_and_fonts_work_across_rpc() {
 
     // 3. Content-addressed custom reader fonts
     let font_bytes = include_bytes!("../../../app/assets/fonts/Lora.ttf");
-    let digest = nextreader_source_host::runtime::sha256_hex(font_bytes);
+    let digest = omnira_source_host::runtime::sha256_hex(font_bytes);
     let bad_digest = "0".repeat(64);
     let mismatch = rpc_err(
         addr,
@@ -1727,7 +1724,7 @@ fn vault_storage_and_fonts_work_across_rpc() {
     );
     assert!(mismatch.contains("mismatch"), "{mismatch}");
     let invalid = b"fake-sfnt-font-data";
-    let invalid_digest = nextreader_source_host::runtime::sha256_hex(invalid);
+    let invalid_digest = omnira_source_host::runtime::sha256_hex(invalid);
     let refused = rpc_err(
         addr,
         "font_save",
@@ -1835,7 +1832,7 @@ fn vault_storage_and_fonts_work_across_rpc() {
     assert_eq!(all["flutter.scale"]["value"], 1.25);
     assert_eq!(all["flutter.repos"]["value"][0], "https://a.example");
     assert!(server.data_dir().join("library.sqlite3").is_file());
-    let kv_rows = nextreader_engine::api::kv_get_all(
+    let kv_rows = omnira_engine::api::kv_get_all(
         server
             .data_dir()
             .join("library.sqlite3")
@@ -1940,7 +1937,7 @@ fn reviewed_book_removal_preserves_edits_until_a_fresh_confirmation() {
     let old = rpc_ok(addr, review, book.clone());
     assert!(
         old.as_str()
-            .is_some_and(nextreader_engine::domain::valid_position_revision)
+            .is_some_and(omnira_engine::domain::valid_position_revision)
     );
     assert_eq!(
         rpc_err(addr, remove, json!({"id":id,"review":"bad"})),
@@ -2024,13 +2021,13 @@ fn translation_rpc_checks_the_original_and_cascades_on_removal() {
         .join("library.sqlite3")
         .display()
         .to_string();
-    let mut native = nextreader_engine::api::translation_get(db.clone(), id, 0, true)
+    let mut native = omnira_engine::api::translation_get(db.clone(), id, 0, true)
         .expect("read web translation from the native engine")
         .expect("shared entry");
     assert_eq!(native.text, "Le ferry 🛥");
     native.text = "Le dernier ferry.".into();
     native.updated_at_ms += 1;
-    nextreader_engine::api::translation_save(db, native, Some("The last ferry.".into()))
+    omnira_engine::api::translation_save(db, native, Some("The last ferry.".into()))
         .expect("save on native");
     assert_eq!(open()["translation"], "Le dernier ferry.");
     assert!(!rpc_err(addr, "translation_save", save("The last ferry.")).is_empty());
@@ -2476,7 +2473,7 @@ fn configured_folder_export_uses_only_the_server_library_and_directory() {
     let source = TestServer::start();
     let addr = source.addr();
     let restore = TestServer::start();
-    let name = "NextReader-2026-12-19T150000123.nrb";
+    let name = "Omnira-2026-12-19T150000123.nrb";
     let dest = source._data.path().join("backups");
     let other = restore._data.path().join("backups");
     let method = "backup_library_to_folder";
@@ -2523,7 +2520,7 @@ fn configured_folder_export_uses_only_the_server_library_and_directory() {
         .to_string_lossy()
         .into_owned();
     for apply in [false, true] {
-        nextreader_engine::api::restore_backup(
+        omnira_engine::api::restore_backup(
             restored.clone(),
             archive.to_string_lossy().into_owned(),
             apply,
@@ -2648,7 +2645,7 @@ fn reviewed_download_eviction_binds_the_catalog_selection_and_local_copy() {
     assert!(
         token
             .as_str()
-            .is_some_and(nextreader_engine::domain::valid_position_revision)
+            .is_some_and(omnira_engine::domain::valid_position_revision)
     );
     assert_eq!(
         rpc_err(addr, evict, apply(&json!("bad"))),
@@ -2947,7 +2944,7 @@ fn media_endpoints_round_trip_font_bytes_and_check_wave_header_boundaries() {
     assert_eq!(face["size"], data.len());
     assert_eq!(
         face["digest"],
-        nextreader_source_host::runtime::sha256_hex(data)
+        omnira_source_host::runtime::sha256_hex(data)
     );
     let read = || rpc_ok(addr, "reader_font_read", face.clone());
     assert_eq!(read(), BASE64.encode(data));
@@ -3114,7 +3111,7 @@ fn web_sync_and_drive_use_the_server_library_and_never_return_secrets() {
     let pending = rpc_ok(
         addr,
         "drive_begin",
-        json!({"revision":configured["revision"],"reply":"Return to NextReader."}),
+        json!({"revision":configured["revision"],"reply":"Return to Omnira."}),
     );
     assert_eq!(pending["state"]["drive"]["pending"], true);
     let stopped = rpc_ok(

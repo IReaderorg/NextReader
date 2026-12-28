@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/preview.dart';
 
 import '../support/shelf_case.dart';
 

@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/api_client.dart' as api;
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/speech/data/audio_studio_store.dart';
-import 'package:nextreader/features/speech/data/server_synthesis.dart';
-import 'package:nextreader/features/speech/domain/audio_studio.dart';
-import 'package:nextreader/features/speech/domain/speech_server.dart';
+import 'package:omnira/bridge/api_client.dart' as api;
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/speech/data/audio_studio_store.dart';
+import 'package:omnira/features/speech/data/server_synthesis.dart';
+import 'package:omnira/features/speech/domain/audio_studio.dart';
+import 'package:omnira/features/speech/domain/speech_server.dart';
 
 import '../test/speech/remote_checks.dart' show waveBytes;
 

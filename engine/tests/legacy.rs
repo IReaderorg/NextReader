@@ -1,5 +1,5 @@
-use nextreader_engine::data::legacy::decode;
-use nextreader_engine::data::restore::RestoreNoticeKind;
+use omnira_engine::data::legacy::decode;
+use omnira_engine::data::restore::RestoreNoticeKind;
 use prost::encoding::{WireType, encode_key, encode_varint};
 
 // Independent wire fixtures mirror the Kotlin @ProtoNumber declarations.
@@ -50,7 +50,7 @@ fn repeated_fields_share_the_same_page_limit() {
         ),
     );
     assert_eq!(
-        nextreader_engine::data::restore::checked_error(decode(&backup).expect_err("many pages")),
+        omnira_engine::data::restore::checked_error(decode(&backup).expect_err("many pages")),
         "restore.limit"
     );
 }
@@ -187,7 +187,7 @@ fn publication_tags_only_warn_about_discarded_values() {
 
 #[test]
 fn publication_first_seen_uses_the_earliest_known_zip_date_by_key() {
-    use nextreader_engine::data::restore::restore;
+    use omnira_engine::data::restore::restore;
     for (metadata, content, expected) in [
         (0, 0, 0.0),
         (0, 1250, 1.25),
@@ -250,7 +250,7 @@ fn legacy_text_pages_require_objects_even_if_an_array_has_two_strings() {
 
 #[test]
 fn recovery_never_treats_an_unrecognized_serialized_page_as_a_plain_string() {
-    use nextreader_engine::data::restore::PreparedRestore;
+    use omnira_engine::data::restore::PreparedRestore;
     use std::io::Write;
     let pages = field(
         1,
@@ -272,7 +272,7 @@ fn recovery_never_treats_an_unrecognized_serialized_page_as_a_plain_string() {
 
 #[test]
 fn recovery_accepts_text_from_zip_and_older_gzipped_string_lists() {
-    use nextreader_engine::{api, data::restore::PreparedRestore};
+    use omnira_engine::{api, data::restore::PreparedRestore};
     use std::io::Write;
     let old = field(
         1,
@@ -381,7 +381,7 @@ fn old_string_list_content_keeps_page_order_and_reports_unmatched_numeric_histor
 
 #[test]
 fn a_reused_legacy_file_handle_cannot_silently_drop_leading_books() {
-    use nextreader_engine::data::restore::PreparedRestore;
+    use omnira_engine::data::restore::PreparedRestore;
     use std::io::{Seek, SeekFrom, Write};
     let chapter = field(1, "/one");
     let first = field(1, book(chapter));

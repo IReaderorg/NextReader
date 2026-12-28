@@ -1,9 +1,9 @@
 use super::{api, export, fixture, restore, seed};
-use nextreader_engine::data::backup::{export_to_folder, write_to_folder};
+use omnira_engine::data::backup::{export_to_folder, write_to_folder};
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path};
 
-const NAME: &str = "NextReader-2026-12-19T040512345678.nrb";
+const NAME: &str = "Omnira-2026-12-19T040512345678.nrb";
 
 fn grant(root: &Path) -> String {
     let dir = root.join("backups");
@@ -57,7 +57,7 @@ fn android_leaves_only_complete_private_files_with_saf_compatible_basenames() {
             .expect("export")
             .expect("staging basename");
         let nonce = stage
-            .strip_prefix(".nextreader-")
+            .strip_prefix(".omnira-")
             .and_then(|s| s.strip_suffix(".tmp"))
             .expect("staging format");
         assert_eq!(nonce.len(), 32);
@@ -88,13 +88,13 @@ fn invalid_names_do_not_export_or_accept_legacy_uploads() {
     let (tmp, db, _, _) = fixture();
     let dir = grant(tmp.path());
     for name in [
-        "../NextReader-2026-12-19T040512.nrb",
-        r"..\NextReader-2026-12-19T040512.nrb",
-        "NextReader-2026-12-19T040.nrb",
-        "NextReader-2026-12-19T040512:00.nrb",
-        "NextReader-2026-12-19T040512.nrb.bak",
-        "NextReader-2026-12-19T040512.nrb\n",
-        "NextReader-123456789012345678901234567890123.nrb",
+        "../Omnira-2026-12-19T040512.nrb",
+        r"..\Omnira-2026-12-19T040512.nrb",
+        "Omnira-2026-12-19T040.nrb",
+        "Omnira-2026-12-19T040512:00.nrb",
+        "Omnira-2026-12-19T040512.nrb.bak",
+        "Omnira-2026-12-19T040512.nrb\n",
+        "Omnira-123456789012345678901234567890123.nrb",
     ] {
         assert_eq!(
             export_to_folder(&db, &dir, name, true),

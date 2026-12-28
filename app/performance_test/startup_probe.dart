@@ -13,8 +13,8 @@ import 'fixtures.dart';
 import 'startup/fixture.dart';
 import 'startup/journey.dart';
 
-const _owner = String.fromEnvironment('NEXTREADER_PROBE_ID');
-const _channel = MethodChannel('dev.nextreader.app.probe.startup');
+const _owner = String.fromEnvironment('OMNIRA_PROBE_ID');
+const _channel = MethodChannel('dev.omnira.app.probe.startup');
 
 void main() {
   String? nonce;
@@ -24,7 +24,7 @@ void main() {
   void log(Map<String, Object?> values) {
     if (nonce == null || failed) return;
     final line = jsonEncode({'version': 1, ...values});
-    debugPrintSynchronously('NextReader startup $nonce $line');
+    debugPrintSynchronously('Omnira startup $nonce $line');
   }
 
   void fail() {

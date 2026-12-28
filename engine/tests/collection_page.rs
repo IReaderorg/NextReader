@@ -1,5 +1,5 @@
 //! Public contracts used by CLI and server. Every library here is synthetic.
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::{
         Chapter,

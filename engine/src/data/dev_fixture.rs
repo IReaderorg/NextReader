@@ -20,7 +20,7 @@ use std::{fs, io::Write, path::Path};
 
 /// Increment when generated content or row selection changes.
 pub const VERSION: u32 = 1;
-const DAMAGED_BYTES: &[u8] = b"NextReader synthetic recovery fixture\n";
+const DAMAGED_BYTES: &[u8] = b"Omnira synthetic recovery fixture\n";
 const MAX_BOOKS: u32 = 10_000;
 const MAX_TOTAL_CHAPTERS: u32 = 100_000;
 const MAX_CATEGORIES: u32 = 10_000;

@@ -1,15 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/backup_page.dart';
-import 'package:nextreader/features/library/presentation/epub_transfer_sheet.dart';
-import 'package:nextreader/features/more/presentation/diagnostics_page.dart';
-import 'package:nextreader/features/more/presentation/info_pages.dart';
-import 'package:nextreader/features/statistics/data/quotes_store.dart';
-import 'package:nextreader/features/statistics/domain/quotes.dart';
-import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/backup_page.dart';
+import 'package:omnira/features/library/presentation/epub_transfer_sheet.dart';
+import 'package:omnira/features/more/presentation/diagnostics_page.dart';
+import 'package:omnira/features/more/presentation/info_pages.dart';
+import 'package:omnira/features/statistics/data/quotes_store.dart';
+import 'package:omnira/features/statistics/domain/quotes.dart';
+import 'package:omnira/features/statistics/presentation/reading_hub.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../statistics/statistics_fixture.dart';
@@ -161,7 +161,7 @@ void main() {
     expect(find.text('Local folders & formats'), findsOneWidget);
     expect(find.text('EPUB import/export'), findsOneWidget);
     expect(find.widgetWithText(Chip, 'Omnira .nrb'), findsOneWidget);
-    expect(find.text('NextReader .nrb'), findsNothing);
+    expect(find.text('Omnira .nrb'), findsNothing);
   });
 
   testWidgets(

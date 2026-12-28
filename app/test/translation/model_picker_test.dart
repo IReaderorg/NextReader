@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/translation/domain/translation_settings.dart';
-import 'package:nextreader/features/translation/presentation/editors.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/translation/domain/translation_settings.dart';
+import 'package:omnira/features/translation/presentation/editors.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'test_settings_store.dart';
 

@@ -1,6 +1,6 @@
 use super::{LIMIT, UNAVAILABLE};
 use crate::domain::diagnostics::SourceDiagnostics;
-use nextreader_source_host::{
+use omnira_source_host::{
     policy::{is_public_ip, validate_public_https_url},
     repository::{SourceInstaller, is_valid_source_id},
 };

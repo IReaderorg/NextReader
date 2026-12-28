@@ -8,10 +8,10 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart'
     show MethodChannel, PlatformException, MissingPluginException;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/picked_file.dart';
-import 'package:nextreader/bridge/picked_file_io.dart' as native;
-import 'package:nextreader/bridge/picked_file_upload.dart' as web;
-import 'package:nextreader/features/library/domain/library.dart';
+import 'package:omnira/bridge/picked_file.dart';
+import 'package:omnira/bridge/picked_file_io.dart' as native;
+import 'package:omnira/bridge/picked_file_upload.dart' as web;
+import 'package:omnira/features/library/domain/library.dart';
 
 final class _Selection extends PlatformFile {
   _Selection(this.stream, {this.name = 'copy.pb'});
@@ -161,7 +161,7 @@ void main() {
   });
 
   for (final (source, suffix) in [
-    ('NextReader.NRB', 'snapshot.nrb'),
+    ('Omnira.NRB', 'snapshot.nrb'),
     ('archive.backup', 'snapshot.backup'),
     ('book.pb.gz', 'snapshot.backup'),
     ('older.zip', 'snapshot.backup'),
@@ -185,7 +185,7 @@ void main() {
   }
 
   group('Android private review', () {
-    const documents = MethodChannel('dev.nextreader.app/reader_photo');
+    const documents = MethodChannel('dev.omnira.app/reader_photo');
     const snapshot = '/private/review.nrb';
     late List<String> calls;
 

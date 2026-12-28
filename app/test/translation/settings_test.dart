@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:nextreader/bridge/native_library.dart';
+import 'package:omnira/bridge/native_library.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/translation/data/settings_store.dart';
-import 'package:nextreader/features/translation/domain/translation_settings.dart';
-import 'package:nextreader/features/translation/domain/reading_rules.dart';
+import 'package:omnira/features/translation/data/settings_store.dart';
+import 'package:omnira/features/translation/domain/translation_settings.dart';
+import 'package:omnira/features/translation/domain/reading_rules.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_settings_store.dart';
@@ -72,7 +72,7 @@ void main() {
     'a stale write cannot replace newer rules or reopen retired preferences',
     () async {
       final directory = await Directory.systemTemp.createTemp(
-        'nextreader-rules-',
+        'omnira-rules-',
       );
       addTearDown(() => directory.delete(recursive: true));
       final path = '${directory.path}/library.db';

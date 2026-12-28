@@ -20,7 +20,7 @@ use super::{
     video::work_key,
 };
 use crate::domain::illustrated::{IllustratedChapter, IllustratedPage, IllustratedPlan};
-use nextreader_source_host::{
+use omnira_source_host::{
     content::{self, Part, Request, Segment, Track},
     http::DEFAULT_MAX_COVER_BYTES,
 };

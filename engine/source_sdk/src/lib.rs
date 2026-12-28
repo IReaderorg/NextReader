@@ -100,12 +100,12 @@ macro_rules! export_source {
     };
     ($source_ty:ty, $dispatch:ident) => {
         #[unsafe(no_mangle)]
-        pub extern "C" fn nextreader_abi_version() -> u32 {
+        pub extern "C" fn omnira_abi_version() -> u32 {
             $crate::protocol::ABI_VERSION
         }
 
         #[unsafe(no_mangle)]
-        pub extern "C" fn nextreader_alloc(len: i32) -> i32 {
+        pub extern "C" fn omnira_alloc(len: i32) -> i32 {
             if len <= 0 {
                 return 0;
             }
@@ -116,7 +116,7 @@ macro_rules! export_source {
         }
 
         #[unsafe(no_mangle)]
-        pub extern "C" fn nextreader_dealloc(ptr: i32, len: i32) {
+        pub extern "C" fn omnira_dealloc(ptr: i32, len: i32) {
             if ptr == 0 || len <= 0 {
                 return;
             }
@@ -126,7 +126,7 @@ macro_rules! export_source {
         }
 
         #[unsafe(no_mangle)]
-        pub extern "C" fn nextreader_call(ptr: i32, len: i32) -> i64 {
+        pub extern "C" fn omnira_call(ptr: i32, len: i32) -> i64 {
             let input = if ptr == 0 || len <= 0 {
                 &[][..]
             } else {

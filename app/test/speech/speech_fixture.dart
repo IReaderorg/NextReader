@@ -1,5 +1,5 @@
-import 'package:nextreader/features/speech/domain/audio_studio.dart';
-import 'package:nextreader/features/speech/domain/speech_server.dart';
+import 'package:omnira/features/speech/domain/audio_studio.dart';
+import 'package:omnira/features/speech/domain/speech_server.dart';
 
 final class SpeechProfileFixture implements AudioStudioStore {
   SpeechProfileFixture([
