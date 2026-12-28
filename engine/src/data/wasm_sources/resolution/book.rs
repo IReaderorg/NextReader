@@ -90,13 +90,17 @@ pub fn inspect(
     }
     if supported
         && matches!(area, Area::Video)
-        && snapshot.features.enabled.iter().any(|entry| {
-            entry.id == PLAYBACK_SERVICES && entry.version == 1
-        })
+        && snapshot
+            .features
+            .enabled
+            .iter()
+            .any(|entry| entry.id == PLAYBACK_SERVICES && entry.version == 1)
     {
-        let providers = snapshot.features.enabled.iter().any(|entry| {
-            entry.id == PLAYBACK_PROVIDERS && entry.version == 1
-        });
+        let providers = snapshot
+            .features
+            .enabled
+            .iter()
+            .any(|entry| entry.id == PLAYBACK_PROVIDERS && entry.version == 1);
         snapshot.grant.attach_services(selection, providers)?;
     }
     Ok(supported.then_some(snapshot))

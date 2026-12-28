@@ -2,7 +2,8 @@
 //! headers, credentials, a different asset handle or an extractor identity.
 use super::{
     DENIED, EXPIRED, Extraction, Grant, INVALID, LIMIT, NetworkPolicy, Page, Request, STALE,
-    Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen, freshness, origin, preview::Preview, supported,
+    Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen, freshness, origin,
+    preview::Preview, supported,
 };
 use crate::data::{
     cover,
@@ -194,7 +195,10 @@ pub(super) fn page(
     if let Some(bytes) = session.images.get(page_id, now()?) {
         return Ok(bytes.to_vec());
     }
-    let preview = session.preview.as_ref().filter(|index| index.offline || Preview::eligible(page));
+    let preview = session
+        .preview
+        .as_ref()
+        .filter(|index| index.offline || Preview::eligible(page));
     if let Some(preview) = preview {
         if let Some((bytes, until)) = preview.read(dir, &page.key) {
             current(session, grant, page.track.expires_at)?;
@@ -463,9 +467,9 @@ impl HttpTransport for Wire<'_> {
             let lifetime = if url.query().is_some()
                 || url.fragment().is_some()
                 || headers.iter().any(|(name, _)| {
-                    name.eq_ignore_ascii_case("cookie") || name.eq_ignore_ascii_case("authorization")
-                })
-            {
+                    name.eq_ignore_ascii_case("cookie")
+                        || name.eq_ignore_ascii_case("authorization")
+                }) {
                 // A public-looking image may be redirected to a signed URL.
                 0
             } else {

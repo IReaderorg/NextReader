@@ -71,8 +71,16 @@ impl Stored {
         if self.services.is_some() {
             // A review opened against another profile or grant set cannot
             // authorize an edit, even when both sets of controls are blank.
-            let stamp = ("playback/v1", dir, selection, self.schema.version, &self.data);
-            return Ok(sha256_hex(&serde_json::to_vec(&stamp).map_err(|_| INVALID)?));
+            let stamp = (
+                "playback/v1",
+                dir,
+                selection,
+                self.schema.version,
+                &self.data,
+            );
+            return Ok(sha256_hex(
+                &serde_json::to_vec(&stamp).map_err(|_| INVALID)?,
+            ));
         }
         let stamp = (
             &selection.source_id,

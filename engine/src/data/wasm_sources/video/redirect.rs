@@ -243,8 +243,14 @@ impl VideoAsset {
         }
         // A selected service can have separately reviewed CDN and caption
         // sites. Catalog origins and other services never belong to this set.
-        if self.extractor.as_ref().is_some_and(|grant| grant.is_playback_service())
-            && self.policy().validate_cached_response(target.as_str(), "").is_ok()
+        if self
+            .extractor
+            .as_ref()
+            .is_some_and(|grant| grant.is_playback_service())
+            && self
+                .policy()
+                .validate_cached_response(target.as_str(), "")
+                .is_ok()
         {
             return Ok(());
         }

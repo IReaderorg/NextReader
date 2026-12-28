@@ -1,8 +1,6 @@
 //! Public, reader-selected playback services. No guest setting, default or
 //! manifest is a network grant. Playback separately reviews the destinations.
-use super::{
-    NetworkPolicy, WasmSourceSelection, sha256_hex, validate_public_https_url,
-};
+use super::{NetworkPolicy, WasmSourceSelection, sha256_hex, validate_public_https_url};
 use crate::domain::source_preferences::SourcePreference;
 use omnira_source_host::{
     content::{Work, playback_provider_key},
@@ -30,7 +28,9 @@ pub(super) struct Service {
 pub(super) fn provider(work: &Work, handle: &str) -> Result<(String, Option<String>), String> {
     const DENIED: &str = "source.permission";
     let key = playback_provider_key(handle).ok_or(DENIED)?;
-    let descriptor = work.metadata.get(&format!("omnira.playback.provider.{key}"))
+    let descriptor = work
+        .metadata
+        .get(&format!("omnira.playback.provider.{key}"))
         .filter(|item| item.version == 1)
         .ok_or(DENIED)?;
     let raw = descriptor.values.get("origin").ok_or(DENIED)?;
@@ -51,8 +51,21 @@ pub(super) fn provider(work: &Work, handle: &str) -> Result<(String, Option<Stri
 fn public_segment(segment: &str) -> bool {
     matches!(
         segment,
-        "api" | "stremio" | "addon" | "addons" | "public" | "catalog" | "media" | "video"
-            | "stream" | "streams" | "playback" | "service" | "services" | "movies" | "series"
+        "api"
+            | "stremio"
+            | "addon"
+            | "addons"
+            | "public"
+            | "catalog"
+            | "media"
+            | "video"
+            | "stream"
+            | "streams"
+            | "playback"
+            | "service"
+            | "services"
+            | "movies"
+            | "series"
             | "anime"
     ) || segment.strip_prefix('v').is_some_and(|version| {
         (1..=3).contains(&version.len()) && version.bytes().all(|b| b.is_ascii_digit())
@@ -112,7 +125,9 @@ fn stamp(
     sites: &str,
 ) -> Result<String, String> {
     let bound = ("playback/v1", profile, selection, slot, manifest, sites);
-    Ok(sha256_hex(&serde_json::to_vec(&bound).map_err(|_| INVALID)?))
+    Ok(sha256_hex(
+        &serde_json::to_vec(&bound).map_err(|_| INVALID)?,
+    ))
 }
 
 pub(super) fn configured(
@@ -203,7 +218,10 @@ pub(super) fn edit(
             service(slot, value, "")?
         };
         let sites = next.media.join(",");
-        if services.iter().any(|other| other.slot != slot && other.manifest == next.manifest) {
+        if services
+            .iter()
+            .any(|other| other.slot != slot && other.manifest == next.manifest)
+        {
             return Err(INVALID.into());
         }
         let binding = stamp(profile, selection, slot, &next.manifest, &sites)?;
@@ -228,14 +246,21 @@ mod tests {
         let key = "omnira.playback.provider.server";
         assert!(provider(&work, handle).is_err());
         for site in [
-            "https://movie.test/other", "https://movie.test?token=fake",
-            "https://user@movie.test", "https://127.0.0.1", "http://movie.test",
-            "https://movie.test:443", "https://movie.test:8443",
+            "https://movie.test/other",
+            "https://movie.test?token=fake",
+            "https://user@movie.test",
+            "https://127.0.0.1",
+            "http://movie.test",
+            "https://movie.test:443",
+            "https://movie.test:8443",
         ] {
-            work.metadata.insert(key.into(), omnira_source_host::content::MetadataValue {
-                version: 1,
-                values: BTreeMap::from([("origin".into(), site.into())]),
-            });
+            work.metadata.insert(
+                key.into(),
+                omnira_source_host::content::MetadataValue {
+                    version: 1,
+                    values: BTreeMap::from([("origin".into(), site.into())]),
+                },
+            );
             assert!(provider(&work, handle).is_err());
         }
         work.metadata.get_mut(key).unwrap().values = BTreeMap::from([
@@ -249,7 +274,11 @@ mod tests {
         work.metadata.get_mut(key).unwrap().version = 2;
         assert!(provider(&work, handle).is_err());
         work.metadata.get_mut(key).unwrap().version = 1;
-        work.metadata.get_mut(key).unwrap().values.insert("title".into(), "https://other.test".into());
+        work.metadata
+            .get_mut(key)
+            .unwrap()
+            .values
+            .insert("title".into(), "https://other.test".into());
         assert!(provider(&work, handle).is_err());
     }
 
@@ -268,10 +297,25 @@ mod tests {
         let mut data = Settings::new();
         let mut slots = Vec::new();
         let mut change = |key: &str, value: &str| {
-            edit(&mut data, "profile-1", &selection, &mut slots, key, &[value.into()])
+            edit(
+                &mut data,
+                "profile-1",
+                &selection,
+                &mut slots,
+                key,
+                &[value.into()],
+            )
         };
-        change("@reader.playback.1.manifest", "https://player.test/v1/manifest.json").unwrap();
-        change("@reader.playback.1.media", "https://cdn.test, https://captions.test").unwrap();
+        change(
+            "@reader.playback.1.manifest",
+            "https://player.test/v1/manifest.json",
+        )
+        .unwrap();
+        change(
+            "@reader.playback.1.media",
+            "https://cdn.test, https://captions.test",
+        )
+        .unwrap();
         assert_eq!(configured(&data, "profile-1", &selection)[0].media.len(), 2);
         assert!(configured(&data, "profile-2", &selection).is_empty());
         let mut swapped = selection.clone();
@@ -295,8 +339,15 @@ mod tests {
         )
         .unwrap();
         assert!(slots[0].media.is_empty());
-        edit(&mut data, "profile-1", &selection, &mut slots, "@reader.playback.1.manifest", &[])
-            .unwrap();
+        edit(
+            &mut data,
+            "profile-1",
+            &selection,
+            &mut slots,
+            "@reader.playback.1.manifest",
+            &[],
+        )
+        .unwrap();
         assert!(data.is_empty() && slots.is_empty());
     }
 

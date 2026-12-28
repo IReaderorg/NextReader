@@ -23,15 +23,28 @@ fn remaining(headers: &[(String, String)], allow_default: bool, now: u64) -> Opt
             "expires" if expires.is_none() => expires = Some(http_date(value)?),
             "age" if age.is_none() => age = Some(seconds(value)?),
             "date" | "expires" | "age" => return None,
-            "cookie" | "cookie2" | "set-cookie" | "set-cookie2" | "authorization"
-            | "proxy-authorization" | "www-authenticate" | "proxy-authenticate"
-            | "authentication-info" | "proxy-authentication-info" | "x-api-key"
-            | "x-auth-token" | "x-access-token" => return None,
+            "cookie"
+            | "cookie2"
+            | "set-cookie"
+            | "set-cookie2"
+            | "authorization"
+            | "proxy-authorization"
+            | "www-authenticate"
+            | "proxy-authenticate"
+            | "authentication-info"
+            | "proxy-authentication-info"
+            | "x-api-key"
+            | "x-auth-token"
+            | "x-access-token" => return None,
             "pragma" if !value.eq_ignore_ascii_case("public") => return None,
             "vary" => {
                 // Only anonymous representation selectors, never * or credentials.
                 for field in value.split(',') {
-                    match field.trim_matches([' ', '\t']).to_ascii_lowercase().as_str() {
+                    match field
+                        .trim_matches([' ', '\t'])
+                        .to_ascii_lowercase()
+                        .as_str()
+                    {
                         "accept" | "accept-encoding" | "accept-language" | "origin"
                         | "user-agent" => {}
                         _ => return None,
@@ -46,12 +59,17 @@ fn remaining(headers: &[(String, String)], allow_default: bool, now: u64) -> Opt
                         .map_or((part, None), |(name, arg)| (name, Some(arg)));
                     match (name.to_ascii_lowercase().as_str(), arg) {
                         ("max-age", Some(v)) if max_age.is_none() => max_age = Some(delta(v)?),
-                        ("s-maxage", Some(v)) if shared_age.is_none() => shared_age = Some(delta(v)?),
+                        ("s-maxage", Some(v)) if shared_age.is_none() => {
+                            shared_age = Some(delta(v)?)
+                        }
                         ("stale-if-error" | "stale-while-revalidate", Some(v)) => {
                             delta(v)?;
                         }
-                        ("public" | "immutable" | "must-revalidate" | "proxy-revalidate"
-                        | "no-transform", None) => {}
+                        (
+                            "public" | "immutable" | "must-revalidate" | "proxy-revalidate"
+                            | "no-transform",
+                            None,
+                        ) => {}
                         // Includes private, no-store, no-cache, duplicates and
                         // malformed or unrecognized extensions. Never guess.
                         _ => return None,

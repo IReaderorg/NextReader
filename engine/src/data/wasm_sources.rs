@@ -924,7 +924,10 @@ fn install_repository_module(
         WasmVerification::Repository { .. } => repositories::branch_request(wasm_url),
         WasmVerification::Digest(_) => None,
     };
-    let bytes = download(fresh.as_deref().unwrap_or(wasm_url), MAX_WASM_DOWNLOAD_BYTES)?;
+    let bytes = download(
+        fresh.as_deref().unwrap_or(wasm_url),
+        MAX_WASM_DOWNLOAD_BYTES,
+    )?;
     // Only an explicitly selected, digest-matching package can use the
     // current review. All network and decoding complete outside the guard.
     let artwork = match (verification, repository_url.as_deref(), icon_url) {

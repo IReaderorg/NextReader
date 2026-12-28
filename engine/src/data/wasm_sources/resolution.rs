@@ -25,9 +25,14 @@ const INVALID: &str = "source.invalid_response";
 
 enum Playback {
     Disabled,
-    Index { services: Vec<Service>, providers: bool },
+    Index {
+        services: Vec<Service>,
+        providers: bool,
+    },
     Selected(Service),
-    Provider { title: Option<String> },
+    Provider {
+        title: Option<String>,
+    },
     Media,
 }
 
@@ -120,7 +125,10 @@ impl Grant {
         self.current_guarded(&guard)?;
         // inspect_reader has already loaded and negotiated this exact WASM.
         // Do not reopen it or execute guest code while holding the settings lock.
-        let data = self.installer.checked_settings(&self.source_id).map_err(|_| STALE)?;
+        let data = self
+            .installer
+            .checked_settings(&self.source_id)
+            .map_err(|_| STALE)?;
         self.playback = Playback::Index {
             services: playback_services::configured(&data, &self.profile, selection),
             providers,
@@ -137,7 +145,13 @@ impl Grant {
     }
 
     pub fn allows_playback_providers(&self) -> bool {
-        matches!(&self.playback, Playback::Index { providers: true, .. })
+        matches!(
+            &self.playback,
+            Playback::Index {
+                providers: true,
+                ..
+            }
+        )
     }
 
     pub fn is_playback_provider(&self) -> bool {
@@ -164,7 +178,11 @@ impl Grant {
         handle: &str,
         index: Option<&content::Work>,
     ) -> Result<Option<Self>, String> {
-        let Playback::Index { services, providers } = &self.playback else {
+        let Playback::Index {
+            services,
+            providers,
+        } = &self.playback
+        else {
             return Ok(None);
         };
         let (playback, origins) = if *providers && handle.starts_with("links.v1.builtin.") {
@@ -241,20 +259,28 @@ impl Grant {
         let started = std::time::Instant::now();
         let result = match (&self.playback, playback_index) {
             (Playback::Index { services, .. }, true) if !services.is_empty() => {
-                let names: Vec<_> = services.iter().map(|s| (s.slot, s.origin.as_str())).collect();
+                let names: Vec<_> = services
+                    .iter()
+                    .map(|s| (s.slot, s.origin.as_str()))
+                    .collect();
                 runtime.resolve_playback_service(wasm, request, &ctx, PlaybackAccess::Index(&names))
             }
             (Playback::Selected(service), false) => runtime.resolve_playback_service(
                 wasm,
                 request,
                 &ctx,
-                PlaybackAccess::Selected { slot: service.slot, manifest: &service.manifest },
+                PlaybackAccess::Selected {
+                    slot: service.slot,
+                    manifest: &service.manifest,
+                },
             ),
             (Playback::Provider { title }, false) => runtime.resolve_playback_service(
                 wasm,
                 request,
                 &ctx,
-                PlaybackAccess::Provider { title: title.as_deref() },
+                PlaybackAccess::Provider {
+                    title: title.as_deref(),
+                },
             ),
             (Playback::Selected(_) | Playback::Provider { .. }, true) | (Playback::Media, _) => {
                 Err(DENIED.into())
@@ -329,18 +355,42 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
     );
     // A legacy installation's opaque link keeps its old interpretation.
     owner.attach_services(&selection, false).unwrap();
-    assert!(owner.playback_service(handle, Some(&work)).unwrap().is_none());
+    assert!(
+        owner
+            .playback_service(handle, Some(&work))
+            .unwrap()
+            .is_none()
+    );
     owner.attach_services(&selection, true).unwrap();
     assert!(owner.playback_service(handle, None).is_err());
-    let mut chosen = owner.playback_service(handle, Some(&work)).unwrap().unwrap();
+    let mut chosen = owner
+        .playback_service(handle, Some(&work))
+        .unwrap()
+        .unwrap();
     assert!(chosen.policy.validate_cached_response(catalog, "").is_err());
     assert!(chosen.policy.validate_cached_response(resolver, "").is_ok());
     assert!(chosen.policy.validate_cached_response(media, "").is_err());
-    assert!(chosen.bind_playback_media("https://127.0.0.1/main.mp4").is_err());
-    chosen.bind_playback_media(&format!("{media}/main.mp4")).unwrap();
+    assert!(
+        chosen
+            .bind_playback_media("https://127.0.0.1/main.mp4")
+            .is_err()
+    );
+    chosen
+        .bind_playback_media(&format!("{media}/main.mp4"))
+        .unwrap();
     assert!(chosen.policy.validate_cached_response(media, "").is_ok());
-    assert!(chosen.policy.validate_cached_response(resolver, "").is_err());
-    assert!(chosen.policy.validate_cached_response("https://cc.example.test/sub.vtt", "").is_err());
+    assert!(
+        chosen
+            .policy
+            .validate_cached_response(resolver, "")
+            .is_err()
+    );
+    assert!(
+        chosen
+            .policy
+            .validate_cached_response("https://cc.example.test/sub.vtt", "")
+            .is_err()
+    );
     assert!(owner.policy.validate_cached_response(media, "").is_err());
     assert!(owner.policy.validate_cached_response(resolver, "").is_err());
     uninstall_source(dir, &row.id).unwrap();
