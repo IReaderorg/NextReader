@@ -1,8 +1,13 @@
 # Feature migration checklist
 
+## Video playback · isolated Windows web checks
+
+- C3TV showed seven choices for a public event. The English 1080p MP4 played for 56 seconds with English SRT captions. ARD opened an episode from a 400-entry series, rendered German captions and switched HLS quality. It resumed at 35 seconds after restart and played to 66 seconds. The player header shows HLS while the decoder reports the current resolution.
+- CineStream v6 listed all six *Pioneer One* episodes. VaPlayer returned HTTP 404 on the pilot and two public films before media delivery. Omnira now shows unavailability on that server and keeps the other choices accessible. No VaPlayer playback claim. See [the source compatibility guide](docs/engineering/source-compatibility.md) for capability and consent rules.
+
 ## Integrated working changes · unverified
 
-- CineStream v3 uses the existing playback picker for built-in VaPlayer and AniZone lookups. Direct streams and two optional HTTPS add-ons remain supported. Server listings and parsed links do not establish playback. The app and source module both require a rebuild. Authorized film, series and anime playback remains unverified.
+- CineStream v6 retains the existing picker, direct files, built-in VaPlayer and AniZone routes and optional HTTPS add-ons. Recheck AniZone, add-ons and device playback on the next candidate. Keep the local preview separate from published builds.
 - Opening playback uses existing catalog grants. A tap on a displayed server or quality approves that exact destination. New destinations still require review. Failed lookups can retry the selected server without reloading the catalog.
 - The Mira cover fallback uses still poses for pending, empty and failed art. A shared page loader cycles through hovering, reading, a direction-aware page turn and a wave. Extra poses load on longer waits. Compact indicators, measured progress and the mascot-off, E-Ink and reduced-motion fallbacks remain available. Check small screens, RTL, reading position and scroll performance when verification resumes.
 

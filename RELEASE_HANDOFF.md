@@ -1,8 +1,12 @@
 # Omnira 1.0 release handoff
 
-**28 December 2026 · current changes unverified · release approval pending**
+**28 December 2026 · focused playback checks recorded · release approval pending**
 
 The [Omnira 1.0 cleanup and performance pass](docs/engineering/productivity-roadmap.md#cleanup-and-performance) and the subsequent draft repairs are integrated. Measurements and release approval remain open. Repair only existing sources. Do not create ports, activate drafts, sign, publish, distribute or push. Preserve [device isolation](AGENTS.md) and keep private opt-in configuration separate. Never contact production Supabase.
+
+### Shared video work · focused checks only
+
+Engine `f74d4b4f`, player `2a1688ca` and Omnira-sources `b92cd429` are local. See [playback evidence](docs/engineering/progress.md#2026-12-28-utc-playback-and-extractor-integration) and the source checkout’s `MIGRATIONS.md`. The Windows web player showed advancing C3TV and ARD video, captions, adaptive quality and resume. Keep all 22 drafts inactive. CineStream v6 is still a preview. VaPlayer failed at HTTP 404 before a playlist on two films and a pilot. Require provider authorization and a playable film and episode before revisiting it. Verify the same compiled guests in a disposable profile and repeat the stock Chrome runner check with a fixed SDK. Device playback, signing and the remaining release gates stay open.
 
 ### Current integration
 
