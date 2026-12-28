@@ -6,6 +6,8 @@ Omnira is a Flutter and Rust migration of [IReader](https://github.com/IReaderor
 
 Omnira uses the Android package `dev.omnira.app` and a separate library profile. Keep a backup before changing installations.
 
+See [signed GitHub releases](docs/engineering/signed-releases.md) to verify downloads or prepare a release draft.
+
 IReader has its own installation and storage. Keep your original books and IReader backups until you have checked your restored collection in Omnira.
 
 ## Install sources
