@@ -23,7 +23,11 @@ This is the independent Flutter + Rust project. Use README.md for launch command
 
 ## Verification cadence
 
-When a user-visible behavior is uncertain, reproduce the exact journey in a real browser before guessing at a fix. Use the Windows-backed Omnira web app on loopback with a disposable profile and the relevant package version. Record the failing step and safe error code, then repeat the same journey after the change. Respect verification pauses, explicit live-access scope and permissions. Keep native-only and blocked checks open.
+**Test sources through the CLI first.** Reproduce failures on the exact compiled WASM using a targeted offline case and a redacted trace. Cover catalog, search, details, chapters or episodes, pages, resolver choices, qualities, captions and denials as applicable. Keep a regression case and rerun it after the fix. Avoid launching Flutter or a browser for each parser or resolver edit.
+
+Use `omnira-source test <file.wasm> --cases <cases.json> --case <name> --trace` for offline replay. For installed-source operations use `omnira --data-dir <isolated-dir> source` with the appropriate subcommand and explicit grants. Keep the normal reader profile untouched.
+
+Use the real app for UI or player behavior, gaps the CLI cannot reproduce and required end-to-end checks. Use the matching package on the Windows-backed loopback server in a disposable profile where available. Confirm actual page rendering or advancing playback before claiming success. Record the failing step, safe error code and recheck result. Keep live traffic opt-in, honor verification pauses and retain every batch, platform and release gate. For other uncertain user-visible behavior, reproduce the failing journey in the browser before changing it.
 
 Follow the [master plan](docs/engineering/productivity-roadmap.md#verification-cadence). This schedule takes precedence over older handoff and skill checklists for when to run checks.
 
