@@ -540,7 +540,11 @@ class _VideoChoicesState extends State<_VideoChoices>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!mounted || state == AppLifecycleState.resumed) return;
+    if (!mounted) return;
+    if (state == AppLifecycleState.resumed) {
+      _refreshIfDue();
+      return;
+    }
     ++_launchSession;
     if (_loadingCatalog || _resolving != null) {
       setState(_cancelResolution);
@@ -695,6 +699,7 @@ class _VideoChoicesState extends State<_VideoChoices>
         _scheduleChanged &&
         !_busy &&
         _resolving == null &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
         _canOpen &&
         _authorized) {
       unawaited(_refresh(automatic: true));

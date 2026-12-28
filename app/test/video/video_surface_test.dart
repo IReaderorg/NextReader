@@ -110,6 +110,36 @@ class _Media extends Fake
   }
 }
 
+class _Guide extends _Media {
+  int reads = 0;
+
+  @override
+  Future<List<PlaybackEpisode>> videos(Source source, Uri book) async {
+    final upcoming = ++reads == 1;
+    return [
+      (
+        key: 'programme',
+        title: 'Programme',
+        season: null,
+        episode: null,
+        broadcast: (
+          kind: 'tv',
+          channel: 'Channel',
+          startsAt: upcoming
+              ? DateTime.now().add(const Duration(minutes: 1))
+              : null,
+          endsAt: null,
+          replayUntil: null,
+          state: upcoming ? 'upcoming' : 'live',
+          liveAllowed: false,
+          seekAllowed: false,
+        ),
+        choices: const <PlaybackEdition>[],
+      ),
+    ];
+  }
+}
+
 void main() {
   testWidgets(
     'expired choices can be resolved again without replaying or losing other tracks',
@@ -175,6 +205,51 @@ void main() {
       expect(find.text(s.videoPartial), findsNothing);
       expect(media.attempts, ['HD 1', 'HD 2']);
       expect(find.byType(VideoPlayerPage), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a guide boundary while hidden refreshes only on return',
+    (tester) async {
+      final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+      lifecycle(AppLifecycleState.resumed);
+      addTearDown(() => lifecycle(AppLifecycleState.resumed));
+      final media = _Guide();
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: _Downloads(SourceRegistry(media)),
+          child: MaterialApp(
+            home: Scaffold(
+              body: SourceVideoAction.forSource(
+                match: (
+                  source: media.source,
+                  book: (
+                    title: 'Schedule',
+                    author: '',
+                    url: media.source.base.resolve('/guide'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(SourceVideoAction)).l10n;
+      await tester.tap(find.text(s.videoGuide));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(s.videoUpcoming), findsOneWidget);
+      lifecycle(AppLifecycleState.inactive);
+      lifecycle(AppLifecycleState.hidden);
+      await tester.pump(const Duration(minutes: 2));
+      expect(media.reads, 1);
+      lifecycle(AppLifecycleState.inactive);
+      lifecycle(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(media.reads, 2);
+      expect(find.textContaining(s.videoLive), findsOneWidget);
+      expect(media.lookups, 0);
+      expect(media.attempts, isEmpty);
     },
   );
 
