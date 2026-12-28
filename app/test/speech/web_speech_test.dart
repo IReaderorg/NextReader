@@ -136,6 +136,38 @@ void main() {
     },
   );
 
+  test('private narration retires on stop and completion, not pause', () async {
+    final driver = _FakeDriver(voices: sampleVoices);
+    final controller = WebSpeechController(driver);
+    addTearDown(controller.dispose);
+    final states = <SpeechState>[];
+    final sub = controller.changes.listen(states.add);
+    addTearDown(sub.cancel);
+    final chapter = repeatedBook(remember: false).opened;
+    final end = chapter.text.indexOf('Last.');
+
+    for (final stop in [true, false]) {
+      await controller.play(chapter, offset: end);
+      await controller.command(SpeechAction.pause);
+      await pumpEventQueue();
+      expect(states.last.chapterId, chapter.id);
+      expect(states.last.offset, end);
+      await controller.command(SpeechAction.resume);
+      expect(driver.calls.last.text, 'Last.');
+      if (stop) {
+        await controller.command(SpeechAction.stop);
+      } else {
+        driver.calls.last.onEnd();
+      }
+      await pumpEventQueue();
+      expect(states.last.phase, SpeechPhase.idle);
+      expect(states.last.chapterId, isNull);
+      expect(states.last.title, isEmpty);
+      expect(states.last.hasPosition, isFalse);
+      expect(await controller.seekTo(chapter.id, 0), isFalse);
+    }
+  });
+
   test('play and seek resolve blank lines to trimmed UTF-16 ranges', () async {
     const chapter = Narration(
       title: 'Chapter',
@@ -387,6 +419,29 @@ void main() {
       expect(states.last.phase, SpeechPhase.failed);
     },
   );
+
+  test('a delayed online choice cannot restart a replacement', () async {
+    for (final stop in [true, false]) {
+      final driver = _FakeDriver(voices: sampleVoices);
+      final controller = WebSpeechController(driver);
+      addTearDown(controller.dispose);
+      final catalog = await controller.voiceCatalog('');
+      final voice = catalog.voices.singleWhere((v) => v.online);
+      await controller.play(chapter1);
+      final ready = Completer<void>();
+      driver.ready = ready.future;
+      final choosing = expectLater(
+        controller.chooseVoice(catalog.engine, voice),
+        throwsFormatException,
+      );
+      if (stop) await controller.command(SpeechAction.stop);
+      await controller.play(stop ? chapter1 : chapter2);
+      ready.complete();
+      await choosing;
+      expect(driver.calls, hasLength(2));
+      expect(driver.calls.every((call) => !call.voice.online), isTrue);
+    }
+  });
 
   test(
     'a changed voice during confirmation cannot accept a stale choice',

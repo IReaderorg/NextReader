@@ -380,12 +380,22 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
       }
     }
     if (_chapter != null) _resumeOffsets.remove(_resumeKey(_chapter!));
-    _queued = null;
-    _range = null;
-    _phase = SpeechPhase.idle;
+    _finishChapter();
     if (_usingServer) _server?.release();
     _cancelSleepTimer();
     _emit();
+  }
+
+  void _finishChapter() {
+    _queued = null;
+    _range = null;
+    _phase = SpeechPhase.idle;
+    // The browser controller outlives the player. Private listening has no
+    // idle bookmark to manage, so retire both references to the chapter.
+    if (_chapter?.remember == false) {
+      _chapter = null;
+      _passages = null;
+    }
   }
 
   @override
@@ -503,12 +513,11 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
           await _speakCurrent();
         }
       case SpeechAction.stop:
+        ++_choice; // Retire any voice still awaiting browser enumeration.
         _interrupt(release: true);
         _cancelSleepTimer();
         _rememberCurrent();
-        _queued = null;
-        _range = null;
-        _phase = SpeechPhase.idle;
+        _finishChapter();
         _error = null;
         _serverIssue = null;
         _emit();
@@ -703,8 +712,11 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
       throw const FormatException(webVoiceUnavailable);
     }
     final choice = ++_choice;
+    final chapter = _chapter;
     final current = await _refreshVoices();
-    if (choice != _choice || current.indexOf(voice) == null) {
+    if (choice != _choice ||
+        !identical(chapter, _chapter) ||
+        current.indexOf(voice) == null) {
       throw const FormatException(webVoiceUnavailable);
     }
     // Only the picker calls chooseVoice after its online confirmation.
