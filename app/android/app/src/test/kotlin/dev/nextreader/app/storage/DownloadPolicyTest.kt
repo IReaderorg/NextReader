@@ -38,6 +38,23 @@ class DownloadPolicyTest {
     }
 
     @Test
+    fun libraryApprovalCannotCrossAPrivateModeRoundTrip() {
+        val plan = LibraryPlan(42L, 6, true, false, 0, false, false, true)
+        val approved = plan.options() + mapOf("approved" to true, "fingerprint" to "42")
+        val original = WorkerSession()
+        val review = LibraryReview(plan, 2, original)
+        assertTrue(review.accepts(approved) { it === original })
+        assertFalse(review.accepts(approved - "approved") { true })
+        assertFalse(review.accepts(approved + ("fingerprint" to "43")) { true })
+        assertFalse(review.accepts(approved + ("wifiOnly" to false)) { true })
+
+        // The device is public again, but the prior session is no longer eligible.
+        val current = WorkerSession()
+        assertFalse(review.accepts(approved) { it === current })
+        assertTrue(LibraryReview(plan, 2, current).accepts(approved) { it === current })
+    }
+
+    @Test
     fun delayedNotificationRequestRequiresForegroundAndAllowsAFreshRetry() {
         val launches = mutableListOf<String>()
         fun request(

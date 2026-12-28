@@ -44,6 +44,14 @@ internal data class LibraryPlan(
     }
 }
 
+// The review may span a notification prompt. A new public session after a
+// private-mode transition must obtain its own review, even for identical options.
+internal class LibraryReview(val plan: LibraryPlan, val count: Int, val session: WorkerSession) {
+    fun accepts(editor: Map<*, *>, allowed: (WorkerSession) -> Boolean): Boolean =
+        allowed(session) && editor["approved"] == true &&
+            editor["fingerprint"] == plan.epoch.toString() && LibraryPlan.read(plan.epoch, editor) == plan
+}
+
 internal object LibrarySchedule {
     private const val NAME = "nextreader_library_refresh"
     private const val GRANT = 1
@@ -51,7 +59,7 @@ internal object LibrarySchedule {
     private const val ENROLLED = 3
     private const val PREPARE = 4
     private const val TIMEOUT = 8L
-    private var draft: Pair<LibraryPlan, Int>? = null
+    private var draft: LibraryReview? = null
     val active = DownloadRuns()
     private val scheduled = WorkQuery.Builder.fromUniqueWorkNames(listOf(NAME))
         .addStates(listOf(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED, WorkInfo.State.RUNNING))
@@ -122,11 +130,12 @@ internal object LibrarySchedule {
     @Synchronized
     fun prepare(context: Context, editor: Map<*, *>): Map<String, Any> {
         draft = null
-        if (!allowed(context)) throw ScheduleError("unavailable")
+        val session = WorkerSession()
+        if (!allowed(context, session)) throw ScheduleError("unavailable")
         val plan = LibraryPlan.read(DownloadSchedule.token(), editor)
         val count = plan.control(context, PREPARE)
-        if (count < 1) throw ScheduleError("unavailable")
-        draft = plan to count
+        if (count < 1 || !allowed(context, session)) throw ScheduleError("unavailable")
+        draft = LibraryReview(plan, count, session)
         return plan.options() + mapOf("fingerprint" to plan.epoch.toString(), "sourceCount" to count)
     }
 
@@ -153,11 +162,11 @@ internal object LibrarySchedule {
 
     @Synchronized
     fun save(context: Context, editor: Map<*, *>) {
-        val (plan, count) = draft ?: throw ScheduleError("changed")
+        val review = draft ?: throw ScheduleError("changed")
         draft = null
-        if (!allowed(context) || editor["approved"] != true ||
-            editor["fingerprint"] != plan.epoch.toString() || LibraryPlan.read(plan.epoch, editor) != plan
-        ) throw ScheduleError("changed")
+        if (!review.accepts(editor) { allowed(context, it) }) throw ScheduleError("changed")
+        val plan = review.plan
+        val count = review.count
         if (plan.notify && !DownloadNotifications(context).allowed()) throw ScheduleError("permission")
         fun label(key: String) = if (!plan.notify) "" else requireNotNull(
             (editor[key] as? String)?.takeIf { it.isNotBlank() && it.length <= 160 },
@@ -175,7 +184,7 @@ internal object LibrarySchedule {
         stop(context)
         if (plan.control(context, GRANT) != 1) throw ScheduleError("changed")
         try {
-            check(allowed(context) && edit.commit())
+            check(allowed(context, review.session) && edit.commit())
             schedule(context, job)
         } catch (failure: Exception) {
             cancel(context)
