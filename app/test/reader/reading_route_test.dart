@@ -19,6 +19,7 @@ import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../speech/speech_fixture.dart' show SpeechProfileFixture;
 import 'reader_controls.dart';
 
 void main() {
@@ -459,6 +460,50 @@ void main() {
       expect(tester.takeException(), isNull);
     },
     timeout: const Timeout(Duration(seconds: 20)),
+  );
+
+  testWidgets(
+    'Listen shares a delayed profile load and retires it on a chapter turn',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final profiles = Completer<SpeechProfiles>();
+      final before = testAudioStudioStore;
+      var loads = 0;
+      testAudioStudioStore = SpeechProfileFixture()
+        ..onLoad = () {
+          loads++;
+          return profiles.future;
+        };
+      addTearDown(() => testAudioStudioStore = before);
+      final platform = _SpeechPlatform();
+      await open(tester, paged: false);
+      final labels = tester.element(find.byType(ReaderNavigationBar)).l10n;
+      for (var tap = 0; tap < 2; tap++) {
+        tester.semantics.tap(find.semantics.byLabel(labels.bookListen));
+        await tester.pumpAndSettle();
+      }
+      expect(loads, 1);
+      await tester.tap(find.byTooltip(labels.nextChapter));
+      await tester.pumpAndSettle();
+      profiles.complete(const SpeechProfiles(items: [], revision: 1));
+      await tester.pumpAndSettle();
+      expect(find.byType(SpeechSheet), findsNothing);
+      expect(platform.calls, isEmpty);
+      expect(
+        tester.widget<ChapterBody>(find.byType(ChapterBody)).text,
+        'A short chapter.',
+      );
+
+      tester.semantics.tap(find.semantics.byLabel(labels.bookListen));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final sheet = tester.widget<SpeechSheet>(find.byType(SpeechSheet));
+      expect(sheet.chapter.chapterIndex, 1);
+      expect(loads, 2);
+      await platform.emit(tester, sheet.chapter.id, 'idle', 0);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    },
   );
 
   testWidgets(

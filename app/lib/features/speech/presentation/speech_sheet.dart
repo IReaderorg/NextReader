@@ -61,6 +61,7 @@ Future<void> showListeningPlayer(
   required bool showOriginal,
   required ReadingPreferences settings,
   int? listenFrom,
+  bool Function()? canOpen,
   void Function(Narration narration, int offset)? onReadFromHere,
 }) async {
   if (!speechSupported) return;
@@ -74,7 +75,10 @@ Future<void> showListeningPlayer(
       security?.sealed != true &&
       security?.coverSession == generation &&
       settings.incognito == private;
-  if (!current()) return;
+  // A chapter can change without replacing the reader route. Keep the
+  // opening guard separate from the player's eventual return to reading.
+  bool opening() => current() && canOpen?.call() != false;
+  if (!opening()) return;
   final fromReader = listenFrom != null;
   if (listenFrom != null) {
     final text = displayed.text;
@@ -151,14 +155,14 @@ Future<void> showListeningPlayer(
   SpeechServer? server;
   try {
     await listeningPreferences.load();
-    if (!context.mounted || !current()) return;
+    if (!context.mounted || !opening()) return;
     server = speechServers.forBook(book.id);
     if (server == null && speechServersSupported) {
       server = (await audioStudioStore.load()).active?.server;
     }
   } on SynthesisFailure catch (failure) {
     arm = false;
-    if (!context.mounted || !current()) return;
+    if (!context.mounted || !opening()) return;
     final labels = context.l10n;
     final useSystem = await showDialog<bool>(
       context: context,
@@ -179,11 +183,13 @@ Future<void> showListeningPlayer(
       ),
     );
     if (useSystem != true) return;
+    // Allow the reader to observe its route becoming current again.
+    if (canOpen != null) await WidgetsBinding.instance.endOfFrame;
   } finally {
     lifecycle?.dispose();
     if (lifecycle != null) settings.removeListener(privacyChanged);
   }
-  if (!context.mounted || !current()) return;
+  if (!context.mounted || !opening()) return;
   final autoPlay =
       arm && server == null && listeningPreferences.value.autoPlay && fresh();
   final player = MaterialPageRoute<_ReadPoint>(

@@ -346,6 +346,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ({double pixels, (Size, TextScaler)? viewport})? _findOrigin;
   TextRange? _match;
   int _listeningRequest = 0;
+  ({int? offset, bool Function() current})? _openingListen;
   int _selectionSettings = 0;
   TextRange? _speechFocus;
   bool _awaitingReveal = false;
@@ -1770,6 +1771,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Future<void> _listen(Chapter part, {int? listenFrom}) async {
     if (!_displayActive || original == null || part != displayed) return;
+    final pending = _openingListen;
+    if (pending != null && pending.offset == listenFrom && pending.current()) {
+      return;
+    }
     _pauseReading();
     final request = ++_listeningRequest;
     final owner = widget.library;
@@ -1802,59 +1807,67 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         widget.book.title == book.title &&
         !_viewingImages;
     ListeningCatalog? catalog;
-    if (_singleHeading != null) {
-      bool preparing() =>
-          ownsReader() &&
-          widget.book.count == book.count &&
-          settings.incognito == private &&
-          part == displayed &&
-          original != null &&
-          settings.readerOptions.mode == mode &&
-          _translationVersion == version &&
-          rules == _rulesVersion &&
-          showOriginal == plain &&
-          _headingRequest == null &&
-          _chapterStep == null;
+    final privacy = _privacyRevision;
+    bool preparing() =>
+        _openingListen != null &&
+        ownsReader() &&
+        widget.book.count == book.count &&
+        _privacyRevision == privacy &&
+        settings.incognito == private &&
+        part == displayed &&
+        original != null &&
+        settings.readerOptions.mode == mode &&
+        _translationVersion == version &&
+        rules == _rulesVersion &&
+        showOriginal == plain &&
+        !_checkingTurn;
+    (Narration, int)? requested;
+    _openingListen = (offset: listenFrom, current: preparing);
+    try {
       if (!preparing()) return;
-      if (owner case final ChapterWindowReader reader) {
-        try {
-          catalog = await _listeningWindow(reader, preparing);
-        } catch (issue) {
-          if (mounted && preparing()) {
-            notify(
-              context,
-              issue == ChapterFlagsIssue.stale
-                  ? context.l10n.catalogChanged
-                  : context.l10n.safeSourceReadTitle,
-            );
+      if (_singleHeading != null) {
+        if (owner case final ChapterWindowReader reader) {
+          try {
+            catalog = await _listeningWindow(reader, preparing);
+          } catch (issue) {
+            if (mounted && preparing()) {
+              notify(
+                context,
+                issue == ChapterFlagsIssue.stale
+                    ? context.l10n.catalogChanged
+                    : context.l10n.safeSourceReadTitle,
+              );
+            }
+            return;
           }
-          return;
+          if (!mounted || !preparing()) return;
         }
+        // Only a host without a window can fall back to the full catalog.
+        if (catalog == null && !await _requireCatalog()) return;
         if (!mounted || !preparing()) return;
       }
-      // Only a host without a window can fall back to the full catalog.
-      if (catalog == null && !await _requireCatalog()) return;
-      if (!mounted || !preparing()) return;
+      await showListeningPlayer(
+        context,
+        book: widget.book,
+        library: widget.library,
+        catalog: catalog,
+        chapters: catalog?.chapters ?? _chapters,
+        index: index,
+        original: original!,
+        displayed: part,
+        prepared: chapter,
+        translated: _savedText,
+        showOriginal: showOriginal,
+        settings: settings,
+        listenFrom: listenFrom,
+        canOpen: preparing,
+        onReadFromHere: (narration, offset) async {
+          requested = (narration, offset);
+        },
+      );
+    } finally {
+      if (request == _listeningRequest) _openingListen = null;
     }
-    (Narration, int)? requested;
-    await showListeningPlayer(
-      context,
-      book: widget.book,
-      library: widget.library,
-      catalog: catalog,
-      chapters: catalog?.chapters ?? _chapters,
-      index: index,
-      original: original!,
-      displayed: part,
-      prepared: chapter,
-      translated: _savedText,
-      showOriginal: showOriginal,
-      settings: settings,
-      listenFrom: listenFrom,
-      onReadFromHere: (narration, offset) async {
-        requested = (narration, offset);
-      },
-    );
     final selection = requested;
     if (selection == null || !mounted) return;
 
@@ -2213,6 +2226,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     lifecycle = AppLifecycleListener(
       onStateChange: (_) => _syncDisplay(),
       onInactive: () {
+        _openingListen = null;
         _pauseReading();
         _debounce?.cancel();
         unawaited(_save());
