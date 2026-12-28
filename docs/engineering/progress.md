@@ -4,7 +4,7 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## 2026-12-28 · Omnira 1.0 release fixes
 
-The [release handoff](../../RELEASE_HANDOFF.md#current-integration) records the isolated app `4885f61c` and sources `6cf97a27`. After the diagnostic worker and repository preview repairs, `./tool/dev.ps1 check` passed 1,355 Rust and 1,612 Flutter cases. Continue the separate opt-in, packaging, browser, source, platform and performance checks on these exact inputs. Keep the earlier installer and live evidence separate.
+The [release handoff](../../RELEASE_HANDOFF.md#current-integration) records the isolated app `4885f61c` and sources `6cf97a27`. After the diagnostic worker and repository preview repairs, `./tool/dev.ps1 check` passed 1,355 Rust and 1,612 Flutter cases. The unsigned Windows x64 evaluation MSI passed the 100-file payload and privacy checks. Installer execution remains open. Continue the separate opt-in, browser, source, platform and performance checks on these exact inputs.
 
 ## 2026-12-28 · Omnira 1.0 offline draft repairs
 
