@@ -471,7 +471,7 @@ void main() {
       expect(find.byType(Dialog), findsNothing);
       expect(find.text(labels.autoScroll), findsOneWidget);
       expect(
-        find.byKey(const Key('reader-autoscroll-interval')),
+        find.byKey(const Key('reader-autoscroll-interval')).hitTestable(),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
