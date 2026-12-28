@@ -681,7 +681,7 @@ class _VideoSurfaceState extends State<VideoSurface>
     String library;
     try {
       library = await rootBundle.loadString(
-        'assets/video/hls.min.js',
+        'lib/third_party/hls.min.js',
         cache: false,
       );
     } on FlutterError {

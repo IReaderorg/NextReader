@@ -45,7 +45,7 @@ flutter:
   assets:
     - assets/l10n/
     - assets/mira/
-    - assets/video/hls.min.js
+    - lib/third_party/hls.min.js
     - assets/licenses/hls.js/LICENSE.txt
     - assets/fonts/OFL.txt
     - assets/fonts/NotoNaskhArabic-OFL.txt

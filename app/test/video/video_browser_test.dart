@@ -5,8 +5,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/video/presentation/video_document.dart';
 
@@ -43,9 +43,16 @@ void main() {
     'HLS on demand stays within the selected ticket even when native support is advertised',
     (tester) async {
       await tester.pumpWidget(const MaterialApp(home: Scaffold()));
-      final library = await tester.runAsync(
-        () => rootBundle.loadString('assets/video/hls.min.js', cache: false),
-      );
+      // Flutter's browser test server serves package files directly. It
+      // doesn't mount the release asset bundle. Use the same decoder bytes.
+      final library = await tester.runAsync(() async {
+        final uri = Uri.base.resolve('/packages/omnira/third_party/hls.min.js');
+        final response = await http
+            .get(uri)
+            .timeout(const Duration(seconds: 15));
+        expect(response.statusCode, 200);
+        return utf8.decode(response.bodyBytes);
+      });
       final html = playerDocument(
         tester.element(find.byType(Scaffold)),
         'http://127.0.0.1:1234/${'a' * 64}',
