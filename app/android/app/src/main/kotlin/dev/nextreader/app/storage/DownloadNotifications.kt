@@ -34,6 +34,14 @@ internal class NotificationWindow(
             if (revision() != current) return false
             cached = Snapshot(current, hours)
         }
+        return permits(minute)
+    }
+
+    // Do not join a different privacy or quiet-hours revision during IPC.
+    fun stillAllowed(minute: () -> Int): Boolean =
+        cached?.revision == revision() && permits(minute)
+
+    private fun permits(minute: () -> Int): Boolean {
         val hours = cached?.hours ?: return false
         return hours.isEmpty() || (hours.size == 2 && hours.all { it in 0 until 1440 } &&
             !quietAt(hours[0], hours[1], minute()))
@@ -43,7 +51,7 @@ internal class NotificationWindow(
 /** Never send titles, source names, paths or private content to System UI. */
 internal class DownloadNotifications(
     private val context: Context,
-    private val running: () -> Boolean = { true },
+    private val workerRunning: () -> Boolean = { true },
 ) {
     companion object {
         private const val CHANNEL_ID = "nextreader_downloads"
@@ -100,12 +108,20 @@ internal class DownloadNotifications(
         NativeDownloads.quietHours(context.filesDir.absolutePath)
     }
 
+    private fun minute(): Int {
+        val local = Calendar.getInstance()
+        return local.get(Calendar.HOUR_OF_DAY) * 60 + local.get(Calendar.MINUTE)
+    }
+
     private fun canPost(fresh: Boolean = false): Boolean = allowed() && runCatching {
-        NativeDownloads.available && window.allows(fresh) {
-            val local = Calendar.getInstance()
-            local.get(Calendar.HOUR_OF_DAY) * 60 + local.get(Calendar.MINUTE)
-        }
+        NativeDownloads.available && window.allows(fresh, ::minute)
     }.getOrDefault(false)
+
+    // The run owner checks this on both sides of notify(). Reuse the fresh
+    // window, without opening the profile again or stopping the actual work.
+    private val running = {
+        workerRunning() && runCatching { window.stillAllowed(::minute) }.getOrDefault(false)
+    }
 
     fun clearLibrary() {
         runCatching { manager.cancel(LIBRARY_ID) }

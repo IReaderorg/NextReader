@@ -55,6 +55,32 @@ class QuietHoursTest {
     }
 
     @Test
+    fun notificationCannotSurviveAChangedPolicyOrQuietBoundaryWhilePosting() {
+        val runs = DownloadRuns()
+        assertTrue(runs.claim(31L))
+        var revision = 1L
+        var minute = 599
+        var reads = 0
+        val window = NotificationWindow({ revision }) {
+            reads++
+            intArrayOf(600, 615)
+        }
+        val permitted = { window.stillAllowed { minute } }
+        assertFalse(permitted())
+        for (changePolicy in listOf(true, false)) {
+            assertTrue(window.allows(fresh = true) { minute })
+            var visible = false
+            assertFalse(runs.postNotification(31L, post = {
+                visible = true
+                if (changePolicy) revision++ else minute = 600
+            }, retract = { visible = false }, running = permitted))
+            assertFalse(visible)
+            assertTrue(runs.accepts(31L))
+        }
+        assertEquals(2, reads)
+    }
+
+    @Test
     fun overnightIncludesStartAndExcludesEnd() {
         val start = 22 * 60 + 15
         val end = 8 * 60 + 30
