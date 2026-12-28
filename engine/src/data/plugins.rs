@@ -7,7 +7,7 @@ mod registry;
 mod tests;
 pub mod tools;
 
-use super::wasm_sources::{download_package, repositories, source_guard};
+use super::wasm_sources::{download_package, repositories, source_guard, source_write_guard};
 use crate::domain::plugins::{PluginItem, PluginLibrary, PluginOffer};
 use nextreader_source_host::policy::validate_public_https_url;
 use nextreader_source_host::repository::is_valid_source_id;
@@ -128,11 +128,12 @@ pub fn catalog(url: &str) -> Result<Vec<PluginOffer>, String> {
 // exact accepted index so a concurrent policy change cannot approve old bytes.
 fn profile_index(dir: &str, url: &str) -> Result<(Vec<PluginOffer>, String), String> {
     repository(url)?;
-    let bytes = repositories::index_bytes(dir, url).map_err(|_| NETWORK)?;
-    if bytes.len() > MAX_INDEX {
-        return Err(LIMIT.into());
-    }
-    Ok((parse_catalog(url, &bytes)?, sha256_hex(&bytes)))
+    let pending = repositories::pending_index(dir, url).map_err(|_| NETWORK)?;
+    let offers = parse_catalog(url, pending.bytes())?;
+    let digest = sha256_hex(pending.bytes());
+    let _guard = source_write_guard();
+    pending.publish_guarded(dir).map_err(|_| NETWORK)?;
+    Ok((offers, digest))
 }
 
 pub fn catalog_for_profile(dir: &str, url: &str) -> Result<Vec<PluginOffer>, String> {

@@ -9,14 +9,52 @@ use nextreader_source_host::http::RawHttpResponse;
 use nextreader_source_host::repository::releases::{SignedIndex, verify_signature};
 use std::{
     collections::VecDeque,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const TTL: Duration = Duration::from_secs(300);
 const MAX_INDEXES: usize = 6;
 static CACHE: Mutex<VecDeque<Arc<Index>>> = Mutex::new(VecDeque::new());
-static FETCHES: [Mutex<()>; 8] = [const { Mutex::new(()) }; 8];
+static FETCHES: [Mutex<Weak<Flight>>; 8] = [const { Mutex::new(Weak::new()) }; 8];
+
+// Keep the bounded reservation through projection. A lock or removal must
+// cancel even an unsigned index whose default policy has no revision.
+struct Flight {
+    scope: String,
+    profile: String,
+    cancelled: AtomicBool,
+}
+
+impl Flight {
+    fn begin(dir: &str, scope: &str) -> Result<Arc<Self>, String> {
+        let slot = hex::<32>(scope).ok_or(INVALID)?[0] as usize % FETCHES.len();
+        let mut active = FETCHES[slot].try_lock().map_err(|_| "repository.busy")?;
+        if active.upgrade().is_some() {
+            return Err("repository.busy".into());
+        }
+        let flight = Arc::new(Self {
+            scope: scope.into(),
+            profile: sha256_hex(dir.as_bytes()),
+            cancelled: AtomicBool::new(false),
+        });
+        *active = Arc::downgrade(&flight);
+        Ok(flight)
+    }
+
+    fn cancel(matches: impl Fn(&Self) -> bool) {
+        for slot in &FETCHES {
+            if let Some(flight) = slot.lock().unwrap_or_else(|e| e.into_inner()).upgrade()
+                && matches(&flight)
+            {
+                flight.cancelled.store(true, Ordering::Release);
+            }
+        }
+    }
+}
 
 // Keep raw bytes and response validators in memory only. Persist just the
 // signed high-water mark, digest and package ownership with the user's pins.
@@ -46,6 +84,9 @@ fn scope(dir: &str, url: &str) -> String {
 
 /// Invalidate consent handles in this profile when access is sealed.
 pub fn clear_reviews(dir: &str) {
+    let profile = sha256_hex(dir.as_bytes());
+    Flight::cancel(|flight| flight.profile == profile);
+    icons::clear_reviews(dir);
     if let Ok(mut cache) = CACHE.lock() {
         cache.retain(|entry| entry.scope != scope(dir, &entry.policy.url));
     }
@@ -53,6 +94,7 @@ pub fn clear_reviews(dir: &str) {
 
 pub(super) fn revoke(dir: &str, url: &str) {
     let key = scope(dir, url);
+    Flight::cancel(|flight| flight.scope == key);
     if let Ok(mut cache) = CACHE.lock() {
         cache.retain(|entry| entry.scope != key);
     }
@@ -147,20 +189,33 @@ fn request(address: &str, validator: Option<&(String, String)>) -> Result<RawHtt
         .map_err(|_| NETWORK.into())
 }
 
-pub(super) fn fetch(dir: &str, url: &str) -> Result<Arc<Index>, String> {
+pub(in crate::data) struct Pending {
+    index: Arc<Index>,
+    signature: Option<SignedIndex>,
+    flight: Arc<Flight>,
+}
+
+pub(in crate::data) fn fetch(dir: &str, url: &str) -> Result<Pending, String> {
+    fetch_with(dir, url, request)
+}
+
+fn fetch_with(
+    dir: &str,
+    url: &str,
+    send: impl FnOnce(&str, Option<&(String, String)>) -> Result<RawHttpResponse, String>,
+) -> Result<Pending, String> {
     let url = address(url)?;
-    let scope = scope(dir, &url);
-    let slot = hex::<32>(&scope).ok_or(INVALID)?[0] as usize % FETCHES.len();
-    let _slot = FETCHES[slot].try_lock().map_err(|_| "repository.busy")?;
-    let (saved, previous) = {
+    let scope = icons::scope(dir, &url).ok_or(INVALID)?;
+    let (saved, previous, flight) = {
         let _guard = source_guard();
+        let flight = Flight::begin(dir, &scope)?;
         let saved = preferences::load(dir, &url)?;
         let previous = cached(dir, &saved)?;
-        (saved, previous)
+        (saved, previous, flight)
     };
     let address = saved.policy.mirror_url.as_deref().unwrap_or(&url);
     let validator = previous.as_ref().and_then(|old| old.validator.as_ref());
-    let response = request(address, validator)?;
+    let response = send(address, validator)?;
     let (bytes, validator, signature) = match response.status {
         304 if validator.is_some() && response.body.is_empty() => {
             let old = previous.as_ref().ok_or(STALE)?;
@@ -185,16 +240,6 @@ pub(super) fn fetch(dir: &str, url: &str) -> Result<Arc<Index>, String> {
         _ => return Err(NETWORK.into()),
     };
     let digest = sha256_hex(&bytes);
-    let _guard = source_write_guard();
-    if preferences::load(dir, &url)?.policy != saved.policy {
-        return Err(STALE.into());
-    }
-    if let Some(envelope) = &signature {
-        let protected = envelope.check(&url)?;
-        preferences::accept(dir, &saved, envelope.sequence, &digest, protected)?;
-    } else if saved.policy.public_key.is_some() {
-        return Err(SIGNATURE.into());
-    }
     let index = Arc::new(Index {
         scope,
         policy: saved,
@@ -205,19 +250,131 @@ pub(super) fn fetch(dir: &str, url: &str) -> Result<Arc<Index>, String> {
         bytes,
         validator,
         sequence: signature.as_ref().map(|s| s.sequence),
-        expires: signature.map(|s| s.expires_at),
+        expires: signature.as_ref().map(|s| s.expires_at),
     });
-    let mut cache = CACHE.lock().map_err(|_| STORAGE)?;
-    cache.retain(|old| old.scope != index.scope);
-    if cache.len() >= MAX_INDEXES {
-        cache.pop_front();
+    Ok(Pending {
+        index,
+        signature,
+        flight,
+    })
+}
+
+impl Pending {
+    pub(in crate::data) fn bytes(&self) -> &[u8] {
+        &self.index.bytes
     }
-    cache.push_back(Arc::clone(&index));
-    Ok(index)
+
+    pub(super) fn review(
+        &self,
+        dir: &str,
+        project: impl FnOnce(&Index) -> Result<Vec<u8>, String>,
+    ) -> Result<super::WasmRepoIndex, String> {
+        icons::review(
+            dir,
+            &self.index.policy.url,
+            || project(&self.index),
+            || self.publish_guarded(dir),
+        )
+    }
+
+    // Caller holds the installation write guard. Do not advance the signed
+    // high-water mark, validators or receipt nonce on a failed projection.
+    pub(in crate::data) fn publish_guarded(&self, dir: &str) -> Result<(), String> {
+        let index = &self.index;
+        let saved = &index.policy;
+        if self.flight.cancelled.load(Ordering::Acquire)
+            || self.flight.scope != scope(dir, &saved.url)
+            || index.issued.elapsed() > TTL
+            || preferences::load(dir, &saved.url)?.policy != saved.policy
+        {
+            return Err(STALE.into());
+        }
+        let mut cache = CACHE.lock().map_err(|_| STORAGE)?;
+        if let Some(envelope) = &self.signature {
+            let protected = envelope.check(&saved.url)?;
+            preferences::accept(dir, saved, envelope.sequence, &index.digest, protected)?;
+        } else if saved.policy.public_key.is_some() {
+            return Err(SIGNATURE.into());
+        }
+        cache.retain(|old| old.scope != index.scope);
+        if cache.len() >= MAX_INDEXES {
+            cache.pop_front();
+        }
+        cache.push_back(Arc::clone(index));
+        Ok(())
+    }
 }
 
 pub fn index_bytes(dir: &str, url: &str) -> Result<Vec<u8>, String> {
-    Ok(fetch(dir, url)?.bytes.to_vec())
+    let pending = fetch(dir, url)?;
+    let _guard = source_write_guard();
+    pending.publish_guarded(dir)?;
+    Ok(pending.bytes().to_vec())
+}
+
+#[test]
+fn failed_refresh_keeps_the_receipt_and_revoked_responses_cannot_restore_it() {
+    use crate::data::wasm_sources::{add_repository, remove_repository};
+
+    let root = tempfile::tempdir().expect("profile");
+    let dir = root.path().to_str().expect("path");
+    let url = "https://8.8.8.8/index.json";
+    add_repository(dir, url).expect("register");
+    let body = serde_json::json!({"repo_version": 1, "sources": [{
+        "id": "test.fixture.novel", "name": "Fixture", "lang": "en",
+        "abi": 1, "version": 1, "sha256": "a".repeat(64),
+        "origins": ["https://books.example.test"],
+        "wasm_url": "https://8.8.8.8/fixture.wasm"
+    }]})
+    .to_string();
+    let stage = |raw: &str| {
+        fetch_with(dir, url, |_, _| {
+            Ok(RawHttpResponse {
+                status: 200,
+                headers: vec![],
+                body: raw.as_bytes().to_vec(),
+            })
+        })
+        .expect("offline response")
+    };
+    let publish = |pending: Pending| pending.review(dir, |index| Ok(index.bytes.to_vec()));
+    let active = || {
+        let _guard = source_guard();
+        current(dir, url)
+    };
+
+    publish(stage(&body)).expect("valid review");
+    let first = active().expect("receipt");
+    assert_eq!(
+        fetch_with(dir, url, |_, _| Err(NETWORK.into()))
+            .err()
+            .as_deref(),
+        Some(NETWORK)
+    );
+    assert!(publish(stage("{")).is_err());
+    assert!(Arc::ptr_eq(&first, &active().expect("retained receipt")));
+
+    let pending = stage(&body);
+    assert_eq!(
+        fetch_with(dir, url, |_, _| panic!("overlapping request"))
+            .err()
+            .as_deref(),
+        Some("repository.busy")
+    );
+    remove_repository(dir, url).expect("remove");
+    add_repository(dir, url).expect("register again");
+    assert_eq!(publish(pending).err().as_deref(), Some(STALE));
+    assert_eq!(active().err().as_deref(), Some(STALE));
+
+    publish(stage(&body)).expect("fresh review");
+    assert_ne!(first.nonce, active().expect("replacement").nonce);
+    let pending = stage(&body);
+    {
+        let _guard = source_write_guard();
+        clear_reviews(dir);
+    }
+    assert_eq!(publish(pending).err().as_deref(), Some(STALE));
+    assert_eq!(active().err().as_deref(), Some(STALE));
 }
 
 #[cfg(test)]

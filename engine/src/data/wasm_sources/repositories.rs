@@ -17,6 +17,7 @@ mod preferences;
 mod review;
 mod sets;
 
+pub(in crate::data) use fetch::fetch as pending_index;
 pub use fetch::{clear_reviews, current_index, index_bytes};
 pub use preferences::{allow_legacy, allow_local, configure, policy, removed};
 pub use review::{catalog, install, install_set, review, screenshot};

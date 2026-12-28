@@ -84,7 +84,7 @@ fn install_row() -> InstalledWasmSource {
 }
 
 fn reviewed(dir: &str, data: &Value) {
-    review(dir, INDEX, || Ok(data.to_string().into_bytes())).expect("index");
+    review(dir, INDEX, || Ok(data.to_string().into_bytes()), || Ok(())).expect("index");
 }
 
 struct Transport<'a>(&'a (dyn Fn() -> (u16, Vec<u8>) + Sync));
@@ -132,6 +132,17 @@ fn only_the_current_review_can_request_the_matching_art_for_its_profile() {
     let never = Transport(&|| panic!("unreviewed icon"));
     assert!(load(dir, &never).is_none());
     reviewed(dir, &index());
+    assert!(
+        review(
+            dir,
+            INDEX,
+            || Ok(b"{".to_vec()),
+            || panic!("invalid metadata cannot publish"),
+        )
+        .is_err()
+    );
+    load(dir, &Transport(&|| (200, png(16, 16)))).expect("prior review survives");
+    reviewed(dir, &index());
     assert!(load(other, &never).is_none());
     assert!(prepare(dir, INDEX, ID, &"b".repeat(64), ICON, &never).is_none());
     assert!(
@@ -156,12 +167,17 @@ fn only_the_current_review_can_request_the_matching_art_for_its_profile() {
         .is_none()
     );
     assert!(load(dir, &never).is_none());
-    let result = review(dir, INDEX, || {
-        let mut next = index();
-        next["sources"][0]["icon_url"] = Value::Null;
-        reviewed(dir, &next);
-        Ok(index().to_string().into_bytes())
-    });
+    let result = review(
+        dir,
+        INDEX,
+        || {
+            let mut next = index();
+            next["sources"][0]["icon_url"] = Value::Null;
+            reviewed(dir, &next);
+            Ok(index().to_string().into_bytes())
+        },
+        || panic!("a superseded review must not publish"),
+    );
     assert!(result.is_err());
     assert!(load(dir, &never).is_none());
 }
@@ -190,7 +206,8 @@ fn packaged_artwork_reopens_and_tracks_the_installed_module() {
     assert!(entry["icon_sha256"].is_string() && entry["icon_size"].is_number());
     // Use the private transport, retaining the actual published paths' content pins.
     entry["icon_url"] = json!(ICON);
-    let parsed = review(dir, INDEX, || Ok(index.to_string().into_bytes())).expect("profile review");
+    let parsed = review(dir, INDEX, || Ok(index.to_string().into_bytes()), || Ok(()))
+        .expect("profile review");
     let row = parsed
         .sources
         .iter()

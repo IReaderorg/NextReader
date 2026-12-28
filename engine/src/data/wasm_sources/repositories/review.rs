@@ -243,22 +243,20 @@ fn preview(
 /// Existing v1 clients keep their original index rules unless the user has
 /// configured a policy. Managed installations require explicit release review.
 pub fn catalog(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
-    icons::review(dir, url, || {
-        let index = fetch::fetch(dir, url)?;
+    fetch::fetch(dir, url)?.review(dir, |index| {
         if !index.policy.managed() {
             return Ok(index.bytes.to_vec());
         }
         let _guard = source_guard();
-        preview(dir, &index, true).map(|(_, bytes)| bytes)
+        preview(dir, index, true).map(|(_, bytes)| bytes)
     })
 }
 
 pub fn review(dir: &str, url: &str) -> Result<RepositoryReview, String> {
     let mut result = None;
-    icons::review(dir, url, || {
-        let index = fetch::fetch(dir, url)?;
+    fetch::fetch(dir, url)?.review(dir, |index| {
         let _guard = source_guard();
-        let (review, projection) = preview(dir, &index, false)?;
+        let (review, projection) = preview(dir, index, false)?;
         result = Some(review);
         Ok(projection)
     })?;

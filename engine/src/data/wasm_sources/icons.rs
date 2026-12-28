@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 #[cfg(test)]
@@ -31,8 +31,9 @@ pub(super) static TRANSPORT: LazyLock<UreqTransport> = LazyLock::new(UreqTranspo
 
 struct Review {
     scope: String,
+    profile: String,
     issued: Instant,
-    rows: OnceLock<BTreeMap<String, RepositoryIcon>>,
+    rows: BTreeMap<String, RepositoryIcon>,
     ready: Mutex<VecDeque<(String, Arc<Artwork>)>>,
 }
 
@@ -47,7 +48,7 @@ pub(super) struct Prepared {
     art: Arc<Artwork>,
 }
 
-fn scope(dir: &str, url: &str) -> Option<String> {
+pub(super) fn scope(dir: &str, url: &str) -> Option<String> {
     if dir.is_empty()
         || dir.len() > 4096
         || dir.contains('\0')
@@ -85,34 +86,53 @@ pub(super) fn revoke(dir: &str, url: &str) {
     }
 }
 
+pub(super) fn clear_reviews(dir: &str) {
+    let profile = sha256_hex(dir.as_bytes());
+    if let Ok(mut rows) = REVIEWS.lock() {
+        rows.retain(|row| row.profile != profile);
+    }
+}
+
 pub(super) fn review(
     dir: &str,
     url: &str,
-    fetch: impl FnOnce() -> Result<Vec<u8>, String>,
+    project: impl FnOnce() -> Result<Vec<u8>, String>,
+    publish: impl FnOnce() -> Result<(), String>,
 ) -> Result<super::WasmRepoIndex, String> {
-    let ticket = Arc::new(Review {
-        scope: scope(dir, url).ok_or(CONFLICT)?,
-        issued: Instant::now(),
-        rows: OnceLock::new(),
-        ready: Mutex::default(),
-    });
-    // Reserve the identity first so a slower previous fetch cannot win.
-    {
-        let _guard = source_guard();
-        let mut rows = REVIEWS.lock().map_err(|_| CONFLICT)?;
-        rows.retain(|row| row.scope != ticket.scope && row.issued.elapsed() < TTL);
-        if rows.len() >= 4 {
-            rows.pop_front();
-        }
-        rows.push_back(Arc::clone(&ticket));
-    }
-    let raw = fetch()?;
+    let key = scope(dir, url).ok_or(CONFLICT)?;
+    let issued = Instant::now();
+    let previous = REVIEWS
+        .lock()
+        .map_err(|_| CONFLICT)?
+        .iter()
+        .find(|row| row.scope == key)
+        .cloned();
+    let raw = project()?;
     let (index, icons) = parse_repository_with_icons(&raw, url)?;
     let index = super::map_index(index, &raw)?;
-    if !ticket.current() {
+
+    // Keep the last good review usable until both projections have passed.
+    let _guard = super::source_write_guard();
+    let mut rows = REVIEWS.lock().map_err(|_| CONFLICT)?;
+    if issued.elapsed() >= TTL
+        || rows.iter().any(|row| {
+            row.scope == key && previous.as_ref().is_none_or(|old| !Arc::ptr_eq(row, old))
+        })
+    {
         return Err(CONFLICT.into());
     }
-    ticket.rows.set(icons).map_err(|_| CONFLICT)?;
+    publish()?;
+    rows.retain(|row| row.scope != key && row.issued.elapsed() < TTL);
+    if rows.len() >= 4 {
+        rows.pop_front();
+    }
+    rows.push_back(Arc::new(Review {
+        scope: key,
+        profile: sha256_hex(dir.as_bytes()),
+        issued,
+        rows: icons,
+        ready: Mutex::default(),
+    }));
     Ok(index)
 }
 
@@ -155,7 +175,7 @@ pub(super) fn prepare(
         .iter()
         .find(|row| row.scope == key)
         .cloned()?;
-    let spec = review.rows.get()?.get(id)?;
+    let spec = review.rows.get(id)?;
     if spec.module_sha256 != module || spec.url != url || !review.current() {
         return None;
     }
@@ -294,7 +314,7 @@ pub(super) fn replace(dir: &str, row: &InstalledWasmSource, prepared: Option<Pre
 fn save(dir: &str, row: &InstalledWasmSource, p: Prepared) -> Option<()> {
     if p.id != row.id
         || p.review.scope != scope(dir, row.repository_url.as_deref()?)?
-        || p.review.rows.get()?.get(&p.id)?.module_sha256 != row.sha256
+        || p.review.rows.get(&p.id)?.module_sha256 != row.sha256
         || !p.review.current()
     {
         return None;
