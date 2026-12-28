@@ -2,9 +2,13 @@
 
 Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadmap](../engineering-roadmap.md) for engineering goals. Check the current Git status and recent commits before resuming. Keep the two existing Windows Flutter registration changes out of unrelated commits.
 
-## 2026-12-27 · Omnira 1.0 cleanup in progress
+## 2026-12-28 · Omnira 1.0 offline draft repairs
 
-Both local mains have unverified coding commits. The [handoff](../../RELEASE_HANDOFF.md#current-integration) records the pre-cleanup revisions, the earlier isolated candidate and the outstanding measurement and release gates. Complete integration and optimization before generating clients and verifying the combined candidate. Keep unfinished providers out of production.
+Local coding checkpoints reach app `4fc2677d` and sources `12076d1b`, with the [migration decisions](../../../nextreader-sources/MIGRATIONS.md#offline-draft-repairs-28-december) in `7dc27725`. The previous pair passed 154 of 167 draft modules in both offline forms. Corrections for the remaining 13 are integrated and unverified. Verification is paused by request. Resume from the [current integration](../../RELEASE_HANDOFF.md#current-integration) and [gate order](../../RELEASE_HANDOFF.md#exact-continuation-order). The earlier installer predates the current host.
+
+## 2026-12-27 · Omnira 1.0 cleanup baseline
+
+The [preserved baselines](../../RELEASE_HANDOFF.md#preserved-baselines) record the pre-cleanup revisions and earlier isolated candidate. Keep unfinished providers out of production.
 
 ## 2026-12-27 · Earlier release verification
 
