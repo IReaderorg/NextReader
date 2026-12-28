@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/motion.dart';
 import 'package:omnira/features/downloads/domain/source_library.dart';
 import 'package:omnira/features/downloads/download_services.dart';
 import 'package:omnira/features/library/domain/library.dart';
@@ -29,6 +30,7 @@ import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store, TestCatalog;
 import '../l10n/feature_locale.dart';
 import '../sources/fixtures.dart';
+import '../support/artwork.dart';
 
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -385,7 +387,7 @@ void main() {
       await tapVisible(tester, approve);
       await tester.pumpAndSettle();
       expect(backend.reads, ['a']);
-      expect(find.byType(Image), findsOneWidget);
+      expect(bookImages(), findsOneWidget);
     },
   );
 
@@ -454,7 +456,7 @@ void main() {
         await tester.pump();
         expect(find.byType(AppBar), findsNothing);
         expect(find.byType(BackButton).hitTestable(), findsOneWidget);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(LoadingSpinner), findsOneWidget);
         expect(backend.reads, ['a']);
         loading.complete();
         await tester.pumpAndSettle();
@@ -581,7 +583,7 @@ void main() {
       ))!;
       addTearDown(art.dispose);
       void expectStrip(Rect top, Rect bottom) {
-        final image = find.byType(Image);
+        final image = bookImages();
         final size = tester.getSize(image);
         expect(size.height, closeTo(size.width * 2, .001));
         final frame = tester.widget<Image>(image).frameBuilder!(
@@ -711,7 +713,7 @@ void main() {
         // At the end of the strip, the final page gets priority.
         final order = strip ? [0, 1, 23, 22] : [0, 1, 22, 23];
         expect(library.calls.map((call) => call.$3), order);
-        expect(find.byType(Image), findsNWidgets(2));
+        expect(bookImages(), findsNWidgets(2));
         expect(
           find.text(_labels(tester).chapterIllustrationUnavailable),
           findsNothing,
@@ -751,11 +753,11 @@ void main() {
         (book.id, 0, 7, 'part-0'),
         (book.id, 1, 7, 'part-1'),
       ]);
-      expect(find.byType(Image), findsOneWidget);
+      expect(bookImages(), findsOneWidget);
       pending.completeError(StateError('private body'));
       await tester.pumpAndSettle();
       expect(find.text(strings.chapterIllustrationUnavailable), findsNothing);
-      expect(find.byType(Image), findsOneWidget);
+      expect(bookImages(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -812,7 +814,11 @@ void main() {
         resume: .5,
       );
       final labels = _labels(tester);
-      expect(library.calls, [(book.id, 0, 4, 'part-0')]);
+      // The reader loads the restored page first and prefetches the next.
+      expect(library.calls, [
+        (book.id, 0, 4, 'part-0'),
+        (book.id, 0, 8, 'part-0'),
+      ]);
       expect(
         find.bySemanticsLabel(labels.chapterIllustration(2)),
         findsOneWidget,
@@ -896,7 +902,7 @@ void main() {
       await tester.pumpAndSettle();
       pending.complete(Uint8List.fromList(_png));
       await tester.pumpAndSettle();
-      expect(find.byType(Image, skipOffstage: false), findsNothing);
+      expect(bookImages(skipOffstage: false), findsNothing);
       library.reply = () async => throw StateError('unavailable');
       owner.pop();
       await tester.pumpAndSettle();
@@ -904,16 +910,16 @@ void main() {
       expect(_retry(tester, 1), findsOneWidget);
       tester.binding.handleMemoryPressure();
       await tester.pumpAndSettle();
-      expect(find.byType(Image), findsNothing);
+      expect(bookImages(), findsNothing);
       expect(library.calls, hasLength(2));
       library.reply = () async => Uint8List.fromList(_png);
       await _tapRetry(tester, 1);
       expect(library.calls, hasLength(3));
-      expect(find.byType(Image), findsOneWidget);
+      expect(bookImages(), findsOneWidget);
       tester.binding.handleMemoryPressure();
       await tester.pumpAndSettle();
       expect(library.calls, hasLength(3));
-      expect(find.byType(Image), findsOneWidget);
+      expect(bookImages(), findsOneWidget);
       expect(find.byType(ImageChapterViewer), findsOneWidget);
     },
   );
@@ -933,7 +939,7 @@ void main() {
     expect(_prose(tester), ['Sola']);
     await tapVisible(tester, find.text(_labels(tester).showOriginal));
     expect(find.byType(ReaderNavigationBar), findsOneWidget);
-    expect(find.byType(Image), findsOneWidget);
+    expect(bookImages(), findsOneWidget);
     expect(library.calls, hasLength(1));
     expect(tester.takeException(), isNull);
   });
@@ -1083,12 +1089,13 @@ void main() {
       expect(_pages(tester).value, 0);
       expect(library.calls, [
         (saved.id, 0, 3, 'part-0'),
+        (saved.id, 0, 7, 'part-0'),
         (saved.id, 0, 3, 'part-0'),
         (saved.id, 1, 0, 'part-1'),
       ]);
       pending.completeError(StateError('unavailable'));
       await tester.pumpAndSettle();
-      expect(find.byType(Image), findsOneWidget);
+      expect(bookImages(), findsOneWidget);
       expect(_retry(tester, 2), findsNothing);
       _pages(tester).onChangeEnd!(1);
       await tester.pumpAndSettle();

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omnira/design/mira.dart';
 import 'package:omnira/features/downloads/download_services.dart';
 import 'package:omnira/features/downloads/domain/source_covers.dart';
 import 'package:omnira/features/downloads/domain/source_library.dart';
@@ -15,6 +16,7 @@ import 'package:omnira/features/sources/presentation/catalog_cover.dart';
 import 'package:omnira/preview.dart';
 
 import '../sources/fixtures.dart';
+import '../support/artwork.dart';
 import 'queue_probe.dart' show QueueProbe;
 import 'source_library_test.dart' show Store, TestCatalog;
 
@@ -252,7 +254,7 @@ void main() {
       final previous = tester.element(find.byType(CoveredArt));
       final artwork = find.descendant(
         of: find.byType(CoveredArt),
-        matching: find.byType(Image),
+        matching: bookImages(),
       );
       expect(artwork, findsOneWidget);
       final entry = registry.find(source.id);
@@ -261,13 +263,18 @@ void main() {
       // The privacy gate wraps the fallback as well as a loaded image.
       expect(previous.mounted, isFalse);
       expect(artwork, findsNothing);
-      expect(find.byType(Image), findsNothing);
+      expect(bookImages(), findsNothing);
       expect(find.byType(MissingBookCover), findsOneWidget);
+      final missing = find.byWidgetPredicate(
+        (widget) => widget is Mira && widget.pose == MiraPose.reading,
+      );
+      expect(missing, findsOneWidget);
       covers.sessionChanged(source);
       await tester.pumpAndSettle();
       expect(find.byType(CoveredArt), findsOneWidget);
       expect(artwork, findsOneWidget);
-      expect(find.byType(MissingBookCover), findsNothing);
+      // A loading cover may remain until the first frame has decoded.
+      expect(missing, findsNothing);
       expect(previews.calls, hasLength(3));
       expect(registry.find(source.id), same(entry));
       expect(tester.takeException(), isNull);

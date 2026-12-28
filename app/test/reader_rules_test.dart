@@ -41,22 +41,22 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(labels.general));
       await tester.pumpAndSettle();
-      final manage = find.text(labels.translationManage);
-      await tester.scrollUntilVisible(
-        manage,
-        220,
-        scrollable: find
-            .descendant(
-              of: find.byType(PreferencesSheet),
-              matching: find.byWidgetPredicate(
-                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-              ),
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(manage);
-      await tester.pumpAndSettle();
+      final list = find
+          .descendant(
+            of: find.byType(PreferencesSheet),
+            matching: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            ),
+          )
+          .first;
+      // The collapsed card shows the action's title as a subtitle.
+      for (final label in [labels.advanced, labels.translationManage]) {
+        final item = find.text(label);
+        await tester.scrollUntilVisible(item, 220, scrollable: list);
+        await tester.pumpAndSettle();
+        await tester.tap(item.hitTestable());
+        await tester.pumpAndSettle();
+      }
       expect(find.widgetWithText(Tab, 'Glossary'), findsOneWidget);
       final cleanup = find.widgetWithText(Tab, 'Text Cleanup');
       await tester.ensureVisible(cleanup);

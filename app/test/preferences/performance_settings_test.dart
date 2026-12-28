@@ -16,6 +16,7 @@ import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/feature_locale.dart';
+import '../support/artwork.dart';
 
 final Uint8List _samplePng = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
@@ -122,7 +123,7 @@ void main() {
     await tester.pumpAndSettle();
 
     int? decodedWidth() {
-      final image = tester.widget<Image>(find.byType(Image)).image;
+      final image = tester.widget<Image>(bookImages()).image;
       return image is ResizeImage ? image.width : null;
     }
 

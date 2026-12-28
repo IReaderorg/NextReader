@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/motion.dart';
 import 'package:omnira/features/library/domain/library.dart';
 import 'package:omnira/features/reader/domain/reader_options.dart';
 import 'package:omnira/features/reader/presentation/notebook/notebook.dart';
@@ -150,7 +151,7 @@ void _expectControls(bool visible) {
 
 void _expectLoading(WidgetTester tester) {
   _expectControls(false);
-  expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  expect(find.byType(LoadingSpinner), findsOneWidget);
   final back = find.byType(BackButton);
   final labels = MaterialLocalizations.of(tester.element(back));
   expect(
@@ -412,7 +413,7 @@ void main() {
         await tester.pump();
         if (delayed) {
           expect(library.blocked, isNull);
-          expect(find.byType(CircularProgressIndicator), findsOneWidget);
+          expect(find.byType(LoadingSpinner), findsOneWidget);
         } else {
           await tester.pumpAndSettle();
           expect(find.text(labels.retry), findsOneWidget);
@@ -560,7 +561,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(library.blocked, isNull);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     _expectLoading(tester);
     await tester.binding.handlePopRoute();
     await tester.pump();

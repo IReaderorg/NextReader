@@ -15,6 +15,8 @@ import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/preview.dart';
 import 'package:omnira/settings.dart';
 
+import '../support/artwork.dart';
+
 class _Covers extends PreviewLibrary {
   _Covers() : super(empty: true);
 
@@ -326,7 +328,7 @@ void main() {
           ),
           findsNothing,
         );
-        final image = tester.widget<Image>(find.byType(Image));
+        final image = tester.widget<Image>(bookImages());
         expect((image.image as ResizeImage).width, (width * 1.75).ceil());
         expect(library.reads, 1);
       }

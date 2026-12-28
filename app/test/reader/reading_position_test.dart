@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/motion.dart';
 import 'package:omnira/features/library/domain/library.dart';
 import 'package:omnira/features/reader/domain/reader_options.dart';
 import 'package:omnira/features/reader/presentation/reader_navigation.dart';
@@ -878,7 +879,7 @@ void main() {
       expect(find.text(labels.readerChoosePosition), findsOneWidget);
       await tester.tap(find.text(labels.cancel));
       await tester.pumpAndSettle();
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(LoadingSpinner), findsNothing);
       expect(find.byTooltip(labels.previousChapter), findsOneWidget);
       expect(library.attempts, isEmpty);
       await _back(tester);
