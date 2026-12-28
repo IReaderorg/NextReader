@@ -4,7 +4,11 @@ use super::{
     NetworkPolicy, WasmSourceSelection, sha256_hex, validate_public_https_url,
 };
 use crate::domain::source_preferences::SourcePreference;
-use omnira_source_host::preferences::INVALID;
+use omnira_source_host::{
+    content::{Work, playback_provider_key},
+    preferences::INVALID,
+    runtime::playback_provider_title,
+};
 use std::collections::BTreeMap;
 
 const MANIFEST_LIMIT: usize = 512;
@@ -21,7 +25,26 @@ pub(super) struct Service {
     pub media: Vec<String>,
 }
 
-
+/// An index entry can propose one resolver site for review. It cannot
+/// authorize a request, supply headers or add anything to saved settings.
+pub(super) fn provider(work: &Work, handle: &str) -> Result<(String, Option<String>), String> {
+    const DENIED: &str = "source.permission";
+    let key = playback_provider_key(handle).ok_or(DENIED)?;
+    let descriptor = work.metadata.get(&format!("omnira.playback.provider.{key}"))
+        .filter(|item| item.version == 1)
+        .ok_or(DENIED)?;
+    let raw = descriptor.values.get("origin").ok_or(DENIED)?;
+    let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
+    let origin = NetworkPolicy::reviewable_origin(&url).map_err(|_| DENIED)?;
+    let title = descriptor.values.get("title");
+    if &origin != raw
+        || descriptor.values.len() != 1 + usize::from(title.is_some())
+        || title.is_some_and(|value| !playback_provider_title(value))
+    {
+        return Err(DENIED.into());
+    }
+    Ok((origin, title.cloned()))
+}
 
 // Only conventional public add-on paths. Account-specific configuration
 // blobs, opaque invite codes and access tokens do not belong in settings.
@@ -197,6 +220,38 @@ pub(super) fn edit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_review_binds_the_selected_key_to_one_canonical_site() {
+        let handle = "links.v1.builtin.server.series.tt42.1.2";
+        let mut work = Work::default();
+        let key = "omnira.playback.provider.server";
+        assert!(provider(&work, handle).is_err());
+        for site in [
+            "https://movie.test/other", "https://movie.test?token=fake",
+            "https://user@movie.test", "https://127.0.0.1", "http://movie.test",
+            "https://movie.test:443", "https://movie.test:8443",
+        ] {
+            work.metadata.insert(key.into(), omnira_source_host::content::MetadataValue {
+                version: 1,
+                values: BTreeMap::from([("origin".into(), site.into())]),
+            });
+            assert!(provider(&work, handle).is_err());
+        }
+        work.metadata.get_mut(key).unwrap().values = BTreeMap::from([
+            ("origin".into(), "https://movie.test".into()),
+            ("title".into(), "A public title".into()),
+        ]);
+        let (site, title) = provider(&work, handle).unwrap();
+        assert_eq!(site, "https://movie.test");
+        assert_eq!(title.as_deref(), Some("A public title"));
+        assert!(provider(&work, "links.v1.builtin.other.movie.tt42").is_err());
+        work.metadata.get_mut(key).unwrap().version = 2;
+        assert!(provider(&work, handle).is_err());
+        work.metadata.get_mut(key).unwrap().version = 1;
+        work.metadata.get_mut(key).unwrap().values.insert("title".into(), "https://other.test".into());
+        assert!(provider(&work, handle).is_err());
+    }
 
     fn selection() -> WasmSourceSelection {
         WasmSourceSelection {

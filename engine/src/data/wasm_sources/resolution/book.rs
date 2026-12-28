@@ -6,7 +6,7 @@ use super::{
     DENIED, Grant, INVALID, STALE, SourceContext, WasmSourceSelection, host, is_valid_source_id,
 };
 use omnira_source_host::{
-    capabilities::{ILLUSTRATED_LANGUAGE, Negotiation, PLAYBACK_SERVICES},
+    capabilities::{ILLUSTRATED_LANGUAGE, Negotiation, PLAYBACK_PROVIDERS, PLAYBACK_SERVICES},
     media::ManifestReview,
     repository::{SourceFeatures, approve_manifest_origins},
 };
@@ -94,7 +94,10 @@ pub fn inspect(
             entry.id == PLAYBACK_SERVICES && entry.version == 1
         })
     {
-        snapshot.grant.attach_services(selection)?;
+        let providers = snapshot.features.enabled.iter().any(|entry| {
+            entry.id == PLAYBACK_PROVIDERS && entry.version == 1
+        });
+        snapshot.grant.attach_services(selection, providers)?;
     }
     Ok(supported.then_some(snapshot))
 }

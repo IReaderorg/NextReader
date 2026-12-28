@@ -12,8 +12,36 @@ const DENIED: &str = "source.permission";
 struct Playback {
     inner: Arc<dyn HttpTransport>,
     prefix: String,
-    targets: Vec<String>,
+    resources: Resources,
     cancelled: Arc<AtomicBool>,
+}
+
+enum Resources {
+    Service(Vec<String>),
+    Provider,
+}
+
+pub(super) fn provider(
+    transport: Arc<dyn HttpTransport>,
+    policy: &NetworkPolicy,
+    cancelled: Arc<AtomicBool>,
+) -> Result<Arc<dyn HttpTransport>, String> {
+    let [origin] = policy.approved_origins.as_slice() else {
+        return Err(DENIED.into());
+    };
+    if policy.allow_loopback || !policy.cover_origins.is_empty() {
+        return Err(DENIED.into());
+    }
+    let url = policy.validate_cached_url(origin, false).map_err(|_| DENIED)?;
+    if NetworkPolicy::reviewable_origin(&url).as_deref() != Ok(origin.as_str()) {
+        return Err(DENIED.into());
+    }
+    Ok(Arc::new(Playback {
+        inner: transport,
+        prefix: format!("{origin}/"),
+        resources: Resources::Provider,
+        cancelled,
+    }))
 }
 
 pub(super) fn scoped(
@@ -38,7 +66,7 @@ pub(super) fn scoped(
     Ok(Arc::new(Playback {
         inner: transport,
         prefix: format!("{origin}{base}/"),
-        targets: targets(target)?,
+        resources: Resources::Service(targets(target)?),
         cancelled,
     }))
 }
@@ -94,12 +122,30 @@ fn targets(target: &str) -> Result<Vec<String>, String> {
 }
 
 impl Playback {
-    fn resource(&self, path: &str) -> bool {
-        path == "manifest.json"
-            || path.split_once('/').is_some_and(|(op, target)| {
-                matches!(op, "stream" | "subtitles")
-                    && self.targets.iter().any(|key| key == target)
-            })
+    fn resource(&self, url: &Url) -> bool {
+        let Some(path) = url.as_str().strip_prefix(&self.prefix) else {
+            return false;
+        };
+        match &self.resources {
+            Resources::Service(targets) => {
+                path == "manifest.json"
+                    || path.split_once('/').is_some_and(|(op, target)| {
+                        matches!(op, "stream" | "subtitles")
+                            && targets.iter().any(|key| key == target)
+                    })
+            }
+            Resources::Provider => {
+                // Validate only the path as API segments. An encoded query
+                // may contain a localized title, punctuation or episode ID.
+                url.as_str().len() <= 4096
+                    && url.fragment().is_none()
+                    && !url.path().contains("//")
+                    && url.path().bytes().all(|b| {
+                        b.is_ascii_alphanumeric()
+                            || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~' | b':')
+                    })
+            }
+        }
     }
 }
 
@@ -135,11 +181,10 @@ impl HttpTransport for Playback {
                 .iter()
                 .map(|(name, value)| (name.as_str(), value.as_str()))
                 .eq(DEFAULT_HEADERS.iter().copied());
-        let path = req.url.as_str().strip_prefix(&self.prefix);
         if req.method != "GET"
             || req.body.is_some()
             || !anonymous
-            || !path.is_some_and(|path| self.resource(path))
+            || !self.resource(req.url)
         {
             return Err(DENIED.into());
         }
@@ -189,6 +234,85 @@ mod tests {
                 body: vec![],
             })
         }
+    }
+
+    #[test]
+    fn provider_requires_just_one_canonical_public_origin_and_a_plain_title() {
+        use crate::runtime::playback_provider_title;
+
+        let allowed = |policy: NetworkPolicy| {
+            provider(Arc::new(Reply(200)), &policy, Arc::new(AtomicBool::new(false))).is_ok()
+        };
+        let origin = "https://resolver.test";
+        assert!(allowed(NetworkPolicy::strict(vec![origin.into()])));
+        for other in [
+            "http://resolver.test",
+            "https://RESOLVER.test",
+            "https://resolver.test/",
+            "https://resolver.test:443",
+            "https://resolver.test/path",
+            "https://resolver.test?key=value",
+            "https://user@resolver.test",
+            "https://127.0.0.1",
+            "https://host.local",
+        ] {
+            assert!(!allowed(NetworkPolicy::strict(vec![other.into()])));
+        }
+        assert!(!allowed(NetworkPolicy::strict(vec![])));
+        assert!(!allowed(NetworkPolicy::strict(vec![origin.into(), origin.into()])));
+        assert!(!allowed(NetworkPolicy::for_local_test(vec![origin.into()])));
+        let covers = NetworkPolicy::strict(vec![origin.into()])
+            .with_cover_origins(vec!["https://images.test".into()]);
+        assert!(!allowed(covers));
+        assert!(playback_provider_title("یک فیلم · 2 & 3"));
+        assert!(playback_provider_title(&"é".repeat(128)));
+        assert!(!playback_provider_title(&"é".repeat(129)));
+        for title in [
+            "",
+            " leading",
+            "trailing ",
+            "Title\npart",
+            "Review HtTps://resolver.test",
+            "Watch WWW.resolver.test",
+            "//resolver.test",
+            "path\\name",
+        ] {
+            assert!(!playback_provider_title(title));
+        }
+    }
+
+    #[test]
+    fn provider_accepts_encoded_queries_without_credentials_or_hops() {
+        let origin = "https://resolver.test";
+        let send = |status, raw, method, headers: &[(String, String)], body: Option<&[u8]>| {
+            let transport = provider(
+                Arc::new(Reply(status)),
+                &NetworkPolicy::strict(vec![origin.into()]),
+                Arc::new(AtomicBool::new(false)),
+            )?;
+            let url = Url::parse(raw).unwrap();
+            transport.send_once(&url, method, headers, body, Duration::from_secs(2), 128)
+        };
+        let api = "https://resolver.test/api-v1/stream/ab:12.json?title=%C3%A9+%26+x%2Fy&part=3";
+        assert!(send(200, api, "GET", &[], None).unwrap().headers.is_empty());
+        for raw in [
+            "https://resolver.test.other.test/",
+            "http://resolver.test/api",
+            "https://user:secret@resolver.test/api",
+            "https://resolver.test:444/api",
+            "https://resolver.test//other.test/",
+            "https://resolver.test/api%2Fmore",
+            "https://resolver.test/api?query#fragment",
+        ] {
+            assert_eq!(send(200, raw, "GET", &[], None).unwrap_err(), DENIED);
+        }
+        for name in ["Authorization", "Cookie", "Referer", "X-Custom"] {
+            let headers = [(name.into(), "fixture".into())];
+            assert_eq!(send(200, api, "GET", &headers, None).unwrap_err(), DENIED);
+        }
+        assert_eq!(send(200, api, "POST", &[], None).unwrap_err(), DENIED);
+        assert_eq!(send(200, api, "GET", &[], Some(b"x")).unwrap_err(), DENIED);
+        assert_eq!(send(302, api, "GET", &[], None).unwrap_err(), DENIED);
     }
 
     #[test]

@@ -206,6 +206,72 @@ pub fn image_origin_for_review(segment: &Segment) -> Result<Option<String>, Stri
         .map_err(|_| PERMISSION.into())
 }
 
+/// A scoped resolver can nominate direct media for a *later* origin review.
+/// No catalog, follow-up request or metadata resource may ride along with it.
+fn provider_selection(req: &Request, reply: &Response) -> Result<(), String> {
+    if super::playback_provider_key(&req.work_key).is_none()
+        || req.cursor.is_some()
+        || req.part_key.is_some()
+        || req.asset_key.is_some()
+        || reply.next_cursor.is_some()
+    {
+        return Err(PERMISSION.into());
+    }
+    let work = &reply.work;
+    let [part] = work.parts.as_slice() else {
+        return Err(INVALID.into());
+    };
+    let [segment] = part.segments.as_slice() else {
+        return Err(INVALID.into());
+    };
+    if !matches!(
+        (work.kind.as_str(), part.kind.as_str()),
+        ("movie" | "anime", "movie") | ("series" | "anime", "episode")
+    ) || work.share_url.is_some()
+        || !work.aliases.is_empty()
+        || !work.titles.is_empty()
+        || !work.external_ids.is_empty()
+        || !work.collections.is_empty()
+        || !work.metadata.is_empty()
+        || !part.metadata.is_empty()
+        || segment.kind != "video"
+        || !segment.metadata.is_empty()
+        || !segment.markers.is_empty()
+        || !segment.transcript.is_empty()
+        || !(1..=64).contains(&segment.tracks.len())
+    {
+        return Err(INVALID.into());
+    }
+    // valid_segment still requires a primary video. The regular track
+    // validator also checks identities, labels, dimensions and expiry.
+    for track in &segment.tracks {
+        if !matches!(track.kind.as_str(), "video" | "subtitle")
+            || track.deferred_key.is_some()
+            || track.cast
+            || track.download
+        {
+            return Err(PERMISSION.into());
+        }
+        let raw = track.url.as_deref().ok_or(INVALID)?;
+        let url = validate_public_https_url(raw).map_err(|_| PERMISSION)?;
+        // URL parsing normalizes explicit :443, separators and whitespace.
+        // Never review an authority different from the guest's original bytes.
+        if url.as_str() != raw
+            || raw.contains('\\')
+            || raw.contains(char::is_control)
+            || raw.contains(char::is_whitespace)
+            || raw.as_bytes().windows(3).any(|s| {
+                matches!(s, [b'%', b'0' | b'1', c] if c.is_ascii_hexdigit())
+                    || matches!(s, [b'%', b'7', b'f' | b'F'] | [b'%', b'5', b'c' | b'C'])
+            })
+        {
+            return Err(PERMISSION.into());
+        }
+        NetworkPolicy::reviewable_origin(&url).map_err(|_| PERMISSION)?;
+    }
+    Ok(())
+}
+
 pub(super) fn response(
     reply: &Response,
     req: &Request,
@@ -213,6 +279,10 @@ pub(super) fn response(
     lookup: super::Lookup,
 ) -> Result<(), String> {
     let work = &reply.work;
+    let provider = lookup == super::Lookup::Provider;
+    if provider {
+        provider_selection(req, reply)?;
+    }
     let advertised = req.cursor.is_none()
         && req.part_key.is_none()
         && req.asset_key.is_none()
@@ -367,7 +437,7 @@ pub(super) fn response(
                 if lookup == super::Lookup::Extractor && track.deferred_key.is_some() {
                     return Err(PERMISSION.into());
                 }
-                check_track(track, policy, now, pending.is_some())?;
+                check_track(track, policy, now, provider || pending.is_some())?;
                 resolved |= track.url.is_some()
                     && (req.asset_key.as_ref() == Some(&track.key)
                         || selected && track.kind == segment.kind);
@@ -492,7 +562,8 @@ fn check_track(
         return Err(EXPIRED.into());
     }
     match (track.url.as_deref(), track.deferred_key.as_deref()) {
-        // image_origin_for_review validated this segment's only direct link.
+        // image_origin_for_review or provider_selection validated candidates
+        // for a separate consent step. Neither grants permission to fetch.
         (Some(_), None) if pending_review => Ok(()),
         (Some(url), None) => link(url, policy, false),
         (None, Some(handle)) if key(handle) => Ok(()),

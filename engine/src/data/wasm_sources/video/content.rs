@@ -1,6 +1,6 @@
 //! Projection from the optional work graph to the decoder's small catalog.
 //! Selection is by stable keys. Only the selected deferred track is resolved.
-use super::super::resolution::Extraction;
+use super::super::{playback_services, resolution::Extraction};
 use super::{
     CaptionAccess, Grant, INVALID, LIMIT, STALE, UNSUPPORTED,
     broadcast::{self, Guide},
@@ -11,11 +11,11 @@ use crate::domain::video::{
 };
 use omnira_source_host::{
     content::{Request, Response, Segment, Track},
-    policy::{NetworkPolicy, validate_public_https_url},
+    policy::validate_public_https_url,
     runtime::SourceContext,
 };
 use omnira_source_sdk::media::{Subtitle, VideoChoice};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use url::{Position, Url};
 
 pub(super) struct Selected {
@@ -69,7 +69,7 @@ fn subtitles(
     segment: &Segment,
     origin: &Url,
     owner: Option<&Segment>,
-    service: Option<&NetworkPolicy>,
+    service: Option<&Grant>,
 ) -> Vec<Caption> {
     segment
         .tracks
@@ -80,10 +80,13 @@ fn subtitles(
             }
             let value = track.url.as_ref()?;
             let url = validate_public_https_url(value).ok()?;
-            // Existing extractors remain same-origin. A separate caption
-            // origin must be part of this exact service's reviewed policy.
+            // A built-in provider can propose a caption for later review.
+            // Only the playback ticket can request it after origin approval.
             if url.origin() != origin.origin()
-                && !service.is_some_and(|p| p.validate_cached_response(value, "").is_ok())
+                && !service.is_some_and(|grant| {
+                    grant.is_playback_provider()
+                        || grant.policy.validate_cached_response(value, "").is_ok()
+                })
             {
                 return None;
             }
@@ -181,7 +184,7 @@ fn playable(
     track: &Track,
     guide: Option<&Guide>,
     owner: Option<&Segment>,
-    service: Option<&NetworkPolicy>,
+    service: Option<&Grant>,
 ) -> Result<Selected, String> {
     let url = direct(track)?.ok_or(UNSUPPORTED)?;
     let captions = subtitles(segment, &url, owner, service);
@@ -246,7 +249,7 @@ struct OriginalTrack<'a> {
     rights: &'a VideoQuality,
     segment: &'a Segment,
     guide: Option<&'a Guide>,
-    service: Option<&'a NetworkPolicy>,
+    service: Option<&'a Grant>,
 }
 
 fn extracted(
@@ -448,6 +451,9 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
             },
         };
         let work = response.work;
+        // Validate each proposed resolver once per catalog page. The server
+        // row shows its exact domain before a tap can approve that lookup.
+        let mut sites = HashMap::new();
         for part in &work.parts {
             if !seen_parts.insert(part.key.as_str().to_owned()) {
                 return Err(INVALID.into());
@@ -515,8 +521,24 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         .as_ref()
                         .map(|u| subtitles(segment, u, None, None))
                         .unwrap_or_default();
-                    let entry =
+                    let mut entry =
                         describe(id.clone(), &captions, track, url.as_ref(), guide.as_ref())?;
+                    if online.is_some()
+                        && grant.allows_playback_providers()
+                        && let Some(handle) = links
+                        && let Some(key) = omnira_source_host::content::playback_provider_key(handle)
+                    {
+                        let site = sites.entry(key).or_insert_with(|| {
+                            playback_services::provider(&work, handle)
+                                .ok()
+                                .and_then(|(site, _)| site.strip_prefix("https://").map(str::to_owned))
+                        });
+                        let Some(domain) = site else {
+                            // Ignore an unusable option without losing other servers.
+                            continue;
+                        };
+                        entry.host.clone_from(domain);
+                    }
                     if let Some(target) = selected.filter(|s| s.starts_with(&id)) {
                         if progress.is_some() {
                             return Err(INVALID.into());
@@ -547,7 +569,8 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                             if !network {
                                 return Err(super::DENIED.into());
                             }
-                            let service = grant.playback_service(handle)?;
+                            let mut service =
+                                grant.playback_service(handle, online.as_ref().map(|_| &work))?;
                             let provider = service.as_ref().unwrap_or(grant);
                             if service.is_some() {
                                 // A reader-approved service authorizes playback only.
@@ -561,7 +584,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                         rights: &rights,
                                         segment,
                                         guide: guide.as_ref(),
-                                        service: service.as_ref().map(|g| &g.policy),
+                                        service: service.as_ref(),
                                     },
                                     target,
                                     previews.take(),
@@ -583,6 +606,9 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                         )
                                     },
                                 )?;
+                                if let (Some(chosen), Some(scope)) = (&result, &mut service) {
+                                    scope.bind_playback_media(&chosen.choice.url)?;
+                                }
                                 picked = result.map(|choice| (choice, service));
                             }
                         } else if let Some(extractor) =

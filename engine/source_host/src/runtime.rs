@@ -191,10 +191,27 @@ pub struct InstallationReview {
 
 /// Information from a reader-reviewed service, scoped to a single anonymous
 /// invocation. Indexing receives just display names. An approved link lookup
-/// receives one public manifest, never the other service or any saved settings.
+/// receives one public manifest or the selected provider and reviewed title.
 pub enum PlaybackAccess<'a> {
     Index(&'a [(u8, &'a str)]),
     Selected { slot: u8, manifest: &'a str },
+    Provider { title: Option<&'a str> },
+}
+
+/// The exact public catalog title shown for approval. Never turn an opaque
+/// reference or a URL into extra information sent with a provider lookup.
+pub fn playback_provider_title(title: &str) -> bool {
+    if title.is_empty()
+        || title.len() > 256
+        || title.trim() != title
+        || title.contains(char::is_control)
+        || title.contains("//")
+        || title.contains('\\')
+    {
+        return false;
+    }
+    let lower = title.to_ascii_lowercase();
+    !lower.contains("http:") && !lower.contains("https:") && !lower.contains("www.")
 }
 
 pub struct SourceContext {
@@ -980,7 +997,19 @@ impl WasmSourceHost {
         if !enabled(content::ID) || !enabled(content::RESOLVE_ID) {
             return Err("source.unsupported".into());
         }
-        let lookup = if playback {
+        let provider = matches!(&access, Some(PlaybackAccess::Provider { .. }));
+        let lookup = if provider {
+            if !enabled(crate::capabilities::PLAYBACK_PROVIDERS) {
+                return Err("source.unsupported".into());
+            }
+            content::Lookup::Provider
+        } else if enabled(crate::capabilities::PLAYBACK_PROVIDERS)
+            && content::playback_provider_key(&request.work_key).is_some()
+        {
+            // A provider handle must never fall through to ordinary link
+            // extraction with the broader catalog grant.
+            return Err("source.permission".into());
+        } else if playback {
             if !enabled(content::PLAYBACK_INDEX_ID) || features.extractor_only() {
                 return Err("source.unsupported".into());
             }
@@ -1069,24 +1098,55 @@ impl WasmSourceHost {
                         Arc::clone(&ctx.cancelled),
                     )?;
                 }
+                PlaybackAccess::Provider { title } => {
+                    let key = content::playback_provider_key(&request.work_key)
+                        .ok_or("source.permission")?;
+                    if request.cursor.is_some()
+                        || title.is_some_and(|value| !playback_provider_title(value))
+                    {
+                        return Err("source.permission".into());
+                    }
+                    resolver.transport = playback::provider(
+                        Arc::clone(&resolver.transport),
+                        &ctx.policy,
+                        Arc::clone(&ctx.cancelled),
+                    )?;
+                    ctx.limits.max_requests = ctx.limits.max_requests.min(2);
+                    ctx.limits.max_redirects = 0;
+                    ctx.settings.insert("playback.provider".into(), key.into());
+                    if let Some(title) = title {
+                        ctx.settings.insert("playback.title".into(), title.into());
+                    }
+                }
             }
         }
         ctx.http_cache.bind_owner(id, &digest)?;
-        let bytes = resolver
-            .invoke_active(
+        let bytes = if provider {
+            // Schema defaults and aliases must not replace a reviewed title
+            // or introduce unreviewed settings into this isolated invocation.
+            resolver.invoke(
+                &module,
+                &command,
+                &mut ctx,
+                content::MAX_REPLY_BYTES,
+                Some(&digest),
+            )
+        } else {
+            resolver.invoke_active(
                 &module,
                 Some(&digest),
                 &command,
                 &mut ctx,
                 content::MAX_REPLY_BYTES,
             )
-            .map_err(|error| {
-                if error == media::LIMIT {
-                    content::LIMIT.to_owned()
-                } else {
-                    error
-                }
-            })?;
+        }
+        .map_err(|error| {
+            if error == media::LIMIT {
+                content::LIMIT.to_owned()
+            } else {
+                error
+            }
+        })?;
         let mut response = content::checked_response(&bytes, request, &response_policy, lookup)?;
         crate::broadcast::require(&response.work, enabled(crate::broadcast::ID))?;
         crate::storyboard::apply(

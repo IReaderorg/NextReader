@@ -261,10 +261,16 @@ impl VideoAsset {
             None => (&self.choice.url, self.quality.format.as_deref()),
         };
         let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
-        self.policy()
-            .validate_cached_response(raw, "")
-            .map_err(|_| DENIED)?;
         self.check()?;
+        if subtitle.is_some() && self.extractor.as_ref().is_some_and(Grant::is_playback_provider) {
+            // A candidate caption is never an automatic grant for its host.
+            // Reuse the player's existing per-session destination review.
+            self.media_origin(&url, true)?;
+        } else {
+            self.policy()
+                .validate_cached_response(raw, "")
+                .map_err(|_| DENIED)?;
+        }
         let stream = stream::open(
             &url,
             range,

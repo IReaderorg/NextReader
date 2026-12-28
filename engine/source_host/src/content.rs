@@ -244,6 +244,9 @@ pub fn playback_index(work: &Work) -> bool {
 pub(crate) enum Lookup {
     Standard,
     Extractor,
+    // Selected explicitly by the runtime after reviewing the provider scope.
+    // A handle alone cannot change the authority of an ordinary extractor.
+    Provider,
     Offline { illustrated: bool, playback: bool },
     ResolveIllustrated,
     ResolvePlayback,
@@ -268,6 +271,18 @@ pub fn playback_handle(key: &str) -> bool {
         && key
             .strip_prefix("links.v1.")
             .is_some_and(valid_extractor_key)
+}
+
+/// Identify the selected built-in resolver without granting network access.
+pub fn playback_provider_key(handle: &str) -> Option<&str> {
+    let (key, opaque) = handle.strip_prefix("links.v1.builtin.")?.split_once('.')?;
+    (playback_handle(handle)
+        && (1..=32).contains(&key.len())
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_'))
+        && valid_extractor_key(opaque))
+    .then_some(key)
 }
 
 impl Lookup {
@@ -312,6 +327,89 @@ pub(crate) fn checked_response(
     let response = wire::decode(bytes)?;
     validation::response(&response, request, policy, lookup)?;
     Ok(response)
+}
+
+#[cfg(test)]
+#[test]
+fn provider_handles_have_a_bounded_key_and_a_separate_opaque_selection() {
+    let parse = playback_provider_key;
+    assert_eq!(parse("links.v1.builtin.a-b_2.s1.e2"), Some("a-b_2"));
+    for handle in [
+        "links.v1.a-b_2.s1",
+        "links.v1.builtin..s1",
+        "links.v1.builtin.UPPER.s1",
+        "links.v1.builtin.a.",
+        "links.v1.builtin.a...",
+        "links.v1.builtin.a.https://other.test",
+        "links.v1.builtin.012345678901234567890123456789012.s1",
+    ] {
+        assert_eq!(parse(handle), None);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn only_a_scoped_provider_can_nominate_ungranted_video_and_caption_hosts() {
+    use serde_json::{Value, json};
+
+    let req = Request {
+        work_key: "links.v1.builtin.sample.s1.e2".into(),
+        ..Request::default()
+    };
+    let policy = crate::policy::NetworkPolicy::strict(Vec::new());
+    let check = |page: &Value, lookup| {
+        checked_response(page.to_string().as_bytes(), &req, &policy, lookup)
+    };
+    let video = json!({"key":"v","kind":"video","label":"HD","url":"https://cdn.test/v.m3u8"});
+    let caption = json!({"key":"c","kind":"subtitle","label":"EN","url":"https://cc.test/v.vtt"});
+    let page = json!({
+        "kind":"content", "version":VERSION,
+        "work":{"key":req.work_key,"kind":"series","title":"Title","parts":[{
+            "key":"selection","kind":"episode","title":"Episode","segments":[{
+                "key":"renditions","kind":"video","tracks":[video,caption]
+            }]
+        }]}
+    });
+    assert!(check(&page, Lookup::Provider).is_ok());
+    assert!(check(&page, Lookup::Extractor).is_err());
+    assert!(check(&page, Lookup::Standard).is_err());
+    let reject = |pointer: &str, value| {
+        let mut bad = page.clone();
+        *bad.pointer_mut(pointer).unwrap() = value;
+        assert!(check(&bad, Lookup::Provider).is_err());
+    };
+    for url in [
+        "http://cdn.test/v",
+        "https://name@cdn.test/v",
+        "https://cdn.test:443/v",
+        "https://cdn.test:8443/v",
+        "https://127.0.0.1/v",
+        "https://cdn.local/v",
+        "https://cdn.test/v%0A",
+    ] {
+        reject("/work/parts/0/segments/0/tracks/0/url", json!(url));
+    }
+    let tracks = "/work/parts/0/segments/0/tracks";
+    reject(tracks, json!([caption]));
+    for (field, value) in [
+        ("cast", json!(true)),
+        ("download", json!(true)),
+        ("deferred_key", json!("second")),
+        ("kind", json!("audio")),
+    ] {
+        let mut other = caption.clone();
+        other[field] = value;
+        reject(tracks, json!([video, other]));
+    }
+    let mut extra = page.clone();
+    extra["work"]["aliases"] = json!(["other"]);
+    assert!(check(&extra, Lookup::Provider).is_err());
+    let mut extra = page.clone();
+    extra["next_cursor"] = json!("next");
+    assert!(check(&extra, Lookup::Provider).is_err());
+    let mut extra = page;
+    extra["work"]["metadata"] = json!({"a.b":{"version":1,"values":{"thumbnail":"other"}}});
+    assert!(check(&extra, Lookup::Provider).is_err());
 }
 
 #[cfg(test)]

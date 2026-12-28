@@ -4,7 +4,9 @@ pub(super) mod book;
 
 use super::{
     NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection, host, is_valid_source_id,
-    map_installed, playback_services::{self, Service}, source_guard,
+    map_installed,
+    playback_services::{self, Service},
+    source_guard, validate_public_https_url,
 };
 use omnira_source_host::{content, repository::approve_manifest_origins, runtime::PlaybackAccess};
 use omnira_source_sdk::protocol::ABI_VERSION;
@@ -23,8 +25,10 @@ const INVALID: &str = "source.invalid_response";
 
 enum Playback {
     Disabled,
-    Index(Vec<Service>),
+    Index { services: Vec<Service>, providers: bool },
     Selected(Service),
+    Provider { title: Option<String> },
+    Media,
 }
 
 /// Retain the approved installation fingerprint, never its cookie jar or ordinary settings.
@@ -107,17 +111,20 @@ impl Grant {
 
     /// Only negotiated video installations can contribute reader-owned service
     /// settings. Hold the source guard while joining them to this snapshot.
-    fn attach_services(&mut self, selection: &WasmSourceSelection) -> Result<(), String> {
+    fn attach_services(
+        &mut self,
+        selection: &WasmSourceSelection,
+        providers: bool,
+    ) -> Result<(), String> {
         let guard = source_guard();
         self.current_guarded(&guard)?;
         // inspect_reader has already loaded and negotiated this exact WASM.
         // Do not reopen it or execute guest code while holding the settings lock.
         let data = self.installer.checked_settings(&self.source_id).map_err(|_| STALE)?;
-        self.playback = Playback::Index(playback_services::configured(
-            &data,
-            &self.profile,
-            selection,
-        ));
+        self.playback = Playback::Index {
+            services: playback_services::configured(&data, &self.profile, selection),
+            providers,
+        };
         Ok(())
     }
 
@@ -126,27 +133,58 @@ impl Grant {
     }
 
     pub fn allows_playback_listings(&self) -> bool {
-        matches!(&self.playback, Playback::Index(_))
+        matches!(&self.playback, Playback::Index { .. })
+    }
+
+    pub fn allows_playback_providers(&self) -> bool {
+        matches!(&self.playback, Playback::Index { providers: true, .. })
+    }
+
+    pub fn is_playback_provider(&self) -> bool {
+        matches!(&self.playback, Playback::Provider { .. } | Playback::Media)
+    }
+
+    /// Discard the provider's lookup scope before handing off a single
+    /// rendition. Opening it still requires the player's exact host consent.
+    pub fn bind_playback_media(&mut self, raw: &str) -> Result<(), String> {
+        if matches!(&self.playback, Playback::Provider { .. }) {
+            let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
+            let site = NetworkPolicy::reviewable_origin(&url).map_err(|_| DENIED)?;
+            self.policy = NetworkPolicy::strict(vec![site]);
+            self.playback = Playback::Media;
+        }
+        Ok(())
     }
 
     /// Keep a second, narrower grant for a selected service. Its network
     /// policy is separate from the catalog, but revocation still follows the
     /// original grant, module and reviewed settings in this profile.
-    pub fn playback_service(&self, handle: &str) -> Result<Option<Self>, String> {
-        let Playback::Index(services) = &self.playback else {
+    pub fn playback_service(
+        &self,
+        handle: &str,
+        index: Option<&content::Work>,
+    ) -> Result<Option<Self>, String> {
+        let Playback::Index { services, providers } = &self.playback else {
             return Ok(None);
         };
-        let Some(target) = handle.strip_prefix("links.v1.svc.") else {
+        let (playback, origins) = if *providers && handle.starts_with("links.v1.builtin.") {
+            // Only the fingerprinted, reader-approved online catalog may
+            // propose a resolver. A standalone offline response never can.
+            let (site, title) = playback_services::provider(index.ok_or(DENIED)?, handle)?;
+            (Playback::Provider { title }, vec![site])
+        } else if let Some(target) = handle.strip_prefix("links.v1.svc.") {
+            let slot = match target.split_once('.') {
+                Some(("1", _)) => 1,
+                Some(("2", _)) => 2,
+                _ => return Err(DENIED.into()),
+            };
+            let service = services.iter().find(|s| s.slot == slot).ok_or(DENIED)?;
+            let mut origins = vec![service.origin.clone()];
+            origins.extend_from_slice(&service.media);
+            (Playback::Selected(service.clone()), origins)
+        } else {
             return Ok(None);
         };
-        let slot = match target.split_once('.') {
-            Some(("1", _)) => 1,
-            Some(("2", _)) => 2,
-            _ => return Err(DENIED.into()),
-        };
-        let service = services.iter().find(|s| s.slot == slot).ok_or(DENIED)?;
-        let mut origins = vec![service.origin.clone()];
-        origins.extend_from_slice(&service.media);
         Ok(Some(Self {
             installer: SourceInstaller::new(&self.profile),
             profile: self.profile.clone(),
@@ -156,7 +194,7 @@ impl Grant {
             adult: self.adult,
             digest: self.digest.clone(),
             primary: self.primary.clone(),
-            playback: Playback::Selected(service.clone()),
+            playback,
         }))
     }
 
@@ -202,7 +240,7 @@ impl Grant {
             .any(|entry| entry.id == content::RESOLVE_ID && entry.version == content::VERSION);
         let started = std::time::Instant::now();
         let result = match (&self.playback, playback_index) {
-            (Playback::Index(services), true) if !services.is_empty() => {
+            (Playback::Index { services, .. }, true) if !services.is_empty() => {
                 let names: Vec<_> = services.iter().map(|s| (s.slot, s.origin.as_str())).collect();
                 runtime.resolve_playback_service(wasm, request, &ctx, PlaybackAccess::Index(&names))
             }
@@ -212,7 +250,15 @@ impl Grant {
                 &ctx,
                 PlaybackAccess::Selected { slot: service.slot, manifest: &service.manifest },
             ),
-            (Playback::Selected(_), true) => Err(DENIED.into()),
+            (Playback::Provider { title }, false) => runtime.resolve_playback_service(
+                wasm,
+                request,
+                &ctx,
+                PlaybackAccess::Provider { title: title.as_deref() },
+            ),
+            (Playback::Selected(_) | Playback::Provider { .. }, true) | (Playback::Media, _) => {
+                Err(DENIED.into())
+            }
             (_, true) => runtime.resolve_playback_index(wasm, request, &mut ctx),
             (_, false) if online => runtime.resolve_content(wasm, request, &mut ctx),
             (_, false) => runtime.content(wasm, request, &ctx),
@@ -259,6 +305,46 @@ impl Grant {
         }
         Ok(())
     }
+}
+
+#[test]
+fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
+    use super::{browser_tests::fixture, install_from_bytes, uninstall_source};
+    let root = tempfile::tempdir().expect("profile");
+    let dir = root.path().to_str().expect("path");
+    let catalog = "https://fixture.example.test";
+    let resolver = "https://resolver.example.test";
+    let media = "https://video.example.test";
+    let row = install_from_bytes(dir, &fixture(), vec![catalog.into()], vec![]).unwrap();
+    let selection = WasmSourceSelection::from(&row);
+    let mut owner = Grant::authority(dir, &selection).unwrap();
+    let handle = "links.v1.builtin.example.movie.tt9";
+    let mut work = content::Work::default();
+    work.metadata.insert(
+        "omnira.playback.provider.example".into(),
+        content::MetadataValue {
+            version: 1,
+            values: [("origin".into(), resolver.into())].into(),
+        },
+    );
+    // A legacy installation's opaque link keeps its old interpretation.
+    owner.attach_services(&selection, false).unwrap();
+    assert!(owner.playback_service(handle, Some(&work)).unwrap().is_none());
+    owner.attach_services(&selection, true).unwrap();
+    assert!(owner.playback_service(handle, None).is_err());
+    let mut chosen = owner.playback_service(handle, Some(&work)).unwrap().unwrap();
+    assert!(chosen.policy.validate_cached_response(catalog, "").is_err());
+    assert!(chosen.policy.validate_cached_response(resolver, "").is_ok());
+    assert!(chosen.policy.validate_cached_response(media, "").is_err());
+    assert!(chosen.bind_playback_media("https://127.0.0.1/main.mp4").is_err());
+    chosen.bind_playback_media(&format!("{media}/main.mp4")).unwrap();
+    assert!(chosen.policy.validate_cached_response(media, "").is_ok());
+    assert!(chosen.policy.validate_cached_response(resolver, "").is_err());
+    assert!(chosen.policy.validate_cached_response("https://cc.example.test/sub.vtt", "").is_err());
+    assert!(owner.policy.validate_cached_response(media, "").is_err());
+    assert!(owner.policy.validate_cached_response(resolver, "").is_err());
+    uninstall_source(dir, &row.id).unwrap();
+    assert!(chosen.current().is_err());
 }
 
 pub(super) struct Extraction {
