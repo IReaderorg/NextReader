@@ -341,9 +341,10 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
     let catalog = "https://fixture.example.test";
     let resolver = "https://resolver.example.test";
     let media = "https://video.example.test";
-    let row = install_from_bytes(dir, &fixture(), vec![catalog.into()], vec![]).unwrap();
+    let row =
+        install_from_bytes(dir, &fixture(), vec![catalog.into()], vec![]).expect("install fixture");
     let selection = WasmSourceSelection::from(&row);
-    let mut owner = Grant::authority(dir, &selection).unwrap();
+    let mut owner = Grant::authority(dir, &selection).expect("catalog grant");
     let handle = "links.v1.builtin.example.movie.tt9";
     let mut work = content::Work::default();
     work.metadata.insert(
@@ -354,19 +355,23 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
         },
     );
     // A legacy installation's opaque link keeps its old interpretation.
-    owner.attach_services(&selection, false).unwrap();
+    owner
+        .attach_services(&selection, false)
+        .expect("legacy services");
     assert!(
         owner
             .playback_service(handle, Some(&work))
-            .unwrap()
+            .expect("legacy playback lookup")
             .is_none()
     );
-    owner.attach_services(&selection, true).unwrap();
+    owner
+        .attach_services(&selection, true)
+        .expect("provider services");
     assert!(owner.playback_service(handle, None).is_err());
     let mut chosen = owner
         .playback_service(handle, Some(&work))
-        .unwrap()
-        .unwrap();
+        .expect("provider lookup")
+        .expect("selected provider");
     assert!(chosen.policy.validate_cached_response(catalog, "").is_err());
     assert!(chosen.policy.validate_cached_response(resolver, "").is_ok());
     assert!(chosen.policy.validate_cached_response(media, "").is_err());
@@ -377,7 +382,7 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
     );
     chosen
         .bind_playback_media(&format!("{media}/main.mp4"))
-        .unwrap();
+        .expect("bind reviewed media origin");
     assert!(chosen.policy.validate_cached_response(media, "").is_ok());
     assert!(
         chosen
@@ -393,7 +398,7 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
     );
     assert!(owner.policy.validate_cached_response(media, "").is_err());
     assert!(owner.policy.validate_cached_response(resolver, "").is_err());
-    uninstall_source(dir, &row.id).unwrap();
+    uninstall_source(dir, &row.id).expect("uninstall fixture");
     assert!(chosen.current().is_err());
 }
 
