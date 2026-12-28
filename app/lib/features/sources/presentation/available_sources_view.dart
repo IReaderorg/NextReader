@@ -89,6 +89,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
   AvailableSourceItem? _installing;
   AvailableSourceItem? _removing;
   AvailableSourceItem? _failed;
+  // A failed receipt stays blocked even when a different package is handled.
+  final _rejected = <AvailableSourceItem, SourceInstallIssue>{};
   String Function(AppStrings)? _progress;
   bool get _busy => _progress != null || _loading || _removing != null;
 
@@ -140,6 +142,37 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         identical(security, SecurityScope.maybeOf(context)) &&
         security?.sealed != true &&
         security?.coverSession == session;
+  }
+
+  bool _needsRefresh(SourceInstallIssue? issue) =>
+      issue == SourceInstallIssue.mismatch ||
+      issue == SourceInstallIssue.releaseIntegrity ||
+      issue == SourceInstallIssue.releaseExpired ||
+      issue == SourceInstallIssue.changed ||
+      issue == SourceInstallIssue.package;
+
+  bool _canUse(AvailableSourceItem item, {bool reviewOnly = false}) =>
+      (reviewOnly || !_rejected.containsKey(item)) &&
+      _directory.active(item.repository) &&
+      !_warnings.any((warning) => identical(warning.pin, item.repository));
+
+  void _publishCatalog() {
+    if (!_reviewed ||
+        _warnings.isNotEmpty ||
+        _rejected.isNotEmpty ||
+        _needsRefresh(_updateIssue) ||
+        _updateIssue == SourceInstallIssue.reload) {
+      return;
+    }
+    widget.onCatalogChanged?.call(
+      _items
+          .where(
+            (item) =>
+                _directory.active(item.repository) &&
+                _registry.allows(item.entry.requiresAdultAccess),
+          )
+          .toList(growable: false),
+    );
   }
 
   Future<void> _refresh({RepositoryPin? reviewedPin}) async {
@@ -216,19 +249,11 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       setState(() {
         _items = collected;
         _warnings = warnings;
+        // Retained names from failed pins are still read-only via _warnings.
+        _rejected.clear();
         _reviewed = true;
       });
-      if (warnings.isEmpty) {
-        widget.onCatalogChanged?.call(
-          collected
-              .where(
-                (item) =>
-                    _directory.active(item.repository) &&
-                    _registry.allows(item.entry.requiresAdultAccess),
-              )
-              .toList(growable: false),
-        );
-      }
+      _publishCatalog();
     } finally {
       if (mounted && generation == _generation) {
         setState(() {
@@ -248,6 +273,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         _reviewed = false;
         _warnings = const [];
         _directoryFailed = false;
+        _rejected.clear();
         _updateIssue = null;
         _failed = null;
         if (_installing == null) _progress = null;
@@ -318,8 +344,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       return;
     }
     if (!_items.contains(item) ||
-        _warnings.any((warning) => identical(warning.pin, item.repository)) ||
-        !_directory.active(item.repository) ||
+        !_canUse(item, reviewOnly: !canInstall) ||
         !identical(expected, _registry.find(entry.id))) {
       notify(context, context.l10n.sourceRecoveryUnavailable);
       return;
@@ -366,7 +391,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     final current = _currentReview();
     if (!current()) return;
     if (!identical(snapshot, _registry.entries) ||
-        updates.any((item) => !_directory.active(item.repository))) {
+        updates.any((item) => !_canUse(item))) {
       notify(context, context.l10n.sourceRecoveryUnavailable);
       return;
     }
@@ -446,6 +471,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     Source? receipt;
     var updated = 0;
     SourceInstallIssue? issue;
+    final rejected = <AvailableSourceItem, SourceInstallIssue>{};
+    // A tab switch can dispose this view before a late integrity failure.
+    // Do not let a new view restore the pending receipt during that gap.
+    widget.onCatalogChanged?.call(null);
     setState(() {
       _updateIssue = null;
       _failed = null;
@@ -487,8 +516,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           updated++;
         } catch (error) {
           final failure = SourceInstallIssue.from(error);
-          if (issue == null || failure == SourceInstallIssue.mismatch) {
-            issue = failure;
+          if (_needsRefresh(failure)) {
+            rejected[item] = failure;
+          } else {
+            issue ??= failure;
           }
         }
       }
@@ -508,6 +539,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         setState(() {
           _installing = null;
           _progress = null;
+          if (generation == _generation) _rejected.addAll(rejected);
           if (generation == _generation || issue == SourceInstallIssue.reload) {
             _updateIssue = issue;
             _failed = !batch && issue != null ? items.single : null;
@@ -516,6 +548,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       }
     }
     if (!mounted || !current()) return;
+    _publishCatalog();
     if (batch) {
       notify(context, context.l10n.sourceInstallUpdated(updated, items.length));
     } else if (issue == null && receipt != null) {
@@ -546,12 +579,14 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
   Future<void> _retryReload() async {
     if (_busy || _updateIssue != SourceInstallIssue.reload) return;
     final generation = _generation;
+    final current = _currentReview();
     setState(() => _loading = true);
     try {
       await _registry.reload();
       if (mounted && generation == _generation) {
         _updateIssue = null;
         _failed = null;
+        if (current()) _publishCatalog();
       }
     } catch (_) {
       // Keep the read-only retry. Reinstalling could repeat a committed write.
@@ -667,7 +702,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               .putIfAbsent(s.sourceInstallLanguage(entry.language), () => [])
               .add(item);
         }
-        final separate = updates.any(
+        final batch = _rejected.isEmpty
+            ? updates
+            : updates.where((item) => !_rejected.containsKey(item)).toList();
+        final separate = batch.any(
           (item) => item.entry.dependencyPlan.isNotEmpty,
         );
         final langKeys = byLanguage.keys.toList()..sort();
@@ -701,12 +739,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               (isInstalled || otherRepository || !entry.installable);
           final busy =
               identical(_installing, item) || identical(_removing, item);
-          final issue = identical(_failed, item) ? _updateIssue : null;
-          final needsRefresh =
-              issue == SourceInstallIssue.mismatch ||
-              issue == SourceInstallIssue.releaseExpired ||
-              issue == SourceInstallIssue.changed ||
-              issue == SourceInstallIssue.package;
+          final issue =
+              _rejected[item] ??
+              (identical(_failed, item) ? _updateIssue : null);
+          final needsRefresh = _needsRefresh(issue);
           final canRetry =
               issue == SourceInstallIssue.network ||
               issue == SourceInstallIssue.timeout ||
@@ -760,15 +796,14 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             );
           }
           return SourcePackageTile(
-            leading: stale
+            leading: stale || needsRefresh
                 ? SourceBadge(entry.name)
                 : SourceBadge.repository(
                     _registry,
                     _backend,
                     item.repository.url,
                     entry,
-                    active: () =>
-                        !_loading && _directory.active(item.repository),
+                    active: () => !_loading && _canUse(item),
                   ),
             title: Row(
               children: [
@@ -965,17 +1000,17 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                       ),
                     ),
                   ),
-                  if (updates.length > 1 && !separate)
+                  if (batch.length > 1 && !separate)
                     TextButton(
                       onPressed: _busy
                           ? null
-                          : () => _updateAll(updates, snapshot),
-                      child: Text(s.sourceInstallUpdateAll(updates.length)),
+                          : () => _updateAll(batch, snapshot),
+                      child: Text(s.sourceInstallUpdateAll(batch.length)),
                     ),
                 ],
               ),
             ),
-            if (updates.length > 1 && separate)
+            if (batch.length > 1 && separate)
               Text(
                 s.sourceDependencyIndividual,
                 style: theme.textTheme.bodySmall,

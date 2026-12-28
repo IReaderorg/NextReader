@@ -27,6 +27,7 @@ struct Offer<'a> {
     previous: bool,
     held: bool,
     compatible: bool,
+    managed: bool,
     plan: Vec<Member<'a>>,
 }
 
@@ -186,6 +187,7 @@ fn offers<'a>(
             previous,
             held,
             compatible,
+            managed: index.policy.managed() || index.policy.policy.mirror_url.is_some(),
             plan,
         });
     }
@@ -308,10 +310,15 @@ pub fn screenshot(dir: &str, url: &str, release: &str, index: u32) -> Result<Vec
     selected(dir, url, release, |_, _| Ok(thumbnail))
 }
 
-fn download(entry: &RepoSourceEntry, size: Option<u32>) -> Result<Vec<u8>, String> {
+fn download(entry: &RepoSourceEntry, size: Option<u32>, managed: bool) -> Result<Vec<u8>, String> {
     let limit = size.map_or(MAX_WASM_DOWNLOAD_BYTES, |n| n as usize);
-    let bytes =
-        download_public_https(&entry.wasm_url, limit, &*icons::TRANSPORT).map_err(|_| NETWORK)?;
+    let fresh = if managed {
+        None
+    } else {
+        super::branch_request(&entry.wasm_url)
+    };
+    let address = fresh.as_deref().unwrap_or(&entry.wasm_url);
+    let bytes = download_public_https(address, limit, &*icons::TRANSPORT).map_err(|_| NETWORK)?;
     if size.is_some_and(|n| n as usize != bytes.len()) || sha256_hex(&bytes) != entry.sha256 {
         return Err(INTEGRITY.into());
     }
@@ -350,18 +357,18 @@ pub fn install_set(
         return Err(DENIED.into());
     }
     let _slot = INSTALLING.try_lock().map_err(|_| "repository.busy")?;
-    let (nonce, requests) = {
+    let (nonce, requests, managed) = {
         let _guard = source_guard();
         let nonce = fetch::current(dir, url)?.nonce.clone();
-        let requests = selected(dir, url, release, |offer, primary| {
+        selected(dir, url, release, |offer, primary| {
             offer.eligible(dir, primary)?;
-            Ok(offer
+            let requests = offer
                 .approved_modules(members)?
                 .into_iter()
                 .map(|row| (row.entry.clone(), row.size))
-                .collect::<Vec<_>>())
-        })?;
-        (nonce, requests)
+                .collect::<Vec<_>>();
+            Ok((nonce, requests, offer.managed))
+        })?
     };
     let mut blobs = BTreeMap::<String, Vec<u8>>::new();
     let mut total = 0usize;
@@ -378,7 +385,7 @@ pub fn install_set(
             }
             continue;
         }
-        let bytes = download(entry, *size)?;
+        let bytes = download(entry, *size, managed)?;
         total = total.saturating_add(bytes.len());
         if total > MAX_DOWNLOAD {
             return Err(LIMIT.into());
@@ -434,7 +441,7 @@ pub fn install(
     if !approved {
         return Err(DENIED.into());
     }
-    let (entry, size, rollback) = {
+    let (entry, size, rollback, managed) = {
         let _guard = source_guard();
         selected(dir, url, release, |offer, primary| {
             offer.eligible(dir, primary)?;
@@ -445,13 +452,14 @@ pub fn install(
                 offer.row.entry.clone(),
                 offer.row.size,
                 offer.rollback.is_some(),
+                offer.managed,
             ))
         })?
     };
     let bytes = if rollback {
         None
     } else {
-        Some(download(&entry, size)?)
+        Some(download(&entry, size, managed)?)
     };
     let art = entry
         .icon_url

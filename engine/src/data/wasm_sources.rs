@@ -481,7 +481,10 @@ fn download_public_https(
     let resp = client.send_once(
         &validated,
         "GET",
-        &[("Accept".into(), "*/*".into())],
+        &[
+            ("Accept".into(), "*/*".into()),
+            ("Cache-Control".into(), "no-cache".into()),
+        ],
         None,
         Duration::from_secs(20),
         max_bytes,
@@ -591,7 +594,8 @@ pub(super) fn download_package(url: &str, max_bytes: usize) -> Result<Vec<u8>, S
 }
 
 pub fn fetch_repository_index(url: &str) -> Result<WasmRepoIndex, String> {
-    let bytes = download_package(url, MAX_REPO_INDEX_BYTES)?;
+    let fresh = repositories::branch_request(url);
+    let bytes = download_package(fresh.as_deref().unwrap_or(url), MAX_REPO_INDEX_BYTES)?;
     let (parsed, _) = parse_repository_with_icons(&bytes, url)?;
     map_index(parsed, &bytes)
 }
@@ -914,7 +918,13 @@ fn install_repository_module(
         repositories::allow_legacy(dir, repository_url.as_deref(), wasm_url, verification)?;
         review()?
     };
-    let bytes = download(wasm_url, MAX_WASM_DOWNLOAD_BYTES)?;
+    // Only change the transport URL for unmanaged repository files. The
+    // reviewed origin, expected digest and saved repository stay unchanged.
+    let fresh = match verification {
+        WasmVerification::Repository { .. } => repositories::branch_request(wasm_url),
+        WasmVerification::Digest(_) => None,
+    };
+    let bytes = download(fresh.as_deref().unwrap_or(wasm_url), MAX_WASM_DOWNLOAD_BYTES)?;
     // Only an explicitly selected, digest-matching package can use the
     // current review. All network and decoding complete outside the guard.
     let artwork = match (verification, repository_url.as_deref(), icon_url) {

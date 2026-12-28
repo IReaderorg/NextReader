@@ -659,6 +659,132 @@ void main() {
     },
   );
 
+  testWidgets(
+    'integrity failure needs a reviewed refresh and new package approval',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(640, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      WasmRepoEntry listing(int version) => WasmRepoEntry(
+        id: 'example.new',
+        name: 'New source',
+        language: 'en',
+        version: version,
+        abi: supportedWasmAbi,
+        adult: false,
+        origins: ['https://v$version.example.org'],
+        coverOrigins: ['https://covers$version.example.org'],
+        wasmUrl: 'https://sources.example.org/new.wasm',
+        sha256: (version == 2 ? 'd' : 'e') * 64,
+      );
+
+      final old = listing(2);
+      final fresh = listing(3);
+      List<AvailableSourceItem>? catalog;
+      final (backend, registry, updates) = await _mountUpdates(
+        tester,
+        uninstalled: [old],
+        onCatalogChanged: (rows) => catalog = rows,
+      );
+      final s = tester.element(find.byType(AvailableSourcesView)).l10n;
+      final repo = backend.fetches.single;
+      final row = find.widgetWithText(ListTile, old.name);
+      Finder inRow(String label) =>
+          find.descendant(of: row, matching: find.text(label));
+      final dialog = find.byType(AlertDialog);
+      final confirm = find.descendant(
+        of: dialog,
+        matching: find.text(s.refresh),
+      );
+      expect(catalog!.last.entry, same(old));
+      backend.installFailure = SourceIssue.releaseIntegrity;
+      await tapVisible(tester, inRow(s.install));
+      expect(find.textContaining(old.sha256), findsOneWidget);
+      await tapVisible(tester, find.text(s.sourceRecoveryApprove));
+      expect(inRow(s.repoReleaseIntegrity), findsOneWidget);
+      expect(inRow(s.install), findsNothing);
+      expect(catalog, isNull);
+      expect(backend.requests, [old.id]);
+
+      await tapVisible(tester, inRow(s.refresh));
+      expect(find.textContaining(repo.origin), findsOneWidget);
+      expect(find.text(s.sourceRecoveryApprove), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(backend.fetches, [repo]);
+      expect(inRow(s.refresh), findsOneWidget);
+
+      // Another successful operation cannot make the rejected receipt usable.
+      backend.installFailure = null;
+      await tapVisible(tester, find.text(updates.first.name));
+      await tapVisible(tester, find.text(s.sourceRecoveryApprove));
+      expect(inRow(s.refresh), findsOneWidget);
+      expect(catalog, isNull);
+      backend.failRefresh = true;
+      await tapVisible(tester, find.text(old.name));
+      await tapVisible(tester, confirm);
+      expect(backend.fetches, [repo, repo]);
+      expect(inRow(s.install), findsNothing);
+      expect(tester.widget<ListTile>(row).onTap, isNull);
+      expect(catalog, isNull);
+      expect(registry.find(old.id), isNull);
+
+      backend
+        ..failRefresh = false
+        ..index = WasmRepoIndex(
+          repoVersion: 1,
+          name: 'Catalog',
+          sources: [...updates, fresh],
+        );
+      await tapVisible(
+        tester,
+        find.descendant(of: row, matching: find.byTooltip(s.tryAgain)),
+      );
+      await tapVisible(tester, confirm);
+      expect(backend.fetches, [repo, repo, repo]);
+      expect(catalog!.last.entry, same(fresh));
+      expect(inRow(s.sourceInstallVersion(3)), findsOneWidget);
+      await tapVisible(tester, inRow(s.install));
+      expect(find.textContaining(old.sha256), findsNothing);
+      for (final value in [
+        fresh.sha256,
+        ...fresh.origins,
+        ...fresh.coverOrigins,
+      ]) {
+        expect(find.textContaining(value), findsOneWidget);
+      }
+      expect(backend.requests, [old.id, updates.first.id]);
+      await tapVisible(tester, find.text(s.sourceRecoveryApprove));
+      expect(backend.requests, [old.id, updates.first.id, fresh.id]);
+      final installed = registry.find(fresh.id)!.source;
+      expect(installed.version, fresh.version);
+      expect(installed.sha256, fresh.sha256);
+      expect(installed.origins, fresh.origins);
+      expect(installed.coverOrigins, fresh.coverOrigins);
+    },
+  );
+
+  testWidgets('a failed batch cannot submit rejected packages again', (
+    tester,
+  ) async {
+    final (backend, registry, updates) = await _mountUpdates(tester);
+    final s = tester.element(find.byType(AvailableSourcesView)).l10n;
+    backend.installFailure = SourceIssue.releaseIntegrity;
+    await tapVisible(tester, find.text(s.sourceInstallUpdateAll(2)));
+    await tapVisible(tester, find.text(s.sourceInstallApproveUpdates));
+    expect(backend.requests, updates.map((entry) => entry.id));
+    expect(find.text(s.sourceInstallUpdateAll(2)), findsNothing);
+    expect(find.text(s.update), findsNothing);
+    for (final entry in updates) {
+      final row = find.widgetWithText(ListTile, entry.name);
+      expect(
+        find.descendant(of: row, matching: find.text(s.refresh)),
+        findsOneWidget,
+      );
+      expect(registry.find(entry.id)!.source.version, 1);
+    }
+    expect(backend.fetches, hasLength(1));
+  });
+
   testWidgets('retrying a failed update asks for the exact grants again', (
     tester,
   ) async {

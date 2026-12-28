@@ -173,7 +173,10 @@ fn request(address: &str, validator: Option<&(String, String)>) -> Result<RawHtt
     let target = policy
         .validate_request_url(url.as_str(), false)
         .map_err(|_| INVALID)?;
-    let mut headers = vec![("Accept".into(), "application/json".into())];
+    let mut headers = vec![
+        ("Accept".into(), "application/json".into()),
+        ("Cache-Control".into(), "no-cache".into()),
+    ];
     if let Some(header) = validator {
         headers.push(header.clone());
     }
@@ -221,8 +224,18 @@ fn fetch_with(
         (saved, previous, flight)
     };
     let address = saved.policy.mirror_url.as_deref().unwrap_or(&url);
-    let validator = previous.as_ref().and_then(|old| old.validator.as_ref());
-    let response = send(address, validator)?;
+    // Validators belong to the original address. A fresh branch URL needs
+    // its own response body, even if the previous read supplied an ETag.
+    let fresh = if saved.managed() || saved.policy.mirror_url.is_some() {
+        None
+    } else {
+        super::branch_request(address)
+    };
+    let validator = previous
+        .as_ref()
+        .filter(|_| fresh.is_none())
+        .and_then(|old| old.validator.as_ref());
+    let response = send(fresh.as_deref().unwrap_or(address), validator)?;
     let (bytes, validator, signature) = match response.status {
         304 if validator.is_some() && response.body.is_empty() => {
             let old = previous.as_ref().ok_or(STALE)?;

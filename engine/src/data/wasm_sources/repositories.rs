@@ -53,6 +53,36 @@ fn primary(raw: &str) -> Result<String, String> {
     Ok(url)
 }
 
+/// GitHub serves branches through a shared cache. A branch update can replace
+/// the index and a module at different times. Give each explicit read of a
+/// mutable raw file a fresh transport cache key. Never persist this URL, send
+/// review tokens, alter a caller's query or change the target of a signed read.
+pub(super) fn branch_request(raw: &str) -> Option<String> {
+    let mut url = validate_public_https_url(raw).ok()?;
+    if url.host_str() != Some("raw.githubusercontent.com")
+        || url.port().is_some()
+        || url.query().is_some()
+        || !(url.path().ends_with(".json") || url.path().ends_with(".wasm"))
+    {
+        return None;
+    }
+    let mut path = url.path_segments()?;
+    let reference = path.nth(2)?;
+    if reference.is_empty()
+        || (reference.len() == 40 && reference.bytes().all(|b| b.is_ascii_hexdigit()))
+        || (reference == "refs" && (path.next()? != "heads" || path.next()?.is_empty()))
+        || path.next()?.is_empty()
+    {
+        return None;
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_millis();
+    url.set_query(Some(&format!("omnira_refresh={stamp}")));
+    (url.as_str().len() <= 4096).then(|| url.to_string())
+}
+
 fn random() -> Result<String, String> {
     let mut nonce = [0; 32];
     getrandom::fill(&mut nonce).map_err(|_| STORAGE)?;
@@ -60,3 +90,31 @@ fn random() -> Result<String, String> {
 }
 
 use omnira_source_host::repository::releases::hex;
+
+#[test]
+fn branch_reads_keep_the_reviewed_path_and_leave_pins_and_queries_alone() {
+    let raw = "https://raw.githubusercontent.com/fixture/packages";
+    for path in [
+        "repo/index.min.json",
+        "refs/heads/repo/index.json",
+        "repo/wasm/fixture.wasm",
+    ] {
+        let address = format!("{raw}/{path}");
+        let request = branch_request(&address).expect("branch request");
+        let (base, query) = request.split_once('?').expect("cache key");
+        assert_eq!(base, address);
+        assert!(query.starts_with("omnira_refresh="));
+    }
+    for address in [
+        format!("{raw}/{}/index.json", "a".repeat(40)),
+        format!("{raw}/refs/tags/v1/index.json"),
+        format!("{raw}/repo/index.json?channel=stable"),
+        format!("{raw}/repo/index.json.sig"),
+        format!("{raw}/repo/index.json#fragment"),
+        "https://raw.githubusercontent.com.example.test/org/repo/main/index.json".into(),
+        "https://raw.githubusercontent.com:8443/org/repo/main/index.json".into(),
+        "https://packages.example.test/fixture/packages/repo/wasm/fixture.wasm".into(),
+    ] {
+        assert!(branch_request(&address).is_none());
+    }
+}
