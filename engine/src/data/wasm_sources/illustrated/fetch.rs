@@ -460,11 +460,21 @@ impl HttpTransport for Wire<'_> {
         if !self.saving {
             // A redirect is never stored. It can restrict, never confer, the
             // final anonymous image's cacheability or durable download rights.
-            let lifetime = freshness::lifetime(
-                &response.headers,
-                self.allow_default || response.status != 200,
-                now()?,
-            );
+            let lifetime = if url.query().is_some()
+                || url.fragment().is_some()
+                || headers.iter().any(|(name, _)| {
+                    name.eq_ignore_ascii_case("cookie") || name.eq_ignore_ascii_case("authorization")
+                })
+            {
+                // A public-looking image may be redirected to a signed URL.
+                0
+            } else {
+                freshness::lifetime(
+                    &response.headers,
+                    self.allow_default || response.status != 200,
+                    now()?,
+                )
+            };
             self.ttl.fetch_min(lifetime, Ordering::Relaxed);
         }
         self.remaining
