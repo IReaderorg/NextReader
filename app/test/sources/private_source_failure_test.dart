@@ -6,6 +6,7 @@ import 'package:omnira/features/downloads/download_services.dart';
 import 'package:omnira/features/sources/data/source_errors.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/source_video.dart';
 import 'package:omnira/features/sources/domain/use_cases.dart';
 import 'package:omnira/features/sources/presentation/details_page.dart';
 import 'package:omnira/features/sources/presentation/source_install_controls.dart';
@@ -43,6 +44,28 @@ class _Catalog extends TestCatalog {
 }
 
 void main() {
+  test(
+    'server resolution preserves safe reasons without showing raw errors',
+    () {
+      final absent = playbackAdapterFailure(const RpcFailure('source.removed'));
+      final empty = playbackAdapterFailure('source.unavailable');
+      expect(absent.sourceIssue, SourceIssue.removed);
+      expect(empty.sourceIssue, SourceIssue.contentUnavailable);
+      expect(
+        playbackAdapterFailure('source.network').sourceIssue,
+        SourceIssue.network,
+      );
+      expect(
+        playbackAdapterFailure('source.permission').issue,
+        PlaybackIssue.permission,
+      );
+      expect(playbackAdapterFailure(absent), same(absent));
+      final untrusted = playbackAdapterFailure('source.removed $_private');
+      expect(untrusted.sourceIssue, isNull);
+      expect(untrusted.toString(), 'video.unavailable');
+    },
+  );
+
   testWidgets(
     'verification never assumes a browser handoff or replays search',
     (tester) async {

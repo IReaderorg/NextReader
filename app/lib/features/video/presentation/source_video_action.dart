@@ -16,7 +16,7 @@ import '../../sources/domain/source.dart';
 import '../../sources/domain/source_video.dart';
 import '../../sources/domain/use_cases.dart';
 import '../../sources/presentation/source_recovery.dart';
-import 'video_player_options.dart' show playbackIssueLabel;
+import 'video_player_options.dart' show VideoLookupIssue, playbackIssueLabel;
 import 'video_player_page.dart';
 
 /// Both entry points resolve the current installation, never a stored URL
@@ -236,7 +236,9 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
           ? s.bookListen
           : selection.review != null ||
                 selection.episodes.length == 1 &&
-                    selection.episodes.single.choices.any((item) => item.deferred)
+                    selection.episodes.single.choices.any(
+                      (item) => item.deferred,
+                    )
           ? s.videoServers
           : selection.episodes.length == 1
           ? s.videoWatch
@@ -245,7 +247,8 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
         final owner = widget._bookContext ?? context;
         if (_opening ||
             !owner.mounted ||
-            WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed) {
           return;
         }
         final request = _selection;
@@ -426,7 +429,8 @@ class _VideoChoicesState extends State<_VideoChoices>
   bool get _searchable => _episodes.length >= 6;
   bool _busy = false;
   PlaybackIssue? _issue;
-  ({PlaybackEpisode episode, PlaybackEdition server})? _failedLookup;
+  ({String episodeKey, PlaybackEdition server, VideoLookupIssue issue})?
+  _failedLookup;
   late PlaybackCatalogReview? _initialReview = widget.selection.review;
   late bool _online = widget.selection.review != null;
   late bool _needsLookup = widget.selection.review != null;
@@ -656,6 +660,16 @@ class _VideoChoicesState extends State<_VideoChoices>
     super.dispose();
   }
 
+  void _lookupFailed(
+    PlaybackEpisode episode,
+    PlaybackEdition server,
+    VideoLookupIssue issue,
+  ) {
+    if (issue.denied) _resolved.remove(server.id);
+    _issue = null;
+    _failedLookup = (episodeKey: episode.key, server: server, issue: issue);
+  }
+
   void _expand(
     VideoOptionSource backend,
     PlaybackEpisode episode,
@@ -714,12 +728,12 @@ class _VideoChoicesState extends State<_VideoChoices>
           },
           onError: (Object error, StackTrace _) {
             if (mounted && rev == _revision) {
-              if (error is PlaybackFailure &&
-                  error.issue == PlaybackIssue.permission) {
-                _resolved.remove(choice.id);
-              }
-              _failed(error, lookup: (episode: episode, server: choice));
-              setState(_cancelResolution);
+              setState(() {
+                if (current()) {
+                  _lookupFailed(episode, choice, VideoLookupIssue.from(error));
+                }
+                _cancelResolution();
+              });
               _refreshIfDue();
             }
           },
@@ -728,9 +742,12 @@ class _VideoChoicesState extends State<_VideoChoices>
               setState(() {
                 if (received) {
                   _resolved[choice.id] = results.values.toList(growable: false);
-                } else if (!declined) {
-                  _issue = PlaybackIssue.unavailable;
-                  _failedLookup = (episode: episode, server: choice);
+                } else if (!declined && current()) {
+                  _lookupFailed(
+                    episode,
+                    choice,
+                    const VideoLookupIssue.empty(),
+                  );
                 }
                 _resolving = null;
                 _pending = null;
@@ -752,7 +769,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     if (_asking || !owner.mounted || !current() || !_authorized) return false;
     final request = _revision;
     final launch = _launchSession;
-    _asking = true;
+    setState(() => _asking = true);
     try {
       final accepted = await confirmReaderAction(
         owner,
@@ -779,9 +796,11 @@ class _VideoChoicesState extends State<_VideoChoices>
           current() &&
           _authorized;
     } finally {
-      if (request == _revision) {
-        _approval = null;
-        _asking = false;
+      if (mounted && request == _revision) {
+        setState(() {
+          _approval = null;
+          _asking = false;
+        });
       }
     }
   }
@@ -842,19 +861,13 @@ class _VideoChoicesState extends State<_VideoChoices>
       ModalRoute.of(context)?.isCurrent == true &&
       SecurityScope.maybeOf(context)?.sealed != true;
 
-  void _failed(
-    Object error, {
-    ({PlaybackEpisode episode, PlaybackEdition server})? lookup,
-  }) {
+  void _failed(Object error) {
     if (!mounted) return;
     setState(() {
       _issue = error is PlaybackFailure
           ? error.issue
           : PlaybackIssue.unavailable;
-      _failedLookup =
-          _issue == PlaybackIssue.busy || _issue == PlaybackIssue.unavailable
-          ? lookup
-          : null;
+      _failedLookup = null;
     });
   }
 
@@ -952,7 +965,9 @@ class _VideoChoicesState extends State<_VideoChoices>
       final setup =
           approved &&
           episodes.isNotEmpty &&
-          episodes.every((row) => row.broadcast == null && row.choices.isEmpty) &&
+          episodes.every(
+            (row) => row.broadcast == null && row.choices.isEmpty,
+          ) &&
           await SourceRecovery.needsPlaybackSetup(
             selection.registry,
             selection.source,
@@ -1087,7 +1102,11 @@ class _VideoChoicesState extends State<_VideoChoices>
           choice,
         );
       } catch (error) {
-        if (currentSession()) _failed(error);
+        if (currentSession() && _authorized) {
+          setState(() {
+            _lookupFailed(episode, choice, VideoLookupIssue.from(error));
+          });
+        }
         return;
       } finally {
         if (mounted) setState(() => _busy = false);
@@ -1106,7 +1125,8 @@ class _VideoChoicesState extends State<_VideoChoices>
     final s = context.l10n;
     // A preview returned in response to a deferred row was never displayed.
     // Even if it happens to use the resolver host it needs its own decision.
-    final approved = tappedHost == choice.host ||
+    final approved =
+        tappedHost == choice.host ||
         await _review(
           context,
           choice.audioOnly ? s.bookListen : s.videoWatch,
@@ -1392,7 +1412,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     final title = EditionInfo.choiceTitle(s, item);
     final resolving = item.deferred && _resolving == item.id;
     final request = _revision;
-    return ListTile(
+    final tile = ListTile(
       focusNode: row.key == _revealedKey && row.choices.first == item
           ? _episodeFocus
           : null,
@@ -1412,7 +1432,7 @@ class _VideoChoicesState extends State<_VideoChoices>
             Text(s.videoSubtitleList(item.subtitles.join(', '))),
         ],
       ),
-      trailing: resolving
+      trailing: resolving && !_asking
           ? const SizedBox.square(
               dimension: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
@@ -1429,6 +1449,42 @@ class _VideoChoicesState extends State<_VideoChoices>
               }
             },
     );
+    // Keep a resolver failure with its exact episode and server. Reuse the
+    // displayed provider and host above, without echoing any error details.
+    final failed = _failedLookup;
+    if (failed == null ||
+        failed.episodeKey != row.key ||
+        failed.server != item) {
+      return tile;
+    }
+    return Column(
+      children: [
+        tile,
+        ListTile(
+          leading: const Icon(Icons.info_outline_rounded),
+          title: Semantics(
+            liveRegion: true,
+            child: Text(
+              failed.issue.label(s, partial: _resolved.containsKey(item.id)),
+            ),
+          ),
+          trailing: _authorized && failed.issue.canRetry
+              ? TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () {
+                          if (mounted &&
+                              request == _revision &&
+                              failed == _failedLookup) {
+                            unawaited(_play(row, item));
+                          }
+                        },
+                  child: Text(s.retry),
+                )
+              : null,
+        ),
+      ],
+    );
   }
 
   @override
@@ -1436,8 +1492,6 @@ class _VideoChoicesState extends State<_VideoChoices>
     final s = context.l10n;
     final theme = Theme.of(context);
     final issue = _issue;
-    final failed = _failedLookup;
-    final request = _revision;
     final review = _needsLookup && issue == null;
     return Scaffold(
       appBar: AppBar(
@@ -1461,30 +1515,17 @@ class _VideoChoicesState extends State<_VideoChoices>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_busy || _resolving != null)
+                if (!_asking && (_busy || _resolving != null))
                   const LinearProgressIndicator(),
                 if (issue != null && _episodes.isNotEmpty)
                   ListTile(
                     leading: const Icon(Icons.info_outline_rounded),
                     title: Text(playbackIssueLabel(s, issue, partial: true)),
-                    subtitle: failed != null && failed.server.host.isNotEmpty
-                        ? EditionInfo.hostLine(failed.server.host)
-                        : null,
                     trailing: _authorized
                         ? TextButton(
                             onPressed: _busy
                                 ? null
-                                : failed == null
-                                ? () => _refresh(fromTap: true)
-                                : () {
-                                    if (mounted &&
-                                        request == _revision &&
-                                        failed == _failedLookup) {
-                                      unawaited(
-                                        _play(failed.episode, failed.server),
-                                      );
-                                    }
-                                  },
+                                : () => _refresh(fromTap: true),
                             child: Text(s.retry),
                           )
                         : null,

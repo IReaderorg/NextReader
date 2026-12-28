@@ -74,9 +74,12 @@ abstract interface class PlaybackCatalogSource {
 enum PlaybackIssue { expired, permission, unsupported, busy, unavailable }
 
 class PlaybackFailure implements Exception {
-  const PlaybackFailure(this.issue, this.cause);
+  const PlaybackFailure(this.issue, this.cause, {this.sourceIssue});
   final PlaybackIssue issue;
   final Object? cause;
+
+  /// A classified provider failure. Never render the original exception.
+  final SourceIssue? sourceIssue;
 
   @override
   String toString() => 'video.${issue.name}';

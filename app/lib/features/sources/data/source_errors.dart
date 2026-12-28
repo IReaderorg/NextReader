@@ -1,6 +1,31 @@
 import 'dart:async';
 
 import '../domain/source.dart';
+import '../domain/source_video.dart';
+
+/// Keep the general player decision and the safe provider-specific reason.
+PlaybackFailure playbackAdapterFailure(Object error) {
+  if (error is PlaybackFailure) return error;
+  final code = error.toString();
+  final reason = switch (error) {
+    SourceFailure(:final issue) => issue,
+    TimeoutException() => SourceIssue.timeout,
+    _ => _hostIssue(code),
+  };
+  final issue = switch (code) {
+    'video.expired' || 'video.stale' => PlaybackIssue.expired,
+    'video.permission' => PlaybackIssue.permission,
+    'video.unsupported' || 'video.invalid' => PlaybackIssue.unsupported,
+    'video.limit' => PlaybackIssue.busy,
+    _ => switch (reason) {
+      SourceIssue.expired || SourceIssue.staleModule => PlaybackIssue.expired,
+      SourceIssue.permissionDenied => PlaybackIssue.permission,
+      SourceIssue.unsupportedFormat => PlaybackIssue.unsupported,
+      _ => PlaybackIssue.unavailable,
+    },
+  };
+  return PlaybackFailure(issue, error, sourceIssue: reason);
+}
 
 /// Native errors are strings and the HTTP envelope renders its code through
 /// toString. Match only complete, known codes for the corresponding operation.

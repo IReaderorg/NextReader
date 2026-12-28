@@ -1116,7 +1116,12 @@ final class NativeWasmBackend
         throw const SourceFailure(SourceIssue.staleModule);
       }
       return _illustratedPositions(
-        state, db, dir, selection, url, media: owner.media,
+        state,
+        db,
+        dir,
+        selection,
+        url,
+        media: owner.media,
       );
     } catch (error, stack) {
       _fail(SourceOperation.read, error, stack);
@@ -1228,7 +1233,8 @@ final class NativeWasmBackend
       final progress = result.progress;
       if ((result.cached && (privateReading || approvedOrigins.isNotEmpty)) ||
           (plan != null && result.cached != approvedOrigins.isEmpty) ||
-          (progress != null && (progress.bookId != link?.bookId || privateReading))) {
+          (progress != null &&
+              (progress.bookId != link?.bookId || privateReading))) {
         if (plan != null) await closeIllustratedPlan(source, book, plan);
         throw const SourceFailure(SourceIssue.invalidResponse);
       }
@@ -1238,7 +1244,13 @@ final class NativeWasmBackend
         progress: progress == null
             ? null
             : _illustratedPositions(
-                progress, db, dir, selection, url, media: false, linked: true,
+                progress,
+                db,
+                dir,
+                selection,
+                url,
+                media: false,
+                linked: true,
               ),
       );
     },
@@ -1477,20 +1489,21 @@ final class NativeWasmBackend
   }) => _request(
     source,
     SourceOperation.read,
-    (directory, selection, operationId, _) => (trim
+    (directory, selection, operationId, _) =>
+        (trim
         ? api.wasmIllustratedReadTrimmedPage
         : api.wasmIllustratedReadPage)(
-      dir: directory,
-      selection: selection,
-      request: wire.IllustratedRead(
-        bookUrl: book.toString(),
-        chapterKey: chapter,
-        pageId: page,
-        approvedOrigins: approvedOrigins,
-        operationId: operationId,
-        consent: true,
-      ),
-    ),
+          dir: directory,
+          selection: selection,
+          request: wire.IllustratedRead(
+            bookUrl: book.toString(),
+            chapterKey: chapter,
+            pageId: page,
+            approvedOrigins: approvedOrigins,
+            operationId: operationId,
+            consent: true,
+          ),
+        ),
     approved: () => approvedOrigins.isNotEmpty && approved(),
     stop: api.wasmIllustratedCancelLookup,
   );
@@ -1516,23 +1529,7 @@ final class NativeWasmBackend
   }
 
   Never _videoFailure(Object error, StackTrace stack) {
-    Error.throwWithStackTrace(_playbackError(error), stack);
-  }
-
-  PlaybackFailure _playbackError(Object error) {
-    final issue = switch (error.toString()) {
-      'video.expired' ||
-      'video.stale' ||
-      'source.expired' ||
-      'source.stale' => PlaybackIssue.expired,
-      'video.permission' || 'source.permission' => PlaybackIssue.permission,
-      'video.unsupported' ||
-      'video.invalid' ||
-      'source.unsupported' => PlaybackIssue.unsupported,
-      'video.limit' => PlaybackIssue.busy,
-      _ => PlaybackIssue.unavailable,
-    };
-    return PlaybackFailure(issue, error);
+    Error.throwWithStackTrace(playbackAdapterFailure(error), stack);
   }
 
   Object _catalogError(Object error) {
@@ -1545,7 +1542,7 @@ final class NativeWasmBackend
         code.startsWith('media.')) {
       return sourceAdapterFailure(SourceOperation.catalog, error);
     }
-    return _playbackError(error);
+    return playbackAdapterFailure(error);
   }
 
   List<PlaybackEpisode> _episodes(List<wire.VideoEpisode> rows) => [

@@ -6,8 +6,9 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
-import '../../sources/domain/source.dart' show sourceUrl;
+import '../../sources/domain/source.dart' show SourceIssue, sourceUrl;
 import '../../sources/domain/source_video.dart';
+import '../../sources/source_labels.dart' show SourceIssueLabel;
 
 String playbackIssueLabel(
   AppStrings s,
@@ -19,6 +20,37 @@ String playbackIssueLabel(
   PlaybackIssue.busy => s.videoBusy,
   _ => partial ? s.videoPartial : s.videoUnavailable,
 };
+
+/// Keep only the safe codes, never the resolver exception or its request.
+final class VideoLookupIssue {
+  const VideoLookupIssue(PlaybackIssue this.playback, [this.source]);
+  const VideoLookupIssue.empty() : playback = null, source = null;
+
+  factory VideoLookupIssue.from(Object error) => error is PlaybackFailure
+      ? VideoLookupIssue(error.issue, error.sourceIssue)
+      : const VideoLookupIssue(PlaybackIssue.unavailable);
+
+  final PlaybackIssue? playback;
+  final SourceIssue? source;
+
+  bool get denied =>
+      playback == PlaybackIssue.permission ||
+      source == SourceIssue.permissionDenied;
+
+  bool get canRetry => switch (playback) {
+    null => true,
+    PlaybackIssue.busy || PlaybackIssue.unavailable => source?.canRetry ?? true,
+    _ => false,
+  };
+
+  String label(AppStrings s, {bool partial = false}) {
+    if (source case final reason?) return reason.label(s);
+    if (playback case final issue?) {
+      return playbackIssueLabel(s, issue, partial: partial);
+    }
+    return s.videoNoStream;
+  }
+}
 
 enum PlayerAction {
   previousEpisode,
@@ -563,19 +595,24 @@ class EditionInfo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final showHost = title != null && item.host.isNotEmpty;
-    final metadata = [
-      ..._selection(item),
-      item.codec,
-      if (item.format case final format?) format.toUpperCase(),
-      if (!item.deferred && item.live) context.l10n.videoLive,
-      if (!item.deferred && item.replay) context.l10n.videoReplay,
-      if (!item.deferred && !item.seekable) context.l10n.videoNoSeek,
-      if (!showHost && !item.deferred) item.host,
-    ].whereType<String>().where(
-      (entry) => entry.isNotEmpty &&
-          entry != title &&
-          (!showHost || entry != item.host),
-    ).toSet();
+    final metadata =
+        [
+              ..._selection(item),
+              item.codec,
+              if (item.format case final format?) format.toUpperCase(),
+              if (!item.deferred && item.live) context.l10n.videoLive,
+              if (!item.deferred && item.replay) context.l10n.videoReplay,
+              if (!item.deferred && !item.seekable) context.l10n.videoNoSeek,
+              if (!showHost && !item.deferred) item.host,
+            ]
+            .whereType<String>()
+            .where(
+              (entry) =>
+                  entry.isNotEmpty &&
+                  entry != title &&
+                  (!showHost || entry != item.host),
+            )
+            .toSet();
     final details = metadata.join(' · ');
     final caption = details.isEmpty
         ? const SizedBox.shrink()
@@ -587,10 +624,7 @@ class EditionInfo extends StatelessWidget {
     if (!showHost) return caption;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        hostLine(item.host),
-        if (details.isNotEmpty) caption,
-      ],
+      children: [hostLine(item.host), if (details.isNotEmpty) caption],
     );
   }
 }
@@ -626,7 +660,7 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
   StreamSubscription<List<PlaybackEdition>>? _stream;
   int _request = 0;
   bool _done = false;
-  PlaybackIssue? _issue;
+  VideoLookupIssue? _issue;
   bool _sealed = false;
 
   @override
@@ -655,12 +689,15 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
     final request = ++_request;
     bool current() => mounted && !_sealed && !_done && request == _request;
     final received = <String, PlaybackEdition>{};
+    var returnedPage = false;
     try {
       _stream = widget
           .load(context)
           .listen(
             (batch) {
-              if (!current() || batch.isEmpty) return;
+              if (!current()) return;
+              returnedPage = true;
+              if (batch.isEmpty) return;
               setState(() {
                 for (final item in batch) {
                   received[item.id] = item;
@@ -675,7 +712,10 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
               if (!current()) return;
               setState(() {
                 if (received.isEmpty) {
-                  _issue = PlaybackIssue.unavailable;
+                  // Declining the review closes the stream without a page.
+                  _issue = returnedPage
+                      ? const VideoLookupIssue.empty()
+                      : const VideoLookupIssue(PlaybackIssue.unavailable);
                 } else {
                   _items
                     ..clear()
@@ -694,10 +734,9 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
   void _failed(Object error) {
     if (!mounted || _sealed) return;
     setState(() {
-      _issue = error is PlaybackFailure
-          ? error.issue
-          : PlaybackIssue.unavailable;
-      if (_issue == PlaybackIssue.permission) _items.clear();
+      final issue = VideoLookupIssue.from(error);
+      _issue = issue;
+      if (issue.denied) _items.clear();
       _done = true;
     });
   }
@@ -713,7 +752,7 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
     setState(() {
       _done = true;
       _items.clear();
-      _issue = PlaybackIssue.permission;
+      _issue = const VideoLookupIssue(PlaybackIssue.permission);
     });
   }
 
@@ -744,19 +783,12 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
           title: Text(
             _sealed
                 ? context.l10n.videoLocked
-                : playbackIssueLabel(
-                    context.l10n,
-                    _issue!,
-                    partial: _items.isNotEmpty,
-                  ),
+                : _issue!.label(context.l10n, partial: _items.isNotEmpty),
           ),
           subtitle: !_sealed && widget.serverHost != null
               ? EditionInfo.hostLine(widget.serverHost!)
               : null,
-          leading:
-              !_sealed &&
-                  (_issue == PlaybackIssue.unavailable ||
-                      _issue == PlaybackIssue.busy)
+          leading: !_sealed && _issue?.canRetry == true
               ? IconButton(
                   tooltip: context.l10n.retry,
                   icon: const Icon(Icons.refresh_rounded),

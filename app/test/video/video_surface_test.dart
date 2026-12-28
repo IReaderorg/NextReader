@@ -127,6 +127,9 @@ class _CatalogMedia extends _Media
   String? lookupSource;
   Completer<void>? waitForLookup;
   bool failLookup = false;
+  final requestedServers = <String>[];
+  bool emptyLookup = false;
+  PlaybackFailure? lookupFailure;
 
   @override
   Future<void> save(List<InstalledSource> entries) async {}
@@ -196,6 +199,12 @@ class _CatalogMedia extends _Media
     if (waitForLookup case final gate?) await gate.future;
     if (!await approve(lookupSource ?? source.id, lookupOrigins)) return;
     lookups++;
+    requestedServers.add(server.id);
+    if (lookupFailure case final failure?) throw failure;
+    if (emptyLookup) {
+      yield const <PlaybackEdition>[];
+      return;
+    }
     if (failLookup) throw const PlaybackFailure(PlaybackIssue.busy, null);
     yield [_option('sd', 'SD', host: 'stream.example.test')];
   }
@@ -293,38 +302,44 @@ void main() {
     expect(find.text('Other'), findsOneWidget);
   });
 
-  testWidgets('a changed resolver, an extra site or a hidden host needs review', (
-    tester,
-  ) async {
-    final media = _CatalogMedia();
-    await _mountCatalog(tester, media);
-    final s = tester.element(find.byType(SourceVideoAction)).l10n;
-    await tester.tap(find.text(s.videoServers));
-    await tester.pumpAndSettle();
-    for (final (row, provider, origins) in [
-      ('Studio', 'another.provider', ['https://resolver.example.test']),
-      ('Studio', media.source.id, ['https://resolver.example.test.other.test']),
-      ('Studio', media.source.id, [
-        'https://resolver.example.test',
-        'https://extra.example.test',
-      ]),
-      ('Other', media.source.id, ['https://resolver.example.test']),
-    ]) {
-      media.lookupSource = provider;
-      media.lookupOrigins = origins;
-      await tester.tap(find.text(row));
+  testWidgets(
+    'a changed resolver, an extra site or a hidden host needs review',
+    (tester) async {
+      final media = _CatalogMedia();
+      await _mountCatalog(tester, media);
+      final s = tester.element(find.byType(SourceVideoAction)).l10n;
+      await tester.tap(find.text(s.videoServers));
       await tester.pumpAndSettle();
-      expect(
-        find.text(s.videoResolveSites(provider, origins.join('\n'))),
-        findsOneWidget,
-      );
+      for (final (row, provider, origins) in [
+        ('Studio', 'another.provider', ['https://resolver.example.test']),
+        (
+          'Studio',
+          media.source.id,
+          ['https://resolver.example.test.other.test'],
+        ),
+        (
+          'Studio',
+          media.source.id,
+          ['https://resolver.example.test', 'https://extra.example.test'],
+        ),
+        ('Other', media.source.id, ['https://resolver.example.test']),
+      ]) {
+        media.lookupSource = provider;
+        media.lookupOrigins = origins;
+        await tester.tap(find.text(row));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(s.videoResolveSites(provider, origins.join('\n'))),
+          findsOneWidget,
+        );
+        expect(media.lookups, 0);
+        await tester.tap(find.text(s.cancel));
+        await tester.pumpAndSettle();
+      }
       expect(media.lookups, 0);
-      await tester.tap(find.text(s.cancel));
-      await tester.pumpAndSettle();
-    }
-    expect(media.lookups, 0);
-    expect(media.attempts, isEmpty);
-  });
+      expect(media.attempts, isEmpty);
+    },
+  );
 
   testWidgets('retry targets the failed server and keeps the other choices', (
     tester,
@@ -347,6 +362,64 @@ void main() {
     expect(find.text('SD'), findsOneWidget);
     expect(find.text('Other'), findsOneWidget);
     expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('lookup reasons and retries stay with the selected server', (
+    tester,
+  ) async {
+    final media = _CatalogMedia()..emptyLookup = true;
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    Future<void> tap(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    // The second episode already has no choices. It must not supply the
+    // empty-state message for the selected episode.
+    Finder first(String label) => find.descendant(
+      of: find.widgetWithText(ExpansionTile, 'First'),
+      matching: find.text(label),
+    );
+
+    await tap(s.videoServers);
+    await tap('Studio');
+    expect(first(s.videoNoStream), findsOneWidget);
+    expect(first(s.retry), findsOneWidget);
+    final staleRetry = tester
+        .widget<TextButton>(find.widgetWithText(TextButton, s.retry))
+        .onPressed!;
+    media.emptyLookup = false;
+    const privateCause = 'https://debug.example.test/never-show';
+    for (final (reason, label) in <(SourceIssue?, String)>[
+      (SourceIssue.network, s.downloadNetwork),
+      (SourceIssue.timeout, s.sourceTimeout),
+      (SourceIssue.contentUnavailable, s.sourceContentUnavailable),
+      (null, s.videoUnavailable),
+      (SourceIssue.invalidResponse, s.sourceInvalidResponse),
+    ]) {
+      media.lookupFailure = PlaybackFailure(
+        PlaybackIssue.unavailable,
+        privateCause,
+        sourceIssue: reason,
+      );
+      await tap(s.retry);
+      expect(first(label), findsOneWidget);
+      expect(first(s.videoNoStream), findsNothing);
+      expect(first('Other'), findsOneWidget);
+      expect(find.text(s.videoPartial), findsNothing);
+      expect(find.textContaining('debug.example.test'), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+    }
+    expect(find.text(s.retry), findsNothing);
+    staleRetry();
+    await tester.pumpAndSettle();
+    expect(media.requestedServers, List.filled(6, 'one-a'));
+    expect(media.catalogs, 1);
+    expect(media.attempts, isEmpty);
+    expect(first(s.sourceInvalidResponse), findsOneWidget);
   });
 
   testWidgets('a catalog outside the installation grant still needs review', (
@@ -546,9 +619,56 @@ void main() {
     expect(media.attempts, isEmpty);
   });
 
+  testWidgets('a later lookup error keeps usable tracks until access is lost', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    var attempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PlayerServerPicker(
+            backup: false,
+            selectedId: null,
+            serverHost: 'resolver.example.test',
+            load: (_) async* {
+              if (++attempts == 1) {
+                yield [_option('sd', 'SD')];
+                throw const PlaybackFailure(
+                  PlaybackIssue.unavailable,
+                  'private resolver failure',
+                  sourceIssue: SourceIssue.timeout,
+                );
+              }
+              throw const PlaybackFailure(
+                PlaybackIssue.permission,
+                'private permission failure',
+                sourceIssue: SourceIssue.permissionDenied,
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(PlayerServerPicker)).l10n;
+    expect(find.text('SD'), findsOneWidget);
+    expect(find.text(s.sourceTimeout), findsOneWidget);
+    expect(find.text(s.videoPartial), findsNothing);
+    expect(find.textContaining('private'), findsNothing);
+    await tester.tap(find.byTooltip(s.retry));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(find.text(s.sourcePermissionDenied), findsOneWidget);
+    expect(find.text('SD'), findsNothing);
+    expect(find.byTooltip(s.retry), findsNothing);
+    expect(find.textContaining('private'), findsNothing);
+  });
+
   testWidgets(
     'a busy server keeps track choices until an explicit retry loses permission',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final playing = _option('hd', 'HD');
       var attempts = 0;
       await tester.pumpWidget(
