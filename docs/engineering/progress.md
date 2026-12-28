@@ -4,7 +4,7 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## 2026-12-28 · Omnira 1.0 release fixes
 
-The [release handoff](../../RELEASE_HANDOFF.md#current-integration) separates the `d7181da2` checks and evaluation installer from the later branding, Sources, device, reading and playback changes through `4884fb0b`. Sources `6cf97a27` documents preview and rollback. Finish coding and integration in both repositories before freezing the next combined inputs. No live provider promotion, device policy change or signing.
+The [release handoff](../../RELEASE_HANDOFF.md#current-integration) records the isolated app `4885f61c` and sources `6cf97a27`. After the diagnostic worker and repository preview repairs, `./tool/dev.ps1 check` passed 1,355 Rust and 1,612 Flutter cases. Continue the separate opt-in, packaging, browser, source, platform and performance checks on these exact inputs. Keep the earlier installer and live evidence separate.
 
 ## 2026-12-28 · Omnira 1.0 offline draft repairs
 
