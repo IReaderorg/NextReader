@@ -2,6 +2,10 @@
 
 Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadmap](../engineering-roadmap.md) for engineering goals. Check the current Git status and recent commits before resuming. Keep the two existing Windows Flutter registration changes out of unrelated commits.
 
+## 2026-12-28 · ARM64 release inspection
+
+The [first release candidate](https://github.com/IReaderorg/Omnira/actions/runs/52358001739/job/161942537670) built the APK but stopped before inspection when PowerShell could not find `adb`. The inspector now uses the SDK build-tools directly and keeps the optional platform-tools fallback. The original missing-command failure reproduced with an isolated PATH. The corrected inspector accepted a synthetic ARM64 archive using either SDK variable or the fallback, and rejected an invalid APK. All 42 Android tooling tests, startup and worker package checks and actionlint passed. Hosted signing and approval remain separate checks.
+
 ## 2026-12-28 · Manual release dispatch
 
 The [manual run on main](https://github.com/IReaderorg/Omnira/actions/runs/52355675509) skipped every job because only tags could enter the release workflow. The [release guide](signed-releases.md) covers the new tag field and the separate signing run. Actionlint and six release tests passed. A disposable Git repository exercised tag creation and dispatch with a simulated API, tag reuse and rejection of an existing tag at another revision. The previous development check completed 1,395 active Rust tests with 19 ignored in an isolated target. The Windows ZIP passed inspection and disposable signing with 104 entries. These checks do not establish production signing or approval.

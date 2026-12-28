@@ -20,8 +20,10 @@ $expected = if ($Worker -eq 'download') { 'dev.omnira.app.probe.jobs' }
     elseif ($Startup) { 'dev.omnira.app.probe.startup' }
     elseif ($Probe) { 'dev.omnira.app.probe' }
     else { 'dev.omnira.app' }
-$platformTools = Split-Path (Get-Command adb -CommandType Application).Source
-$roots = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Split-Path $platformTools))
+# Inspecting an APK needs build-tools only. Use adb as an optional SDK hint.
+$roots = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT)
+$adb = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue
+if ($adb) { $roots += Split-Path (Split-Path $adb.Source) }
 $aapt = $null
 foreach ($root in $roots) {
     if (!$root) { continue }

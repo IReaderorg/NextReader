@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -59,6 +60,27 @@ class AndroidFailure(unittest.TestCase):
 
 @unittest.skipUnless(SHELL, "Requires PowerShell")
 class AndroidLauncher(unittest.TestCase):
+    def test_package_inspection_without_adb(self):
+        # The Windows release runner has build-tools, but no adb on PATH.
+        with tempfile.TemporaryDirectory() as work:
+            apk = Path(work) / "invalid.apk"
+            apk.write_bytes(b"invalid")
+            env = dict(os.environ, PATH=work, ANDROID_HOME="", ANDROID_SDK_ROOT="")
+
+            def inspect():
+                result = subprocess.run(
+                    [SHELL, "-NoProfile", "-NonInteractive", "-File",
+                     ROOT / "tool/check-android-package.ps1", "-Apk", apk, "-Arm64Release"],
+                    env=env, capture_output=True, timeout=30)
+                self.assertNotEqual(result.returncode, 0)
+                return result.stderr
+
+            self.assertIn(b"Android SDK build-tools", inspect())
+            sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+            if sdk and any((Path(sdk) / "build-tools").glob("*/aapt*")):
+                env["ANDROID_HOME"] = sdk
+                self.assertIn(b"Cannot read APK identity", inspect())
+
     def test_only_the_shell_launched_synthetic_activity_can_light_the_display(self):
         source = ROOT / "app" / "android" / "app" / "src"
         android = "{http://schemas.android.com/apk/res/android}"
