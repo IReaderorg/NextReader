@@ -488,7 +488,6 @@ fn by_author_pages_keep_exact_review_and_unicode_peers_in_utf16_order() {
     );
 }
 
-
 fn filter(filter: ShelfFilter, include: bool) -> ShelfConstraint {
     ShelfConstraint { filter, include }
 }

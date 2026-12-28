@@ -276,7 +276,6 @@ fn identical_legacy_delivery_does_not_complete_the_reviewed_repair() {
     check_copy(&lib, id, COMPLETE);
 }
 
-
 #[test]
 fn cancellation_changed_link_and_body_only_edit_reject_in_flight_replacements() {
     let lib = Library::new();

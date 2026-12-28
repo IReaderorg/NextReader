@@ -65,9 +65,9 @@ pub(crate) fn rules_in(conn: &Connection, book_id: Option<u32>) -> Result<Vec<Te
         Some(id) => statement.query_map([id, limit], entry),
         None => statement.query_map([limit], entry),
     }
-        .map_err(db_error)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(db_error)?;
+    .map_err(db_error)?
+    .collect::<rusqlite::Result<Vec<_>>>()
+    .map_err(db_error)?;
     if rows.len() > MAX_RULES {
         return Err(FULL.into());
     }
@@ -106,7 +106,6 @@ fn chapter_rules_seek_both_scopes_and_keep_editor_order() {
     assert_eq!(plan.matches("reading_rules_scope").count(), 2, "{plan}");
     assert!(!plan.contains("SCAN reading_rules"), "{plan}");
 }
-
 
 pub(crate) fn server_in(conn: &Connection) -> Result<Option<ReadingServer>, String> {
     conn.query_row(

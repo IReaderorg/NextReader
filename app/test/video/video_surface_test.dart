@@ -208,50 +208,49 @@ void main() {
     },
   );
 
-  testWidgets(
-    'a guide boundary while hidden refreshes only on return',
-    (tester) async {
-      final lifecycle = tester.binding.handleAppLifecycleStateChanged;
-      lifecycle(AppLifecycleState.resumed);
-      addTearDown(() => lifecycle(AppLifecycleState.resumed));
-      final media = _Guide();
-      await tester.pumpWidget(
-        DownloadScope(
-          downloads: _Downloads(SourceRegistry(media)),
-          child: MaterialApp(
-            home: Scaffold(
-              body: SourceVideoAction.forSource(
-                match: (
-                  source: media.source,
-                  book: (
-                    title: 'Schedule',
-                    author: '',
-                    url: media.source.base.resolve('/guide'),
-                  ),
+  testWidgets('a guide boundary while hidden refreshes only on return', (
+    tester,
+  ) async {
+    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+    lifecycle(AppLifecycleState.resumed);
+    addTearDown(() => lifecycle(AppLifecycleState.resumed));
+    final media = _Guide();
+    await tester.pumpWidget(
+      DownloadScope(
+        downloads: _Downloads(SourceRegistry(media)),
+        child: MaterialApp(
+          home: Scaffold(
+            body: SourceVideoAction.forSource(
+              match: (
+                source: media.source,
+                book: (
+                  title: 'Schedule',
+                  author: '',
+                  url: media.source.base.resolve('/guide'),
                 ),
               ),
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-      final s = tester.element(find.byType(SourceVideoAction)).l10n;
-      await tester.tap(find.text(s.videoGuide));
-      await tester.pumpAndSettle();
-      expect(find.textContaining(s.videoUpcoming), findsOneWidget);
-      lifecycle(AppLifecycleState.inactive);
-      lifecycle(AppLifecycleState.hidden);
-      await tester.pump(const Duration(minutes: 2));
-      expect(media.reads, 1);
-      lifecycle(AppLifecycleState.inactive);
-      lifecycle(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(media.reads, 2);
-      expect(find.textContaining(s.videoLive), findsOneWidget);
-      expect(media.lookups, 0);
-      expect(media.attempts, isEmpty);
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoGuide));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(s.videoUpcoming), findsOneWidget);
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.hidden);
+    await tester.pump(const Duration(minutes: 2));
+    expect(media.reads, 1);
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(media.reads, 2);
+    expect(find.textContaining(s.videoLive), findsOneWidget);
+    expect(media.lookups, 0);
+    expect(media.attempts, isEmpty);
+  });
 
   testWidgets(
     'a busy server keeps track choices until an explicit retry loses permission',

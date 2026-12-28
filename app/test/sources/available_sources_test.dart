@@ -516,7 +516,10 @@ void main() {
         await tapVisible(tester, trigger);
         final dialog = find.byType(AlertDialog);
         expect(
-          find.descendant(of: dialog, matching: find.textContaining(repo.origin)),
+          find.descendant(
+            of: dialog,
+            matching: find.textContaining(repo.origin),
+          ),
           findsOneWidget,
         );
         expect(backend.fetches, hasLength(before));
@@ -570,7 +573,10 @@ void main() {
       for (final button in tester.widgetList<FilledButton>(update)) {
         expect(button.onPressed, isNotNull);
       }
-      final batch = find.widgetWithText(TextButton, s.sourceInstallUpdateAll(2));
+      final batch = find.widgetWithText(
+        TextButton,
+        s.sourceInstallUpdateAll(2),
+      );
       expect(tester.widget<TextButton>(batch).onPressed, isNotNull);
       expect(backend.requests, isEmpty);
     },

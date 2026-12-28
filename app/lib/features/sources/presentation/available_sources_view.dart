@@ -642,7 +642,11 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           final current = _registry.find(entry.id);
           final update =
               !stalePins.contains(item.repository) &&
-              FindRepositoryUpdates.eligible(item.repository.url, entry, current);
+              FindRepositoryUpdates.eligible(
+                item.repository.url,
+                entry,
+                current,
+              );
           // A conflicting package from a different repository is neither
           // this installation nor a new install. Keep it reviewable in All.
           final status = current == null
@@ -674,7 +678,11 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           final stale = stalePins.contains(item.repository);
           final hasUpdate =
               !stale &&
-              FindRepositoryUpdates.eligible(item.repository.url, entry, current);
+              FindRepositoryUpdates.eligible(
+                item.repository.url,
+                entry,
+                current,
+              );
           final isInstalled =
               current != null &&
               current.repository == item.repository.url &&
@@ -691,7 +699,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           final reviewOnly =
               entry.release != null &&
               (isInstalled || otherRepository || !entry.installable);
-          final busy = identical(_installing, item) || identical(_removing, item);
+          final busy =
+              identical(_installing, item) || identical(_removing, item);
           final issue = identical(_failed, item) ? _updateIssue : null;
           final needsRefresh =
               issue == SourceInstallIssue.mismatch ||
@@ -703,7 +712,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               issue == SourceInstallIssue.timeout ||
               issue == SourceInstallIssue.repositoryBusy;
           final VoidCallback? review =
-              _busy || stale || ((isInstalled || otherRepository) && !reviewOnly)
+              _busy ||
+                  stale ||
+                  ((isInstalled || otherRepository) && !reviewOnly)
               ? null
               : needsRefresh && !reviewOnly
               ? _refresh
@@ -756,7 +767,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                     _backend,
                     item.repository.url,
                     entry,
-                    active: () => !_loading && _directory.active(item.repository),
+                    active: () =>
+                        !_loading && _directory.active(item.repository),
                   ),
             title: Row(
               children: [
@@ -1030,7 +1042,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                   ? s.sourceInstallNoSources
                   : s.sourceInstallNoMatches(widget.searchQuery.trim()),
             ),
-            if (_filters.active || query.isNotEmpty && widget.onClearSearch != null)
+            if (_filters.active ||
+                query.isNotEmpty && widget.onClearSearch != null)
               Center(
                 child: TextButton.icon(
                   onPressed: _busy

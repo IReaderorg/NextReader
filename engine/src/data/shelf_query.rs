@@ -478,7 +478,9 @@ pub fn by_author(
                 .unwrap_or(u64::MAX);
             let title = match row.get_ref(3).map_err(storage)? {
                 rusqlite::types::ValueRef::Null => return Err(LIMIT.into()),
-                value => value.as_str().map_err(|_| super::collection_page::STORAGE)?,
+                value => value
+                    .as_str()
+                    .map_err(|_| super::collection_page::STORAGE)?,
             };
             matches.push((
                 pin,
