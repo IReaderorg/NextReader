@@ -13,6 +13,7 @@ import 'package:flutter/rendering.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
+import '../../../design/mira.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../security/presentation/covered_art.dart';
@@ -547,8 +548,11 @@ class _CoverImage extends StatefulWidget {
     required this.width,
   });
   final Future<Uint8List?> Function() load;
-  final Widget fallback;
+  final MissingBookCover fallback;
   final double? width;
+
+  MissingBookCover get loading =>
+      MissingBookCover._loading(fallback.seed, fallback.label);
 
   @override
   State<_CoverImage> createState() => _CoverImageState();
@@ -623,7 +627,7 @@ class _CoverImageState extends State<_CoverImage> {
     if (_bytes == null) {
       if (!enabled) {
         _listen(null);
-        return widget.fallback;
+        return widget.loading;
       }
       if (Scrollable.recommendDeferredLoadingForContext(context) &&
           !MediaQuery.accessibleNavigationOf(context) &&
@@ -633,7 +637,7 @@ class _CoverImageState extends State<_CoverImage> {
             .isScrollingNotifier;
         if (scrolling?.value == true) {
           _listen(scrolling);
-          return widget.fallback;
+          return widget.loading;
         }
       }
       _bytes = widget.load();
@@ -652,11 +656,11 @@ class _CoverImageState extends State<_CoverImage> {
   Widget _image(double width) => FutureBuilder<Uint8List?>(
     future: _bytes,
     builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return widget.loading;
+      }
       final bytes = snapshot.data;
-      if (bytes == null ||
-          snapshot.connectionState != ConnectionState.done ||
-          !width.isFinite ||
-          width <= 0) {
+      if (bytes == null || !width.isFinite || width <= 0) {
         return widget.fallback;
       }
       final window = context.dependOnInheritedWidgetOfExactType<_LocalCovers>();
@@ -679,6 +683,8 @@ class _CoverImageState extends State<_CoverImage> {
       return Image(
         image: _decoded!,
         fit: BoxFit.cover,
+        frameBuilder: (_, child, frame, _) =>
+            frame == null ? widget.loading : child,
         errorBuilder: (_, _, _) => widget.fallback,
       );
     },
@@ -686,9 +692,15 @@ class _CoverImageState extends State<_CoverImage> {
 }
 
 class MissingBookCover extends StatelessWidget {
-  const MissingBookCover({super.key, required this.seed, this.label});
+  const MissingBookCover({super.key, required this.seed, this.label})
+    : _pose = MiraPose.reading;
+  const MissingBookCover._loading(this.seed, this.label)
+    : _pose = MiraPose.loading;
+
   final int seed;
   final Widget? label;
+  final MiraPose _pose;
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -699,6 +711,36 @@ class MissingBookCover extends StatelessWidget {
       3 => Color.lerp(colors.primary, colors.tertiaryContainer, .55)!,
       _ => Color.lerp(colors.secondary, colors.primaryContainer, .65)!,
     };
+    if (ReadingScope.maybeOf(context)?.showMira != false) {
+      // Keep the illustration static and bounded even on a large detail cover.
+      // A cover-only title or a media-kind icon keeps its own space below it.
+      final caption = label;
+      final art = FractionallySizedBox(
+        alignment: caption == null
+            ? const Alignment(0, -.12)
+            : const Alignment(0, -.32),
+        widthFactor: .72,
+        heightFactor: caption == null ? .56 : .46,
+        child: Center(child: Mira(pose: _pose, size: 76, animate: false)),
+      );
+      return ColoredBox(
+        color: sky,
+        child: caption == null
+            ? art
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  art,
+                  PositionedDirectional(
+                    start: 0,
+                    end: 0,
+                    bottom: 0,
+                    child: caption,
+                  ),
+                ],
+              ),
+      );
+    }
     return CustomPaint(
       isComplex: true,
       willChange: false,
