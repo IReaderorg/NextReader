@@ -4172,7 +4172,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         identical(layouts, _layouts) &&
         layouts.owner == _layoutOwner &&
         _security?.sealed != true;
-    return reader((
+    final view = reader((
       viewer: _imageViewer,
       display: layouts.display,
       layout: layouts.choice,
@@ -4188,6 +4188,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           : null,
       saved: layouts.review?.layout != null,
       saving: layouts.saving,
+      readOnlyProgress: _needsReview,
       first: index == 0,
       last: index == _chapterCount - 1,
       drawer: _chapterDrawer(),
@@ -4198,6 +4199,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (current() && _acceptsInput) unawaited(_stepChapter(forward));
       },
     ));
+    // A text checkpoint can conflict just before the first image is opened.
+    // Leave the local review decision with its original owner on Back.
+    return PopScope<void>(
+      canPop: !_needsReview || _drawerOpen,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && !_drawerOpen && current()) unawaited(_leave());
+      },
+      child: view,
+    );
   }
 
   Widget _imageContent(bool last) {

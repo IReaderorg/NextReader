@@ -59,6 +59,7 @@ typedef IllustratedControls = ({
   ValueChanged<ImageBookLayout?>? save,
   bool saved,
   bool saving,
+  bool readOnlyProgress,
   bool first,
   bool last,
   Widget drawer,

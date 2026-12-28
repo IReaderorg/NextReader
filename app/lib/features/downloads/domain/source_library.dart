@@ -65,6 +65,8 @@ final class RefreshReview {
   }
 }
 
+enum ReaderDownload { downloaded, pending, queued }
+
 /// The library stores identities, never trust grants. Every network read uses
 /// the currently enabled installation and discards responses after a change.
 class SourceLibrary {
@@ -248,6 +250,49 @@ class SourceLibrary {
   Future<void> download(Book book, Iterable<int> indices) async {
     final selected = indices.toList();
     if (selected.isNotEmpty) await queue.add(book.id, selected);
+  }
+
+  /// Only the reader's explicit Download action comes here. A negotiated
+  /// chapter needs its own reviewed download recipe, never a fallback job.
+  Future<ReaderDownload> downloadImageChapter({
+    required Source source,
+    required Uri bookUrl,
+    required Uri chapterUrl,
+    required int bookId,
+    required int revision,
+    required int ordinal,
+    required bool Function() current,
+  }) async {
+    const changed = SourceFailure(SourceIssue.changed);
+    if (!current() || source.mayHaveContent || source.metadataOnly) {
+      throw changed;
+    }
+    final entry = _installation(source, bookUrl);
+    final generation = _libraryGeneration;
+    final heading = await library.headingAt(bookId, ordinal);
+    if (!current() || heading == null) throw changed;
+    final pending = heading.available
+        ? null
+        : await queue.pending?.pendingChapters(bookId);
+    if (!current()) throw changed;
+    final mapping = await library.linkedCatalog(
+      source.id,
+      bookUrl,
+      chapterUrl: chapterUrl,
+    );
+    if (!current() ||
+        generation != _libraryGeneration ||
+        mapping == null ||
+        mapping.book.id != bookId ||
+        mapping.revision != revision ||
+        mapping.ordinal != ordinal) {
+      throw changed;
+    }
+    _recheck(entry, chapterUrl);
+    if (heading.available) return ReaderDownload.downloaded;
+    if (pending?.contains(ordinal) == true) return ReaderDownload.pending;
+    await download(mapping.book, [ordinal]);
+    return ReaderDownload.queued;
   }
 
   Future<LinkedSelection?> _chapterLinks(int id, List<int> ordinals) async {

@@ -53,6 +53,36 @@
     "fa": "این صفحه به‌صورت آفلاین در دسترس نیست.",
     "ar": "هذه الصفحة غير متاحة بلا اتصال."
   },
+  "imageReader.cacheHint": {
+    "en": "Cacheable pages stay available for up to 7 days. Low storage or site rules can shorten this. Downloads are kept until removed.",
+    "es": "Las páginas que se pueden guardar en caché están disponibles hasta 7 días. La falta de espacio o las reglas del sitio pueden acortar ese plazo. Las descargas se conservan hasta que las elimines.",
+    "fa": "صفحه‌هایی که می‌توان در حافظهٔ موقت ذخیره کرد، تا ۷ روز در دسترس می‌مانند. کمبود فضا یا قوانین سایت ممکن است این مدت را کوتاه‌تر کند. فصل‌های دانلودشده تا زمانی که آن‌ها را حذف کنید باقی می‌مانند.",
+    "ar": "تبقى الصفحات التي يمكن تخزينها مؤقتًا متاحة لمدة تصل إلى ٧ أيام. قد تقلّ هذه المدة بسبب نقص مساحة التخزين أو قواعد الموقع. تبقى التنزيلات حتى تحذفها."
+  },
+  "imageReader.cachedPages": {
+    "en": "Cached pages",
+    "es": "Páginas en caché",
+    "fa": "صفحه‌های حافظهٔ موقت",
+    "ar": "الصفحات المخزّنة مؤقتًا"
+  },
+  "imageReader.cachePartial": {
+    "en": "Only some pages may be available offline. Go online to load missing pages.",
+    "es": "Es posible que solo algunas páginas estén disponibles sin conexión. Conéctate a Internet para cargar las que faltan.",
+    "fa": "ممکن است فقط برخی صفحه‌ها به‌صورت آفلاین در دسترس باشند. برای بارگیری صفحه‌های باقی‌مانده به اینترنت متصل شوید.",
+    "ar": "قد تتوفر بعض الصفحات فقط بلا اتصال. اتصل بالإنترنت لتحميل الصفحات الناقصة."
+  },
+  "imageReader.chapterDownload": {
+    "en": "Download chapter",
+    "es": "Descargar capítulo",
+    "fa": "دانلود فصل",
+    "ar": "تنزيل الفصل"
+  },
+  "imageReader.chapterSaved": {
+    "en": "Chapter downloaded",
+    "es": "Capítulo descargado",
+    "fa": "فصل دانلود شد",
+    "ar": "تم تنزيل الفصل"
+  },
   "imageReader.open": {
     "en": "View illustrated pages",
     "es": "Ver páginas ilustradas",

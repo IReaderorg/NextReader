@@ -14,6 +14,8 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart' show ReadingPreferences;
 import '../../downloads/domain/linked_library.dart';
+import '../../downloads/domain/source_library.dart' show ReaderDownload;
+import '../../downloads/download_actions.dart' show DownloadMessages;
 import '../../downloads/download_services.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/chapter_drawer.dart';

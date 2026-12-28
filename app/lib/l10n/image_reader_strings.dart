@@ -20,6 +20,21 @@ extension ImageReaderStrings on AppStrings {
       _text('imageReader.loadOnline', 'Load missing pages online');
   String get imageReaderOfflineGap =>
       _text('imageReader.offlineGap', 'This page isn’t available offline.');
+  String get imageReaderCacheHint => _text(
+    'imageReader.cacheHint',
+    'Cacheable pages stay available for up to 7 days. Low storage or site rules '
+    'can shorten this. Downloads are kept until removed.',
+  );
+  String get imageReaderCachedPages =>
+      _text('imageReader.cachedPages', 'Cached pages');
+  String get imageReaderCachePartial => _text(
+    'imageReader.cachePartial',
+    'Only some pages may be available offline. Go online to load missing pages.',
+  );
+  String get imageReaderChapterDownload =>
+      _text('imageReader.chapterDownload', 'Download chapter');
+  String get imageReaderChapterSaved =>
+      _text('imageReader.chapterSaved', 'Chapter downloaded');
   String get imageReaderMode => _text('imageReader.mode', 'Page layout');
   String get imageReaderLtr => _text('imageReader.ltr', 'Left to right');
   String get imageReaderRtl => _text('imageReader.rtl', 'Right to left');
