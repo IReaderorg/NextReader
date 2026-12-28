@@ -6,6 +6,21 @@ import android.media.MediaPlayer
 import android.media.PlaybackParams
 import io.flutter.plugin.common.MethodChannel
 
+// Assigning playback parameters can itself start audio. Use the same
+// deadline and utterance check for preparation and live speed/pitch changes.
+internal inline fun applyServerPlayback(
+    id: String, canStart: (String) -> Boolean, failed: (String) -> Unit, update: () -> Unit,
+): Boolean {
+    if (!canStart(id)) return false
+    return try {
+        update()
+        true
+    } catch (_: RuntimeException) {
+        failed(id)
+        false
+    }
+}
+
 /**
  * Audio stays in memory. The Flutter owner checks the book and utterance range
  * and resolves the user-authorized destination. Never pass a URL to MediaPlayer.
@@ -79,24 +94,7 @@ internal class ServerAudio(
                     completed(id)
                 }
             }
-            media.setOnPreparedListener {
-                if (current == id) {
-                    // Applying playback parameters can itself start audio.
-                    // Expiry may have already cancelled and released this player.
-                    if (!canStart(id)) {
-                        if (current == id) cancel()
-                        return@setOnPreparedListener
-                    }
-                    try {
-                        started = true
-                        media.playbackParams = parameters()
-                        media.start()
-                        ready(id)
-                    } catch (_: RuntimeException) {
-                        failed(id)
-                    }
-                }
-            }
+            media.setOnPreparedListener { updatePlayer(id, starting = true) }
             media.prepareAsync()
         } catch (_: Exception) {
             failed(id)
@@ -110,12 +108,22 @@ internal class ServerAudio(
 
     fun configure() {
         val id = current ?: return
-        if (!started) return
-        try {
-            player?.playbackParams = parameters()
-        } catch (_: RuntimeException) {
-            failed(id)
+        if (started) updatePlayer(id, starting = false)
+    }
+
+    private fun updatePlayer(id: String, starting: Boolean) {
+        if (current != id) return
+        val media = player ?: return
+        val applied = applyServerPlayback(id, canStart, failed) {
+            started = true
+            media.playbackParams = parameters()
+            if (starting) {
+                media.start()
+                ready(id)
+            }
         }
+        // Timer expiry or failure can already have released this player.
+        if (!applied && current == id) cancel()
     }
 
     fun cancel() {

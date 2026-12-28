@@ -39,6 +39,30 @@ class SpeechProtocolTest {
     }
 
     @Test
+    fun liveParameterChangeCannotRestartAClipAfterItsSleepDeadline() {
+        val session = PlaybackSession(Chapter("a", "One", "Read this.")).apply { ready = true }
+        val id = requireNotNull(session.next()).id
+        var expired = false
+        var writes = 0
+        fun update() = applyServerPlayback(id, canStart = {
+            if (expired) session.pause()
+            session.active(it)
+        }, failed = { error("Deadline is not a decoder failure") }) { writes++ }
+
+        assertEquals(true, update())
+        expired = true
+        assertEquals(false, update())
+        assertEquals("paused", session.phase)
+        assertEquals(1, writes)
+        session.resume()
+        val replacement = requireNotNull(session.next())
+        expired = false
+        assertEquals(false, update())
+        assertEquals(true, session.active(replacement.id))
+        assertEquals(1, writes)
+    }
+
+    @Test
     fun explicitEngineCannotUseTheDefaultOrAnotherClientWithTheSameVoice() {
         val requested = "test.engine"
         assertEquals(true, acceptsSpeechClient("", null, fellBack = false))
