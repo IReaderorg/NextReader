@@ -62,13 +62,23 @@ class _SettingList {
     bool Function() current,
   ) async {
     final count = _count;
+    double? lastJump;
     for (var pass = 0; pass <= count && current(); pass++) {
       if (scroll.positions.length != 1 || count != _count) return;
       final position = scroll.position;
-      if (!position.hasContentDimensions ||
-          position.isScrollingNotifier.value) {
-        return;
+      if (!position.hasContentDimensions) return;
+      // A lazy list may revise its estimated extent after laying out the
+      // last row. Correct only our own jump, never a user's scroll.
+      if (position.outOfRange && position.pixels == lastJump) {
+        lastJump = position.pixels.clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        );
+        scroll.jumpTo(lastJump);
+        await WidgetsBinding.instance.endOfFrame;
+        continue;
       }
+      if (position.isScrollingNotifier.value) return;
       final row = _nodes[index];
       final target = row.context;
       if (target != null && target.mounted && row.parent != null) {
@@ -152,6 +162,7 @@ class _SettingList {
         position.maxScrollExtent,
       );
       if ((position.pixels - next).abs() < .5) return;
+      lastJump = next;
       scroll.jumpTo(next);
       await WidgetsBinding.instance.endOfFrame;
     }
