@@ -40,17 +40,31 @@ fn entry(row: &Row<'_>) -> rusqlite::Result<TextRule> {
     })
 }
 
+// A nullable "all books" predicate prevents an indexed seek for a single
+// book. Merge the two disjoint scopes in editor order on open and preload.
+const BOOK_RULES: &str =
+    "SELECT id,book_id,kind,source,target,enabled,match_case,is_regex,term_type,note,ordinal
+     FROM reading_rules WHERE book_id IS NULL
+     UNION ALL
+     SELECT id,book_id,kind,source,target,enabled,match_case,is_regex,term_type,note,ordinal
+     FROM reading_rules WHERE book_id=?1
+     ORDER BY ordinal,id LIMIT ?2";
+
 /// All rules for editing and export, or just globals and one book for reading.
 pub(crate) fn rules_in(conn: &Connection, book_id: Option<u32>) -> Result<Vec<TextRule>, String> {
     let mut statement = conn
-        .prepare_cached(
+        .prepare_cached(if book_id.is_some() {
+            BOOK_RULES
+        } else {
             "SELECT id,book_id,kind,source,target,enabled,match_case,is_regex,term_type,note
-         FROM reading_rules WHERE ?1 IS NULL OR book_id IS NULL OR book_id=?1
-         ORDER BY ordinal,id LIMIT ?2",
-        )
+             FROM reading_rules ORDER BY ordinal,id LIMIT ?1"
+        })
         .map_err(db_error)?;
-    let rows = statement
-        .query_map(params![book_id, (MAX_RULES + 1) as u32], entry)
+    let limit = (MAX_RULES + 1) as u32;
+    let rows = match book_id {
+        Some(id) => statement.query_map([id, limit], entry),
+        None => statement.query_map([limit], entry),
+    }
         .map_err(db_error)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(db_error)?;
@@ -59,6 +73,40 @@ pub(crate) fn rules_in(conn: &Connection, book_id: Option<u32>) -> Result<Vec<Te
     }
     Ok(rows)
 }
+
+#[test]
+fn chapter_rules_seek_both_scopes_and_keep_editor_order() {
+    let mut library = SqliteLibrary::open(":memory:").expect("library");
+    let conn = library.connection();
+    conn.execute_batch(
+        "INSERT INTO books(id,digest,title,author,chapter_count) VALUES
+            (1,zeroblob(32),'One','',1),(2,randomblob(32),'Two','',1);
+         INSERT INTO reading_rules
+            (id,ordinal,book_id,kind,source,target,enabled,match_case,is_regex,term_type,note)
+         VALUES
+            ('c',2,NULL,'replacement','sea','water',1,0,0,'custom',''),
+            ('b',2,1,'glossary','bay','shore',0,0,0,'place',''),
+            ('a',1,NULL,'filter','ad','',1,0,0,'custom',''),
+            ('d',0,2,'replacement','red','blue',1,0,0,'custom','');",
+    )
+    .expect("interleaved rules");
+    let all = rules_in(conn, None).expect("editor");
+    assert_eq!(all.len(), 4);
+    let scoped = rules_in(conn, Some(1)).expect("reader");
+    assert_eq!(scoped, all[1..]);
+    assert_eq!(scoped[1].id, "b");
+    let plan = conn
+        .prepare(&format!("EXPLAIN QUERY PLAN {BOOK_RULES}"))
+        .expect("plan")
+        .query_map([1, (MAX_RULES + 1) as u32], |row| row.get::<_, String>(3))
+        .expect("steps")
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .expect("plan details")
+        .join("\n");
+    assert_eq!(plan.matches("reading_rules_scope").count(), 2, "{plan}");
+    assert!(!plan.contains("SCAN reading_rules"), "{plan}");
+}
+
 
 pub(crate) fn server_in(conn: &Connection) -> Result<Option<ReadingServer>, String> {
     conn.query_row(
