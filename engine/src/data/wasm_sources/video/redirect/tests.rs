@@ -7,6 +7,55 @@ const CDN: &str = "https://cdn.example.test";
 const OTHER: &str = "https://edge.cdn.example.test";
 
 #[test]
+fn storage_replicas_must_serve_the_selected_archive_file() {
+    let movie = Url::parse("https://archive.org/download/example/folder/film%20A.mp4")
+        .expect("movie");
+    let selected = super::archive_download(&movie, false).expect("direct file");
+    assert!(super::archive_download(&movie, true).is_none());
+    for suffix in ["srt", "vtt"] {
+        let origin = Url::parse(&format!("https://archive.org/download/example/fr.{suffix}"))
+            .expect("caption");
+        let file = super::archive_download(&origin, true).expect("subtitle");
+        let replica = Url::parse(&format!("https://ia000123.us.archive.org/2/items/{file}"))
+            .expect("replica");
+        assert!(super::archive_replica(&replica, file));
+        assert!(!super::archive_replica(&replica, selected));
+        assert!(super::archive_download(&origin, false).is_none());
+    }
+    let replica = |prefix: &str| {
+        Url::parse(&format!("{prefix}/items/{selected}")).expect("synthetic redirect")
+    };
+    for prefix in [
+        "https://ia000123.us.archive.org/8",
+        "https://ia999001.us.archive.org/17",
+    ] {
+        let mut url = replica(prefix);
+        assert!(super::archive_replica(&url, selected));
+        assert!(!super::archive_replica(&url, "other/folder/film%20A.mp4"));
+        url.set_query(Some("preview=1"));
+        assert!(!super::archive_replica(&url, selected));
+    }
+    for prefix in [
+        "http://ia000123.us.archive.org/8",
+        "https://ia000123.us.archive.org:9000/8",
+        "https://ia000123.us.archive.org.example.test/8",
+        "https://ia00012a.us.archive.org/8",
+        "https://extra.ia000123.us.archive.org/8",
+        "https://ia000123.us.archive.org/8/elsewhere",
+    ] {
+        assert!(!super::archive_replica(&replica(prefix), selected));
+    }
+    for url in [
+        "https://archive.org/download/example/folder%2Ffilm.mp4",
+        "https://archive.org/download/example/film.mp4?preview=1",
+        "https://archive.org/download/example/playlist.m3u8",
+        "https://archive.org.example.test/download/example/film.mp4",
+    ] {
+        assert!(super::archive_download(&Url::parse(url).expect("URL"), false).is_none());
+    }
+}
+
+#[test]
 fn pending_redirect_is_stable_until_an_exact_decision() {
     let mut review = Review::default();
     assert_eq!(review.pending(), None);

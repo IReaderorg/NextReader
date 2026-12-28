@@ -110,7 +110,10 @@ impl<'a> FileRoute<'a> {
     }
 
     pub(super) fn follow(&self, target: &Url) -> Result<(), String> {
-        if self.subtitle.is_some_and(|i| !self.asset.caption_current(i)) {
+        if self
+            .subtitle
+            .is_some_and(|i| !self.asset.caption_current(i))
+        {
             return Err(EXPIRED.into());
         }
         if !self
@@ -152,9 +155,10 @@ fn archive_download(url: &Url, subtitle: bool) -> Option<&str> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
         || path.split('/').any(str::is_empty)
-        || path.as_bytes().windows(3).any(|part| {
-            part.eq_ignore_ascii_case(b"%2f") || part.eq_ignore_ascii_case(b"%5c")
-        })
+        || path
+            .as_bytes()
+            .windows(3)
+            .any(|part| part.eq_ignore_ascii_case(b"%2f") || part.eq_ignore_ascii_case(b"%5c"))
     {
         return None;
     }
@@ -179,7 +183,12 @@ fn archive_replica(url: &Url, file: &str) -> bool {
     else {
         return false;
     };
-    server.len() == 6
+    url.scheme() == "https"
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.fragment().is_none()
+        && server.len() == 6
         && server.bytes().all(|b| b.is_ascii_digit())
         && (1..=2).contains(&volume.len())
         && volume.bytes().all(|b| b.is_ascii_digit())
