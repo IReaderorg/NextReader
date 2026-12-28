@@ -458,8 +458,14 @@ pub fn by_author(
             .map_err(storage)?;
         let mut matches = Vec::new();
         while let Some(row) = rows.next().map_err(storage)? {
-            let label: String = row.get(1).map_err(storage)?;
-            if normalized(&label) != target {
+            // Keep the row borrowed. On a large shelf most bylines are discarded,
+            // and an exact copy of the reviewed author needs no normalization.
+            let label = row
+                .get_ref(1)
+                .map_err(storage)?
+                .as_str()
+                .map_err(|_| super::collection_page::STORAGE)?;
+            if label != author && normalized(label) != target {
                 continue;
             }
             let id: u32 = row.get(0).map_err(storage)?;
@@ -470,10 +476,10 @@ pub fn by_author(
                 .transpose()
                 .map_err(|_| super::collection_page::STORAGE)?
                 .unwrap_or(u64::MAX);
-            let title = row
-                .get::<_, Option<String>>(3)
-                .map_err(storage)?
-                .ok_or(LIMIT)?;
+            let title = match row.get_ref(3).map_err(storage)? {
+                rusqlite::types::ValueRef::Null => return Err(LIMIT.into()),
+                value => value.as_str().map_err(|_| super::collection_page::STORAGE)?,
+            };
             matches.push((
                 pin,
                 title.to_lowercase().encode_utf16().collect::<Vec<_>>(),

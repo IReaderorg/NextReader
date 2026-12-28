@@ -465,6 +465,30 @@ fn literal_unicode_search_and_utf16_order_keep_blank_search_distinct_from_all() 
     assert!(search(Some("['*")).ids.is_empty());
 }
 
+#[test]
+fn by_author_pages_keep_exact_review_and_unicode_peers_in_utf16_order() {
+    let (_dir, db) = database();
+    let selected = book(&db, "Selected", "Núñez", 1);
+    let exact = book(&db, "\u{e000}", "Núñez", 1);
+    let folded = book(&db, "📚", "NÚÑEZ", 1);
+    book(&db, "Núñez", "Núñez and Co.", 1);
+
+    let first = api::shelf_by_author(db.clone(), selected, "Núñez".into(), false, 1)
+        .expect("reviewed author");
+    assert_eq!(first.library_count, 4);
+    assert_eq!(first.ids, [folded, exact]);
+    assert_eq!(first.items.len(), 1);
+    assert_eq!(first.items[0].id, folded);
+    let rest = page(&db, first.ids[1..].to_vec()).expect("remaining peer");
+    assert_eq!(rest[0].id, exact);
+    assert_eq!(
+        api::shelf_by_author(db, selected, "NÚÑEZ".into(), false, 1)
+            .expect_err("reviewed label changed"),
+        "shelf.stale"
+    );
+}
+
+
 fn filter(filter: ShelfFilter, include: bool) -> ShelfConstraint {
     ShelfConstraint { filter, include }
 }
