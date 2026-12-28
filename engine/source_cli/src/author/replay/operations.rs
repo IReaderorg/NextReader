@@ -3,7 +3,10 @@ use crate::author::Result;
 use omnira_engine::data::wasm_sources::{self, WasmFilterValue};
 use omnira_source_host::policy::NetworkPolicy;
 use omnira_source_host::protocol::{SourceRequest, SourceResponse};
-use omnira_source_host::runtime::{CompiledSource, SourceContext, WasmSourceHost};
+use omnira_source_host::runtime::{
+    CompiledSource, PlaybackAccess, PlaybackContext, PlaybackExchange, PlaybackSession,
+    SourceContext, WasmSourceHost,
+};
 use omnira_source_host::{content, discovery, page, updates};
 use serde_json::{Value, json};
 use std::time::Instant;
@@ -12,11 +15,18 @@ const BAD: &str = "invalid case request. Use ABI 1 fields or a supported version
 pub(super) const CATALOG_BUDGET: &str =
     "reader catalog replay exceeded 256 guest calls. Isolate a case with --case NAME";
 
-// Both routes share the anonymous resolve fixture and its origin restrictions.
 // The role selects the host entry point and is never sent to the guest.
+// A provider may be selected only by the validated offline fixture.
 pub(super) enum Resolution {
     Automatic(content::Request),
     PlaybackIndex(content::Request),
+    Provider {
+        request: content::Request,
+        title: Option<String>,
+        context: Option<PlaybackContext>,
+        approve_cookies: bool,
+        exchange: Option<(Box<PlaybackExchange>, bool)>,
+    },
 }
 
 pub(super) enum Command {
@@ -188,10 +198,15 @@ impl Command {
         self.labels().1
     }
 
+    pub(super) fn provider(&self) -> bool {
+        matches!(self, Self::Resolve(Resolution::Provider { .. }))
+    }
+
     pub(super) fn execute(
         &self,
         host: &WasmSourceHost,
         compiled: &CompiledSource,
+        source: &str,
         wasm: &[u8],
         ctx: &mut SourceContext,
         remaining_catalog_calls: &mut usize,
@@ -230,6 +245,58 @@ impl Command {
             Self::Resolve(Resolution::PlaybackIndex(request)) => {
                 json!(host.resolve_playback_index(wasm, request, ctx)?)
             }
+            Self::Resolve(Resolution::Provider {
+                request,
+                title,
+                context: Some(options),
+                approve_cookies,
+                exchange,
+            }) => {
+                let [origin] = ctx.policy.approved_origins.as_slice() else {
+                    return Err("source.permission".into());
+                };
+                let mut session = PlaybackSession::new(
+                    source,
+                    compiled.sha256(),
+                    &request.work_key,
+                    origin,
+                    options.clone(),
+                    if *approve_cookies {
+                        Some(std::sync::Arc::new(|| true))
+                    } else {
+                        None
+                    },
+                )?;
+                if let Some((paths, approved)) = exchange {
+                    let allow = *approved;
+                    session = session
+                        .with_exchange((**paths).clone(), std::sync::Arc::new(move || allow))?;
+                }
+                json!(host.resolve_playback_provider(
+                    wasm,
+                    request,
+                    ctx,
+                    title.as_deref(),
+                    &session
+                )?)
+            }
+            Self::Resolve(Resolution::Provider {
+                request,
+                title,
+                context: None,
+                approve_cookies: false,
+                exchange: None,
+            }) => {
+                json!(host.resolve_playback_service(
+                    wasm,
+                    request,
+                    ctx,
+                    PlaybackAccess::Provider {
+                        title: title.as_deref()
+                    },
+                )?)
+            }
+            Self::Resolve(Resolution::Provider { .. }) => return Err("source.permission".into()),
             Self::Updates(request) => {
                 let changes = host.updates(wasm, request, ctx)?;
                 json!({

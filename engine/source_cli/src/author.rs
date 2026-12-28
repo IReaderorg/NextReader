@@ -1,6 +1,8 @@
 //! Offline author commands. Only the original live commands accept network grants.
 mod compare;
+mod extractor;
 mod manifest;
+mod probe;
 mod replay;
 mod selector;
 mod target;
@@ -17,8 +19,23 @@ use std::path::Path;
 type Result<T> = std::result::Result<T, &'static str>;
 const USAGE: &str = "invalid arguments. See omnira-source --help";
 const COMMANDS: &[&str] = &[
-    "new", "build", "test", "inspect", "compare", "run", "package", "validate", "selector", "docs",
-    "popular", "search", "details", "chapters", "chapter",
+    "new",
+    "build",
+    "test",
+    "inspect",
+    "compare",
+    "run",
+    "package",
+    "validate",
+    "selector",
+    "docs",
+    "popular",
+    "search",
+    "details",
+    "chapters",
+    "chapter",
+    "probe",
+    "extractor",
 ];
 
 pub(super) fn dispatch(args: &[String]) -> Option<Result<()>> {
@@ -78,7 +95,7 @@ impl<'a> Options<'a> {
                 return Err(USAGE);
             }
             let value = match token {
-                "--watch" | "--trace" | "--nsfw" | "--preview" => "",
+                "--watch" | "--trace" | "--nsfw" | "--preview" | "--live" | "--chain" => "",
                 _ => input
                     .next()
                     .filter(|v| !v.is_empty() && !v.starts_with("--"))
@@ -113,6 +130,23 @@ fn execute(command: &str, rest: &[String]) -> Result<()> {
         "new" => &["--template", "--nsfw", "--category", "--supported-types"],
         "build" | "run" | "test" => &["--source", "--cases", "--case", "--trace", "--watch"],
         "docs" => &["--source"],
+        "extractor" => &["--source", "--modules", "--chain"],
+        "probe" => &[
+            "--source",
+            "--catalog-origins",
+            "--listing",
+            "--query",
+            "--page",
+            "--work",
+            "--provider-origin",
+            "--season",
+            "--episode",
+            "--media-origin",
+            "--part-key",
+            "--caption",
+            "--redirect-origins",
+            "--live",
+        ],
         "inspect" => &["--source", "--target-host"],
         "compare" => &["--source", "--previous-source", "--cases", "--case"],
         "selector" => &["--attr", "--preview"],
@@ -137,6 +171,8 @@ fn execute(command: &str, rest: &[String]) -> Result<()> {
     let options = Options::parse(rest, allowed)?;
     match command {
         "new" => workspace::scaffold(&options),
+        "extractor" => extractor::run(&options),
+        "probe" => probe::run(&options),
         "build" => workspace::build(&options),
         "selector" => selector::run(&options),
         "compare" => compare::run(&options),

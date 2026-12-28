@@ -1,10 +1,13 @@
-use super::{Reply, operations::Command};
+use super::{
+    Reply,
+    operations::{Command, Resolution},
+};
 use crate::author::{Result, read};
 use omnira_source_host::http::{Url, redirect_target};
 use omnira_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use omnira_source_host::protocol::{HostWebViewRequest, SourceRequest};
 use omnira_source_host::repository::is_valid_source_id;
-use omnira_source_host::runtime::guest_code;
+use omnira_source_host::runtime::{guest_code, playback_provider_title};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};
 use std::path::Path;
@@ -125,6 +128,8 @@ fn reply_url(raw: &str) -> Result<Url> {
     }
     Ok(url)
 }
+
+const TEMPORARY_COOKIE: &str = "fixture=1; Path=/; Secure; HttpOnly";
 
 fn header_map(value: Option<&Value>, response_url: Option<&Url>) -> Result<Vec<(String, String)>> {
     let Some(value) = value else {
@@ -376,10 +381,7 @@ fn response(value: &Value) -> Result<Reply> {
         .transpose()?
         .unwrap_or(false)
     {
-        headers.push((
-            "set-cookie".into(),
-            "fixture=1; Path=/; Secure; HttpOnly".into(),
-        ));
+        headers.push(("set-cookie".into(), TEMPORARY_COOKIE.into()));
     }
     // Offline-only values generated here. Never put session data in the case file.
     let flag = |name: &str| -> Result<bool> {
@@ -426,6 +428,130 @@ fn response(value: &Value) -> Result<Reply> {
     })
 }
 
+/// An offline provider review replaces the catalog grant. Only the exact
+/// selected handle can cause the host to supply a provider and public title.
+fn provider(
+    row: &Value,
+    request: Command,
+    grants: &[String],
+    replies: &VecDeque<Reply>,
+) -> Result<Command> {
+    const SELECTION: &str = "playbackProvider needs a matching builtin resolve handle, optional public playbackTitle and one explicit HTTPS grant";
+    if row.get("playbackProvider").is_none()
+        && row.get("playbackTitle").is_none()
+        && row.get("playbackContext").is_none()
+        && row.get("playbackExchange").is_none()
+        && row.get("approveWrite").is_none()
+        && row.get("approveCookies").is_none()
+    {
+        return Ok(request);
+    }
+    let Command::Resolve(Resolution::Automatic(request)) = request else {
+        return Err(SELECTION);
+    };
+    let [origin] = grants else {
+        return Err(SELECTION);
+    };
+    let key =
+        omnira_source_host::content::playback_provider_key(&request.work_key).ok_or(SELECTION)?;
+    let url = validate_public_https_url(origin).map_err(|_| SELECTION)?;
+    if row["playbackProvider"].as_str() != Some(key)
+        || !fields(&row["request"], &["op", "version", "work_key"])
+        || row.get("access").is_some()
+        || NetworkPolicy::reviewable_origin(&url).as_deref() != Ok(origin.as_str())
+    {
+        return Err(SELECTION);
+    }
+    let title = row
+        .get("playbackTitle")
+        .map(|value| {
+            value
+                .as_str()
+                .filter(|s| playback_provider_title(s))
+                .map(str::to_owned)
+                .ok_or(SELECTION)
+        })
+        .transpose()?;
+    let exchange = match (row.get("playbackExchange"), row.get("approveWrite")) {
+        (None, None) => None,
+        (Some(raw), Some(approval)) => {
+            let fields = serde_json::from_value(raw.clone()).map_err(|_| SELECTION)?;
+            let exchange = omnira_source_host::runtime::PlaybackExchange::parse(&fields)
+                .map_err(|_| SELECTION)?;
+            Some((Box::new(exchange), approval.as_bool().ok_or(SELECTION)?))
+        }
+        _ => return Err(SELECTION),
+    };
+    let context = row
+        .get("playbackContext")
+        .map(|value| {
+            let fields = serde_json::from_value(value.clone()).map_err(|_| SELECTION)?;
+            omnira_source_host::runtime::PlaybackContext::parse(&fields).map_err(|_| SELECTION)
+        })
+        .transpose()?;
+    let temporary = context
+        .as_ref()
+        .is_some_and(|options| options.temporary_cookies);
+    let approve_cookies = match (temporary, row.get("approveCookies")) {
+        (false, None) => false,
+        (true, Some(flag)) if exchange.is_none() => flag.as_bool().ok_or(SELECTION)?,
+        _ => {
+            return Err(
+                "a temporary playback jar requires a separate approveCookies decision and no exchange",
+            );
+        }
+    };
+    if replies.len() > 2
+        || replies.iter().enumerate().any(|(i, reply)| {
+            let post = exchange.is_some() && i == 1;
+            let target_mismatch = exchange.as_ref().is_some_and(|(paths, allowed)| {
+                !allowed
+                    || reply.url.as_str().strip_prefix(origin)
+                        != Some(if post {
+                            paths.submit.as_str()
+                        } else {
+                            paths.bootstrap.as_str()
+                        })
+            });
+            &reply.origin != origin
+                || target_mismatch
+                || reply.method != if post { "POST" } else { "GET" }
+                || temporary && !approve_cookies
+                || reply.headers.iter().any(|(name, value)| {
+                    name == "set-cookie" && (!approve_cookies || value != TEMPORARY_COOKIE)
+                })
+                || reply
+                    .url
+                    .query_pairs()
+                    .any(|(name, _)| name == "csrfmiddlewaretoken")
+                || !post && reply.expected.body.is_some()
+                || reply.expected.cookie == Some(true) && (!approve_cookies || i == 0)
+                || if post {
+                    reply.expected.credential.as_deref() != Some("original")
+                } else {
+                    reply
+                        .expected
+                        .credential
+                        .as_deref()
+                        .is_some_and(|v| v != "none")
+                }
+        })
+    {
+        return Err(if exchange.is_some() {
+            "exchange fixtures require a reviewed bootstrap then POST on one origin with a synthetic original credential"
+        } else {
+            "use at most two GET replies at the selected origin. Only a separately approved temporary jar can use setSession"
+        });
+    }
+    Ok(Command::Resolve(Resolution::Provider {
+        request,
+        title,
+        context: context.or_else(|| exchange.as_ref().map(|_| Default::default())),
+        approve_cookies,
+        exchange,
+    }))
+}
+
 pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
     let bytes = read(Path::new(path), 4 * 1024 * 1024)?;
     let root: Value = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
@@ -454,6 +580,12 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
                 "expect",
                 "expectError",
                 "grants",
+                "playbackProvider",
+                "playbackTitle",
+                "playbackContext",
+                "playbackExchange",
+                "approveWrite",
+                "approveCookies",
                 "access",
                 "preferences",
             ],
@@ -508,6 +640,7 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
                 replies.push_back(response(item)?);
             }
         }
+        let request = provider(row, request, &grants, &replies)?;
         let webview = row
             .get("webview")
             .map(|value| {

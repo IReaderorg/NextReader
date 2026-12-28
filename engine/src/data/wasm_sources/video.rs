@@ -16,6 +16,8 @@ use url::{Position, Url};
 mod adaptive;
 mod broadcast;
 mod content;
+#[cfg(feature = "cli-dev")]
+pub mod probe;
 mod redirect;
 pub mod resolver;
 mod storyboard;
@@ -121,7 +123,7 @@ impl VideoAsset {
 
     pub(in crate::data) fn uses_source(&self, dir: &str, id: Option<&str>) -> bool {
         let matches =
-            |grant: &Grant| grant.profile == dir && id.is_none_or(|id| grant.source_id == id);
+            |grant: &Grant| grant.profile == dir && id.is_none_or(|id| grant.uses_source(id));
         matches(&self.grant) || self.extractor.as_ref().is_some_and(matches)
     }
 
@@ -182,6 +184,10 @@ impl VideoAsset {
 impl VideoAsset {
     pub fn subtitles(&self) -> usize {
         self.choice.subtitles.len()
+    }
+
+    fn playback_session(&self) -> Option<&omnira_source_host::runtime::PlaybackSession> {
+        self.extractor.as_ref().and_then(Grant::playback_session)
     }
 
     fn check(&self) -> Result<(), String> {

@@ -12,6 +12,9 @@ pub const ILLUSTRATED_LANGUAGE: &str = "source.illustrated.language";
 pub const PLAYBACK_SERVICES: &str = "source.playback_services";
 /// A reviewed catalog may nominate a resolver for an individual server.
 pub const PLAYBACK_PROVIDERS: &str = "source.playback_providers";
+pub const EXTRACTOR_ROUTING: &str = "host.extractor_routing";
+pub const PLAYBACK_CONTEXT: &str = "host.playback_context";
+pub const PLAYBACK_EXCHANGE: &str = "host.playback_exchange";
 
 /// Exact contracts implemented by this host. A later version can coexist
 /// with the same operation at version 1 while older guests still use it.
@@ -30,6 +33,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     ("host.utilities", 1),
     ("host.chapter_html", 1),
     ("host.html_rows", 1),
+    ("host.json_projection", 1),
     ("host.pagination", 1),
     ("host.dates", 1),
     ("host.html", 1),
@@ -43,6 +47,9 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     (crate::content::PLAYBACK_LINKS_ID, crate::content::VERSION),
     (PLAYBACK_SERVICES, 1),
     (PLAYBACK_PROVIDERS, 1),
+    (PLAYBACK_CONTEXT, 1),
+    (PLAYBACK_EXCHANGE, 1),
+    (EXTRACTOR_ROUTING, 1),
     (crate::storyboard::ID, crate::storyboard::VERSION),
     ("source.filters", 1),
     (crate::broadcast::ID, crate::broadcast::VERSION),
@@ -95,6 +102,12 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
         ) => &[(crate::content::RESOLVE_ID, 1)],
         (ILLUSTRATED_LANGUAGE, 1) => &[(crate::content::ILLUSTRATED_ID, 1)],
         (PLAYBACK_PROVIDERS, 1) => &[(PLAYBACK_SERVICES, 1)],
+        (PLAYBACK_CONTEXT, 1) => &[(PLAYBACK_PROVIDERS, 1)],
+        (PLAYBACK_EXCHANGE, 1) => &[
+            (PLAYBACK_CONTEXT, 1),
+            ("host.http.write", 1),
+            ("host.http", 2),
+        ],
         (PLAYBACK_SERVICES, 1) => &[
             (crate::content::PLAYBACK_INDEX_ID, 1),
             (crate::content::PLAYBACK_LINKS_ID, 1),
@@ -103,6 +116,7 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
         (crate::content::EXTRACTOR_ONLY_ID, 1) => &[("source.extractor", 1)],
         (
             "source.extractor"
+            | EXTRACTOR_ROUTING
             | "source.metadata"
             | crate::broadcast::ID
             | crate::content::RESOLVE_ID

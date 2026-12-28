@@ -40,6 +40,7 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<VideoCue>, String> {
         }
     }
     let mut cues = Vec::new();
+    let mut intervals = 0;
     while let Some(line) = lines.next() {
         if line.is_empty() {
             continue;
@@ -48,7 +49,8 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<VideoCue>, String> {
             for _ in lines.by_ref().take_while(|s| !s.is_empty()) {}
             continue;
         }
-        if cues.len() == MAX_CUES {
+        intervals += 1;
+        if intervals > MAX_CUES {
             return Err(LIMIT.into());
         }
         // A cue may have a WebVTT identifier or an SRT sequence number.
@@ -61,6 +63,19 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<VideoCue>, String> {
             lines.next().ok_or(INVALID)?
         };
         let (start_ms, end_ms) = interval(timing, webvtt)?;
+        // Some SRT writers terminate a nonempty track with a numbered,
+        // zero-length blank. No visible cue may have zero duration.
+        if start_ms == end_ms {
+            if webvtt || line.contains("-->") || cues.is_empty() || lines.any(|s| !s.is_empty()) {
+                return Err(INVALID.into());
+            }
+            break;
+        }
+        // Some public SRT exports contain timed gaps. Count and validate
+        // those intervals, but never turn a gap into an empty displayed cue.
+        if !webvtt && lines.peek().is_none_or(|line| line.is_empty()) {
+            continue;
+        }
         let mut text = String::new();
         let mut hidden = None;
         for line in lines.by_ref().take_while(|s| !s.is_empty()) {
@@ -269,7 +284,7 @@ fn interval(line: &str, webvtt: bool) -> Result<(u32, u32), &'static str> {
     let start = timestamp(left.trim(), webvtt)?;
     let end = timestamp(fields.next().ok_or(INVALID)?, webvtt)?;
     // Ignore positioning and alignment. Reject trailing text and extra arrows.
-    if end <= start
+    if end < start
         || fields.any(|s| {
             s.split_once(':').is_none_or(|(key, value)| {
                 key.is_empty() || value.is_empty() || s.contains(['<', '>'])
@@ -444,4 +459,63 @@ fn entity(name: &str) -> Option<char> {
             char::from_u32(code)?
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timed_blank_between_visible_cues_does_not_drop_a_public_srt_track() {
+        let track = b"1\n00:00:00,000 --> 00:00:01,500\nOne\n\n\
+                      2\n00:00:01,500 --> 00:00:02,000\n\n\
+                      3\n00:00:02,000 --> 00:00:04,500\nTwo\n";
+        let cues = parse(track).expect("timed, empty SRT interval");
+        assert_eq!(cues.len(), 2);
+        assert_eq!((cues[0].text.as_str(), cues[1].start_ms), ("One", 2000));
+        assert_eq!(cues[1].text, "Two");
+    }
+
+    #[test]
+    fn numbered_srt_end_marker_preserves_cues_but_never_displays_zero_length_text() {
+        let first = "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n";
+        let marker = "2\n00:00:02,000 --> 00:00:02,000\n";
+        let closed = format!("{first}{marker}\n\n");
+        let cues = parse(closed.as_bytes()).expect("SRT end marker");
+        assert_eq!(cues.len(), 1);
+        assert_eq!(cues[0].text, "One");
+        for invalid in [
+            marker.to_owned(),
+            format!("{first}{marker}Zero length\n"),
+            format!("{closed}3\n00:00:03,000 --> 00:00:04,000\nTwo"),
+            format!("{first}00:00:02,000 --> 00:00:02,000\n"),
+            format!("WEBVTT\n\n{first}{marker}").replace(',', "."),
+        ] {
+            assert_eq!(
+                parse(invalid.as_bytes()).expect_err("not an SRT end marker"),
+                INVALID
+            );
+        }
+    }
+
+    #[test]
+    fn empty_intervals_still_validate_timing_count_format_and_visible_content() {
+        let blank = "00:00:00,000 --> 00:00:01,000\n\n";
+        let visible = "00:00:01,000 --> 00:00:02,000\nVisible\n";
+        for invalid in [
+            blank.to_owned(),
+            format!("00:00:02,000 --> 00:00:01,000\n\n{visible}"),
+            format!("00:00:00,000 --> 00:00:01,000\n<i></i>\n\n{visible}"),
+        ] {
+            assert_eq!(
+                parse(invalid.as_bytes()).expect_err("reject malformed or empty captions"),
+                INVALID
+            );
+        }
+        let oversized = blank.repeat(MAX_CUES) + visible;
+        assert_eq!(
+            parse(oversized.as_bytes()).expect_err("empty intervals count toward the cue limit"),
+            LIMIT
+        );
+    }
 }

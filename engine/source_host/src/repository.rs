@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 mod catalog;
 mod cover;
+mod extractor;
 mod recovery;
 pub mod releases;
 mod sets;

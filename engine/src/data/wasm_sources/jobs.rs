@@ -34,7 +34,7 @@ pub(super) fn operation(
 struct Scope {
     profile: String,
     owner: String,
-    extractor: Option<String>,
+    extractors: Vec<String>,
 }
 
 struct Active {
@@ -67,7 +67,7 @@ impl Job {
             Some(Scope {
                 profile: sha256_hex(dir.as_bytes()),
                 owner: sha256_hex(selection.source_id.as_bytes()),
-                extractor: None,
+                extractors: Vec::new(),
             }),
         )
     }
@@ -117,8 +117,16 @@ impl Drop for Job {
 }
 
 /// Called before rechecking the selected provider and starting extraction.
-/// An operation may use its owner and one independently approved extractor.
+/// Non-video operations retain their single-extractor limit.
 pub(super) fn using_extractor(stop: &Arc<AtomicBool>, id: &str) -> Result<(), String> {
+    register_extractor(stop, id, 1)
+}
+
+pub(super) fn using_video_extractor(stop: &Arc<AtomicBool>, id: &str) -> Result<(), String> {
+    register_extractor(stop, id, omnira_source_host::dependencies::MAX_EXTRACTORS)
+}
+
+fn register_extractor(stop: &Arc<AtomicBool>, id: &str, limit: usize) -> Result<(), String> {
     let digest = sha256_hex(id.as_bytes());
     let mut running = RUNNING.lock().map_err(|_| STALE)?;
     let scope = running
@@ -130,11 +138,11 @@ pub(super) fn using_extractor(stop: &Arc<AtomicBool>, id: &str) -> Result<(), St
     if stop.load(Ordering::Acquire) {
         return Err(CANCELLED.into());
     }
-    if digest != scope.owner {
-        if scope.extractor.as_ref().is_some_and(|old| old != &digest) {
+    if digest != scope.owner && !scope.extractors.contains(&digest) {
+        if scope.extractors.len() >= limit {
             return Err(STALE.into());
         }
-        scope.extractor = Some(digest);
+        scope.extractors.push(digest);
     }
     Ok(())
 }
@@ -150,7 +158,7 @@ pub(super) fn cancel_for(dir: &str, id: Option<&str>) {
             && scope.profile == profile
             && source
                 .as_ref()
-                .is_none_or(|id| &scope.owner == id || scope.extractor.as_ref() == Some(id))
+                .is_none_or(|id| &scope.owner == id || scope.extractors.contains(id))
         {
             job.stop.store(true, Ordering::Release);
         }

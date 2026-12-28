@@ -1,7 +1,7 @@
 //! Explicitly authorized HTTPS hops. No ambient credentials or header forwarding.
 use super::{DENIED, INVALID, LIMIT, UNSUPPORTED, extension};
 use crate::data::service_http::PublicResolver;
-use omnira_source_host::http::DEFAULT_MAX_REDIRECTS;
+use omnira_source_host::{http::DEFAULT_MAX_REDIRECTS, runtime::PlaybackSession};
 use reqwest::{
     StatusCode,
     blocking::{Client, Request, Response},
@@ -23,6 +23,29 @@ const FRAGMENT_BYTES: u64 = 32 * 1024 * 1024;
 const BUFFERED_BYTES: usize = 2 * 1024 * 1024;
 pub(super) const MANIFEST_BYTES: usize = 512 * 1024;
 type Redirect<'a> = dyn Fn(&Url) -> Result<(), String> + 'a;
+
+/// One ticket owns its pooled client. Rebuild headers for every destination
+/// and keep all provider state out of decoder URLs and response headers.
+pub(super) struct MediaClient {
+    inner: Client,
+    scope: Option<PlaybackSession>,
+}
+
+impl MediaClient {
+    pub(super) fn new(inner: Client, session: Option<&PlaybackSession>) -> Self {
+        Self {
+            inner,
+            scope: session.cloned(),
+        }
+    }
+}
+
+#[cfg(test)]
+impl From<Client> for MediaClient {
+    fn from(client: Client) -> Self {
+        Self::new(client, None)
+    }
+}
 
 #[cfg(test)]
 mod redirect_tests;
@@ -173,7 +196,13 @@ fn single(headers: &HeaderMap, name: HeaderName) -> Result<&str, &'static str> {
 
 pub(super) fn format(url: &Url, hint: Option<&str>, audio: bool) -> Option<&'static str> {
     let normalize = |value: &str| match value {
-        "m3u8" | "hls" | "application/vnd.apple.mpegurl" | "application/x-mpegurl" => Some("hls"),
+        "m3u8"
+        | "hls"
+        | "application/vnd.apple.mpegurl"
+        | "application/x-mpegurl"
+        | "application/mpegurl"
+        | "audio/mpegurl"
+        | "audio/x-mpegurl" => Some("hls"),
         "mpd" | "dash" | "application/dash+xml" => Some("dash"),
         "mp4" if audio => Some("m4a"),
         "mp4" | "video/mp4" if !audio => Some("mp4"),
@@ -244,7 +273,13 @@ pub(super) fn open(
     };
     let redirect = |target: &Url| route.follow(target);
     if live && !subtitle {
-        return broadcast(url.clone(), mime, range, &redirect);
+        return broadcast(
+            url.clone(),
+            mime,
+            range,
+            &redirect,
+            route.playback_session(),
+        );
     }
     let accept = if subtitle {
         "text/vtt, application/x-subrip, application/srt, text/srt, text/x-ssa, text/x-ass, text/plain, application/octet-stream"
@@ -254,7 +289,7 @@ pub(super) fn open(
     if let Some(value) = range {
         Requested::parse(value, limit)?;
     }
-    let client = client()?;
+    let client = MediaClient::new(client()?, route.playback_session());
     // Progressive playback and downloads can keep a single response open
     // for hours. The blocking client still bounds connection and idle reads.
     let deadline = subtitle.then_some(Duration::from_secs(45));
@@ -300,6 +335,7 @@ fn broadcast(
     mime: &str,
     range: Option<&str>,
     redirect: &Redirect<'_>,
+    scope: Option<&PlaybackSession>,
 ) -> Result<VideoStream, String> {
     // Some HTML media decoders probe a stream with bytes=0-. A 200 reply
     // without Accept-Ranges never expands this into arbitrary upstream seeks.
@@ -314,7 +350,7 @@ fn broadcast(
     };
     // The blocking transport's timeout bounds connection and individual
     // reads. A whole-request deadline would cut every healthy station short.
-    let client = transport(Duration::from_secs(12))?;
+    let client = MediaClient::new(transport(Duration::from_secs(12))?, scope);
     let response = get(&client, url, accept, None, None, redirect)?;
     let headers = response.headers();
     let supplied = content_type(headers)?;
@@ -386,7 +422,7 @@ fn redirect_target(from: &Url, headers: &HeaderMap) -> Result<Url, String> {
 }
 
 fn request_chain(
-    client: &Client,
+    client: &MediaClient,
     mut url: Url,
     accept: &str,
     range: Option<&str>,
@@ -399,10 +435,12 @@ fn request_chain(
     }
     let started = Instant::now();
     let mut seen = vec![url.clone()];
+    let mut scope = client.scope.as_ref();
     loop {
-        // Always construct a fresh GET. Cookies, authorization, referrers and
-        // upstream response headers never enter the next request.
+        // Always construct a fresh GET. Once a redirect leaves the original
+        // site, even a redirect back cannot restore the request's context.
         let mut request = client
+            .inner
             .get(url.clone())
             .header(
                 USER_AGENT,
@@ -422,7 +460,28 @@ fn request_chain(
         if let Some(value) = range {
             request = request.header(RANGE, value);
         }
+        if let Some(context) = scope {
+            for (name, value) in context.media_headers(&url).map_err(|_| super::EXPIRED)? {
+                request = request.header(name, value);
+            }
+        }
         let response = send(request.build().map_err(|_| NETWORK)?).map_err(|_| NETWORK)?;
+        #[cfg(feature = "cli-dev")]
+        omnira_source_host::http::record_http_status(response.status().as_u16());
+        if response.status().is_success()
+            && let Some(context) = scope
+        {
+            context
+                .received(
+                    &url,
+                    response
+                        .headers()
+                        .get_all(reqwest::header::SET_COOKIE)
+                        .iter()
+                        .filter_map(|h| h.to_str().ok()),
+                )
+                .map_err(|_| super::EXPIRED)?;
+        }
         if !matches!(
             response.status(),
             StatusCode::MOVED_PERMANENTLY
@@ -447,13 +506,16 @@ fn request_chain(
             return Err(DENIED.into());
         }
         redirect(&next)?;
+        if url.origin() != next.origin() {
+            scope = None;
+        }
         seen.push(next.clone());
         url = next;
     }
 }
 
 fn get(
-    client: &Client,
+    client: &MediaClient,
     url: Url,
     accept: &str,
     range: Option<&str>,
@@ -461,7 +523,7 @@ fn get(
     redirect: &Redirect<'_>,
 ) -> Result<Response, String> {
     let response = request_chain(client, url, accept, range, timeout, redirect, |request| {
-        client.execute(request)
+        client.inner.execute(request)
     })?;
     let headers = response.headers();
     match response.status() {
@@ -563,7 +625,7 @@ fn collect(
 }
 
 pub(super) fn webvtt(
-    client: &Client,
+    client: &MediaClient,
     url: Url,
     limit: usize,
     timeout: Duration,
@@ -595,7 +657,7 @@ pub(super) fn webvtt(
 }
 
 pub(super) fn manifest(
-    client: &Client,
+    client: &MediaClient,
     url: Url,
     hls: bool,
     timeout: Duration,
@@ -613,8 +675,10 @@ pub(super) fn manifest(
     let supported = match mime.as_str() {
         "application/vnd.apple.mpegurl"
         | "application/x-mpegurl"
+        | "application/mpegurl"
         | "audio/mpegurl"
         | "audio/x-mpegurl" => hls,
+        "binary/octet-stream" => hls,
         "application/dash+xml" | "application/xml" | "text/xml" => !hls,
         "text/plain" | "application/octet-stream" => true,
         _ => false,
@@ -623,7 +687,17 @@ pub(super) fn manifest(
         return Err(UNSUPPORTED.into());
     }
     let data = collect(response, MANIFEST_BYTES, active)?;
-    Ok((effective, String::from_utf8(data).map_err(|_| INVALID)?))
+    let text = String::from_utf8(data).map_err(|_| INVALID)?;
+    if hls
+        && text
+            .lines()
+            .next()
+            .map(|line| line.trim_start_matches('\u{feff}').trim())
+            != Some("#EXTM3U")
+    {
+        return Err(INVALID.into());
+    }
+    Ok((effective, text))
 }
 
 fn portion(range: Option<&str>, total: u64) -> Result<(u64, u64, Option<String>), String> {
@@ -716,13 +790,14 @@ impl Window {
 
 /// Serve only whole resources from the reviewed HLS session. The media
 /// decoder handles the standard identity transport. No data is persisted,
-/// returned to a guest, redirected or exposed to another playback ticket.
+/// returned to a guest or exposed to another ticket. Keys cannot redirect.
 pub(super) fn hls_transport(
-    client: &Client,
+    client: &MediaClient,
     url: Url,
     identity: bool,
     range: Option<&str>,
     active: &dyn Fn() -> bool,
+    redirect: &Redirect<'_>,
 ) -> Result<VideoStream, String> {
     // Native Chromium probes an entire HLS resource with bytes=0-.
     // Satisfy that request locally after validating the complete upstream
@@ -739,7 +814,13 @@ pub(super) fn hls_transport(
         "*/*",
         None,
         Some(Duration::from_secs(if identity { 10 } else { 30 })),
-        &|_| Err(DENIED.into()),
+        &|url| {
+            if identity {
+                Err(DENIED.into())
+            } else {
+                redirect(url)
+            }
+        },
     )?;
     let media = content_type(response.headers())?;
     if identity {
@@ -796,7 +877,7 @@ pub(super) fn hls_transport(
 /// A playlist byte range is its own virtual file. Even a decoder-generated
 /// range can never expand the span authorized by the parent playlist.
 pub(super) fn fragment(
-    client: &Client,
+    client: &MediaClient,
     url: Url,
     audio: bool,
     window: Option<Window>,
@@ -932,9 +1013,14 @@ fn range_reply(reply: &str) -> (Result<Response, String>, Vec<String>) {
         .timeout(Duration::from_secs(5))
         .build()
         .expect("loopback client");
-    let response = get(&local, url, "video/webm", Some("bytes=1-2"), None, &|_| {
-        Err(DENIED.into())
-    });
+    let response = get(
+        &local.into(),
+        url,
+        "video/webm",
+        Some("bytes=1-2"),
+        None,
+        &|_| Err(DENIED.into()),
+    );
     (response, server.join().expect("loopback server"))
 }
 
@@ -956,7 +1042,9 @@ fn whole_resource(
         .timeout(Duration::from_secs(5))
         .build()
         .expect("loopback client");
-    let response = hls_transport(&local, url, identity, range, &|| true);
+    let response = hls_transport(&local.into(), url, identity, range, &|| true, &|_| {
+        Err(DENIED.into())
+    });
     if response.is_ok() || range.is_none() {
         let headers = server.join().expect("loopback reply");
         assert!(
@@ -1005,14 +1093,16 @@ fn hls_transport_enforces_whole_resources_and_roles() {
     ] {
         assert!(whole_resource(mime, data, identity, None).is_err());
     }
-    let local = Client::builder().no_proxy().build().expect("client");
+    let local = MediaClient::from(Client::builder().no_proxy().build().expect("client"));
     let url = Url::parse("http://127.0.0.1:1/unused").expect("test");
     for range in ["bytes=2-", "bytes=0-1", "bytes=0-1,5-7", "bytes=-7"] {
         assert!(
-            matches!(hls_transport(&local,url.clone(),true,Some(range), &|| true),Err(e) if e == BAD_RANGE)
+            matches!(hls_transport(&local,url.clone(),true,Some(range), &|| true, &|_|Err(DENIED.into())),Err(e) if e == BAD_RANGE)
         );
     }
-    assert!(matches!(hls_transport(&local,url,true,None,&|| false),Err(e) if e == super::STALE));
+    assert!(
+        matches!(hls_transport(&local,url,true,None,&|| false, &|_|Err(DENIED.into())),Err(e) if e == super::STALE)
+    );
 }
 
 #[test]

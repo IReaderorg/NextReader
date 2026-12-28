@@ -9,11 +9,11 @@ use super::{
 };
 use crate::domain::{attachments::AttachmentItem, video::VideoCue};
 use omnira_source_host::policy::validate_public_https_url;
-use reqwest::blocking::Client;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
+use stream::MediaClient;
 use stream::Window;
 use url::Url;
 
@@ -52,7 +52,8 @@ pub(crate) struct Session {
     root: Url,
     hls: bool,
     ticket: String,
-    client: OnceLock<Result<Client, String>>,
+    client: OnceLock<Result<MediaClient, String>>,
+    context: Option<omnira_source_host::runtime::PlaybackSession>,
     files: Mutex<HashMap<String, Resource>>,
     clocks: Mutex<HashMap<String, hls::Clock>>,
     captions: Mutex<Vec<hls::Caption>>,
@@ -81,6 +82,7 @@ impl Session {
             hls,
             ticket: ticket.into(),
             client: OnceLock::new(),
+            context: asset.playback_session().cloned(),
             files: Mutex::new(HashMap::new()),
             clocks: Mutex::new(HashMap::new()),
             captions: Mutex::new(Vec::new()),
@@ -88,11 +90,81 @@ impl Session {
         }))
     }
 
-    fn client(&self) -> Result<&Client, String> {
+    fn client(&self) -> Result<&MediaClient, String> {
         self.client
-            .get_or_init(stream::client)
+            .get_or_init(|| {
+                stream::client().map(|client| MediaClient::new(client, self.context.as_ref()))
+            })
             .as_ref()
             .map_err(Clone::clone)
+    }
+
+    /// Follow only resource IDs the normal player already registered. No
+    /// response, ticket, upstream URL or key leaves this temporary session.
+    #[cfg(feature = "cli-dev")]
+    pub(super) fn probe(
+        &self,
+        asset: &VideoAsset,
+        out: &mut serde_json::Value,
+    ) -> Result<(), String> {
+        use std::io::Read;
+        let mut path = if self.hls {
+            "/video.m3u8"
+        } else {
+            "/stream.json"
+        }
+        .to_owned();
+        out["stage"] = if self.hls {
+            "hlsMaster"
+        } else {
+            "dashManifest"
+        }
+        .into();
+        for level in 0..=MAX_DEPTH {
+            self.open(asset, &path, None, &|| true)?;
+            let (playlist, fragment) = {
+                let files = self.files.lock().map_err(|_| STALE)?;
+                if level == 0 {
+                    out["variants"] = files
+                        .values()
+                        .filter(|r| matches!(r.kind, Kind::Playlist(_)) && !r.audio)
+                        .count()
+                        .into();
+                    out["alternateAudio"] = files
+                        .values()
+                        .filter(|r| matches!(r.kind, Kind::Playlist(_)) && r.audio)
+                        .count()
+                        .into();
+                    out["manifestCaptions"] = self.captions.lock().map_err(|_| STALE)?.len().into();
+                }
+                let mut ordered = files
+                    .iter()
+                    .filter(|(_, r)| r.audio == asset.quality.audio_only)
+                    .collect::<Vec<_>>();
+                ordered.sort_by_key(|(key, _)| *key);
+                let playlist = ordered
+                    .iter()
+                    .find(|(_, r)| matches!(r.kind,Kind::Playlist(depth) if depth==level+1))
+                    .map(|(key, _)| (*key).clone());
+                let fragment = ordered
+                    .iter()
+                    .find(|(_, r)| matches!(r.kind, Kind::Fragment(_)))
+                    .map(|(key, _)| (*key).clone());
+                (playlist, fragment)
+            };
+            if let Some(key) = fragment {
+                out["stage"] = "segment".into();
+                let mut block = [0; 16];
+                self.open(asset, &key, None, &|| true)?
+                    .body
+                    .read_exact(&mut block)
+                    .map_err(|_| INVALID)?;
+                return Ok(());
+            }
+            out["stage"] = "variant".into();
+            path = playlist.ok_or(UNSUPPORTED)?;
+        }
+        Err(LIMIT.into())
     }
 
     pub(crate) fn accepts(&self, path: &str) -> bool {
@@ -205,6 +277,7 @@ impl Session {
                         matches!(resource.kind, Kind::Identity),
                         range,
                         active,
+                        &|target| asset.redirect(target, active),
                     )?;
                     if !active() {
                         return Err(STALE.into());

@@ -1,0 +1,352 @@
+use super::super::{fixture_installer, offline_profile};
+use super::{Budget, DENIED, LIMIT, Lookup, jobs};
+use crate::data::wasm_sources::{
+    WasmSourceSelection, clear_session, rollback_candidate, rollback_source, set_source_enabled,
+    uninstall_source, video,
+};
+use crate::domain::video::VideoResolutionRequest;
+use serde_json::{Value, json};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+mod lifecycle;
+
+const CATALOG: &str = "https://catalog.example.test";
+const BOOK: &str = "https://catalog.example.test/title";
+const LINK: &str = "https://relay.example.test";
+const MEDIA: &str = "https://media.example.test";
+const RELAY: &str = "test.relay";
+const END: &str = "test.player";
+const OFFLINE: &[&str] = &[
+    "source.content",
+    "source.extractor",
+    "source.extractor_only",
+    "host.extractor_routing",
+];
+const ONLINE: &[&str] = &[
+    "source.content",
+    "source.extractor",
+    "source.extractor_only",
+    "host.extractor_routing",
+    "source.resolve",
+];
+
+fn route(handle: &str) -> Value {
+    json!([{"key":"forward","kind":"video","label":"Selected","deferred_key":handle,
+        "seekable":true,"cast":false,"download":false}])
+}
+
+fn film(path: &str) -> Value {
+    json!([{"key":"hd","kind":"video","label":"HD","url":format!("{MEDIA}/{path}.mp4"),
+        "seekable":true,"cast":true,"download":true}])
+}
+
+fn catalog(dir: &str, handle: &str) -> WasmSourceSelection {
+    let row = fixture_installer(dir, 1)(
+        "test.catalog",
+        CATALOG,
+        "title",
+        &[
+            "source.content",
+            "source.metadata",
+            "host.extractor_routing",
+        ],
+        json!([{"key":"source","kind":"video","label":"Watch","deferred_key":handle,
+            "seekable":true,"cast":true,"download":true}]),
+    );
+    WasmSourceSelection::from(&row)
+}
+
+fn server(dir: &str, catalog: &WasmSourceSelection) -> String {
+    video::catalog(dir, catalog, BOOK).expect("public catalog")[0].choices[0]
+        .id
+        .clone()
+}
+
+#[test]
+fn host_dispatch_and_forwarding_require_opt_in_but_direct_ids_are_unchanged() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let install = fixture_installer(dir, 1);
+    let old = &["source.content", "source.metadata"];
+    let host_only = install(
+        "test.legacy",
+        CATALOG,
+        "title",
+        old,
+        route("extract/host/media.example.test/output"),
+    );
+    let old_selection = WasmSourceSelection::from(&host_only);
+    install(END, MEDIA, "output", OFFLINE, film("direct"));
+    assert!(matches!(
+        video::catalog(dir, &old_selection, BOOK),
+        Err(code) if code == "source.invalid_response"
+    ));
+    let owner = catalog(dir, "extract/test.relay/input");
+    install(
+        RELAY,
+        LINK,
+        "input",
+        &[
+            "source.content",
+            "source.extractor",
+            "source.extractor_only",
+        ],
+        route("extract/test.player/output"),
+    );
+    let id = server(dir, &owner);
+    assert!(matches!(
+        video::options(dir, &owner, BOOK, &id, 0),
+        Err(code) if code == "source.invalid_response"
+    ));
+    let direct = install(
+        "test.direct",
+        CATALOG,
+        "title",
+        old,
+        route("extract/test.player/output"),
+    );
+    let selected = WasmSourceSelection::from(&direct);
+    let id = server(dir, &selected);
+    assert_eq!(
+        video::options(dir, &selected, BOOK, &id, 0)
+            .expect("legacy ID")
+            .choices
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn host_routing_keeps_all_grants_and_intersects_rights_through_upgrades() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let install = fixture_installer(dir, 1);
+    let owner = catalog(dir, "extract/host/relay.example.test/input");
+    let relay = install(
+        RELAY,
+        LINK,
+        "input",
+        OFFLINE,
+        route("extract/test.player/output"),
+    );
+    let end = install(END, MEDIA, "output", OFFLINE, film("first"));
+    let listings = video::catalog(dir, &owner, BOOK).expect("host selector");
+    assert_eq!(listings[0].choices[0].host, "relay.example.test");
+    let options = || video::options(dir, &owner, BOOK, &server(dir, &owner), 0);
+    let selected = |id: &str| video::select(dir, &owner, BOOK, id);
+    let first = options()
+        .expect("two independent installations")
+        .choices
+        .remove(0);
+    assert!(first.seekable && !first.cast_allowed && !first.download_allowed);
+    let ticket = selected(&first.id).expect("ordered handoff");
+    assert_eq!(ticket.choice.url, format!("{MEDIA}/first.mp4"));
+    assert!(ticket.uses_source(dir, Some(RELAY)) && ticket.uses_source(dir, Some(END)));
+    assert!(ticket.offline_identity(dir).is_err());
+    clear_session(dir, RELAY, &relay.sha256).expect("revoke intermediate grant");
+    assert!(!ticket.still_allowed());
+    assert!(selected(&first.id).is_err());
+    let current = options().expect("new route").choices.remove(0);
+    assert_ne!(current.id, first.id);
+    let updated = fixture_installer(dir, 2)(END, MEDIA, "output", OFFLINE, film("second"));
+    assert!(selected(&current.id).is_err());
+    let changed = options().expect("new version").choices.remove(0);
+    assert_eq!(
+        selected(&changed.id).expect("update").choice.url,
+        format!("{MEDIA}/second.mp4")
+    );
+    let expected = WasmSourceSelection::from(&updated);
+    let previous = rollback_candidate(dir, &expected)
+        .expect("review")
+        .expect("retained");
+    assert_eq!(previous.sha256, end.sha256);
+    assert!(rollback_source(dir, &expected, previous.clone(), false).is_err());
+    rollback_source(dir, &expected, previous, true).expect("reviewed rollback");
+    assert!(selected(&changed.id).is_err());
+    let restored = options().expect("restored").choices.remove(0);
+    assert_eq!(
+        selected(&restored.id).expect("restore").choice.url,
+        format!("{MEDIA}/first.mp4")
+    );
+    set_source_enabled(dir, END, false).expect("disable independent service");
+    assert!(options().is_err());
+    set_source_enabled(dir, END, true).expect("fresh activation");
+    assert!(options().is_ok());
+    uninstall_source(dir, RELAY).expect("remove independent service");
+    assert!(options().is_err());
+}
+
+#[test]
+fn provider_handoff_retains_the_grant_without_inheriting_its_network_scope() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let owner = catalog(dir, "extract/test.player/output");
+    fixture_installer(dir, 1)(END, MEDIA, "output", OFFLINE, film("permitted"));
+    let catalog_grant = super::Grant::authority(dir, &owner).expect("catalog");
+    let provider = super::Grant::authority(dir, &owner).expect("provider approval");
+    let step = super::Step::Links {
+        wasm: &[],
+        handle: "links.v1.builtin.sample.movie.tt1",
+        service: Some(provider),
+    }
+    .follow(&catalog_grant, "extract/test.player/output")
+    .expect("handoff");
+    let next = step.grant(&catalog_grant);
+    assert_eq!(next.policy.approved_origins, [MEDIA]);
+    assert!(next.playback_session().is_none());
+    assert!(
+        next.uses_source(&owner.source_id),
+        "revocation must find the provider"
+    );
+    assert!(next.current().is_ok());
+    set_source_enabled(dir, &owner.source_id, false).expect("revoke provider");
+    assert!(next.current().is_err(), "lost the original service grant");
+}
+
+#[test]
+fn a_new_network_identity_requires_its_own_review_before_resolution() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let install = fixture_installer(dir, 1);
+    let owner = catalog(dir, "extract/test.relay/input");
+    install(
+        RELAY,
+        LINK,
+        "input",
+        ONLINE,
+        route("extract/host/media.example.test/output"),
+    );
+    install(END, MEDIA, "output", ONLINE, film("permitted"));
+    let id = server(dir, &owner);
+    let review = || {
+        video::resolver::review(dir, &owner, BOOK, &id)
+            .expect("review")
+            .expect("online")
+    };
+    let fetch = |token: String, op: &str, allow: bool| {
+        video::resolver::fetch(
+            dir,
+            &owner,
+            VideoResolutionRequest {
+                book_url: BOOK.into(),
+                choice_id: id.clone(),
+                page: 0,
+                token,
+                operation_id: op.into(),
+            },
+            allow,
+        )
+    };
+    let first = review();
+    assert_eq!(first.source_id, RELAY);
+    assert_eq!(first.origins, [LINK]);
+    assert!(fetch(first.token.clone(), "fixture.net.denied", false).is_err());
+    assert_eq!(review().token, first.token);
+    assert!(
+        matches!(fetch(first.token.clone(), "fixture.net.a", true), Err(code) if code == DENIED)
+    );
+    assert!(video::options(dir, &owner, BOOK, &id, 0).is_err());
+    let second = review();
+    assert_eq!(second.source_id, END);
+    assert_eq!(second.origins, [MEDIA]);
+    assert_ne!(second.token, first.token);
+    assert!(fetch(second.token.clone(), "fixture.net.b.denied", false).is_err());
+    let resolved = fetch(second.token.clone(), "fixture.net.b", true).expect("second approval");
+    let ticket = video::select(dir, &owner, BOOK, &resolved.choices[0].id).expect("cached choice");
+    assert_eq!(ticket.choice.url, format!("{MEDIA}/permitted.mp4"));
+    assert!(!ticket.destination_allowed());
+    set_source_enabled(dir, RELAY, false).expect("withdraw first approval");
+    assert!(!ticket.still_allowed());
+    assert!(fetch(second.token, "fixture.net.stale", true).is_err());
+}
+
+#[test]
+fn loops_changing_asset_keys_and_long_chains_do_not_reach_the_destination() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let install = fixture_installer(dir, 1);
+    let owner = catalog(dir, "extract/test.relay/input");
+    install(
+        RELAY,
+        LINK,
+        "input",
+        OFFLINE,
+        route("extract/test.player/output"),
+    );
+    install(
+        END,
+        MEDIA,
+        "output",
+        OFFLINE,
+        route("extract/test.relay/different"),
+    );
+    let resolve = || video::options(dir, &owner, BOOK, &server(dir, &owner), 0);
+    assert!(matches!(resolve(), Err(code) if code == "source.permission"));
+    fixture_installer(dir, 2)(END, MEDIA, "output", OFFLINE, route("extract/test.c/third"));
+    install(
+        "test.c",
+        MEDIA,
+        "third",
+        OFFLINE,
+        route("extract/test.d/fourth"),
+    );
+    install(
+        "test.d",
+        MEDIA,
+        "fourth",
+        OFFLINE,
+        route("extract/test.e/fifth"),
+    );
+    assert!(matches!(resolve(), Err(code) if code == LIMIT));
+}
+
+#[test]
+fn exhausted_operation_stops_offline_and_online_modules_before_invocation() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let selection = catalog(dir, "extract/test.relay/input");
+    let install = fixture_installer(dir, 1);
+    install(RELAY, MEDIA, "input", OFFLINE, film("permitted"));
+    install(END, MEDIA, "input", ONLINE, film("permitted"));
+    // Installation advances the registry generation. Take the selection
+    // snapshot only after both fixtures have been installed.
+    let owner = super::Grant::authority(dir, &selection).expect("catalog");
+    for id in [RELAY, END] {
+        let module = super::Extraction::registered(&owner, &format!("extract/{id}/input"))
+            .expect("registered extractor");
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        assert_eq!(
+            module
+                .video_page(None, stop, Instant::now())
+                .err()
+                .as_deref(),
+            Some("source.timeout")
+        );
+    }
+}
+
+#[test]
+fn revocation_and_deadline_apply_to_every_intermediate_step() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let owner = catalog(dir, "extract/test.relay/input");
+    let job = jobs::Job::start(dir, &owner, "fixture.revocation").expect("registered");
+    let mut lookup = Lookup::Approved {
+        token: "a".repeat(64),
+        page: 0,
+        started: Instant::now(),
+        cancelled: Arc::clone(&job.0),
+    };
+    jobs::using_video_extractor(&job.0, RELAY).expect("first");
+    jobs::using_video_extractor(&job.0, END).expect("second");
+    if let Lookup::Approved { started, .. } = &mut lookup {
+        *started -= Duration::from_secs(13);
+    }
+    let budget = Budget::new(&lookup);
+    assert_eq!(budget.check().err().as_deref(), Some("source.timeout"));
+    jobs::cancel_for(dir, Some(RELAY));
+    assert_eq!(budget.check().err().as_deref(), Some("source.cancelled"));
+}

@@ -1,4 +1,8 @@
 //! One reviewed playback service, scoped to a single resolver invocation.
+mod exchange;
+mod session;
+pub use session::PlaybackSession;
+
 use crate::http::{
     ControlledRequest, DEFAULT_HEADERS, EventConsumer, HttpTransport, RawHttpResponse, Url,
 };
@@ -13,7 +17,18 @@ struct Playback {
     inner: Arc<dyn HttpTransport>,
     prefix: String,
     resources: Resources,
+    session: Option<PlaybackSession>,
     cancelled: Arc<AtomicBool>,
+}
+
+impl Drop for Playback {
+    fn drop(&mut self) {
+        // A resolver can exit between bootstrap and POST. Media tickets
+        // may retain this session, but never a pending service token.
+        if let Some(exchange) = self.session.as_ref().and_then(PlaybackSession::exchange) {
+            exchange.finish();
+        }
+    }
 }
 
 enum Resources {
@@ -25,6 +40,7 @@ pub(super) fn provider(
     transport: Arc<dyn HttpTransport>,
     policy: &NetworkPolicy,
     cancelled: Arc<AtomicBool>,
+    session: Option<PlaybackSession>,
 ) -> Result<Arc<dyn HttpTransport>, String> {
     let [origin] = policy.approved_origins.as_slice() else {
         return Err(DENIED.into());
@@ -42,6 +58,7 @@ pub(super) fn provider(
         inner: transport,
         prefix: format!("{origin}/"),
         resources: Resources::Provider,
+        session,
         cancelled,
     }))
 }
@@ -72,6 +89,7 @@ pub(super) fn scoped(
         inner: transport,
         prefix: format!("{origin}{base}/"),
         resources: Resources::Service(targets(target)?),
+        session: None,
         cancelled,
     }))
 }
@@ -161,6 +179,10 @@ impl Playback {
 }
 
 impl HttpTransport for Playback {
+    fn offline_replay(&self) -> bool {
+        self.inner.offline_replay()
+    }
+
     fn send_once(
         &self,
         url: &Url,
@@ -185,19 +207,44 @@ impl HttpTransport for Playback {
         if self.cancelled.load(Ordering::Relaxed) || req.cancelled.load(Ordering::Relaxed) {
             return Err("source.cancelled".into());
         }
-        // The legacy broker adds these defaults even to an anonymous GET.
+        if !self.resource(req.url) {
+            return Err(DENIED.into());
+        }
+        if let Some(session) = &self.session
+            && let Some(exchange) = session.exchange()
+        {
+            return exchange.send(session, self.inner.as_ref(), req, &self.cancelled);
+        }
+        // Both HTTP versions supply defaults even for an anonymous GET.
         let anonymous = req.headers.is_empty()
             || req
                 .headers
                 .iter()
                 .map(|(name, value)| (name.as_str(), value.as_str()))
-                .eq(DEFAULT_HEADERS.iter().copied());
-        if req.method != "GET" || req.body.is_some() || !anonymous || !self.resource(req.url) {
+                .eq(DEFAULT_HEADERS.iter().copied())
+            || req
+                .headers
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .eq(crate::http::REQUEST_DEFAULTS.iter().copied());
+        if req.method != "GET" || req.body.is_some() || !anonymous {
             return Err(DENIED.into());
         }
         // Keep the caller's single-hop client, DNS policy, cancellation and
         // limits. Never feed cookies or a redirect back into the broker.
-        let mut reply = self.inner.send_controlled(req)?;
+        let headers;
+        let mut reply = if let Some(session) = &self.session {
+            headers = session.lookup_headers(req.url, req.headers)?;
+            self.inner.send_controlled(&ControlledRequest {
+                headers: &headers,
+                ..*req
+            })?
+        } else {
+            self.inner.send_controlled(req)?
+        };
+        if self.cancelled.load(Ordering::Acquire) || req.cancelled.load(Ordering::Acquire) {
+            return Err("source.cancelled".into());
+        }
         if (300..400).contains(&reply.status) {
             return Err(DENIED.into());
         }
@@ -211,6 +258,18 @@ impl HttpTransport for Playback {
                 && value.trim().eq_ignore_ascii_case("challenge")
         }) {
             return Err("source.verification".into());
+        }
+        if (200..300).contains(&reply.status)
+            && let Some(session) = &self.session
+        {
+            session.received(
+                req.url,
+                reply
+                    .headers
+                    .iter()
+                    .filter(|(name, _)| name.eq_ignore_ascii_case("set-cookie"))
+                    .map(|(_, value)| value.as_str()),
+            )?;
         }
         reply
             .headers
@@ -264,6 +323,7 @@ mod tests {
                 Arc::new(Reply(200, None)),
                 &policy,
                 Arc::new(AtomicBool::new(false)),
+                None,
             )
             .is_ok()
         };
@@ -317,6 +377,7 @@ mod tests {
                 Arc::new(Reply(status, evidence)),
                 &NetworkPolicy::strict(vec![origin.into()]),
                 Arc::new(AtomicBool::new(false)),
+                None,
             )?;
             transport.send_once(&url, "GET", &[], None, Duration::from_secs(2), 128)
         };
@@ -345,6 +406,7 @@ mod tests {
                 Arc::new(Reply(status, None)),
                 &NetworkPolicy::strict(vec![origin.into()]),
                 Arc::new(AtomicBool::new(false)),
+                None,
             )?;
             let url = Url::parse(raw).expect("syntactically valid URL");
             transport.send_once(&url, method, headers, body, Duration::from_secs(2), 128)

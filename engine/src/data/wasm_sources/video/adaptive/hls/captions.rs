@@ -4,8 +4,8 @@ mod timing;
 
 use super::super::{MAX_OUTPUT, stream};
 use super::{
-    Build, Fields, INVALID, LIMIT, MAX_TRACKS, STALE, UNSUPPORTED, Url, group, hls_attributes,
-    inspect, media, positive, sha256_hex, token,
+    Build, INVALID, LIMIT, MAX_TRACKS, STALE, UNSUPPORTED, Url, group, hls_attributes, inspect,
+    media, positive, sha256_hex, token,
 };
 use crate::domain::{attachments::AttachmentItem, video::VideoCue};
 use std::collections::HashSet;
@@ -20,27 +20,32 @@ pub(in super::super) struct Caption {
     url: Url,
 }
 
-#[derive(Default)]
-pub(super) struct Renditions {
-    referenced: HashSet<String>,
-    rows: Vec<(String, Caption)>,
-}
-
-impl Renditions {
-    pub(super) fn reference(&mut self, fields: &Fields<'_>) {
-        if let Some(id) = fields.get("SUBTITLES")
-            && !id.is_empty()
-            && id.len() <= 128
-        {
-            self.referenced.insert(group(id));
-        }
+/// Select from groups referenced by usable variants only. A master can
+/// declare subtitles before its variants, including unused mirror groups.
+pub(super) fn discover<'a>(
+    ticket: &str,
+    root: &Url,
+    base: &Url,
+    text: &str,
+    groups: impl Iterator<Item = &'a str>,
+    resolve: impl Fn(&str) -> Result<Url, String>,
+) -> Vec<Caption> {
+    let referenced: HashSet<_> = groups.collect();
+    let mut rows: Vec<(String, Caption)> = Vec::new();
+    if referenced.is_empty() {
+        return Vec::new();
     }
-
-    pub(super) fn offer(&mut self, build: &Build<'_>, base: &Url, fields: &Fields<'_>) {
-        if self.rows.len() >= MAX_TRACKS
-            || base != build.effective_root.as_ref().unwrap_or(&build.session.root)
-            || build.asset.quality.live
-            || build.asset.quality.replay
+    for line in text.lines().skip(1) {
+        if rows.len() >= MAX_TRACKS {
+            break;
+        }
+        let Some(value) = line.trim().strip_prefix("#EXT-X-MEDIA:") else {
+            continue;
+        };
+        let Ok(fields) = hls_attributes(value) else {
+            continue;
+        };
+        if fields.get("TYPE") != Some(&"SUBTITLES")
             || fields.keys().any(|key| {
                 !matches!(
                     key.as_str(),
@@ -58,14 +63,14 @@ impl Renditions {
                 )
             })
         {
-            return;
+            continue;
         }
         let (Some(&id), Some(&name), Some(&uri)) = (
             fields.get("GROUP-ID"),
             fields.get("NAME"),
             fields.get("URI"),
         ) else {
-            return;
+            continue;
         };
         let language = fields.get("LANGUAGE").copied();
         if id.is_empty()
@@ -77,29 +82,32 @@ impl Renditions {
                 .all(|c| c.is_alphanumeric() || " ._()-[]'’".contains(c))
             || language.is_some_and(|s| !token(s) || s.len() > 35)
         {
-            return;
+            continue;
         }
-        let Ok(url) = build.resolve(base, uri) else {
-            return;
-        };
         let group = group(id);
+        if !referenced.contains(group.as_str()) {
+            continue;
+        }
+        let Ok(url) = resolve(uri) else {
+            continue;
+        };
         if url == *base
-            || self
-                .rows
+            || url == *root
+            || rows
                 .iter()
-                .any(|(key, row)| *key == group && (row.url == url || row.item.title == name))
+                .any(|(key, row)| row.url == url || (*key == group && row.item.title == name))
         {
-            return;
+            continue;
         }
         let Ok(binding) = serde_json::to_vec(&(
             "hls-caption/v1",
-            &build.session.ticket,
+            ticket,
             url.as_str(),
             &group,
             name,
             language,
         )) else {
-            return;
+            continue;
         };
         let item = AttachmentItem {
             id: format!("hls.{}", sha256_hex(&binding)),
@@ -113,18 +121,9 @@ impl Renditions {
             additional_extractors: None,
             origins: vec![url.origin().ascii_serialization()],
         };
-        self.rows.push((group, Caption { item, url }));
+        rows.push((group, Caption { item, url }));
     }
-
-    pub(super) fn finish(self) -> Vec<Caption> {
-        let mut urls = HashSet::new();
-        self.rows
-            .into_iter()
-            .filter_map(|(group, row)| {
-                (self.referenced.contains(&group) && urls.insert(row.url.clone())).then_some(row)
-            })
-            .collect()
-    }
+    rows.into_iter().map(|(_, row)| row).collect()
 }
 
 struct Piece {

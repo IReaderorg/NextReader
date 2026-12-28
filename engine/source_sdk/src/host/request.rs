@@ -40,6 +40,8 @@ pub struct Request {
 #[derive(Deserialize)]
 pub struct Response {
     pub status: u16,
+    /// Final URL excluding its query. For a request with redirects disabled,
+    /// compare its exact HTTPS origin and path. Never reconstruct a hidden query.
     pub final_url: String,
     pub headers: BTreeMap<String, String>,
     pub body: String,

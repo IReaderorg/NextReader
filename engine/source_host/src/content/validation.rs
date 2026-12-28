@@ -244,6 +244,12 @@ fn provider_selection(req: &Request, reply: &Response) -> Result<(), String> {
     }
     // valid_segment still requires a primary video. The regular track
     // validator also checks identities, labels, dimensions and expiry.
+    if let Some(handoff) = crate::dependencies::delegation(reply, true)? {
+        if handoff.cast || handoff.download {
+            return Err(PERMISSION.into());
+        }
+        return Ok(());
+    }
     for track in &segment.tracks {
         if !matches!(track.kind.as_str(), "video" | "subtitle")
             || track.deferred_key.is_some()
@@ -273,7 +279,7 @@ fn provider_selection(req: &Request, reply: &Response) -> Result<(), String> {
 }
 
 pub(super) fn response(
-    reply: &Response,
+    reply: &mut Response,
     req: &Request,
     policy: &NetworkPolicy,
     lookup: super::Lookup,
@@ -282,6 +288,12 @@ pub(super) fn response(
     let provider = lookup == super::Lookup::Provider;
     if provider {
         provider_selection(req, reply)?;
+    }
+    if lookup == super::Lookup::Extractor {
+        crate::dependencies::delegation(
+            reply,
+            req.cursor.is_none() && !req.work_key.starts_with("links.v1.svc."),
+        )?;
     }
     let advertised = req.cursor.is_none()
         && req.part_key.is_none()
@@ -343,6 +355,7 @@ pub(super) fn response(
         .map_err(|_| EXPIRED)?
         .as_secs();
     let mut review_origin = None;
+    let mut expired_mirrors = false;
     let mut parts = HashSet::new();
     let (mut segment_count, mut cue_count, mut track_count) = (0, 0, 0);
     for part in &work.parts {
@@ -433,11 +446,16 @@ pub(super) fn response(
                 if !keys.insert(&track.key) || !compatible(&segment.kind, &track.kind) {
                     return Err(INVALID.into());
                 }
-                // An extractor may supply its own tracks, never a second hop.
-                if lookup == super::Lookup::Extractor && track.deferred_key.is_some() {
-                    return Err(PERMISSION.into());
+                check_track(track, policy, provider || pending.is_some())?;
+                if track.expires_at.is_some_and(|n| n <= now) {
+                    if !matches!(lookup, super::Lookup::Provider | super::Lookup::Extractor)
+                        || !matches!(segment.kind.as_str(), "video" | "audio")
+                        || track.deferred_key.is_some()
+                    {
+                        return Err(EXPIRED.into());
+                    }
+                    expired_mirrors = true;
                 }
-                check_track(track, policy, now, provider || pending.is_some())?;
                 resolved |= track.url.is_some()
                     && (req.asset_key.as_ref() == Some(&track.key)
                         || selected && track.kind == segment.kind);
@@ -445,6 +463,26 @@ pub(super) fn response(
         }
         if !resolved {
             return Err(INVALID.into());
+        }
+    }
+    // All original fields, identities, destinations and limits were checked.
+    // Only terminal renditions can expire independently in a selected reply.
+    if expired_mirrors {
+        for segment in reply
+            .work
+            .parts
+            .iter_mut()
+            .flat_map(|part| &mut part.segments)
+        {
+            let before = segment.tracks.len();
+            segment
+                .tracks
+                .retain(|track| track.expires_at.is_none_or(|n| n > now));
+            if segment.tracks.len() != before
+                && !segment.tracks.iter().any(|t| t.kind == segment.kind)
+            {
+                return Err(EXPIRED.into());
+            }
         }
     }
     Ok(())
@@ -520,12 +558,7 @@ fn compatible(segment: &str, track: &str) -> bool {
         )
 }
 
-fn check_track(
-    track: &Track,
-    policy: &NetworkPolicy,
-    now: u64,
-    pending_review: bool,
-) -> Result<(), String> {
+fn check_track(track: &Track, policy: &NetworkPolicy, pending_review: bool) -> Result<(), String> {
     if !key(&track.key)
         || !label(&track.label, 256)
         || !language(&track.language)
@@ -557,9 +590,6 @@ fn check_track(
         || track.expires_at.is_some_and(|n| n > LAST_UNIX_SECOND_9999)
     {
         return Err(INVALID.into());
-    }
-    if track.expires_at.is_some_and(|n| n <= now) {
-        return Err(EXPIRED.into());
     }
     match (track.url.as_deref(), track.deferred_key.as_deref()) {
         // image_origin_for_review or provider_selection validated candidates

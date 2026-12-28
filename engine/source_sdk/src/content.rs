@@ -2,6 +2,9 @@
 //! Keep temporary fetch URLs separate from work, edition and asset keys.
 //! Optional collections group volumes and seasons. Timing is in milliseconds
 //! except for expires_at, which is an absolute Unix time in seconds.
+mod playback;
+pub use playback::{LookupFormat, PlaybackContext, PlaybackExchange};
+
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

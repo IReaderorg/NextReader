@@ -324,8 +324,8 @@ pub(crate) fn checked_response(
     if bytes.len() > MAX_REPLY_BYTES {
         return Err(LIMIT.into());
     }
-    let response = wire::decode(bytes)?;
-    validation::response(&response, request, policy, lookup)?;
+    let mut response = wire::decode(bytes)?;
+    validation::response(&mut response, request, policy, lookup)?;
     Ok(response)
 }
 
@@ -390,6 +390,22 @@ fn only_a_scoped_provider_can_nominate_ungranted_video_and_caption_hosts() {
     }
     let tracks = "/work/parts/0/segments/0/tracks";
     reject(tracks, json!([caption]));
+    // Validate every URL and key, but one expired mirror or caption must
+    // not invalidate a sibling. Never return a stale URL to the caller.
+    let mut mixed = page.clone();
+    let mut old = video.clone();
+    old["key"] = json!("old");
+    old["expires_at"] = json!(1);
+    let mut old_cc = caption.clone();
+    old_cc["expires_at"] = json!(1);
+    *mixed.pointer_mut(tracks).expect("tracks") = json!([old, video, old_cc]);
+    let live = check(&mixed, Lookup::Provider).expect("one fresh rendition");
+    let kept = &live.work.parts[0].segments[0].tracks;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].key, "v");
+    reject(tracks, json!([old, caption]));
+    old["url"] = json!("https://localhost/expired");
+    reject(tracks, json!([old, video]));
     for (field, value) in [
         ("cast", json!(true)),
         ("download", json!(true)),

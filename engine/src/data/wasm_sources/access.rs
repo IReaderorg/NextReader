@@ -103,6 +103,33 @@ fn website(dir: &str, id: &str, digest: &str, origin: &str) -> Website {
     }
 }
 
+pub(super) enum PlaybackPermission {
+    TemporaryCookies,
+    Exchange,
+}
+
+/// Pin the live review without sharing its account, jar, token or a later
+/// approval for the same site. A selection cannot grant itself HTTP writes.
+pub(super) fn playback_approval(
+    dir: &str,
+    id: &str,
+    digest: &str,
+    origin: &str,
+    permission: PlaybackPermission,
+) -> Option<Arc<dyn Fn() -> bool + Send + Sync>> {
+    let allows = move |g: &Grant| match permission {
+        PlaybackPermission::TemporaryCookies => g.jar.is_some(),
+        PlaybackPermission::Exchange => g.writes,
+    };
+    let key = website(dir, id, digest, origin);
+    let since = grants().get(&key).filter(|g| allows(g))?.since;
+    Some(Arc::new(move || {
+        grants()
+            .get(&key)
+            .is_some_and(|grant| grant.since == since && allows(grant))
+    }))
+}
+
 fn valid_bearer(token: &str) -> bool {
     let body = token.trim_end_matches('=');
     token.is_empty()

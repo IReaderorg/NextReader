@@ -2595,6 +2595,7 @@ dependencies = [
  "ureq",
  "url",
  "wasmi",
+ "zeroize",
  "zip",
 ]
 

@@ -37,6 +37,23 @@ Test and run are offline. Without cases they exercise the manifest, listings and
   For source.playback_links v1, use resolve with work_key links.v1.<stable-key> and optional cursor.
   Omit role, part_key and asset_key. The playback_index role selects a catalog.
   Grant only synthetic fixture origins. Add --trace for redacted request counts and status.
+  For one built-in provider use playbackProvider with a matching links.v1.builtin handle,
+  one explicit grant, optional playbackTitle and optional playbackContext.
+  Offline playbackContext cookies=temporary needs approveCookies. Only the synthetic
+  setSession fixture value is accepted, never a reader session or raw Cookie header.
+  Service bootstrap fixtures require playbackExchange and explicit approveWrite. The
+  synthetic POST must expect the original test credential. No live write is allowed.
+  omnira-source extractor <catalog.wasm> --modules plan.json [--source ID] [--chain]
+  Inspect selection in a temporary registry. Add --chain and workKey in the plan
+  to follow offline modules up to a terminal choice or network review.
+  omnira-source probe <file.wasm> --live --source ID --catalog-origins HTTPS_ORIGIN[,ORIGIN]
+      (--listing ID | --query PUBLIC_TERM) [--page N]
+  omnira-source probe <file.wasm> --live --source ID --catalog-origins HTTPS_ORIGIN[,ORIGIN]
+      --work PUBLIC_HTTPS_URL --provider-origin HTTPS_ORIGIN [--season N --episode N | --part-key PUBLIC_ID]
+      [--media-origin HTTPS_ORIGIN [--caption N] [--redirect-origins HTTPS_ORIGIN[,ORIGIN]]]
+  Probe uses a temporary installation. Add a media origin only for authorized media checks.
+  --caption N checks one authorized sidecar, starting at 1. It prints a cue count only.
+  The player and its decoder must still be tested in Omnira.
 Selector reads CSS from standard input when omitted. Enter :quit to leave.
 Use --preview only with synthetic local input to print short text samples.
 

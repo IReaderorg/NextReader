@@ -4,8 +4,10 @@ mod access;
 mod difference;
 mod fixtures;
 mod operations;
+mod playback;
 
 use super::{Options, Result, manifest};
+use omnira_source_host::capabilities::{Negotiation, PLAYBACK_PROVIDERS};
 use omnira_source_host::http::{HttpTransport, RawHttpResponse, Url};
 use omnira_source_host::policy::NetworkPolicy;
 use omnira_source_host::protocol::{HostHttpResponse, HostWebViewRequest};
@@ -184,7 +186,7 @@ impl HttpTransport for Offline {
     }
 }
 
-fn public_error(error: &str) -> &'static str {
+pub(super) fn public_error(error: &str) -> &'static str {
     if error.contains(WEBVIEW_REQUIRED_MARKER) {
         return "source.verification";
     }
@@ -228,6 +230,7 @@ struct Session<'a> {
     bytes: &'a [u8],
     id: String,
     origins: Vec<String>,
+    features: Negotiation,
     digest: String,
     preferences: Option<Arc<omnira_source_host::preferences::Schema>>,
     host: WasmSourceHost,
@@ -269,16 +272,33 @@ impl Sandbox {
             .prepare(bytes)
             .map_err(|_| "cannot prepare this WASM module")?;
         let origins = contract.origins;
+        if cases.iter().any(|case| case.request.provider())
+            && !contract
+                .features
+                .enabled
+                .iter()
+                .any(|c| c.id == PLAYBACK_PROVIDERS && c.version == 1)
+        {
+            return Err("playbackProvider requires a negotiated source.playback_providers v1");
+        }
         if cases.iter().any(|case| {
+            // The separately reviewed provider fixture has one public origin
+            // and no catalog access. It cannot add origins to ordinary cases.
+            let allowed = if case.request.provider() {
+                &case.grants
+            } else {
+                &origins
+            };
             case.replies
                 .iter()
-                .any(|reply| !origins.contains(&reply.origin))
+                .any(|reply| !allowed.contains(&reply.origin))
                 || case
                     .webview
                     .iter()
                     .flatten()
                     .any(|page| !origins.contains(&page.origin))
-                || case.grants.iter().any(|grant| !origins.contains(grant))
+                || (!case.request.provider()
+                    && case.grants.iter().any(|grant| !origins.contains(grant)))
                 || case
                     .access
                     .origins
@@ -293,6 +313,7 @@ impl Sandbox {
             bytes,
             id,
             origins,
+            features: contract.features,
             host,
             compiled,
             offline: self.transport.clone(),
@@ -309,7 +330,9 @@ impl Session<'_> {
         // A resolver may return assets on a different provider origin. Limit
         // those descriptors to this case, even if the manifest declares more.
         let resolver = matches!(&case.request, operations::Command::Resolve(_));
-        let approved = if resolver {
+        let approved = if case.request.provider() {
+            case.grants.clone()
+        } else if resolver {
             self.origins
                 .iter()
                 .filter(|origin| {
@@ -327,9 +350,14 @@ impl Session<'_> {
             request_ids: compare.then(Vec::new),
             ..State::default()
         };
-        // Bypass DNS solely for this in-memory transport. The manifest limits
-        // the synthetic response set and cannot grant a real network origin.
-        let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(approved));
+        // No DNS for the in-memory transport. Provider cases get only their
+        // reviewed site. All other cases remain limited to manifest origins.
+        let policy = if case.request.provider() {
+            NetworkPolicy::strict(approved)
+        } else {
+            NetworkPolicy::for_local_test(approved)
+        };
+        let mut ctx = SourceContext::new(policy);
         ctx.limits.max_requests = ctx.limits.max_requests.min(32);
         if !resolver {
             if let Some(primary) = ctx.policy.approved_origins.first() {
@@ -349,6 +377,7 @@ impl Session<'_> {
         let result = case.request.execute(
             &host,
             &self.compiled,
+            &self.id,
             self.bytes,
             &mut ctx,
             &mut self.remaining_catalog_calls,
@@ -460,6 +489,12 @@ pub(super) fn run(bytes: &[u8], options: &Options<'_>, test: bool) -> Result<()>
             ..
         } = session.play(&case, false)?;
         let mut out = json!({"name":case.name, "operation":case.request.name()});
+        if options.get("--trace").is_some()
+            && let Some(detail) =
+                playback::summary(&case.request, &session.features, &result, &state.trace)
+        {
+            out["playback"] = detail;
+        }
         match result {
             Ok(value) => {
                 let encoded = serde_json::to_vec(&value).map_err(|_| "invalid guest result")?;

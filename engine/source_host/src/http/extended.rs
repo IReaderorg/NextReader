@@ -94,6 +94,7 @@ pub(crate) struct Contract {
     pub extractor_only: bool,
     pub isolated_browser: bool,
     pagination: bool,
+    pub json_projection: bool,
     writes: bool,
     cookies: bool,
     csrf: bool,
@@ -122,6 +123,7 @@ impl Contract {
         Self {
             enabled: supports("host.http", 2),
             pagination: supports("host.pagination", 1),
+            json_projection: supports("host.json_projection", 1),
             extractor_only: features.extractor_only(),
             isolated_browser: features
                 .enabled
@@ -282,9 +284,13 @@ impl Execution<'_> {
                 .schedule
                 .acquire(&origin, foreground, deadline, self.cancelled)?;
             *self.requests += 1;
-            self.policy
-                .validate_request_url(url.as_str(), false)
-                .map_err(|_| PERMISSION)?;
+            // destination() already checked the selected origin and URL.
+            // Synthetic replay has no socket and must never perform DNS.
+            if !self.transport.offline_replay() {
+                self.policy
+                    .validate_request_url(url.as_str(), false)
+                    .map_err(|_| PERMISSION)?;
+            }
             remaining(deadline, self.cancelled)?;
             let approved = self.approve(&req, &url, &origin, refresh, session.as_deref())?;
             refresh = false;
@@ -303,7 +309,15 @@ impl Execution<'_> {
                 Err(error)
                     if matches!(
                         error.as_str(),
-                        LIMIT | CANCELLED | TIMEOUT | PERMISSION | UNSUPPORTED
+                        LIMIT
+                            | CANCELLED
+                            | TIMEOUT
+                            | PERMISSION
+                            | UNSUPPORTED
+                            | AUTH
+                            | "source.expired"
+                            | "source.verification"
+                            | INVALID
                     ) =>
                 {
                     return Err(error);

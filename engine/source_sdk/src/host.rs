@@ -94,6 +94,29 @@ pub mod http {
         request(&HostHttpRequest::get(url))
     }
 
+    /// Anonymous direct JSON read. Declare JSON_PROJECTION as optional and
+    /// select at most 16 dot paths. Arrays preserve order and positions,
+    /// and a single * selects all object keys at that path component.
+    /// Older hosts return the original body with the same request policy.
+    pub fn get_json_fields(
+        url: impl Into<String>,
+        paths: &[&str],
+    ) -> Result<HostHttpResponse, String> {
+        let mut req = HostHttpRequest::get(url);
+        req.allow_redirects = false;
+        req.use_cookies = false;
+        if crate::capabilities::JSON_PROJECTION.supported() {
+            #[derive(serde::Serialize)]
+            struct Selection<'a> {
+                paths: &'a [&'a str],
+            }
+            if !super::utilities::run::<bool>("json_projection", &Selection { paths })? {
+                return Err("source.unsupported".into());
+            }
+        }
+        request(&req)
+    }
+
     pub fn post(
         url: impl Into<String>,
         body: impl Into<String>,

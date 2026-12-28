@@ -2,9 +2,10 @@
 //! No request can leave this test. The guest SDK and selectors are real.
 //! Supply OMNIRA_ORIGINAL_WASM_DIR as well to compare a pinned v1 build
 //! against OMNIRA_TEST_WASM_DIR. Each guest gets independent host state.
-//! Leave OMNIRA_TEST_RELEASE unset for the release 1 comparison. Only
-//! the additional release 2 run sets it to 2 and requires pinned originals.
-//! Both runs use ABI 1 and the same host operations.
+//! Leave OMNIRA_TEST_RELEASE unset for release 1. Both 2 and current
+//! (Test Source v3 + FreeWebNovel v2) require pinned v1 originals.
+//! historical-1 and historical-2 compare only the NextReader identities.
+//! current-only explicitly checks the two candidates without a comparison.
 //! The current crates are sources/novels/en/testsource and
 //! sources/novels/en/freewebnovel in the guest checkout. Keep selecting the
 //! compiled names here so pinned originals can use their historical layout.
@@ -60,10 +61,10 @@ fn supplied_details_use_the_ordinary_parser_without_transport() {
     use omnira_source_host::page::Document;
     use omnira_source_sdk::page::Action;
     use omnira_source_sdk::protocol::SourceResponse;
-    let (wasm, original, release) = modules("source_en_freewebnovel.wasm");
+    let (wasm, original, id, release) = modules(HTML_FILE);
     let pages = Arc::new(Pages::default());
     let host = WasmSourceHost::new(pages.clone(), Arc::new(WebViewChallengeCache::default()));
-    let origin = inspect(&host, &wasm, "org.omnira.en.freewebnovel", release);
+    let origin = inspect(&host, &wasm, id, release);
     let key = format!("{origin}/novel/7");
     let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![origin.clone()]));
     let (page, _) = Document::review(&key, DETAILS).expect("approved public book");
@@ -103,26 +104,60 @@ fn supplied_details_use_the_ordinary_parser_without_transport() {
     assert_eq!(pages.calls.load(Ordering::Relaxed), 1);
 }
 
-fn selected_release(value: Option<&OsStr>) -> Option<u32> {
+const TEST_FILE: &str = "source_en_testsource.wasm";
+const HTML_FILE: &str = "source_en_freewebnovel.wasm";
+const TEST_ID: &str = "org.omnira.testsource";
+const HTML_ID: &str = "org.omnira.en.freewebnovel";
+const OLD_TEST_ID: &str = "org.nextreader.testsource";
+const OLD_HTML_ID: &str = "org.nextreader.en.freewebnovel";
+const TEST_V3_DESCRIPTION: &str = "Offline-friendly dummy Rust WASM source for testing Omnira.";
+
+fn selected_release(value: Option<&OsStr>, name: &str) -> Option<(&'static str, u32)> {
+    let (id, historical, current) = match name {
+        TEST_FILE => (TEST_ID, OLD_TEST_ID, 3),
+        HTML_FILE => (HTML_ID, OLD_HTML_ID, 2),
+        _ => return None,
+    };
     match value {
-        None => Some(1),
-        Some(value) if value == "2" => Some(2),
-        Some(_) => None,
+        None => Some((id, 1)),
+        Some(value) => match value.to_str()? {
+            "2" => Some((id, 2)),
+            "current" | "current-only" => Some((id, current)),
+            "historical-1" => Some((historical, 1)),
+            "historical-2" => Some((historical, 2)),
+            _ => None,
+        },
     }
 }
 
 #[test]
-fn only_an_explicit_two_selects_a_different_source_release() {
-    assert_eq!(selected_release(None), Some(1));
-    assert_eq!(selected_release(Some(OsStr::new("2"))), Some(2));
-    for invalid in ["", "1", "02", " 2", "2 ", "3"] {
-        assert_eq!(selected_release(Some(OsStr::new(invalid))), None);
+fn only_explicit_release_pairs_select_different_source_versions() {
+    for (file, id, historical, version) in [
+        (TEST_FILE, TEST_ID, OLD_TEST_ID, 3),
+        (HTML_FILE, HTML_ID, OLD_HTML_ID, 2),
+    ] {
+        let select = |mode: &str| selected_release(Some(OsStr::new(mode)), file);
+        assert_eq!(selected_release(None, file), Some((id, 1)));
+        assert_eq!(select("2"), Some((id, 2)));
+        assert_eq!(select("historical-1"), Some((historical, 1)));
+        assert_eq!(select("historical-2"), Some((historical, 2)));
+        for mode in ["current", "current-only"] {
+            assert_eq!(select(mode), Some((id, version)));
+        }
+        for invalid in ["", "1", "02", " 2", "2 ", "3", "current ", "historical-3"] {
+            assert_eq!(select(invalid), None);
+        }
     }
+    assert_eq!(
+        selected_release(Some(OsStr::new("current")), "other.wasm"),
+        None
+    );
 }
 
-fn modules(name: &str) -> (Vec<u8>, Option<Vec<u8>>, u32) {
-    let release = selected_release(std::env::var_os("OMNIRA_TEST_RELEASE").as_deref())
-        .expect("leave OMNIRA_TEST_RELEASE unset or set it to exactly 2");
+fn modules(name: &str) -> (Vec<u8>, Option<Vec<u8>>, &'static str, u32) {
+    let selection = std::env::var_os("OMNIRA_TEST_RELEASE");
+    let (id, release) = selected_release(selection.as_deref(), name)
+        .expect("expected OMNIRA_TEST_RELEASE unset, 2, current, current-only, historical-1 or historical-2");
     let read = |root| {
         let dir = PathBuf::from(root);
         assert!(
@@ -134,11 +169,19 @@ fn modules(name: &str) -> (Vec<u8>, Option<Vec<u8>>, u32) {
     let candidate =
         read(std::env::var_os("OMNIRA_TEST_WASM_DIR").expect("select a compiled guest directory"));
     let original = std::env::var_os("OMNIRA_ORIGINAL_WASM_DIR").map(read);
-    assert!(
-        release == 1 || original.is_some(),
-        "release 2 requires OMNIRA_ORIGINAL_WASM_DIR"
-    );
-    (candidate, original, release)
+    if selection.as_deref() == Some(OsStr::new("current-only")) {
+        assert!(
+            original.is_none(),
+            "use current to compare pinned originals"
+        );
+        eprintln!("{name} current candidate only, no original comparison");
+    } else {
+        assert!(
+            selection.is_none() || original.is_some(),
+            "release comparisons require OMNIRA_ORIGINAL_WASM_DIR"
+        );
+    }
+    (candidate, original, id, release)
 }
 
 fn filter(id: &str, value: &str) -> Vec<FilterValue> {
@@ -151,10 +194,18 @@ fn filter(id: &str, value: &str) -> Vec<FilterValue> {
 fn expect_manifest(original: &SourceManifest, candidate: &SourceManifest, release: u32) {
     assert_eq!(original.version, 1, "expected a pinned release 1 original");
     assert_eq!(candidate.version, release, "unexpected source release");
-    let expected = SourceManifest {
+    let mut expected = SourceManifest {
         version: release,
         ..original.clone()
     };
+    if release == 3 {
+        assert_eq!(original.id, TEST_ID);
+        assert_eq!(
+            original.description,
+            "Offline-friendly dummy Rust WASM source for testing NextReader."
+        );
+        expected.description = TEST_V3_DESCRIPTION.into();
+    }
     assert!(&expected == candidate, "unexpected source manifest change");
 }
 
@@ -182,13 +233,29 @@ fn inspect(host: &WasmSourceHost, wasm: &[u8], id: &str, release: u32) -> String
     let parsed = Url::parse(origin).expect("manifest base");
     assert_eq!(parsed.scheme(), "https");
     assert_eq!(parsed.origin().ascii_serialization(), *origin);
+    assert!(manifest.supports_latest);
+    let expected = match id {
+        TEST_ID => ("Test Source", "https://testsource.omnira.dev"),
+        OLD_TEST_ID => ("Test Source", "https://testsource.nextreader.dev"),
+        HTML_ID | OLD_HTML_ID => ("FreeWebNovel", "https://freewebnovel.com"),
+        _ => panic!("unknown guest"),
+    };
+    assert_eq!((manifest.name.as_str(), origin.as_str()), expected);
+    if release == 3 {
+        assert_eq!(manifest.description, TEST_V3_DESCRIPTION);
+    } else if id == HTML_ID || id == OLD_HTML_ID {
+        assert_eq!(
+            manifest.description,
+            "Reads English web novels from FreeWebNovel."
+        );
+    }
     origin.clone()
 }
 
 #[test]
 #[ignore = "requires existing external modules in OMNIRA_TEST_WASM_DIR"]
 fn external_catalog_filters_and_pagination_require_no_transport() {
-    let (wasm, original, release) = modules("source_en_testsource.wasm");
+    let (wasm, original, id, release) = modules(TEST_FILE);
     let pages = Arc::new(Pages::default());
     let host = WasmSourceHost::new(pages.clone(), Arc::new(WebViewChallengeCache::default()));
     let (_, module) = host.compile_cached(&wasm).expect("existing offline guest");
@@ -196,7 +263,7 @@ fn external_catalog_filters_and_pagination_require_no_transport() {
         module.imports().next().is_none(),
         "the offline guest requires no host imports"
     );
-    inspect(&host, &wasm, "org.omnira.testsource", release);
+    inspect(&host, &wasm, id, release);
     let mut ctx = SourceContext::new(NetworkPolicy::strict(vec![]));
     assert!(matches!(
         host.filters(&wasm, &mut ctx).expect("definitions").as_slice(),
@@ -319,11 +386,11 @@ impl HttpTransport for Pages {
 #[test]
 #[ignore = "requires existing external modules in OMNIRA_TEST_WASM_DIR"]
 fn external_html_ajax_rtl_filters_challenge_and_checked_retries() {
-    let (wasm, original, release) = modules("source_en_freewebnovel.wasm");
+    let (wasm, original, id, release) = modules(HTML_FILE);
     let pages = Arc::new(Pages::default());
     let challenges = Arc::new(WebViewChallengeCache::default());
     let host = WasmSourceHost::new(pages.clone(), challenges.clone());
-    let origin = inspect(&host, &wasm, "org.omnira.en.freewebnovel", release);
+    let origin = inspect(&host, &wasm, id, release);
     // Skip DNS only with this socket-free transport. It serves fixed routes and has no fallback.
     let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![origin.clone()]));
     assert_eq!(host.listings(&wasm, &mut ctx).expect("listings").len(), 3);

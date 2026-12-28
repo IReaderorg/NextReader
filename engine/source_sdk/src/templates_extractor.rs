@@ -1,8 +1,78 @@
 //! Dedicated extractors still implement the public Source and ExtendedSource
-//! traits. Use these two helpers independently or supply both pieces directly.
+//! traits. Use the helpers independently or supply each piece directly.
 use crate::capabilities::Failure;
 use crate::capabilities::{CONTENT, Capability, EXTRACTOR, EXTRACTOR_ONLY};
-use crate::content::{Page, Request};
+use crate::content::{Page, Request, Track, extractor_reference};
+
+/// Select a registered extractor by its exact HTTPS origin. Only the opaque
+/// key reaches the extractor. A hostname is neither a URL nor an HTTP grant.
+pub fn by_host(origin: &str, key: &str) -> Result<String, Failure> {
+    let host = origin.strip_prefix("https://").ok_or(Failure::Permission)?;
+    if host.len() > 253
+        || !host.contains('.')
+        || [
+            ".local",
+            ".internal",
+            ".lan",
+            ".home",
+            ".home.arpa",
+            ".localhost",
+            ".onion",
+        ]
+        .iter()
+        .any(|suffix| host.ends_with(suffix))
+        || !host.bytes().any(|b| b.is_ascii_lowercase())
+        || host.split('.').any(|label| {
+            !(1..=63).contains(&label.len())
+                || label.starts_with('-')
+                || label.ends_with('-')
+                || !label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+    {
+        return Err(Failure::Permission);
+    }
+    extractor_reference("host", key).map_err(|_| Failure::InvalidResponse)?;
+    let reference = format!("extract/host/{host}/{key}");
+    if reference.len() > 256 {
+        return Err(Failure::InvalidResponse);
+    }
+    Ok(reference)
+}
+
+/// A single video or audio handoff, never a list of destinations. Older
+/// hosts reject this response. Seeking, cast and download remain opt-in at
+/// every hop. For direct renditions keep using `respond`.
+pub fn delegate(request: &Request, track: Track) -> Result<Page, Failure> {
+    use super::media::Edition;
+    let (key, cursor) = request.extraction()?;
+    if cursor.is_some() || track.url.is_some() || track.key == "handoff" {
+        return Err(Failure::InvalidResponse);
+    }
+    let reference = track.deferred_key.as_deref().ok_or(Failure::Permission)?;
+    if reference.len() > 256 || key.starts_with("links.v1.svc.") {
+        return Err(Failure::Permission);
+    }
+    let (id, asset) = reference
+        .strip_prefix("extract/")
+        .and_then(|s| s.split_once('/'))
+        .ok_or(Failure::Permission)?;
+    if let ("host", Some((host, asset))) = (id, asset.split_once('/')) {
+        by_host(&format!("https://{host}"), asset)?;
+    } else {
+        extractor_reference(id, asset).map_err(|_| Failure::InvalidResponse)?;
+    }
+    let edition = match track.kind.as_str() {
+        "video" => Edition::video(),
+        "audio" => Edition::audio(),
+        _ => return Err(Failure::Permission),
+    };
+    let label = track.label.clone();
+    let segment = edition.segment("handoff", vec![track]);
+    let part = edition.part("selection", &label, vec![segment]);
+    Ok(edition.work(key, &label, vec![part]).into())
+}
 
 /// Call inside content for an offline extractor or resolve for an approved
 /// online lookup. No HTTP call is made unless the supplied function makes it.
@@ -95,3 +165,7 @@ macro_rules! extractor_catalog {
         }
     };
 }
+
+#[cfg(test)]
+#[path = "templates_extractor_tests.rs"]
+mod tests;

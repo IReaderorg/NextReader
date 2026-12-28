@@ -27,6 +27,9 @@ use wasmi::errors::LimiterError;
 use wasmi::{Caller, Config, Engine, Linker, Module, ResourceLimiter, Store};
 
 mod playback;
+mod projection;
+pub use omnira_source_sdk::content::{PlaybackContext, PlaybackExchange};
+pub use playback::PlaybackSession;
 mod variants;
 
 const MAX_CACHED_MODULES: usize = 32;
@@ -275,7 +278,46 @@ impl SourceContext {
     }
 }
 
+/// Both spellings describe the same ABI 1 wire protocol. Choose one
+/// complete symbol family before linking. Neither package IDs nor the
+/// bytes used for integrity and permission checks are translated.
+struct AbiSymbols {
+    host: &'static str,
+    version: &'static str,
+    alloc: &'static str,
+    call: &'static str,
+    dealloc: &'static str,
+}
+
+impl AbiSymbols {
+    const CURRENT: Self = Self {
+        host: "omnira_host",
+        version: "omnira_abi_version",
+        alloc: "omnira_alloc",
+        call: "omnira_call",
+        dealloc: "omnira_dealloc",
+    };
+    const ORIGINAL: Self = Self {
+        host: "nextreader_host",
+        version: "nextreader_abi_version",
+        alloc: "nextreader_alloc",
+        call: "nextreader_call",
+        dealloc: "nextreader_dealloc",
+    };
+
+    fn for_module(module: &Module) -> &'static Self {
+        if module.get_export(Self::CURRENT.version).is_none()
+            && module.get_export(Self::ORIGINAL.version).is_some()
+        {
+            &Self::ORIGINAL
+        } else {
+            &Self::CURRENT
+        }
+    }
+}
+
 struct CallState<'a> {
+    symbols: &'static AbiSymbols,
     limiter: StoreLimiter,
     host: &'a WasmSourceHost,
     module: &'a Module,
@@ -284,6 +326,7 @@ struct CallState<'a> {
     transport: &'a dyn HttpTransport,
     ctx: &'a mut SourceContext,
     html: HtmlTable,
+    projection: Option<projection::Fields>,
     requests_made: u32,
     started_at: Instant,
 }
@@ -900,6 +943,11 @@ impl WasmSourceHost {
                 }
             })?;
         let mut response = content::checked_response(&bytes, request, &ctx.policy, lookup)?;
+        crate::dependencies::require_routing(
+            &response,
+            lookup,
+            enabled(crate::capabilities::EXTRACTOR_ROUTING),
+        )?;
         crate::broadcast::require(
             &response.work,
             contract.enabled.iter().any(|entry| {
@@ -924,7 +972,7 @@ impl WasmSourceHost {
         request: &content::Request,
         ctx: &mut SourceContext,
     ) -> Result<content::Response, String> {
-        self.resolve_selected(wasm, request, ctx, false, None)
+        self.resolve_selected(wasm, request, ctx, false, None, None)
     }
 
     /// Resolve one page of the explicitly reviewed playback catalog. The caller
@@ -939,7 +987,7 @@ impl WasmSourceHost {
         if request.part_key.is_some() || request.asset_key.is_some() {
             return Err("source.permission".into());
         }
-        self.resolve_selected(wasm, request, ctx, true, None)
+        self.resolve_selected(wasm, request, ctx, true, None, None)
     }
 
     /// Resolve a catalog or one server under a separate, reader-approved
@@ -955,7 +1003,30 @@ impl WasmSourceHost {
             return Err("source.permission".into());
         }
         let index = matches!(&access, PlaybackAccess::Index(_));
-        self.resolve_selected(wasm, request, ctx, index, Some(access))
+        self.resolve_selected(wasm, request, ctx, index, Some(access), None)
+    }
+
+    /// A caller-approved provider invocation. Only a negotiated provider
+    /// may use this session and only for its selected, exact work handle.
+    pub fn resolve_playback_provider(
+        &self,
+        wasm: &[u8],
+        request: &content::Request,
+        ctx: &SourceContext,
+        title: Option<&str>,
+        session: &PlaybackSession,
+    ) -> Result<content::Response, String> {
+        if request.part_key.is_some() || request.asset_key.is_some() {
+            return Err("source.permission".into());
+        }
+        self.resolve_selected(
+            wasm,
+            request,
+            ctx,
+            false,
+            Some(PlaybackAccess::Provider { title }),
+            Some(session),
+        )
     }
 
     fn resolve_selected(
@@ -965,6 +1036,7 @@ impl WasmSourceHost {
         ctx: &SourceContext,
         playback: bool,
         access: Option<PlaybackAccess<'_>>,
+        session: Option<&PlaybackSession>,
     ) -> Result<content::Response, String> {
         let command = content::resolve_command(request)?;
         let id = self
@@ -1111,10 +1183,27 @@ impl WasmSourceHost {
                     {
                         return Err("source.permission".into());
                     }
+                    if let Some(session) = session {
+                        let [origin] = ctx.policy.approved_origins.as_slice() else {
+                            return Err("source.permission".into());
+                        };
+                        if !enabled(crate::capabilities::PLAYBACK_CONTEXT)
+                            || session.temporary_cookies() && !enabled("host.http.cookies")
+                            || session.has_exchange()
+                                && !enabled(crate::capabilities::PLAYBACK_EXCHANGE)
+                            || !session.authorizes(id, &digest, &request.work_key, origin)
+                        {
+                            return Err("source.permission".into());
+                        }
+                        if session.has_exchange() {
+                            resolver.access = Some(Arc::new(session.clone()));
+                        }
+                    }
                     resolver.transport = playback::provider(
                         Arc::clone(&resolver.transport),
                         &ctx.policy,
                         Arc::clone(&ctx.cancelled),
+                        session.cloned(),
                     )?;
                     ctx.limits.max_requests = ctx.limits.max_requests.min(2);
                     ctx.limits.max_redirects = 0;
@@ -1153,6 +1242,11 @@ impl WasmSourceHost {
             }
         })?;
         let mut response = content::checked_response(&bytes, request, &response_policy, lookup)?;
+        crate::dependencies::require_routing(
+            &response,
+            lookup,
+            enabled(crate::capabilities::EXTRACTOR_ROUTING),
+        )?;
         crate::broadcast::require(&response.work, enabled(crate::broadcast::ID))?;
         crate::storyboard::apply(
             &mut response.work,
@@ -1237,7 +1331,9 @@ impl WasmSourceHost {
 
         let max_memory_bytes = ctx.limits.max_memory_bytes;
         let max_fuel = ctx.limits.max_fuel;
+        let symbols = AbiSymbols::for_module(module);
         let state = CallState {
+            symbols,
             limiter: StoreLimiter { max_memory_bytes },
             host: self,
             module,
@@ -1246,6 +1342,7 @@ impl WasmSourceHost {
             transport: self.transport.as_ref(),
             ctx,
             html: HtmlTable::new(),
+            projection: None,
             requests_made: 0,
             started_at,
         };
@@ -1257,15 +1354,15 @@ impl WasmSourceHost {
             .map_err(|e| format!("failed setting WASM fuel: {e}"))?;
 
         let mut linker = Linker::<CallState<'_>>::new(&self.engine);
-        register_host_imports(&mut linker)?;
+        register_host_imports(&mut linker, symbols.host)?;
 
         let instance = linker
             .instantiate_and_start(&mut store, module)
             .map_err(|e| map_trap_error("failed instantiating WASM module", e))?;
 
         let abi_fn = instance
-            .get_typed_func::<(), u32>(&store, "omnira_abi_version")
-            .map_err(|_| "WASM module missing omnira_abi_version export".to_string())?;
+            .get_typed_func::<(), u32>(&store, symbols.version)
+            .map_err(|_| format!("WASM module missing {} export", symbols.version))?;
         let abi = abi_fn
             .call(&mut store, ())
             .map_err(|e| map_trap_error("ABI check failed", e))?;
@@ -1280,13 +1377,13 @@ impl WasmSourceHost {
         let (in_ptr, in_len) = write_guest_bytes(&mut store, &instance, &payload)?;
 
         let call_fn = instance
-            .get_typed_func::<(i32, i32), i64>(&store, "omnira_call")
-            .map_err(|_| "WASM module missing omnira_call export".to_string())?;
+            .get_typed_func::<(i32, i32), i64>(&store, symbols.call)
+            .map_err(|_| format!("WASM module missing {} export", symbols.call))?;
         let packed = call_fn
             .call(&mut store, (in_ptr, in_len))
             .map_err(|e| map_trap_error("source execution failed", e))?;
 
-        if let Ok(dealloc) = instance.get_typed_func::<(i32, i32), ()>(&store, "omnira_dealloc") {
+        if let Ok(dealloc) = instance.get_typed_func::<(i32, i32), ()>(&store, symbols.dealloc) {
             let _ = dealloc.call(&mut store, (in_ptr, in_len));
         }
 
@@ -1474,8 +1571,8 @@ fn write_guest_bytes(
         return Err("host payload exceeds guest memory transfer limit".into());
     }
     let alloc = instance
-        .get_typed_func::<i32, i32>(&*store, "omnira_alloc")
-        .map_err(|_| "WASM module missing omnira_alloc export".to_string())?;
+        .get_typed_func::<i32, i32>(&*store, store.data().symbols.alloc)
+        .map_err(|_| format!("WASM module missing {} export", store.data().symbols.alloc))?;
     let len = i32::try_from(bytes.len()).map_err(|_| "payload too large".to_string())?;
     let ptr = alloc
         .call(&mut *store, len)
@@ -1543,7 +1640,7 @@ fn write_caller_bytes(caller: &mut Caller<'_, CallState<'_>>, bytes: &[u8]) -> i
         return 0;
     }
     let Some(alloc) = caller
-        .get_export("omnira_alloc")
+        .get_export(caller.data().symbols.alloc)
         .and_then(|e| e.into_func())
         .and_then(|f| f.typed::<i32, i32>(&*caller).ok())
     else {
@@ -1600,10 +1697,13 @@ fn extended_request(state: &mut CallState<'_>, bytes: &[u8]) -> Result<http::Rep
     execution.dispatch(bytes)
 }
 
-fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), String> {
+fn register_host_imports(
+    linker: &mut Linker<CallState<'_>>,
+    namespace: &'static str,
+) -> Result<(), String> {
     linker
         .func_wrap(
-            "omnira_host",
+            namespace,
             "http_request",
             |mut caller: Caller<'_, CallState<'_>>, ptr: i32, len: i32| -> i64 {
                 #[derive(serde::Deserialize)]
@@ -1611,7 +1711,12 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                     #[serde(default)]
                     op: String,
                     version: Option<u32>,
+                    #[serde(default)]
+                    name: String,
                 }
+                // Consume even on malformed requests. Never carry a selection
+                // into a different call after an error or another operation.
+                let projection = caller.data_mut().projection.take();
                 if caller.data().ctx.cancelled.load(Ordering::Relaxed) {
                     return http_error(&mut caller, "source.cancelled");
                 }
@@ -1649,6 +1754,20 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                             .exchange(&id, &digest, &req_bytes);
                         return encode_json_to_guest(&mut caller, &answer);
                     }
+                    ("utility", Some(1)) if route.name == "json_projection" => {
+                        let state = caller.data_mut();
+                        if !state
+                            .http_contract()
+                            .is_ok_and(|c| c.json_projection && !c.enabled)
+                        {
+                            return http_error(&mut caller, "source.permission");
+                        }
+                        let answer = projection::Fields::parse(&req_bytes).map(|fields| {
+                            state.projection = Some(fields);
+                            true
+                        });
+                        return encode_json_to_guest(&mut caller, &answer);
+                    }
                     ("utility", Some(1)) => {
                         return match crate::utilities::dispatch(
                             &req_bytes,
@@ -1675,6 +1794,9 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         // bypass write review and skip rate limits.
                         if state.ctx.limits.max_requests != 0 && state.http_contract()?.enabled {
                             return Err("source.permission".into());
+                        }
+                        if let Some(fields) = &projection {
+                            fields.validate_request(&req)?;
                         }
                         state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)?;
                         // Serve fresh persistent HTTP cache hits before touching the network.
@@ -1720,6 +1842,15 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         }
                         Ok(resp)
                     })();
+                // Project only the outgoing copy, including on cache hits.
+                let result = result.and_then(|mut response| {
+                    if let Some(fields) = projection {
+                        caller.data().check_alive()?;
+                        fields.apply(&mut response)?;
+                        caller.data().check_alive()?;
+                    }
+                    Ok::<_, String>(response)
+                });
                 encode_json_to_guest(&mut caller, &result)
             },
         )
@@ -1727,7 +1858,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "omnira_host",
+            namespace,
             "webview_fetch",
             |mut caller: Caller<'_, CallState<'_>>, ptr: i32, len: i32| -> i64 {
                 let result: Result<omnira_source_sdk::protocol::HostHttpResponse, String> =
@@ -1779,7 +1910,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "omnira_host",
+            namespace,
             "html_parse",
             |mut caller: Caller<'_, CallState<'_>>, ptr: i32, len: i32| -> i32 {
                 if caller.data().check_alive().is_err() {
@@ -1796,7 +1927,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "omnira_host",
+            namespace,
             "html_select",
             |mut caller: Caller<'_, CallState<'_>>, handle: i32, ptr: i32, len: i32| -> i64 {
                 let result: Result<Vec<i32>, String> = (|| {
@@ -1813,7 +1944,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "omnira_host",
+            namespace,
             "html_text",
             |mut caller: Caller<'_, CallState<'_>>, handle: i32| -> i64 {
                 if caller.data().check_alive().is_err() {
@@ -1827,7 +1958,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "omnira_host",
+            namespace,
             "html_attr",
             |mut caller: Caller<'_, CallState<'_>>, handle: i32, ptr: i32, len: i32| -> i64 {
                 if caller.data().check_alive().is_err() {
@@ -1844,7 +1975,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "omnira_host",
+            namespace,
             "html_outer",
             |mut caller: Caller<'_, CallState<'_>>, handle: i32| -> i64 {
                 if caller.data().check_alive().is_err() {
@@ -1858,7 +1989,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "omnira_host",
+            namespace,
             "html_drop",
             |mut caller: Caller<'_, CallState<'_>>, handle: i32| {
                 caller.data_mut().html.drop_handle(handle);
@@ -1868,7 +1999,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "omnira_host",
+            namespace,
             "setting_get",
             |mut caller: Caller<'_, CallState<'_>>, ptr: i32, len: i32| -> i64 {
                 let value: Option<String> = read_caller_bytes(&caller, ptr, len)
@@ -1883,7 +2014,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
 
     linker
         .func_wrap(
-            "omnira_host",
+            namespace,
             "setting_set",
             |mut caller: Caller<'_, CallState<'_>>,
              k_ptr: i32,

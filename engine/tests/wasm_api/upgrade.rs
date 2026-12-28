@@ -1,5 +1,7 @@
 //! Both guests use ABI 1. Compare release 1 with release 1 unless the candidate
-//! is explicitly selected with OMNIRA_TEST_RELEASE=2. Installation uses an
+//! is explicitly selected with OMNIRA_TEST_RELEASE=2 or current (3 and 2).
+//! historical-1 and historical-2 use the original NextReader pairs end to end.
+//! Every comparison requires same-identity v1 originals. Installation uses an
 //! empty origin policy and catalog execution uses the socket-free transport below.
 use super::{LinkedChapter, LinkedDetails, PathBuf, WasmSourceHost, api, read_module};
 use omnira_engine::data::wasm_sources::{WasmInstalledSource, WasmSourceSelection};
@@ -18,6 +20,7 @@ use url::Url;
 #[derive(Clone, Copy)]
 struct Guest {
     id: &'static str,
+    origin: &'static str,
     file: &'static str,
     book: &'static str,
     first: [&'static str; 2],
@@ -26,6 +29,7 @@ struct Guest {
 
 const TEST: Guest = Guest {
     id: "org.omnira.testsource",
+    origin: "https://testsource.omnira.dev",
     file: "source_en_testsource.wasm",
     book: "/book/lanterns-of-the-salt-sea",
     first: [
@@ -36,10 +40,20 @@ const TEST: Guest = Guest {
 };
 const HTML: Guest = Guest {
     id: "org.omnira.en.freewebnovel",
+    origin: "https://freewebnovel.com",
     file: "source_en_freewebnovel.wasm",
     book: "/novel/7",
     first: ["/chapter/1", "/chapter/2"],
     count: 2,
+};
+const HISTORICAL_TEST: Guest = Guest {
+    id: "org.nextreader.testsource",
+    origin: "https://testsource.nextreader.dev",
+    ..TEST
+};
+const HISTORICAL_HTML: Guest = Guest {
+    id: "org.nextreader.en.freewebnovel",
+    ..HTML
 };
 
 fn load(variable: &str, guest: Guest) -> Vec<u8> {
@@ -99,12 +113,13 @@ fn inspect(host: &WasmSourceHost, guest: Guest, bytes: &[u8], release: u32) -> S
         (release, "en", false)
     );
     assert_eq!(manifest.base_urls.len(), 1);
+    assert_eq!(manifest.base_urls[0], guest.origin);
     assert!(manifest_origins(&manifest.base_urls).expect("canonical grant") == manifest.base_urls);
     manifest
 }
 
 fn catalog(host: &WasmSourceHost, guest: Guest, bytes: &[u8], origin: &str) -> LinkedDetails {
-    let mut ctx = SourceContext::new(if guest.id == HTML.id {
+    let mut ctx = SourceContext::new(if guest.file == HTML.file {
         NetworkPolicy::for_local_test(vec![origin.to_owned()])
     } else {
         NetworkPolicy::strict(Vec::new())
@@ -186,10 +201,20 @@ const OFFLINE: &str = "Sample offline chapter.";
 const SETTING: &str = "upgrade-test-order";
 
 fn exercise(guest: Guest, other: Guest) {
-    let release = match std::env::var_os("OMNIRA_TEST_RELEASE") {
-        None => 1,
-        Some(value) if value == "2" => 2,
-        _ => panic!("leave OMNIRA_TEST_RELEASE unset or set it to 2"),
+    let historical = |release| {
+        if guest.file == TEST.file {
+            (HISTORICAL_TEST, HISTORICAL_HTML, release)
+        } else {
+            (HISTORICAL_HTML, HISTORICAL_TEST, release)
+        }
+    };
+    let (guest, other, release) = match std::env::var("OMNIRA_TEST_RELEASE").as_deref() {
+        Err(std::env::VarError::NotPresent) => (guest, other, 1),
+        Ok("2") => (guest, other, 2),
+        Ok("current") => (guest, other, if guest.file == TEST.file { 3 } else { 2 }),
+        Ok("historical-1") => historical(1),
+        Ok("historical-2") => historical(2),
+        _ => panic!("expected OMNIRA_TEST_RELEASE unset, 2, current, historical-1 or historical-2"),
     };
     let original = load("OMNIRA_ORIGINAL_WASM_DIR", guest);
     let replacement = load("OMNIRA_TEST_WASM_DIR", guest);
@@ -203,6 +228,15 @@ fn exercise(guest: Guest, other: Guest) {
     let candidate = inspect(&host, guest, &replacement, release);
     let mut expected_manifest = manifest.clone();
     expected_manifest.version = release;
+    if release == 3 {
+        assert_eq!(manifest.id, TEST.id);
+        assert_eq!(
+            manifest.description,
+            "Offline-friendly dummy Rust WASM source for testing NextReader."
+        );
+        expected_manifest.description =
+            "Offline-friendly dummy Rust WASM source for testing Omnira.".into();
+    }
     assert!(
         candidate == expected_manifest,
         "unexpected manifest or grant change"
@@ -337,6 +371,9 @@ fn exercise(guest: Guest, other: Guest) {
     let current = install(&dir, &replacement, &candidate);
     let mut expected = before.clone();
     expected.version = release;
+    if release == 3 {
+        expected.description = expected_manifest.description;
+    }
     expected.sha256 = sha256_hex(&replacement);
     assert!(current == expected, "unexpected installed source change");
     verify(&dir, &current, &replacement);
@@ -390,7 +427,7 @@ fn exercise(guest: Guest, other: Guest) {
         verify(&dir, &current, &replacement);
         install(&dir, &original, &manifest)
     } else {
-        let registry = fs::read(Path::new(&dir).join("registry.json")).expect("release 2 registry");
+        let registry = fs::read(Path::new(&dir).join("registry.json")).expect("upgraded registry");
         refuse_downgrade(&dir, &registry);
         verify(&dir, &current, &replacement);
         let selection = WasmSourceSelection {

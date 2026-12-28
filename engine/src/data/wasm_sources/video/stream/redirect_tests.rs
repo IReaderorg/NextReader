@@ -17,7 +17,7 @@ fn chain(replies: &[String], approve: &Redirect<'_>) -> (Result<Response, String
         .expect("client");
     let mut requested = Vec::new();
     let result = request_chain(
-        &client,
+        &MediaClient::from(client.clone()),
         start(),
         "video/webm",
         Some("bytes=1-2"),
@@ -47,6 +47,98 @@ fn redirect(status: u16, to: &str) -> String {
     format!(
         "HTTP/1.1 {status} Redirect\r\nLocation: {to}\r\nSet-Cookie: private=fixture\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     )
+}
+
+#[cfg(feature = "cli-dev")]
+#[test]
+fn probe_reports_statuses_only_for_reviewed_media_hops() {
+    use omnira_source_host::http::observe_http_statuses;
+
+    let replies = [
+        redirect(
+            302,
+            "https://mirror.example.org/captions.srt?ticket=private",
+        ),
+        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+    ];
+    let ((review, requests), statuses) =
+        observe_http_statuses(|| chain(&replies, &|_| Err(DENIED.to_owned())));
+    assert_eq!(review.expect_err("unapproved site"), DENIED);
+    assert_eq!(requests.len(), 1);
+    assert_eq!(statuses, [302]);
+
+    let ((response, _), statuses) = observe_http_statuses(|| chain(&replies, &|_| Ok(())));
+    assert_eq!(
+        response.expect("reviewed site").status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(statuses, [302, 404]);
+    assert!(observe_http_statuses(|| ()).1.is_empty());
+}
+
+#[test]
+fn scoped_playback_drops_context_after_leaving_the_selected_origin() {
+    use omnira_source_sdk::content::PlaybackContext;
+    let session = PlaybackSession::new(
+        "example",
+        "digest",
+        "links.v1.builtin.example.movie.synthetic",
+        "https://catalog.example.org",
+        PlaybackContext {
+            language: Some("fr".into()),
+            same_origin_referrer: true,
+            temporary_cookies: true,
+            ..Default::default()
+        },
+        Some(Arc::new(|| true)),
+    )
+    .expect("approved");
+    session
+        .received(&start(), ["temporary=synthetic; Secure; Path=/"])
+        .expect("lookup");
+    let http = Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(5))
+        .build()
+        .expect("client");
+    let transport = MediaClient::new(http.clone(), Some(&session));
+    let replies = [
+        redirect(302, "/stream/selected"),
+        redirect(307, "https://cdn.example.org/hls/720"),
+        redirect(302, "https://catalog.example.org/another"),
+        "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+    ];
+    let mut calls = 0;
+    request_chain(
+        &transport,
+        start(),
+        "application/vnd.apple.mpegurl",
+        None,
+        None,
+        &|_| Ok(()),
+        |mut request| {
+            let headers = request.headers();
+            assert!(!headers.contains_key(AUTHORIZATION));
+            if calls < 2 {
+                assert_eq!(headers[COOKIE], "temporary=synthetic");
+                assert_eq!(headers[REFERER], "https://catalog.example.org/");
+                assert_eq!(headers["Accept-Language"], "fr");
+            } else {
+                assert!(!headers.contains_key(COOKIE));
+                assert!(!headers.contains_key(REFERER));
+                assert!(!headers.contains_key("Accept-Language"));
+            }
+            let (local, server) = loopback_reply(&replies[calls]);
+            calls += 1;
+            *request.url_mut() = local;
+            let response = http.execute(request);
+            server.join().expect("loopback exchange");
+            response
+        },
+    )
+    .expect("approved redirect chain");
+    assert_eq!(calls, replies.len());
 }
 
 #[test]

@@ -1,7 +1,9 @@
 //! Rebuild HLS from understood tags only. The player sees ticket resources,
 //! never remote locations, inline keys, comments or provider-supplied names.
 mod captions;
+mod master;
 mod media;
+mod mse;
 
 pub(super) use captions::{Caption, caption_cues};
 
@@ -41,12 +43,32 @@ pub(super) struct Clock {
     end: u64,
 }
 
+#[derive(Clone)]
+struct Embedded {
+    language: Option<String>,
+    primary: bool,
+    automatic: bool,
+}
+
 struct Rendition {
+    slot: usize,
     url: Url,
     info: Info,
     audio: bool,
+    alternative: bool,
+    embedded: Option<Embedded>,
     group: Option<String>,
     primary: bool,
+    automatic: bool,
+    subtitles: Option<String>,
+    average: Option<u32>,
+    frame_rate: Option<String>,
+}
+
+impl Rendition {
+    fn id(&self) -> String {
+        format!("{}{}", if self.audio { 'a' } else { 'v' }, self.slot)
+    }
 }
 
 // An identity key is a standard HLS media resource. Only the rewritten
@@ -183,146 +205,97 @@ fn group(value: &str) -> String {
     format!("g{}", &sha256_hex(value.as_bytes())[..16])
 }
 
-fn master(
-    build: &Build<'_>,
-    base: &Url,
-    text: &str,
-    audio: bool,
-) -> Result<(Vec<Rendition>, Vec<Caption>), String> {
-    let mut pending = None;
-    let mut choices = Vec::new();
-    let mut subtitles = captions::Renditions::default();
-    for line in text
-        .lines()
-        .skip(1)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        let (tag, value) = line.split_once(':').unwrap_or((line, ""));
-        match tag {
-            "#EXT-X-STREAM-INF" => {
-                if pending.is_some() {
-                    return Err(INVALID.into());
-                }
-                let fields = hls_attributes(value).map_err(|_| INVALID)?;
-                let metadata = info(&fields)?;
-                if metadata.bandwidth.is_none() {
-                    return Err(INVALID.into());
-                }
-                subtitles.reference(&fields);
-                pending = Some((metadata, fields.get("AUDIO").map(|name| group(name))));
-            }
-            "#EXT-X-MEDIA" => {
-                let fields = match hls_attributes(value) {
-                    Ok(fields) => fields,
-                    Err(_)
-                        if value.split(',').any(|field| {
-                            matches!(field.trim(), "TYPE=SUBTITLES" | "TYPE=\"SUBTITLES\"")
-                        }) =>
-                    {
-                        continue;
-                    }
-                    Err(_) => return Err(INVALID.into()),
-                };
-                if fields.get("TYPE") == Some(&"SUBTITLES") {
-                    subtitles.offer(build, base, &fields);
-                    continue;
-                }
-                if fields.get("TYPE") != Some(&"AUDIO") {
-                    continue;
-                }
-                let Some(uri) = fields.get("URI") else {
-                    continue;
-                };
-                let url = build.resolve(base, uri)?;
-                if url == *base {
-                    return Err(INVALID.into());
-                }
-                choices.push(Rendition {
-                    url,
-                    info: info(&fields)?,
-                    audio: true,
-                    group: Some(group(fields.get("GROUP-ID").ok_or(INVALID)?)),
-                    primary: fields.get("DEFAULT") == Some(&"YES"),
-                });
-            }
-            "#EXTINF" | "#EXT-X-MAP" | "#EXT-X-BYTERANGE" => return Err(INVALID.into()),
-            _ if line.starts_with('#') => {}
-            _ => {
-                let (info, group) = pending.take().ok_or(INVALID)?;
-                let url = build.resolve(base, line)?;
-                if url == *base {
-                    return Err(INVALID.into());
-                }
-                choices.push(Rendition {
-                    url,
-                    info,
-                    audio,
-                    group,
-                    primary: false,
-                });
-            }
-        }
-        if choices.len() > MAX_TRACKS {
-            return Err(LIMIT.into());
-        }
+fn native_audio(
+    out: &mut String,
+    group: &str,
+    name: &str,
+    language: Option<&str>,
+    primary: bool,
+    automatic: bool,
+    url: Option<&str>,
+) {
+    let default = if primary { "YES" } else { "NO" };
+    let select = if automatic { "YES" } else { "NO" };
+    let _ = write!(
+        out,
+        "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{group}\",NAME=\"{name}\",DEFAULT={default},AUTOSELECT={select}"
+    );
+    if let Some(language) = language {
+        let _ = write!(out, ",LANGUAGE=\"{language}\"");
     }
-    if choices.is_empty() || pending.is_some() {
-        return Err(INVALID.into());
+    if let Some(uri) = url {
+        let _ = write!(out, ",URI=\"{uri}\"");
     }
-    Ok((choices, subtitles.finish()))
+    out.push('\n');
 }
 
 fn native_master(
-    build: &mut Build<'_>,
     choices: &[Rendition],
-    depth: u8,
-) -> Result<Output, String> {
-    if depth >= MAX_DEPTH {
-        return Err(LIMIT.into());
-    }
+    mut register: impl FnMut(&Rendition) -> Result<String, String>,
+) -> Result<String, String> {
     let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:7\n");
-    for (i, row) in choices.iter().enumerate() {
-        let url = build.register(row.url.clone(), row.audio, Kind::Playlist(depth + 1))?;
-        if row.audio && row.info.bandwidth.is_none() {
-            let group = row.group.as_ref().ok_or(INVALID)?;
-            let default = if row.primary { "YES" } else { "NO" };
-            let name = row.info.language.as_deref().unwrap_or("audio");
-            let _ = write!(
-                out,
-                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{group}\",NAME=\"{name}-{i}\",DEFAULT={default},AUTOSELECT=YES"
+    for row in choices {
+        let url = register(row)?;
+        if row.alternative {
+            let group = row.group.as_deref().ok_or(INVALID)?;
+            let preferred = row.primary
+                && !choices.iter().any(|other| {
+                    other.group == row.group
+                        && (other.embedded.as_ref().is_some_and(|e| e.primary)
+                            || other.primary && other.slot < row.slot)
+                });
+            let language = row.info.language.as_deref();
+            let name = format!("{}-{}", language.unwrap_or("audio"), row.slot);
+            native_audio(
+                &mut out,
+                group,
+                &name,
+                language,
+                preferred,
+                row.automatic,
+                Some(&url),
             );
-            if let Some(language) = &row.info.language {
-                let _ = write!(out, ",LANGUAGE=\"{language}\"");
-            }
-            let _ = writeln!(out, ",URI=\"{url}\"");
             continue;
+        }
+        if let (Some(embedded), Some(group)) = (&row.embedded, &row.group)
+            && !choices.iter().any(|prior| {
+                prior.slot < row.slot && prior.group == row.group && prior.embedded.is_some()
+            })
+        {
+            let language = embedded.language.as_deref();
+            native_audio(
+                &mut out,
+                group,
+                language.unwrap_or("audio"),
+                language,
+                embedded.primary,
+                embedded.automatic,
+                None,
+            );
         }
         let _ = write!(
             out,
             "#EXT-X-STREAM-INF:BANDWIDTH={}",
             row.info.bandwidth.ok_or(INVALID)?
         );
+        if let Some(rate) = row.average {
+            let _ = write!(out, ",AVERAGE-BANDWIDTH={rate}");
+        }
+        if let Some(rate) = &row.frame_rate {
+            let _ = write!(out, ",FRAME-RATE={rate}");
+        }
         if let (Some(width), Some(height)) = (row.info.width, row.info.height) {
             let _ = write!(out, ",RESOLUTION={width}x{height}");
         }
         if !row.info.codecs.is_empty() {
             let _ = write!(out, ",CODECS=\"{}\"", row.info.codecs);
         }
-        if let Some(group) = &row.group
-            && choices
-                .iter()
-                .any(|a| a.audio && a.info.bandwidth.is_none() && a.group == row.group)
-        {
+        if let Some(group) = &row.group {
             let _ = write!(out, ",AUDIO=\"{group}\"");
         }
         let _ = writeln!(out, "\n{url}");
     }
-    Ok(Output {
-        data: out.into_bytes(),
-        mime: HLS_MIME,
-        live: build.asset.quality.live,
-    })
+    Ok(out)
 }
 
 fn audio_codec(codec: &str) -> bool {
@@ -332,21 +305,20 @@ fn audio_codec(codec: &str) -> bool {
     )
 }
 
-fn mse_info(row: &Rendition, choices: &[Rendition]) -> Info {
+fn mse_info<'a>(row: &Rendition, mut choices: impl Iterator<Item = &'a Rendition>) -> Info {
     let mut info = row.info.clone();
     if row.group.is_none() {
         return info;
     }
-    if row.audio && info.codecs.is_empty() {
+    if row.alternative && info.codecs.is_empty() {
         if let Some(codec) = choices
-            .iter()
-            .filter(|c| c.group == row.group && !c.audio)
+            .filter(|c| c.group == row.group && !c.alternative)
             .flat_map(|c| c.info.codecs.split(','))
             .find(|s| audio_codec(s))
         {
             info.codecs = codec.into();
         }
-    } else if !row.audio && choices.iter().any(|c| c.audio && c.group == row.group) {
+    } else if !row.audio && choices.any(|c| c.alternative && c.group == row.group) {
         info.codecs = info
             .codecs
             .split(',')
@@ -355,6 +327,25 @@ fn mse_info(row: &Rendition, choices: &[Rendition]) -> Info {
             .join(",");
     }
     info
+}
+
+fn discover_captions(build: &mut Build<'_>, base: &Url, text: &str, choices: &[Rendition]) {
+    let rows = if build.asset.quality.live
+        || build.asset.quality.replay
+        || base != build.effective_root.as_ref().unwrap_or(&build.session.root)
+    {
+        Vec::new()
+    } else {
+        captions::discover(
+            &build.session.ticket,
+            &build.session.root,
+            base,
+            text,
+            choices.iter().filter_map(|row| row.subtitles.as_deref()),
+            |uri| build.resolve(base, uri),
+        )
+    };
+    build.captions = Some(rows);
 }
 
 pub(super) fn render(
@@ -371,18 +362,39 @@ pub(super) fn render(
     } else {
         validate(text)?
     };
-    let choices = if master {
-        let (choices, captions) = self::master(build, base, text, audio)?;
-        if depth == 0 {
-            build.captions = Some(captions);
-        }
+    let mut choices = if master {
+        let rows = master::parse(base, text, audio, |path| build.resolve(base, path))?;
         if !mse {
-            return native_master(build, &choices, depth);
+            if depth >= MAX_DEPTH {
+                return Err(LIMIT.into());
+            }
+            let native = native_master(&rows, |row| {
+                build.register(row.url.clone(), row.audio, Kind::Playlist(depth + 1))
+            })?;
+            if depth == 0 {
+                discover_captions(build, base, text, &rows);
+            }
+            return Ok(Output {
+                data: native.into_bytes(),
+                mime: HLS_MIME,
+                live: build.asset.quality.live,
+            });
         }
-        choices
+        rows
     } else {
-        if depth == 0 {
-            build.captions = Some(Vec::new());
+        if !mse {
+            let media = media::parse(build, base, text, audio)?;
+            if media.live && !build.asset.quality.live {
+                return Err(DENIED.into());
+            }
+            if depth == 0 {
+                build.captions = Some(Vec::new());
+            }
+            return Ok(Output {
+                data: media.native.into_bytes(),
+                mime: HLS_MIME,
+                live: media.live,
+            });
         }
         let quality = &build.asset.quality;
         let info = Info {
@@ -396,71 +408,23 @@ pub(super) fn render(
             ..Info::default()
         };
         vec![Rendition {
+            slot: 0,
             url: base.clone(),
             info,
             audio,
             group: None,
             primary: true,
+            alternative: false,
+            embedded: None,
+            automatic: true,
+            subtitles: None,
+            average: None,
+            frame_rate: None,
         }]
     };
-    let mut tracks = Vec::new();
-    let mut total = 0;
-    let mut live = false;
-    let mut refresh = 30_000;
-    for (i, row) in choices.iter().enumerate() {
-        let id = format!("{}{}", if row.audio { 'a' } else { 'v' }, i);
-        if selection.is_some_and(|ids| !ids.split(',').any(|value| value == id)) {
-            continue;
-        }
-        let nested;
-        let (playlist_base, playlist) = if master {
-            nested = build.load(&row.url)?;
-            if inspect(&nested.1, false)? {
-                return Err(UNSUPPORTED.into());
-            }
-            (&nested.0, nested.1.as_str())
-        } else {
-            (&row.url, text)
-        };
-        let mut media = media::parse(build, playlist_base, playlist, row.audio)?;
-        if media.live && !build.asset.quality.live {
-            return Err(DENIED.into());
-        }
-        if !mse {
-            return Ok(Output {
-                data: media.native.into_bytes(),
-                mime: HLS_MIME,
-                live: media.live,
-            });
-        }
-        if !media.fragmented {
-            continue;
-        }
-        total += media.segments.len() + 1;
-        if total > MAX_FILES {
-            return Err(LIMIT.into());
-        }
-        if media.live {
-            live = true;
-            refresh = refresh.min(media.refresh);
-        }
-        // Keep the offset on the final sliding update carrying ENDLIST.
-        if build.asset.quality.live {
-            media.align(build, &id)?;
-        }
-        tracks.push(Track::new(
-            id,
-            row.audio,
-            mse_info(row, &choices),
-            media.init,
-            media.segments,
-        )?);
+    let output = mse::render(build, &mut choices, master, text, audio, selection)?;
+    if depth == 0 {
+        discover_captions(build, base, text, &choices);
     }
-    if !audio && !tracks.iter().any(|t| t.kind == "video") {
-        return Err(UNSUPPORTED.into());
-    }
-    if selection.is_some_and(|ids| ids.split(',').count() != tracks.len()) {
-        return Err(STALE.into());
-    }
-    index(tracks, live, refresh, live, build.asset.quality.seekable)
+    Ok(output)
 }

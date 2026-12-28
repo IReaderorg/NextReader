@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+cli-dev = []
+
 [dependencies]
 encoding_rs = "0.8"
 flate2 = "1"
@@ -23,6 +26,7 @@ sha2 = "0.11"
 tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip", "brotli", "charset"] }
 url = "2.5"
+zeroize = "1"
 wasmi = { version = "2.0", default-features = false, features = ["std", "validate", "portable-dispatch"] }
 
 [dev-dependencies]

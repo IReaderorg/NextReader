@@ -1,6 +1,6 @@
 //! Projection from the optional work graph to the decoder's small catalog.
 //! Selection is by stable keys. Only the selected deferred track is resolved.
-use super::super::{playback_services, resolution::Extraction};
+use super::super::playback_services;
 use super::{
     CaptionAccess, Grant, INVALID, LIMIT, STALE, UNSUPPORTED,
     broadcast::{self, Guide},
@@ -10,13 +10,15 @@ use crate::domain::video::{
     VideoCue, VideoEpisode, VideoMarker, VideoQuality, VideoQualityPage, VideoTimeline,
 };
 use omnira_source_host::{
-    content::{Request, Response, Segment, Track},
+    content::{Part, Request, Response, Segment, Track, Work},
     policy::validate_public_https_url,
     runtime::SourceContext,
 };
 use omnira_source_sdk::media::{Subtitle, VideoChoice};
 use std::collections::{HashMap, HashSet};
 use url::{Position, Url};
+
+mod extractor;
 
 pub(super) struct Selected {
     pub choice: VideoChoice,
@@ -27,6 +29,31 @@ pub(super) struct Selected {
 }
 const MAX_EPISODES: usize = 512;
 const MAX_CHOICES: usize = 1024;
+
+/// The player and the offline author replay must bind exactly the same row.
+pub(super) fn choice_key(
+    grant: &Grant,
+    work: &Work,
+    part: &Part,
+    segment: &Segment,
+    track: &Track,
+    guide: Option<&Guide>,
+) -> Result<String, String> {
+    let binding = (
+        &grant.revision,
+        &work.key,
+        &part.key,
+        &segment.key,
+        &track.key,
+        &track.deferred_key,
+        &track.kind,
+        &track.label,
+        &track.language,
+        &track.edition,
+        &track.server,
+    );
+    broadcast::selection(&binding, guide, track)
+}
 
 fn direct(track: &Track) -> Result<Option<Url>, String> {
     let Some(value) = &track.url else {
@@ -251,42 +278,17 @@ struct OriginalTrack<'a> {
     segment: &'a Segment,
     guide: Option<&'a Guide>,
     service: Option<&'a Grant>,
+    forwarded: bool,
 }
 
-fn extracted(
-    owner: &Grant,
-    extractor: Extraction,
-    original: OriginalTrack<'_>,
-    selected: &str,
-    previews: Option<(u32, &mut VideoQualityPage)>,
-    lookup: &super::Lookup,
-) -> Result<Option<Picked>, String> {
-    let entry = original.rights;
-    let choice = extract_choice(
-        &extractor.grant.revision,
-        original,
-        selected,
-        previews,
-        |page, cursor| {
-            owner.current()?;
-            extractor.grant.current()?;
-            if extractor.network {
-                lookup.load(
-                    owner,
-                    &extractor.grant,
-                    &entry.id,
-                    page,
-                    cursor.as_deref(),
-                    |cancelled| extractor.selected_page(cursor.clone(), cancelled),
-                )
-            } else {
-                extractor.page(cursor)
-            }
-        },
-    )?;
-    owner.current()?;
-    extractor.grant.current()?;
-    Ok(choice.map(|value| (value, Some(extractor.grant))))
+impl OriginalTrack<'_> {
+    fn restrict(&self, quality: &mut VideoQuality) -> Result<(), String> {
+        // A single handoff track cannot grant a separate subtitle download.
+        if self.forwarded {
+            quality.subtitle_downloads.clear();
+        }
+        restrict(quality, self.rights)
+    }
 }
 
 fn extract_choice(
@@ -347,6 +349,14 @@ fn extract_choice(
                     if !addressed || (selected != entry.id && selected != id) {
                         continue;
                     }
+                    // Cached pages can outlive one mirror. Preserve a pinned
+                    // selection's expiry instead of switching it silently.
+                    if track.expires_at.is_some_and(extractor::expired) {
+                        if selected == id {
+                            return Err(super::EXPIRED.into());
+                        }
+                        continue;
+                    }
                     let Some(url) = direct(track).ok().flatten() else {
                         continue;
                     };
@@ -358,7 +368,7 @@ fn extract_choice(
                             subtitles(segment, &url, Some(original.segment), original.service);
                         let mut value =
                             describe(id.clone(), &captions, track, Some(&url), guide.as_ref())?;
-                        restrict(&mut value, entry)?;
+                        original.restrict(&mut value)?;
                         out.choices.push(value);
                     }
                     if first.is_none() {
@@ -370,7 +380,7 @@ fn extract_choice(
                             Some(original.segment),
                             original.service,
                         )?;
-                        restrict(&mut value.quality, entry)?;
+                        original.restrict(&mut value.quality)?;
                         broadcast::apply(&mut value.choice, &value.quality)?;
                         first = Some(value);
                     }
@@ -414,6 +424,9 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
         network,
         lookup,
     } = query;
+    if grant.profile != dir {
+        return Err(STALE.into());
+    }
     let runtime = host().for_source(&grant.source_id)?;
     let mut query = Request {
         work_key: key,
@@ -497,20 +510,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                     if count > MAX_CHOICES {
                         return Err(LIMIT.into());
                     }
-                    let binding = (
-                        &grant.revision,
-                        &work.key,
-                        &part.key,
-                        &segment.key,
-                        &track.key,
-                        &track.deferred_key,
-                        &track.kind,
-                        &track.label,
-                        &track.language,
-                        &track.edition,
-                        &track.server,
-                    );
-                    let id = broadcast::selection(&binding, guide.as_ref(), track)?;
+                    let id = choice_key(grant, &work, part, segment, track, guide.as_ref())?;
                     // Old choices cannot silently select a replacement catalog.
                     // Progress is still keyed by the original work and episode.
                     let id = if let Some(index) = &online {
@@ -524,6 +524,21 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         .unwrap_or_default();
                     let mut entry =
                         describe(id.clone(), &captions, track, url.as_ref(), guide.as_ref())?;
+                    if let Some(handle) = track.deferred_key.as_deref()
+                        && handle.starts_with("extract/")
+                    {
+                        use omnira_source_host::dependencies::{
+                            ExtractorTarget, extractor_reference,
+                        };
+                        match extractor_reference(handle) {
+                            Ok((ExtractorTarget::Origin(site), _)) => {
+                                entry.host =
+                                    site.strip_prefix("https://").ok_or(INVALID)?.to_owned();
+                            }
+                            Ok((ExtractorTarget::Id(_), _)) => {}
+                            Err(_) => continue,
+                        }
+                    }
                     if online.is_some()
                         && grant.allows_playback_providers()
                         && let Some(handle) = links
@@ -569,70 +584,47 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                             let selected =
                                 playable(id, segment, track, guide.as_ref(), None, None)?;
                             picked = Some((selected, None));
-                        } else if let Some(handle) = links {
-                            if !network {
-                                return Err(super::DENIED.into());
-                            }
-                            let mut service =
-                                grant.playback_service(handle, online.as_ref().map(|_| &work))?;
-                            let provider = service.as_ref().unwrap_or(grant);
-                            if service.is_some() {
-                                // A reader-approved service authorizes playback only.
-                                rights.download_allowed = false;
-                                rights.cast_allowed = false;
-                            }
-                            if !lookup.inspect(grant, provider, &id, true)? {
-                                let result = extract_choice(
-                                    &provider.revision,
-                                    OriginalTrack {
-                                        rights: &rights,
-                                        segment,
-                                        guide: guide.as_ref(),
-                                        service: service.as_ref(),
-                                    },
-                                    target,
-                                    previews.take(),
-                                    |page, cursor| {
-                                        let request = Request {
-                                            work_key: handle.to_owned(),
-                                            cursor,
-                                            ..Request::default()
-                                        };
-                                        lookup.load(
-                                            grant,
-                                            provider,
-                                            &id,
-                                            page,
-                                            request.cursor.as_deref(),
-                                            |cancelled| {
-                                                provider.selected_page(wasm, &request, cancelled)
-                                            },
-                                        )
-                                    },
-                                )?;
-                                if let (Some(chosen), Some(scope)) = (&result, &mut service) {
-                                    scope.bind_playback_media(&chosen.choice.url)?;
-                                }
-                                picked = result.map(|choice| (choice, service));
-                            }
-                        } else if let Some(extractor) =
-                            Extraction::from_reference(dir, grant, track.deferred_key.as_deref())?
+                        } else if links.is_some()
+                            || track
+                                .deferred_key
+                                .as_deref()
+                                .is_some_and(|k| k.starts_with("extract/"))
                         {
-                            if !lookup.inspect(grant, &extractor.grant, &id, extractor.network)? {
-                                picked = extracted(
+                            let step = if let Some(handle) = links {
+                                if !network {
+                                    return Err(super::DENIED.into());
+                                }
+                                let service = grant
+                                    .playback_service(handle, online.as_ref().map(|_| &work))?;
+                                if service.is_some() {
+                                    rights.download_allowed = false;
+                                    rights.cast_allowed = false;
+                                }
+                                extractor::Step::Links {
+                                    wasm,
+                                    handle,
+                                    service,
+                                }
+                            } else {
+                                extractor::Step::registered(
                                     grant,
-                                    extractor,
-                                    OriginalTrack {
-                                        rights: &rights,
-                                        segment,
-                                        guide: guide.as_ref(),
-                                        service: None,
-                                    },
-                                    target,
-                                    previews.take(),
-                                    lookup,
-                                )?;
-                            }
+                                    track.deferred_key.as_deref().ok_or(INVALID)?,
+                                )?
+                            };
+                            picked = extractor::resolve(
+                                grant,
+                                step,
+                                OriginalTrack {
+                                    rights: &rights,
+                                    segment,
+                                    guide: guide.as_ref(),
+                                    service: None,
+                                    forwarded: false,
+                                },
+                                target,
+                                previews.take(),
+                                lookup,
+                            )?;
                         } else {
                             if target != id {
                                 return Err(STALE.into());
@@ -747,18 +739,14 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
     Err(LIMIT.into())
 }
 
-#[test]
-fn compiled_metadata_handoff_requires_both_current_grants() {
-    use crate::data::wasm_sources::{
-        TEST_HOST, WasmSourceSelection, clear_session, install_from_bytes,
-    };
+#[cfg(test)]
+fn offline_profile() -> (tempfile::TempDir, impl Drop) {
+    use crate::data::wasm_sources::TEST_HOST;
     use omnira_source_host::{
         http::{HttpTransport, RawHttpResponse},
         runtime::WasmSourceHost,
         webview::UnavailableWebView,
     };
-    use omnira_source_sdk::protocol::pack_ptr_len;
-    use serde_json::json;
     use std::sync::{Arc, LazyLock};
 
     struct Offline;
@@ -785,16 +773,41 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
         }
     }
     TEST_HOST.set(Some(&OFFLINE));
-    let _reset = Reset;
+    (tempfile::tempdir().expect("isolated installations"), Reset)
+}
 
-    const PROVIDER: &str = "https://catalog.example.test";
-    const MEDIA: &str = "https://media.example.test";
-    const BOOK: &str = "https://catalog.example.test/book/1?ignored=1#fragment";
-    const EXTRACTOR: &str = "test.fixture.extractor";
+#[cfg(test)]
+fn fixture_installer(
+    dir: &str,
+    version: u32,
+) -> impl Fn(
+    &str,
+    &str,
+    &str,
+    &[&str],
+    serde_json::Value,
+) -> crate::data::wasm_sources::WasmInstalledSource
++ '_ {
+    use crate::data::wasm_sources::install_from_bytes;
+    let build = fixture_module(version, &[]);
+    move |id, origin, work, roles, tracks| {
+        let bytes = build(id, origin, work, roles, tracks);
+        install_from_bytes(dir, &bytes, vec![origin.into()], vec![])
+            .expect("install reviewed fixture")
+    }
+}
+
+#[cfg(test)]
+fn fixture_module(
+    version: u32,
+    requirements: &[omnira_source_host::dependencies::Requirement],
+) -> impl Fn(&str, &str, &str, &[&str], serde_json::Value) -> Vec<u8> + '_ {
+    use omnira_source_sdk::protocol::pack_ptr_len;
+    use serde_json::json;
 
     // One import-free ABI 1 binary with two different sets of static replies.
     // Each invocation has fresh memory. alloc returns 4096, after the data.
-    // Dispatch manifest, listings, content and resolve by their initial.
+    // Dispatch manifest, listings, dependencies, content and resolve by their initial.
     // call loads the corresponding packed response from the table:
     //   local.get 0; i32.load8_u offset=7; i32.const 3; i32.shl; i64.load
     const MODULE: &[u8] = b"\0asm\x01\0\0\0\
@@ -806,20 +819,16 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
         \x0d\0\x20\0\x2d\0\x07\x41\x03\x74\x29\x03\0\x0b\
         \x0b\x87\x20\x01\0\x41\0\x0b\x80\x20";
 
-    let root = tempfile::tempdir().expect("isolated installations");
-    let dir = root.path().to_str().expect("fixture directory");
-    let install = |id: &str,
-                   origin: &str,
-                   work: &str,
-                   roles: &[&str],
-                   tracks: serde_json::Value| {
+    move |id: &str, origin: &str, work: &str, roles: &[&str], tracks: serde_json::Value| {
         let capabilities = roles
             .iter()
+            .copied()
+            .chain((!requirements.is_empty()).then_some("source.dependencies"))
             .map(|role| json!({"id":role,"version":1,"required":true}))
             .collect::<Vec<_>>();
         let manifest = json!({
             "kind":"manifest",
-            "manifest":{"id":id,"name":"Fixture","lang":"en","version":1,"base_urls":[origin]},
+            "manifest":{"id":id,"name":"Fixture","lang":"en","version":version,"base_urls":[origin]},
             "extensions":{"capabilities":capabilities}
         });
         let content = json!({
@@ -835,8 +844,16 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
         let mut commands = vec![
             (b'm', manifest),
             (b'l', json!({"kind":"listings","listings":[]})),
-            (b'c', content),
+            (b'c', content.clone()),
         ];
+        if !requirements.is_empty() {
+            commands.push((
+                b'd',
+                json!({
+                    "kind":"dependencies","version":1,"requirements":requirements
+                }),
+            ));
+        }
         if roles.contains(&"source.playback_links") {
             commands.push((b'r', json!({
                     "kind":"content","version":1,
@@ -853,6 +870,8 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
                         }]
                     }]}
                 })));
+        } else if roles.contains(&"source.resolve") {
+            commands.push((b'r', content));
         }
         for (op, reply) in commands {
             let bytes = serde_json::to_vec(&reply).expect("static reply");
@@ -864,9 +883,21 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
             data[slot..slot + 8].copy_from_slice(&packed.to_le_bytes());
             offset = end;
         }
-        install_from_bytes(dir, &[MODULE, &data].concat(), vec![origin.into()], vec![])
-            .expect("install reviewed fixture")
-    };
+        [MODULE, &data].concat()
+    }
+}
+
+#[test]
+fn compiled_metadata_handoff_requires_both_current_grants() {
+    use crate::data::wasm_sources::{WasmSourceSelection, clear_session};
+    use serde_json::json;
+    const PROVIDER: &str = "https://catalog.example.test";
+    const MEDIA: &str = "https://media.example.test";
+    const BOOK: &str = "https://catalog.example.test/book/1?ignored=1#fragment";
+    const EXTRACTOR: &str = "test.fixture.extractor";
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("fixture directory");
+    let install = fixture_installer(dir, 1);
 
     let provider = install(
         "test.fixture.metadata",
@@ -1052,6 +1083,7 @@ fn an_audio_choice_after_a_video_only_extractor_page_stays_selectable() {
         segment: &segment,
         guide: None,
         service: None,
+        forwarded: false,
     };
     let mut first = VideoQualityPage::default();
     let choice = extract_choice(
@@ -1092,6 +1124,60 @@ fn an_audio_choice_after_a_video_only_extractor_page_stays_selectable() {
 }
 
 #[test]
+fn a_cached_expired_mirror_never_blocks_or_substitutes_another_quality() {
+    let track = Track {
+        kind: "video".into(),
+        label: "Video".into(),
+        deferred_key: Some("extract/test.fixture.video/a".into()),
+        ..Track::default()
+    };
+    let entry = describe("a".repeat(64), &[], &track, None, None).expect("server");
+    let segment = Segment::default();
+    let original = || OriginalTrack {
+        rights: &entry,
+        segment: &segment,
+        guide: None,
+        service: None,
+        forwarded: false,
+    };
+    let pages = |until: Option<u64>| {
+        move |_, _: Option<String>| {
+            Ok(serde_json::from_value(serde_json::json!({
+        "kind":"content","version":1,
+        "work":{"key":"opaque","kind":"movie","title":"Film","parts":[{
+            "key":"film","kind":"movie","title":"Film","segments":[{
+                "key":"media","kind":"video","tracks":[
+                    {"key":"one","kind":"video","label":"HD","url":"https://media.test/1.mp4","expires_at":until},
+                    {"key":"two","kind":"video","label":"SD","url":"https://media.test/2.mp4"}
+                ]
+            }]
+        }]}
+    })).expect("quality page"))
+        }
+    };
+    let first = extract_choice("r", original(), &entry.id, None, pages(None))
+        .expect("fresh")
+        .expect("HD")
+        .quality
+        .id;
+    let mut out = VideoQualityPage::default();
+    let chosen = extract_choice(
+        "r",
+        original(),
+        &entry.id,
+        Some((0, &mut out)),
+        pages(Some(1)),
+    )
+    .expect("usable mirror")
+    .expect("SD");
+    assert_eq!(chosen.quality.label, "SD");
+    assert_eq!(out.choices.len(), 1);
+    assert!(
+        matches!(extract_choice("r",original(),&first,None,pages(Some(1))),Err(code) if code==super::EXPIRED)
+    );
+}
+
+#[test]
 fn extractor_preview_rejects_reused_rendition_ids_across_pages() {
     let track = Track {
         kind: "video".into(),
@@ -1106,6 +1192,7 @@ fn extractor_preview_rejects_reused_rendition_ids_across_pages() {
         segment: &segment,
         guide: None,
         service: None,
+        forwarded: false,
     };
     let pages = |later: &'static str| {
         move |page: u32, cursor: Option<String>| {

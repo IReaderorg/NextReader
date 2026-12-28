@@ -7,8 +7,8 @@ use super::{
 use crate::domain::video::{
     VideoCatalog, VideoEpisode, VideoQualityPage, VideoResolutionRequest, VideoResolutionReview,
 };
-use omnira_source_host::content::Response;
 use omnira_source_host::content::{Request, Work};
+use omnira_source_host::{content::Response, runtime::PlaybackSession};
 use std::{
     collections::VecDeque,
     sync::{
@@ -21,11 +21,13 @@ use std::{
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const TTL: Duration = Duration::from_secs(10 * 60);
 
+#[derive(Clone)]
 struct Cached {
     binding: String,
     key: String,
     when: Instant,
     bytes: Arc<[u8]>,
+    session: Option<PlaybackSession>,
 }
 
 // Cache individual pages, not an entire source or a live account session.
@@ -36,38 +38,44 @@ fn digest(value: &impl serde::Serialize) -> Result<String, String> {
     Ok(sha256_hex(&serde_json::to_vec(value).map_err(|_| INVALID)?))
 }
 
-fn cached_bytes(key: &str) -> Result<Option<Arc<[u8]>>, String> {
-    let bytes = {
-        let mut pages = PAGES.lock().map_err(|_| STALE)?;
-        pages.retain(|entry| entry.when.elapsed() < TTL);
-        pages
-            .iter()
-            .find(|entry| entry.key == key)
-            .map(|p| Arc::clone(&p.bytes))
+fn cached_page(key: &str) -> Result<Option<Cached>, String> {
+    let mut pages = PAGES.lock().map_err(|_| STALE)?;
+    pages.retain(|entry| entry.when.elapsed() < TTL);
+    Ok(pages.iter().find(|entry| entry.key == key).cloned())
+}
+
+fn cached(key: &str, provider: &Grant) -> Result<Option<Response>, String> {
+    let Some(page) = cached_page(key)? else {
+        return Ok(None);
     };
-    Ok(bytes)
-}
-
-fn cached(key: &str) -> Result<Option<Response>, String> {
-    cached_bytes(key)?
-        .map(|b| serde_json::from_slice(&b).map_err(|_| INVALID.to_owned()))
-        .transpose()
-}
-
-fn remember(
-    binding: &str,
-    key: String,
-    result: &Response,
-    cancelled: &AtomicBool,
-) -> Result<(), String> {
-    let bytes: Arc<[u8]> = serde_json::to_vec(result).map_err(|_| INVALID)?.into();
-    remember_bytes(binding, key, bytes, cancelled)
+    let response: Response = serde_json::from_slice(&page.bytes).map_err(|_| INVALID)?;
+    // A page can outlive a short-lived URL. A valid sibling remains
+    // selectable, while a fully expired page needs a new approved lookup.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| EXPIRED)?
+        .as_secs();
+    let mut tracks = response
+        .work
+        .parts
+        .iter()
+        .flat_map(|part| &part.segments)
+        .flat_map(|segment| &segment.tracks)
+        .filter(|track| matches!(track.kind.as_str(), "audio" | "video"))
+        .peekable();
+    if tracks.peek().is_some() && tracks.all(|track| track.expires_at.is_some_and(|end| end <= now))
+    {
+        return Ok(None);
+    }
+    provider.restore_playback(page.session)?;
+    Ok(Some(response))
 }
 
 fn remember_bytes(
     binding: &str,
     key: String,
     bytes: Arc<[u8]>,
+    session: Option<PlaybackSession>,
     cancelled: &AtomicBool,
 ) -> Result<(), String> {
     if bytes.len() > MAX_BYTES {
@@ -89,6 +97,7 @@ fn remember_bytes(
         key,
         when: Instant::now(),
         bytes,
+        session,
     });
     Ok(())
 }
@@ -233,7 +242,7 @@ impl Lookup {
             }
             _ => {
                 // A playback or quality selection cannot initiate a catalog request.
-                let body = cached_bytes(&key)?.ok_or(EXPIRED)?;
+                let body = cached_page(&key)?.ok_or(EXPIRED)?.bytes;
                 let pages = serde_json::from_slice::<Vec<Response>>(&body).map_err(|_| INVALID)?;
                 (pages, body)
             }
@@ -270,6 +279,17 @@ impl Lookup {
         Ok(false)
     }
 
+    /// Follow an already-reviewed redirect while planning the next lookup.
+    /// Never execute a guest or initiate a refresh from this path.
+    pub(super) fn cached_first(
+        owner: &Grant,
+        provider: &Grant,
+        choice: &str,
+    ) -> Result<Option<Response>, String> {
+        let token = authority(owner, provider, choice)?;
+        cached(&digest(&(&token, 0u32, None::<&str>))?, provider)
+    }
+
     pub(super) fn load(
         &self,
         owner: &Grant,
@@ -282,7 +302,7 @@ impl Lookup {
         let token = authority(owner, provider, choice)?;
         let key = digest(&(&token, index, cursor))?;
         let refresh = matches!(self, Self::Approved { page, .. } if index == *page);
-        if !refresh && let Some(result) = cached(&key)? {
+        if !refresh && let Some(result) = cached(&key, provider)? {
             return Ok(result);
         }
         let Self::Approved {
@@ -312,10 +332,11 @@ impl Lookup {
         if cancelled.load(Ordering::Acquire) {
             return Err("source.cancelled".into());
         }
-        remember(
+        remember_bytes(
             &sha256_hex(owner.profile.as_bytes()),
             key,
-            &result,
+            serde_json::to_vec(&result).map_err(|_| INVALID)?.into(),
+            provider.playback_session().cloned(),
             cancelled,
         )?;
         Ok(result)
@@ -396,7 +417,13 @@ pub fn fetch_catalog(
         return Err("source.timeout".into());
     }
     job.current()?;
-    remember_bytes(&sha256_hex(dir.as_bytes()), token.to_owned(), body, &job.0)?;
+    remember_bytes(
+        &sha256_hex(dir.as_bytes()),
+        token.to_owned(),
+        body,
+        None,
+        &job.0,
+    )?;
     job.current()?;
     Ok(episodes)
 }
@@ -532,6 +559,12 @@ fn reviewed_page_expires_and_withdrawal_fences_a_late_refresh() {
         assert_eq!(track.key, "main");
         assert!(!track.download);
     };
+    let mut expired = response();
+    expired.work.parts[0].segments[0].tracks[0].expires_at = Some(1);
+    approved
+        .load(&grant, &grant, &choice, 0, None, |_| Ok(expired))
+        .expect("received before replay");
+    assert!(matches!(read(), Err(issue) if issue == EXPIRED));
     refresh();
     // A warm page is scoped to the reviewed choice, page and cursor.
     let other = "b".repeat(64);

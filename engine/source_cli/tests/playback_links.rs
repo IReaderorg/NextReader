@@ -10,18 +10,29 @@ const SERVER: &str = "links.v1.episode.private-example";
 const NEXT: &str = "opaque-fixture-cursor";
 
 fn module() -> Vec<u8> {
+    replies(false)
+}
+
+const PROVIDER: &str = "https://provider.example.test";
+const BUILTIN: &str = "links.v1.builtin.filmtest.private-selection";
+
+fn replies(provider: bool) -> Vec<u8> {
+    let exports = b"\x07\x3c\x04\x06memory\x02\0\x12omnira_abi_version\0\0\
+        \x0comnira_alloc\0\x01\x0bomnira_call\0\x02";
+    with_exports(provider, exports)
+}
+
+fn with_exports(provider: bool, exports: &[u8]) -> Vec<u8> {
     // The import-free ABI 1 reply table used by wasm_sources/video/content.rs.
     // Fixture Novel does not expose selected servers. This guest dispatches
     // by operation initial and cannot issue an HTTP or WebView request.
-    const MODULE: &[u8] = b"\0asm\x01\0\0\0\
+    const PREFIX: &[u8] = b"\0asm\x01\0\0\0\
         \x01\x10\x03\x60\0\x01\x7f\x60\x01\x7f\x01\x7f\x60\x02\x7f\x7f\x01\x7e\
-        \x03\x04\x03\0\x01\x02\x05\x04\x01\x01\x01\x01\
-        \x07\x3c\x04\x06memory\x02\0\x12omnira_abi_version\0\0\
-        \x0comnira_alloc\0\x01\x0bomnira_call\0\x02\
-        \x0a\x1a\x03\x04\0\x41\x01\x0b\x05\0\x41\x80\x20\x0b\
+        \x03\x04\x03\0\x01\x02\x05\x04\x01\x01\x01\x01";
+    const CODE: &[u8] = b"\x0a\x1a\x03\x04\0\x41\x01\x0b\x05\0\x41\x80\x20\x0b\
         \x0d\0\x20\0\x2d\0\x07\x41\x03\x74\x29\x03\0\x0b\
         \x0b\x87\x20\x01\0\x41\0\x0b\x80\x20";
-    let manifest = json!({
+    let mut manifest = json!({
         "kind":"manifest",
         "manifest":{"id":ID,"name":"Fixture","lang":"en","version":1,"base_urls":[CATALOG,MEDIA]},
         "extensions":{"capabilities":[
@@ -30,7 +41,7 @@ fn module() -> Vec<u8> {
             {"id":"source.playback_links","version":1,"required":true}
         ]}
     });
-    let selected = json!({
+    let mut selected = json!({
         "kind":"content","version":1,"next_cursor":NEXT,
         "work":{"key":SERVER,"kind":"series","title":"Private Fixture Title","parts":[{
             "key":"episode","kind":"episode","title":"First","segments":[{
@@ -41,11 +52,52 @@ fn module() -> Vec<u8> {
             }]
         }]}
     });
+    if provider {
+        for id in [
+            "source.playback_index",
+            "source.preferences",
+            "source.playback_services",
+            "source.playback_providers",
+            "host.playback_context",
+            "host.http.cookies",
+        ] {
+            manifest["extensions"]["capabilities"]
+                .as_array_mut()
+                .expect("capabilities")
+                .push(json!({"id":id,"version":1,"required":true}));
+        }
+        manifest["extensions"]["capabilities"]
+            .as_array_mut()
+            .expect("capabilities")
+            .push(json!({"id":"host.http","version":2,"required":true}));
+        selected["work"]["key"] = json!(BUILTIN);
+        selected["next_cursor"] = Value::Null;
+        selected["work"]["parts"][0]["segments"][0]["tracks"] = json!([
+            {"key":"stream","kind":"video","label":"private rendition",
+             "url":"https://stream.example.test/master.m3u8?variant=synthetic"},
+            {"key":"second","kind":"video","label":"private backup",
+             "url":"https://stream.example.test/movie.mp4?hint=.m3u8"},
+            {"key":"words","kind":"subtitle","label":"private captions","language":"en",
+             "url":"https://words.example.test/secret.vtt"}
+        ]);
+    }
     let mut data = [0u8; 4096];
     let mut offset = 2048;
     for (op, reply) in [
         (b'm', manifest),
-        (b'l', json!({"kind":"listings","listings":[]})),
+        (
+            b'l',
+            json!({"kind":"listings","listings":[{"id":"home","label":"Home"}]}),
+        ),
+        (
+            b'b',
+            json!({"kind":"book_page","page":{"books":[{"key":"private","title":"private"}]}}),
+        ),
+        (b's', json!({"kind":"book_page","page":{"books":[]}})),
+        (
+            b'p',
+            json!({"kind":"preferences","version":1,"schema":{"version":1,"items":[]}}),
+        ),
         (b'r', selected),
     ] {
         let bytes = serde_json::to_vec(&reply).expect("fixture reply");
@@ -56,7 +108,37 @@ fn module() -> Vec<u8> {
         data[slot..slot + 8].copy_from_slice(&packed.to_le_bytes());
         offset = end;
     }
-    [MODULE, &data].concat()
+    [PREFIX, exports, CODE, &data].concat()
+}
+
+#[test]
+fn original_abi_one_exports_work_as_a_set_without_rewriting_identity() {
+    use omnira_source_host::{
+        policy::NetworkPolicy,
+        runtime::{SourceContext, WasmSourceHost},
+    };
+
+    let host = WasmSourceHost::default();
+    let mut context = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+    let original = b"\x07\x48\x04\x06memory\x02\0\x16nextreader_abi_version\0\0\
+        \x10nextreader_alloc\0\x01\x0fnextreader_call\0\x02";
+    let guest = with_exports(false, original);
+    let manifest = host
+        .inspect_manifest(&guest, &mut context)
+        .expect("original ABI 1");
+    assert_eq!(manifest.id, ID);
+    assert_eq!(
+        host.listings(&guest, &mut context).expect("listing")[0].id,
+        "home"
+    );
+
+    // A renamed allocator must not be borrowed by a guest from another namespace.
+    let mixed = b"\x07\x44\x04\x06memory\x02\0\x16nextreader_abi_version\0\0\
+        \x0comnira_alloc\0\x01\x0fnextreader_call\0\x02";
+    assert!(
+        host.inspect_manifest(&with_exports(false, mixed), &mut context)
+            .is_err()
+    );
 }
 
 struct Fixture(PathBuf);
@@ -64,6 +146,194 @@ struct Fixture(PathBuf);
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn live_catalog_probe_uses_the_named_listing_without_returning_private_fields() {
+    let dir = std::env::temp_dir().join(format!("omnira-catalog-probe-{}", std::process::id()));
+    fs::create_dir(&dir).expect("exclusive fixture directory");
+    let fixture = Fixture(dir);
+    fs::write(fixture.0.join("guest.wasm"), module()).expect("import-free module");
+    let run = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_omnira-source"))
+            .current_dir(&fixture.0)
+            .args([
+                "probe",
+                "guest.wasm",
+                "--source",
+                ID,
+                "--catalog-origins",
+                CATALOG,
+            ])
+            .args(extra)
+            .output()
+            .expect("CLI")
+    };
+    for flags in [
+        vec!["--listing", "home"],
+        vec!["--live", "--listing", "home", "--query", "private"],
+        vec!["--live", "--listing", "home", "--page", "0"],
+        vec!["--live", "--listing", "home", "--provider-origin", PROVIDER],
+        vec!["--live", "--query", "private", "--media-origin", MEDIA],
+        vec!["--live", "--listing", "home", "--caption", "1"],
+        vec![
+            "--live",
+            "--listing",
+            "home",
+            "--part-key",
+            "private-episode",
+        ],
+    ] {
+        let output = run(&flags);
+        assert!(!output.status.success() && output.stdout.is_empty());
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("private"));
+    }
+    for (flag, input, count) in [("--listing", "home", 1), ("--query", "private", 0)] {
+        let output = run(&["--live", flag, input, "--page", "2"]);
+        assert!(
+            output.status.success(),
+            "expected catalog report for {flag}"
+        );
+        let report: Value = serde_json::from_slice(&output.stdout).expect("JSON report");
+        assert_eq!(report["stage"], "catalogReady");
+        assert_eq!(report["catalogHttp"], json!([]), "fixture is offline");
+        assert_eq!(report["items"], count);
+        assert_eq!(report["page"], 2);
+        assert_eq!(report["decoder"], "notRun");
+        for word in ["private", "https:", ID, ".test"] {
+            assert!(!report.to_string().contains(word));
+        }
+    }
+}
+
+#[test]
+fn live_probe_requires_distinct_explicit_scopes_and_keeps_failed_selections_private() {
+    let dir = std::env::temp_dir().join(format!("omnira-media-probe-{}", std::process::id()));
+    fs::create_dir(&dir).expect("exclusive fixture directory");
+    let fixture = Fixture(dir);
+    fs::write(fixture.0.join("single.wasm"), replies(true))
+        .expect("module without network imports");
+    let run = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_omnira-source"))
+            .current_dir(&fixture.0)
+            .args([
+                "probe",
+                "single.wasm",
+                "--source",
+                ID,
+                "--catalog-origins",
+                CATALOG,
+                "--work",
+                "https://catalog.example.test/private-work",
+            ])
+            .args(extra)
+            .output()
+            .expect("isolated CLI")
+    };
+    for extra in [
+        vec!["--provider-origin", PROVIDER],
+        vec!["--live", "--provider-origin", "https://127.0.0.1"],
+        vec![
+            "--live",
+            "--provider-origin",
+            "https://example.test/private",
+        ],
+        vec![
+            "--live",
+            "--provider-origin",
+            PROVIDER,
+            "--media-origin",
+            "http://example.test",
+        ],
+        vec!["--live", "--provider-origin", PROVIDER, "--episode", "1"],
+        vec![
+            "--live",
+            "--provider-origin",
+            PROVIDER,
+            "--part-key",
+            "private?token=secret",
+        ],
+        vec![
+            "--live",
+            "--provider-origin",
+            PROVIDER,
+            "--part-key",
+            "private-episode",
+            "--season",
+            "1",
+            "--episode",
+            "1",
+        ],
+        vec!["--live", "--provider-origin", PROVIDER, "--caption", "1"],
+        vec![
+            "--live",
+            "--provider-origin",
+            PROVIDER,
+            "--media-origin",
+            MEDIA,
+            "--caption",
+            "0",
+        ],
+        vec![
+            "--live",
+            "--provider-origin",
+            PROVIDER,
+            "--redirect-origins",
+            MEDIA,
+        ],
+        vec![
+            "--live",
+            "--provider-origin",
+            PROVIDER,
+            "--media-origin",
+            MEDIA,
+            "--redirect-origins",
+            "https://localhost",
+        ],
+        vec![
+            "--live",
+            "--provider-origin",
+            PROVIDER,
+            "--media-origin",
+            MEDIA,
+            "--redirect-origins",
+            MEDIA,
+        ],
+    ] {
+        let output = run(&extra);
+        assert!(!output.status.success() && output.stdout.is_empty());
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("private"));
+    }
+    // Even requesting a caption on a known media origin must go through
+    // installation, catalog and resolver permissions before any lookup.
+    let output = run(&[
+        "--live",
+        "--provider-origin",
+        PROVIDER,
+        "--media-origin",
+        MEDIA,
+        "--part-key",
+        "private-episode",
+        "--caption",
+        "1",
+    ]);
+    let report: Value = serde_json::from_slice(&output.stdout).expect("redacted caption probe");
+    assert!(!output.status.success());
+    assert_eq!(report["stage"], "catalog");
+    assert!(report.get("captionCues").is_none());
+    assert!(!report.to_string().contains("private"));
+
+    // An import-free guest has no catalog for this work. This operation
+    // reaches the real installer but cannot make a network request.
+    let output = run(&["--live", "--provider-origin", PROVIDER]);
+    assert!(!output.status.success());
+    let report: Value = serde_json::from_slice(&output.stdout).expect("bounded failure report");
+    assert_eq!(report["decoder"], "notRun");
+    assert_eq!(report["stage"], "catalog");
+    let text = report.to_string();
+    for word in ["private", "https:", ID, ".test", "Bearer"] {
+        assert!(!text.contains(word));
     }
 }
 
@@ -191,8 +461,139 @@ fn selected_server_replay_scopes_each_grant_and_redacts_the_result() {
     assert_eq!(cases[2]["error"], "source.permission");
     assert_eq!(cases[3]["error"], "source.invalid_response");
     assert_eq!(cases[4]["error"], "source.permission");
+    assert_eq!(cases[0]["playback"]["stage"], "playbackLinks");
+    assert_eq!(cases[0]["playback"]["qualityCandidates"], 1);
+    assert_eq!(cases[0]["playback"]["hlsHints"], 0);
+    assert_eq!(cases[3]["playback"]["outcome"], "invalidResponse");
     for case in cases {
         assert_eq!(case["requests"], 0);
         assert_eq!(case["trace"], json!([]));
+    }
+}
+
+#[test]
+fn provider_replay_binds_approval_and_returns_only_trace_counters() {
+    let dir = std::env::temp_dir().join(format!("omnira-provider-replay-{}", std::process::id()));
+    fs::create_dir(&dir).expect("exclusive fixture directory");
+    let fixture = Fixture(dir);
+    fs::write(fixture.0.join("guest.wasm"), replies(true)).expect("provider");
+    fs::write(fixture.0.join("legacy.wasm"), module()).expect("links only");
+    let run = |module: &str, cases: Value, trace: bool| {
+        let suite = json!({"version":1,"source":ID,"cases":cases});
+        fs::write(fixture.0.join("cases.json"), suite.to_string()).expect("cases");
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_omnira-source"));
+        cmd.current_dir(&fixture.0)
+            .args(["test", module, "--cases", "cases.json"]);
+        if trace {
+            cmd.arg("--trace");
+        }
+        let out = cmd.output().expect("offline test");
+        for data in [&out.stdout, &out.stderr] {
+            let report = String::from_utf8_lossy(data);
+            for private in [
+                "filmtest",
+                "private-selection",
+                "private title",
+                "example.test",
+                "private rendition",
+                "private captions",
+                "variant=synthetic",
+                "secret.vtt",
+                "master.m3u8",
+                "movie.mp4",
+                "Private Fixture Title",
+            ] {
+                assert!(!report.contains(private), "private playback field escaped");
+            }
+        }
+        out
+    };
+    let approved = json!({
+        "name":"approved","request":{"op":"resolve","version":1,"work_key":BUILTIN},
+        "grants":[PROVIDER],"playbackProvider":"filmtest","playbackTitle":"private title",
+        "expect":{"kind":"content","work":{"key":BUILTIN}}
+    });
+    let cases = json!([approved, {
+        "name":"ordinary","request":approved["request"],"grants":[CATALOG],
+        "expectError":"source.permission"
+    }]);
+    let plain = run("guest.wasm", cases.clone(), false);
+    assert!(plain.status.success());
+    let plain: Value = serde_json::from_slice(&plain.stdout).expect("summary");
+    let traced = run("guest.wasm", cases, true);
+    assert!(traced.status.success());
+    let mut report: Value = serde_json::from_slice(&traced.stdout).expect("trace");
+    let info = &report["cases"][0]["playback"];
+    assert_eq!(info["stage"], "provider");
+    assert_eq!(info["outcome"], "descriptors");
+    assert_eq!(info["qualityCandidates"], 2);
+    assert_eq!(info["hlsHints"], 1);
+    assert_eq!(info["captionCandidates"], 1);
+    assert_eq!(info["originsForReview"], 2);
+    assert_eq!(report["cases"][1]["error"], "source.permission");
+    for case in report["cases"].as_array_mut().expect("cases") {
+        let object = case.as_object_mut().expect("case");
+        object.remove("trace");
+        object.remove("playback");
+    }
+    assert_eq!(plain, report);
+    assert!(!run("legacy.wasm", json!([approved]), true).status.success());
+    let mut session = approved.clone();
+    session["name"] = json!("temporary");
+    session["playbackContext"] = json!({"cookies":"temporary"});
+    session["approveCookies"] = json!(true);
+    let declined = json!({
+        "name":"declined", "request":approved["request"], "grants":[PROVIDER],
+        "playbackProvider":"filmtest","playbackContext":{"cookies":"temporary"},
+        "approveCookies":false, "expectError":"source.permission"
+    });
+    let session_cases = run("guest.wasm", json!([session, declined]), true);
+    assert!(
+        session_cases.status.success(),
+        "an opt-in playback jar must stay local to its own fixture"
+    );
+    let cases: Value = serde_json::from_slice(&session_cases.stdout).expect("session cases");
+    assert_eq!(cases["cases"][0]["passed"], true);
+    assert_eq!(cases["cases"][1]["error"], "source.permission");
+    let mut untitled = approved.clone();
+    untitled
+        .as_object_mut()
+        .expect("case")
+        .remove("playbackTitle");
+    assert!(run("guest.wasm", json!([untitled]), true).status.success());
+    // A reviewed grant must not carry over to an unreviewed case in the
+    // same suite, even if the case explicitly anticipates a denial.
+    let unreviewed = json!({
+        "name":"unreviewed","request":approved["request"],"grants":[PROVIDER],
+        "expectError":"source.permission"
+    });
+    let denied = run("guest.wasm", json!([approved, unreviewed]), true);
+    assert!(!denied.status.success() && denied.stdout.is_empty());
+    for override_fields in [
+        json!({"playbackProvider":"other"}),
+        json!({"playbackContext":{"headers":"private"}}),
+        json!({"playbackContext":{"referrer":"https://other.test"}}),
+        json!({"playbackContext":{"cookies":"temporary"}}),
+        json!({"approveCookies":true}),
+        json!({"approveCookies":true,"playbackContext":{"cookies":"temporary"},
+            "responses":[{"url":format!("{PROVIDER}/one"),"setCsrf":true,"body":"fixture"}]}),
+        json!({"approveCookies":true,"playbackContext":{"cookies":"temporary"},
+            "responses":[{"url":format!("{PROVIDER}/one"),"expectRequest":{"cookie":true},"body":"fixture"}]}),
+        json!({"playbackTitle":"private title\n"}),
+        json!({"playbackTitle":"https://other.example.test/title"}),
+        json!({"grants":[]}),
+        json!({"grants":[PROVIDER,CATALOG]}),
+        json!({"responses":[{"url":format!("{CATALOG}/private-selection"),"body":"private title"}]}),
+        json!({"request":{"op":"resolve","version":1,"work_key":BUILTIN,"cursor":NEXT}}),
+        json!({"request":{"op":"resolve","version":1,"work_key":BUILTIN,"role":"playback_index"}}),
+        json!({"preferences":{}}),
+        json!({"access":[]}),
+    ] {
+        let mut invalid = approved.clone();
+        for (key, value) in override_fields.as_object().expect("fields") {
+            invalid[key] = value.clone();
+        }
+        let output = run("guest.wasm", json!([invalid]), true);
+        assert!(!output.status.success() && output.stdout.is_empty());
     }
 }

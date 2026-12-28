@@ -1,0 +1,95 @@
+//! Bind a video reference to one active, reviewed installation. Never merge
+//! policies, credentials, request history or settings between modules.
+use super::{
+    DENIED, Extraction, Grant, Playback, SourceContext, WasmSourceSelection, content, host,
+    map_installed, source_guard,
+};
+use omnira_source_host::dependencies::extractor_reference;
+use std::sync::{Arc, atomic::AtomicBool};
+use std::time::Instant;
+
+impl Grant {
+    pub fn uses_source(&self, id: &str) -> bool {
+        self.source_id == id
+            || matches!(&self.playback, Playback::Delegated(parent) if parent.uses_source(id))
+    }
+}
+
+impl Extraction {
+    pub fn registered(owner: &Grant, reference: &str) -> Result<Self, String> {
+        let (target, key) = extractor_reference(reference)?;
+        let row = {
+            let held = source_guard();
+            owner.current_guarded(&held)?;
+            owner
+                .installer
+                .registered_extractor(&owner.source_id, &target)?
+        };
+        if owner.uses_source(&row.id) {
+            return Err(DENIED.into());
+        }
+        let version = row.version;
+        let selected = WasmSourceSelection::from(&map_installed(row));
+        let (grant, wasm) = Grant::snapshot(&owner.profile, &selected)?;
+        Self::checked(owner, grant, wasm, key.to_owned(), Some((version, target)))
+    }
+
+    /// Retain the earlier revision for revocation, but drop its WASM and keep
+    /// only the destination's own policy for the next lookup and final ticket.
+    pub fn delegated(parent: Grant, reference: &str) -> Result<Self, String> {
+        // A reader-configured account service must never forward a private key.
+        if parent.is_playback_service() {
+            return Err(DENIED.into());
+        }
+        let mut next = Self::registered(&parent, reference)?;
+        next.grant.playback = Playback::Delegated(Box::new(parent));
+        Ok(next)
+    }
+
+    pub fn follow(self, reference: &str, root: &Grant) -> Result<Self, String> {
+        // Mixed-role guests can also serve ordinary catalogs, for which
+        // direct ID references predate routing. Check the selected role here.
+        if !self.routing {
+            return Err(super::INVALID.into());
+        }
+        let next = Self::delegated(self.grant, reference)?;
+        if root.uses_source(&next.grant.source_id) {
+            return Err(DENIED.into());
+        }
+        Ok(next)
+    }
+
+    pub(super) fn request(&self, cursor: Option<String>) -> content::Request {
+        content::Request {
+            work_key: self.key.clone(),
+            cursor,
+            ..Default::default()
+        }
+    }
+
+    /// Only the video path may accept a single, separately checked handoff.
+    /// Attachment and illustrated callers still use terminal selected_page.
+    pub fn video_page(
+        &self,
+        cursor: Option<String>,
+        cancelled: Arc<AtomicBool>,
+        deadline: Instant,
+    ) -> Result<content::Response, String> {
+        let request = self.request(cursor);
+        if self.network {
+            return self
+                .grant
+                .selected_page_until(&self.wasm, &request, cancelled, deadline);
+        }
+        // An offline review may inspect a forwarding page. Do not re-dispatch
+        // it through an online operation even if the guest changes its reply.
+        self.grant.current()?;
+        let runtime = host().for_source(&self.grant.source_id)?;
+        let mut ctx =
+            SourceContext::for_resolution(self.grant.policy.clone(), cancelled, Default::default());
+        super::cap_resolution(&mut ctx, Some(deadline), Instant::now())?;
+        let page = runtime.content(&self.wasm, &request, &ctx)?;
+        self.grant.current()?;
+        Ok(page)
+    }
+}

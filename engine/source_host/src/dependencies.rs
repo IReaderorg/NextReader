@@ -1,7 +1,8 @@
-//! Installation metadata only. A requirement never authorizes a download,
+//! Installation metadata and extractor routing. A requirement never authorizes a download,
 //! access to another package's session or a change to an existing grant.
 use crate::{
-    content::rows,
+    content::{Response, Track, rows, valid_extractor_key},
+    policy::{NetworkPolicy, validate_public_https_url},
     repository::{is_valid_sha256, is_valid_source_id},
 };
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,106 @@ pub const ID: &str = "source.dependencies";
 pub const VERSION: u32 = 1;
 pub const MAX_REPLY_BYTES: usize = 16 * 1024;
 const MAX_REQUIREMENTS: usize = 16;
+/// Per selected track. Page counts and operation time remain bounded separately.
+pub const MAX_EXTRACTORS: usize = 4;
 const INVALID: &str = "source.invalid_response";
+
+/// No URL, query, credentials or origin grants may travel with a lookup.
+/// The extra slash makes a hostname selector unambiguous even for an old
+/// package whose exact ID was "host".
+pub enum ExtractorTarget<'a> {
+    Id(&'a str),
+    Origin(String),
+}
+
+pub fn extractor_reference(value: &str) -> Result<(ExtractorTarget<'_>, &str), String> {
+    if value.len() > 256 {
+        return Err(INVALID.into());
+    }
+    let (id, suffix) = value
+        .strip_prefix("extract/")
+        .and_then(|s| s.split_once('/'))
+        .ok_or(INVALID)?;
+    let (target, key) = if let ("host", Some((host, key))) = (id, suffix.split_once('/')) {
+        let origin = format!("https://{host}");
+        let url = validate_public_https_url(&origin).map_err(|_| INVALID)?;
+        if NetworkPolicy::reviewable_origin(&url).map_err(|_| INVALID)? != origin {
+            return Err(INVALID.into());
+        }
+        (ExtractorTarget::Origin(origin), key)
+    } else if is_valid_source_id(id) && !matches!(id, "." | "..") {
+        (ExtractorTarget::Id(id), suffix)
+    } else {
+        return Err(INVALID.into());
+    };
+    if !valid_extractor_key(key) {
+        return Err(INVALID.into());
+    }
+    Ok((target, key))
+}
+
+/// ABI 1 catalogs could already select an extractor by ID. Only new
+/// hostname dispatch and resolver-to-resolver forwarding need this opt-in.
+pub(crate) fn require_routing(
+    reply: &Response,
+    lookup: crate::content::Lookup,
+    enabled: bool,
+) -> Result<(), String> {
+    use crate::content::Lookup;
+    if enabled {
+        return Ok(());
+    }
+    let selected = matches!(lookup, Lookup::Provider | Lookup::Extractor);
+    for handle in reply
+        .work
+        .parts
+        .iter()
+        .flat_map(|p| &p.segments)
+        .filter(|s| matches!(s.kind.as_str(), "audio" | "video"))
+        .flat_map(|s| &s.tracks)
+        .filter_map(|t| t.deferred_key.as_deref())
+    {
+        if selected
+            || handle
+                .strip_prefix("extract/host/")
+                .is_some_and(|s| s.contains('/'))
+        {
+            // Unsupported means the caller may try a legacy media path.
+            // Emitting an unnegotiated route is an invalid guest response.
+            return Err(INVALID.into());
+        }
+    }
+    Ok(())
+}
+
+/// A redirect replaces one entire response. Never fan out, mix media and
+/// references, or allow a later page to change resolver or asset identity.
+pub fn delegation(reply: &Response, first: bool) -> Result<Option<&Track>, String> {
+    const DENIED: &str = "source.permission";
+    let parts = &reply.work.parts;
+    if !parts
+        .iter()
+        .flat_map(|p| &p.segments)
+        .flat_map(|s| &s.tracks)
+        .any(|t| t.deferred_key.is_some())
+    {
+        return Ok(None);
+    }
+    if first
+        && reply.next_cursor.is_none()
+        && let [part] = parts.as_slice()
+        && let [segment] = part.segments.as_slice()
+        && let [track] = segment.tracks.as_slice()
+        && matches!(track.kind.as_str(), "video" | "audio")
+        && track.kind == segment.kind
+        && track.url.is_none()
+        && let Some(handle) = &track.deferred_key
+        && extractor_reference(handle).is_ok()
+    {
+        return Ok(Some(track));
+    }
+    Err(DENIED.into())
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -93,3 +193,6 @@ pub(crate) fn checked_response(bytes: &[u8], owner: &str) -> Result<Vec<Requirem
         _ => Err(INVALID.into()),
     }
 }
+
+#[cfg(test)]
+mod tests;

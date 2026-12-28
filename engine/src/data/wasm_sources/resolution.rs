@@ -1,6 +1,7 @@
 //! Authority for an offline publication description. A provider and any
 //! selected extractor keep different grants, revisions and settings.
 pub(super) mod book;
+mod extractor;
 
 use super::{
     NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection, host, is_valid_source_id,
@@ -8,15 +9,22 @@ use super::{
     playback_services::{self, Service},
     source_guard, validate_public_https_url,
 };
-use omnira_source_host::{content, repository::approve_manifest_origins, runtime::PlaybackAccess};
-use omnira_source_sdk::protocol::ABI_VERSION;
+use omnira_source_host::{
+    content,
+    repository::approve_manifest_origins,
+    runtime::{PlaybackAccess, PlaybackSession},
+};
+use omnira_source_sdk::{
+    content::{PlaybackContext, PlaybackExchange},
+    protocol::ABI_VERSION,
+};
 
 use std::{
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const DENIED: &str = "source.permission";
@@ -25,15 +33,21 @@ const INVALID: &str = "source.invalid_response";
 
 enum Playback {
     Disabled,
+    Delegated(Box<Grant>),
     Index {
         services: Vec<Service>,
         providers: bool,
+        context: bool,
+        exchange: bool,
     },
     Selected(Service),
     Provider {
         title: Option<String>,
+        options: Option<PlaybackContext>,
+        exchange: Option<Box<PlaybackExchange>>,
+        session: OnceLock<PlaybackSession>,
     },
-    Media,
+    Media(Option<PlaybackSession>),
 }
 
 /// Retain the approved installation fingerprint, never its cookie jar or ordinary settings.
@@ -47,6 +61,24 @@ pub(super) struct Grant {
     digest: String,
     primary: String,
     playback: Playback,
+}
+
+// The host starts a relative timer at invocation. Charge registry, manifest
+// and consent preparation to the same absolute cutoff as the preceding hops.
+fn cap_resolution(
+    ctx: &mut SourceContext,
+    deadline: Option<Instant>,
+    now: Instant,
+) -> Result<(), String> {
+    let Some(end) = deadline else { return Ok(()) };
+    if ctx.cancelled.load(Ordering::Acquire) {
+        return Err("source.cancelled".into());
+    }
+    ctx.limits.deadline = ctx.limits.deadline.min(end.saturating_duration_since(now));
+    if ctx.limits.deadline.is_zero() {
+        return Err("source.timeout".into());
+    }
+    Ok(())
 }
 
 impl Grant {
@@ -120,6 +152,8 @@ impl Grant {
         &mut self,
         selection: &WasmSourceSelection,
         providers: bool,
+        context: bool,
+        exchange: bool,
     ) -> Result<(), String> {
         let guard = source_guard();
         self.current_guarded(&guard)?;
@@ -132,6 +166,8 @@ impl Grant {
         self.playback = Playback::Index {
             services: playback_services::configured(&data, &self.profile, selection),
             providers,
+            context,
+            exchange,
         };
         Ok(())
     }
@@ -155,7 +191,41 @@ impl Grant {
     }
 
     pub fn is_playback_provider(&self) -> bool {
-        matches!(&self.playback, Playback::Provider { .. } | Playback::Media)
+        matches!(
+            &self.playback,
+            Playback::Provider { .. } | Playback::Media(_)
+        )
+    }
+
+    pub fn playback_session(&self) -> Option<&PlaybackSession> {
+        match &self.playback {
+            Playback::Provider { session, .. } => session.get(),
+            Playback::Media(session) => session.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// The resolver cache is keyed by profile, approval, provider, installation
+    /// revision and exact choice. Never rebuild a cookie jar from guest data.
+    pub fn restore_playback(&self, saved: Option<PlaybackSession>) -> Result<(), String> {
+        match (&self.playback, saved) {
+            (
+                Playback::Provider {
+                    options: Some(_),
+                    session,
+                    ..
+                },
+                Some(previous),
+            ) if previous.active() => session.set(previous).map_err(|_| STALE.to_string()),
+            (
+                Playback::Provider {
+                    options: Some(_), ..
+                },
+                _,
+            )
+            | (_, Some(_)) => Err("video.expired".into()),
+            (_, None) => Ok(()),
+        }
     }
 
     /// Discard the provider's lookup scope before handing off a single
@@ -165,7 +235,7 @@ impl Grant {
             let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
             let site = NetworkPolicy::reviewable_origin(&url).map_err(|_| DENIED)?;
             self.policy = NetworkPolicy::strict(vec![site]);
-            self.playback = Playback::Media;
+            self.playback = Playback::Media(self.playback_session().cloned());
         }
         Ok(())
     }
@@ -181,6 +251,8 @@ impl Grant {
         let Playback::Index {
             services,
             providers,
+            context,
+            exchange,
         } = &self.playback
         else {
             return Ok(None);
@@ -188,8 +260,37 @@ impl Grant {
         let (playback, origins) = if *providers && handle.starts_with("links.v1.builtin.") {
             // Only the fingerprinted, reader-approved online catalog may
             // propose a resolver. A standalone offline response never can.
-            let (site, title) = playback_services::provider(index.ok_or(DENIED)?, handle)?;
-            (Playback::Provider { title }, vec![site])
+            let work = index.ok_or(DENIED)?;
+            let (site, title) = playback_services::provider(work, handle)?;
+            let key = content::playback_provider_key(handle).ok_or(DENIED)?;
+            let service = work
+                .metadata
+                .get(&PlaybackExchange::key(key))
+                .map(|entry| {
+                    if !*exchange || !*context || entry.version != 1 {
+                        return Err(DENIED);
+                    }
+                    PlaybackExchange::parse(&entry.values)
+                        .map(Box::new)
+                        .map_err(|_| DENIED)
+                })
+                .transpose()?;
+            let options = work
+                .metadata
+                .get(&PlaybackContext::key(key))
+                .filter(|entry| *context && entry.version == 1)
+                .map(|entry| PlaybackContext::parse(&entry.values).map_err(|_| DENIED))
+                .transpose()?
+                .or_else(|| service.as_ref().map(|_| PlaybackContext::default()));
+            (
+                Playback::Provider {
+                    title,
+                    options,
+                    exchange: service,
+                    session: OnceLock::new(),
+                },
+                vec![site],
+            )
         } else if let Some(target) = handle.strip_prefix("links.v1.svc.") {
             let slot = match target.split_once('.') {
                 Some(("1", _)) => 1,
@@ -217,15 +318,25 @@ impl Grant {
     }
 
     /// Only call after a user has approved all origins on this exact grant.
-    /// Resolvers are anonymous. No catalog credentials or settings flow from
-    /// a metadata provider to an extractor, or back into the playback session.
+    /// Catalog credentials and settings never flow to an extractor. A
+    /// temporary resolver session always starts empty.
     pub fn selected_page(
         &self,
         wasm: &[u8],
         request: &content::Request,
         cancelled: Arc<AtomicBool>,
     ) -> Result<content::Response, String> {
-        self.resolve_page(wasm, request, cancelled, false)
+        self.resolve_page(wasm, request, cancelled, false, None)
+    }
+
+    pub(super) fn selected_page_until(
+        &self,
+        wasm: &[u8],
+        request: &content::Request,
+        cancelled: Arc<AtomicBool>,
+        deadline: Instant,
+    ) -> Result<content::Response, String> {
+        self.resolve_page(wasm, request, cancelled, false, Some(deadline))
     }
 
     pub fn playback_index_page(
@@ -234,7 +345,7 @@ impl Grant {
         request: &content::Request,
         cancelled: Arc<AtomicBool>,
     ) -> Result<content::Response, String> {
-        self.resolve_page(wasm, request, cancelled, true)
+        self.resolve_page(wasm, request, cancelled, true, None)
     }
 
     fn resolve_page(
@@ -243,11 +354,13 @@ impl Grant {
         request: &content::Request,
         cancelled: Arc<AtomicBool>,
         playback_index: bool,
+        deadline: Option<Instant>,
     ) -> Result<content::Response, String> {
         self.current()?;
         let runtime = host().for_source(&self.source_id)?;
         let mut ctx =
             SourceContext::for_resolution(self.policy.clone(), cancelled, Default::default());
+        cap_resolution(&mut ctx, deadline, Instant::now())?;
         let (review, features) = runtime.inspect_contract(wasm, &ctx)?;
         if review.manifest.id != self.source_id || review.manifest.nsfw != self.adult {
             return Err(DENIED.into());
@@ -256,7 +369,8 @@ impl Grant {
             .enabled
             .iter()
             .any(|entry| entry.id == content::RESOLVE_ID && entry.version == content::VERSION);
-        let started = std::time::Instant::now();
+        let started = Instant::now();
+        cap_resolution(&mut ctx, deadline, started)?;
         let result = match (&self.playback, playback_index) {
             (Playback::Index { services, .. }, true) if !services.is_empty() => {
                 let names: Vec<_> = services
@@ -274,7 +388,59 @@ impl Grant {
                     manifest: &service.manifest,
                 },
             ),
-            (Playback::Provider { title }, false) => runtime.resolve_playback_service(
+            (
+                Playback::Provider {
+                    title,
+                    options: Some(options),
+                    exchange,
+                    session,
+                },
+                false,
+            ) => {
+                let [site] = self.policy.approved_origins.as_slice() else {
+                    return Err(DENIED.into());
+                };
+                use super::access::{PlaybackPermission, playback_approval};
+                let approval = |permission| {
+                    playback_approval(
+                        &self.profile,
+                        &self.source_id,
+                        &self.digest,
+                        site,
+                        permission,
+                    )
+                    .ok_or(DENIED)
+                };
+                let consent = options
+                    .temporary_cookies
+                    .then(|| approval(PlaybackPermission::TemporaryCookies))
+                    .transpose()?;
+                let mut selected = PlaybackSession::new(
+                    &self.source_id,
+                    &self.digest,
+                    &request.work_key,
+                    site,
+                    options.clone(),
+                    consent,
+                )?;
+                if let Some(paths) = exchange {
+                    selected = selected.with_exchange(
+                        (**paths).clone(),
+                        approval(PlaybackPermission::Exchange)?,
+                    )?;
+                }
+                cap_resolution(&mut ctx, deadline, Instant::now())?;
+                let response = runtime.resolve_playback_provider(
+                    wasm,
+                    request,
+                    &ctx,
+                    title.as_deref(),
+                    &selected,
+                )?;
+                session.set(selected).map_err(|_| STALE)?;
+                Ok(response)
+            }
+            (Playback::Provider { title, .. }, false) => runtime.resolve_playback_service(
                 wasm,
                 request,
                 &ctx,
@@ -282,7 +448,7 @@ impl Grant {
                     title: title.as_deref(),
                 },
             ),
-            (Playback::Selected(_) | Playback::Provider { .. }, true) | (Playback::Media, _) => {
+            (Playback::Selected(_) | Playback::Provider { .. }, true) | (Playback::Media(_), _) => {
                 Err(DENIED.into())
             }
             (_, true) => runtime.resolve_playback_index(wasm, request, &mut ctx),
@@ -318,19 +484,57 @@ impl Grant {
         self.current_guarded(&source_guard())
     }
 
+    // Borrow proof of the caller's read lock for every link. Reacquiring it
+    // inside the chain could deadlock with a waiting installer.
     pub fn current_guarded(
         &self,
         _held: &std::sync::RwLockReadGuard<'_, ()>,
     ) -> Result<(), String> {
+        if let Playback::Delegated(parent) = &self.playback {
+            parent.current_guarded(_held)?;
+        }
         let now = self
             .installer
             .webview_revision(&self.source_id, &self.primary)
             .map_err(|_| STALE)?;
+        if self.playback_session().is_some_and(|scope| !scope.active()) {
+            return Err("video.expired".into());
+        }
         if now != self.revision {
             return Err(STALE.into());
         }
         Ok(())
     }
+}
+
+#[test]
+fn extractor_deadline_debits_preparation_without_extending_stricter_limits() {
+    let start = Instant::now();
+    let end = start + Duration::from_secs(12);
+    let mut ctx = SourceContext::for_resolution(
+        NetworkPolicy::strict(Vec::new()),
+        Arc::new(AtomicBool::new(false)),
+        Default::default(),
+    );
+    // Ordinary calls and index pages still have their own invocation cap.
+    cap_resolution(&mut ctx, None, end).expect("no extractor budget");
+    assert_eq!(ctx.limits.deadline, Duration::from_secs(12));
+    cap_resolution(&mut ctx, Some(end), start + Duration::from_secs(9)).expect("late step");
+    assert_eq!(ctx.limits.deadline, Duration::from_secs(3));
+    ctx.limits.deadline = Duration::from_millis(250);
+    cap_resolution(&mut ctx, Some(end), end - Duration::from_secs(1)).expect("stricter call cap");
+    assert_eq!(ctx.limits.deadline, Duration::from_millis(250));
+    cap_resolution(&mut ctx, Some(end), end - Duration::from_millis(30)).expect("after consent");
+    assert_eq!(ctx.limits.deadline, Duration::from_millis(30));
+    assert_eq!(
+        cap_resolution(&mut ctx, Some(end), end).err().as_deref(),
+        Some("source.timeout")
+    );
+    ctx.cancelled.store(true, Ordering::Release);
+    assert_eq!(
+        cap_resolution(&mut ctx, Some(end), end).err().as_deref(),
+        Some("source.cancelled")
+    );
 }
 
 #[test]
@@ -356,7 +560,7 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
     );
     // A legacy installation's opaque link keeps its old interpretation.
     owner
-        .attach_services(&selection, false)
+        .attach_services(&selection, false, false, false)
         .expect("legacy services");
     assert!(
         owner
@@ -365,13 +569,29 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
             .is_none()
     );
     owner
-        .attach_services(&selection, true)
+        .attach_services(&selection, true, false, false)
         .expect("provider services");
     assert!(owner.playback_service(handle, None).is_err());
     let mut chosen = owner
         .playback_service(handle, Some(&work))
         .expect("provider lookup")
         .expect("selected provider");
+    let request = content::Request {
+        work_key: handle.to_owned(),
+        ..Default::default()
+    };
+    assert_eq!(
+        chosen
+            .selected_page_until(
+                &fixture(),
+                &request,
+                Arc::new(AtomicBool::new(false)),
+                Instant::now(),
+            )
+            .err()
+            .as_deref(),
+        Some("source.timeout")
+    );
     assert!(chosen.policy.validate_cached_response(catalog, "").is_err());
     assert!(chosen.policy.validate_cached_response(resolver, "").is_ok());
     assert!(chosen.policy.validate_cached_response(media, "").is_err());
@@ -406,6 +626,7 @@ pub(super) struct Extraction {
     pub grant: Grant,
     wasm: Vec<u8>,
     pub network: bool,
+    routing: bool,
     key: String,
 }
 
@@ -445,6 +666,16 @@ impl Extraction {
         let Some((grant, wasm, key)) = Self::grant_for_reference(dir, owner, reference)? else {
             return Ok(None);
         };
+        Self::checked(owner, grant, wasm, key, None).map(Some)
+    }
+
+    fn checked(
+        owner: &Grant,
+        grant: Grant,
+        wasm: Vec<u8>,
+        key: String,
+        registration: Option<(u32, omnira_source_host::dependencies::ExtractorTarget<'_>)>,
+    ) -> Result<Self, String> {
         let id = grant.source_id.as_str();
         let ctx = SourceContext::new(grant.policy.clone());
         let (review, features) = host().for_source(id)?.inspect_contract(&wasm, &ctx)?;
@@ -462,43 +693,42 @@ impl Extraction {
             &grant.policy.approved_origins[..1],
         )
         .map_err(|_| DENIED)?;
+        if let Some((version, target)) = registration {
+            if review.manifest.version != version {
+                return Err(STALE.into());
+            }
+            if let omnira_source_host::dependencies::ExtractorTarget::Origin(site) = target {
+                approve_manifest_origins(&review.manifest.base_urls, &[site])
+                    .map_err(|_| DENIED)?;
+            }
+        }
         owner.current()?;
         grant.current()?;
         let network = features
             .enabled
             .iter()
             .any(|entry| entry.id == content::RESOLVE_ID && entry.version == content::VERSION);
-        Ok(Some(Self {
+        let routing = features.enabled.iter().any(|entry| {
+            entry.id == omnira_source_host::capabilities::EXTRACTOR_ROUTING && entry.version == 1
+        });
+        Ok(Self {
             grant,
             wasm,
             key,
             network,
-        }))
+            routing,
+        })
     }
 
-    /// The caller can stop between pages, or retain previously emitted pages
-    /// after a partial failure. Only this extractor's host can validate its URLs.
-    pub fn page(&self, cursor: Option<String>) -> Result<content::Response, String> {
-        if self.network {
-            return Err(DENIED.into());
-        }
-        self.selected_page(cursor, Arc::new(AtomicBool::new(false)))
-    }
-
+    /// Non-video consumers require a terminal result from this exact service.
     pub fn selected_page(
         &self,
         cursor: Option<String>,
         cancelled: Arc<AtomicBool>,
     ) -> Result<content::Response, String> {
-        let result = self.grant.selected_page(
-            &self.wasm,
-            &content::Request {
-                work_key: self.key.clone(),
-                cursor,
-                ..Default::default()
-            },
-            cancelled,
-        )?;
+        let result = self
+            .grant
+            .selected_page(&self.wasm, &self.request(cursor), cancelled)?;
         for track in result
             .work
             .parts

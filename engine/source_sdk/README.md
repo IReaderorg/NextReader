@@ -101,6 +101,35 @@ declaration and approval. Keep credentials in the host. Stop on denial or
 a verification challenge. Allow downloads, casting and seeking only where
 permitted. A source declaration or successful capability probe grants no access.
 
+## Optional playback contracts
+
+These version 1 extensions use the existing ABI 1 imports. The helper names below
+refer to this checkout. Guests pinned to SDK 0.1.1 can use `Feature::new` and
+the existing wire types. Do not require an app checkout or repin to a local path.
+
+- With `host.extractor_routing`, use [by_host](src/templates_extractor.rs)
+  for an exact public HTTPS origin and an opaque key. A declared dependency
+  constrains the candidate set. Primary origin wins, then dedicated extractor.
+  Equal ranks fail closed. Use `delegate` to hand a single selected track to
+  the next extractor, or `respond` for terminal links. Each online hop has
+  its own review. The four-step limit, cancellation and the narrowest rights
+  along the chain apply. Keep existing explicit ID references for older hosts.
+- With `host.playback_context`, attach a [PlaybackContext](src/content/playback.rs)
+  to a built-in provider at index time. A type preference, language tag,
+  same-origin referrer after a successful lookup and a temporary approved
+  cookie jar are optional. Never send a foreign referrer or a guest cookie.
+  The host recomputes headers for each playlist, segment and subtitle URL.
+- With `host.playback_exchange`, attach a `PlaybackExchange` for one approved
+  public bootstrap GET and one same-origin JSON POST. Require HTTP v2 and
+  separate write approval. The guest receives an acknowledgement and never
+  handles the bearer. This flow excludes cookies, redirects and account secrets.
+  Omit the affected server when support or authorization is missing.
+- For a dense anonymous JSON catalog, declare `JSON_PROJECTION.optional()`
+  and call `host::http::get_json_fields(url, &["rows.id", "rows.images.*.src"])`.
+  Arrays retain their indices. The next direct GET consumes the selection.
+  Ordinary request limits and original cache contents remain intact. Older
+  hosts receive the same anonymous GET and return the full body.
+
 ## JSON plugins
 
 Use an ABI 1 file in [`plugins/`](https://github.com/IReaderorg/Omnira-sources/blob/main/plugins/) with a stable ID and kind

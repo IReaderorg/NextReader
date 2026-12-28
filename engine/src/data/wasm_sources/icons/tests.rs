@@ -187,6 +187,13 @@ fn only_the_current_review_can_request_the_matching_art_for_its_profile() {
 fn packaged_artwork_reopens_and_tracks_the_installed_module() {
     use crate::data::wasm_sources::{host, set_source_enabled, uninstall_source};
     use omnira_source_host::repository::{WasmVerification, read_module};
+    let (id, version) = match std::env::var("OMNIRA_TEST_RELEASE").as_deref() {
+        Err(std::env::VarError::NotPresent) => (ID, 1),
+        Ok("2" | "current") => (ID, 2),
+        Ok("historical-1") => ("org.nextreader.en.freewebnovel", 1),
+        Ok("historical-2") => ("org.nextreader.en.freewebnovel", 2),
+        _ => panic!("expected OMNIRA_TEST_RELEASE unset, 2, current, historical-1 or historical-2"),
+    };
     let root =
         PathBuf::from(std::env::var_os("OMNIRA_TEST_REPO").expect("private package directory"));
     let profile = tempfile::tempdir().expect("profile");
@@ -196,12 +203,14 @@ fn packaged_artwork_reopens_and_tracks_the_installed_module() {
     let rows = index["sources"].as_array_mut().expect("sources");
     let entry = rows
         .iter_mut()
-        .find(|row| row["id"] == ID)
+        .find(|row| row["id"] == id)
         .expect("existing source");
+    assert_eq!(entry["version"], version);
+    assert_eq!(entry["abi"], 1);
     assert!(
         entry["icon_url"]
             .as_str()
-            .is_some_and(|url| url.ends_with(&format!("/{ID}.png")))
+            .is_some_and(|url| url.ends_with(&format!("/{id}.png")))
     );
     assert!(entry["icon_sha256"].is_string() && entry["icon_size"].is_number());
     // Use the private transport, retaining the actual published paths' content pins.
@@ -211,20 +220,20 @@ fn packaged_artwork_reopens_and_tracks_the_installed_module() {
     let row = parsed
         .sources
         .iter()
-        .find(|s| s.id == ID)
+        .find(|s| s.id == id)
         .expect("reviewed");
-    let bytes = fs::read(root.join("icons").join(format!("{ID}.png"))).expect("artwork");
-    let wasm = read_module(&root.join("wasm").join(format!("{ID}.wasm"))).expect("module");
+    let bytes = fs::read(root.join("icons").join(format!("{id}.png"))).expect("artwork");
+    let wasm = read_module(&root.join("wasm").join(format!("{id}.wasm"))).expect("module");
     let art = prepare(
         dir,
         INDEX,
-        ID,
+        id,
         &row.sha256,
         ICON,
         &Transport(&|| (200, bytes.clone())),
     )
     .expect("pinned PNG");
-    let preview = repository_icon(dir, INDEX, ID, &row.sha256, ICON)
+    let preview = repository_icon(dir, INDEX, id, &row.sha256, ICON)
         .expect("cached preview")
         .expect("visible");
     assert_eq!(preview, art.art.thumbnail);
@@ -245,22 +254,24 @@ fn packaged_artwork_reopens_and_tracks_the_installed_module() {
             Some(INDEX.to_string()),
         )
         .expect("verified install");
+    assert_eq!(installed.id, id);
+    assert_eq!(installed.version, row.version);
     replace(dir, &installed, Some(art));
     revoke(dir, INDEX);
-    let load = || source_icon(dir, ID, &row.sha256).expect("offline read");
+    let load = || source_icon(dir, id, &row.sha256).expect("offline read");
     assert_eq!(load().as_ref(), Some(&preview));
     assert!(
-        source_icon(dir, ID, &"0".repeat(64))
+        source_icon(dir, id, &"0".repeat(64))
             .expect("old row")
             .is_none()
     );
-    set_source_enabled(dir, ID, false).expect("disable");
+    set_source_enabled(dir, id, false).expect("disable");
     assert!(load().is_none());
-    set_source_enabled(dir, ID, true).expect("enable");
+    set_source_enabled(dir, id, true).expect("enable");
     assert_eq!(load().as_ref(), Some(&preview));
-    uninstall_source(dir, ID).expect("remove");
+    uninstall_source(dir, id).expect("remove");
     assert!(load().is_none());
-    assert!(!cache_path(dir, ID, false).expect("art directory").exists());
+    assert!(!cache_path(dir, id, false).expect("art directory").exists());
 }
 
 #[test]

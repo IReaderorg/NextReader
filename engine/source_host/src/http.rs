@@ -9,8 +9,41 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 pub use url::Url;
 
+// The CLI runs a single synchronous operation per call. Capture numbers only,
+// on the authoring thread and within this invocation. Shipping builds omit it.
+#[cfg(feature = "cli-dev")]
+thread_local! {
+    static STATUSES: std::cell::RefCell<Option<Vec<u16>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(feature = "cli-dev")]
+pub fn observe_http_statuses<T>(resolve: impl FnOnce() -> T) -> (T, Vec<u16>) {
+    struct Scope(Option<Vec<u16>>);
+    impl Drop for Scope {
+        fn drop(&mut self) {
+            STATUSES.set(self.0.take());
+        }
+    }
+    let _scope = Scope(STATUSES.replace(Some(Vec::new())));
+    let result = resolve();
+    (result, STATUSES.take().unwrap_or_default())
+}
+
+#[cfg(feature = "cli-dev")]
+/// Include an engine-owned transport response in this CLI thread's current trace.
+pub fn record_http_status(status: u16) {
+    STATUSES.with_borrow_mut(|current| {
+        if let Some(rows) = current
+            && rows.len() < 16
+        {
+            rows.push(status);
+        }
+    });
+}
+
 mod extended;
 mod request;
+pub(crate) use request::REQUEST_DEFAULTS;
 mod schedule;
 mod websocket;
 
@@ -345,6 +378,8 @@ impl HttpTransport for BrowserTransport {
             .send()
             .map_err(|error| Self::transfer_error(hop.cancelled, error.is_timeout()))?;
         let status = resp.status().as_u16();
+        #[cfg(feature = "cli-dev")]
+        record_http_status(status);
         if status == 101
             || resp
                 .headers()
@@ -592,6 +627,8 @@ impl HttpTransport for UreqTransport {
         };
 
         let status = resp.status().as_u16();
+        #[cfg(feature = "cli-dev")]
+        record_http_status(status);
         let mut resp_headers = Vec::new();
         for (name, value) in resp.headers() {
             if let Ok(val) = value.to_str() {
@@ -670,10 +707,17 @@ impl<'a> HttpBroker<'a> {
             return Err("source.permission".into());
         }
         // Keep private origins out of guest errors, including denied redirects.
-        let mut current_url = self
-            .policy
-            .validate_request_url(&req.url, false)
-            .map_err(|_| extended::PERMISSION)?;
+        // In-memory fixtures must never resolve DNS. Retain the exact same
+        // URL, scheme, host and origin policy as the selected operation.
+        let review = |raw: &str| {
+            if self.transport.offline_replay() {
+                self.policy.validate_cached_url(raw, false)
+            } else {
+                self.policy.validate_request_url(raw, false)
+            }
+            .map_err(|_| extended::PERMISSION)
+        };
+        let mut current_url = review(&req.url)?;
         let mut current_body = req.body.as_deref().map(|s| s.as_bytes().to_vec());
         // Crossing an origin once ends the caller's header and cookie scope,
         // even when a later redirect points back to the original host.
@@ -747,10 +791,7 @@ impl<'a> HttpBroker<'a> {
                 {
                     return Err(extended::LIMIT.into());
                 }
-                current_url = self
-                    .policy
-                    .validate_request_url(next.as_str(), false)
-                    .map_err(|_| extended::PERMISSION)?;
+                current_url = review(next.as_str())?;
                 continue;
             }
 

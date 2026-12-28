@@ -106,6 +106,9 @@ pub(super) fn interval(value: &str) -> Option<(u64, u64)> {
     (start <= end && end - start < CHUNK as u64).then_some((start, end))
 }
 
+pub(crate) const REQUEST_DEFAULTS: &[(&str, &str)] =
+    &[("user-agent", "Omnira/1"), ("accept-encoding", "identity")];
+
 impl Request {
     pub fn parse(raw: &[u8]) -> Result<Self, String> {
         if raw.len() > 512 * 1024 {
@@ -160,8 +163,11 @@ impl Request {
             None => None,
         };
         let mut headers: Vec<_> = req.headers.into_iter().collect();
-        headers.push(("user-agent".into(), "Omnira/1".into()));
-        headers.push(("accept-encoding".into(), "identity".into()));
+        headers.extend(
+            REQUEST_DEFAULTS
+                .iter()
+                .map(|&(key, value)| (key.to_owned(), value.to_owned())),
+        );
         let body = if let Some(body) = req.body {
             let (kind, data) = body.encode(raw)?;
             if data.len() > MAX_UPLOAD {

@@ -249,10 +249,18 @@ pub fn subtitles(
         Asset::Remote(asset) => asset,
         Asset::Local(saved) => return saved.subtitles(index),
     };
+    remote_subtitles(asset, index, &|| player.active())
+}
+
+pub(super) fn remote_subtitles(
+    asset: &VideoAsset,
+    index: usize,
+    active: &dyn Fn() -> bool,
+) -> Result<Vec<crate::domain::video::VideoCue>, String> {
     if index >= asset.subtitles() {
         return Err("video.caption".into());
     }
-    let stream = asset.open_while(None, Some(index), &|| player.active())?;
+    let stream = asset.open_while(None, Some(index), active)?;
     if stream.length > 2 * 1024 * 1024 {
         return Err("video.limit".into());
     }
@@ -262,7 +270,7 @@ pub fn subtitles(
         .take(stream.length)
         .read_to_end(&mut buffer)
         .map_err(|_| "video.network")?;
-    if buffer.len() as u64 != stream.length || !player.active() || !asset.still_allowed() {
+    if buffer.len() as u64 != stream.length || !active() || !asset.still_allowed() {
         return Err("video.stale".into());
     }
     crate::domain::video::subtitles::parse(&buffer)

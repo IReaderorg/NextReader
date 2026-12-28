@@ -67,6 +67,10 @@ pub const ILLUSTRATED: Feature =
 /// An optional callback returning one page of terminal links for a selected server.
 pub const PLAYBACK_LINKS: Feature =
     Feature::new(crate::content::PLAYBACK_LINKS_ID, crate::content::VERSION);
+/// Per-selection lookup and media settings. The host always owns session state.
+pub const PLAYBACK_CONTEXT: Feature = Feature::new("host.playback_context", 1);
+/// One anonymous bootstrap and approved same-origin JSON POST using HTTP v2.
+pub const PLAYBACK_EXCHANGE: Feature = Feature::new("host.playback_exchange", 1);
 pub const PLAYBACK_INDEX: Feature =
     Feature::new(crate::content::PLAYBACK_INDEX_ID, crate::content::VERSION);
 pub const STORYBOARD: Feature = Feature::new("source.storyboard", 1);
@@ -74,11 +78,16 @@ pub const CONTENT: Feature = Feature::new(crate::content::ID, crate::content::VE
 pub const BROADCAST: Feature = Feature::new(crate::broadcast::ID, crate::broadcast::VERSION);
 pub const METADATA: Feature = Feature::new(crate::content::METADATA_ID, crate::content::VERSION);
 pub const EXTRACTOR: Feature = Feature::new(crate::content::EXTRACTOR_ID, crate::content::VERSION);
+/// Hostname lookup and one-at-a-time audio/video extractor handoffs.
+/// Direct catalog references by extractor ID keep their ABI 1 behavior.
+pub const EXTRACTOR_ROUTING: Feature = Feature::new("host.extractor_routing", 1);
 pub const EXTRACTOR_ONLY: Feature =
     Feature::new(crate::content::EXTRACTOR_ONLY_ID, crate::content::VERSION);
 pub const DISCOVERY: Feature = Feature::new(crate::discovery::ID, crate::discovery::VERSION);
 pub const PREFERENCES: Feature = Feature::new(crate::preferences::ID, crate::preferences::VERSION);
 pub const UTILITIES: Feature = Feature::new("host.utilities", 1);
+/// Optional one-request field mask for anonymous catalog JSON.
+pub const JSON_PROJECTION: Feature = Feature::new("host.json_projection", 1);
 pub const HTML_ROWS: Feature = Feature::new("host.html_rows", 1);
 pub const PAGINATION: Feature = Feature::new("host.pagination", 1);
 pub const DATES: Feature = Feature::new("host.dates", 1);

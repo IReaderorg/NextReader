@@ -108,6 +108,10 @@ impl<'a> FileRoute<'a> {
         }
     }
 
+    pub(super) fn playback_session(&self) -> Option<&omnira_source_host::runtime::PlaybackSession> {
+        self.asset.playback_session()
+    }
+
     pub(super) fn follows_original_file(&self) -> bool {
         self.archive_file.get().is_some()
     }
