@@ -196,16 +196,23 @@ pub(in crate::data) struct Pending {
 }
 
 pub(in crate::data) fn fetch(dir: &str, url: &str) -> Result<Pending, String> {
-    fetch_with(dir, url, request)
+    fetch_with(dir, url, INVALID, request)
+}
+
+pub(super) fn for_review(dir: &str, url: &str) -> Result<Pending, String> {
+    // Profile-scoped reviews have always rejected an unbindable artwork
+    // scope before repository admission. Raw index and plugin reads use INVALID.
+    fetch_with(dir, url, icons::CONFLICT, request)
 }
 
 fn fetch_with(
     dir: &str,
     url: &str,
+    invalid_scope: &str,
     send: impl FnOnce(&str, Option<&(String, String)>) -> Result<RawHttpResponse, String>,
 ) -> Result<Pending, String> {
+    let scope = icons::scope(dir, url).ok_or(invalid_scope)?;
     let url = address(url)?;
-    let scope = icons::scope(dir, &url).ok_or(INVALID)?;
     let (saved, previous, flight) = {
         let _guard = source_guard();
         let flight = Flight::begin(dir, &scope)?;
@@ -328,7 +335,7 @@ fn failed_refresh_keeps_the_receipt_and_revoked_responses_cannot_restore_it() {
     }]})
     .to_string();
     let stage = |raw: &str| {
-        fetch_with(dir, url, |_, _| {
+        fetch_with(dir, url, icons::CONFLICT, |_, _| {
             Ok(RawHttpResponse {
                 status: 200,
                 headers: vec![],
@@ -346,7 +353,7 @@ fn failed_refresh_keeps_the_receipt_and_revoked_responses_cannot_restore_it() {
     publish(stage(&body)).expect("valid review");
     let first = active().expect("receipt");
     assert_eq!(
-        fetch_with(dir, url, |_, _| Err(NETWORK.into()))
+        fetch_with(dir, url, icons::CONFLICT, |_, _| Err(NETWORK.into()))
             .err()
             .as_deref(),
         Some(NETWORK)
@@ -356,9 +363,11 @@ fn failed_refresh_keeps_the_receipt_and_revoked_responses_cannot_restore_it() {
 
     let pending = stage(&body);
     assert_eq!(
-        fetch_with(dir, url, |_, _| panic!("overlapping request"))
-            .err()
-            .as_deref(),
+        fetch_with(dir, url, icons::CONFLICT, |_, _| panic!(
+            "overlapping request"
+        ))
+        .err()
+        .as_deref(),
         Some("repository.busy")
     );
     remove_repository(dir, url).expect("remove");

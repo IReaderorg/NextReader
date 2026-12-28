@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 mod tests;
 
 const TTL: Duration = Duration::from_secs(300);
-const CONFLICT: &str = "source.conflict";
+pub(super) const CONFLICT: &str = "source.conflict";
 const MAX_RECORDS: usize = 64;
 const HEADER: usize = 64;
 static REVIEWS: Mutex<VecDeque<Arc<Review>>> = Mutex::new(VecDeque::new());
@@ -51,6 +51,7 @@ pub(super) struct Prepared {
 pub(super) fn scope(dir: &str, url: &str) -> Option<String> {
     if dir.is_empty()
         || dir.len() > 4096
+        || url.len() > 4096
         || dir.contains('\0')
         || url.contains(char::is_control)
         || url.contains('\\')

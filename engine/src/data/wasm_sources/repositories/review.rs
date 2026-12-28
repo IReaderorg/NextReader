@@ -243,7 +243,7 @@ fn preview(
 /// Existing v1 clients keep their original index rules unless the user has
 /// configured a policy. Managed installations require explicit release review.
 pub fn catalog(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
-    fetch::fetch(dir, url)?.review(dir, |index| {
+    fetch::for_review(dir, url)?.review(dir, |index| {
         if !index.policy.managed() {
             return Ok(index.bytes.to_vec());
         }
@@ -254,7 +254,7 @@ pub fn catalog(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
 
 pub fn review(dir: &str, url: &str) -> Result<RepositoryReview, String> {
     let mut result = None;
-    fetch::fetch(dir, url)?.review(dir, |index| {
+    fetch::for_review(dir, url)?.review(dir, |index| {
         let _guard = source_guard();
         let (review, projection) = preview(dir, index, false)?;
         result = Some(review);
@@ -495,6 +495,21 @@ pub fn install(
         source_changed(dir, &saved.id);
         Ok(map_installed(saved))
     })
+}
+
+#[test]
+fn invalid_preview_scope_precedes_index_admission_without_changing_raw_errors() {
+    let profile = tempfile::tempdir().expect("empty profile");
+    let dir = profile.path().to_str().expect("profile path");
+    for url in [
+        "file:///not-an-index",
+        "https://repo.example.test/index#fragment",
+    ] {
+        assert_eq!(catalog(dir, url).err().as_deref(), Some("source.conflict"));
+        assert_eq!(review(dir, url).err().as_deref(), Some("source.conflict"));
+        assert_eq!(fetch::index_bytes(dir, url).err().as_deref(), Some(INVALID));
+    }
+    assert_eq!(profile.path().read_dir().expect("no writes").count(), 0);
 }
 
 #[test]
