@@ -2,7 +2,9 @@
 
 ## Integrated working changes · unverified
 
-- Linked image chapters use the download queue first. When a chapter exceeds offline limits or cannot be stored, compatible sources can open the online page viewer after permission review. Ambiguous chapter titles require manual selection. Online pages do not count as an offline download. Paused jobs stay paused.
+- Linked comics open a downloaded chapter first. Otherwise, the illustrated reader requests the selected chapter and loads pages near the viewport, with separate approval for new origins. Reading does not start a download. A failed image can be retried independently. The viewer shares the book drawer and supports continuous vertical strips, paged reading in either direction, per-title display choices and illustrated positions.
+- Eligible page previews can reopen from the same profile for up to seven days, subject to site limits, revocation and eviction. The shared limit is 512 pages or 64 MiB. A missing page offers an explicit online retry. Private reading and adult previews skip the disk cache. Only a complete explicit download counts as a durable offline chapter. Source and device checks remain open.
+- A direct Internet Archive file can follow an HTTPS storage redirect for the exact selected file, including permitted captions and downloads. Unknown destinations remain subject to review. Live playback is unverified.
 - The video player uses a themed file picker, a filled seek track and larger playback controls with compact layouts for small screens. Device and browser checks are pending.
 
 - Browse → Available includes installed sources, updates and confirmed removal. The overflow menu contains repository and local file setup. Saving an address stays local. Review one destination inline or confirm all enabled repositories before connecting. A successful review survives tab switches in the same unlocked session. If refresh fails, previous rows for an unchanged repository stay visible for retry, with installs and updates blocked until a fresh review.
