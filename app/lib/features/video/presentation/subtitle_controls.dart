@@ -34,6 +34,11 @@ enum _Problem {
 enum _CaptionMode { original, translated, bilingual }
 
 typedef _PickedOriginal = ({List<SubtitleCue> cues, int delay});
+typedef _FailedCaption = ({
+  PlaybackLease lease,
+  int index,
+  DateTime? reviewUntil,
+});
 
 // One bounded set of lines for one cue list. The original timing and current
 // playback position belong to the track, not to a translation attempt.
@@ -58,9 +63,10 @@ final class _CaptionTranslation {
 /// Per-playback view state. The decoder owns the timed text track and Rust
 /// owns document parsing, credentials, translation and provider limits.
 class SubtitleControls extends ChangeNotifier {
-  SubtitleControls(this._view);
+  SubtitleControls(this._view, [this._reader = subtitleReader]);
 
   final VideoControls _view;
+  final SubtitleReader _reader;
   SubtitleTranslationSession? _session;
   List<SubtitleCue> _cues = const [];
   int _revision = 0;
@@ -74,6 +80,16 @@ class SubtitleControls extends ChangeNotifier {
   int get delay => _delay;
   static const maxDelay = 5000;
   int get timingTrack => _loadId;
+
+  // Expire an open approval with the offer even on a long-lived ticket.
+  DateTime? reviewDeadline(DateTime? ticketExpiry) {
+    final until = _failedSourceTrack?.reviewUntil;
+    if (_problem != _Problem.remote || until == null) return null;
+    return ticketExpiry != null && ticketExpiry.isBefore(until)
+        ? ticketExpiry
+        : until;
+  }
+
   bool get transcriptReady =>
       !_disposed &&
       _view.ready &&
@@ -162,7 +178,7 @@ class SubtitleControls extends ChangeNotifier {
   }
 
   _Problem? _problem;
-  int? _failedSourceTrack;
+  _FailedCaption? _failedSourceTrack;
   bool _visible = false;
   bool _working = false;
   bool _sending = false;
@@ -186,7 +202,7 @@ class SubtitleControls extends ChangeNotifier {
   // index must never be treated as an index in a different rendition.
   void qualityChanged() {
     ++_editionRevision;
-    _failedSourceTrack = null;
+    _forgetFailure();
     pauseTranslation();
     if (!_sending) {
       ++_loadId;
@@ -231,8 +247,16 @@ class SubtitleControls extends ChangeNotifier {
     }
   }
 
+  void _forgetFailure() {
+    if (_failedSourceTrack != null && _problem == _Problem.remote) {
+      _problem = null;
+    }
+    _failedSourceTrack = null;
+  }
+
   void privacyChanged() {
     ++_privacyRevision;
+    _forgetFailure();
     _lastPicked = null;
     _pending = _previous = null;
     pauseTranslation();
@@ -385,6 +409,12 @@ class SubtitleControls extends ChangeNotifier {
         privacy == _privacyRevision &&
         allowed?.call() != false &&
         (_sending || selecting?.call() != false);
+    // Bound the offer from the start of the read. A slow reply cannot
+    // extend the host's pending decision by another review interval.
+    DateTime? reviewUntil;
+    if (lease?.canReviewRedirect == true && index != null) {
+      reviewUntil = DateTime.now().add(VideoRedirectReview.offerLifetime);
+    }
     _working = true;
     // Stop additional paid batches before opening the picker. A cancelled
     // selection keeps accepted lines and can only resume by explicit review.
@@ -406,17 +436,18 @@ class SubtitleControls extends ChangeNotifier {
       } else if (transcript != null) {
         rows = transcript;
       } else if (index == null) {
-        rows = await subtitleReader.pick();
+        rows = await _reader.pick();
         picked = true;
       } else if (index <= -3) {
         final chunks = await _view.embedded(-3 - index);
         if (!current()) return;
-        rows = chunks.isEmpty
-            ? const []
-            : await subtitleReader.embedded(chunks);
+        rows = chunks.isEmpty ? const [] : await _reader.embedded(chunks);
       } else {
-        rows = await subtitleReader.source(lease!.address, index);
+        rows = await _reader.source(lease!.address, index);
       }
+      // A decoder or empty-track error can be retried, but it was not a
+      // redirect failure and must not claim a pending media decision.
+      reviewUntil = null;
       if (!current() || rows == null) return;
       if (rows.isEmpty) throw StateError('video.emptyTrack');
       // Do not hand a full-length film's cue list to a WebView in one call.
@@ -488,11 +519,16 @@ class SubtitleControls extends ChangeNotifier {
       }
     } catch (_) {
       if (current()) {
-        if (!_sending &&
-            edition == _editionRevision &&
-            (lease != null && index != null && index >= 0 ||
-                alternative != null)) {
-          _failedSourceTrack = index;
+        if (edition == _editionRevision &&
+            lease != null &&
+            !lease.closing &&
+            index != null &&
+            (index >= 0 || alternative != null)) {
+          _failedSourceTrack = (
+            lease: lease,
+            index: index,
+            reviewUntil: reviewUntil,
+          );
         }
         _problem = personal != null
             ? _Problem.personal
@@ -571,6 +607,7 @@ class SubtitleControls extends ChangeNotifier {
       _showTranslation = false;
     }
     _problem = null;
+    _failedSourceTrack = null;
     unawaited(
       _sendDisplay(
         rollback: () {
@@ -899,6 +936,7 @@ class SubtitlePanel extends StatefulWidget {
     this.seekable,
     this.canSelect,
     this.reviewRedirect,
+    this.sourceExpiresAt,
     this.canSaveAppearance,
     required this.transcript,
   });
@@ -913,6 +951,7 @@ class SubtitlePanel extends StatefulWidget {
   final bool? seekable;
   final bool Function()? canSelect;
   final ReviewVideoRedirect? reviewRedirect;
+  final DateTime? sourceExpiresAt;
   bool get _exactTiming => seekable ?? (lease == null || offline);
   final bool Function(BuildContext)? canSaveAppearance;
   final List<SubtitleCue> transcript;
@@ -928,6 +967,8 @@ class SubtitlePanel extends StatefulWidget {
     List<String> embedded,
     ScrollController scroll,
     bool Function() selecting,
+    int sourceSession,
+    bool Function() sourceActive,
     void Function(int, int)? editTiming,
   ) {
     final s = context.l10n;
@@ -943,15 +984,27 @@ class SubtitlePanel extends StatefulWidget {
     bool current() => selecting() && state.timingTrack == trackId;
     final issue = state._problem;
     final failed = state._failedSourceTrack;
-    final review = reviewRedirect;
-    Future<void> loadSourceTrack(int index) => state._load(
-      selecting: selecting,
-      lease: lease,
-      index: index,
-      alternativeName: languages[index].isEmpty
-          ? s.offlineCaptionTrack(s.formatNumber(index + 1))
-          : languages[index],
-    );
+    bool sourceCurrent() => current() && sourceActive();
+    Future<void> loadSourceTrack(int index) async {
+      if (!sourceCurrent() || index < 0 || index >= languages.length) return;
+      // An installed track can be shown again without fetching its ticket.
+      bool available() =>
+          loaded && selected == index ||
+          sourceExpiresAt?.isAfter(DateTime.now()) != false;
+      if (!available()) {
+        notify(context, s.videoExpired);
+        return;
+      }
+      await state._load(
+        selecting: () => selecting() && sourceActive() && available(),
+        lease: lease,
+        index: index,
+        alternativeName: languages[index].isEmpty
+            ? s.offlineCaptionTrack(s.formatNumber(index + 1))
+            : languages[index],
+      );
+    }
+
     final chosen = !state.visible
         ? s.off
         : state._alternativeName ??
@@ -1039,29 +1092,29 @@ class SubtitlePanel extends StatefulWidget {
               if (!offline &&
                   issue == _Problem.remote &&
                   failed != null &&
-                  review != null)
-                TextButton.icon(
-                  icon: const Icon(Icons.open_in_new_rounded),
-                  label: Text(s.videoRedirectReview),
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          bool active() =>
-                              current() &&
-                              state._failedSourceTrack == failed &&
-                              !state._working &&
-                              !state._applyingTranslation;
-                          if (!active() || !await review(context, active)) {
-                            return;
-                          }
-                          if (!context.mounted || !active()) return;
-                          if (failed >= 0 && failed < languages.length) {
-                            await loadSourceTrack(failed);
-                          } else {
-                            // Alternatives require their own selection and consent.
-                            notify(context, s.videoRedirectRetry);
-                          }
-                        },
+                  identical(lease, failed.lease) &&
+                  sourceActive())
+                _CaptionRecovery(
+                  key: ValueKey((
+                    sourceSession,
+                    trackId,
+                    lease,
+                    sourceExpiresAt,
+                    reviewRedirect != null,
+                  )),
+                  failure: failed,
+                  expiresAt: sourceExpiresAt,
+                  review: reviewRedirect,
+                  busy: busy,
+                  current: () =>
+                      sourceCurrent() &&
+                      state._problem == _Problem.remote &&
+                      state._failedSourceTrack == failed &&
+                      !state._working &&
+                      !state._applyingTranslation,
+                  retry: failed.index >= 0 && failed.index < languages.length
+                      ? () => loadSourceTrack(failed.index)
+                      : null,
                 ),
               SettingsGroup(
                 children: [
@@ -1375,6 +1428,140 @@ class SubtitlePanel extends StatefulWidget {
                 : () => unawaited(state._translate(context, review: true)),
           ),
       ],
+    );
+  }
+}
+
+// One failure belongs to one ticket, track and active sheet generation.
+// A capability on the lease alone does not mean a decision is outstanding.
+class _CaptionRecovery extends StatefulWidget {
+  const _CaptionRecovery({
+    required super.key,
+    required this.failure,
+    required this.expiresAt,
+    required this.review,
+    required this.busy,
+    required this.current,
+    required this.retry,
+  });
+
+  final _FailedCaption failure;
+  final DateTime? expiresAt;
+  final ReviewVideoRedirect? review;
+  final bool busy;
+  final bool Function() current;
+  final Future<void> Function()? retry;
+
+  @override
+  State<_CaptionRecovery> createState() => _CaptionRecoveryState();
+}
+
+class _CaptionRecoveryState extends State<_CaptionRecovery> {
+  Timer? _ticket, _offer;
+  bool _expired = false;
+  bool _reviewing = false;
+  bool get _pending => _offer?.isActive == true;
+  bool get _active =>
+      mounted &&
+      !_expired &&
+      !widget.failure.lease.closing &&
+      widget.expiresAt?.isAfter(DateTime.now()) != false &&
+      !widget.busy &&
+      widget.current();
+
+  @override
+  void initState() {
+    super.initState();
+    _watchTicket();
+    final until = widget.failure.reviewUntil;
+    if (!_expired &&
+        until != null &&
+        widget.review != null &&
+        until.isAfter(DateTime.now())) {
+      unawaited(_check(until));
+    }
+  }
+
+  void _watchTicket() {
+    final remaining = widget.expiresAt?.difference(DateTime.now());
+    if (remaining == null) return;
+    if (remaining <= Duration.zero) {
+      _expired = true;
+      return;
+    }
+    // Browser timer delays must fit signed 32-bit milliseconds.
+    const step = Duration(days: 24);
+    if (remaining > step) {
+      _ticket = Timer(step, () => setState(_watchTicket));
+      return;
+    }
+    _ticket = Timer(
+      remaining,
+      () => setState(() {
+        _expired = true;
+        _offer?.cancel();
+      }),
+    );
+  }
+
+  Future<void> _check(DateTime until) async {
+    if (!await VideoRedirectReview.hasPending(widget.failure.lease) ||
+        !_active) {
+      return;
+    }
+    final remaining = until.difference(DateTime.now());
+    if (remaining <= Duration.zero) return;
+    setState(() {
+      _offer = Timer(remaining, () => setState(() => _offer = null));
+    });
+  }
+
+  Future<void> _recover(bool redirect) async {
+    if (!_active || _reviewing || redirect != _pending) return;
+    if (redirect) {
+      final review = widget.review;
+      if (review == null) return;
+      setState(() => _reviewing = true);
+      bool current() => _active && _pending && _reviewing;
+      try {
+        // The player rechecks the pending origin and confirms the exact site.
+        if (!await review(context, current) || !current()) return;
+      } finally {
+        if (mounted) {
+          setState(() {
+            _offer?.cancel();
+            _reviewing = false;
+          });
+        }
+      }
+    }
+    if (!mounted || !_active) return;
+    final retry = widget.retry;
+    if (retry != null) {
+      await retry();
+    } else if (redirect) {
+      // An alternative still requires its own selection and consent.
+      notify(context, context.l10n.videoRedirectRetry);
+    }
+  }
+
+  @override
+  void dispose() {
+    _offer?.cancel();
+    _ticket?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    if (_expired) return Text(s.videoExpired);
+    final redirect = _pending;
+    if (!redirect && widget.retry == null) return const SizedBox.shrink();
+    return TextButton.icon(
+      icon: Icon(redirect ? Icons.open_in_new_rounded : Icons.refresh_rounded),
+      label: Text(redirect ? s.videoRedirectReview : s.retry),
+      onPressed: widget.busy || _reviewing ? null : () => _recover(redirect),
     );
   }
 }

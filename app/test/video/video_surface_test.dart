@@ -31,9 +31,10 @@ PlaybackEdition _option(
   bool deferred = false,
   String host = 'media.example.test',
   String? server,
+  ({String token, int page})? lookup,
 }) => (
   id: id,
-  lookup: null,
+  lookup: lookup,
   label: label,
   host: host,
   server: server,
@@ -210,6 +211,89 @@ class _CatalogMedia extends _Media
   }
 }
 
+class _RecoveryMedia extends _CatalogMedia {
+  bool failBeforeStream = false;
+  bool catalogExpired = false;
+  bool partial = false;
+  Completer<void>? latePage;
+
+  @override
+  Stream<List<PlaybackEpisode>> resolveVideoCatalog(
+    Source source,
+    Uri book,
+    PlaybackCatalogReview review, {
+    required Future<bool> Function(String, List<String>) approve,
+  }) async* {
+    if (!await approve(review.sourceId, review.origins)) return;
+    catalogs++;
+    PlaybackEdition server(String id, String title) =>
+        _option(id, title, deferred: true, host: 'resolver.example.test');
+    yield [
+      (
+        key: 'one',
+        title: 'First',
+        season: 1,
+        episode: 1,
+        broadcast: null,
+        choices: [server('a', 'Studio'), server('b', 'Other')],
+      ),
+      (
+        key: 'two',
+        title: 'Second',
+        season: 1,
+        episode: 2,
+        broadcast: null,
+        choices: [server('a', 'Later')],
+      ),
+    ];
+  }
+
+  @override
+  Stream<List<PlaybackEdition>> videoOptions(
+    Source source,
+    Uri book,
+    PlaybackEdition server, {
+    required Future<bool> Function(String, List<String>) approve,
+  }) {
+    if (failBeforeStream) {
+      throw const PlaybackFailure(PlaybackIssue.busy, 'private');
+    }
+    Stream<List<PlaybackEdition>> read() async* {
+      if (!await approve(source.id, lookupOrigins)) return;
+      requestedServers.add(server.id);
+      if (catalogExpired) {
+        throw const PlaybackFailure(PlaybackIssue.expired, null);
+      }
+      final early = server.id == 'b' && partial;
+      final label = server.id == 'a'
+          ? 'Studio HD'
+          : early
+          ? 'Early SD'
+          : 'Other HD';
+      yield [
+        _option(
+          early ? 'early' : server.id,
+          label,
+          lookup: (token: 'synthetic', page: 0),
+        ),
+      ];
+      if (server.id == 'a' && latePage != null) {
+        await latePage!.future;
+        yield [_option('late', 'Late')];
+      }
+      if (early) {
+        throw const PlaybackFailure(
+          PlaybackIssue.unavailable,
+          'private',
+          sourceIssue: SourceIssue.network,
+        );
+      }
+    }
+
+    return read();
+  }
+}
+
 Future<SourceRegistry> _mountCatalog(
   WidgetTester tester,
   _CatalogMedia media,
@@ -272,6 +356,200 @@ class _Guide extends _Media {
 }
 
 void main() {
+  testWidgets(
+    'partial server retries cannot replace another episode or server',
+    (tester) async {
+      final media = _RecoveryMedia()..partial = true;
+      await _mountCatalog(tester, media);
+      final s = tester.element(find.byType(SourceVideoAction)).l10n;
+      Future<void> tap(String title) async {
+        await tester.ensureVisible(find.text(title));
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+      }
+
+      await tap(s.videoServers);
+      await tap('Studio');
+      await tap('Other');
+      expect(find.text('Studio HD'), findsOneWidget);
+      expect(find.text('Early SD'), findsOneWidget);
+      expect(find.text(s.downloadNetwork), findsOneWidget);
+      expect(find.textContaining('private'), findsNothing);
+      media.partial = false;
+      await tap(s.retry);
+      expect(find.text('Studio HD'), findsOneWidget);
+      expect(find.text('Early SD'), findsNothing);
+      expect(find.text('Other HD'), findsOneWidget);
+      await tap('Second');
+      expect(find.text('Later'), findsOneWidget);
+      expect(find.text('Studio HD'), findsOneWidget);
+      expect(media.requestedServers, ['a', 'b', 'b']);
+      expect(media.catalogs, 1);
+      expect(media.attempts, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a failed stream setup releases the picker for a different server',
+    (tester) async {
+      final media = _RecoveryMedia()..failBeforeStream = true;
+      await _mountCatalog(tester, media);
+      final s = tester.element(find.byType(SourceVideoAction)).l10n;
+      await tester.tap(find.text(s.videoServers));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Studio'));
+      await tester.pumpAndSettle();
+      expect(find.text(s.videoBusy), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      media.failBeforeStream = false;
+      await tester.tap(find.text('Other'));
+      await tester.pumpAndSettle();
+      expect(find.text('Other HD'), findsOneWidget);
+      expect(media.requestedServers, ['b']);
+      expect(media.attempts, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'expired resolution retries its own server before a catalog refresh',
+    (tester) async {
+      final media = _RecoveryMedia();
+      await _mountCatalog(tester, media);
+      final s = tester.element(find.byType(SourceVideoAction)).l10n;
+      Future<void> tap(String title) async {
+        await tester.ensureVisible(find.text(title));
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+      }
+
+      await tap(s.videoServers);
+      await tap('Other');
+      await tap('Studio');
+      await tap('Studio HD');
+      expect(media.attempts, ['Studio HD']);
+      expect(find.text(s.videoExpired), findsOneWidget);
+      expect(find.text('Other HD'), findsOneWidget);
+      expect(media.requestedServers, ['b', 'a']);
+      media.catalogExpired = true;
+      await tap(s.videoReload);
+      expect(media.catalogs, 1);
+      expect(media.requestedServers, ['b', 'a', 'a']);
+      expect(find.text('Other HD'), findsOneWidget);
+      expect(media.attempts, ['Studio HD']);
+      await tap(s.videoLoadEpisodes);
+      expect(media.catalogs, 2);
+      expect(find.text('Studio'), findsOneWidget);
+      expect(find.text('Other'), findsOneWidget);
+      expect(media.requestedServers, ['b', 'a', 'a']);
+      expect(media.attempts, ['Studio HD']);
+    },
+  );
+
+  testWidgets('a late page cannot undo a switch to a different provider', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final media = _RecoveryMedia()..latePage = gate;
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Studio'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Studio HD'), findsOneWidget);
+    await tester.tap(find.text('Other'));
+    await tester.pumpAndSettle();
+    expect(find.text('Other HD'), findsOneWidget);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Late'), findsNothing);
+    expect(find.text('Studio HD'), findsOneWidget);
+    expect(find.text('Other HD'), findsOneWidget);
+    expect(media.requestedServers, ['a', 'b']);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets(
+    'the player offers another server or a fresh episode list only on a tap',
+    (tester) async {
+      final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+      lifecycle(AppLifecycleState.resumed);
+      addTearDown(() => lifecycle(AppLifecycleState.resumed));
+      await tester.binding.setSurfaceSize(const Size(320, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var loads = 0, switches = 0, refreshes = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                child: Text(context.l10n.videoServers),
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                      body: PlayerServerPicker(
+                        selectedId: 'hd',
+                        backup: false,
+                        serverHost: 'resolver.example.test',
+                        onSwitch: () => switches++,
+                        onRefreshEpisodes: () => refreshes++,
+                        load: (_) async* {
+                          loads++;
+                          throw const PlaybackFailure(
+                            PlaybackIssue.expired,
+                            'private',
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final s = tester.element(find.byType(TextButton)).l10n;
+      Future<void> tap(String title) async {
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+      }
+
+      await tap(s.videoServers);
+      expect(find.text(s.videoExpired), findsOneWidget);
+      expect(find.textContaining('private'), findsNothing);
+      expect((loads, switches, refreshes), (1, 0, 0));
+      final stale = tester
+          .widget<TextButton>(
+            find.widgetWithText(TextButton, s.videoLoadEpisodes),
+          )
+          .onPressed!;
+      await tap(s.playerSwitch);
+      expect((loads, switches, refreshes), (1, 1, 0));
+      stale();
+      await tester.pumpAndSettle();
+      expect(refreshes, 0);
+      await tap(s.videoServers);
+      final interrupted = tester
+          .widget<TextButton>(
+            find.widgetWithText(TextButton, s.videoLoadEpisodes),
+          )
+          .onPressed!;
+      lifecycle(AppLifecycleState.inactive);
+      lifecycle(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      interrupted();
+      await tester.pumpAndSettle();
+      expect(refreshes, 0);
+      await tester.tap(find.byTooltip(s.close));
+      await tester.pumpAndSettle();
+      await tap(s.videoServers);
+      await tap(s.videoLoadEpisodes);
+      expect((loads, switches, refreshes), (3, 1, 1));
+    },
+  );
+
   testWidgets('only a visible matching choice authorizes its own host', (
     tester,
   ) async {
@@ -361,6 +639,28 @@ void main() {
     expect(media.lookups, 2);
     expect(find.text('SD'), findsOneWidget);
     expect(find.text('Other'), findsOneWidget);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('a missing server route does not declare a title removed', (
+    tester,
+  ) async {
+    final media = _CatalogMedia()
+      ..lookupFailure = const PlaybackFailure(
+        PlaybackIssue.unavailable,
+        null,
+        sourceIssue: SourceIssue.removed,
+      );
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Studio'));
+    await tester.pumpAndSettle();
+    expect(find.text(s.sourceRemoved), findsNothing);
+    expect(find.text(s.sourceContentUnavailable), findsOneWidget);
+    expect(find.text('Other'), findsOneWidget);
+    expect(media.lookups, 1);
     expect(media.attempts, isEmpty);
   });
 

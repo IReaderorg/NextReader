@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' show Random;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, listEquals, visibleForTesting;
 
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
@@ -1775,69 +1776,134 @@ final class NativeWasmBackend
     approve,
   }) {
     if (!server.deferred) return Stream.value([server]);
-    late final StreamController<List<PlaybackEdition>> batches;
     final selected = wasmSelection(source);
+    final work = book.toString();
+    return videoOptionPages(
+      source.id,
+      approve: approve,
+      directory: _dir,
+      plan: (dir) => api.wasmVideoResolutionPlan(
+        dir: dir,
+        selection: selected,
+        bookUrl: work,
+        choiceId: server.id,
+      ),
+      load: (dir, page, token, id) => token == null
+          ? api.wasmSourceVideoOptions(
+              dir: dir,
+              selection: selected,
+              bookUrl: work,
+              choiceId: server.id,
+              page: page,
+            )
+          : api.wasmVideoResolve(
+              dir: dir,
+              selection: selected,
+              bookUrl: work,
+              choiceId: server.id,
+              page: page,
+              token: token,
+              operationId: id,
+              consent: true,
+            ),
+      cancel: (dir, id) => _cancelVideoResolution(dir, selected, id),
+    );
+  }
+
+  // Both transports bind one immutable source, work and selected server above.
+  @visibleForTesting
+  Stream<List<PlaybackEdition>> videoOptionPages(
+    String sourceId, {
+    required Future<String> Function() directory,
+    required Future<wire.VideoResolutionReview?> Function(String dir) plan,
+    required Future<wire.VideoQualityPage> Function(
+      String dir,
+      int page,
+      String? token,
+      String operationId,
+    )
+    load,
+    required Future<void> Function(String dir, String operationId) cancel,
+    required Future<bool> Function(String sourceId, List<String> origins)
+    approve,
+  }) {
+    // Mirror omnira_source_host::dependencies::MAX_EXTRACTORS. Rust also
+    // counts offline delegates and independently bounds the complete chain.
+    const maxReviews = 4;
+    late final StreamController<List<PlaybackEdition>> batches;
+    final generation = _accessGeneration;
     var stopped = false;
     String? pending;
-    String? directory;
+    String? opened;
+    bool current() => !stopped && generation == _accessGeneration;
 
     Future<void> read() async {
       try {
-        final dir = directory = await _dir();
-        if (stopped) return;
-        final review = await api.wasmVideoResolutionPlan(
-          dir: dir,
-          selection: selected,
-          bookUrl: book.toString(),
-          choiceId: server.id,
-        );
-        if (stopped) return;
-        if (review != null &&
-            !await approve(
-              review.sourceId,
-              List.unmodifiable(review.origins),
-            )) {
-          return;
-        }
-        for (var index = 0; index < 8 && !stopped; index++) {
+        if (!current()) return;
+        final dir = opened = await directory();
+        if (!current()) return;
+        var review = await plan(dir);
+        final tokens = <String>{};
+        final sources = <String>{};
+        for (var index = 0; index < 8 && current();) {
+          final token = review?.token;
+          if (index == 0 && review != null) {
+            final origins = List<String>.unmodifiable(review.origins);
+            if (review.sourceId.isEmpty ||
+                review.sourceId.trim() != review.sourceId ||
+                !_catalogToken.hasMatch(review.token) ||
+                origins.isEmpty ||
+                origins.any(
+                  (origin) => origin.isEmpty || origin.trim() != origin,
+                ) ||
+                origins.toSet().length != origins.length) {
+              throw const PlaybackFailure(PlaybackIssue.permission, null);
+            }
+            if (!await approve(review.sourceId, origins) || !current()) return;
+            tokens.add(review.token);
+            sources.add(review.sourceId);
+          }
           final id = 'video.$_discoverySession.${++_discoverySequence}';
-          if (review != null) pending = id;
-          final page = review == null
-              ? await api.wasmSourceVideoOptions(
-                  dir: dir,
-                  selection: selected,
-                  bookUrl: book.toString(),
-                  choiceId: server.id,
-                  page: index,
-                )
-              : await api.wasmVideoResolve(
-                  dir: dir,
-                  selection: selected,
-                  bookUrl: book.toString(),
-                  choiceId: server.id,
-                  page: index,
-                  token: review.token,
-                  operationId: id,
-                  consent: true,
-                );
+          if (token != null) pending = id;
+          final wire.VideoQualityPage page;
+          try {
+            page = await load(dir, index, token, id);
+          } catch (error) {
+            pending = null;
+            if (!current()) return;
+            if (index != 0 ||
+                token == null ||
+                tokens.length >= maxReviews ||
+                error.toString() != 'video.permission') {
+              rethrow;
+            }
+            // An approved first page can cache a handoff. Planning is local:
+            // never repeat the denied request, or downgrade to offline lookup.
+            final next = await plan(dir);
+            if (!current()) return;
+            if (next == null ||
+                next.sourceId == sourceId ||
+                sources.contains(next.sourceId) ||
+                tokens.contains(next.token)) {
+              rethrow;
+            }
+            review = next;
+            continue;
+          }
           pending = null;
-          if (stopped) return;
-          final resolution = review == null
-              ? null
-              : (token: review.token, page: index);
+          if (!current()) return;
+          final resolution = token == null ? null : (token: token, page: index);
           batches.add([
             for (final option in page.choices)
               _edition(option, lookup: resolution),
           ]);
           if (!page.hasNextPage) return;
+          // Let onData cancel the subscription before requesting another page.
+          await Future<void>.value();
+          index++;
         }
       } catch (error, stack) {
-        if (stopped) return;
-        try {
-          _videoFailure(error, stack);
-        } on PlaybackFailure catch (failure) {
-          batches.addError(failure, stack);
-        }
+        if (current()) batches.addError(playbackAdapterFailure(error), stack);
       } finally {
         pending = null;
         unawaited(batches.close());
@@ -1848,10 +1914,10 @@ final class NativeWasmBackend
       onListen: () => unawaited(read()),
       onCancel: () async {
         stopped = true;
-        final dir = directory;
+        final dir = opened;
         final id = pending;
         if (dir == null || id == null) return;
-        await _cancelVideoResolution(dir, selected, id);
+        await cancel(dir, id);
       },
     );
     return batches.stream;

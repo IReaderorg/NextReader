@@ -20,6 +20,31 @@ class VideoRedirectReview {
 
   bool get busy => _request != null;
 
+  // The host expires a pending decision after 90 seconds. A sheet may stop
+  // offering it sooner. Only the host can authorize the exact destination.
+  static const offerLifetime = Duration(seconds: 90);
+
+  static bool _reviewable(String origin) {
+    final uri = Uri.tryParse(origin);
+    return uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        !origin.contains('%') &&
+        uri.origin == origin;
+  }
+
+  /// Check only this ticket's pending decision. Never cache an origin or
+  /// display the ticket, a signed path or an error returned by the transport.
+  static Future<bool> hasPending(PlaybackLease lease) async {
+    if (!lease.canReviewRedirect) return false;
+    try {
+      final origin = await lease.redirectOrigin!();
+      return lease.canReviewRedirect && origin != null && _reviewable(origin);
+    } catch (_) {
+      return false;
+    }
+  }
+
   void cancel() {
     _request = null;
     _expiry?.cancel();
@@ -69,13 +94,7 @@ class VideoRedirectReview {
         if (explicit) notify(owner, s.videoRedirectNone);
         return null;
       }
-      // Display only a canonical HTTPS origin, even on a malformed reply.
-      final uri = Uri.tryParse(origin);
-      if (uri == null ||
-          uri.scheme != 'https' ||
-          uri.host.isEmpty ||
-          origin.contains('%') ||
-          uri.origin != origin) {
+      if (!_reviewable(origin)) {
         notify(owner, s.videoUnavailable);
         return false;
       }

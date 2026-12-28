@@ -44,6 +44,9 @@ final class VideoLookupIssue {
   };
 
   String label(AppStrings s, {bool partial = false}) {
+    // A resolver's missing route says nothing about the catalog entry or
+    // the other servers for this episode. Preserve the code for recovery.
+    if (source == SourceIssue.removed) return s.sourceContentUnavailable;
     if (source case final reason?) return reason.label(s);
     if (playback case final issue?) {
       return playbackIssueLabel(s, issue, partial: partial);
@@ -576,7 +579,12 @@ class EditionInfo extends StatelessWidget {
   );
 
   static Iterable<String?> _selection(PlaybackEdition item) => [
-    if (item.resolution case final pixels?) '${pixels}p',
+    // The decoder owns the current adaptive quality. The catalog height
+    // is only the rendition ceiling and can outlive a quality switch.
+    if (item.adaptive)
+      item.format?.toUpperCase()
+    else if (item.resolution case final pixels?)
+      '${pixels}p',
     item.language,
     item.server,
     item.edition,
@@ -599,7 +607,7 @@ class EditionInfo extends StatelessWidget {
         [
               ..._selection(item),
               item.codec,
-              if (item.format case final format?) format.toUpperCase(),
+              if (!item.adaptive) item.format?.toUpperCase(),
               if (!item.deferred && item.live) context.l10n.videoLive,
               if (!item.deferred && item.replay) context.l10n.videoReplay,
               if (!item.deferred && !item.seekable) context.l10n.videoNoSeek,
@@ -638,6 +646,8 @@ class PlayerServerPicker extends StatefulWidget {
     required this.selectedId,
     required this.backup,
     this.serverHost,
+    this.onSwitch,
+    this.onRefreshEpisodes,
     this.backupId,
     this.playing,
     this.fallback,
@@ -645,6 +655,7 @@ class PlayerServerPicker extends StatefulWidget {
 
   final Stream<List<PlaybackEdition>> Function(BuildContext) load;
   final String? serverHost;
+  final VoidCallback? onSwitch, onRefreshEpisodes;
   final String? selectedId;
   final bool backup;
   final String? backupId;
@@ -677,7 +688,7 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }
-    if (!_done && _stream != null) return;
+    if (_done ? _issue?.canRetry != true : _stream != null) return;
     if (_done) {
       setState(() {
         _done = false;
@@ -687,7 +698,13 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
     // Keep earlier rows usable during a retry. Only a complete response
     // supersedes choices that were missing from a partial response.
     final request = ++_request;
-    bool current() => mounted && !_sealed && !_done && request == _request;
+    bool current() =>
+        mounted &&
+        !_sealed &&
+        !_done &&
+        request == _request &&
+        ModalRoute.isCurrentOf(context) != false &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     final received = <String, PlaybackEdition>{};
     var returnedPage = false;
     try {
@@ -773,54 +790,101 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
     super.dispose();
   }
 
+  void _returnToPlayer(int request, VoidCallback action) {
+    if (!mounted ||
+        _sealed ||
+        request != _request ||
+        !_done ||
+        ModalRoute.isCurrentOf(context) != true ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        SecurityScope.maybeOf(context)?.sealed == true) {
+      return;
+    }
+    ++_request;
+    action();
+    Navigator.pop(context);
+  }
+
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      if (!_done && !_sealed) const LinearProgressIndicator(),
-      if (_issue != null || _sealed)
-        ListTile(
-          title: Text(
-            _sealed
-                ? context.l10n.videoLocked
-                : _issue!.label(context.l10n, partial: _items.isNotEmpty),
+  Widget build(BuildContext context) {
+    final request = _request;
+    final s = context.l10n;
+    final expired = _issue?.playback == PlaybackIssue.expired;
+    final refresh = expired ? widget.onRefreshEpisodes : null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!_done && !_sealed) const LinearProgressIndicator(),
+        if (_issue != null || _sealed)
+          ListTile(
+            title: Text(
+              _sealed
+                  ? context.l10n.videoLocked
+                  : _issue!.label(context.l10n, partial: _items.isNotEmpty),
+            ),
+            subtitle: _sealed
+                ? null
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (widget.serverHost case final host?)
+                        EditionInfo.hostLine(host),
+                      if (refresh != null)
+                        TextButton.icon(
+                          onPressed: () => _returnToPlayer(request, refresh),
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: Text(s.videoLoadEpisodes),
+                        ),
+                      if (widget.onSwitch case final change?)
+                        TextButton.icon(
+                          onPressed: () => _returnToPlayer(request, change),
+                          icon: const Icon(Icons.swap_horiz_rounded),
+                          label: Text(s.playerSwitch),
+                        ),
+                    ],
+                  ),
+            leading: !_sealed && _issue?.canRetry == true
+                ? IconButton(
+                    tooltip: context.l10n.retry,
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: () {
+                      if (request == _request) _load();
+                    },
+                  )
+                : null,
+            trailing: IconButton(
+              tooltip: context.l10n.close,
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () => Navigator.pop(context),
+            ),
           ),
-          subtitle: !_sealed && widget.serverHost != null
-              ? EditionInfo.hostLine(widget.serverHost!)
-              : null,
-          leading: !_sealed && _issue?.canRetry == true
-              ? IconButton(
-                  tooltip: context.l10n.retry,
-                  icon: const Icon(Icons.refresh_rounded),
-                  onPressed: _load,
-                )
-              : null,
-          trailing: IconButton(
-            tooltip: context.l10n.close,
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () => Navigator.pop(context),
-          ),
-        ),
-      if (!_sealed && _items.isNotEmpty)
-        Flexible(
-          child: PlayerEditionPicker(
-            candidates: _items.values.toList(growable: false),
-            backup: widget.backup,
-            selectedId: widget.selectedId,
-            backupId: widget.backupId,
-            playing: widget.playing,
-            fallback: widget.fallback,
-            onPicked: (item) {
-              // A newer batch may have replaced this row before the next
-              // frame. Never silently accept a changed host or restriction.
-              final latest = _items[item.id];
-              if (_sealed || latest == null || latest != item) return;
-              Navigator.pop(context, latest);
-            },
-          ),
-        )
-      else if (!_done && !_sealed)
-        Padding(padding: Space.sheet, child: Text(context.l10n.videoResolve)),
-    ],
-  );
+        if (!_sealed && _items.isNotEmpty)
+          Flexible(
+            child: PlayerEditionPicker(
+              candidates: _items.values.toList(growable: false),
+              backup: widget.backup,
+              selectedId: widget.selectedId,
+              backupId: widget.backupId,
+              playing: widget.playing,
+              fallback: widget.fallback,
+              onPicked: (item) {
+                // A newer batch may have replaced this row before the next
+                // frame. Never silently accept a changed host or restriction.
+                final latest = _items[item.id];
+                if (_sealed ||
+                    request != _request ||
+                    latest == null ||
+                    latest != item) {
+                  return;
+                }
+                Navigator.pop(context, latest);
+              },
+            ),
+          )
+        else if (!_done && !_sealed)
+          Padding(padding: Space.sheet, child: Text(context.l10n.videoResolve)),
+      ],
+    );
+  }
 }

@@ -150,6 +150,10 @@ class _SubtitlePanelState extends State<SubtitlePanel>
       widget.controls.addListener(_selectionChanged);
       _choosing = widget.controls._working;
       _previous = widget.controls.cues;
+    } else if (!identical(widget.lease, oldWidget.lease) ||
+        !listEquals(widget.languages, oldWidget.languages)) {
+      // Never reinterpret a failed index in a replacement subtitle list.
+      widget.controls._forgetFailure();
     }
     if (!identical(widget.embeddedNames, oldWidget.embeddedNames) ||
         !identical(widget.controls, oldWidget.controls) ||
@@ -461,7 +465,7 @@ class _SubtitlePanelState extends State<SubtitlePanel>
 
   Future<void> _readOptions(int generation, String ticket) async {
     try {
-      final request = subtitleReader.alternatives(ticket);
+      final request = widget.controls._reader.alternatives(ticket);
       _cancel = request.cancel;
       final choices = await request.result;
       if (_current(generation)) setState(() => _choices = choices);
@@ -529,12 +533,13 @@ class _SubtitlePanelState extends State<SubtitlePanel>
       if (!allowed || !canChoose()) return;
     }
     await widget.controls._load(
+      lease: widget.lease,
       index: -1,
       alternativeName: choice.title,
       allowed: active,
       alternative: () async {
         if (!active()) return null;
-        final request = subtitleReader.loadAlternative(
+        final request = widget.controls._reader.loadAlternative(
           ticket,
           choice,
           approved: active,
@@ -596,6 +601,7 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     }
     final host = ModalRoute.of(context);
     final panel = widget;
+    final generation = _generation;
     final security = _security;
     final session = _session;
     final normal = _normalMode?.call();
@@ -635,6 +641,10 @@ class _SubtitlePanelState extends State<SubtitlePanel>
             : const [],
         _scroll,
         selecting,
+        generation,
+        () =>
+            _current(generation) &&
+            listEquals(panel.languages, widget.languages),
         _foreground && widget._exactTiming && _pending == null
             ? _editTiming
             : null,

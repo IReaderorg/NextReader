@@ -421,7 +421,8 @@ class _VideoChoicesState extends State<_VideoChoices>
 
   late List<PlaybackEpisode> _episodes = widget.selection.episodes;
   final _search = TextEditingController();
-  final _resolved = <String, List<PlaybackEdition>>{};
+  // Server IDs are scoped to the selected episode, including interrupted lookups.
+  final _resolved = <(String, String), List<PlaybackEdition>>{};
   late List<int> _seasons;
   late bool _guide;
   int? _season;
@@ -429,7 +430,12 @@ class _VideoChoicesState extends State<_VideoChoices>
   bool get _searchable => _episodes.length >= 6;
   bool _busy = false;
   PlaybackIssue? _issue;
-  ({String episodeKey, PlaybackEdition server, VideoLookupIssue issue})?
+  ({
+    String episodeKey,
+    PlaybackEdition server,
+    VideoLookupIssue issue,
+    bool reload,
+  })?
   _failedLookup;
   late PlaybackCatalogReview? _initialReview = widget.selection.review;
   late bool _online = widget.selection.review != null;
@@ -442,7 +448,7 @@ class _VideoChoicesState extends State<_VideoChoices>
   StreamSubscription<void>? _changes;
   _Privacy? _privacy;
   StreamSubscription<List<PlaybackEdition>>? _pending;
-  String? _resolving;
+  (String, String)? _resolving;
   int _revision = 0;
   int _launchSession = 0;
   Timer? _schedule;
@@ -488,7 +494,7 @@ class _VideoChoicesState extends State<_VideoChoices>
       final active = {
         for (final row in _episodes)
           for (final choice in row.choices)
-            if (choice.deferred) choice.id,
+            if (choice.deferred) (row.key, choice.id),
       };
       _resolved.removeWhere((id, _) => !active.contains(id));
     }
@@ -522,7 +528,10 @@ class _VideoChoicesState extends State<_VideoChoices>
   PlaybackEpisode _episodeAt(int index) {
     final row = _episodes[index];
     if (_resolved.isEmpty ||
-        !row.choices.any((choice) => _resolved.containsKey(choice.id))) {
+        !row.choices.any(
+          (choice) =>
+              choice.deferred && _resolved.containsKey((row.key, choice.id)),
+        )) {
       return row;
     }
     return (
@@ -533,7 +542,11 @@ class _VideoChoicesState extends State<_VideoChoices>
       broadcast: row.broadcast,
       choices: [
         for (final item in row.choices)
-          if (_resolved[item.id] case final options?) ...options else item,
+          if (_resolved[(row.key, item.id)] case final options?
+              when item.deferred)
+            ...options
+          else
+            item,
       ],
     );
   }
@@ -575,8 +588,11 @@ class _VideoChoicesState extends State<_VideoChoices>
     _approval = null;
     _asking = false;
     if (prompt != null) _dismiss(prompt);
-    if (!_loadingCatalog) return;
-    _loadingCatalog = _busy = false;
+    if (_loadingCatalog) _loadingCatalog = _busy = false;
+    _cancelCatalog();
+  }
+
+  void _cancelCatalog() {
     final rows = _catalogRows;
     _catalogRows = null;
     if (rows != null) unawaited(rows.cancel().catchError((Object _) {}));
@@ -617,8 +633,9 @@ class _VideoChoicesState extends State<_VideoChoices>
     ++_launchSession;
     if (_loadingCatalog || _resolving != null) {
       setState(_cancelResolution);
-    } else if (_approval case final prompt?) {
-      _dismiss(prompt);
+    } else {
+      _cancelCatalog();
+      if (_approval case final prompt?) _dismiss(prompt);
     }
   }
 
@@ -663,11 +680,95 @@ class _VideoChoicesState extends State<_VideoChoices>
   void _lookupFailed(
     PlaybackEpisode episode,
     PlaybackEdition server,
-    VideoLookupIssue issue,
-  ) {
-    if (issue.denied) _resolved.remove(server.id);
+    VideoLookupIssue issue, {
+    bool reload = false,
+  }) {
+    if (issue.denied) _resolved.remove((episode.key, server.id));
     _issue = null;
-    _failedLookup = (episodeKey: episode.key, server: server, issue: issue);
+    _failedLookup = (
+      episodeKey: episode.key,
+      server: server,
+      issue: issue,
+      reload: reload,
+    );
+  }
+
+  // The picker and its player share one episode projection. A partial retry
+  // may add usable rows. Only a completed response replaces this server's set.
+  Stream<List<PlaybackEdition>> _options(
+    BuildContext owner,
+    VideoOptionSource backend,
+    PlaybackEpisode episode,
+    PlaybackEdition server,
+    bool Function() current, {
+    VoidCallback? onDeclined,
+  }) {
+    final target = widget.selection;
+    final key = (episode.key, server.id);
+    final previous = _resolved[key] ?? const <PlaybackEdition>[];
+    final received = <String, PlaybackEdition>{};
+    Stream<List<PlaybackEdition>> options;
+    try {
+      options = backend.videoOptions(
+        target.source,
+        target.book.url,
+        server,
+        approve: (source, origins) async {
+          final allowed = await _approveLookup(
+            owner,
+            server,
+            source,
+            origins,
+            current,
+          );
+          if (!allowed) onDeclined?.call();
+          return allowed && current();
+        },
+      );
+    } catch (error, stack) {
+      options = Stream.error(error, stack);
+    }
+    return options.transform(
+      StreamTransformer<
+        List<PlaybackEdition>,
+        List<PlaybackEdition>
+      >.fromHandlers(
+        handleData: (batch, sink) {
+          if (!current()) {
+            sink.close();
+            return;
+          }
+          if (batch.isNotEmpty) {
+            for (final item in batch) {
+              received[item.id] = item;
+            }
+            setState(() {
+              _resolved[key] = [
+                ...received.values,
+                for (final item in previous)
+                  if (!item.deferred && !received.containsKey(item.id)) item,
+                server,
+              ];
+            });
+          }
+          sink.add(batch);
+        },
+        handleError: (Object error, StackTrace stack, sink) {
+          if (current() && VideoLookupIssue.from(error).denied) {
+            setState(() => _resolved.remove(key));
+          }
+          sink.addError(error, stack);
+        },
+        handleDone: (sink) {
+          if (current() && received.isNotEmpty) {
+            setState(
+              () => _resolved[key] = received.values.toList(growable: false),
+            );
+          }
+          sink.close();
+        },
+      ),
+    );
   }
 
   void _expand(
@@ -677,72 +778,41 @@ class _VideoChoicesState extends State<_VideoChoices>
   ) {
     _cancelResolution();
     final rev = _revision;
-    final target = widget.selection;
     bool current() => mounted && rev == _revision && _authorized && _canOpen;
     setState(() {
-      _resolving = choice.id;
+      _resolving = (episode.key, choice.id);
       _failedLookup = null;
       _issue = null;
     });
-    final results = <String, PlaybackEdition>{
-      for (final item in _resolved[choice.id] ?? const <PlaybackEdition>[])
-        if (!item.deferred) item.id: item,
-    };
     var received = false;
     var declined = false;
-    _pending = backend
-        .videoOptions(
-          target.source,
-          target.book.url,
-          choice,
-          approve: (source, origins) async {
-            final allowed = await _approveLookup(
-              context,
-              choice,
-              source,
-              origins,
-              current,
-            );
-            declined = !allowed;
-            return allowed && current();
-          },
-        )
-        .listen(
-          (batch) {
-            if (!current()) {
-              if (mounted && rev == _revision) setState(_cancelResolution);
-              return;
-            }
-            if (batch.isEmpty) return;
-            received = true;
-            for (final option in batch) {
-              results[option.id] = option;
-            }
-            setState(() {
-              _resolved[choice.id] = [
-                ...results.values,
-                // A failed or interrupted later batch can be retried in place.
-                choice,
-              ];
-            });
-          },
-          onError: (Object error, StackTrace _) {
-            if (mounted && rev == _revision) {
+    void failed(Object error, StackTrace _) {
+      if (!mounted || rev != _revision) return;
+      setState(() {
+        if (current()) {
+          _lookupFailed(episode, choice, VideoLookupIssue.from(error));
+        }
+        _cancelResolution();
+      });
+      _refreshIfDue();
+    }
+
+    try {
+      _pending =
+          _options(
+            context,
+            backend,
+            episode,
+            choice,
+            current,
+            onDeclined: () => declined = true,
+          ).listen(
+            (batch) => received |= batch.isNotEmpty,
+            onError: failed,
+            onDone: () {
+              if (!mounted || rev != _revision) return;
               setState(() {
-                if (current()) {
-                  _lookupFailed(episode, choice, VideoLookupIssue.from(error));
-                }
-                _cancelResolution();
-              });
-              _refreshIfDue();
-            }
-          },
-          onDone: () {
-            if (mounted && rev == _revision) {
-              setState(() {
-                if (received) {
-                  _resolved[choice.id] = results.values.toList(growable: false);
-                } else if (!declined && current()) {
+                if (!received && !declined && current()) {
                   _lookupFailed(
                     episode,
                     choice,
@@ -753,10 +823,12 @@ class _VideoChoicesState extends State<_VideoChoices>
                 _pending = null;
               });
               _refreshIfDue();
-            }
-          },
-          cancelOnError: true,
-        );
+            },
+            cancelOnError: true,
+          );
+    } catch (error, stack) {
+      failed(error, stack);
+    }
   }
 
   Future<bool> _review(
@@ -883,6 +955,55 @@ class _VideoChoicesState extends State<_VideoChoices>
     }
   }
 
+  Future<List<PlaybackEpisode>?> _readCatalog(
+    BuildContext owner,
+    PlaybackCatalogReview review,
+    bool Function() current, {
+    required bool fromTap,
+  }) async {
+    if (!owner.mounted || !current() || _catalogRows != null) return null;
+    final selection = widget.selection;
+    var approved = false;
+    final provider = selection.backend as PlaybackCatalogSource;
+    final rows = _catalogRows = StreamIterator(
+      provider.resolveVideoCatalog(
+        selection.source,
+        selection.book.url,
+        review,
+        approve: (source, origins) async {
+          if (approved ||
+              !current() ||
+              source != selection.source.id ||
+              source != review.sourceId ||
+              !origins.every(_publicOrigin) ||
+              !listEquals(origins, review.origins)) {
+            return false;
+          }
+          if (fromTap && _grantedCatalog(selection.source, review)) {
+            approved = true;
+            return true;
+          }
+          if (!owner.mounted) return false;
+          final s = owner.l10n;
+          approved = await _review(
+            owner,
+            s.videoLoadEpisodes,
+            s.videoEpisodeSites(source, review.origins),
+            s.videoLoadEpisodes,
+            current,
+          );
+          return approved && current();
+        },
+      ),
+    );
+    try {
+      if (!await rows.moveNext() || !current() || !approved) return null;
+      return rows.current;
+    } finally {
+      if (identical(_catalogRows, rows)) _cancelCatalog();
+    }
+  }
+
   Future<void> _refresh({
     bool automatic = false,
     bool initialLoad = false,
@@ -919,7 +1040,7 @@ class _VideoChoicesState extends State<_VideoChoices>
               selection.book.url,
             )
           : (episodes: const <PlaybackEpisode>[], review: initial);
-      if (!current()) return;
+      if (!mounted || !current()) return;
       var episodes = catalog.episodes;
       final review = catalog.review;
       if (review != null) {
@@ -928,39 +1049,15 @@ class _VideoChoicesState extends State<_VideoChoices>
           setState(_invalidate);
           return;
         }
-        final provider = selection.backend as PlaybackCatalogSource;
-        final rows = _catalogRows = StreamIterator(
-          provider.resolveVideoCatalog(
-            selection.source,
-            selection.book.url,
-            review,
-            approve: (source, origins) async {
-              if (approved ||
-                  !current() ||
-                  source != selection.source.id ||
-                  source != review.sourceId ||
-                  !origins.every(_publicOrigin) ||
-                  !listEquals(origins, review.origins)) {
-                return false;
-              }
-              if (fromTap && _grantedCatalog(selection.source, review)) {
-                approved = true;
-                return true;
-              }
-              final s = context.l10n;
-              approved = await _review(
-                context,
-                s.videoLoadEpisodes,
-                s.videoEpisodeSites(source, review.origins),
-                s.videoLoadEpisodes,
-                current,
-              );
-              return approved && current();
-            },
-          ),
+        final rows = await _readCatalog(
+          context,
+          review,
+          current,
+          fromTap: fromTap,
         );
-        if (!await rows.moveNext() || !current() || !approved) return;
-        episodes = rows.current;
+        if (rows == null || !current()) return;
+        episodes = rows;
+        approved = true;
       }
       final setup =
           approved &&
@@ -990,6 +1087,55 @@ class _VideoChoicesState extends State<_VideoChoices>
     } finally {
       if (mounted && request == _revision) setState(_cancelResolution);
     }
+  }
+
+  // Refresh only on the player's explicit episode-list action. The host
+  // binds server IDs to the catalog revision, so offer the new choices
+  // without carrying an old approval or matching by title or list index.
+  Future<bool> _refreshEpisode(
+    BuildContext owner,
+    PlaybackEpisode episode,
+    bool Function() current,
+  ) async {
+    final selection = widget.selection;
+    if (!_online || !current()) return false;
+    final plan = await _catalog(
+      selection.backend,
+      selection.source,
+      selection.book.url,
+    );
+    if (!owner.mounted || !current()) return false;
+    final review = plan.review;
+    if (review == null) {
+      throw const PlaybackFailure(PlaybackIssue.permission, null);
+    }
+    final rows = await _readCatalog(owner, review, current, fromTap: true);
+    if (rows == null || !current()) return false;
+    final replacement = _episodeIndex(rows, episode);
+    if (replacement < 0 || rows[replacement].choices.isEmpty) {
+      throw const PlaybackFailure(PlaybackIssue.unavailable, null);
+    }
+    setState(() {
+      _resolved.clear();
+      _failedLookup = null;
+      _issue = null;
+      _episodes = rows;
+      _updatePicker();
+      _refilterPicker();
+    });
+    return true;
+  }
+
+  int _episodeIndex(List<PlaybackEpisode> rows, PlaybackEpisode target) {
+    final index = rows.indexWhere((row) => row.key == target.key);
+    if (index < 0 ||
+        target.key.isEmpty ||
+        rows[index].season != target.season ||
+        rows[index].episode != target.episode ||
+        rows.lastIndexWhere((row) => row.key == target.key) != index) {
+      return -1;
+    }
+    return index;
   }
 
   Future<void> _afterPlaybackSettings() async {
@@ -1069,7 +1215,7 @@ class _VideoChoicesState extends State<_VideoChoices>
       return;
     }
     // A later batch can replace a host before the old tile paints again.
-    final index = _episodes.indexWhere((row) => row.key == episode.key);
+    final index = _episodeIndex(_episodes, episode);
     if (index < 0) return;
     episode = _episodeAt(index);
     if (!episode.choices.contains(choice)) return;
@@ -1118,8 +1264,7 @@ class _VideoChoicesState extends State<_VideoChoices>
       return;
     }
     if (choice.expiresAt?.isAfter(DateTime.now()) == false) {
-      _expireOption(episode, choice);
-      _failed(const PlaybackFailure(PlaybackIssue.expired, null));
+      _expired(episode, choice);
       return;
     }
     final s = context.l10n;
@@ -1176,6 +1321,28 @@ class _VideoChoicesState extends State<_VideoChoices>
                 ),
           edition: choice,
           editions: episode.choices,
+          episodeOptions: (
+            choices: () {
+              if (!sameSession() || !_authorized) {
+                return const <PlaybackEdition>[];
+              }
+              final currentIndex = _episodeIndex(_episodes, episode);
+              return currentIndex < 0
+                  ? const <PlaybackEdition>[]
+                  : _episodeAt(currentIndex).choices;
+            },
+            refresh: !_online || choice.live || choice.replay
+                ? null
+                : (owner, active) => _refreshEpisode(
+                    owner,
+                    episode,
+                    () =>
+                        sameSession() &&
+                        _authorized &&
+                        owner.mounted &&
+                        active(),
+                  ),
+          ),
           lease: current,
           redirectAccess: (
             current: () =>
@@ -1210,26 +1377,15 @@ class _VideoChoicesState extends State<_VideoChoices>
                           AppLifecycleState.resumed &&
                       ModalRoute.of(owner)?.isCurrent == true &&
                       SecurityScope.maybeOf(owner)?.sealed != true;
-                  if (!current()) {
+                  final currentIndex = _episodeIndex(_episodes, episode);
+                  if (!current() ||
+                      currentIndex < 0 ||
+                      !_episodeAt(currentIndex).choices.contains(server)) {
                     return Stream.error(
                       const PlaybackFailure(PlaybackIssue.permission, null),
                     );
                   }
-                  return backend.videoOptions(
-                    selection.source,
-                    selection.book.url,
-                    server,
-                    approve: (source, origins) async {
-                      final allowed = await _approveLookup(
-                        owner,
-                        server,
-                        source,
-                        origins,
-                        current,
-                      );
-                      return allowed && current();
-                    },
-                  );
+                  return _options(owner, backend, episode, server, current);
                 }
               : null,
           switchEdition: (edition) {
@@ -1249,6 +1405,7 @@ class _VideoChoicesState extends State<_VideoChoices>
       // An already opened player keeps its own lease and resume policy.
       opened = true;
       final key = await Navigator.of(context).push<String>(player);
+      _cancelCatalog();
       if (key != null &&
           links != null &&
           (key == links.current.key ||
@@ -1260,9 +1417,10 @@ class _VideoChoicesState extends State<_VideoChoices>
     } catch (error) {
       if (currentSession()) {
         if (error is PlaybackFailure && error.issue == PlaybackIssue.expired) {
-          _expireOption(episode, choice);
+          _expired(episode, choice);
+        } else {
+          _failed(error);
         }
-        _failed(error);
       }
     } finally {
       try {
@@ -1284,24 +1442,44 @@ class _VideoChoicesState extends State<_VideoChoices>
 
   // A local catalog refresh can return the same deferred server ID. Restore
   // its lookup instead of showing the expired option again on every retry.
-  void _expireOption(PlaybackEpisode episode, PlaybackEdition choice) {
-    if (_resolved.isEmpty) return;
+  void _expired(PlaybackEpisode episode, PlaybackEdition choice) {
+    final server = _expireOption(episode, choice);
+    if (server != null && choice.lookup != null) {
+      setState(
+        () => _lookupFailed(
+          episode,
+          server,
+          const VideoLookupIssue(PlaybackIssue.expired),
+          reload: true,
+        ),
+      );
+      return;
+    }
+    _failed(const PlaybackFailure(PlaybackIssue.expired, null));
+  }
+
+  PlaybackEdition? _expireOption(
+    PlaybackEpisode episode,
+    PlaybackEdition choice,
+  ) {
+    if (_resolved.isEmpty) return null;
     for (final row in _episodes) {
       if (row.key != episode.key) continue;
       for (final server in row.choices) {
-        final options = _resolved[server.id];
+        final options = _resolved[(row.key, server.id)];
         if (!server.deferred || options == null || !options.contains(choice)) {
           continue;
         }
-        _resolved[server.id] = [
+        _resolved[(row.key, server.id)] = [
           for (final other in options)
             if (!other.deferred && other != choice) other,
           server,
         ];
-        return;
+        return server;
       }
-      return;
+      break;
     }
+    return null;
   }
 
   Widget _pickerHeader(BuildContext context) {
@@ -1410,7 +1588,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     final s = context.l10n;
     final theme = Theme.of(context);
     final title = EditionInfo.choiceTitle(s, item);
-    final resolving = item.deferred && _resolving == item.id;
+    final resolving = item.deferred && _resolving == (row.key, item.id);
     final request = _revision;
     final tile = ListTile(
       focusNode: row.key == _revealedKey && row.choices.first == item
@@ -1457,6 +1635,37 @@ class _VideoChoicesState extends State<_VideoChoices>
         failed.server != item) {
       return tile;
     }
+    final reloadCatalog =
+        _online &&
+        !failed.reload &&
+        failed.issue.playback == PlaybackIssue.expired;
+    final recovery =
+        _authorized && (failed.issue.canRetry || failed.reload || reloadCatalog)
+        ? TextButton(
+            onPressed: _busy
+                ? null
+                : () {
+                    if (!mounted ||
+                        request != _revision ||
+                        failed != _failedLookup) {
+                      return;
+                    }
+                    if (reloadCatalog) {
+                      unawaited(_refresh(fromTap: true));
+                    } else {
+                      unawaited(_play(row, item));
+                    }
+                  },
+            child: Text(
+              reloadCatalog
+                  ? s.videoLoadEpisodes
+                  : failed.reload
+                  ? s.videoReload
+                  : s.retry,
+            ),
+          )
+        : null;
+    final wideAction = reloadCatalog || failed.reload;
     return Column(
       children: [
         tile,
@@ -1465,23 +1674,19 @@ class _VideoChoicesState extends State<_VideoChoices>
           title: Semantics(
             liveRegion: true,
             child: Text(
-              failed.issue.label(s, partial: _resolved.containsKey(item.id)),
+              failed.issue.label(
+                s,
+                partial: _resolved.containsKey((row.key, item.id)),
+              ),
             ),
           ),
-          trailing: _authorized && failed.issue.canRetry
-              ? TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () {
-                          if (mounted &&
-                              request == _revision &&
-                              failed == _failedLookup) {
-                            unawaited(_play(row, item));
-                          }
-                        },
-                  child: Text(s.retry),
+          subtitle: wideAction && recovery != null
+              ? Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: recovery,
                 )
               : null,
+          trailing: wideAction ? null : recovery,
         ),
       ],
     );
