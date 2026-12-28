@@ -2,7 +2,7 @@
 //! headers, credentials, a different asset handle or an extractor identity.
 use super::{
     DENIED, EXPIRED, Extraction, Grant, INVALID, LIMIT, NetworkPolicy, Page, Request, STALE,
-    Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen, origin, supported,
+    Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen, freshness, origin, preview::Preview, supported,
 };
 use crate::data::{
     cover,
@@ -194,13 +194,14 @@ pub(super) fn page(
     if let Some(bytes) = session.images.get(page_id, now()?) {
         return Ok(bytes.to_vec());
     }
-    if let Some(preview) = &session.preview {
-        if let Some(bytes) = preview.read(dir, &page.key) {
+    let preview = session.preview.as_ref().filter(|index| index.offline || Preview::eligible(page));
+    if let Some(preview) = preview {
+        if let Some((bytes, until)) = preview.read(dir, &page.key) {
             current(session, grant, page.track.expires_at)?;
             if cancelled.load(Ordering::Acquire) {
                 return Err(CANCELLED.into());
             }
-            session.images.put(page_id, &bytes, None);
+            session.images.put(page_id, &bytes, Some(until));
             return Ok(bytes);
         }
         // A local handle carries no network rights, even if an installed
@@ -209,6 +210,7 @@ pub(super) fn page(
             return Err("source.unavailable".into());
         }
     }
+    let started = now()?;
     let (bytes, expires, ttl) = load(session, dir, selection, page, grant, cancelled, None)?;
     if cancelled.load(Ordering::Acquire) {
         return Err(CANCELLED.into());
@@ -225,11 +227,16 @@ pub(super) fn page(
         return Err(CANCELLED.into());
     }
     current(session, grant, expires)?;
-    if let Some(preview) = &session.preview {
-        preview.save(dir, &page.key, &png, ttl as u64, cancelled);
-        current(session, grant, expires)?;
+    // Neither a disk hit nor a decode extends the origin's freshness window.
+    let until = started.saturating_add(ttl as u64);
+    let until = expires.map_or(until, |cap| cap.min(until));
+    if until > now()? {
+        if let Some(preview) = preview {
+            preview.save(dir, &page.key, &png, until, cancelled);
+            current(session, grant, expires)?;
+        }
+        session.images.put(page_id, &png, Some(until));
     }
-    session.images.put(page_id, &png, expires);
     Ok(png)
 }
 
@@ -354,7 +361,8 @@ fn load(
         cancelled,
         saving: batch.is_some(),
         remaining: AtomicUsize::new(limit),
-        ttl: AtomicUsize::new(MAX_TTL),
+        allow_default: resolved.download || session.preview.as_ref().is_some_and(|p| p.legacy),
+        ttl: AtomicUsize::new(freshness::MAX_TTL),
     };
     // Empty jar, no cover grants, and strictly same-origin redirects. Even a
     // different approved image host may not receive this asset's signed path.
@@ -402,52 +410,6 @@ fn load(
     Ok((bytes, expires, wire.ttl.load(Ordering::Relaxed)))
 }
 
-const MAX_TTL: usize = 7 * 24 * 60 * 60;
-
-// This is an additional restriction on an already retainable page. Neither
-// HTTP caching headers nor a redirected response can confer download rights.
-fn preview_lifetime(headers: &[(String, String)]) -> usize {
-    let mut age = 0;
-    let mut ttl = MAX_TTL;
-    let mut expires = false;
-    let mut explicit = false;
-    for (key, value) in headers {
-        if key.eq_ignore_ascii_case("cache-control") {
-            for part in value.split(',') {
-                let (name, field) = part.trim().split_once('=').unwrap_or((part.trim(), ""));
-                match name.trim().to_ascii_lowercase().as_str() {
-                    "no-store" | "no-cache" | "private" => return 0,
-                    "max-age" => {
-                        ttl = ttl.min(field.trim().trim_matches('"').parse().unwrap_or(0));
-                        explicit = true;
-                    }
-                    _ => {}
-                }
-            }
-        } else if key.eq_ignore_ascii_case("age") {
-            age = age.max(value.trim().parse().unwrap_or(MAX_TTL));
-        } else if key.eq_ignore_ascii_case("expires") {
-            expires = true;
-        } else if key.eq_ignore_ascii_case("set-cookie")
-            || (key.eq_ignore_ascii_case("pragma") && value.eq_ignore_ascii_case("no-cache"))
-            || (key.eq_ignore_ascii_case("vary")
-                && value.split(',').any(|name| {
-                    matches!(
-                        name.trim().to_ascii_lowercase().as_str(),
-                        "*" | "authorization" | "cookie"
-                    )
-                }))
-        {
-            return 0;
-        }
-    }
-    if expires && !explicit {
-        0
-    } else {
-        ttl.saturating_sub(age)
-    }
-}
-
 struct Wire<'a> {
     session: &'a Session,
     grant: &'a Grant,
@@ -455,6 +417,7 @@ struct Wire<'a> {
     deadline: Instant,
     cancelled: &'a AtomicBool,
     saving: bool,
+    allow_default: bool,
     remaining: AtomicUsize,
     ttl: AtomicUsize,
 }
@@ -494,9 +457,15 @@ impl HttpTransport for Wire<'_> {
                 "source.unsupported" => UNSUPPORTED,
                 _ => NETWORK,
             })?;
-        if !self.saving && self.session.preview.is_some() {
-            self.ttl
-                .fetch_min(preview_lifetime(&response.headers), Ordering::Relaxed);
+        if !self.saving {
+            // A redirect is never stored. It can restrict, never confer, the
+            // final anonymous image's cacheability or durable download rights.
+            let lifetime = freshness::lifetime(
+                &response.headers,
+                self.allow_default || response.status != 200,
+                now()?,
+            );
+            self.ttl.fetch_min(lifetime, Ordering::Relaxed);
         }
         self.remaining
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
