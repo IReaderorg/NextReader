@@ -257,6 +257,27 @@ fn failed_inserts_and_interrupted_checkpoints_roll_back_and_only_valid_text_comm
 }
 
 #[test]
+fn identical_legacy_delivery_does_not_complete_the_reviewed_repair() {
+    let lib = Library::new();
+    let id = flagged(&lib, "duplicate");
+    queue(&lib, id);
+    lib.run(&|task, active| {
+        assert_eq!((task.book_id, task.ordinal), (id, 0));
+        let pending = downloads::load(&lib.db).expect("repair in flight");
+        crate::api::store_download(lib.db.clone(), id, task.url.clone(), ORIGINAL.into())
+            .expect("same delivery retried");
+        assert_eq!(downloads::load(&lib.db).expect("still queued"), pending);
+        assert!(active());
+        check_copy(&lib, id, ORIGINAL);
+        Ok(COMPLETE.into())
+    });
+    crate::api::release_idle_library(lib.db.clone());
+    assert!(downloads::load(&lib.db).expect("reopen").jobs.is_empty());
+    check_copy(&lib, id, COMPLETE);
+}
+
+
+#[test]
 fn cancellation_changed_link_and_body_only_edit_reject_in_flight_replacements() {
     let lib = Library::new();
     let id = flagged(&lib, "changes");

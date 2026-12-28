@@ -340,7 +340,32 @@ impl LinkedRepository for SqliteLibrary {
     }
 
     fn set_download(&mut self, id: u32, url: &str, text: Option<&str>) -> Result<(), String> {
-        set_download(self.connection(), id, 0, None, url, text)
+        let Some(body) = text else {
+            return set_download(self.connection(), id, 0, None, url, None);
+        };
+        let tx = self
+            .connection()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        // Even SET available=1 on an unchanged copy consumes a pending repair.
+        // Keep legacy replacements, but don't checkpoint a repeated delivery.
+        let unchanged: bool = tx
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM linked_chapters l JOIN chapters c USING(book_id,ordinal)
+                    JOIN books b ON b.id=l.book_id
+                    WHERE l.book_id=?1 AND l.chapter_url=?2 AND b.link_revision=0
+                      AND c.available=1 AND c.body=?3
+                      AND NOT EXISTS(SELECT 1 FROM chapter_image_sets i
+                                     WHERE i.book_id=c.book_id AND i.ordinal=c.ordinal))",
+                params![id, url, body],
+                |row| row.get(0),
+            )
+            .map_err(db_error)?;
+        if !unchanged {
+            set_download(&tx, id, 0, None, url, Some(body))?;
+        }
+        tx.commit().map_err(db_error)
     }
 }
 
