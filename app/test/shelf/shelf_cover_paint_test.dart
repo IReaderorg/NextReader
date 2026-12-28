@@ -38,6 +38,15 @@ Future<_Frame> _paint(
     ),
   );
   await tester.pumpAndSettle();
+  // The first missing-cover frame can still be decoding its bundled artwork.
+  // Compare all three clipping paths with the same image ready to paint.
+  final art = find.descendant(
+    of: find.byType(MissingBookCover),
+    matching: find.byType(Image),
+  );
+  final provider = tester.widget<Image>(art).image;
+  await tester.runAsync(() => precacheImage(provider, tester.element(art)));
+  await tester.pumpAndSettle();
   final frame = find.ancestor(
     of: find.byType(MissingBookCover),
     matching: find.byType(ClipRRect),

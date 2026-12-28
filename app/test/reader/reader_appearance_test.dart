@@ -127,15 +127,17 @@ void main() {
     );
     await tester.pumpAndSettle();
     final strip = find.byKey(const PageStorageKey('reader-paper-choices'));
-    final before = tester.getCenter(find.byKey(const Key('reader-paper-0'))).dx;
+    // The lazy strip can discard its first swatch after the drag.
+    final row = tester.widget<ListView>(strip);
+    expect(row.scrollDirection, Axis.horizontal);
+    final before = row.controller!.offset;
     await tester.drag(
       strip,
       const Offset(-220, 0),
       kind: PointerDeviceKind.mouse,
     );
     await tester.pumpAndSettle();
-    final after = tester.getCenter(find.byKey(const Key('reader-paper-0'))).dx;
-    expect(after, lessThan(before - 100));
+    expect(row.controller!.offset, greaterThan(before + 100));
     expect(tester.takeException(), isNull);
   });
 

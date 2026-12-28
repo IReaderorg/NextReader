@@ -391,7 +391,8 @@ void main() {
       await tester.tap(find.text(s.clearFilters));
       await tester.pumpAndSettle();
       expect(cover, findsOneWidget);
-      expect(find.byType(Mira), findsNothing);
+      expect(find.text(s.noResultsFound), findsNothing);
+      expect(tester.widget<Mira>(find.byType(Mira)).pose, MiraPose.reading);
       expect(tester.takeException(), isNull);
     },
   );
@@ -426,7 +427,8 @@ void main() {
       await tester.pumpAndSettle();
       await covering;
       expect(find.textContaining('En pausa'), findsWidgets);
-      expect(find.byType(Mira), findsNothing);
+      expect(find.text(labels.downloadEmpty), findsNothing);
+      expect(tester.widget<Mira>(find.byType(Mira)).pose, MiraPose.reading);
       expect(store.starts, 0);
       expect(store.polls, isEmpty);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);

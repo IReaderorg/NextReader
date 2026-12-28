@@ -161,7 +161,7 @@ void main() {
     expect(find.text('Local folders & formats'), findsOneWidget);
     expect(find.text('EPUB import/export'), findsOneWidget);
     expect(find.widgetWithText(Chip, 'Omnira .nrb'), findsOneWidget);
-    expect(find.text('Omnira .nrb'), findsNothing);
+    expect(find.text('NextReader .nrb'), findsNothing);
   });
 
   testWidgets(
