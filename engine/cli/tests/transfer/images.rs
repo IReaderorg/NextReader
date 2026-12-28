@@ -45,6 +45,24 @@ fn attach_pages(lib: &Library) {
     tx.commit().expect("fixture commit");
 }
 
+#[test]
+fn chapter_image_revisions_survive_the_rename_but_reject_changed_metadata() {
+    let lib = library(false);
+    let list = [&READ[..], &["--images"]].concat();
+    assert_eq!(lib.call(&list, 0)["revision"], REVISION);
+    let db = rusqlite::Connection::open(lib.db()).expect("fixture");
+    // The same schema 26 pages with the Omnira revision prefix.
+    db.execute(
+        "UPDATE chapter_image_sets SET revision=X'a29d62486f9761c6aaba54a9e9df8d708a00c42573d81e634cce5ea3128582c8'",
+        [],
+    )
+    .expect("current revision");
+    assert_eq!(lib.call(&list, 0)["total"], 2);
+    db.execute("UPDATE chapter_images SET alt='different'", [])
+        .expect("changed metadata");
+    assert_eq!(lib.call(&list, 6)["code"], "storage");
+}
+
 fn recovery_book(name: &str) -> LinkedDetails {
     LinkedDetails {
         source_id: "source-test".into(),

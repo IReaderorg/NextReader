@@ -68,9 +68,20 @@ struct Record {
     digest: [u8; 32],
 }
 
+// The rename changed the v1 prefix without changing the SQLite schema.
+// New writes use Omnira. Preserve the stored revision for existing page requests.
+const REVISION_PREFIX: &[u8] = b"omnira/chapter-images/v1\0";
+const LEGACY_REVISION_PREFIX: &[u8] = b"nextreader/chapter-images/v1\0";
+
 // Keep manifest reads independent of PNG size. Recompute the same content
 // identity over the original UTF-8 bytes and bounded per-occurrence metadata.
-fn revision(id: u32, index: u32, text: &str, records: &[Record]) -> Result<[u8; 32], String> {
+fn revision(
+    prefix: &[u8],
+    id: u32,
+    index: u32,
+    text: &str,
+    records: &[Record],
+) -> Result<[u8; 32], String> {
     if records.is_empty()
         || records.len() > MAX_IMAGES
         || !text.is_empty() && validate_text(text).is_err()
@@ -78,7 +89,7 @@ fn revision(id: u32, index: u32, text: &str, records: &[Record]) -> Result<[u8; 
         return Err(STORAGE.into());
     }
     let mut hash = Sha256::new()
-        .chain_update(b"omnira/chapter-images/v1\0")
+        .chain_update(prefix)
         .chain_update(id.to_be_bytes())
         .chain_update(index.to_be_bytes())
         .chain_update((text.len() as u32).to_be_bytes())
@@ -160,7 +171,7 @@ pub(crate) fn save(
             digest: Sha256::digest(&*image.png).into(),
         });
     }
-    let revision = revision(id, index, original, &records)?;
+    let revision = revision(REVISION_PREFIX, id, index, original, &records)?;
     let inserted = conn
         .prepare_cached(
             "INSERT INTO chapter_image_sets(book_id,ordinal,revision,image_count)
@@ -262,8 +273,10 @@ pub(crate) fn manifest_in(
             digest,
         });
     }
+    let matches =
+        |prefix| revision(prefix, id, index, original, &records).map(|r| r == expected[..]);
     if records.len() != count as usize
-        || revision(id, index, original, &records)?.as_slice() != expected.as_slice()
+        || !(matches(REVISION_PREFIX)? || matches(LEGACY_REVISION_PREFIX)?)
     {
         return Err(STORAGE.into());
     }
