@@ -25,6 +25,71 @@ import 'source_list_filters.dart' show sourceTypesLabel;
 import 'source_package_tile.dart';
 
 /// Saving the address is local. Contact still requires Review repository.
+Future<void> openSourceSetup(
+  BuildContext context, {
+  required bool local,
+  required SourceRegistry registry,
+  required SaveSelection? onSave,
+  RepositoryDirectory? directory,
+  WasmSourceBackend? backend,
+  VoidCallback? onRepositoryAdded,
+  bool Function()? ownerActive,
+}) async {
+  final security = SecurityScope.maybeOf(context);
+  final session = security?.coverSession;
+  final route = ModalRoute.of(context);
+  bool current() =>
+      context.mounted &&
+      ownerActive?.call() != false &&
+      route?.isCurrent == true &&
+      identical(security, SecurityScope.maybeOf(context)) &&
+      security?.sealed != true &&
+      security?.coverSession == session;
+  if (!current()) return;
+  Uri? repository;
+  if (!local) {
+    final store = directory ?? sourceRepositories;
+    try {
+      await store.load();
+    } catch (_) {
+      if (context.mounted && current()) {
+        notify(context, context.l10n.sourceInstallDirectoryFailed);
+      }
+      return;
+    }
+    if (!context.mounted || !current()) return;
+    final existing = {for (final pin in store.pins) pin.url};
+    final saved = await editRepository(context, store);
+    if (!context.mounted || !current() || saved != true) return;
+    final added = store.pins.where((pin) => !existing.contains(pin.url));
+    final pin = added.singleOrNull;
+    // The Browse hub can review the saved address inline.
+    if (onRepositoryAdded != null) {
+      onRepositoryAdded();
+      return;
+    }
+    if (pin == null || !store.active(pin)) return;
+    repository = pin.url;
+  }
+  if (!context.mounted || !current()) return;
+  final ok = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(
+      builder: (_) => AddSourcePage(
+        repository: repository,
+        directory: directory,
+        registry: registry,
+        backend: backend,
+        ownerActive: ownerActive,
+        chooseLocal: local,
+        onSave: onSave,
+      ),
+    ),
+  );
+  if (ok == true && context.mounted && current()) {
+    notify(context, context.l10n.sourceReportInstalled);
+  }
+}
+
 List<Widget> sourceSetupActions(
   BuildContext context, {
   required SourceRegistry registry,
@@ -34,75 +99,31 @@ List<Widget> sourceSetupActions(
   VoidCallback? onRepositoryAdded,
   bool Function()? ownerActive,
   bool enabled = true,
+  bool includeFile = true,
 }) {
   final s = context.l10n;
-  Future<void> open({required bool local}) async {
-    final security = SecurityScope.maybeOf(context);
-    final session = security?.coverSession;
-    final route = ModalRoute.of(context);
-    bool current() =>
-        context.mounted &&
-        ownerActive?.call() != false &&
-        route?.isCurrent == true &&
-        identical(security, SecurityScope.maybeOf(context)) &&
-        security?.sealed != true &&
-        security?.coverSession == session;
-    if (!current()) return;
-    Uri? repository;
-    if (!local) {
-      final store = directory ?? sourceRepositories;
-      try {
-        await store.load();
-      } catch (_) {
-        if (context.mounted && current()) {
-          notify(context, context.l10n.sourceInstallDirectoryFailed);
-        }
-        return;
-      }
-      if (!context.mounted || !current()) return;
-      final existing = {for (final pin in store.pins) pin.url};
-      final saved = await editRepository(context, store);
-      if (!context.mounted || !current() || saved != true) return;
-      final added = store.pins.where((pin) => !existing.contains(pin.url));
-      final pin = added.singleOrNull;
-      // The Browse hub can review the saved address inline.
-      if (onRepositoryAdded != null) {
-        onRepositoryAdded();
-        return;
-      }
-      if (pin == null || !store.active(pin)) return;
-      repository = pin.url;
-    }
-    if (!context.mounted || !current()) return;
-    final ok = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => AddSourcePage(
-          repository: repository,
-          directory: directory,
-          registry: registry,
-          backend: backend,
-          ownerActive: ownerActive,
-          chooseLocal: local,
-          onSave: onSave,
-        ),
-      ),
-    );
-    if (ok == true && context.mounted && current()) {
-      notify(context, context.l10n.sourceReportInstalled);
-    }
-  }
-
+  Future<void> open({required bool local}) => openSourceSetup(
+    context,
+    local: local,
+    registry: registry,
+    onSave: onSave,
+    directory: directory,
+    backend: backend,
+    onRepositoryAdded: onRepositoryAdded,
+    ownerActive: ownerActive,
+  );
   return [
     FilledButton.tonalIcon(
       onPressed: enabled ? () => open(local: false) : null,
       icon: const Icon(Icons.add_rounded),
       label: Text(s.repositoryAdd),
     ),
-    OutlinedButton.icon(
-      onPressed: enabled ? () => open(local: true) : null,
-      icon: const Icon(Icons.folder_open_rounded),
-      label: Text(s.sourceInstallLocal),
-    ),
+    if (includeFile)
+      OutlinedButton.icon(
+        onPressed: enabled ? () => open(local: true) : null,
+        icon: const Icon(Icons.folder_open_rounded),
+        label: Text(s.sourceInstallLocal),
+      ),
   ];
 }
 

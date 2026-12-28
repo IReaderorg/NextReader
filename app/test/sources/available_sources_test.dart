@@ -19,6 +19,8 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/feature_locale.dart' show tapVisible;
+
 final class _MemoryRepoStore implements RepositoryStore {
   _MemoryRepoStore(this.pins);
   List<RepositoryPin> pins;
@@ -46,6 +48,7 @@ final class _FakeBackend implements WasmSourceBackend, SourceArtwork {
   final List<InstalledSource> installed = [];
   WasmRepoIndex? index;
   bool failLoad = false;
+  bool failRefresh = false;
   Future<void>? pendingInstall;
   SourceIssue? installFailure;
   final browsed = <Source>[];
@@ -81,6 +84,12 @@ final class _FakeBackend implements WasmSourceBackend, SourceArtwork {
   @override
   Future<WasmRepoIndex> fetchRepositoryIndex(Uri url) async {
     fetches.add(url);
+    if (failRefresh) {
+      throw const SourceFailure(
+        SourceIssue.network,
+        cause: 'private repository detail',
+      );
+    }
     return index ??
         const WasmRepoIndex(repoVersion: 1, name: 'Test Repo', sources: []);
   }
@@ -189,7 +198,10 @@ Future<void> _approveRefresh(
 Future<(_FakeBackend, SourceRegistry, List<WasmRepoEntry>)> _mountUpdates(
   WidgetTester tester, {
   List<WasmRepoEntry> additional = const [],
+  List<WasmRepoEntry> uninstalled = const [],
   bool offerBrowse = false,
+  bool includeAdult = true,
+  ValueChanged<List<AvailableSourceItem>?>? onCatalogChanged,
 }) async {
   final backend = _FakeBackend();
   final registry = SourceRegistry(backend);
@@ -220,9 +232,10 @@ Future<(_FakeBackend, SourceRegistry, List<WasmRepoEntry>)> _mountUpdates(
   backend.index = WasmRepoIndex(
     repoVersion: 1,
     name: 'Catalog',
-    sources: updates,
+    sources: [...updates, ...uninstalled],
   );
   for (final entry in updates) {
+    if (entry.adult && !includeAdult) continue;
     backend.installed.add(
       InstalledSource(
         Source(
@@ -232,14 +245,14 @@ Future<(_FakeBackend, SourceRegistry, List<WasmRepoEntry>)> _mountUpdates(
           version: 1,
           base: Uri.parse(entry.origins.first),
           adult: entry.adult,
-          sha256: 'c' * 64,
+          sha256: entry.version == 1 ? entry.sha256 : 'c' * 64,
         ),
         repo,
         true,
       ),
     );
   }
-  await registry.setShowAdult(true);
+  if (includeAdult) await registry.setShowAdult(true);
   final directory = RepositoryDirectory(
     _MemoryRepoStore([RepositoryPin(name: 'Catalog', url: repo.toString())]),
     fetchIndex: backend.fetchRepositoryIndex,
@@ -263,6 +276,7 @@ Future<(_FakeBackend, SourceRegistry, List<WasmRepoEntry>)> _mountUpdates(
           directory: directory,
           registry: registry,
           backend: backend,
+          onCatalogChanged: onCatalogChanged,
           onSave: offerBrowse ? (_, _, _, {existing}) async {} : null,
         ),
       ),
@@ -345,7 +359,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     final s = tester.element(find.byType(AvailableSourcesView)).l10n;
-    expect(find.text(s.sourceInstallLocal), findsOneWidget);
+    expect(backend.fetches, isEmpty);
+    expect(backend.icons, isEmpty);
+    expect(backend.requests, isEmpty);
+    // Advanced file actions belong to the Browse overflow menu.
+    expect(find.text(s.sourceInstallLocal), findsNothing);
     await tester.tap(find.text(s.repositoryAdd));
     await tester.pumpAndSettle();
     const address = 'https://sources.example.org/index.json';
@@ -356,6 +374,7 @@ void main() {
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(directory.pins.single.url, Uri.parse(address));
+    expect(backend.icons, isEmpty);
     expect(find.byType(AvailableSourcesView), findsOneWidget);
     expect(backend.fetches, isEmpty);
     expect(backend.requests, isEmpty);
@@ -365,6 +384,197 @@ void main() {
     expect(backend.fetches, [Uri.parse(address)]);
     expect(backend.requests, isEmpty);
   });
+
+  testWidgets(
+    'Available keeps installed rows and removes only the reviewed ID',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(480, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      List<AvailableSourceItem>? reviewed;
+      final (backend, registry, entries) = await _mountUpdates(
+        tester,
+        includeAdult: false,
+        onCatalogChanged: (items) => reviewed = items,
+        additional: [
+          for (var i = 1; i <= 3; i++)
+            WasmRepoEntry(
+              id: 'example.current$i',
+              name: 'Current $i',
+              language: 'en',
+              version: 1,
+              abi: supportedWasmAbi,
+              adult: false,
+              origins: ['https://current$i.example.org'],
+              coverOrigins: const [],
+              wasmUrl: 'https://sources.example.org/current$i.wasm',
+              sha256: '$i' * 64,
+            ),
+        ],
+      );
+      final s = tester.element(find.byType(AvailableSourcesView)).l10n;
+      final ids = registry.entries.map((row) => row.source.id).toSet();
+      expect(registry.showAdult, isFalse);
+      expect(ids, hasLength(4));
+      expect(reviewed?.map((row) => row.entry.id), unorderedEquals(ids));
+
+      void expectCatalog() {
+        for (final entry in entries) {
+          expect(
+            find.text(entry.name),
+            entry.adult ? findsNothing : findsOneWidget,
+          );
+        }
+        expect(find.text(s.update), findsOneWidget);
+        expect(find.text(s.install), findsNothing);
+        expect(backend.fetches, hasLength(1));
+        expect(backend.requests, isEmpty);
+      }
+
+      expectCatalog();
+      await tapVisible(tester, find.byType(InputChip));
+      await tapVisible(
+        tester,
+        find.widgetWithText(ChoiceChip, s.sourceHubNotInstalled),
+      );
+      await tapVisible(tester, find.widgetWithText(FilledButton, s.apply));
+      expect(find.text(s.noMatchesFound), findsOneWidget);
+      await tapVisible(tester, find.byTooltip(s.clearFilters));
+      expectCatalog();
+
+      final target = entries.last;
+      final row = find.widgetWithText(ListTile, target.name);
+      final remove = find.descendant(
+        of: row,
+        matching: find.byTooltip(s.sourceHubRemove),
+      );
+      await tapVisible(tester, remove);
+      expect(find.text(s.sourceHubRemoveTitle(target.name)), findsOneWidget);
+      await tapVisible(tester, find.widgetWithText(TextButton, s.cancel));
+      expect(
+        backend.installed.map((item) => item.source.id),
+        unorderedEquals(ids),
+      );
+      await tapVisible(tester, remove);
+      await tapVisible(tester, find.widgetWithText(FilledButton, s.remove));
+      final remaining = ids.difference({target.id});
+      for (final rows in [registry.entries, backend.installed]) {
+        expect(rows.map((item) => item.source.id), unorderedEquals(remaining));
+      }
+      expect(
+        find.descendant(of: row, matching: find.text(s.install)),
+        findsOneWidget,
+      );
+      expect(backend.fetches, hasLength(1));
+      expect(backend.requests, isEmpty);
+      expect(backend.browsed, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Available keeps names during an outage but only publishes fresh reviews',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(640, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      WasmRepoEntry listing(String name, String digest) => WasmRepoEntry(
+        id: 'example.new',
+        name: name,
+        language: 'en',
+        version: 1,
+        abi: supportedWasmAbi,
+        adult: false,
+        origins: const ['https://new.example.org'],
+        coverOrigins: const [],
+        iconUrl: 'https://sources.example.org/new.png',
+        wasmUrl: 'https://sources.example.org/new.wasm',
+        sha256: digest * 64,
+      );
+
+      final old = listing('Original listing', 'd');
+      final catalogs = <List<WasmRepoEntry>?>[];
+      final (backend, _, updates) = await _mountUpdates(
+        tester,
+        uninstalled: [old],
+        onCatalogChanged: (rows) =>
+            catalogs.add(rows?.map((row) => row.entry).toList()),
+      );
+      final s = tester.element(find.byType(AvailableSourcesView)).l10n;
+      final repo = backend.fetches.single;
+      final warning = find.textContaining(s.sourceInstallWarning('Catalog'));
+      final retry = find.descendant(
+        of: find.widgetWithText(ListTile, old.name),
+        matching: find.byTooltip(s.tryAgain),
+      );
+      final all = find.text(s.sourceInstallUpdateAll(2));
+      expect(catalogs.last, [...updates, old]);
+      expect(backend.icons, [(repo, old)]);
+      expect(all, findsOneWidget);
+      expect(find.text(s.install), findsOneWidget);
+      catalogs.clear();
+
+      Future<void> review(Finder trigger) async {
+        final before = backend.fetches.length;
+        await tapVisible(tester, trigger);
+        final dialog = find.byType(AlertDialog);
+        expect(
+          find.descendant(of: dialog, matching: find.textContaining(repo.origin)),
+          findsOneWidget,
+        );
+        expect(backend.fetches, hasLength(before));
+        await tapVisible(
+          tester,
+          find.descendant(of: dialog, matching: find.text(s.refresh)),
+        );
+        expect(backend.fetches, List.filled(before + 1, repo));
+      }
+
+      backend.failRefresh = true;
+      for (final trigger in [find.byTooltip(s.sourceInstallRefresh), retry]) {
+        await review(trigger);
+        expect(warning, findsOneWidget);
+        expect(find.textContaining(s.downloadNetwork), findsOneWidget);
+        expect(find.textContaining('private repository detail'), findsNothing);
+        for (final entry in [...updates, old]) {
+          final row = find.widgetWithText(ListTile, entry.name);
+          expect(tester.widget<ListTile>(row).onTap, isNull);
+        }
+        expect(retry, findsOneWidget);
+        expect(find.text(s.install), findsNothing);
+        expect(find.text(s.update), findsNothing);
+        expect(all, findsNothing);
+        expect(backend.icons, [(repo, old)]);
+        expect(backend.requests, isEmpty);
+        expect(catalogs, isNotEmpty);
+        expect(catalogs, everyElement(isNull));
+      }
+
+      final fresh = listing('Revised listing', 'e');
+      backend
+        ..failRefresh = false
+        ..index = WasmRepoIndex(
+          repoVersion: 1,
+          name: 'Catalog',
+          sources: [...updates, fresh],
+        );
+      await review(retry);
+      expect(warning, findsNothing);
+      expect(find.byTooltip(s.tryAgain), findsNothing);
+      expect(find.text(old.name), findsNothing);
+      expect(find.text(fresh.name), findsOneWidget);
+      expect(catalogs.last, [...updates, fresh]);
+      expect(catalogs.take(catalogs.length - 1), everyElement(isNull));
+      expect(backend.icons, [(repo, old), (repo, fresh)]);
+      final install = find.widgetWithText(FilledButton, s.install);
+      final update = find.widgetWithText(FilledButton, s.update);
+      expect(tester.widget<FilledButton>(install).onPressed, isNotNull);
+      expect(update, findsNWidgets(2));
+      for (final button in tester.widgetList<FilledButton>(update)) {
+        expect(button.onPressed, isNotNull);
+      }
+      final batch = find.widgetWithText(TextButton, s.sourceInstallUpdateAll(2));
+      expect(tester.widget<TextButton>(batch).onPressed, isNotNull);
+      expect(backend.requests, isEmpty);
+    },
+  );
 
   testWidgets('a narrow repository pane keeps Update below its package', (
     tester,

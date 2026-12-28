@@ -50,6 +50,7 @@ class AvailableSourcesView extends StatefulWidget {
     this.refreshSignal = 0,
     this.initialCatalog,
     this.onCatalogChanged,
+    this.onClearSearch,
     this.onSave,
   });
 
@@ -60,6 +61,7 @@ class AvailableSourcesView extends StatefulWidget {
   final int refreshSignal;
   final List<AvailableSourceItem>? initialCatalog;
   final ValueChanged<List<AvailableSourceItem>?>? onCatalogChanged;
+  final VoidCallback? onClearSearch;
   final SaveSelection? onSave;
 
   @override
@@ -78,16 +80,17 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
 
   List<AvailableSourceItem> _items = const [];
   SourceListFilters _filters = const SourceListFilters();
-  List<({String name, SourceIssue issue})> _warnings = const [];
+  List<({RepositoryPin pin, SourceIssue issue})> _warnings = const [];
   int _generation = 0;
   bool _reviewed = false;
   bool _directoryFailed = false;
   SourceInstallIssue? _updateIssue;
   bool _loading = true;
   AvailableSourceItem? _installing;
+  AvailableSourceItem? _removing;
   AvailableSourceItem? _failed;
   String Function(AppStrings)? _progress;
-  bool get _busy => _progress != null || _loading;
+  bool get _busy => _progress != null || _loading || _removing != null;
 
   @override
   void initState() {
@@ -102,6 +105,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         !identical(oldWidget.directory, widget.directory) ||
         !identical(oldWidget.backend, widget.backend)) {
       _installing = null;
+      _removing = null;
       _filters = const SourceListFilters();
       _load();
     } else if (oldWidget.refreshSignal != widget.refreshSignal) {
@@ -162,6 +166,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       );
       if (!confirmed || !active() || _busy) return;
     }
+    final previous = _items;
     widget.onCatalogChanged?.call(null);
     setState(() {
       _loading = true;
@@ -173,7 +178,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       _items = const [];
     });
     final collected = <AvailableSourceItem>[];
-    final warnings = <({String name, SourceIssue issue})>[];
+    final warnings = <({RepositoryPin pin, SourceIssue issue})>[];
     try {
       for (final pin in pins) {
         if (!active()) return;
@@ -191,10 +196,23 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             );
           }
         } catch (error) {
-          warnings.add((name: pin.name, issue: SourceFailure.reason(error)));
+          warnings.add((pin: pin, issue: SourceFailure.reason(error)));
         }
       }
       if (!active()) return;
+      if (warnings.isNotEmpty) {
+        // Keep previously reviewed names useful during an outage. Only a
+        // fresh index may offer installs, artwork or updates for that pin.
+        final failed = {for (final warning in warnings) warning.pin};
+        collected.addAll(
+          previous.where(
+            (item) =>
+                failed.contains(item.repository) &&
+                _directory.active(item.repository) &&
+                _registry.allows(item.entry.requiresAdultAccess),
+          ),
+        );
+      }
       setState(() {
         _items = collected;
         _warnings = warnings;
@@ -247,14 +265,13 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       }
       if (!mounted || generation != _generation) return;
       final catalog = restore ? widget.initialCatalog : null;
-      if (_directory.pins.isEmpty) {
-        widget.onCatalogChanged?.call(const []);
-      } else if (!restore) {
+      if (!restore || _directory.pins.isEmpty) {
+        // No reviewed index is different from a reviewed empty catalog.
         widget.onCatalogChanged?.call(null);
       }
       setState(() {
         if (catalog != null &&
-            _directory.pins.isNotEmpty &&
+            _directory.pins.any((pin) => pin.enabled) &&
             catalog.every((item) => _directory.active(item.repository))) {
           _items = catalog;
           _reviewed = true;
@@ -301,6 +318,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       return;
     }
     if (!_items.contains(item) ||
+        _warnings.any((warning) => identical(warning.pin, item.repository)) ||
         !_directory.active(item.repository) ||
         !identical(expected, _registry.find(entry.id))) {
       notify(context, context.l10n.sourceRecoveryUnavailable);
@@ -552,6 +570,29 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     if (active() && !identical(before, _directory.pins)) await _load();
   }
 
+  Future<void> _remove(AvailableSourceItem row, InstalledSource item) async {
+    if (_busy || item.repository != row.repository.url) return;
+    final current = _currentReview();
+    setState(() => _removing = row);
+    try {
+      await changeInstalledSource(
+        context,
+        item,
+        SourceRowAction.remove,
+        registry: _registry,
+        active: () =>
+            current() &&
+            identical(_removing, row) &&
+            _directory.active(row.repository) &&
+            _registry.allows(row.entry.requiresAdultAccess),
+      );
+    } finally {
+      if (mounted && identical(_removing, row)) {
+        setState(() => _removing = null);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -579,17 +620,19 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           for (final pin in _directory.pins)
             if (pin.enabled) pin,
         };
-        final visible = _items.where(
-          (item) =>
-              enabledPins.contains(item.repository) &&
-              _registry.allows(item.entry.requiresAdultAccess),
-        );
-        var count = 0;
+        final stalePins = {for (final warning in _warnings) warning.pin};
+        final languages = <String>{};
+        var hidden = 0;
         final updates = <AvailableSourceItem>[];
         final byLanguage = <String, List<AvailableSourceItem>>{};
-        for (final item in visible) {
-          count++;
+        for (final item in _items) {
+          if (!enabledPins.contains(item.repository)) continue;
           final entry = item.entry;
+          if (!_registry.allows(entry.requiresAdultAccess)) {
+            hidden++;
+            continue;
+          }
+          languages.add(entry.language);
           if (query.isNotEmpty &&
               !entry.name.toLowerCase().contains(query) &&
               !entry.language.toLowerCase().contains(query) &&
@@ -597,11 +640,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             continue;
           }
           final current = _registry.find(entry.id);
-          final update = FindRepositoryUpdates.eligible(
-            item.repository.url,
-            entry,
-            current,
-          );
+          final update =
+              !stalePins.contains(item.repository) &&
+              FindRepositoryUpdates.eligible(item.repository.url, entry, current);
           // A conflicting package from a different repository is neither
           // this installation nor a new install. Keep it reviewable in All.
           final status = current == null
@@ -630,11 +671,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         Widget row(AvailableSourceItem item) {
           final entry = item.entry;
           final current = _registry.find(entry.id);
-          final hasUpdate = FindRepositoryUpdates.eligible(
-            item.repository.url,
-            entry,
-            current,
-          );
+          final stale = stalePins.contains(item.repository);
+          final hasUpdate =
+              !stale &&
+              FindRepositoryUpdates.eligible(item.repository.url, entry, current);
           final isInstalled =
               current != null &&
               current.repository == item.repository.url &&
@@ -651,7 +691,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           final reviewOnly =
               entry.release != null &&
               (isInstalled || otherRepository || !entry.installable);
-          final busy = identical(_installing, item);
+          final busy = identical(_installing, item) || identical(_removing, item);
           final issue = identical(_failed, item) ? _updateIssue : null;
           final needsRefresh =
               issue == SourceInstallIssue.mismatch ||
@@ -663,7 +703,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               issue == SourceInstallIssue.timeout ||
               issue == SourceInstallIssue.repositoryBusy;
           final VoidCallback? review =
-              _busy || ((isInstalled || otherRepository) && !reviewOnly)
+              _busy || stale || ((isInstalled || otherRepository) && !reviewOnly)
               ? null
               : needsRefresh && !reviewOnly
               ? _refresh
@@ -675,6 +715,12 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               dimension: 24,
               child: LoadingSpinner(strokeWidth: 2.2),
             );
+          } else if (stale) {
+            action = IconButton(
+              tooltip: s.tryAgain,
+              onPressed: _busy ? null : _refresh,
+              icon: const Icon(Icons.refresh_rounded),
+            );
           } else if (reviewOnly) {
             action = IconButton(
               tooltip: s.repoReleasePackage,
@@ -684,13 +730,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           } else if (otherRepository) {
             action = null;
           } else if (isInstalled) {
-            action = Text(
-              s.installed,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: colors.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            );
+            action = null;
           } else {
             final label = needsRefresh
                 ? s.refresh
@@ -709,13 +749,15 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             );
           }
           return SourcePackageTile(
-            leading: SourceBadge.repository(
-              _registry,
-              _backend,
-              item.repository.url,
-              entry,
-              active: () => !_loading && _directory.active(item.repository),
-            ),
+            leading: stale
+                ? SourceBadge(entry.name)
+                : SourceBadge.repository(
+                    _registry,
+                    _backend,
+                    item.repository.url,
+                    entry,
+                    active: () => !_loading && _directory.active(item.repository),
+                  ),
             title: Row(
               children: [
                 Flexible(
@@ -743,6 +785,14 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(item.repository.name, style: theme.textTheme.labelSmall),
+                if (isInstalled)
+                  Text(
+                    s.installed,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 if (otherRepository)
                   Text(
                     s.safeSourceOriginReplacement,
@@ -771,21 +821,23 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 ...sourcePackageLabels(context, entry.language, entry.version),
               ],
             ),
-            action: action,
+            action: current != null && !otherRepository && !busy
+                ? Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      ?action,
+                      IconButton(
+                        tooltip: s.sourceHubRemove,
+                        onPressed: _busy ? null : () => _remove(item, current),
+                        icon: const Icon(Icons.delete_outline_rounded),
+                      ),
+                    ],
+                  )
+                : action,
             onTap: review,
           );
         }
 
-        final setup = sourceSetupActions(
-          context,
-          registry: _registry,
-          backend: _backend,
-          directory: _directory,
-          onSave: widget.onSave,
-          enabled: !_busy,
-          ownerActive: _sameOwner(),
-          onRepositoryAdded: _load,
-        );
         final reviewPin = !_reviewed && !_directoryFailed
             ? enabledPins.singleOrNull
             : null;
@@ -794,23 +846,15 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           runSpacing: Space.sm,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (_reviewed && (count != 0 || _filters.active))
+            if (_reviewed && (languages.isNotEmpty || _filters.active))
               SourceFilterButton(
                 registry: _registry,
                 value: _filters,
-                languages: visible.map((item) => item.entry.language),
+                languages: languages,
                 onChanged: _busy
                     ? null
                     : (value) => setState(() => _filters = value),
               ),
-            ...setup,
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _openRepositories,
-              icon: const Icon(Icons.dns_outlined, size: 18),
-              label: Text(
-                s.sourceInstallRepositoryCount(_directory.pins.length),
-              ),
-            ),
             if (reviewPin == null &&
                 (_directoryFailed || enabledPins.isNotEmpty))
               Tooltip(
@@ -848,11 +892,16 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               runSpacing: Space.sm,
               alignment: WrapAlignment.center,
               children: [
-                ...setup,
-                OutlinedButton.icon(
-                  onPressed: _openRepositories,
-                  icon: const Icon(Icons.dns_outlined),
-                  label: Text(s.sourceInstallRepositories),
+                ...sourceSetupActions(
+                  context,
+                  registry: _registry,
+                  backend: _backend,
+                  directory: _directory,
+                  onSave: widget.onSave,
+                  ownerActive: _sameOwner(),
+                  onRepositoryAdded: _load,
+                  enabled: !_busy,
+                  includeFile: false,
                 ),
               ],
             ),
@@ -860,13 +909,14 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         }
 
         final rows = <Object>[
-          Padding(padding: const EdgeInsets.only(bottom: 10), child: toolbar),
+          if (toolbar.children.isNotEmpty)
+            Padding(padding: const EdgeInsets.only(bottom: 10), child: toolbar),
           for (final warning in [
             if (_directoryFailed) s.sourceInstallDirectoryFailed,
             if (_failed == null && _updateIssue != null) _updateIssue!.label(s),
             for (final warning in _warnings)
               [
-                s.sourceInstallWarning(warning.name),
+                s.sourceInstallWarning(warning.pin.name),
                 warning.issue.label(s),
               ].join('\n'),
           ])
@@ -950,7 +1000,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               !_directoryFailed &&
               !_loading &&
               reviewPin == null) ...[
-            Text(s.repositoryRefreshHint),
+            if (enabledPins.isNotEmpty) Text(s.repositoryRefreshHint),
             for (final pin in _directory.pins)
               ListTile(
                 leading: Icon(
@@ -961,12 +1011,18 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 onTap: _openRepositories,
               ),
           ],
+          if (_reviewed && hidden > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.sm),
+              child: Text(s.sourceInstallHidden(hidden)),
+            ),
           if (_reviewed &&
               byLanguage.isEmpty &&
               updates.isEmpty &&
               !_loading &&
               !_directoryFailed &&
-              (_warnings.isEmpty || _filters.active))
+              (_warnings.isEmpty || _filters.active) &&
+              (hidden == 0 || languages.isNotEmpty || _filters.active)) ...[
             SourceListEmpty(
               _filters.active
                   ? s.noMatchesFound
@@ -974,6 +1030,20 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                   ? s.sourceInstallNoSources
                   : s.sourceInstallNoMatches(widget.searchQuery.trim()),
             ),
+            if (_filters.active || query.isNotEmpty && widget.onClearSearch != null)
+              Center(
+                child: TextButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () {
+                          setState(() => _filters = const SourceListFilters());
+                          if (query.isNotEmpty) widget.onClearSearch?.call();
+                        },
+                  icon: const Icon(Icons.clear_rounded),
+                  label: Text(_filters.active ? s.clearFilters : s.clearSearch),
+                ),
+              ),
+          ],
           for (final lang in langKeys) ...[
             SectionHeader(
               lang,
@@ -987,6 +1057,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           onRefresh: _directoryFailed ? _load : _refresh,
           child: ListView.builder(
             key: const PageStorageKey('available-sources'),
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 4, 16, Space.section),
             itemCount: rows.length,
             itemBuilder: (_, i) {

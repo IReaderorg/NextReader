@@ -2,7 +2,7 @@
 
 ## Integrated working changes · unverified
 
-- Browse now offers inline review for a single enabled repository, keeps its reviewed catalog across tab switches in the same session and allows removal directly from an installed row. Saving a URL alone makes no network request. Multiple repositories still require a destination review.
+- Browse → Available includes installed sources, updates and confirmed removal. The overflow menu contains repository and local file setup. Saving an address stays local. Review one destination inline or confirm all enabled repositories before connecting. A successful review survives tab switches in the same unlocked session. If refresh fails, previous rows for an unchanged repository stay visible for retry, with installs and updates blocked until a fresh review.
 
 - Library, Details, Reader, source management, global search, Settings and Downloads reuse Material 3 controls. Preserve the narrow layout, large text, RTL, keyboard and E-Ink cases in the [screen inventory](docs/engineering/ireader-screen-coverage.md).
 - Layout-only edits retain the Library’s loaded pages. Book Details defers chapter refreshes while covered. Global search keeps confirmation controls accessible below the provider list. Recheck narrow selection menus, tab and cursor restoration, offline chapter availability and lock changes during a review. The app must never send a local query without explicit consent.

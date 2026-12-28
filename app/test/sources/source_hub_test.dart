@@ -632,6 +632,8 @@ void main() {
       expect(find.text('Instaladas'), findsOneWidget);
       expect(find.bySemanticsLabel('Instaladas (0)'), findsOneWidget);
       expect(find.text('Disponibles'), findsOneWidget);
+      expect(find.bySemanticsLabel('Disponibles'), findsOneWidget);
+      expect(find.bySemanticsLabel('Disponibles (0)'), findsNothing);
       expect(find.text('Installed'), findsNothing);
       expect(find.text('Available'), findsNothing);
       expect(find.text('Encuentra tu próximo libro'), findsOneWidget);
@@ -640,21 +642,61 @@ void main() {
       await tester.tap(find.byTooltip('Buscar fuentes'));
       await tester.pumpAndSettle();
       expect(find.text('Buscar fuentes instaladas'), findsOneWidget);
+      final editor = find.byType(TextField);
+      const query = 'Consulta local';
+      await tester.enterText(editor, query);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SourcesPage>(find.byType(SourcesPage)).searchQuery,
+        query,
+      );
       await tester.tap(find.text('Disponibles'));
       await tester.pumpAndSettle();
       expect(find.text('Buscar fuentes disponibles'), findsOneWidget);
-      expect(find.bySemanticsLabel('Disponibles (0)'), findsOneWidget);
+      expect(editor, findsOneWidget);
+      expect(tester.widget<TextField>(editor).controller!.text, isEmpty);
+      expect(find.bySemanticsLabel('Disponibles'), findsOneWidget);
+      expect(find.bySemanticsLabel('Disponibles (0)'), findsNothing);
+      expect(find.bySemanticsLabel('Instaladas (0)'), findsOneWidget);
       await tester.tap(find.byTooltip('Cerrar búsqueda'));
       await tester.pumpAndSettle();
       final s = tester.element(find.byTooltip('Más opciones de fuentes')).l10n;
       expect(find.byTooltip(s.sourceHubRefresh), findsNothing);
+      const add = 'Añadir repositorio';
+      const file = 'Añadir fuente o archivo .wasm';
+      final menuAdd = find.widgetWithText(PopupMenuItem<String>, add);
+      final menuFile = find.widgetWithText(PopupMenuItem<String>, file);
+      expect(find.text(add), findsOneWidget);
+      expect(menuAdd, findsNothing);
+      expect(find.text(file), findsNothing);
+      expect(find.text(s.sourceInstallLocal), findsNothing);
+
+      Future<void> openAndDismissRepository(Finder action) async {
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+        expect(find.text(s.sourceInstallUrl), findsOneWidget);
+        expect(find.text(s.repositorySave), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text(s.repositorySave), findsNothing);
+        expect(find.text(add).hitTestable(), findsOneWidget);
+      }
+
+      await openAndDismissRepository(find.text(add));
       await tester.tap(find.byTooltip('Más opciones de fuentes'));
       await tester.pumpAndSettle();
       expect(find.text(s.sourceHubSearchAll), findsNothing);
       expect(find.text(s.sourceBrowseSettings), findsOneWidget);
       expect(find.text(s.sourceMigrateFrom), findsOneWidget);
       expect(find.text('Repositorios'), findsWidgets);
-      expect(find.text('Añadir fuente o archivo .wasm'), findsOneWidget);
+      expect(find.text(file), findsOneWidget);
+      expect(menuFile.hitTestable(), findsOneWidget);
+      expect(tester.widget<PopupMenuItem<String>>(menuFile).enabled, isTrue);
+      expect(menuAdd.hitTestable(), findsOneWidget);
+      await openAndDismissRepository(menuAdd);
+      expect(find.text(file), findsNothing);
+      expect(find.bySemanticsLabel('Disponibles (0)'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

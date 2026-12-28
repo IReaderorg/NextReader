@@ -13,6 +13,57 @@ import 'repositories/release_review.dart';
 import 'shared.dart' show SourceIssueLabel, sourceRoleLabel;
 import 'source_list_filters.dart' show sourceTypesLabel;
 
+enum SourceRowAction { enable, disable, remove }
+
+/// Both lists act on the installation the user saw. A refresh can replace
+/// that installation under the same public ID while a dialog is open.
+Future<void> changeInstalledSource(
+  BuildContext context,
+  InstalledSource item,
+  SourceRowAction action, {
+  required SourceRegistry registry,
+  required bool Function() active,
+}) async {
+  bool current() {
+    if (!context.mounted || !active()) return false;
+    if (identical(registry.find(item.source.id), item)) return true;
+    notify(context, context.l10n.sourceRecoveryUnavailable);
+    return false;
+  }
+
+  if (!current()) return;
+  final removing = action == SourceRowAction.remove;
+  if (removing) {
+    final s = context.l10n;
+    final accepted = await confirmReaderAction(
+      context,
+      s.sourceHubRemoveTitle(item.source.name),
+      s.sourceHubRemoveDetail,
+    );
+    if (!accepted || !current()) return;
+  }
+  try {
+    await registry.load();
+    if (!current()) return;
+    if (removing) {
+      await registry.remove(item.source.id);
+    } else {
+      await registry.enable(item.source.id, action == SourceRowAction.enable);
+    }
+  } catch (error) {
+    if (!context.mounted || !active()) return;
+    final s = context.l10n;
+    notify(
+      context,
+      SourceFailure.reason(error) == SourceIssue.dependencyConflict
+          ? s.sourceRecoveryDependencyConflict
+          : removing
+          ? s.sourceHubRemoveFailed
+          : s.sourceHubChangeFailed,
+    );
+  }
+}
+
 class SourceInstallProgress extends StatelessWidget {
   const SourceInstallProgress(this.label, {super.key});
 

@@ -1699,6 +1699,7 @@ class _SourcesHubState extends State<_SourcesHub> {
   }
 
   Future<void> _browseSettings() async {
+    final pins = sourceRepositories.pins;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (context) => Scaffold(
@@ -1713,23 +1714,26 @@ class _SourcesHubState extends State<_SourcesHub> {
         ),
       ),
     );
-    if (mounted && _tab == 0) await _load(refresh: true);
+    if (!mounted) return;
+    if (_tab == 0) {
+      await _load(refresh: true);
+    } else if (!identical(pins, sourceRepositories.pins)) {
+      setState(() => _refreshTick++);
+    }
   }
 
-  Future<void> _openAddSource() async {
-    final pins = sourceRepositories.pins;
-    final ok = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) =>
-            AddSourcePage(registry: _registry, onSave: widget.onSave),
-      ),
-    );
-    if (mounted && ok == true) {
-      notify(context, context.l10n.sourceReportInstalled);
-      if (_tab == 0 || !identical(pins, sourceRepositories.pins)) {
-        setState(() => _refreshTick++);
+  void _selectTab(int index, {bool repositoryAdded = false}) {
+    if (!mounted || (index == _tab && !repositoryAdded)) return;
+    setState(() {
+      // A query for an installed source must not silently narrow the catalog.
+      _search.clear();
+      if (repositoryAdded) {
+        _searching = false;
+        _available = null;
+        _refreshTick++;
       }
-    }
+      _tab = index;
+    });
   }
 
   Future<void> _openRepositories() async {
@@ -1768,9 +1772,7 @@ class _SourcesHubState extends State<_SourcesHub> {
                 : const Duration(milliseconds: 120),
             child: InkWell(
               borderRadius: Space.control,
-              onTap: () {
-                if (!active) setState(() => _tab = index);
-              },
+              onTap: () => _selectTab(index),
               child: ExcludeSemantics(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
@@ -1893,7 +1895,18 @@ class _SourcesHubState extends State<_SourcesHub> {
                       );
                     }
                     if (value == 'repos') unawaited(_openRepositories());
-                    if (value == 'add') unawaited(_openAddSource());
+                    if (value == 'add' || value == 'repository') {
+                      unawaited(
+                        openSourceSetup(
+                          context,
+                          local: value == 'add',
+                          registry: _registry,
+                          onSave: widget.onSave,
+                          onRepositoryAdded: () =>
+                              _selectTab(1, repositoryAdded: true),
+                        ),
+                      );
+                    }
                   },
                   itemBuilder: (_) => [
                     if (_tab == 0 && compact)
@@ -1909,6 +1922,10 @@ class _SourcesHubState extends State<_SourcesHub> {
                     PopupMenuItem(
                       value: 'migrate',
                       child: Text(strings.sourceMigrateFrom),
+                    ),
+                    PopupMenuItem(
+                      value: 'repository',
+                      child: Text(strings.repositoryAdd),
                     ),
                     PopupMenuItem(
                       value: 'repos',
@@ -1949,11 +1966,9 @@ class _SourcesHubState extends State<_SourcesHub> {
                   ? SourcesPage(
                       key: const ValueKey('sources-discover'),
                       discover: true,
-                      onRepositoryAdded: () => setState(() {
-                        _tab = 1;
-                        _search.clear();
-                        _searching = false;
-                      }),
+                      onRepositoryAdded: () =>
+                          _selectTab(1, repositoryAdded: true),
+                      onShowAvailable: () => _selectTab(1),
                       registry: _registry,
                       refreshSignal: _refreshTick,
                       searchQuery: _search.text,
@@ -1966,10 +1981,11 @@ class _SourcesHubState extends State<_SourcesHub> {
                       searchQuery: _search.text,
                       refreshSignal: _refreshTick,
                       initialCatalog: catalog,
+                      onClearSearch: closeSearch,
                       onCatalogChanged: (items) {
                         if (!mounted || _tab != 1) return;
                         setState(() {
-                          _available = items == null
+                          _available = items == null || items.isEmpty
                               ? null
                               : (
                                   items: items,

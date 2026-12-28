@@ -21,6 +21,7 @@ import 'installed_source_tile.dart';
 import 'shared.dart';
 import 'source_badge.dart';
 import 'source_health_section.dart' show sourceHealthLabel;
+import 'source_install_controls.dart';
 import 'source_list_filters.dart';
 import 'source_report_sheet.dart';
 import 'source_settings_page.dart';
@@ -37,6 +38,7 @@ class SourcesPage extends StatefulWidget {
     this.pinsStore,
     this.registry,
     this.onRepositoryAdded,
+    this.onShowAvailable,
   });
   final bool discover;
   final SaveSelection onSave;
@@ -45,6 +47,7 @@ class SourcesPage extends StatefulWidget {
   final SourcePinsStore? pinsStore;
   final SourceRegistry? registry;
   final VoidCallback? onRepositoryAdded;
+  final VoidCallback? onShowAvailable;
 
   @override
   State<SourcesPage> createState() => _SourcesPageState();
@@ -215,32 +218,14 @@ class _SourcesPageState extends State<SourcesPage> {
     }
   }
 
-  Future<void> _apply(
-    InstalledSource item,
-    Future<void> Function(SourceRegistry) change, {
-    bool removing = false,
-  }) async {
-    if (!_current(item)) return;
-    final registry = _registry;
-    final active = _activeSession();
-    try {
-      // Wait for any pending reload before dispatching an ID-only change.
-      await registry.load();
-      if (!active() || !_current(item)) return;
-      await change(registry);
-    } catch (error) {
-      if (!mounted || !active()) return;
-      final s = context.l10n;
-      notify(
+  Future<void> _apply(InstalledSource item, SourceRowAction action) =>
+      changeInstalledSource(
         context,
-        SourceFailure.reason(error) == SourceIssue.dependencyConflict
-            ? s.sourceRecoveryDependencyConflict
-            : removing
-            ? s.sourceHubRemoveFailed
-            : s.sourceHubChangeFailed,
+        item,
+        action,
+        registry: _registry,
+        active: _activeSession(),
       );
-    }
-  }
 
   bool _current(InstalledSource item) {
     if (!mounted ||
@@ -347,7 +332,10 @@ class _SourcesPageState extends State<SourcesPage> {
     );
     if (!mounted || action == null || !current()) return;
     if (action == 'toggle') {
-      return _apply(item, (store) => store.enable(source.id, !item.enabled));
+      return _apply(
+        item,
+        item.enabled ? SourceRowAction.disable : SourceRowAction.enable,
+      );
     }
     if (action == 'browse') return _open(item);
     if (action == 'settings') {
@@ -363,20 +351,7 @@ class _SourcesPageState extends State<SourcesPage> {
     if (action == 'refresh' && item.repository != null) {
       return _install(item.repository!);
     }
-    if (action == 'remove') await _remove(item);
-  }
-
-  Future<void> _remove(InstalledSource item) async {
-    if (!_current(item)) return;
-    final active = _activeSession();
-    final s = context.l10n;
-    final accepted = await confirmReaderAction(
-      context,
-      s.sourceHubRemoveTitle(item.source.name),
-      s.sourceHubRemoveDetail,
-    );
-    if (!accepted || !active() || !_current(item)) return;
-    await _apply(item, (store) => store.remove(item.source.id), removing: true);
+    if (action == 'remove') await _apply(item, SourceRowAction.remove);
   }
 
   @override
@@ -445,21 +420,30 @@ class _SourcesPageState extends State<SourcesPage> {
       onChanged: (value) => setState(() => _filters = value),
     );
     final registry = _registry;
+    final hub = discover && widget.onShowAvailable != null;
     final add = Wrap(
       spacing: Space.sm,
       runSpacing: Space.sm,
       alignment: WrapAlignment.center,
       children: [
         if (!discover && allEntries.isNotEmpty) filters,
-        ...sourceSetupActions(
-          context,
-          registry: registry,
-          ownerActive: () => mounted && identical(registry, _registry),
-          onRepositoryAdded: widget.onRepositoryAdded,
-          onSave: widget.onSave,
-        ),
+        if (hub && sourceRepositories.pins.any((pin) => pin.enabled))
+          FilledButton.icon(
+            onPressed: widget.onShowAvailable,
+            icon: const Icon(Icons.explore_outlined),
+            label: Text(s.sourceHubAvailable),
+          )
+        else
+          ...sourceSetupActions(
+            context,
+            registry: registry,
+            ownerActive: () => mounted && identical(registry, _registry),
+            onRepositoryAdded: widget.onRepositoryAdded,
+            onSave: widget.onSave,
+            includeFile: !hub,
+          ),
         if (_registry.showAdult) const AdultAccessButton(),
-        if (!discover || allEntries.isEmpty)
+        if (!hub && (!discover || allEntries.isEmpty))
           OutlinedButton.icon(
             icon: const Icon(Icons.dns_outlined),
             label: Text(s.sourceInstallRepositories),
@@ -510,11 +494,13 @@ class _SourcesPageState extends State<SourcesPage> {
         discover: browse,
         isPinned: _pinned.contains(source.id),
         togglePin: () => _togglePin(item),
-        setEnabled: (value) =>
-            _apply(item, (store) => store.enable(source.id, value)),
+        setEnabled: (value) => _apply(
+          item,
+          value ? SourceRowAction.enable : SourceRowAction.disable,
+        ),
         onTap: () => browse ? _open(item) : _manage(item),
         onLongPress: () => _manage(item),
-        onRemove: () => _remove(item),
+        onRemove: () => _apply(item, SourceRowAction.remove),
       );
     }
 
