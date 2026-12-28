@@ -17,9 +17,14 @@ crate-type = ["cdylib"]
 omnira_source_sdk.workspace = true
 ```
 
-For an independent crate, copy the pinned Git dependency from the
-[source workspace](https://github.com/IReaderorg/Omnira-sources/blob/main/Cargo.toml) into your dependencies. Keep the SDK revision
-and Cargo lock together. With the [pinned toolchain](https://github.com/IReaderorg/Omnira-sources/blob/main/rust-toolchain.toml), WASM target
+For an independent crate, install the [published SDK](https://crates.io/crates/omnira_source_sdk)
+with the same version as the source workspace.
+
+```sh
+cargo add omnira_source_sdk@=0.1.0
+```
+
+Keep the SDK version and Cargo lock together. With the [pinned toolchain](https://github.com/IReaderorg/Omnira-sources/blob/main/rust-toolchain.toml), WASM target
 and locked dependencies available, run this from the guest crate.
 
 ```sh
