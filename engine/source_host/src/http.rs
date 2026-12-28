@@ -5,6 +5,7 @@ use omnira_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 pub use url::Url;
 
@@ -163,7 +164,7 @@ pub struct ControlledRequest<'a> {
     pub body: Option<&'a [u8]>,
     pub timeout: Duration,
     pub max_bytes: usize,
-    pub cancelled: &'a std::sync::atomic::AtomicBool,
+    pub cancelled: &'a AtomicBool,
 }
 
 /// Shared choice for the native HTTP adapters and the headless HTTPS listener.
@@ -226,6 +227,33 @@ impl BrowserTransport {
             .map_err(|_| "downloads.network".into())
     }
 
+    // Never forward transport diagnostics. Even a failed request may carry a
+    // private URL. Cancellation takes precedence if it arrived during I/O.
+    fn transfer_error(cancelled: &AtomicBool, timed_out: bool) -> &'static str {
+        if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+            extended::CANCELLED
+        } else if timed_out {
+            extended::TIMEOUT
+        } else {
+            "source.network"
+        }
+    }
+
+    fn read_error(
+        cancelled: &AtomicBool,
+        error: &std::io::Error,
+        deadline_reached: bool,
+    ) -> &'static str {
+        // A blocking body read can wrap the reqwest timeout in an I/O error.
+        let timed_out = deadline_reached
+            || error.kind() == std::io::ErrorKind::TimedOut
+            || error
+                .get_ref()
+                .and_then(|cause| cause.downcast_ref::<reqwest::Error>())
+                .is_some_and(reqwest::Error::is_timeout);
+        Self::transfer_error(cancelled, timed_out)
+    }
+
     fn builder() -> reqwest::blocking::ClientBuilder {
         // Ensure rustls has the ring crypto provider installed (idempotent).
         #[allow(deprecated)]
@@ -266,7 +294,7 @@ impl HttpTransport for BrowserTransport {
         timeout: Duration,
         max_bytes: usize,
     ) -> Result<RawHttpResponse, String> {
-        let cancelled = std::sync::atomic::AtomicBool::new(false);
+        let cancelled = AtomicBool::new(false);
         self.send_controlled(&ControlledRequest {
             url,
             method,
@@ -312,7 +340,10 @@ impl HttpTransport for BrowserTransport {
             req = req.body(body.to_vec());
         }
 
-        let mut resp = req.send().map_err(|_| "source.unavailable")?;
+        let started = std::time::Instant::now();
+        let mut resp = req
+            .send()
+            .map_err(|error| Self::transfer_error(hop.cancelled, error.is_timeout()))?;
         let status = resp.status().as_u16();
         if status == 101
             || resp
@@ -337,7 +368,9 @@ impl HttpTransport for BrowserTransport {
             if hop.cancelled.load(Ordering::Relaxed) {
                 return Err("source.cancelled".into());
             }
-            let n = resp.read(&mut chunk).map_err(|_| "source.unavailable")?;
+            let n = resp.read(&mut chunk).map_err(|error| {
+                Self::read_error(hop.cancelled, &error, started.elapsed() >= hop.timeout)
+            })?;
             if n == 0 {
                 break;
             }
@@ -382,7 +415,7 @@ impl HttpTransport for BrowserTransport {
         }
         let mut response = request
             .send()
-            .map_err(|e| if e.is_timeout() { TIMEOUT } else { UNAVAILABLE })?;
+            .map_err(|error| Self::transfer_error(req.cancelled, error.is_timeout()))?;
         if response.headers().len() > 96 {
             return Err(LIMIT.into());
         }
@@ -419,12 +452,8 @@ impl HttpTransport for BrowserTransport {
                 return Err(TIMEOUT.into());
             }
             let cap = chunk.len().min(left.saturating_add(1));
-            let n = response.read(&mut chunk[..cap]).map_err(|_| {
-                if Instant::now() >= deadline {
-                    TIMEOUT
-                } else {
-                    UNAVAILABLE
-                }
+            let n = response.read(&mut chunk[..cap]).map_err(|error| {
+                Self::read_error(req.cancelled, &error, Instant::now() >= deadline)
             })?;
             if n > left {
                 return Err(LIMIT.into());
@@ -830,4 +859,30 @@ fn is_supported_image(bytes: &[u8]) -> bool {
     let is_gif = bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a");
     let is_webp = bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP";
     is_jpeg || is_png || is_gif || is_webp
+}
+
+#[cfg(test)]
+mod browser_transport_tests {
+    use super::*;
+    use std::io::{Error, ErrorKind};
+
+    #[test]
+    fn transfer_failures_keep_timeout_and_cancellation_without_diagnostics() {
+        let cancelled = AtomicBool::new(false);
+        let reset = Error::new(ErrorKind::ConnectionReset, "private request detail");
+        let timeout = Error::from(ErrorKind::TimedOut);
+        let send = |expired| BrowserTransport::transfer_error(&cancelled, expired);
+        let read =
+            |error: &Error, expired| BrowserTransport::read_error(&cancelled, error, expired);
+
+        assert_eq!(send(false), "source.network");
+        assert_eq!(send(true), "source.timeout");
+        assert_eq!(read(&reset, false), "source.network");
+        assert_eq!(read(&timeout, false), "source.timeout");
+        assert_eq!(read(&reset, true), "source.timeout");
+
+        cancelled.store(true, std::sync::atomic::Ordering::Release);
+        assert_eq!(send(false), "source.cancelled");
+        assert_eq!(read(&timeout, true), "source.cancelled");
+    }
 }

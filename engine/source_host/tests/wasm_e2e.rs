@@ -769,6 +769,36 @@ fn signed_in_pages_follow_the_active_session_and_current_approval() {
 }
 
 #[test]
+fn sandbox_distinguishes_fuel_exhaustion_from_deadline_and_cancellation() {
+    let wasm = load_fixture_wasm();
+    let host = WasmSourceHost::default();
+    let mut ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+    // Warm the same module with a bounded guest call that needs no HTTP.
+    let listings = host.listings(&wasm, &mut ctx).expect("offline listings");
+    assert_eq!(listings.len(), 2);
+
+    let fuel = ctx.limits.max_fuel;
+    ctx.limits.max_fuel = 0;
+    let exhausted = host
+        .listings(&wasm, &mut ctx)
+        .expect_err("no guest instruction budget");
+    assert_eq!(exhausted, "source.limit");
+
+    ctx.limits.max_fuel = fuel;
+    ctx.limits.deadline = std::time::Duration::ZERO;
+    let expired = host
+        .listings(&wasm, &mut ctx)
+        .expect_err("elapsed deadline with full fuel");
+    assert_eq!(expired, "source.timeout");
+
+    ctx.cancelled.store(true, Ordering::Relaxed);
+    let cancelled = host
+        .listings(&wasm, &mut ctx)
+        .expect_err("cancellation takes precedence over the deadline");
+    assert_eq!(cancelled, "source.cancelled");
+}
+
+#[test]
 fn sandbox_stops_infinite_loops_memory_bombs_ssrf_and_cancellation() {
     let wasm = load_fixture_wasm();
     let host = WasmSourceHost::default();
@@ -782,7 +812,7 @@ fn sandbox_stops_infinite_loops_memory_bombs_ssrf_and_cancellation() {
     let loop_err = host
         .search(&wasm, "__trigger_infinite_loop__", 1, Vec::new(), &mut ctx)
         .expect_err("infinite loop must fail");
-    assert!(loop_err.contains("fuel"), "unexpected error: {loop_err}");
+    assert_eq!(loop_err, "source.limit", "guest loop must run out of fuel");
 
     // 2. Memory bomb stopped by linear memory ResourceLimiter
     let mut mem_ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));

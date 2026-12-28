@@ -357,9 +357,8 @@ fn only_a_scoped_provider_can_nominate_ungranted_video_and_caption_hosts() {
         ..Request::default()
     };
     let policy = crate::policy::NetworkPolicy::strict(Vec::new());
-    let check = |page: &Value, lookup| {
-        checked_response(page.to_string().as_bytes(), &req, &policy, lookup)
-    };
+    let check =
+        |page: &Value, lookup| checked_response(page.to_string().as_bytes(), &req, &policy, lookup);
     let video = json!({"key":"v","kind":"video","label":"HD","url":"https://cdn.test/v.m3u8"});
     let caption = json!({"key":"c","kind":"subtitle","label":"EN","url":"https://cc.test/v.vtt"});
     let page = json!({
@@ -375,7 +374,7 @@ fn only_a_scoped_provider_can_nominate_ungranted_video_and_caption_hosts() {
     assert!(check(&page, Lookup::Standard).is_err());
     let reject = |pointer: &str, value| {
         let mut bad = page.clone();
-        *bad.pointer_mut(pointer).unwrap() = value;
+        *bad.pointer_mut(pointer).expect("existing test field") = value;
         assert!(check(&bad, Lookup::Provider).is_err());
     };
     for url in [
@@ -415,7 +414,10 @@ fn only_a_scoped_provider_can_nominate_ungranted_video_and_caption_hosts() {
 #[cfg(test)]
 #[test]
 fn only_negotiated_service_catalogs_can_list_films_and_episodes_without_a_stream() {
-    let request = Request { work_key: "work".into(), ..Request::default() };
+    let request = Request {
+        work_key: "work".into(),
+        ..Request::default()
+    };
     let policy = crate::policy::NetworkPolicy::strict(Vec::new());
     let check = |part: &str, segments: serde_json::Value, lookup| {
         let data = serde_json::json!({
@@ -432,7 +434,14 @@ fn only_negotiated_service_catalogs_can_list_films_and_episodes_without_a_stream
         assert!(check(kind, serde_json::json!([]), Lookup::ResolvePlaybackServices).is_ok());
         assert!(check(kind, serde_json::json!([]), Lookup::ResolvePlayback).is_err());
     }
-    assert!(check("track", serde_json::json!([]), Lookup::ResolvePlaybackServices).is_err());
+    assert!(
+        check(
+            "track",
+            serde_json::json!([]),
+            Lookup::ResolvePlaybackServices
+        )
+        .is_err()
+    );
     let invalid = serde_json::json!([{"key":"v", "kind":"video","tracks":[]}]);
     assert!(check("episode", invalid, Lookup::ResolvePlaybackServices).is_err());
 }

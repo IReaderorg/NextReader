@@ -32,7 +32,9 @@ pub(super) fn provider(
     if policy.allow_loopback || !policy.cover_origins.is_empty() {
         return Err(DENIED.into());
     }
-    let url = policy.validate_cached_url(origin, false).map_err(|_| DENIED)?;
+    let url = policy
+        .validate_cached_url(origin, false)
+        .map_err(|_| DENIED)?;
     if NetworkPolicy::reviewable_origin(&url).as_deref() != Ok(origin.as_str()) {
         return Err(DENIED.into());
     }
@@ -56,7 +58,10 @@ pub(super) fn scoped(
     if manifest != url.as_str()
         || url.query().is_some()
         || base.split('/').skip(1).any(|segment| {
-            segment.is_empty() || !segment.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            segment.is_empty()
+                || !segment
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         })
     {
         return Err(DENIED.into());
@@ -80,7 +85,11 @@ fn coordinates(id: &str) -> Option<usize> {
     if head.is_empty() || head.len() - number.len() > 12 {
         return None;
     }
-    let work = if number.is_empty() { fields.next()? } else { number };
+    let work = if number.is_empty() {
+        fields.next()?
+    } else {
+        number
+    };
     if !digits(work) {
         return None;
     }
@@ -99,7 +108,9 @@ fn coordinates(id: &str) -> Option<usize> {
 // conversation with another service through its manifest or a subtitle URL.
 fn targets(target: &str) -> Result<Vec<String>, String> {
     let (kind, raw) = target.split_once('.').ok_or(DENIED)?;
-    let (native, alias) = raw.split_once(".alt.").map_or((raw, None), |(a, b)| (a, Some(b)));
+    let (native, alias) = raw
+        .split_once(".alt.")
+        .map_or((raw, None), |(a, b)| (a, Some(b)));
     let id = native.replace('.', ":");
     let count = coordinates(&id).ok_or(DENIED)?;
     let mut entries = vec![format!("{kind}/{id}.json")];
@@ -181,11 +192,7 @@ impl HttpTransport for Playback {
                 .iter()
                 .map(|(name, value)| (name.as_str(), value.as_str()))
                 .eq(DEFAULT_HEADERS.iter().copied());
-        if req.method != "GET"
-            || req.body.is_some()
-            || !anonymous
-            || !self.resource(req.url)
-        {
+        if req.method != "GET" || req.body.is_some() || !anonymous || !self.resource(req.url) {
             return Err(DENIED.into());
         }
         // Keep the caller's single-hop client, DNS policy, cancellation and
@@ -196,6 +203,14 @@ impl HttpTransport for Playback {
         }
         if reply.body.len() > req.max_bytes {
             return Err("source.limit".into());
+        }
+        // This explicit interstitial signal vanishes with the other private
+        // response headers. Never infer a challenge from a denial or outage.
+        if reply.headers.iter().any(|(name, value)| {
+            name.eq_ignore_ascii_case("cf-mitigated")
+                && value.trim().eq_ignore_ascii_case("challenge")
+        }) {
+            return Err("source.verification".into());
         }
         reply
             .headers
@@ -216,7 +231,7 @@ impl HttpTransport for Playback {
 mod tests {
     use super::*;
 
-    struct Reply(u16);
+    struct Reply(u16, Option<&'static str>);
 
     impl HttpTransport for Reply {
         fn send_once(
@@ -228,9 +243,13 @@ mod tests {
             _timeout: Duration,
             _max_bytes: usize,
         ) -> Result<RawHttpResponse, String> {
+            let mut headers = vec![("Set-Cookie".into(), "fixture=1".into())];
+            if let Some(value) = self.1 {
+                headers.push(("CF-Mitigated".into(), value.into()));
+            }
             Ok(RawHttpResponse {
                 status: self.0,
-                headers: vec![("Set-Cookie".into(), "fixture=1".into())],
+                headers,
                 body: vec![],
             })
         }
@@ -241,7 +260,12 @@ mod tests {
         use crate::runtime::playback_provider_title;
 
         let allowed = |policy: NetworkPolicy| {
-            provider(Arc::new(Reply(200)), &policy, Arc::new(AtomicBool::new(false))).is_ok()
+            provider(
+                Arc::new(Reply(200, None)),
+                &policy,
+                Arc::new(AtomicBool::new(false)),
+            )
+            .is_ok()
         };
         let origin = "https://resolver.test";
         assert!(allowed(NetworkPolicy::strict(vec![origin.into()])));
@@ -259,7 +283,10 @@ mod tests {
             assert!(!allowed(NetworkPolicy::strict(vec![other.into()])));
         }
         assert!(!allowed(NetworkPolicy::strict(vec![])));
-        assert!(!allowed(NetworkPolicy::strict(vec![origin.into(), origin.into()])));
+        assert!(!allowed(NetworkPolicy::strict(vec![
+            origin.into(),
+            origin.into()
+        ])));
         assert!(!allowed(NetworkPolicy::for_local_test(vec![origin.into()])));
         let covers = NetworkPolicy::strict(vec![origin.into()])
             .with_cover_origins(vec!["https://images.test".into()]);
@@ -282,19 +309,53 @@ mod tests {
     }
 
     #[test]
+    fn explicit_challenge_is_typed_without_exposing_provider_headers() {
+        let origin = "https://resolver.test";
+        let url = Url::parse("https://resolver.test/stream").expect("valid challenge URL");
+        let send = |status, evidence| {
+            let transport = provider(
+                Arc::new(Reply(status, evidence)),
+                &NetworkPolicy::strict(vec![origin.into()]),
+                Arc::new(AtomicBool::new(false)),
+            )?;
+            transport.send_once(&url, "GET", &[], None, Duration::from_secs(2), 128)
+        };
+        for status in [200, 403, 503] {
+            assert_eq!(
+                send(status, Some(" Challenge ")).expect_err("challenge must stop lookup"),
+                "source.verification"
+            );
+            for evidence in [None, Some("not-a-challenge")] {
+                let reply = send(status, evidence).expect("ordinary status should pass");
+                assert_eq!(reply.status, status);
+                assert!(reply.headers.is_empty());
+            }
+        }
+        assert_eq!(
+            send(302, Some("challenge")).expect_err("redirect must be denied"),
+            DENIED
+        );
+    }
+
+    #[test]
     fn provider_accepts_encoded_queries_without_credentials_or_hops() {
         let origin = "https://resolver.test";
         let send = |status, raw, method, headers: &[(String, String)], body: Option<&[u8]>| {
             let transport = provider(
-                Arc::new(Reply(status)),
+                Arc::new(Reply(status, None)),
                 &NetworkPolicy::strict(vec![origin.into()]),
                 Arc::new(AtomicBool::new(false)),
             )?;
-            let url = Url::parse(raw).unwrap();
+            let url = Url::parse(raw).expect("syntactically valid URL");
             transport.send_once(&url, method, headers, body, Duration::from_secs(2), 128)
         };
         let api = "https://resolver.test/api-v1/stream/ab:12.json?title=%C3%A9+%26+x%2Fy&part=3";
-        assert!(send(200, api, "GET", &[], None).unwrap().headers.is_empty());
+        assert!(
+            send(200, api, "GET", &[], None)
+                .expect("approved request")
+                .headers
+                .is_empty()
+        );
         for raw in [
             "https://resolver.test.other.test/",
             "http://resolver.test/api",
@@ -304,15 +365,27 @@ mod tests {
             "https://resolver.test/api%2Fmore",
             "https://resolver.test/api?query#fragment",
         ] {
-            assert_eq!(send(200, raw, "GET", &[], None).unwrap_err(), DENIED);
+            assert_eq!(
+                send(200, raw, "GET", &[], None).expect_err("unsafe URL"),
+                DENIED
+            );
         }
         for name in ["Authorization", "Cookie", "Referer", "X-Custom"] {
             let headers = [(name.into(), "fixture".into())];
-            assert_eq!(send(200, api, "GET", &headers, None).unwrap_err(), DENIED);
+            assert_eq!(
+                send(200, api, "GET", &headers, None).expect_err("unexpected request header"),
+                DENIED
+            );
         }
-        assert_eq!(send(200, api, "POST", &[], None).unwrap_err(), DENIED);
-        assert_eq!(send(200, api, "GET", &[], Some(b"x")).unwrap_err(), DENIED);
-        assert_eq!(send(302, api, "GET", &[], None).unwrap_err(), DENIED);
+        assert_eq!(send(200, api, "POST", &[], None).expect_err("POST"), DENIED);
+        assert_eq!(
+            send(200, api, "GET", &[], Some(b"x")).expect_err("GET with a body"),
+            DENIED
+        );
+        assert_eq!(
+            send(302, api, "GET", &[], None).expect_err("redirect"),
+            DENIED
+        );
     }
 
     #[test]
@@ -320,12 +393,15 @@ mod tests {
         let manifest = "https://service.test/v1/manifest.json";
         let send = |status, path: &str, headers: &[(String, String)]| {
             let transport = scoped(
-                Arc::new(Reply(status)),
+                Arc::new(Reply(status, None)),
                 manifest,
                 "anime.abc.123.2.alt.ab123.1.2",
                 Arc::new(AtomicBool::new(false)),
             )?;
-            let url = Url::parse(manifest).unwrap().join(path).unwrap();
+            let url = Url::parse(manifest)
+                .expect("valid manifest")
+                .join(path)
+                .expect("valid relative reference");
             transport.send_once(&url, "GET", headers, None, Duration::from_secs(2), 128)
         };
         for path in [
@@ -334,7 +410,12 @@ mod tests {
             "stream/series/ab123:1:2.json",
             "subtitles/anime/abc:123:2.json",
         ] {
-            assert!(send(200, path, &[]).unwrap().headers.is_empty());
+            assert!(
+                send(200, path, &[])
+                    .expect("approved resource")
+                    .headers
+                    .is_empty()
+            );
         }
         for path in [
             "//service.test.other.test/v1/manifest.json",
@@ -348,24 +429,36 @@ mod tests {
             "stream/series/ab123::2.json",
             "stream/anime/abc:123:2/extra.json",
         ] {
-            assert_eq!(send(200, path, &[]).unwrap_err(), DENIED);
+            assert_eq!(
+                send(200, path, &[]).expect_err("out-of-scope resource"),
+                DENIED
+            );
         }
         let custom = [("Authorization".into(), "fixture".into())];
-        assert_eq!(send(200, manifest, &custom).unwrap_err(), DENIED);
-        assert_eq!(send(307, manifest, &[]).unwrap_err(), DENIED);
+        assert_eq!(
+            send(200, manifest, &custom).expect_err("custom headers"),
+            DENIED
+        );
+        assert_eq!(send(307, manifest, &[]).expect_err("redirect"), DENIED);
         assert!(targets("movie.ab123").is_ok());
         assert!(targets("series.ab123.2.1").is_ok());
         assert!(targets("series.ab123.2").is_err());
         assert!(targets("movie.ab123.alt.ab456").is_err());
         let stopped = scoped(
-            Arc::new(Reply(200)),
+            Arc::new(Reply(200, None)),
             manifest,
             "movie.ab123",
             Arc::new(AtomicBool::new(true)),
-        ).unwrap();
+        )
+        .expect("valid service scope");
         let reply = stopped.send_once(
-            &Url::parse(manifest).unwrap(), "GET", &[], None, Duration::from_secs(2), 128,
+            &Url::parse(manifest).expect("valid manifest"),
+            "GET",
+            &[],
+            None,
+            Duration::from_secs(2),
+            128,
         );
-        assert_eq!(reply.unwrap_err(), "source.cancelled");
+        assert_eq!(reply.expect_err("cancelled lookup"), "source.cancelled");
     }
 }

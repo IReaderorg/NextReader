@@ -228,8 +228,8 @@ impl SourceContext {
         if self.cancelled.load(Ordering::Relaxed) {
             return Err("source.cancelled".into());
         }
-        if started_at.elapsed() > self.limits.deadline {
-            return Err("source operation timed out".into());
+        if started_at.elapsed() >= self.limits.deadline {
+            return Err("source.timeout".into());
         }
         Ok(())
     }
@@ -1061,7 +1061,8 @@ impl WasmSourceHost {
                             return Err("source.permission".into());
                         }
                         let name = url.domain().ok_or("source.permission")?;
-                        ctx.settings.insert(format!("playback.service.{slot}"), name.into());
+                        ctx.settings
+                            .insert(format!("playback.service.{slot}"), name.into());
                     }
                 }
                 PlaybackAccess::Selected { slot, manifest } => {
@@ -1073,22 +1074,26 @@ impl WasmSourceHost {
                     {
                         return Err("source.permission".into());
                     }
-                    let url = ctx.policy.validate_cached_url(manifest, false)
+                    let url = ctx
+                        .policy
+                        .validate_cached_url(manifest, false)
                         .map_err(|_| "source.permission")?;
-                    let origin = NetworkPolicy::reviewable_origin(&url)
-                        .map_err(|_| "source.permission")?;
+                    let origin =
+                        NetworkPolicy::reviewable_origin(&url).map_err(|_| "source.permission")?;
                     if ctx.policy.approved_origins.first() != Some(&origin) {
                         return Err("source.permission".into());
                     }
                     let origins = serde_json::to_string(&ctx.policy.approved_origins)
                         .map_err(|_| INVALID_RESPONSE)?;
-                    ctx.settings.insert("playback.manifest".into(), manifest.into());
+                    ctx.settings
+                        .insert("playback.manifest".into(), manifest.into());
                     ctx.settings.insert("playback.origins".into(), origins);
                     // Media origins may be returned to the player. They are
                     // never request origins for the resolver itself.
                     ctx.policy = NetworkPolicy::strict(vec![origin]);
                     ctx.limits.max_redirects = 0;
-                    let target = request.work_key
+                    let target = request
+                        .work_key
                         .strip_prefix(&format!("links.v1.svc.{slot}."))
                         .ok_or("source.permission")?;
                     resolver.transport = playback::scoped(
@@ -1227,9 +1232,8 @@ impl WasmSourceHost {
         max_reply: usize,
         digest: Option<&str>,
     ) -> Result<Vec<u8>, String> {
-        if ctx.cancelled.load(Ordering::Relaxed) {
-            return Err("source.cancelled".into());
-        }
+        let started_at = Instant::now();
+        ctx.check_alive(started_at)?;
 
         let max_memory_bytes = ctx.limits.max_memory_bytes;
         let max_fuel = ctx.limits.max_fuel;
@@ -1243,7 +1247,7 @@ impl WasmSourceHost {
             ctx,
             html: HtmlTable::new(),
             requests_made: 0,
-            started_at: Instant::now(),
+            started_at,
         };
 
         let mut store = Store::new(&self.engine, state);
@@ -1257,7 +1261,7 @@ impl WasmSourceHost {
 
         let instance = linker
             .instantiate_and_start(&mut store, module)
-            .map_err(|e| format!("failed instantiating WASM module: {e}"))?;
+            .map_err(|e| map_trap_error("failed instantiating WASM module", e))?;
 
         let abi_fn = instance
             .get_typed_func::<(), u32>(&store, "omnira_abi_version")
@@ -1449,11 +1453,12 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn map_trap_error(prefix: &str, err: wasmi::Error) -> String {
-    let text = err.to_string();
-    if text.contains("all fuel consumed") || text.contains("out of fuel") {
-        format!("{prefix}: CPU fuel limit exceeded (possible infinite loop)")
+    // Only a typed VM trap identifies a spent CPU budget. Other traps
+    // retain their stage for the CLI and must not become guest error codes.
+    if err.as_trap_code() == Some(wasmi::TrapCode::OutOfFuel) {
+        "source.limit".into()
     } else {
-        format!("{prefix}: {text}")
+        format!("{prefix}: {err}")
     }
 }
 
@@ -1474,7 +1479,7 @@ fn write_guest_bytes(
     let len = i32::try_from(bytes.len()).map_err(|_| "payload too large".to_string())?;
     let ptr = alloc
         .call(&mut *store, len)
-        .map_err(|e| format!("guest allocation failed: {e}"))?;
+        .map_err(|e| map_trap_error("guest allocation failed", e))?;
     if ptr == 0 {
         return Err("guest allocation returned null".into());
     }
