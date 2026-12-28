@@ -1,0 +1,138 @@
+name: Signed Omnira release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "omnira-release-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.repository == 'IReaderorg/Omnira' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require a version tag on a main commit
+        run: |
+          python3 -B tool/release.py check
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Check packaging and disposable signatures
+        run: python3 -B -m unittest discover -s tool -p test_release.py
+
+  verify:
+    needs: candidate
+    uses: ./.github/workflows/verify.yml
+
+  cli:
+    needs: candidate
+    uses: ./.github/workflows/cli.yml
+
+  reader:
+    needs: candidate
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [android, windows]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+          cache-path: '${{ runner.temp }}/flutter-sdk'
+          pub-cache-path: '${{ runner.temp }}/pub-cache'
+      - name: Build and inspect the ARM64 reader
+        if: matrix.target == 'android'
+        run: |
+          ./tool/dev.ps1 apk -Release
+          ./tool/check-android-package.ps1 -Arm64Release -Apk app/build/app/outputs/flutter-apk/app-release.apk
+      - name: Build the portable Windows x64 reader
+        if: matrix.target == 'windows'
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          flutter build windows --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code -- pubspec.lock
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B ../tool/release.py windows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: "reader-${{ matrix.target }}"
+          path: "${{ matrix.target == 'android' && 'app/build/app/outputs/flutter-apk/app-release.apk' || 'Omnira-*-windows-x64.zip' }}"
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: [verify, cli, reader]
+    runs-on: ubuntu-latest
+    environment: android-release
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Sign and verify the Android application
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 -B tool/release.py android
+      - name: Sign each package and the SHA-256 manifest, then verify against the pinned key
+        env:
+          RELEASE_ED25519_PRIVATE_KEY: ${{ secrets.RELEASE_ED25519_PRIVATE_KEY }}
+        run: python3 -B tool/release.py sign
+      - name: Attest all downloads with GitHub Sigstore
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'dist/*'
+          create-storage-record: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-release
+          path: dist
+      - name: Create a draft for final release review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          (cd dist && sha256sum --check SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --generate-notes --title "Omnira $GITHUB_REF_NAME"
