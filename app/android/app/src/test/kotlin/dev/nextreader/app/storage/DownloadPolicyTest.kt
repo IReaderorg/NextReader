@@ -574,6 +574,28 @@ class DownloadPolicyTest {
     }
 
     @Test
+    fun refreshCompletionCannotOutliveItsWorkerOrOriginalPrivacySession() {
+        val runs = DownloadRuns()
+        assertTrue(runs.claim(42))
+        var stopped = false
+        var epoch = 1L
+        val running = { !stopped && epoch == 1L }
+        var visible = false
+        for (stop in listOf(false, true)) {
+            epoch = 1L
+            stopped = false
+            assertFalse(runs.postNotification(42, post = {
+                visible = true
+                // A stop or a private-mode round trip need not release the run slot.
+                if (stop) stopped = true else epoch++
+            }, retract = { visible = false }, running = running))
+            assertTrue(runs.accepts(42))
+            assertFalse(visible)
+            assertFalse(runs.postNotification(42, { fail() }, { fail() }, running))
+        }
+    }
+
+    @Test
     fun lateCleanupLeavesTheReplacementNotificationAlone() {
         val runs = DownloadRuns()
         assertTrue(runs.claim(42))

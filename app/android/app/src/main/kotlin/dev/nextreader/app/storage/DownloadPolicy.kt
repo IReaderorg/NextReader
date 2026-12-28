@@ -42,10 +42,12 @@ internal class DownloadRuns {
 
     // Notification IPC must not hold the lock used by the Pause receiver.
     // The worker owns the notification slot until its finally block releases it.
-    fun postNotification(id: Long, post: () -> Unit, retract: () -> Unit): Boolean {
-        if (!accepts(id)) return false
+    fun postNotification(
+        id: Long, post: () -> Unit, retract: () -> Unit, running: () -> Boolean = { true },
+    ): Boolean {
+        if (!running() || !accepts(id)) return false
         post()
-        if (accepts(id)) return true
+        if (running() && accepts(id)) return true
         if (synchronized(this) { active == id }) retract()
         return false
     }

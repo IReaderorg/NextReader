@@ -186,12 +186,15 @@ internal object LibrarySchedule {
     }
 
     @Synchronized
-    fun completed(context: Context, plan: LibraryPlan, id: Long) {
-        if (!plan.notify || !active.accepts(id) || !allowed(context) || current(context) != plan) return
+    fun completed(context: Context, plan: LibraryPlan, id: Long, running: () -> Boolean) {
+        // Keep the original worker session even when private mode has already
+        // been switched off again. A new session cannot authorize this alert.
+        if (!plan.notify || !active.accepts(id) || !running() || current(context) != plan) return
         val prefs = prefs(context)
-        DownloadNotifications(context).library(
+        DownloadNotifications(context, running).library(
             prefs.getString("channel", null) ?: return,
             prefs.getString("done", null) ?: return,
+            id,
         )
     }
 }

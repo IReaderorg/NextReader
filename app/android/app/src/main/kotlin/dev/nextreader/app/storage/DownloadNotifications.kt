@@ -111,9 +111,9 @@ internal class DownloadNotifications(
         runCatching { manager.cancel(LIBRARY_ID) }
     }
 
-    fun library(channel: String, done: String) {
+    fun library(channel: String, done: String, run: Long) {
         if (canPost()) runCatching {
-            show(LIBRARY_ID, notification(channel).setContentTitle(done).setAutoCancel(true))
+            show(LIBRARY_ID, notification(channel).setContentTitle(done).setAutoCancel(true), run)
         }
     }
 
@@ -157,22 +157,18 @@ internal class DownloadNotifications(
     }
 
     @SuppressLint("MissingPermission")
-    private fun show(id: Int, builder: NotificationCompat.Builder, run: Long? = null): Boolean {
+    private fun show(id: Int, builder: NotificationCompat.Builder, run: Long): Boolean {
         val notice = builder.build()
         // Channel creation and building can race with a permission or policy change.
         if (!canPost(fresh = true)) return false
         val post = { manager.notify(id, notice) }
-        if (run != null) {
-            // WorkManager can stop this worker before the shared run slot
-            // is released. Check both sides of notification IPC while the
-            // slot still belongs to this worker.
-            if (!running() || !DownloadSchedule.active.postNotification(run, post, ::clear)) return false
-            if (running()) return true
-            clear()
-            return false
+        // A stop or privacy transition can arrive during notification IPC,
+        // before the worker releases its slot. Retract only that worker's alert.
+        return if (id == LIBRARY_ID) {
+            LibrarySchedule.active.postNotification(run, post, ::clearLibrary, running)
+        } else {
+            DownloadSchedule.active.postNotification(run, post, ::clear, running)
         }
-        post()
-        return true
     }
 
     private fun notification(channel: String): NotificationCompat.Builder {

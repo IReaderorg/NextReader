@@ -72,7 +72,8 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
             (!plan.charging || battery?.isCharging == true) &&
             connectivity.activeNetwork == selected &&
             accepts(connectivity.getNetworkCapabilities(selected)) &&
-            (!plan.wifi || connectivity.getLinkProperties(selected)?.interfaceName == device)
+            (!plan.wifi || connectivity.getLinkProperties(selected)?.interfaceName == device) &&
+            !isStopped && !stopped.get() && LibrarySchedule.active.accepts(run)
     }.getOrDefault(false)
 
     private fun later(): Result {
@@ -108,7 +109,7 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
                     NativeDownloads.COMPLETE -> {
                         // The refresh is committed. A blocked or broken
                         // notification must never repeat it.
-                        if (proceed()) runCatching { LibrarySchedule.completed(context, plan, run) }
+                        runCatching { LibrarySchedule.completed(context, plan, run, ::proceed) }
                         return Result.success()
                     }
                     NativeDownloads.IDLE -> return Result.success()
