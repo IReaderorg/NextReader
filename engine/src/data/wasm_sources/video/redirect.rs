@@ -85,8 +85,12 @@ impl<'a> FileRoute<'a> {
     ) -> Self {
         // open_while has already validated this selected URL against its
         // current source grant. Never extend the exception to an extractor.
-        let archive_file = if asset.grant.source_id == "org.omnira.en.internetarchive.movies"
-            && asset.extractor.is_none()
+        // Already installed pre-rename guests retain their own identity.
+        // This does not alias the two installations or share grants.
+        let archive_file = if matches!(
+            asset.grant.source_id.as_str(),
+            "org.omnira.en.internetarchive.movies" | "org.nextreader.en.internetarchive.movies"
+        ) && asset.extractor.is_none()
             && !asset.quality.live
             && !asset.quality.adaptive
             && !asset.quality.audio_only
@@ -147,6 +151,7 @@ fn archive_download(url: &Url, subtitle: bool) -> Option<&str> {
     let file = url.as_str().strip_prefix("https://archive.org/download/")?;
     let (item, path) = file.split_once('/')?;
     if url.query().is_some()
+        || url.fragment().is_some()
         || !(1..=160).contains(&item.len())
         || item.starts_with('.')
         || item.contains("..")

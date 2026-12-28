@@ -48,6 +48,7 @@ fn storage_replicas_must_serve_the_selected_archive_file() {
     for url in [
         "https://archive.org/download/example/folder%2Ffilm.mp4",
         "https://archive.org/download/example/film.mp4?preview=1",
+        "https://archive.org/download/example/film.mp4#preview",
         "https://archive.org/download/example/playlist.m3u8",
         "https://archive.org.example.test/download/example/film.mp4",
     ] {
