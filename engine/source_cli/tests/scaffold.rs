@@ -52,6 +52,36 @@ impl Drop for Checkout {
 }
 
 #[test]
+fn registry_sdk_checkout_needs_no_sibling_or_local_sdk() {
+    let checkout = Checkout::new("registry");
+    let root = &checkout.0;
+    fs::remove_file(root.join("sdk/Cargo.toml")).expect("test SDK");
+    fs::remove_dir(root.join("sdk")).expect("empty test SDK directory");
+    fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nresolver = \"3\"\n[workspace.dependencies]\nomnira_source_sdk = \"=0.1.1\"\n",
+    )
+    .expect("pinned workspace");
+    fs::write(root.join("Cargo.lock"), "version = 4\n").expect("lock");
+    assert!(!checkout.new_source("incomplete", &[]).status.success());
+    fs::write(
+        root.join("tools/cli.toml"),
+        "version = \"0.1.0\"\nprotocol = 1\nabi = 1\n[sha256]\n",
+    )
+    .expect("checkout CLI policy");
+    let run = checkout.new_source("pinned", &["--template", "direct"]);
+    assert!(run.status.success());
+    let crate_file = root.join("sources/novels/en/pinned/Cargo.toml");
+    let manifest = fs::read_to_string(crate_file).expect("new guest");
+    assert!(manifest.contains("omnira_source_sdk.workspace = true"));
+    assert!(!root.join("sdk").exists());
+    assert!(!root.join("sources/novels/en/incomplete").exists());
+    fs::create_dir(root.join("sdk")).expect("incomplete embedded SDK");
+    assert!(!checkout.new_source("ambiguous", &[]).status.success());
+    assert!(!root.join("sources/novels/en/ambiguous").exists());
+}
+
+#[test]
 fn legacy_new_keeps_the_id_package_and_abi_under_novels() {
     let checkout = Checkout::new("default");
     let run = checkout.new_source("Demo", &[]);

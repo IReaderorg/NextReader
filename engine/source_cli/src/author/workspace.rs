@@ -56,13 +56,22 @@ fn require(path: &Path, directory: bool) -> Result<()> {
 }
 
 fn workspace() -> Result<()> {
-    for directory in ["sources", "sdk"] {
-        require(Path::new(directory), true)?;
+    require(Path::new("sources"), true)?;
+    require(Path::new("Cargo.toml"), false)?;
+    // Older checkouts vendor the SDK. A linked or incomplete SDK must never
+    // fall through to the layout that pins the registry crate in Cargo.lock.
+    match Path::new("sdk").symlink_metadata() {
+        Ok(_) => {
+            require(Path::new("sdk"), true)?;
+            require(Path::new("sdk/Cargo.toml"), false)
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            require(Path::new("tools"), true)?;
+            require(Path::new("tools/cli.toml"), false)?;
+            require(Path::new("Cargo.lock"), false)
+        }
+        Err(_) => Err(ROOT),
     }
-    for file in ["Cargo.toml", "sdk/Cargo.toml"] {
-        require(Path::new(file), false)?;
-    }
-    Ok(())
 }
 
 fn reserved(value: &str) -> bool {
