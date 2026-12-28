@@ -4,6 +4,7 @@ mod cache;
 mod disk;
 mod download;
 mod fetch;
+mod freshness;
 pub mod index;
 mod legacy;
 mod preview;

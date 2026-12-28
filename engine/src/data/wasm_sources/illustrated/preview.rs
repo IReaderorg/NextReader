@@ -26,6 +26,7 @@ pub(super) struct Preview {
     index: Vec<u8>,
     edition: String,
     pub offline: bool,
+    pub legacy: bool,
 }
 
 // Never persist titles, prose, alt text, source keys, filenames, signed
@@ -86,21 +87,14 @@ impl Preview {
         omitted: bool,
     ) -> Option<Self> {
         let location = reading.location.clone()?;
-        // A URL list from the original chapter API uses the existing linked
-        // offline policy. Negotiated content must explicitly allow retention.
+        // A temporary cache never creates a download recipe. A non-downloadable
+        // track needs explicit HTTP freshness on the anonymous image response.
         // Never reconstruct prose from just a subset of its illustrations.
         if omitted
             || pages
                 .iter()
                 .any(|item| item.before_text.is_some() || item.after_text.is_some())
-            || descriptors.values().any(|page| {
-                !(page.track.download || reading.legacy)
-                    || page.track.url.is_none()
-                    || page.track.expires_at.is_some()
-                    || page.track.deferred_key.is_some()
-                    || page.review_origin.is_some()
-                    || page.extractor.is_some()
-            })
+            || !descriptors.values().any(Self::eligible)
         {
             return None;
         }
@@ -127,7 +121,20 @@ impl Preview {
             edition: sha256_hex(&index),
             index,
             offline: false,
+            legacy: reading.legacy,
         })
+    }
+
+    pub(super) fn eligible(page: &Page) -> bool {
+        page.track.expires_at.is_none()
+            && page.track.deferred_key.is_none()
+            && page.review_origin.is_none()
+            && page.extractor.is_none()
+            && page.track.url.as_deref().is_some_and(|value| {
+                // Query strings can be short-lived read tokens. Never derive
+                // offline access from a signed or separately reviewed URL.
+                !value.contains(['?', '#'])
+            })
     }
 
     // Bind pages to the entire stable edition. Inserting or reordering a
@@ -136,7 +143,7 @@ impl Preview {
         sha256_hex(format!("{}{key}", self.edition).as_bytes())
     }
 
-    pub(super) fn read(&self, dir: &str, key: &str) -> Option<Vec<u8>> {
+    pub(super) fn read(&self, dir: &str, key: &str) -> Option<(Vec<u8>, u64)> {
         let stored = disk::read(
             dir,
             &self.location.scope,
@@ -155,16 +162,26 @@ impl Preview {
         if !crate::data::cover::page_dimensions(width, height) {
             return None;
         }
-        Some(image.to_vec())
+        Some((image.to_vec(), expires))
     }
 
-    pub(super) fn save(&self, dir: &str, key: &str, png: &[u8], ttl: u64, cancelled: &AtomicBool) {
-        if self.offline || ttl == 0 || cancelled.load(std::sync::atomic::Ordering::Acquire) {
+    pub(super) fn save(
+        &self,
+        dir: &str,
+        key: &str,
+        png: &[u8],
+        expires: u64,
+        cancelled: &AtomicBool,
+    ) {
+        if self.offline || cancelled.load(std::sync::atomic::Ordering::Acquire) {
             return;
         }
         let Ok(now) = fetch::now() else { return };
+        if expires <= now || expires - now > super::freshness::MAX_TTL as u64 {
+            return;
+        }
         let mut bytes = Vec::with_capacity(png.len() + 8);
-        bytes.extend_from_slice(&now.saturating_add(ttl).to_be_bytes());
+        bytes.extend_from_slice(&expires.to_be_bytes());
         bytes.extend_from_slice(png);
         disk::save(
             dir,
@@ -255,6 +272,7 @@ pub(super) fn reopen(
                 edition: sha256_hex(&index),
                 index,
                 offline: true,
+                legacy: false,
             }),
         },
         slot,
