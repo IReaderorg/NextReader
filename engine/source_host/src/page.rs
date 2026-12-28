@@ -326,7 +326,10 @@ mod tests {
         <img itemprop="author" data-src="/private-only"><img src="/private-art?x=1">
         <img src="https://other.invalid/private-cover">"#;
         let (page, lines) = Document::review_plain(KEY, input).expect("public page");
-        assert_eq!(lines, ["Lantern", "Mira & Co", "Editor", "Guest", "Publisher"]);
+        assert_eq!(
+            lines,
+            ["Lantern", "Mira & Co", "Editor", "Guest", "Publisher"]
+        );
 
         let html = Html::parse_document(&page.markup);
         let selector = scraper::Selector::parse("span[itemprop=author]").expect("author selector");

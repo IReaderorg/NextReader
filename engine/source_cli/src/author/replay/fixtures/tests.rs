@@ -53,7 +53,11 @@ fn redirect_validation_preserves_the_reply_url_and_literal_location() {
         let reply = redirect(location).expect("synthetic search redirect");
         assert_eq!(reply.url.as_str(), page);
         assert_eq!(reply.origin, "https://catalog.example.test");
-        assert!(reply.headers.contains(&("location".into(), location.into())));
+        assert!(
+            reply
+                .headers
+                .contains(&("location".into(), location.into()))
+        );
     }
     for location in [
         "//",
@@ -95,7 +99,10 @@ fn only_the_exact_challenge_marker_is_accepted_and_both_headers_are_response_onl
     ] {
         assert_eq!(response(&fixture(headers)).err(), Some(RESPONSE));
     }
-    for headers in [marker, json!({"location":"https://catalog.example.test/result"})] {
+    for headers in [
+        marker,
+        json!({"location":"https://catalog.example.test/result"}),
+    ] {
         let mut data = fixture(json!({}));
         data["expectRequest"] = json!({"headers":headers});
         assert_eq!(response(&data).err(), Some(RESPONSE));
