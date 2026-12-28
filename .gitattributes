@@ -1,4 +1,6 @@
 app/assets/fonts/*-OFL.txt text eol=lf
 app/assets/fonts/NOTICE.txt text eol=lf
+app/assets/video/hls.min.js -text
+app/assets/licenses/hls.js/LICENSE.txt text eol=lf
 app/windows/flutter/generated_plugin_registrant.cc text eol=lf
 app/windows/flutter/generated_plugins.cmake text eol=lf

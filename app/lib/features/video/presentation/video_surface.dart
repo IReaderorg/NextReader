@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show FlutterError, ValueListenable, kIsWeb;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_strings.dart';
@@ -566,6 +568,7 @@ class VideoSurface extends StatefulWidget {
 class _VideoSurfaceState extends State<VideoSurface>
     with WidgetsBindingObserver {
   String? _document;
+  String? _hlsLibrary;
   PlatformVideoSurface? _platform;
   double? _nextSide;
   late final _documentAddress = widget.address;
@@ -664,6 +667,28 @@ class _VideoSurfaceState extends State<VideoSurface>
     final state = WidgetsBinding.instance.lifecycleState;
     _background =
         state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+    // A single decoder can switch between progressive and HLS editions.
+    // Local files and single progressive streams never load the HLS asset.
+    if (_ticket.hasMatch(_documentAddress ?? '') &&
+        (widget.format == 'hls' || widget.hasOptions)) {
+      unawaited(_loadHls());
+    } else {
+      _hlsLibrary = '';
+    }
+  }
+
+  Future<void> _loadHls() async {
+    String library;
+    try {
+      library = await rootBundle.loadString(
+        'assets/video/hls.min.js',
+        cache: false,
+      );
+    } on FlutterError {
+      // Keep native HLS and the existing fMP4 path on an older asset bundle.
+      library = '';
+    }
+    if (mounted) setState(() => _hlsLibrary = library);
   }
 
   void _syncView({bool sections = false}) {
@@ -741,17 +766,6 @@ class _VideoSurfaceState extends State<VideoSurface>
       _interactive = interactive;
       _syncView();
     }
-    // Preserve the decoder, selected local files, seek position and tracks
-    // when the app bar, keyboard, viewport or screen orientation changes.
-    _document ??= playerDocument(
-      context,
-      _documentAddress,
-      format: widget.format,
-      seekable: widget.seekable,
-      live: widget.live,
-      resumeMs: _canResume ? widget.resumeMs : 0,
-      progress: widget.onProgress != null,
-    );
   }
 
   @override
@@ -807,6 +821,22 @@ class _VideoSurfaceState extends State<VideoSurface>
   Widget _surface(BuildContext context) {
     // The document lives for this State. View changes already flow through
     // _syncView, and callbacks read the current widget at delivery time.
+    if (_document == null) {
+      final decoder = _hlsLibrary;
+      if (decoder == null)
+        return const Center(child: CircularProgressIndicator());
+      _document = playerDocument(
+        context,
+        _documentAddress,
+        format: widget.format,
+        seekable: widget.seekable,
+        live: widget.live,
+        resumeMs: _canResume ? widget.resumeMs : 0,
+        progress: widget.onProgress != null,
+        hlsLibrary: decoder,
+      );
+      _hlsLibrary = null;
+    }
     final label = context.l10n.videoPlayer;
     final platform = _platform;
     if (platform != null && platform.label == label) return platform;

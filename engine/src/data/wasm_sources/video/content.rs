@@ -121,7 +121,8 @@ fn subtitles(
                     format: Some(format),
                 },
                 // A resolver cannot silently upgrade a streaming-only permission.
-                downloadable: service.is_none() && track.download
+                downloadable: service.is_none()
+                    && track.download
                     && (owner.is_none() || original.is_some_and(|it| it.download)),
             })
         })
@@ -526,13 +527,15 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                     if online.is_some()
                         && grant.allows_playback_providers()
                         && let Some(handle) = links
-                        && let Some(key) = omnira_source_host::content::playback_provider_key(handle)
+                        && let Some(key) =
+                            omnira_source_host::content::playback_provider_key(handle)
                     {
-                        let site = sites.entry(key).or_insert_with(|| {
-                            playback_services::provider(&work, handle)
-                                .ok()
-                                .and_then(|(site, _)| site.strip_prefix("https://").map(str::to_owned))
-                        });
+                        let site =
+                            sites.entry(key).or_insert_with(|| {
+                                playback_services::provider(&work, handle).ok().and_then(
+                                    |(site, _)| site.strip_prefix("https://").map(str::to_owned),
+                                )
+                            });
                         let Some(domain) = site else {
                             // Ignore an unusable option without losing other servers.
                             continue;
@@ -563,7 +566,8 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                             if target != id {
                                 return Err(STALE.into());
                             }
-                            let selected = playable(id, segment, track, guide.as_ref(), None, None)?;
+                            let selected =
+                                playable(id, segment, track, guide.as_ref(), None, None)?;
                             picked = Some((selected, None));
                         } else if let Some(handle) = links {
                             if !network {
@@ -699,9 +703,8 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                     choices.push(entry);
                 }
             }
-            let listing_only = online.is_some()
-                && grant.allows_playback_listings()
-                && part.segments.is_empty();
+            let listing_only =
+                online.is_some() && grant.allows_playback_listings() && part.segments.is_empty();
             if choices.is_empty() && guide.is_none() && !listing_only {
                 continue;
             }
@@ -887,6 +890,8 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
                 "download":true,"url":format!("{MEDIA}/main.mp4")},
             {"key":"full","kind":"video","label":"1080p","cast":true,"seekable":true,
                 "download":true,"url":format!("{MEDIA}/full.mp4")},
+            {"key":"adaptive","kind":"video","label":"Adaptive","seekable":true,
+                "url":format!("{MEDIA}/list.m3u8")},
             {"key":"captions","kind":"subtitle","label":"English","language":"en",
                 "download":true,"url":format!("{MEDIA}/episode.vtt")}
         ]),
@@ -902,8 +907,8 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
     );
     let options = || super::options(dir, &selected, BOOK, &server.id, 0).expect("resolve handle");
     let page = options();
-    let [direct, full] = page.choices.as_slice() else {
-        panic!("expected two video renditions and no separate caption choice");
+    let [direct, full, adaptive] = page.choices.as_slice() else {
+        panic!("expected three video renditions and no separate caption choice");
     };
     assert_eq!(direct.label, "720p");
     assert_eq!(full.label, "1080p");
@@ -917,6 +922,9 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
     assert_eq!(direct.host, "media.example.test");
     assert_eq!(direct.format.as_deref(), Some("mp4"));
     let select = |id: &str| super::select(dir, &selected, BOOK, id);
+    let hls = select(&adaptive.id).expect("adaptive handoff");
+    assert_eq!(hls.quality().format.as_deref(), Some("hls"));
+    let hls_ticket = super::adaptive::assert_hls_ticket(&hls);
     let asset = select(&direct.id).expect("direct handoff");
     assert_eq!(asset.quality().id, direct.id);
     assert!(asset.destination_allowed());
@@ -939,6 +947,9 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
     // but its old rendition and the already selected asset are both stale.
     clear_session(dir, &extractor.id, &extractor.sha256).expect("expire extractor grant");
     assert!(!asset.still_allowed() && !asset.destination_allowed());
+    assert!(
+        matches!(hls_ticket.open(&hls, "/video.m3u8", None, &|| true), Err(code) if code == STALE)
+    );
     assert!(matches!(select(&direct.id), Err(code) if code == STALE));
     assert!(!hd.still_allowed() && !hd.destination_allowed());
     assert!(matches!(select(&full.id), Err(code) if code == STALE));

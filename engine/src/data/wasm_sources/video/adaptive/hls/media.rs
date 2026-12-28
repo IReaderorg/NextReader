@@ -1,5 +1,7 @@
 use super::super::{Build, Kind, MAX_SEGMENTS, Piece, Window};
-use super::{Clock, INVALID, LIMIT, MAX_TRACKS, STALE, Url, hls_attributes, positive};
+use super::{
+    Clock, INVALID, LIMIT, MAX_TRACKS, STALE, UNSUPPORTED, Url, hls_attributes, positive, transport,
+};
 use std::fmt::Write;
 
 pub(super) struct Media {
@@ -98,6 +100,7 @@ pub(super) fn parse(
     let mut byte_range = None;
     let mut prior: Option<(Url, u64)> = None;
     let mut fragmented = true;
+    let mut encrypted = false;
     let mut ended = false;
     let mut start = 0u64;
     for line in text
@@ -131,7 +134,42 @@ pub(super) fn parse(
                 let _ = writeln!(native, "{tag}");
             }
             "#EXT-X-INDEPENDENT-SEGMENTS" => native.push_str("#EXT-X-INDEPENDENT-SEGMENTS\n"),
+            "#EXT-X-KEY" => {
+                if pending.is_some() || ended {
+                    return Err(INVALID.into());
+                }
+                match transport(value)? {
+                    None => {
+                        if encrypted {
+                            native.push_str("#EXT-X-KEY:METHOD=NONE\n");
+                        }
+                        encrypted = false;
+                    }
+                    Some(key) => {
+                        // Keep full-segment transport separate from byte ranges,
+                        // initialization maps and the clear fMP4 decoder.
+                        if !init.is_empty() {
+                            return Err(UNSUPPORTED.into());
+                        }
+                        let url = build.resolve(base, key.reference)?;
+                        if url == *base {
+                            return Err(INVALID.into());
+                        }
+                        let resource = build.register(url, audio, Kind::Identity)?;
+                        let _ = write!(native, "#EXT-X-KEY:METHOD=AES-128,URI=\"{resource}\"");
+                        if let Some(iv) = key.iv {
+                            let _ = write!(native, ",IV=0x{iv:0>32}");
+                        }
+                        native.push('\n');
+                        encrypted = true;
+                        fragmented = false;
+                    }
+                }
+            }
             "#EXT-X-MAP" => {
+                if encrypted {
+                    return Err(UNSUPPORTED.into());
+                }
                 let fields = hls_attributes(value).map_err(|_| INVALID)?;
                 let url = build.resolve(base, fields.get("URI").ok_or(INVALID)?)?;
                 let range = fields
@@ -181,7 +219,15 @@ pub(super) fn parse(
                 if init.is_empty() {
                     fragmented = false;
                 }
-                let local = build.register(url, audio, Kind::Fragment(range))?;
+                let kind = if encrypted {
+                    if range.is_some() {
+                        return Err(UNSUPPORTED.into());
+                    }
+                    Kind::Transport
+                } else {
+                    Kind::Fragment(range)
+                };
+                let local = build.register(url, audio, kind)?;
                 let number = first
                     .unwrap_or(0)
                     .checked_add(segments.len() as u64)

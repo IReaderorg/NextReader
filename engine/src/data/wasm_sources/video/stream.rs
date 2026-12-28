@@ -714,6 +714,85 @@ impl Window {
     }
 }
 
+/// Serve only whole resources from the reviewed HLS session. The media
+/// decoder handles the standard identity transport. No data is persisted,
+/// returned to a guest, redirected or exposed to another playback ticket.
+pub(super) fn hls_transport(
+    client: &Client,
+    url: Url,
+    identity: bool,
+    range: Option<&str>,
+    active: &dyn Fn() -> bool,
+) -> Result<VideoStream, String> {
+    // Native Chromium probes an entire HLS resource with bytes=0-.
+    // Satisfy that request locally after validating the complete upstream
+    // response. Never forward partial ranges for this transport.
+    if !matches!(range, None | Some("bytes=0-")) {
+        return Err(BAD_RANGE.into());
+    }
+    if !active() {
+        return Err(super::STALE.into());
+    }
+    let response = get(
+        client,
+        url,
+        "*/*",
+        None,
+        Some(Duration::from_secs(if identity { 10 } else { 30 })),
+        &|_| Err(DENIED.into()),
+    )?;
+    let media = content_type(response.headers())?;
+    if identity {
+        if !matches!(
+            media.as_str(),
+            "application/octet-stream" | "binary/octet-stream"
+        ) {
+            return Err(UNSUPPORTED.into());
+        }
+        let data = collect(response, 16, active)?;
+        if data.len() != 16 {
+            return Err(INVALID.into());
+        }
+        return memory(data, "application/octet-stream", range);
+    }
+    if !matches!(
+        media.as_str(),
+        "video/mp2t" | "application/octet-stream" | "binary/octet-stream"
+    ) {
+        return Err(UNSUPPORTED.into());
+    }
+    // Ciphertext cannot be identified by a clear TS sync byte. Only this
+    // playlist role accepts block-aligned bodies. Clear fragments keep
+    // their ordinary signature checks and size limits below.
+    let mut stream = if response.content_length().is_none() {
+        memory(
+            collect(response, BUFFERED_BYTES, active)?,
+            "video/mp2t",
+            None,
+        )?
+    } else {
+        bounded_stream(response, "video/mp2t", FRAGMENT_BYTES, None, None)?
+    };
+    if stream.length < 16 || !stream.length.is_multiple_of(16) {
+        return Err(INVALID.into());
+    }
+    let mut prefix = [0u8; 16];
+    stream.body.read_exact(&mut prefix).map_err(|_| NETWORK)?;
+    let head = prefix.trim_ascii_start();
+    if head.starts_with(b"#EXTM3U")
+        || head.starts_with(b"<!")
+        || head.starts_with(b"<?")
+        || head
+            .get(..5)
+            .is_some_and(|s| s.eq_ignore_ascii_case(b"<html"))
+    {
+        return Err(UNSUPPORTED.into());
+    }
+    stream.body = Box::new(Cursor::new(prefix).chain(stream.body));
+    stream.content_range = portion(range, stream.length)?.2;
+    Ok(stream)
+}
+
 /// A playlist byte range is its own virtual file. Even a decoder-generated
 /// range can never expand the span authorized by the parent playlist.
 pub(super) fn fragment(
@@ -857,6 +936,83 @@ fn range_reply(reply: &str) -> (Result<Response, String>, Vec<String>) {
         Err(DENIED.into())
     });
     (response, server.join().expect("loopback server"))
+}
+
+#[cfg(test)]
+fn whole_resource(
+    mime: &str,
+    data: &str,
+    identity: bool,
+    range: Option<&str>,
+) -> Result<VideoStream, String> {
+    let reply = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{data}",
+        data.len()
+    );
+    let (url, server) = loopback_reply(&reply);
+    let local = Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(5))
+        .build()
+        .expect("loopback client");
+    let response = hls_transport(&local, url, identity, range, &|| true);
+    if response.is_ok() || range.is_none() {
+        let headers = server.join().expect("loopback reply");
+        assert!(
+            !headers
+                .iter()
+                .any(|s| s.to_ascii_lowercase().starts_with("range:"))
+        );
+    }
+    response
+}
+
+#[test]
+fn hls_whole_file_probes_stay_local_to_the_ticket() {
+    for (identity, mime, body) in [
+        (false, "video/mp2t", "synthetic media synthetic media "),
+        (true, "application/octet-stream", "sixteen-byte-tag"),
+    ] {
+        for range in [None, Some("bytes=0-")] {
+            let mut result = whole_resource(mime, body, identity, range).expect("whole resource");
+            assert_eq!(result.length, body.len() as u64);
+            assert_eq!(
+                result.content_range,
+                range.map(|_| format!("bytes 0-{}/{}", body.len() - 1, body.len()))
+            );
+            let mut received = Vec::new();
+            result.body.read_to_end(&mut received).expect("body");
+            assert_eq!(received, body.as_bytes());
+        }
+    }
+}
+
+#[test]
+fn hls_transport_enforces_whole_resources_and_roles() {
+    let label = "sixteen-byte-tag";
+    for (mime, data, identity) in [
+        ("video/mp2t", label, true),
+        ("application/octet-stream", "short", true),
+        (
+            "application/octet-stream",
+            "too many bytes in this response",
+            true,
+        ),
+        ("video/mp2t", "short", false),
+        ("text/html", label, false),
+        ("application/octet-stream", "<html>fake</html", false),
+    ] {
+        assert!(whole_resource(mime, data, identity, None).is_err());
+    }
+    let local = Client::builder().no_proxy().build().expect("client");
+    let url = Url::parse("http://127.0.0.1:1/unused").expect("test");
+    for range in ["bytes=2-", "bytes=0-1", "bytes=0-1,5-7", "bytes=-7"] {
+        assert!(
+            matches!(hls_transport(&local,url.clone(),true,Some(range), &|| true),Err(e) if e == BAD_RANGE)
+        );
+    }
+    assert!(matches!(hls_transport(&local,url,true,None,&|| false),Err(e) if e == super::STALE));
 }
 
 #[test]

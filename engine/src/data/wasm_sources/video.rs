@@ -193,9 +193,11 @@ impl VideoAsset {
                 return Err(EXPIRED.into());
             }
         }
-        self.grant.current()?;
+        // A revoked install or extractor invalidates this video ticket.
+        // Use the player's stale result (410), never a network error (502).
+        self.grant.current().map_err(|_| STALE)?;
         if let Some(extractor) = &self.extractor {
-            extractor.current()?;
+            extractor.current().map_err(|_| STALE)?;
         }
         Ok(())
     }

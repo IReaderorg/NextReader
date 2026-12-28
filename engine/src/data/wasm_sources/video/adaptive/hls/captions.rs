@@ -5,7 +5,7 @@ mod timing;
 use super::super::{MAX_OUTPUT, stream};
 use super::{
     Build, Fields, INVALID, LIMIT, MAX_TRACKS, STALE, UNSUPPORTED, Url, group, hls_attributes,
-    media, positive, sha256_hex, token, validate,
+    inspect, media, positive, sha256_hex, token,
 };
 use crate::domain::{attachments::AttachmentItem, video::VideoCue};
 use std::collections::HashSet;
@@ -142,7 +142,7 @@ struct Playlist {
 // Reject gaps, discontinuities, encrypted keys, byte ranges, nested masters
 // and partial/live playlists rather than inferring their synchronization.
 fn playlist(build: &Build<'_>, base: &Url, text: &str) -> Result<Playlist, String> {
-    if validate(text)? {
+    if inspect(text, false)? {
         return Err(UNSUPPORTED.into());
     }
     let mut target = None;
@@ -198,7 +198,7 @@ fn playlist(build: &Build<'_>, base: &Url, text: &str) -> Result<Playlist, Strin
             "#EXT-X-ENDLIST" if value.is_empty() && pending.is_none() => ended = true,
             "#EXT-X-PLAYLIST-TYPE" if value == "VOD" => {}
             "#EXT-X-DISCONTINUITY-SEQUENCE" if value == "0" => {}
-            // validate() permits only METHOD=NONE and denies all session keys.
+            // The caption parser accepts only clear WebVTT.
             "#EXT-X-KEY" | "#EXT-X-VERSION" | "#EXT-X-INDEPENDENT-SEGMENTS" => {}
             _ if tag.starts_with("#EXT") => return Err(UNSUPPORTED.into()),
             _ if line.starts_with('#') => {}

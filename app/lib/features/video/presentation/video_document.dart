@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_strings.dart';
 import 'adaptive_decoder.dart';
 import 'caption_appearance.dart';
+import 'hls_decoder.dart';
 
 /// The decoder has access to a user-selected Blob or an expiring loopback
 /// stream. All UI copy comes from AppStrings and all colors from the app.
@@ -16,6 +17,7 @@ String playerDocument(
   bool live = false,
   int resumeMs = 0,
   bool progress = false,
+  String hlsLibrary = '',
 }) {
   final s = context.l10n;
   final scheme = Theme.of(context).colorScheme;
@@ -404,7 +406,9 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
   </div>
 </section>
 </footer>
+${!local && hlsLibrary.isNotEmpty ? '<script>\n$hlsLibrary\n</script>' : ''}
 <script>$adaptiveDecoder
+$hlsDecoder
 $_mediaScript</script>
 </body></html>
 ''';
@@ -627,7 +631,7 @@ const _mediaScript = r'''
     const range = bounds();
     const at = Number.isFinite(video.currentTime) ? video.currentTime : 0;
     if (video.currentSrc === current && !video.error && !pending && !resume &&
-        !video.seeking && !restoreTrack && !adaptive?.restoring()) lastPosition = at;
+        !video.seeking && !restoreTrack && !adaptive?.restoring?.()) lastPosition = at;
     const stamp = [Math.floor(at), range?.[0], range?.[1], !!playback?.live].join('/');
     if (clockStamp === stamp) return;
     clockStamp = stamp;
@@ -749,7 +753,7 @@ const _mediaScript = r'''
   }
   function togglePlay() {
     if (!current || !onStage || !interactive || document.hidden || toggle.disabled) return;
-    if (resume?.play || adaptive?.willPlay()) return command({action:'pause'});
+    if (resume?.play || adaptive?.willPlay?.()) return command({action:'pause'});
     if (video.paused || video.ended) {
       if (!video.error) play();
     } else command({action:'pause'});
@@ -785,7 +789,7 @@ const _mediaScript = r'''
   function canTapSeek() {
     return current && video.currentSrc === current && !video.controls &&
       interactive && onStage && !busy && !document.hidden && !scrubbing &&
-      !playback?.live && !adaptive?.restoring() && byId('notice').hidden && !!bounds();
+      !playback?.live && !adaptive?.restoring?.() && byId('notice').hidden && !!bounds();
   }
   // Use the decoder clock, including while paused. Never enable reporting
   // to discover a marker, and never infer an end from the next chapter.
@@ -1431,7 +1435,7 @@ const _mediaScript = r'''
         canAdvance = false;
         if (picking) picking.play = false;
         if (resume) resume.play = false;
-        if (adaptive) adaptive.pause();
+        adaptive?.pause?.();
         if (pending) pending.restore.play = false;
         if (accepted) accepted.play = false;
         if (restoreTrack) restoreTrack.play = false;
@@ -1439,7 +1443,7 @@ const _mediaScript = r'''
           video.pause();
         } finally {
           if (value != null) {
-            const paused = video.paused && !adaptive?.willPlay();
+            const paused = video.paused && !adaptive?.willPlay?.();
             if (paused) pausedForSleep = value;
             notify('text', 'sleep:' + value + (paused ? ':paused' : ':failed'));
           }
@@ -1613,9 +1617,9 @@ const _mediaScript = r'''
   }
 
   function snapshot() {
-    const position = adaptive?.position() ?? resume?.position ??
+    const position = adaptive?.position?.() ?? resume?.position ??
       (video.error || !Number.isFinite(video.currentTime) ? lastPosition : video.currentTime);
-    const intended = !video.paused || !!resume?.play || !!adaptive?.willPlay() ||
+    const intended = !video.paused || !!resume?.play || !!adaptive?.willPlay?.() ||
       (!!video.error && intendedPlay);
     const preference = {...preferred};
     if (adaptive) {
@@ -1638,7 +1642,7 @@ const _mediaScript = r'''
   function showRendition() {
     if (!current || video.currentSrc !== current || video.readyState < 2 ||
         video.error || resume || pending || accepted || restoreTrack || recovering ||
-        video.seeking || adaptive?.restoring() || !byId('notice').hidden) {
+        video.seeking || adaptive?.restoring?.() || !byId('notice').hidden) {
       rendition.hidden = true;
       return;
     }
@@ -1696,7 +1700,7 @@ const _mediaScript = r'''
 
   function ready() {
     if (resume || video.currentSrc !== current || video.error || video.seeking ||
-        video.readyState < 2 || adaptive?.restoring()) return;
+        video.readyState < 2 || adaptive?.restoring?.()) return;
     if (pending) status(true);
     if (restoreTrack || recovering) {
       clearTimeout(trackTimer);
@@ -1753,14 +1757,23 @@ const _mediaScript = r'''
     }
     playback = source;
     const suffix = source.format === 'hls' ? '.m3u8' : source.format === 'dash' ? '.mpd' : '';
-    const nativeHls = source.format === 'hls' &&
-      video.canPlayType('application/vnd.apple.mpegurl') !== '';
-    const useFragments = suffix && !nativeHls && typeof MediaSource !== 'undefined';
+    // Chromium can report native HLS support yet expose no rendition picker.
+    // Prefer the bundled decoder for on-demand HLS when MediaSource works.
+    // Keep native HLS on devices without MSE and for native live playback.
+    let decoder = null;
+    if (suffix && typeof MediaSource !== 'undefined') {
+      if (source.format === 'hls' && !source.live &&
+          typeof Hls !== 'undefined' && Hls.isSupported()) {
+        decoder = ticketHls;
+      } else if (source.format !== 'hls' || !video.canPlayType('application/vnd.apple.mpegurl')) {
+        decoder = adaptiveDecoder;
+      }
+    }
     updateSelectors();
-    load(source.ticket + '/video' + suffix, position, shouldPlay && onStage, useFragments);
+    load(source.ticket + '/video' + suffix, position, shouldPlay && onStage, decoder);
   }
 
-  function load(url, position, shouldPlay, fragments) {
+  function load(url, position, shouldPlay, decoder) {
     clearRepeat();
     if (repeatTools) repeatTools.hidden = true;
     if (sleepDue()) shouldPlay = false;
@@ -1787,9 +1800,9 @@ const _mediaScript = r'''
       adaptive.close();
       adaptive = null;
     }
-    if (fragments) {
+    if (decoder) {
       try {
-        adaptive = adaptiveDecoder(video, playback.ticket,
+        adaptive = decoder(video, playback.ticket,
           () => { if (rev === generation) failure(); }, position, shouldPlay, preferred,
           () => { if (rev === generation) { ready(); timeline(); } },
           !!restoreTrack, quality => {
@@ -1804,8 +1817,10 @@ const _mediaScript = r'''
     }
     current = adaptive ? adaptive.address : url;
     resume = {position, play: shouldPlay && onStage && !document.hidden, generation};
-    video.src = current;
-    video.load();
+    if (!adaptive?.attached) {
+      video.src = current;
+      video.load();
+    }
     timeline();
     if (!adaptive && position === 0 && resume.play) {
       resume.play = false;
@@ -1921,7 +1936,7 @@ const _mediaScript = r'''
     if (!resume || video.currentSrc !== current || generation !== resume.generation ||
         video.readyState < 1 || video.error) return;
     nativeTracks(true);
-    if (!adaptive) {
+    if (!adaptive || adaptive.attached) {
       if (!remote && files[index]?.position) {
         restoreFilePosition();
       } else if (playback?.seekable !== false && Number.isFinite(resume.position) && resume.position > 0) {

@@ -23,6 +23,8 @@ This is the independent Flutter + Rust project. Use README.md for launch command
 
 ## Verification cadence
 
+When a user-visible behavior is uncertain, reproduce the exact journey in a real browser before guessing at a fix. Use the Windows-backed Omnira web app on loopback with a disposable profile and the relevant package version. Record the failing step and safe error code, then repeat the same journey after the change. Respect verification pauses, explicit live-access scope and permissions. Keep native-only and blocked checks open.
+
 Follow the [master plan](docs/engineering/productivity-roadmap.md#verification-cadence). This schedule takes precedence over older handoff and skill checklists for when to run checks.
 
 - **Development and feature commits.** Run only affected tests, including relevant integrations, regression cases, formatting and analysis. Keep the Flutter architecture and changed-catalog checks below. For documentation alone, check the diff and affected references.

@@ -10,6 +10,7 @@ void registerAssetLicenses() {
   LicenseRegistry.addLicense(() async* {
     final notices = {
       'omnira_engine': ['licenses/native/Rust.txt'],
+      'hls.js 1.7.5': ['licenses/hls.js/LICENSE.txt'],
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...{
         'AndroidX': ['licenses/native/Android.txt'],
         'Google ML Kit & Play services': ['licenses/native/Google.txt'],

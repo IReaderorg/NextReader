@@ -1,5 +1,5 @@
-//! Rebuild HLS from understood tags only. No comments, remote locations,
-//! key references, embedded metadata or provider-supplied names are emitted.
+//! Rebuild HLS from understood tags only. The player sees ticket resources,
+//! never remote locations, inline keys, comments or provider-supplied names.
 mod captions;
 mod media;
 
@@ -49,12 +49,59 @@ struct Rendition {
     primary: bool,
 }
 
+// An identity key is a standard HLS media resource. Only the rewritten
+// HLS playlist may carry it. Captions and the fMP4 index stay clear.
+struct Identity<'a> {
+    reference: &'a str,
+    iv: Option<&'a str>,
+}
+
+fn transport(value: &str) -> Result<Option<Identity<'_>>, String> {
+    let fields = hls_attributes(value).map_err(|_| INVALID)?;
+    if fields.get("METHOD") == Some(&"NONE") && fields.len() == 1 {
+        return Ok(None);
+    }
+    if fields.get("METHOD") != Some(&"AES-128")
+        || fields.get("KEYFORMAT").is_some_and(|s| *s != "identity")
+        || fields.get("KEYFORMATVERSIONS").is_some_and(|s| *s != "1")
+        || fields.keys().any(|name| {
+            !matches!(
+                name.as_str(),
+                "METHOD" | "URI" | "IV" | "KEYFORMAT" | "KEYFORMATVERSIONS"
+            )
+        })
+    {
+        return Err(UNSUPPORTED.into());
+    }
+    let reference = fields
+        .get("URI")
+        .copied()
+        .filter(|s| !s.is_empty())
+        .ok_or(INVALID)?;
+    let iv = fields
+        .get("IV")
+        .map(|value| {
+            value
+                .strip_prefix("0x")
+                .or_else(|| value.strip_prefix("0X"))
+                .filter(|s| (1..=32).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                .ok_or(INVALID)
+        })
+        .transpose()?;
+    Ok(Some(Identity { reference, iv }))
+}
+
 fn validate(text: &str) -> Result<bool, String> {
+    inspect(text, true)
+}
+
+fn inspect(text: &str, decoder: bool) -> Result<bool, String> {
     let mut lines = text.trim_start_matches('\u{feff}').lines().map(str::trim);
     if lines.next() != Some("#EXTM3U") {
         return Err(INVALID.into());
     }
     let mut master = false;
+    let mut media_key = false;
     for (i, line) in lines.enumerate() {
         if i >= 8192 || line.len() > 8192 {
             return Err(LIMIT.into());
@@ -66,8 +113,8 @@ fn validate(text: &str) -> Result<bool, String> {
         match tag {
             "#EXT-X-STREAM-INF" => master = true,
             "#EXT-X-KEY" => {
-                let fields = hls_attributes(body).map_err(|_| INVALID)?;
-                if fields.len() != 1 || fields.get("METHOD") != Some(&"NONE") {
+                media_key = true;
+                if transport(body)?.is_some() && !decoder {
                     return Err(UNSUPPORTED.into());
                 }
             }
@@ -83,8 +130,14 @@ fn validate(text: &str) -> Result<bool, String> {
             _ => {}
         }
     }
+    if master && media_key {
+        return Err(INVALID.into());
+    }
     Ok(master)
 }
+
+#[cfg(test)]
+mod tests;
 
 fn positive(s: &str) -> Result<u32, String> {
     s.parse::<u32>()
@@ -313,7 +366,11 @@ pub(super) fn render(
     mse: bool,
     selection: Option<&str>,
 ) -> Result<Output, String> {
-    let master = validate(text)?;
+    let master = if mse {
+        inspect(text, false)?
+    } else {
+        validate(text)?
+    };
     let choices = if master {
         let (choices, captions) = self::master(build, base, text, audio)?;
         if depth == 0 {
@@ -358,7 +415,7 @@ pub(super) fn render(
         let nested;
         let (playlist_base, playlist) = if master {
             nested = build.load(&row.url)?;
-            if validate(&nested.1)? {
+            if inspect(&nested.1, false)? {
                 return Err(UNSUPPORTED.into());
             }
             (&nested.0, nested.1.as_str())

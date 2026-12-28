@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/video/presentation/video_document.dart';
@@ -38,6 +39,44 @@ extension type _Event._(JSObject _) implements JSObject {
 }
 
 void main() {
+  testWidgets(
+    'HLS on demand stays within the selected ticket even when native support is advertised',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+      final library = await tester.runAsync(
+        () => rootBundle.loadString('assets/video/hls.min.js', cache: false),
+      );
+      final html = playerDocument(
+        tester.element(find.byType(Scaffold)),
+        'http://127.0.0.1:1234/${'a' * 64}',
+        format: 'hls',
+        hlsLibrary: library!,
+      );
+      final result = await tester.runAsync(
+        () => _probe(
+          html
+              .replaceAll('http://127.0.0.1:*', '')
+              .replaceFirst(
+                '</script>',
+                '</script><script>$_hlsProbe</script>',
+              ),
+          'hls:',
+        ),
+      );
+      expect(result, [
+        'hls:manifest',
+        'hls:rendition',
+        'hls:identity',
+        'hls:segment',
+        'hls:blocked',
+        'hls:blocked',
+        'hls:blocked',
+        'hls:blocked',
+        'hls:attached',
+      ]);
+    },
+  );
+
   testWidgets('a redirect retry keeps the stream, position and play intent', (
     tester,
   ) async {
@@ -169,6 +208,38 @@ Future<List<String>> _probe(
     frame.remove();
   }
 }
+
+// Use the packaged decoder and its real loader contract, stopping at the
+// network boundary. No loopback or provider requests leave this test.
+const _hlsProbe = r'''
+const media = document.getElementById('video');
+media.canPlayType = () => 'maybe';
+Hls.isSupported = () => true;
+const report = result => parent.postMessage('hls:' + result, '*');
+const ticket = document.body.dataset.stream;
+const own = ticket + '/r/' + 'c'.repeat(64);
+const resources = new Map([
+  [ticket + '/video.m3u8', 'manifest'],
+  [own + '.m3u8', 'rendition'], [own + '.bin', 'identity'], [own + '.ts', 'segment']
+]);
+Hls.DefaultConfig.loader.prototype.load = context =>
+  report(resources.get(context.url) || 'leaked');
+Hls.prototype.loadSource = function(url) {
+  const load = value => new this.config.loader(this.config).load({url:value}, {}, {
+    onError(error) { report(error.code === 403 ? 'blocked' : 'unexpected'); }
+  });
+  load(url);
+  for (const path of ['.m3u8','.bin','.ts']) load(own + path);
+  load('https://unrelated.example/test.ts');
+  load(own.replace(ticket, ticket.replace('1234','4321')) + '.ts');
+  load(own + '.bin?other');
+  load(own + '.ts/../other');
+};
+Hls.prototype.attachMedia = function(video) {
+  report(video === media ? 'attached' : 'wrong');
+  report('end');
+};
+''';
 
 // Intercept the synthetic element before src is assigned. The frame's CSP
 // also has no loopback permission. Only the decoder commands are real.

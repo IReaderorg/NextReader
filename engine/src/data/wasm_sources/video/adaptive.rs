@@ -30,6 +30,8 @@ const DASH_MIME: &str = "application/dash+xml";
 enum Kind {
     Playlist(u8),
     Fragment(Option<Window>),
+    Identity,
+    Transport,
 }
 
 #[derive(Clone)]
@@ -104,7 +106,8 @@ impl Session {
                 .is_some_and(|(key, ext)| {
                     key.len() == 64
                         && key.bytes().all(|c| c.is_ascii_hexdigit())
-                        && matches!(ext, "m3u8" | "m4s" | "ts" | "aac" | "mp3")
+                        && (matches!(ext, "m3u8" | "m4s" | "ts" | "aac" | "mp3")
+                            || (self.hls && ext == "bin"))
                 })
     }
 
@@ -192,6 +195,23 @@ impl Session {
             asset.media_origin(&resource.url, false)?;
             match resource.kind {
                 Kind::Playlist(depth) => (resource.url, resource.audio, depth),
+                Kind::Identity | Kind::Transport => {
+                    if !self.hls {
+                        return Err(UNSUPPORTED.into());
+                    }
+                    let result = stream::hls_transport(
+                        self.client()?,
+                        resource.url,
+                        matches!(resource.kind, Kind::Identity),
+                        range,
+                        active,
+                    )?;
+                    if !active() {
+                        return Err(STALE.into());
+                    }
+                    asset.check()?;
+                    return Ok(result);
+                }
                 Kind::Fragment(window) => {
                     let result = stream::fragment(
                         self.client()?,
@@ -261,6 +281,51 @@ fn redirected_manifest_keeps_its_directory_without_authorizing_foreign_segments(
     assert!(playlist_reference(&base, "//foreign.example.org/001.ts").is_err());
     assert!(playlist_reference(&base, "http://media.example.org/001.ts").is_err());
     assert!(playlist_reference(&base, "//guest@media.example.org/001.ts").is_err());
+}
+
+// Reuse the compiled metadata and extractor fixture's real grant. Do not
+// contact the origin. Every resource must come from the rebuilt playlist.
+#[cfg(test)]
+pub(super) fn assert_hls_ticket(asset: &VideoAsset) -> Session {
+    let ticket = format!("http://127.0.0.1:1234/{}", "a".repeat(64));
+    let session = Session::new(asset, &ticket)
+        .expect("valid grant")
+        .expect("HLS");
+    let mut build = Build::new(&session, asset, &|| true);
+    let list = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n\
+        #EXT-X-KEY:METHOD=AES-128,URI=\"fixture.bin\",IV=0x1\n\
+        #EXTINF:5.5,\nfirst.ts\n#EXT-X-KEY:METHOD=NONE\n\
+        #EXTINF:4.5,\nsecond.ts\n#EXT-X-ENDLIST\n";
+    let output =
+        hls::render(&mut build, &session.root, list, false, 0, false, None).expect("playlist");
+    let body = String::from_utf8(output.data).expect("local text");
+    assert_eq!(body.matches(&format!("{ticket}/r/")).count(), 3);
+    assert!(body.contains("IV=0x00000000000000000000000000000001"));
+    assert!(body.contains("#EXT-X-KEY:METHOD=NONE"));
+    assert!(
+        !body.contains("fixture.bin") && !body.contains("first.ts") && !body.contains("second.ts")
+    );
+    assert_eq!(build.files.len(), 3);
+    for (path, item) in &build.files {
+        assert!(session.accepts(path) && body.contains(path));
+        assert!(matches!(
+            (item.url.path(), item.kind),
+            ("/fixture.bin", Kind::Identity)
+                | ("/first.ts", Kind::Transport)
+                | ("/second.ts", Kind::Fragment(None))
+        ));
+    }
+    build.publish(false).expect("ticket resources");
+    for invalid in [
+        list.replace("fixture.bin", "https://other.example.test/file"),
+        list.replace("first.ts", "https://other.example.test/video.ts"),
+        list.replace("first.ts", "#EXT-X-BYTERANGE:16@0\nfirst.ts"),
+        list.replace("#EXTINF:5.5,", "#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:5.5,"),
+    ] {
+        let mut build = Build::new(&session, asset, &|| true);
+        assert!(hls::render(&mut build, &session.root, &invalid, false, 0, false, None).is_err());
+    }
+    session
 }
 
 struct Build<'a> {
@@ -346,6 +411,8 @@ impl<'a> Build<'a> {
         let (tag, start, length, suffix) = match kind {
             Kind::Playlist(depth) if depth <= MAX_DEPTH => (depth, 0, 0, "m3u8"),
             Kind::Playlist(_) => return Err(LIMIT.into()),
+            Kind::Identity => (MAX_DEPTH + 1, 0, 0, "bin"),
+            Kind::Transport => (MAX_DEPTH + 2, 0, 0, "ts"),
             Kind::Fragment(window) => {
                 let suffix = match super::extension(&url).as_str() {
                     "ts" => "ts",
@@ -425,7 +492,7 @@ impl<'a> Build<'a> {
         for (path, mut resource) in self.files {
             if live {
                 let seconds = match resource.kind {
-                    Kind::Fragment(_) => 90,
+                    Kind::Fragment(_) | Kind::Transport | Kind::Identity => 90,
                     Kind::Playlist(_) => 300,
                 };
                 resource.expires = Some(now + Duration::from_secs(seconds));

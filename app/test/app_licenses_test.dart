@@ -87,6 +87,7 @@ void main() {
         'IReader translations': 'Omnira interface translations',
         'IReader': '1773288d520e6e45fbd0f71abe347c12f1f5a4a8',
         'Iris UI Kit': 'Markus-Q',
+        'hls.js 1.7.5': 'Copyright (c) 2017 Dailymotion',
         'Roboto': 'Copyright 2011 Google Inc.',
         'Lora': 'The Lora Project Authors',
         'Noto Naskh Arabic': 'Copyright 2014 Google Inc.',
@@ -100,11 +101,7 @@ void main() {
           expect(
             text,
             contains(
-              const {
-                    'Lora',
-                    'Noto Naskh Arabic',
-                    'Omnira UI',
-                  }.contains(name)
+              const {'Lora', 'Noto Naskh Arabic', 'Omnira UI'}.contains(name)
                   ? 'SIL OPEN FONT LICENSE'
                   : 'Apache License',
             ),
