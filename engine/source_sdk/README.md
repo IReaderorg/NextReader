@@ -21,7 +21,7 @@ For an independent crate, install the [published SDK](https://crates.io/crates/o
 with the same version as the source workspace.
 
 ```sh
-cargo add omnira_source_sdk@=0.1.0
+cargo add omnira_source_sdk@=0.1.1
 ```
 
 Keep the SDK version and Cargo lock together. With the [pinned toolchain](https://github.com/IReaderorg/Omnira-sources/blob/main/rust-toolchain.toml), WASM target
