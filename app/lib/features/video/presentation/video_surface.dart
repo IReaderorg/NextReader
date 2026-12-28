@@ -254,12 +254,18 @@ class VideoControls {
     final pending = Completer<List<String>>();
     _awaiting = pending;
     try {
-      await _command('embedded', {
-        'id': ++_readId,
-        'slot': slot,
-        'item': _captionItem,
-        'sequence': _playingSequence,
-      });
+      // A detached native view can stall before acknowledging the command.
+      // The response, cancellation and deadline must cover that handoff too.
+      unawaited(
+        _command('embedded', {
+          'id': ++_readId,
+          'slot': slot,
+          'item': _captionItem,
+          'sequence': _playingSequence,
+        }).catchError((Object error, StackTrace trace) {
+          if (!pending.isCompleted) pending.completeError(error, trace);
+        }),
+      );
       return await pending.future.timeout(
         Duration(seconds: slot < 0 ? 1 : 8),
         onTimeout: () => const [],

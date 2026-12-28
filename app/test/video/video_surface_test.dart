@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -266,6 +267,58 @@ void main() {
       expect(view['active'], isTrue);
       decoder.onAction!('captions');
       expect(actions, ['captions']);
+    },
+  );
+
+  testWidgets(
+    'decoder reads can time out or detach before the native send returns',
+    (tester) async {
+      final controls = VideoControls();
+      addTearDown(controls.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VideoSurface(
+            address: null,
+            controls: controls,
+            onItem: () {},
+            onSeek: (_) {},
+            onFailedStream: () => fail('Unexpected stream failure'),
+            onUnavailable: () {},
+          ),
+        ),
+      );
+      final decoder = tester.widget<PlatformVideoSurface>(
+        find.byType(PlatformVideoSurface),
+      );
+      final send = Completer<void>();
+      final requests = <int>[];
+      decoder.onReady((raw) async {
+        final message = jsonDecode(raw) as Map<String, dynamic>;
+        if (message['action'] != 'embedded') return;
+        final value = message['value'] as Map<String, dynamic>;
+        requests.add(value['id'] as int);
+        await send.future;
+      });
+
+      List<String>? names;
+      unawaited(controls.trackNames().then<void>((value) => names = value));
+      await tester.pump(const Duration(seconds: 1));
+      expect(names, isEmpty);
+
+      final latest = controls.playbackWindow();
+      decoder.onText('${requests.first}:[90,100]');
+      decoder.onText('${requests.first}:end');
+      decoder.onText('${requests.last}:[40,100]');
+      decoder.onText('${requests.last}:end');
+      expect(await latest, (positionMs: 40, durationMs: 100));
+
+      List<String>? cues;
+      unawaited(controls.embedded(0).then<void>((value) => cues = value));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(cues, isEmpty);
+      send.completeError(StateError('late transport error'));
+      await tester.pump();
     },
   );
 
