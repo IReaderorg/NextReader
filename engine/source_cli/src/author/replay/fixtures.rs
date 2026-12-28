@@ -1,5 +1,6 @@
 use super::{Reply, operations::Command};
 use crate::author::{Result, read};
+use nextreader_source_host::http::{Url, redirect_target};
 use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use nextreader_source_host::protocol::{HostWebViewRequest, SourceRequest};
 use nextreader_source_host::repository::is_valid_source_id;
@@ -94,7 +95,38 @@ pub(super) fn fields(value: &Value, allowed: &[&str]) -> bool {
         .is_some_and(|obj| obj.keys().all(|key| allowed.contains(&key.as_str())))
 }
 
-fn header_map(value: Option<&Value>, response: bool) -> Result<Vec<(String, String)>> {
+fn reply_url(raw: &str) -> Result<Url> {
+    let url = validate_public_https_url(raw).map_err(|_| RESPONSE)?;
+    if url.as_str() != raw
+        || url.query_pairs().any(|(key, _)| {
+            matches!(
+                key.to_ascii_lowercase().as_str(),
+                "token"
+                    | "csrf"
+                    | "csrf_token"
+                    | "csrfmiddlewaretoken"
+                    | "access_token"
+                    | "refresh_token"
+                    | "password"
+                    | "secret"
+                    | "client_secret"
+                    | "session_id"
+                    | "api_key"
+                    | "apikey"
+                    | "authorization"
+                    | "session"
+                    | "cookie"
+                    | "signature"
+                    | "x-amz-signature"
+            )
+        })
+    {
+        return Err(RESPONSE);
+    }
+    Ok(url)
+}
+
+fn header_map(value: Option<&Value>, response_url: Option<&Url>) -> Result<Vec<(String, String)>> {
     let Some(value) = value else {
         return Ok(Vec::new());
     };
@@ -104,7 +136,7 @@ fn header_map(value: Option<&Value>, response: bool) -> Result<Vec<(String, Stri
         .ok_or(RESPONSE)?;
     let mut result = Vec::new();
     for (name, value) in entries {
-        let allowed = if response {
+        let allowed = if response_url.is_some() {
             matches!(
                 name.as_str(),
                 "etag"
@@ -115,6 +147,7 @@ fn header_map(value: Option<&Value>, response: bool) -> Result<Vec<(String, Stri
                     | "cache-control"
                     | "retry-after"
                     | "x-wp-totalpages"
+                    | "cf-mitigated"
                     | "location"
             )
         } else {
@@ -148,9 +181,17 @@ fn header_map(value: Option<&Value>, response: bool) -> Result<Vec<(String, Stri
         {
             return Err(RESPONSE);
         }
+        if name == "cf-mitigated" && text != "challenge" {
+            return Err(RESPONSE);
+        }
         if name == "location" {
-            let url = validate_public_https_url(text).map_err(|_| RESPONSE)?;
-            if url.query().is_some() || url.fragment().is_some() {
+            // Validate the destination without rewriting the header. A guest
+            // resolving a form result needs the original relative reference.
+            // The broker still checks grants on every subsequent request.
+            let base = response_url.ok_or(RESPONSE)?;
+            let target = redirect_target(base, text).map_err(|_| RESPONSE)?;
+            let url = reply_url(target.as_str())?;
+            if url.query().is_some() && url.origin() != base.origin() {
                 return Err(RESPONSE);
             }
         }
@@ -198,7 +239,7 @@ impl ExpectedRequest {
             .map(|v| v.as_bool().ok_or(RESPONSE))
             .transpose()?;
         Ok(Self {
-            headers: header_map(value.get("headers"), false)?,
+            headers: header_map(value.get("headers"), None)?,
             body,
             credential,
             cookie,
@@ -257,29 +298,7 @@ fn response(value: &Value) -> Result<Reply> {
         }
         raw.to_owned()
     };
-    let mut url = validate_public_https_url(&value_url).map_err(|_| RESPONSE)?;
-    if url.as_str() != value_url
-        || url.query_pairs().any(|(key, _)| {
-            matches!(
-                key.to_ascii_lowercase().as_str(),
-                "token"
-                    | "csrfmiddlewaretoken"
-                    | "access_token"
-                    | "refresh_token"
-                    | "password"
-                    | "secret"
-                    | "api_key"
-                    | "apikey"
-                    | "authorization"
-                    | "session"
-                    | "cookie"
-                    | "signature"
-                    | "x-amz-signature"
-            )
-        })
-    {
-        return Err(RESPONSE);
-    }
+    let mut url = reply_url(&value_url)?;
     let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| RESPONSE)?;
     if websocket {
         let messages = value["messages"]
@@ -349,7 +368,7 @@ fn response(value: &Value) -> Result<Reply> {
         }
         _ => return Err(RESPONSE),
     };
-    let mut headers = header_map(value.get("headers"), true)?;
+    let mut headers = header_map(value.get("headers"), Some(&url))?;
     headers.push(("content-type".into(), mime.to_owned()));
     if value
         .get("setSession")

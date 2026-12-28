@@ -36,6 +36,73 @@ fn fixture(headers: Value) -> Value {
 }
 
 #[test]
+fn redirect_validation_preserves_the_reply_url_and_literal_location() {
+    let page = "https://catalog.example.test/e/search/index.php";
+    let redirect = |location: &str| {
+        response(&json!({
+            "url":page,"method":"POST","status":302,"body":"","headers":{"location":location}
+        }))
+    };
+    for location in [
+        "result/?searchid=42",
+        "https://catalog.example.test/e/search/result/?searchid=42",
+        // The runtime still has to deny an unapproved destination.
+        "//other.example.test/result",
+        "https://other.example.test/result",
+    ] {
+        let reply = redirect(location).expect("synthetic search redirect");
+        assert_eq!(reply.url.as_str(), page);
+        assert_eq!(reply.origin, "https://catalog.example.test");
+        assert!(reply.headers.contains(&("location".into(), location.into())));
+    }
+    for location in [
+        "//",
+        "///other.example.test/result",
+        "//other.example.test:bad/result",
+        r"\\other.example.test\result",
+        "http://catalog.example.test/result",
+        "//localhost/result",
+        "https://127.0.0.1/result",
+        "//reader:fixture@catalog.example.test/result",
+        "result/#fragment",
+        "result/?searchid=42&token=fixture",
+        "result/?%61ccess%5Ftoken=fixture",
+        "result/?API_KEY=fixture",
+        "//other.example.test/result?searchid=42",
+        "https://catalog.example.test:8443/result?searchid=42",
+    ] {
+        assert_eq!(redirect(location).err(), Some(RESPONSE), "{location}");
+    }
+}
+
+#[test]
+fn only_the_exact_challenge_marker_is_accepted_and_both_headers_are_response_only() {
+    let marker = json!({"cf-mitigated":"challenge"});
+    let mut data = fixture(marker.clone());
+    data["method"] = json!("POST");
+    let reply = response(&data).expect("synthetic verification marker");
+    let header = ("cf-mitigated".into(), "challenge".into());
+    assert!(reply.headers.contains(&header));
+    for headers in [
+        json!({"cf-mitigated":"Challenge"}),
+        json!({"cf-mitigated":"challenge "}),
+        json!({"cf-mitigated":"other"}),
+        json!({"CF-Mitigated":"challenge"}),
+        json!({"cf-mitigated":"challenge","x-custom":"challenge"}),
+        json!({"cf-mitigated":"challenge","cookie":"synthetic=1"}),
+        json!({"cf-mitigated":"challenge","set-cookie":"synthetic=1"}),
+        json!({"Location":"https://catalog.example.test/result"}),
+    ] {
+        assert_eq!(response(&fixture(headers)).err(), Some(RESPONSE));
+    }
+    for headers in [marker, json!({"location":"https://catalog.example.test/result"})] {
+        let mut data = fixture(json!({}));
+        data["expectRequest"] = json!({"headers":headers});
+        assert_eq!(response(&data).err(), Some(RESPONSE));
+    }
+}
+
+#[test]
 fn wordpress_page_count_reaches_only_an_approved_legacy_replay() {
     let offline = Offline::default();
     let mut cookies = CookieJar::new();
