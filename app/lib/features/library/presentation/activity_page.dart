@@ -3057,7 +3057,6 @@ class ActivityPageState extends State<ActivityPage> {
                 ),
               ),
             ),
-          if (loading && items.isEmpty) const LoadingBar(),
           Expanded(
             child: Stack(
               fit: StackFit.expand,
@@ -3075,7 +3074,7 @@ class ActivityPageState extends State<ActivityPage> {
                         ),
                       )
                     : items.isEmpty && loading
-                    ? const SizedBox.expand()
+                    ? const Center(child: LoadingSpinner.page())
                     : items.isEmpty && !more && !failed
                     ? EmptyPanel(
                         title: history

@@ -20,7 +20,7 @@ class ReaderLoadView extends StatelessWidget {
               child ??
               Semantics(
                 liveRegion: true,
-                child: const Center(child: LoadingSpinner()),
+                child: const Center(child: LoadingSpinner.page()),
               ),
         ),
       ],

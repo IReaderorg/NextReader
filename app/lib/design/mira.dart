@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../settings.dart' show MiraAccessory;
 import 'chapter_body.dart';
-import 'motion.dart';
+import 'motion_policy.dart';
 
 export '../settings.dart' show MiraAccessory;
+
+part 'mira_loading.dart';
 
 enum MiraPose {
   waving,
@@ -33,10 +37,18 @@ class Mira extends StatelessWidget {
   final MiraAccessory accessory;
   final bool animate;
 
+  static const double minimumLoadingSize = 80;
+
   @override
   Widget build(BuildContext context) {
     final preferences = ReadingScope.maybeOf(context);
     if (preferences?.showMira == false) return const SizedBox.shrink();
+    if (pose == MiraPose.loading &&
+        animate &&
+        size >= minimumLoadingSize &&
+        activeMotion(context, loading: true)) {
+      return _MiraLoading(size: size);
+    }
     final celebrate =
         pose == MiraPose.celebrating && animate && activeMotion(context);
     final art = switch (pose) {
@@ -45,6 +57,17 @@ class Mira extends StatelessWidget {
         'reading_${accessory.name}',
       _ => pose.name,
     };
+    return RepaintBoundary(
+      child: _artwork(context, art, size, celebrate: celebrate),
+    );
+  }
+
+  static Widget _artwork(
+    BuildContext context,
+    String art,
+    double size, {
+    bool celebrate = false,
+  }) {
     // Bucket decode sizes so split-view resizing cannot fill the image cache
     // with a different bitmap on every frame. The burst runs just once.
     final pixels = size * MediaQuery.devicePixelRatioOf(context);
@@ -55,17 +78,15 @@ class Mira extends StatelessWidget {
         : celebrate || pixels <= 304
         ? 304
         : 412;
-    return RepaintBoundary(
-      child: Image.asset(
-        'assets/mira/$art.webp',
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-        cacheWidth: extent,
-        filterQuality: FilterQuality.low,
-        excludeFromSemantics: true,
-        errorBuilder: (context, error, stack) => const SizedBox.shrink(),
-      ),
+    return Image.asset(
+      'assets/mira/$art.webp',
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      cacheWidth: extent,
+      filterQuality: FilterQuality.low,
+      excludeFromSemantics: true,
+      errorBuilder: (context, error, stack) => const SizedBox.shrink(),
     );
   }
 }

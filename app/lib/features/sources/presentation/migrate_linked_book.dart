@@ -265,7 +265,7 @@ class _MigrationPickerState extends State<_MigrationPicker> {
   }
 
   Widget _list(AppStrings s) {
-    if (_loading) return const Center(child: LoadingSpinner());
+    if (_loading) return const Center(child: LoadingSpinner.page());
     if (_failed) {
       return Center(
         child: Column(

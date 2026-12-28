@@ -5,26 +5,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_strings.dart';
 import 'chapter_body.dart';
+import 'mira.dart';
+import 'motion_policy.dart';
+
+export 'motion_policy.dart' show activeMotion;
 
 void triggerHaptic(BuildContext context, {bool heavy = false}) {
   if (ReadingScope.maybeOf(context)?.hapticsDisabled == true) return;
   unawaited(
     heavy ? HapticFeedback.mediumImpact() : HapticFeedback.selectionClick(),
   );
-}
-
-/// A non-opaque route can leave the underlying page's tickers enabled.
-/// Don't run decorative transitions behind a picker or dialog.
-bool activeMotion(BuildContext context, {bool loading = false}) {
-  if (MediaQuery.disableAnimationsOf(context) ||
-      !TickerMode.valuesOf(context).enabled ||
-      ModalRoute.isCurrentOf(context) == false) {
-    return false;
-  }
-  final preferences = ReadingScope.maybeOf(context);
-  return loading
-      ? preferences?.staticLoading != true
-      : preferences?.reduceMotion != true;
 }
 
 class LoadingBar extends StatelessWidget {
@@ -47,9 +37,19 @@ class LoadingBar extends StatelessWidget {
 }
 
 class LoadingSpinner extends StatelessWidget {
-  const LoadingSpinner({super.key, this.strokeWidth = 4.0});
+  const LoadingSpinner({super.key, this.strokeWidth = 4.0}) : _pageSize = null;
+
+  /// One loading announcement and one visual for an otherwise empty page.
+  /// Inline actions, dialogs and media overlays keep the compact indicator.
+  const LoadingSpinner.page({
+    super.key,
+    double size = 160,
+    this.strokeWidth = 4.0,
+  }) : assert(size > 0 && size < double.infinity),
+       _pageSize = size;
 
   final double strokeWidth;
+  final double? _pageSize;
 
   @override
   Widget build(BuildContext context) {
@@ -58,10 +58,30 @@ class LoadingSpinner extends StatelessWidget {
       value: animated ? null : 0.72,
       strokeWidth: strokeWidth,
     );
+    final size = _pageSize;
+    Widget indicator = animated ? RepaintBoundary(child: spinner) : spinner;
+    if (size != null &&
+        animated &&
+        ReadingScope.maybeOf(context)?.showMira != false) {
+      final compact = indicator;
+      indicator = LayoutBuilder(
+        builder: (context, constraints) {
+          final available = constraints.biggest.shortestSide;
+          final extent = available < size ? available : size;
+          return Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: extent < Mira.minimumLoadingSize
+                ? compact
+                : Mira(pose: MiraPose.loading, size: extent),
+          );
+        },
+      );
+    }
     return Semantics(
       label: context.l10n.loading,
-      excludeSemantics: !animated,
-      child: animated ? RepaintBoundary(child: spinner) : spinner,
+      excludeSemantics: !animated || size != null,
+      child: indicator,
     );
   }
 }

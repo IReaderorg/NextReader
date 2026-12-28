@@ -247,7 +247,7 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
         child: !_allowed
             ? Center(child: Text(s.catalogChanged))
             : _loading
-            ? const Center(child: LoadingSpinner())
+            ? const Center(child: LoadingSpinner.page())
             : _targets.isEmpty || _terms.isEmpty
             ? Center(
                 child: Text(

@@ -457,7 +457,7 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
         if (state.connectionState != ConnectionState.done) {
           return _rail
               ? const LoadingBar()
-              : const Center(child: LoadingSpinner());
+              : const Center(child: LoadingSpinner.page());
         }
         if (state.hasError) {
           final s = context.l10n;

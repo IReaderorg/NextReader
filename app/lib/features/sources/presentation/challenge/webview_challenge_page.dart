@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../design/chapter_body.dart' show ReadingScope;
+import '../../../../design/motion.dart' show LoadingSpinner;
 import '../../../../design/theme.dart';
 import '../../../../l10n/app_strings.dart';
 import '../../../security/security_controller.dart';
@@ -445,7 +446,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
             child: web != null
                 ? web.build(context)
                 : _problem == null
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: LoadingSpinner.page())
                 : Center(
                     child: SingleChildScrollView(
                       child: SourceMessage(

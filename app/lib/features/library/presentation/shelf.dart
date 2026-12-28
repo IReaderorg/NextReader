@@ -1529,7 +1529,7 @@ class LibraryShelfState extends State<LibraryShelf> {
             ),
           )
         : pages == null
-        ? const Center(child: LoadingSpinner())
+        ? const Center(child: LoadingSpinner.page())
         : IgnorePointer(
             ignoring: _pages == null,
             child: ExcludeFocus(

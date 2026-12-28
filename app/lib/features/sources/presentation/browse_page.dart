@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart' show notify, sheet;
-import '../../../design/mira.dart';
 import '../../../design/motion.dart' show LoadingBar, LoadingSpinner;
 import '../../translation/translation.dart'
     show catalogSession, CatalogTranslationStatus;
@@ -544,20 +543,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
     }
     final entries = _feed.forSource(_resultSource);
     if (entries.isEmpty && _feed.loading) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Mira(pose: MiraPose.loading, size: 112),
-              ),
-            ),
-            LoadingSpinner(),
-          ],
-        ),
-      );
+      return const Center(child: LoadingSpinner.page());
     }
     final Widget? footer;
     if (_feed.errors.isNotEmpty &&

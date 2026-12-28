@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/motion.dart' show LoadingSpinner;
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -461,7 +462,7 @@ class _ShelfState extends State<_Shelf> {
                   future: _page ??= _load(),
                   builder: (context, state) {
                     if (state.connectionState != ConnectionState.done) {
-                      return const Center(child: CircularProgressIndicator());
+                      return const Center(child: LoadingSpinner.page());
                     }
                     if (state.hasError) {
                       return Center(

@@ -607,7 +607,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           return Center(
             child: SingleChildScrollView(
               child: _loading
-                  ? SourceInstallProgress(s.sourceManagerReloading)
+                  ? SourceInstallProgress(s.sourceManagerReloading, page: true)
                   : SourceMessage(
                       s.sourceInstallReloadFailed,
                       retry: _retryReload,
@@ -889,7 +889,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         if (_loading && _items.isEmpty) {
           return Center(
             child: SingleChildScrollView(
-              child: SourceInstallProgress(_progress?.call(s) ?? s.loading),
+              child: SourceInstallProgress(
+                _progress?.call(s) ?? s.loading,
+                page: true,
+              ),
             ),
           );
         }

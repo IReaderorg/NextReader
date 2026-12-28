@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart' show ActionTile, notify;
+import '../../../design/motion.dart' show LoadingSpinner;
 import '../../community/presentation/stories_gallery_page.dart';
 import '../../translation/translation.dart'
     show catalogSession, CatalogTranslationStatus;
@@ -334,7 +335,7 @@ class _DetailsPageState extends State<DetailsPage> {
         future: _snapshot ??= _load(),
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: LoadingSpinner.page());
           }
           final view = snapshot.data;
           final error = snapshot.error ?? view?.failure;
@@ -815,7 +816,7 @@ class _LiveChapterState extends State<_LiveChapter> {
           appBar: AppBar(title: Text(widget.chapters[_index].title)),
           body: SafeArea(
             child: !ready && !illustrated
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: LoadingSpinner.page())
                 : _body(context, snapshot, illustrated),
           ),
         );

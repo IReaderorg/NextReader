@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/input_prompt.dart';
+import '../../../design/motion.dart' show LoadingSpinner;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
@@ -559,7 +560,7 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
                     ),
                   )
                 : state == null
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: LoadingSpinner.page())
                 : StreamBuilder<void>(
                     stream: widget.registry.changes,
                     builder: (_, _) => ListenableBuilder(

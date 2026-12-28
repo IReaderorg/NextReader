@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/controls.dart' hide notify;
+import 'package:omnira/design/motion.dart' show LoadingSpinner;
 import 'package:omnira/design/theme.dart';
 
 import '../../../../l10n/app_strings.dart';
@@ -176,7 +177,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                       : null,
                 )
               : !ready
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: LoadingSpinner.page())
               : directory.pins.isEmpty
               ? EmptyPanel(
                   icon: Icons.extension_outlined,

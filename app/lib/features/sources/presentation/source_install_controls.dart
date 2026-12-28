@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/controls.dart';
-import 'package:omnira/design/motion.dart' show LoadingBar;
+import 'package:omnira/design/motion.dart' show LoadingBar, LoadingSpinner;
 
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/theme.dart';
@@ -65,9 +65,10 @@ Future<void> changeInstalledSource(
 }
 
 class SourceInstallProgress extends StatelessWidget {
-  const SourceInstallProgress(this.label, {super.key});
+  const SourceInstallProgress(this.label, {super.key, this.page = false});
 
   final String label;
+  final bool page;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -79,13 +80,19 @@ class SourceInstallProgress extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (page) ...[
+            const LoadingSpinner.page(),
+            const SizedBox(height: Space.sm),
+          ],
           Text(
             label,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.labelLarge,
           ),
-          const SizedBox(height: Space.xs),
-          const LoadingBar(),
+          if (!page) ...[
+            const SizedBox(height: Space.xs),
+            const LoadingBar(),
+          ],
         ],
       ),
     ),

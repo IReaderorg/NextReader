@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/chapter_body.dart' show ReadingScope;
 import 'package:omnira/design/controls.dart' hide notify;
 import 'package:omnira/design/mira.dart';
-import 'package:omnira/design/motion.dart' show LoadingBar;
+import 'package:omnira/design/motion.dart' show LoadingSpinner;
 import 'package:omnira/design/navigation.dart' show SectionHeader;
 import 'package:omnira/design/theme.dart';
 
@@ -361,7 +361,7 @@ class _SourcesPageState extends State<SourcesPage> {
       builder: (context, snapshot) {
         // FutureBuilder retains the last error while a retry is pending.
         if (snapshot.connectionState != ConnectionState.done) {
-          return const LoadingBar();
+          return const Center(child: LoadingSpinner.page());
         }
         if (snapshot.hasError) {
           final s = context.l10n;

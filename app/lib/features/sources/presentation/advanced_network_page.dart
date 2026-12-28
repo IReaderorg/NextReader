@@ -61,7 +61,7 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
               );
             }
             if (load.connectionState != ConnectionState.done) {
-              return const Center(child: LoadingSpinner());
+              return const Center(child: LoadingSpinner.page());
             }
             return StreamBuilder<void>(
               stream: widget.registry.changes,

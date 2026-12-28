@@ -840,7 +840,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
         body: SourceBody(
           child: SingleChildScrollView(
             child: _busy
-                ? SourceInstallProgress(s.sourceManagerReloading)
+                ? SourceInstallProgress(s.sourceManagerReloading, page: true)
                 : error != null
                 ? SourceMessage(
                     error,

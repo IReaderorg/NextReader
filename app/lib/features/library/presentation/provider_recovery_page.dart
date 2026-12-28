@@ -567,7 +567,7 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
                       ),
                     )
                   : plan == null
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: LoadingSpinner.page())
                   : _review(context, plan),
             ),
           ),

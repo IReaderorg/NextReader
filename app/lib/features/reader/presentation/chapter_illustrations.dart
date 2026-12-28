@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/chapter_body.dart';
 import 'package:omnira/design/controls.dart' show notify;
+import 'package:omnira/design/mira.dart';
 import 'package:omnira/design/theme.dart';
 import 'package:omnira/l10n/app_strings.dart';
 
@@ -925,6 +926,24 @@ class _IllustrationState extends State<_Illustration>
     });
   }
 
+  Widget _waitingPage() {
+    const icon = Icon(Icons.image_outlined);
+    // Inline illustrations keep their small glyph. The gallery also mounts
+    // neighboring pages, so never start a separate animation in each slot.
+    if (widget.visibleWindow == null) return icon;
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.biggest.shortestSide < Space.target * 2 ||
+            ReadingScope.maybeOf(context)?.showMira == false) {
+          return icon;
+        }
+        return const Center(
+          child: Mira(pose: MiraPose.loading, size: 76, animate: false),
+        );
+      },
+    );
+  }
+
   Widget _frame(BuildContext context, Widget child, int? frame, bool sync) {
     // Report the source ratio before any visual transform.
     if (frame != null && !_decoded && _visible && _enabled) {
@@ -944,7 +963,10 @@ class _IllustrationState extends State<_Illustration>
       }
     }
     // A gapless replacement can still paint its previous image before frame 0.
-    if (child is! RawImage || child.image == null) return child;
+    if (child is! RawImage) return child;
+    if (child.image == null) {
+      return widget.visibleWindow == null ? child : _waitingPage();
+    }
     final filter = widget.filter;
     final rightFirst = widget.strip ? widget.splitRightFirst : null;
     if (rightFirst != null) {
@@ -1167,7 +1189,7 @@ class _IllustrationState extends State<_Illustration>
                     ],
                   )
           : image == null
-          ? const Icon(Icons.image_outlined)
+          ? _waitingPage()
           : Image(
               image: image,
               gaplessPlayback:

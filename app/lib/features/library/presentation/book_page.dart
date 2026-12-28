@@ -3322,7 +3322,7 @@ class _BookPageState extends State<BookPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         header,
-        if (!wide) const LoadingBar(),
+        if (!wide) const Center(child: LoadingSpinner.page(size: 128)),
         if (_edition == null)
           ValueListenableBuilder<ImportedBookDetails?>(
             valueListenable: _imported,
@@ -3336,7 +3336,7 @@ class _BookPageState extends State<BookPage> {
       return _wideLayout(
         context,
         details,
-        const Center(child: LoadingSpinner()),
+        const Center(child: LoadingSpinner.page()),
       );
     }
     return Align(
