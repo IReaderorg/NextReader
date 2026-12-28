@@ -336,6 +336,8 @@ fn missing_declaration_and_stale_links_never_visit_the_page() {
 #[test]
 #[ignore = "requires existing Fixture Novel compiled with --features extensions"]
 fn the_review_binds_the_exact_document_action_profile_and_one_use_approval() {
+    use crate::api;
+
     let mut f = Fixture::new(true);
     let active = f.open(true, HTML).expect("public page");
     assert!(active.display.is_empty());
@@ -386,6 +388,52 @@ fn the_review_binds_the_exact_document_action_profile_and_one_use_approval() {
     f.apply(&active, "chapters", &review).expect("list");
     assert_ne!(f.current().1, previous);
     assert_eq!(f.current().0.title, "Paper & ink");
+
+    // The extended fixture returns page.incomplete for two rows with only
+    // one link. The usable row would otherwise append a third chapter.
+    let id = f.target.book_id;
+    api::store_download(
+        f.db.clone(),
+        id,
+        format!("{ORIGIN}/chapter/2"),
+        "Retained text".into(),
+    )
+    .expect("offline chapter");
+    api::bookmark(f.db.clone(), id, 1, true).expect("bookmark");
+    api::set_position(f.db.clone(), id, 1, 0.375).expect("position");
+    api::mark_as_read(f.db.clone(), id, 1, true).expect("read");
+    let position = api::reader_position(f.db.clone(), id).expect("saved position");
+    assert_eq!(
+        (position.chapter_count, position.chapter, position.progress),
+        (2, 1, 0.375)
+    );
+    let complete = f.current();
+    let partial = f
+        .open(
+            true,
+            r#"<ul class="chapters"><li>Two</li><li><a href="/chapter/3">Three</a></li></ul>"#,
+        )
+        .expect("public document");
+    assert_eq!(
+        f.prepare(&partial, "chapters").err().as_deref(),
+        Some(INVALID)
+    );
+    assert_eq!(f.apply(&partial, "chapters", &review), Err(STALE.into()));
+    close(&f.db, &f.dir, &partial.session_id).expect("close");
+
+    api::release_idle_library(f.db.clone());
+    assert_eq!(f.current(), complete);
+    assert_eq!(
+        api::reader_position(f.db.clone(), id).expect("reopen"),
+        position
+    );
+    let rows = api::contents(f.db.clone(), id).expect("retained index");
+    assert_eq!(rows.len(), 2);
+    assert!(rows[1].bookmarked && rows[1].was_read && rows[1].available);
+    assert_eq!(
+        api::read_chapter(f.db, id, 1).expect("read offline").text,
+        "Retained text"
+    );
 }
 
 #[test]
