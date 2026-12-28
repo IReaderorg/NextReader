@@ -2959,10 +2959,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  Object? _chapterStep;
+  ({Object id, bool forward})? _chapterStep;
 
   Future<void> _stepChapter(bool forward, {bool automatic = false}) async {
-    if (!_acceptsInput || _chapterStep != null || _find != null) return;
+    if (!_acceptsInput || _find != null || _chapterStep?.forward == forward) {
+      return;
+    }
     final options = widget.settings.readerOptions;
     final anchor = index;
     final immediate = anchor + (forward ? 1 : -1);
@@ -2976,17 +2978,32 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       notify(context, context.l10n.stepUpgrade);
       return;
     }
+    final local = automatic || options.offlineChapterSteps;
+    final pending = _headingRequest;
+    // A direct filtered turn has already resolved its adjacent chapter.
+    // Key repeats need not query it again while that heading is loading.
+    if (pending != null &&
+        pending.turn.expected != null &&
+        pending.turn.following == forward &&
+        pending.turn.localOnly == local &&
+        pending.current()) {
+      return;
+    }
     final revision = generation;
     final security = _security;
     final session = security?.coverSession;
     final private = widget.settings.incognito;
-    final ticket = Object();
+    final ticket = (id: Object(), forward: forward);
     _pauseReading();
-    setState(() => _chapterStep = ticket);
+    setState(() {
+      // Retire an old heading before waiting on the opposite lookup.
+      _headingRequest = null;
+      _chapterStep = ticket;
+    });
     bool current() =>
         _acceptsInput &&
         _find == null &&
-        identical(ticket, _chapterStep) &&
+        ticket == _chapterStep &&
         index == anchor &&
         revision == generation &&
         identical(library, widget.library) &&
@@ -2995,7 +3012,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         security?.coverSession == session &&
         private == widget.settings.incognito;
     try {
-      final local = automatic || options.offlineChapterSteps;
       final row = await (library as ChapterStepReader).adjacentChapter(
         widget.book.id,
         anchor,
@@ -3031,7 +3047,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _ => s.stepFailed,
       });
     } finally {
-      if (mounted && identical(ticket, _chapterStep)) {
+      if (mounted && ticket == _chapterStep) {
         setState(() => _chapterStep = null);
       }
     }

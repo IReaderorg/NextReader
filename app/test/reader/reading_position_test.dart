@@ -172,6 +172,29 @@ class _DirectOpening extends _Opening
   }) => fail('Unexpected change to chapter flags');
 }
 
+class _FilteredOpening extends _DirectOpening implements ChapterStepReader {
+  final steps = <int>[];
+  Completer<void>? blockedStep;
+
+  @override
+  Future<({int index, String title})?> adjacentChapter(
+    int bookId,
+    int anchor, {
+    required bool forward,
+    required bool unreadOnly,
+    required bool offlineOnly,
+    required bool skipRepeat,
+  }) async {
+    expect(offlineOnly, isTrue);
+    final index = anchor + (forward ? 1 : -1);
+    steps.add(index);
+    final wait = blockedStep;
+    blockedStep = null;
+    if (wait != null) await wait.future;
+    return (index: index, title: (await read(bookId, index)).title);
+  }
+}
+
 class _Preloading extends _Opening implements ReaderPreloader {
   final preparedAhead = <int>[];
   final resumed = <int>[];
@@ -311,6 +334,45 @@ void main() {
         tester.widget<ChapterBody>(find.byType(ChapterBody)).text,
         startsWith('Amanece sobre el puerto.'),
       );
+      await _back(tester);
+    },
+  );
+
+  testWidgets(
+    'filtered turns share a slow heading and honor the latest direction',
+    (tester) async {
+      final library = _FilteredOpening();
+      final settings = await _open(tester, library, chapterCount: 2049);
+      await settings.saveReaderOptions(
+        settings.readerOptions.copyWith(offlineChapterSteps: true),
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(library.openings, [0, 1]);
+
+      final heading = library.blockedHeadings[2] = Completer<void>();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(library.steps, [1, 2]);
+      expect(library.headings, [0, 1, 2]);
+
+      final reverse = library.blockedStep = Completer<void>();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(library.steps, [1, 2, 0]);
+      heading.complete();
+      await tester.pump();
+      expect(library.openings, [0, 1]);
+      expect(library.snapshot.chapter, 1);
+
+      reverse.complete();
+      await tester.pumpAndSettle();
+      expect(library.openings, [0, 1, 0]);
+      expect(library.snapshot.chapter, 0);
+      expect(find.byType(ReaderNavigationBar), findsOneWidget);
       await _back(tester);
     },
   );
