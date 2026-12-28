@@ -71,9 +71,7 @@ void main() {
   test(
     'a stale write cannot replace newer rules or reopen retired preferences',
     () async {
-      final directory = await Directory.systemTemp.createTemp(
-        'omnira-rules-',
-      );
+      final directory = await Directory.systemTemp.createTemp('omnira-rules-');
       addTearDown(() => directory.delete(recursive: true));
       final path = '${directory.path}/library.db';
       final library = NativeLibrary(database: path);

@@ -864,7 +864,9 @@ class _LiveChapterState extends State<_LiveChapter> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           IconButton(
-            onPressed: _checking || _index == 0 ? null : () => _jump(_index - 1),
+            onPressed: _checking || _index == 0
+                ? null
+                : () => _jump(_index - 1),
             tooltip: context.l10n.previousChapter,
             icon: const Icon(Icons.chevron_left_rounded),
           ),

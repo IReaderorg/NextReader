@@ -242,7 +242,8 @@ class SourceRecovery extends StatelessWidget {
       },
       // Re-fetch a truncated catalog only for the selected source. Keep it
       // out of the shared retry policy for multi-source searches.
-      retry: issue.canRetry ||
+      retry:
+          issue.canRetry ||
               issue == SourceIssue.catalogLimit ||
               onPlaybackSettingsClosed != null
           ? _retry(context)

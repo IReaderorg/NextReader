@@ -22,7 +22,8 @@ class _IllustratedOnlineReader extends StatefulWidget {
 class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     with WidgetsBindingObserver {
   final _scaffold = GlobalKey<ScaffoldState>();
-  late final _viewer = widget.controls?.viewer ?? GlobalKey<ImageChapterViewerState>();
+  late final _viewer =
+      widget.controls?.viewer ?? GlobalKey<ImageChapterViewerState>();
   late final _imageDisplay = widget.controls?.display ?? ImageDisplaySession();
   var _story = GlobalKey<_IllustratedStoryState>();
   PageStorageBucket? _storyStorage;
@@ -54,7 +55,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   bool _queueing = false;
   bool _renewing = false;
   bool get _needsReview =>
-      _reviewChapter || widget.selection.index.token != null && _resolved == null;
+      _reviewChapter ||
+      widget.selection.index.token != null && _resolved == null;
   bool get _loading =>
       !_expired &&
       _pictures == null &&
@@ -68,9 +70,10 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     return plan == null ? const [] : [plan.chapter];
   }
 
-  bool get _firstChapter => widget.controls?.first ??
-      (widget.selected?.index ?? _chapter) == 0;
-  bool get _lastChapter => widget.controls?.last ??
+  bool get _firstChapter =>
+      widget.controls?.first ?? (widget.selected?.index ?? _chapter) == 0;
+  bool get _lastChapter =>
+      widget.controls?.last ??
       (widget.selected?.index ?? _chapter) ==
           (widget.selected?.chapters?.length ?? _chapters.length) - 1;
   bool get _multiple => !_firstChapter || !_lastChapter;
@@ -346,7 +349,10 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     } catch (error) {
       if (!mounted || !current()) return;
       final s = context.l10n;
-      notify(context, error is SourceFailure ? error.issue.label(s) : s.problem(error));
+      notify(
+        context,
+        error is SourceFailure ? error.issue.label(s) : s.problem(error),
+      );
     } finally {
       if (mounted) setState(() => _queueing = false);
     }
@@ -414,7 +420,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         selected.chapter,
         link: selected.link,
         approvedOrigins: online ? origins : const [],
-        adultConsent: _owner.source.adult &&
+        adultConsent:
+            _owner.source.adult &&
             _owner.registry.allows(true) &&
             _security?.session.adultLocked == false,
         privateReading: private,
@@ -446,7 +453,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         _owner.close(plan);
         throw const SourceFailure(SourceIssue.invalidResponse);
       }
-      final approved = listEquals(visit.images, plan.origins) &&
+      final approved =
+          listEquals(visit.images, plan.origins) &&
           plan.origins.every(_owner.source.effectiveOrigins.contains);
       if (renewing && !approved) {
         if (!mounted) {
@@ -1218,7 +1226,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final revision = _revision;
     final copy = plan?.download;
     final selected = widget.selected;
-    final VoidCallback? download = selected?.onDownload ??
+    final VoidCallback? download =
+        selected?.onDownload ??
         (selected?.link != null &&
                 !_owner.source.mayHaveContent &&
                 !_owner.source.metadataOnly
@@ -1276,10 +1285,14 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                     )
                   else
                     IconButton(
-                      tooltip: _cachedOnly ? s.imageReaderLoadOnline : s.refresh,
-                      icon: Icon(_cachedOnly
-                          ? Icons.cloud_download_outlined
-                          : Icons.refresh_rounded),
+                      tooltip: _cachedOnly
+                          ? s.imageReaderLoadOnline
+                          : s.refresh,
+                      icon: Icon(
+                        _cachedOnly
+                            ? Icons.cloud_download_outlined
+                            : Icons.refresh_rounded,
+                      ),
                       onPressed: _reloadSelected,
                     ),
                 if (pictures != null &&
@@ -1324,10 +1337,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                       ),
                     ),
                   ),
-                if (!_expired &&
-                    !_lookingUp &&
-                    pictures == null &&
-                    _multiple)
+                if (!_expired && !_lookingUp && pictures == null && _multiple)
                   IconButton(
                     tooltip: s.chapters,
                     onPressed: _showChapters,
@@ -1440,7 +1450,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
             TextButton(
               onPressed: _expired
                   ? () {
-                      if (_route?.isCurrent == true) Navigator.maybePop(context);
+                      if (_route?.isCurrent == true) {
+                        Navigator.maybePop(context);
+                      }
                     }
                   : _lookingUp || widget.selected != null
                   ? reviewed(_start)
@@ -1575,8 +1587,11 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
           ): () {
             if (current()) _story.currentState?.jumpToPage();
           },
-        const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
-            () => Navigator.maybePop(context),
+        const SingleActivator(
+          LogicalKeyboardKey.escape,
+          includeRepeats: false,
+        ): () =>
+            Navigator.maybePop(context),
         const SingleActivator(LogicalKeyboardKey.pageUp): back,
         const SingleActivator(LogicalKeyboardKey.pageDown): forward,
         if (story || mode == 'webtoon')
@@ -1625,7 +1640,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                   savingLayout: widget.controls?.saving ?? false,
                   onSaveLayout: widget.controls?.save,
                   options: _options,
-                  trimBorders: _owner.backend is SelectedIllustratedSource &&
+                  trimBorders:
+                      _owner.backend is SelectedIllustratedSource &&
                       (mode == 'webtoon'
                           ? _options.trimStripBorders
                           : _options.trimPageBorders),
@@ -1635,7 +1651,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                           _imageDisplay.edit(
                             context,
                             settings,
-                            canTrim: _owner.backend is SelectedIllustratedSource,
+                            canTrim:
+                                _owner.backend is SelectedIllustratedSource,
                             current: () =>
                                 _authorized &&
                                 !_drawer &&
@@ -1656,8 +1673,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                   returnToText: false,
                   followSource: widget.controls == null
                       ? _override == 'source' ||
-                          _override == null &&
-                              (_settings?.imageReadingDefault ?? 'source') == 'source'
+                            _override == null &&
+                                (_settings?.imageReadingDefault ?? 'source') ==
+                                    'source'
                       : null,
                   onProgress: (progress) {
                     if (_route?.isActive != true ||
@@ -1685,9 +1703,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                         wide: layout?.wide ?? false,
                       ));
                     } else {
-                      setState(
-                        () => _override = value,
-                      );
+                      setState(() => _override = value);
                     }
                   },
                   onChapters: _showChapters,

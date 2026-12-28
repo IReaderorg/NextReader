@@ -213,7 +213,13 @@ class Source {
       supportedTypes.isNotEmpty &&
       supportedTypes.every(
         (kind) => const {
-          'comic', 'comics', 'manga', 'manhwa', 'manhua', 'webtoon', 'cbz',
+          'comic',
+          'comics',
+          'manga',
+          'manhwa',
+          'manhua',
+          'webtoon',
+          'cbz',
         }.contains(kind),
       );
 

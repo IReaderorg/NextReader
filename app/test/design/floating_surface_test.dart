@@ -40,9 +40,7 @@ Future<PreviewLibrary> _start(WidgetTester tester, Palette palette) async {
     (title: 'Dusk', text: 'Evening.'),
   ]);
   final preferences = await SharedPreferences.getInstance();
-  await tester.pumpWidget(
-    Omnira(library: library, preferences: preferences),
-  );
+  await tester.pumpWidget(Omnira(library: library, preferences: preferences));
   await tester.pumpAndSettle();
   expect(Directionality.of(tester.element(_home)), TextDirection.rtl);
   return library;

@@ -330,7 +330,8 @@ final class ChapterImageRequests {
           return;
         }
       }
-      final data = preview ??
+      final data =
+          preview ??
           (online == null
               ? await reader?.readChapterImage(
                   key.book,
@@ -350,7 +351,8 @@ final class ChapterImageRequests {
         _remember(key, result);
       }
     } on SourceFailure catch (error) {
-      offlineMissing = key.offline &&
+      offlineMissing =
+          key.offline &&
           (error.issue == SourceIssue.contentUnavailable ||
               error.issue == SourceIssue.unavailable);
     } catch (_) {
@@ -480,7 +482,9 @@ class _IllustrationState extends State<_Illustration>
       chapter: part.index,
       sequence: widget.item.sequence,
       revision: part.images.revision,
-      trim: widget.trim && (part.reader == null || !part.requests.trimUnsupported),
+      trim:
+          widget.trim &&
+          (part.reader == null || !part.requests.trimUnsupported),
       offline: part.reader == null && part.requests.offlineOnly?.call() == true,
       inline: widget.visibleWindow == null,
     );
@@ -753,7 +757,8 @@ class _IllustrationState extends State<_Illustration>
       }
       if (_decoded) _report(true);
       if (_image != null) {
-        if (widget.zoomable || widget.section.requests._online(widget.trim) != null) {
+        if (widget.zoomable ||
+            widget.section.requests._online(widget.trim) != null) {
           _adaptDecode();
         }
         return;
@@ -770,7 +775,8 @@ class _IllustrationState extends State<_Illustration>
     }
     if (requests._reuse(this)) return;
     if (_prefetching ||
-        widget.section.reader == null && requests._online(widget.trim) != null) {
+        widget.section.reader == null &&
+            requests._online(widget.trim) != null) {
       // Give a settled screen first use of both lanes. Speculative reads
       // wait longer so a fling does not fetch each intervening page.
       final delay = _prefetching ? 180 : (_priority ? 70 : 90);
@@ -1098,7 +1104,8 @@ class _IllustrationState extends State<_Illustration>
         : labels.chapterIllustrationUnavailable;
     return LayoutBuilder(
       builder: (context, box) {
-        if (box.maxHeight < Space.target * 2 || box.maxWidth < Space.target * 2) {
+        if (box.maxHeight < Space.target * 2 ||
+            box.maxWidth < Space.target * 2) {
           return Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,

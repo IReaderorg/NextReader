@@ -89,10 +89,7 @@ class SourceInstallProgress extends StatelessWidget {
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.labelLarge,
           ),
-          if (!page) ...[
-            const SizedBox(height: Space.xs),
-            const LoadingBar(),
-          ],
+          if (!page) ...[const SizedBox(height: Space.xs), const LoadingBar()],
         ],
       ),
     ),

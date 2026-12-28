@@ -10,9 +10,7 @@ void shelfQueryTests() {
     late NativeLibrary library;
 
     setUp(() async {
-      final directory = await Directory.systemTemp.createTemp(
-        'omnira-shelf-',
-      );
+      final directory = await Directory.systemTemp.createTemp('omnira-shelf-');
       addTearDown(() => directory.delete(recursive: true));
       library = NativeLibrary(database: '${directory.path}/library.sqlite3');
       addTearDown(library.releaseIdleConnections);

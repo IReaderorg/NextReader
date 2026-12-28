@@ -57,9 +57,7 @@ void vaultTests() {
   testWidgets(
     'Windows encrypted cloud rows survive restart and honor sign-out',
     (tester) async {
-      final dir = await Directory.systemTemp.createTemp(
-        'omnira-credentials-',
-      );
+      final dir = await Directory.systemTemp.createTemp('omnira-credentials-');
       addTearDown(() => dir.delete(recursive: true));
       final db = '${dir.path}/library.sqlite3';
       final library = NativeLibrary(database: db);

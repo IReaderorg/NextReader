@@ -58,13 +58,12 @@ class SourceIllustratedAction extends StatefulWidget {
     super.key,
     required BookMatch match,
     this.onOpenChapter,
-  })
-    : id = match.source.id,
-      book = match.book,
-      expected = match.source,
-      bookId = null,
-      revision = null,
-      bookContext = null;
+  }) : id = match.source.id,
+       book = match.book,
+       expected = match.source,
+       bookId = null,
+       revision = null,
+       bookContext = null;
 
   final String id;
   final RemoteBook book;
@@ -154,12 +153,12 @@ Future<_IllustratedBook?> _loadIllustrations(
   if (entry == null ||
       !entry.enabled ||
       entry.source.sha256.isEmpty ||
-      (expected != null &&
-          !identical(entry.source, expected)) ||
+      (expected != null && !identical(entry.source, expected)) ||
       book.url.origin != entry.source.base.origin) {
     return null;
   }
-  if (canOpenChapter && entry.source.illustratedOnly &&
+  if (canOpenChapter &&
+      entry.source.illustratedOnly &&
       backend is SelectedIllustratedSource) {
     return _chapterOwner(registry, entry.source, book, bookId);
   }
@@ -168,16 +167,13 @@ Future<_IllustratedBook?> _loadIllustrations(
   // link, catalog record or source manifest.
   final Object candidate = backend;
   final IllustratedIndex index = candidate is IllustratedLookup
-      ? _snapshotIndex(
-          await candidate.illustratedIndex(entry.source, book.url),
-        )
+      ? _snapshotIndex(await candidate.illustratedIndex(entry.source, book.url))
       : (
           chapters: await backend.illustratedChapters(entry.source, book.url),
           origins: const <String>[],
           token: null,
         );
-  if (!current() ||
-      !identical(registry.find(entry.source.id), entry)) {
+  if (!current() || !identical(registry.find(entry.source.id), entry)) {
     return null;
   }
   final token = index.token;
@@ -241,18 +237,16 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
     });
   }
 
-  Future<_IllustratedBook?> _load(
-    SourceRegistry? registry,
-    int revision,
-  ) => _loadIllustrations(
-    registry,
-    widget.id,
-    widget.book,
-    widget.bookId,
-    widget.expected,
-    () => mounted && revision == _revision,
-    widget.onOpenChapter != null,
-  );
+  Future<_IllustratedBook?> _load(SourceRegistry? registry, int revision) =>
+      _loadIllustrations(
+        registry,
+        widget.id,
+        widget.book,
+        widget.bookId,
+        widget.expected,
+        () => mounted && revision == _revision,
+        widget.onOpenChapter != null,
+      );
 
   @override
   void dispose() {
@@ -268,7 +262,8 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
           SecurityScope.maybeOf(context)?.sealed == true) {
         return const SizedBox.shrink();
       }
-      final direct = snapshot.data?.source.illustratedOnly == true &&
+      final direct =
+          snapshot.data?.source.illustratedOnly == true &&
           snapshot.data?.backend is SelectedIllustratedSource &&
           widget.onOpenChapter != null;
       final title = direct

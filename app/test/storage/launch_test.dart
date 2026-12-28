@@ -104,10 +104,7 @@ void main() {
       expect(library.manualExports, 0);
       expect(library.folders, ['content://tree/123']);
       expect(find.text('Backup saved.'), findsOneWidget);
-      expect(
-        driver.writes.single,
-        startsWith('content://tree/123/Omnira-'),
-      );
+      expect(driver.writes.single, startsWith('content://tree/123/Omnira-'));
       library.denied = true;
       await tap('Create Backup');
       expect(find.textContaining('Couldn’t save the backup.'), findsOneWidget);

@@ -85,8 +85,7 @@ extension DiagnosticsStrings on AppStrings {
       _text('diagnostics.refresh', 'Refresh diagnostics');
   String get diagnosticsRuntime => _text('diagnostics.runtime', 'Runtime');
   String get diagnosticsPlatform => _text('diagnostics.platform', 'Platform');
-  String get diagnosticsWeb =>
-      _text('diagnostics.web', 'Web (omnira-server)');
+  String get diagnosticsWeb => _text('diagnostics.web', 'Web (omnira-server)');
   String get diagnosticsAndroid => _text('diagnostics.android', 'Android');
   String get diagnosticsWindows => _text('diagnostics.windows', 'Windows');
   String get diagnosticsLinux => _text('diagnostics.linux', 'Linux');

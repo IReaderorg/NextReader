@@ -14,8 +14,10 @@ extension ImageReaderStrings on AppStrings {
   );
   String get imageReaderRequestPages =>
       _text('imageReader.requestPages', 'Load this chapter’s page list?');
-  String get imageReaderRequestHint =>
-      _text('imageReader.requestHint', 'The source can contact these sites for the selected chapter. Images require separate approval.');
+  String get imageReaderRequestHint => _text(
+    'imageReader.requestHint',
+    'The source can contact these sites for the selected chapter. Images require separate approval.',
+  );
   String get imageReaderLoadOnline =>
       _text('imageReader.loadOnline', 'Load missing pages online');
   String get imageReaderOfflineGap =>
@@ -23,7 +25,7 @@ extension ImageReaderStrings on AppStrings {
   String get imageReaderCacheHint => _text(
     'imageReader.cacheHint',
     'Cacheable pages stay available for up to 7 days. Low storage or site rules '
-    'can shorten this. Downloads are kept until removed.',
+        'can shorten this. Downloads are kept until removed.',
   );
   String get imageReaderCachedPages =>
       _text('imageReader.cachedPages', 'Cached pages');
@@ -50,8 +52,7 @@ extension ImageReaderStrings on AppStrings {
   );
   String get imageReaderStripGap =>
       _text('imageReader.stripGap', 'Space between strip pages');
-  String get imageReaderSeamless =>
-      _text('imageReader.seamless', 'No gap');
+  String get imageReaderSeamless => _text('imageReader.seamless', 'No gap');
   String get imageReaderPrevious =>
       _text('imageReader.previous', 'Previous page');
   String imageReaderPage(int current, int total) => _text(

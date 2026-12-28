@@ -37,7 +37,12 @@ final class IllustratedVisit {
     return null;
   }
 
-  void bind(Source source, Uri book, SecurityController? security, bool? private) {
+  void bind(
+    Source source,
+    Uri book,
+    SecurityController? security,
+    bool? private,
+  ) {
     final owner = (source, book, security, security?.coverSession, private);
     if (_owner == owner) return;
     _owner = owner;
@@ -103,7 +108,8 @@ _IllustratedBook? _chapterOwner(
   if (entry == null || !entry.enabled || !registry.allows(source.adult)) {
     throw const SourceFailure(SourceIssue.disabled);
   }
-  if (!identical(entry.source, source) || book.url.origin != source.base.origin) {
+  if (!identical(entry.source, source) ||
+      book.url.origin != source.base.origin) {
     throw const SourceFailure(SourceIssue.changed);
   }
   return _IllustratedBook(
@@ -113,7 +119,9 @@ _IllustratedBook? _chapterOwner(
     book: book,
     index: (
       chapters: const <IllustratedChapter>[],
-      origins: List<String>.unmodifiable(source.effectiveOrigins.toSet().toList()..sort()),
+      origins: List<String>.unmodifiable(
+        source.effectiveOrigins.toSet().toList()..sort(),
+      ),
       token: null,
     ),
     bookId: bookId,

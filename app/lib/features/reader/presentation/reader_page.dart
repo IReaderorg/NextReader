@@ -127,13 +127,20 @@ Future<void> openChapter(
       return;
     }
     final sourceId = book.sourceId;
-    final comic = sourceId != null &&
+    final comic =
+        sourceId != null &&
         focus == null &&
         library is ChapterWindowReader &&
-        context.getInheritedWidgetOfExactType<DownloadScope>()
-                ?.downloads.registry.find(sourceId)?.source.illustratedOnly ==
+        context
+                .getInheritedWidgetOfExactType<DownloadScope>()
+                ?.downloads
+                .registry
+                .find(sourceId)
+                ?.source
+                .illustratedOnly ==
             true;
-    final largeLocal = book.count > 2048 &&
+    final largeLocal =
+        book.count > 2048 &&
         (linked
             ? book.downloaded != 0 && library is ReaderBookmarkStore
             : book.isLocal);
@@ -150,7 +157,12 @@ Future<void> openChapter(
       final read = focus != null
           ? _passageHeading(library, book, focus, current)
           : comic
-          ? _illustratedHeading(library as ChapterWindowReader, book, index, current)
+          ? _illustratedHeading(
+              library as ChapterWindowReader,
+              book,
+              index,
+              current,
+            )
           : linked
           ? _downloadedHeading(library as ReaderBookmarkStore, book, index)
           : library.headingAt(book.id, index);
@@ -814,7 +826,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final active = _displayActive;
     _syncBookLayout(active);
     if (!active) _openingSavedFind = null;
-    if (!active && !(_onlineChapter != null && _acceptsInput) && _checkingTurn) {
+    if (!active &&
+        !(_onlineChapter != null && _acceptsInput) &&
+        _checkingTurn) {
       setState(() {
         _chapterStep = null;
         _headingRequest = null;
@@ -865,11 +879,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       immersive: active && !controls && options.immersiveMode,
     );
     // Find disables page turns, so Android keeps its normal volume controls.
-    unawaited(
-      _keys.update(
-        active && _find == null && options.volumeKeys,
-      ),
-    );
+    unawaited(_keys.update(active && _find == null && options.volumeKeys));
   }
 
   void _settingsChanged() {
@@ -962,9 +972,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     activity = StatisticsScope.of(context);
     _security = SecurityScope.maybeOf(context);
     final sourceId = widget.book.sourceId;
-    _prefersStrip = sourceId != null &&
-        context.dependOnInheritedWidgetOfExactType<DownloadScope>()
-                ?.downloads.registry.find(sourceId)?.source.prefersStrip ==
+    _prefersStrip =
+        sourceId != null &&
+        context
+                .dependOnInheritedWidgetOfExactType<DownloadScope>()
+                ?.downloads
+                .registry
+                .find(sourceId)
+                ?.source
+                .prefersStrip ==
             true;
     final session = (_security, _security?.coverSession);
     if (_columnSession != session) {
@@ -2544,15 +2560,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 visit: _illustratedVisit,
                 onText: () {
                   if (!active()) return;
-                  unawaited(_open(
-                    target,
-                    focus: focus,
-                    prose: (
-                      source: source,
-                      revision: link.revision,
-                      chapter: remote.url,
+                  unawaited(
+                    _open(
+                      target,
+                      focus: focus,
+                      prose: (
+                        source: source,
+                        revision: link.revision,
+                        chapter: remote.url,
+                      ),
                     ),
-                  ));
+                  );
                 },
                 current: active,
               );

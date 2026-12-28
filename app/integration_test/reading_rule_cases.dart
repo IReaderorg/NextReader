@@ -15,9 +15,7 @@ void readingRuleTests() {
     SettingsStore reopen() => SettingsStore(database: library.database);
 
     setUp(() async {
-      final directory = await Directory.systemTemp.createTemp(
-        'omnira-rules-',
-      );
+      final directory = await Directory.systemTemp.createTemp('omnira-rules-');
       addTearDown(() => directory.delete(recursive: true));
       library = NativeLibrary(database: '${directory.path}/library.sqlite3');
       addTearDown(library.releaseIdleConnections);

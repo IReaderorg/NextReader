@@ -26,9 +26,7 @@ void trackingServiceTests() {
       ]);
       if (!Platform.isWindows) {
         final alias = 'device.v1.${await api.deviceVaultSlot(db: db)}';
-        addTearDown(
-          () => PlatformVault('omnira_cloud').replace(alias, null),
-        );
+        addTearDown(() => PlatformVault('omnira_cloud').replace(alias, null));
       }
 
       EngineTrackingService open() => EngineTrackingService(database: db);

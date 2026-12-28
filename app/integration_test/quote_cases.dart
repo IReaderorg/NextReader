@@ -5,8 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omnira/bridge/api_client_io.dart' as api;
 import 'package:omnira/bridge/generated/data/kv.dart' show KvEntry;
 import 'package:omnira/bridge/native_library.dart';
-import 'package:omnira/features/library/domain/library.dart'
-    show RestoreIssue;
+import 'package:omnira/features/library/domain/library.dart' show RestoreIssue;
 import 'package:omnira/features/statistics/data/quotes_store.dart';
 import 'package:omnira/features/statistics/domain/quotes.dart';
 

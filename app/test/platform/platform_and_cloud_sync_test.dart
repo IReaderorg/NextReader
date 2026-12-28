@@ -61,10 +61,7 @@ void main() {
       }
       expect(AppDeepLink.parse('omnira://book?id=12').bookId, 12);
       expect(AppDeepLink.parse('omnira://reader/12').chapterIndex, 0);
-      expect(
-        AppDeepLink.parse('omnira://reader/12?chapter=5').chapterIndex,
-        5,
-      );
+      expect(AppDeepLink.parse('omnira://reader/12?chapter=5').chapterIndex, 5);
       expect(
         AppDeepLink.parse('omnira://reader?book=12&chapter=0').chapterIndex,
         0,
@@ -76,58 +73,55 @@ void main() {
     },
   );
 
-  test(
-    'AppDeepLink parses omnira:// schemes and web multi-window URIs',
-    () {
-      final book = AppDeepLink.parse('omnira://book/42');
-      expect(book.kind, DeepLinkKind.book);
-      expect(book.bookId, 42);
+  test('AppDeepLink parses omnira:// schemes and web multi-window URIs', () {
+    final book = AppDeepLink.parse('omnira://book/42');
+    expect(book.kind, DeepLinkKind.book);
+    expect(book.bookId, 42);
 
-      final reader = AppDeepLink.parse('omnira://reader/42/5');
-      expect(reader.kind, DeepLinkKind.reader);
-      expect(reader.bookId, 42);
-      expect(reader.chapterIndex, 5);
+    final reader = AppDeepLink.parse('omnira://reader/42/5');
+    expect(reader.kind, DeepLinkKind.reader);
+    expect(reader.bookId, 42);
+    expect(reader.chapterIndex, 5);
 
-      final oauth = AppDeepLink.parse(
-        'omnira://oauth/callback?provider=gdrive&code=xyz&state=abc',
-      );
-      expect(oauth.kind, DeepLinkKind.oauthCallback);
-      expect(oauth.repoUrl, isNull);
-      expect(oauth.bookId, isNull);
-      expect(
-        AppDeepLink.parse('http://127.0.0.1/?oauth=gdrive&error=private').kind,
-        DeepLinkKind.oauthCallback,
-      );
-      expect(
-        AppDeepLink.parse('omnira://oauth/callback').kind,
-        DeepLinkKind.unknown,
-      );
+    final oauth = AppDeepLink.parse(
+      'omnira://oauth/callback?provider=gdrive&code=xyz&state=abc',
+    );
+    expect(oauth.kind, DeepLinkKind.oauthCallback);
+    expect(oauth.repoUrl, isNull);
+    expect(oauth.bookId, isNull);
+    expect(
+      AppDeepLink.parse('http://127.0.0.1/?oauth=gdrive&error=private').kind,
+      DeepLinkKind.oauthCallback,
+    );
+    expect(
+      AppDeepLink.parse('omnira://oauth/callback').kind,
+      DeepLinkKind.unknown,
+    );
 
-      final repoOk = AppDeepLink.parse(
-        'omnira://source/add?repo=https://sources.example.org/index.json',
-      );
-      expect(repoOk.kind, DeepLinkKind.addRepository);
-      expect(repoOk.repoUrl?.host, 'sources.example.org');
+    final repoOk = AppDeepLink.parse(
+      'omnira://source/add?repo=https://sources.example.org/index.json',
+    );
+    expect(repoOk.kind, DeepLinkKind.addRepository);
+    expect(repoOk.repoUrl?.host, 'sources.example.org');
 
-      final repoInsecure = AppDeepLink.parse(
-        'omnira://source/add?repo=http://sources.example.org/index.json',
-      );
-      expect(repoInsecure.isValid, isFalse);
+    final repoInsecure = AppDeepLink.parse(
+      'omnira://source/add?repo=http://sources.example.org/index.json',
+    );
+    expect(repoInsecure.isValid, isFalse);
 
-      final webUri = AppDeepLink.buildWebWindowUri(
-        Uri.parse(
-          'http://127.0.0.1:18799/?oauth=gdrive&code=private#token=private',
-        ),
-        bookId: 9,
-        chapter: 3,
-      );
-      expect(webUri.toString(), isNot(contains('private')));
-      final webParsed = AppDeepLink.parse(webUri.toString());
-      expect(webParsed.kind, DeepLinkKind.reader);
-      expect(webParsed.bookId, 9);
-      expect(webParsed.chapterIndex, 3);
-    },
-  );
+    final webUri = AppDeepLink.buildWebWindowUri(
+      Uri.parse(
+        'http://127.0.0.1:18799/?oauth=gdrive&code=private#token=private',
+      ),
+      bookId: 9,
+      chapter: 3,
+    );
+    expect(webUri.toString(), isNot(contains('private')));
+    final webParsed = AppDeepLink.parse(webUri.toString());
+    expect(webParsed.kind, DeepLinkKind.reader);
+    expect(webParsed.bookId, 9);
+    expect(webParsed.chapterIndex, 3);
+  });
 
   test(
     'PlatformAutomationSettings quiet hours and persistence work cleanly',

@@ -77,9 +77,7 @@ void main() {
       final controller = _controller(store, []);
       addTearDown(controller.dispose);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpWidget(
-        Omnira(library: library, security: controller),
-      );
+      await tester.pumpWidget(Omnira(library: library, security: controller));
       await tester.pumpAndSettle();
       expect(controller.sealed, isTrue);
       expect(library.reads, 0);
@@ -208,9 +206,7 @@ void main() {
       final controller = _controller(store, requests);
       addTearDown(controller.dispose);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpWidget(
-        Omnira(library: library, security: controller),
-      );
+      await tester.pumpWidget(Omnira(library: library, security: controller));
       await tester.pumpAndSettle();
       expect(requests, [true]);
       expect(library.reads, 0);

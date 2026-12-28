@@ -452,7 +452,10 @@ Future<(_ImageDisplay, String?)?> _showImageDisplay(
                       child: Text(s.imageReaderSourceLayout),
                     ),
                     for (final item in _imageModes(s).entries)
-                      DropdownMenuItem(value: item.key, child: Text(item.value)),
+                      DropdownMenuItem(
+                        value: item.key,
+                        child: Text(item.value),
+                      ),
                   ],
                   onChanged: (value) {
                     if (value != null) update(() => mode = value);
@@ -698,7 +701,8 @@ Future<(_ImageDisplay, String?)?> _showImageDisplay(
           splitWideReversed: wide.$2 ?? initial.splitWideReversed,
           stripQuarterTurn: stripWide.$1,
           splitWideStrip: stripWide.$2 != null,
-          splitWideStripReversed: stripWide.$2 ?? initial.splitWideStripReversed,
+          splitWideStripReversed:
+              stripWide.$2 ?? initial.splitWideStripReversed,
           pageTapZones: pageTapZones,
           stripTapZones: stripTapZones,
           invertPageTaps: invertPageTaps,
@@ -725,7 +729,8 @@ Future<(_ImageDisplay, String?)?> _showImageDisplay(
             // Keep Apply in reach. With a short keyboard-inset sheet or very
             // large labels, let both actions flow with the settings instead.
             final label = MediaQuery.textScalerOf(context).scale(14);
-            if (constraints.maxHeight < math.max(Space.target * 5, label * 12) ||
+            if (constraints.maxHeight <
+                    math.max(Space.target * 5, label * 12) ||
                 constraints.maxWidth < Space.target * 5) {
               return SingleChildScrollView(
                 child: Column(

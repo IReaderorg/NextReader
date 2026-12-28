@@ -184,6 +184,7 @@ final class IllustratedProgress {
       return null;
     }
   }
+
   final Map<String, IllustratedPosition> _bookmarks;
   int _revision;
   bool _failed = false;

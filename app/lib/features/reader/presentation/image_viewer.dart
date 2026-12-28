@@ -122,7 +122,8 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
   // Only space between panels. Aspect, split seams and saved fractions
   // refer to the image itself, independent of the selected spacing.
   int _gapAfter(int page) => page + 1 < count ? gap : 0;
-  double height(int page) => offsets[page + 1] - offsets[page] - _gapAfter(page);
+  double height(int page) =>
+      offsets[page + 1] - offsets[page] - _gapAfter(page);
   double start(int page) => math.min(offsets[page], extent);
 
   int _pageAt(double pixels) {
@@ -165,7 +166,9 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
     // Mount the next two slots by ordinal. A pixel cache sized for two
     // tall panels could also mount hundreds of short panels behind them.
     final last = _pageAt(scrollOffset);
-    return requests.lowMemory ? last : math.min(count - 1, last + _preloadAhead);
+    return requests.lowMemory
+        ? last
+        : math.min(count - 1, last + _preloadAhead);
   }
 
   @override
@@ -2851,7 +2854,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             final last = _last(spread);
             final pair = first != last && !_zoomed;
             final half = _halfStops
-                ? (_secondHalf ? s.readingFlowSecondHalf : s.readingFlowFirstHalf)
+                ? (_secondHalf
+                      ? s.readingFlowSecondHalf
+                      : s.readingFlowFirstHalf)
                 : null;
             final label = pair
                 ? s.imageReaderSpread(first + 1, last + 1, _count)
@@ -2885,7 +2890,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     fit: StackFit.expand,
     children: [
       if (widget.options.imageBackgroundRgb >= 0)
-        ColoredBox(color: Color(0xff000000 | widget.options.imageBackgroundRgb)),
+        ColoredBox(
+          color: Color(0xff000000 | widget.options.imageBackgroundRgb),
+        ),
       Listener(
         key: const Key('reader-image-surface'),
         onPointerDown: (event) {
@@ -2918,7 +2925,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             panEnabled: _zoomed && (!_halfStops || _manualZoom),
             scaleEnabled: _locked || _strip == null,
             onInteractionStart: (_) {
-              _panY = _strip != null && _zoomed ? _zoom.value.storage[13] : null;
+              _panY = _strip != null && _zoomed
+                  ? _zoom.value.storage[13]
+                  : null;
             },
             onInteractionUpdate: _updateInteraction,
             onInteractionEnd: (_) => _panY = null,

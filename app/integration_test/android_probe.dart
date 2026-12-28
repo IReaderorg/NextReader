@@ -20,9 +20,7 @@ void main() {
     await DisplayRequest.keepScreenOn(false);
   });
   tearDown(() {
-    debugPrintSynchronously(
-      'Omnira progress $nonce ${binding.results.length}',
-    );
+    debugPrintSynchronously('Omnira progress $nonce ${binding.results.length}');
   });
   binding.allTestsPassed.future.then((passed) {
     final success = passed && binding.results.isNotEmpty;

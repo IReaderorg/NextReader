@@ -823,8 +823,9 @@ class _VideoSurfaceState extends State<VideoSurface>
     // _syncView, and callbacks read the current widget at delivery time.
     if (_document == null) {
       final decoder = _hlsLibrary;
-      if (decoder == null)
+      if (decoder == null) {
         return const Center(child: CircularProgressIndicator());
+      }
       _document = playerDocument(
         context,
         _documentAddress,

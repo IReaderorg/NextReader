@@ -1594,8 +1594,7 @@ void main() {
             'vault_read' => 'stored-secret',
             'vault_replace' => null,
             'storage_backup_dir' => {'id': 'C:/backups', 'label': 'backups'},
-            'storage_write_backup' =>
-              'C:/backups/Omnira-2026-12-18T120000.nrb',
+            'storage_write_backup' => 'C:/backups/Omnira-2026-12-18T120000.nrb',
             _ => throw StateError('unexpected $method'),
           };
           return http.Response(jsonEncode({'ok': true, 'result': result}), 200);
@@ -1607,11 +1606,7 @@ void main() {
       await api.vaultRead(namespace: 'omnira_lock', key: 'pin'),
       'stored-secret',
     );
-    await api.vaultReplace(
-      namespace: 'omnira_lock',
-      key: 'pin',
-      value: 'hash',
-    );
+    await api.vaultReplace(namespace: 'omnira_lock', key: 'pin', value: 'hash');
     final dir = await api.storageBackupDir();
     expect(dir.label, 'backups');
     expect(

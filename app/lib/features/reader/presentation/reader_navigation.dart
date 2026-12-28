@@ -9,8 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/controls.dart'
     show ActionTile, MetadataLabel, SettingsGroup;
 import 'package:omnira/design/motion.dart' show LoadingBar, LoadingSpinner;
-import 'package:omnira/design/navigation.dart'
-    show HomeToolbar, SectionHeader;
+import 'package:omnira/design/navigation.dart' show HomeToolbar, SectionHeader;
 import 'package:omnira/design/theme.dart';
 import 'package:omnira/design/reading_bottom_bar.dart';
 import 'package:omnira/l10n/app_strings.dart';

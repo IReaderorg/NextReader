@@ -485,65 +485,70 @@ void main() {
     },
   );
 
-  testWidgets('a declared manhwa opens without text preview or queue activity', (
-    tester,
-  ) async {
-    final library = _Local();
-    final catalog = _Pictures();
-    final saved = await _seed(library, catalog);
-    final queue = _PageQueue();
-    final source = Source(
-      id: testSource.id,
-      name: testSource.name,
-      language: testSource.language,
-      base: testSource.base,
-      version: testSource.version,
-      supportedTypes: const ['manhwa'],
-    );
-    final service = await _show(
-      tester,
-      library,
-      catalog,
-      queue: queue,
-      installed: source,
-    );
-    var opens = 0;
-    Future<bool> open(ActiveBookLink link, Source owner, RemoteChapter row) async {
-      expect(owner, same(source));
-      expect(row.url, catalog.chapters[1].url);
-      expect(link.mapped, contains(1));
-      opens++;
-      return true;
-    }
-
-    await service.readNow(saved.id, 1, () => true, openPages: open);
-    expect(opens, 1);
-    expect(catalog.calls, isEmpty);
-    expect(queue.adds, isEmpty);
-    expect(queue.starts, 0);
-    expect((await library.headingAt(saved.id, 1))!.available, isFalse);
-
-    // An explicit offline copy remains a different operation. A later
-    // local open must work even when the source is no longer enabled.
-    queue.onAdd = () async {
-      expect((await library.headingAt(saved.id, 1))!.available, isFalse);
-      await library.storeLinked(
-        saved.id,
-        0,
-        1,
-        catalog.chapters[1].url,
-        'Complete worker copy',
+  testWidgets(
+    'a declared manhwa opens without text preview or queue activity',
+    (tester) async {
+      final library = _Local();
+      final catalog = _Pictures();
+      final saved = await _seed(library, catalog);
+      final queue = _PageQueue();
+      final source = Source(
+        id: testSource.id,
+        name: testSource.name,
+        language: testSource.language,
+        base: testSource.base,
+        version: testSource.version,
+        supportedTypes: const ['manhwa'],
       );
-      return const DownloadSnapshot(revision: 1);
-    };
-    await service.download(saved, [1]);
-    await service.registry.enable(source.id, false);
-    await service.readNow(saved.id, 1, () => true, openPages: open);
-    expect(opens, 1);
-    expect(queue.adds.single.$2, [1]);
-    expect(catalog.calls, isEmpty);
-    expect((await library.headingAt(saved.id, 1))!.available, isTrue);
-  });
+      final service = await _show(
+        tester,
+        library,
+        catalog,
+        queue: queue,
+        installed: source,
+      );
+      var opens = 0;
+      Future<bool> open(
+        ActiveBookLink link,
+        Source owner,
+        RemoteChapter row,
+      ) async {
+        expect(owner, same(source));
+        expect(row.url, catalog.chapters[1].url);
+        expect(link.mapped, contains(1));
+        opens++;
+        return true;
+      }
+
+      await service.readNow(saved.id, 1, () => true, openPages: open);
+      expect(opens, 1);
+      expect(catalog.calls, isEmpty);
+      expect(queue.adds, isEmpty);
+      expect(queue.starts, 0);
+      expect((await library.headingAt(saved.id, 1))!.available, isFalse);
+
+      // An explicit offline copy remains a different operation. A later
+      // local open must work even when the source is no longer enabled.
+      queue.onAdd = () async {
+        expect((await library.headingAt(saved.id, 1))!.available, isFalse);
+        await library.storeLinked(
+          saved.id,
+          0,
+          1,
+          catalog.chapters[1].url,
+          'Complete worker copy',
+        );
+        return const DownloadSnapshot(revision: 1);
+      };
+      await service.download(saved, [1]);
+      await service.registry.enable(source.id, false);
+      await service.readNow(saved.id, 1, () => true, openPages: open);
+      expect(opens, 1);
+      expect(queue.adds.single.$2, [1]);
+      expect(catalog.calls, isEmpty);
+      expect((await library.headingAt(saved.id, 1))!.available, isTrue);
+    },
+  );
 
   testWidgets('an oversized image chapter can open page by page', (
     tester,
@@ -609,9 +614,13 @@ void main() {
     final service = await _show(tester, library, catalog, queue: queue);
     await expectLater(
       service.readNow(saved.id, 1, () => true),
-      throwsA(isA<SourceFailure>().having(
-        (e) => e.issue, 'reason', SourceIssue.illustratedChapter,
-      )),
+      throwsA(
+        isA<SourceFailure>().having(
+          (e) => e.issue,
+          'reason',
+          SourceIssue.illustratedChapter,
+        ),
+      ),
     );
     expect(queue.adds, isEmpty);
     expect(queue.actions, isEmpty);
