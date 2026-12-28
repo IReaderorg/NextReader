@@ -10,7 +10,9 @@ import 'package:omnira/features/downloads/domain/source_library.dart';
 import 'package:omnira/features/downloads/download_services.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/source_preferences.dart';
 import 'package:omnira/features/sources/domain/source_video.dart';
+import 'package:omnira/features/sources/domain/wasm_backend.dart';
 import 'package:omnira/features/video/presentation/caption_appearance.dart';
 import 'package:omnira/features/video/presentation/source_video_action.dart';
 import 'package:omnira/features/video/presentation/subtitle_controls.dart';
@@ -23,12 +25,18 @@ import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-PlaybackEdition _option(String id, String label, {bool deferred = false}) => (
+PlaybackEdition _option(
+  String id,
+  String label, {
+  bool deferred = false,
+  String host = 'media.example.test',
+  String? server,
+}) => (
   id: id,
   lookup: null,
   label: label,
-  host: 'media.example.test',
-  server: null,
+  host: host,
+  server: server,
   language: 'es',
   edition: null,
   codec: null,
@@ -110,6 +118,120 @@ class _Media extends Fake
   }
 }
 
+class _CatalogMedia extends _Media
+    implements PlaybackCatalogSource, SourcePreferenceStore, WasmSourceBackend {
+  int catalogs = 0;
+  int settingsReads = 0;
+  List<String>? catalogOrigins;
+  List<String> lookupOrigins = const ['https://resolver.example.test'];
+  String? lookupSource;
+  Completer<void>? waitForLookup;
+  bool failLookup = false;
+
+  @override
+  Future<void> save(List<InstalledSource> entries) async {}
+
+  @override
+  Future<SourcePreferences?> sourcePreferences(Source source) async {
+    settingsReads++;
+    return null;
+  }
+
+  @override
+  Future<PlaybackCatalog> videoCatalog(Source source, Uri book) async => (
+    episodes: const <PlaybackEpisode>[],
+    review: (
+      token: 'b' * 64,
+      sourceId: source.id,
+      origins: catalogOrigins ?? source.effectiveOrigins,
+      audioOnly: false,
+    ),
+  );
+
+  @override
+  Stream<List<PlaybackEpisode>> resolveVideoCatalog(
+    Source source,
+    Uri book,
+    PlaybackCatalogReview review, {
+    required Future<bool> Function(String, List<String>) approve,
+  }) async* {
+    if (!await approve(review.sourceId, review.origins)) return;
+    catalogs++;
+    yield [
+      (
+        key: 'one',
+        title: 'First',
+        season: 1,
+        episode: 1,
+        broadcast: null,
+        choices: [
+          _option(
+            'one-a',
+            'Studio',
+            deferred: true,
+            server: 'Studio',
+            host: 'resolver.example.test',
+          ),
+          _option('one-b', 'Other', deferred: true, host: ''),
+        ],
+      ),
+      (
+        key: 'two',
+        title: 'Second',
+        season: 1,
+        episode: 2,
+        broadcast: null,
+        choices: const <PlaybackEdition>[],
+      ),
+    ];
+  }
+
+  @override
+  Stream<List<PlaybackEdition>> videoOptions(
+    Source source,
+    Uri book,
+    PlaybackEdition server, {
+    required Future<bool> Function(String, List<String>) approve,
+  }) async* {
+    if (waitForLookup case final gate?) await gate.future;
+    if (!await approve(lookupSource ?? source.id, lookupOrigins)) return;
+    lookups++;
+    if (failLookup) throw const PlaybackFailure(PlaybackIssue.busy, null);
+    yield [_option('sd', 'SD', host: 'stream.example.test')];
+  }
+}
+
+Future<SourceRegistry> _mountCatalog(
+  WidgetTester tester,
+  _CatalogMedia media,
+) async {
+  final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+  lifecycle(AppLifecycleState.resumed);
+  addTearDown(() => lifecycle(AppLifecycleState.resumed));
+  final registry = SourceRegistry(media);
+  await tester.pumpWidget(
+    DownloadScope(
+      downloads: _Downloads(registry),
+      child: MaterialApp(
+        home: Scaffold(
+          body: SourceVideoAction.forSource(
+            match: (
+              source: media.source,
+              book: (
+                title: 'Show',
+                author: '',
+                url: media.source.base.resolve('/show'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return registry;
+}
+
 class _Guide extends _Media {
   int reads = 0;
 
@@ -141,6 +263,142 @@ class _Guide extends _Media {
 }
 
 void main() {
+  testWidgets('only a visible matching choice authorizes its own host', (
+    tester,
+  ) async {
+    final media = _CatalogMedia();
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    expect(media.catalogs, 0);
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    expect(media.catalogs, 1);
+    expect(media.settingsReads, 0);
+    expect(media.lookups, 0);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text(s.videoLoadEpisodes), findsNothing);
+    expect(find.text('resolver.example.test'), findsOneWidget);
+    expect(find.textContaining('Studio'), findsOneWidget);
+    await tester.tap(find.text('Studio'));
+    await tester.pumpAndSettle();
+    expect(media.lookups, 1);
+    expect(media.attempts, isEmpty);
+    expect(find.text('stream.example.test'), findsOneWidget);
+    expect(find.text('Other'), findsOneWidget);
+    await tester.tap(find.text('SD'));
+    await tester.pumpAndSettle();
+    expect(media.attempts, ['SD']);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Studio'), findsOneWidget);
+    expect(find.text('Other'), findsOneWidget);
+  });
+
+  testWidgets('a changed resolver, an extra site or a hidden host needs review', (
+    tester,
+  ) async {
+    final media = _CatalogMedia();
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    for (final (row, provider, origins) in [
+      ('Studio', 'another.provider', ['https://resolver.example.test']),
+      ('Studio', media.source.id, ['https://resolver.example.test.other.test']),
+      ('Studio', media.source.id, [
+        'https://resolver.example.test',
+        'https://extra.example.test',
+      ]),
+      ('Other', media.source.id, ['https://resolver.example.test']),
+    ]) {
+      media.lookupSource = provider;
+      media.lookupOrigins = origins;
+      await tester.tap(find.text(row));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(s.videoResolveSites(provider, origins.join('\n'))),
+        findsOneWidget,
+      );
+      expect(media.lookups, 0);
+      await tester.tap(find.text(s.cancel));
+      await tester.pumpAndSettle();
+    }
+    expect(media.lookups, 0);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('retry targets the failed server and keeps the other choices', (
+    tester,
+  ) async {
+    final media = _CatalogMedia()..failLookup = true;
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Studio'));
+    await tester.pumpAndSettle();
+    expect(find.text(s.videoBusy), findsOneWidget);
+    expect(find.text('Other'), findsOneWidget);
+    expect(media.lookups, 1);
+    media.failLookup = false;
+    await tester.tap(find.text(s.retry));
+    await tester.pumpAndSettle();
+    expect(media.catalogs, 1);
+    expect(media.lookups, 2);
+    expect(find.text('SD'), findsOneWidget);
+    expect(find.text('Other'), findsOneWidget);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('a catalog outside the installation grant still needs review', (
+    tester,
+  ) async {
+    final media = _CatalogMedia()
+      ..catalogOrigins = ['https://unreviewed.example.test'];
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    expect(media.catalogs, 0);
+    await tester.tap(find.text(s.videoLoadEpisodes));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text(s.cancel));
+    await tester.pumpAndSettle();
+    expect(media.catalogs, 0);
+    expect(media.lookups, 0);
+  });
+
+  testWidgets('interruption and re-enabling cannot revive an old server tap', (
+    tester,
+  ) async {
+    final media = _CatalogMedia();
+    final registry = await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    for (final disable in [false, true]) {
+      final gate = media.waitForLookup = Completer<void>();
+      await tester.tap(find.text('Studio'));
+      await tester.pump();
+      if (disable) {
+        await registry.enable(media.source.id, false);
+        await registry.enable(media.source.id, true);
+      } else {
+        final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+        lifecycle(AppLifecycleState.inactive);
+        lifecycle(AppLifecycleState.resumed);
+      }
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(media.lookups, 0);
+      expect(find.text('SD'), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+    }
+    expect(media.catalogs, 1);
+    expect(media.attempts, isEmpty);
+    expect(find.text('Studio'), findsNothing);
+  });
+
   testWidgets(
     'expired choices can be resolved again without replaying or losing other tracks',
     (tester) async {
@@ -151,6 +409,7 @@ void main() {
       // run below checks these exact controls against the bundled catalog.
       const spanish = {
         'video.watch': 'Ver vídeo',
+        'video.servers': 'Opciones de reproducción',
         'video.expired':
             'Esta selección ha caducado. Actualiza la lista y vuelve a elegir.',
         'video.partial':
@@ -196,6 +455,7 @@ void main() {
       final s = tester.element(find.byType(SourceVideoAction)).l10n;
       expect(s.locale.languageCode, 'es');
       expect({
+        'video.servers': s.videoServers,
         'video.watch': s.videoWatch,
         'video.expired': s.videoExpired,
         'video.partial': s.videoPartial,
@@ -211,10 +471,12 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap(s.videoWatch);
+      await tap(s.videoServers);
+      expect(find.text(s.videoServers), findsOneWidget);
+      expect(find.text(s.videoQuality), findsNothing);
       await tap('Studio');
       await tap('HD 1');
-      await tap(s.play);
+      expect(find.byType(AlertDialog), findsNothing);
       expect(find.text(s.videoExpired), findsOneWidget);
       expect(find.text('HD 1'), findsNothing);
       expect(find.text('SD'), findsOneWidget);
@@ -232,7 +494,7 @@ void main() {
       expect(find.text('SD'), findsOneWidget);
       expect(media.lookups, 2);
       await tap('HD 2');
-      await tap(s.play);
+      expect(find.byType(AlertDialog), findsNothing);
       expect(find.text(s.videoPermission), findsOneWidget);
       expect(find.text(s.videoPartial), findsNothing);
       expect(media.attempts, ['HD 1', 'HD 2']);

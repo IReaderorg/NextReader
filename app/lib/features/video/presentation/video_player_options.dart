@@ -5,8 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
-import '../../sources/domain/source_video.dart';
 import '../../security/security_controller.dart';
+import '../../sources/domain/source.dart' show sourceUrl;
+import '../../sources/domain/source_video.dart';
 
 String playbackIssueLabel(
   AppStrings s,
@@ -355,7 +356,11 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  backup ? s.videoFallback : s.playerSwitch,
+                  backup
+                      ? s.videoFallback
+                      : candidates.any((item) => item.deferred)
+                      ? s.videoServers
+                      : s.playerSwitch,
                   style: theme.textTheme.titleLarge,
                 ),
                 if (crowded) ...[
@@ -457,6 +462,7 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
                     item.replay == activeEdition.replay &&
                         (!activeEdition.seekable || item.seekable)));
         final enabled = !current && (!backup || allowedBackup);
+        final title = EditionInfo.choiceTitle(s, item);
         return ListTile(
           key: ValueKey((slot, item)),
           selected: active,
@@ -468,8 +474,8 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
                 ? Icons.headphones_rounded
                 : Icons.high_quality_outlined,
           ),
-          title: Text(item.label.isEmpty ? item.host : item.label),
-          subtitle: EditionInfo(item),
+          title: Text(title),
+          subtitle: EditionInfo(item, title: title),
           trailing: current && backup
               ? Icon(
                   Icons.play_circle_outline,
@@ -487,6 +493,8 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
               ? null
               : () {
                   if (ModalRoute.isCurrentOf(context) == false ||
+                      WidgetsBinding.instance.lifecycleState !=
+                          AppLifecycleState.resumed ||
                       SecurityScope.maybeOf(context)?.sealed == true ||
                       slot >= widget.candidates.length ||
                       widget.candidates[slot] != item) {
@@ -505,8 +513,35 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
 }
 
 class EditionInfo extends StatelessWidget {
-  const EditionInfo(this.item, {super.key});
+  const EditionInfo(this.item, {super.key, this.title});
   final PlaybackEdition item;
+  final String? title;
+
+  static String choiceTitle(AppStrings s, PlaybackEdition item) {
+    if (item.label.isNotEmpty && item.label != item.host) return item.label;
+    if (item.deferred) return s.videoResolve;
+    return item.audioOnly ? s.bookListen : s.videoWatch;
+  }
+
+  // Only the host field rendered on a selectable row can carry a tap.
+  // Labels, server names and URLs supplied as display text never qualify.
+  static String? tappedHost(PlaybackEdition item) {
+    final host = item.host;
+    if (host.isEmpty) return null;
+    try {
+      return sourceUrl('https://$host').host == host ? host : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  // Never truncate a destination or mix its direction with guest text.
+  static Widget hostLine(String host) => Text(
+    host,
+    textDirection: TextDirection.ltr,
+    softWrap: true,
+    overflow: TextOverflow.visible,
+  );
 
   static Iterable<String?> _selection(PlaybackEdition item) => [
     if (item.resolution case final pixels?) '${pixels}p',
@@ -527,6 +562,7 @@ class EditionInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final showHost = title != null && item.host.isNotEmpty;
     final metadata = [
       ..._selection(item),
       item.codec,
@@ -534,14 +570,27 @@ class EditionInfo extends StatelessWidget {
       if (!item.deferred && item.live) context.l10n.videoLive,
       if (!item.deferred && item.replay) context.l10n.videoReplay,
       if (!item.deferred && !item.seekable) context.l10n.videoNoSeek,
-      if (!item.deferred) item.host,
-    ].whereType<String>().where((entry) => entry.isNotEmpty).toSet();
-    if (metadata.isEmpty) return const SizedBox.shrink();
+      if (!showHost && !item.deferred) item.host,
+    ].whereType<String>().where(
+      (entry) => entry.isNotEmpty &&
+          entry != title &&
+          (!showHost || entry != item.host),
+    ).toSet();
     final details = metadata.join(' · ');
-    return Tooltip(
-      message: details,
-      excludeFromSemantics: true,
-      child: Text(details, overflow: TextOverflow.ellipsis, maxLines: 4),
+    final caption = details.isEmpty
+        ? const SizedBox.shrink()
+        : Tooltip(
+            message: details,
+            excludeFromSemantics: true,
+            child: Text(details, overflow: TextOverflow.ellipsis, maxLines: 4),
+          );
+    if (!showHost) return caption;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        hostLine(item.host),
+        if (details.isNotEmpty) caption,
+      ],
     );
   }
 }
@@ -554,12 +603,14 @@ class PlayerServerPicker extends StatefulWidget {
     required this.load,
     required this.selectedId,
     required this.backup,
+    this.serverHost,
     this.backupId,
     this.playing,
     this.fallback,
   });
 
   final Stream<List<PlaybackEdition>> Function(BuildContext) load;
+  final String? serverHost;
   final String? selectedId;
   final bool backup;
   final String? backupId;
@@ -569,7 +620,8 @@ class PlayerServerPicker extends StatefulWidget {
   State<PlayerServerPicker> createState() => _PlayerServerPickerState();
 }
 
-class _PlayerServerPickerState extends State<PlayerServerPicker> {
+class _PlayerServerPickerState extends State<PlayerServerPicker>
+    with WidgetsBindingObserver {
   final _items = <String, PlaybackEdition>{};
   StreamSubscription<List<PlaybackEdition>>? _stream;
   int _request = 0;
@@ -580,11 +632,17 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   void _load() {
-    if (!mounted || _sealed || ModalRoute.isCurrentOf(context) == false) return;
+    if (!mounted ||
+        _sealed ||
+        ModalRoute.isCurrentOf(context) == false ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     if (!_done && _stream != null) return;
     if (_done) {
       setState(() {
@@ -645,6 +703,21 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted || _sealed || state == AppLifecycleState.resumed) return;
+    // The owner's edition session also expires on interruption. Do not let
+    // this sheet fetch another page or offer its retired selections.
+    _request++;
+    unawaited(_stream?.cancel());
+    _stream = null;
+    setState(() {
+      _done = true;
+      _items.clear();
+      _issue = PlaybackIssue.permission;
+    });
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_sealed && SecurityScope.maybeOf(context)?.sealed == true) {
@@ -656,6 +729,7 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_stream?.cancel());
     super.dispose();
   }
@@ -676,6 +750,9 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
                     partial: _items.isNotEmpty,
                   ),
           ),
+          subtitle: !_sealed && widget.serverHost != null
+              ? EditionInfo.hostLine(widget.serverHost!)
+              : null,
           leading:
               !_sealed &&
                   (_issue == PlaybackIssue.unavailable ||

@@ -1256,23 +1256,26 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         .where((item) => !item.deferred || widget.expandServer != null)
         .toList(growable: false);
     if (candidates.isEmpty) return;
-    final selected =
-        candidates.length == 1 &&
-            candidates.first.deferred &&
-            (!backup || _backup == null)
-        ? 0
-        : await sheet<int>(
-            context,
-            PlayerEditionPicker(
-              candidates: candidates,
-              backup: backup,
-              selectedId: _edition?.id,
-              backupId: _backup?.id,
-              playing: _edition,
-              fallback: _backup,
-            ),
-          );
-    if (!mounted || !_foreground || !current() || selected == null) return;
+    // Even a single deferred server must expose its destination before
+    // the tap can authorize a lookup.
+    final selected = await sheet<int>(
+      context,
+      PlayerEditionPicker(
+        candidates: candidates,
+        backup: backup,
+        selectedId: _edition?.id,
+        backupId: _backup?.id,
+        playing: _edition,
+        fallback: _backup,
+      ),
+    );
+    if (!mounted ||
+        !_foreground ||
+        !_authorized ||
+        !current() ||
+        selected == null) {
+      return;
+    }
     if (selected < 0) {
       setState(() => _backup = null);
       return;
@@ -1284,7 +1287,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       final resolved = await sheet<PlaybackEdition>(
         context,
         PlayerServerPicker(
-          load: (owner) => current()
+          serverHost: EditionInfo.tappedHost(server),
+          load: (owner) => current() && _authorized
               ? expand(owner, server)
               : Stream.error(
                   const PlaybackFailure(PlaybackIssue.permission, null),
@@ -1296,11 +1300,16 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
           backup: backup,
         ),
       );
-      if (!_foreground || !current() || resolved == null) return;
+      if (!_foreground || !_authorized || !current() || resolved == null) {
+        return;
+      }
       choice = resolved;
     }
     if (!backup) {
-      await _switch(choice);
+      await _switch(
+        choice,
+        tappedHost: choice.deferred ? null : EditionInfo.tappedHost(choice),
+      );
       return;
     }
     final request = Object();
@@ -1504,6 +1513,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
 
   Future<void> _switch(
     PlaybackEdition choice, {
+    String? tappedHost,
     bool reload = false,
     bool renewal = false,
     bool fallback = false,
@@ -1559,7 +1569,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
             return;
           }
         }
-      } else if (selected.host != old?.host) {
+      } else if (reload
+          ? selected.host != old?.host
+          : selected.host != tappedHost) {
+        // A preview can move to a different host. Only an explicit quality
+        // selection carries the host that was visible when it was tapped.
         final allowed = await confirmReaderAction(
           context,
           s.videoChangeQuality,
