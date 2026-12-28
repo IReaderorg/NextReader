@@ -111,6 +111,15 @@ or run arbitrary native plugin code.
 consult the [migration reference](https://github.com/IReaderorg/Omnira-sources/blob/main/MIGRATIONS.md) for upstream entry points
 and access limits. The established novel ABI remains frozen. New templates,
 typed extensions, variants and HTTP v2 await compatibility verification.
-Keep provisional ports out of publication. Registry publishing is disabled
-in [this crate](Cargo.toml). There is no verified standalone CLI release or
+Keep provisional ports out of publication. There is no verified standalone CLI release or
 pinned distribution digest. Use a trusted compatible host for execution.
+
+## SDK releases
+
+After the first crates.io upload, register a GitHub trusted publisher for
+`IReaderorg/Omnira`, workflow `publish-sdk.yml`, environment `crates-io`.
+For each subsequent release, update the SDK version and affected locks on main.
+Run [Publish Omnira SDK](https://github.com/IReaderorg/Omnira/actions/workflows/publish-sdk.yml)
+on main with the exact version. Leave Publish unchecked for a dry run.
+Enable Publish only for an unused version. The publish job uses a short-lived
+credential. Update the source repository dependency and locks separately.

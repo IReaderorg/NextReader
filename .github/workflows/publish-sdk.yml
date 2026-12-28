@@ -1,0 +1,68 @@
+name: Publish Omnira SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact version in engine/source_sdk/Cargo.toml
+        required: true
+        type: string
+      publish:
+        description: Publish to crates.io after checks (leave unchecked for a dry run)
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omnira-sdk-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: engine
+
+jobs:
+  prepare:
+    if: github.repository == 'IReaderorg/Omnira' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Match the requested release to the SDK
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os, tomllib
+          with open("source_sdk/Cargo.toml", "rb") as f:
+              package = tomllib.load(f)["package"]
+          if package["name"] != "omnira_source_sdk" or package["version"] != os.environ["VERSION"]:
+              raise SystemExit("Requested SDK version differs from the manifest")
+          PY
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo fmt -p omnira_source_sdk -- --check
+      - run: cargo test --locked -p omnira_source_sdk
+      - run: cargo clippy --locked -p omnira_source_sdk --all-targets -- -D warnings
+      - run: cargo check --locked -p omnira_source_sdk --target wasm32-unknown-unknown
+      - run: cargo publish --locked --registry crates-io -p omnira_source_sdk --dry-run
+
+  publish:
+    needs: prepare
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      - run: cargo publish --locked --registry crates-io -p omnira_source_sdk
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
