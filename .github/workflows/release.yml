@@ -1,9 +1,15 @@
 name: Signed Omnira release
+run-name: "${{ github.ref_type == 'tag' && 'Build and sign' || 'Prepare' }} ${{ inputs.tag || github.ref_name }}"
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0-rc.1). Select main to create it."
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,29 +20,72 @@ concurrency:
 
 jobs:
   candidate:
-    if: github.repository == 'IReaderorg/Omnira' && github.ref_type == 'tag'
+    if: github.repository == 'IReaderorg/Omnira'
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      create: ${{ steps.version.outputs.create }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
           fetch-depth: 0
       - name: Require a version tag on a main commit
+        id: version
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
         run: |
-          python3 -B tool/release.py check
+          tag=$(python3 -B tool/release.py check)
           git merge-base --is-ancestor HEAD origin/main
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+              echo "::error::Tag $tag already points to a different commit. Choose a new tag."
+              exit 1
+            fi
+          else
+            echo "create=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Check packaging and disposable signatures
         run: python3 -B -m unittest discover -s tool -p test_release.py
 
+  prepare-tag:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    needs: candidate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Create the tag and start the protected release run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.candidate.outputs.tag }}
+          CREATE: ${{ needs.candidate.outputs.create }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          if [[ "$CREATE" == true ]]; then
+            gh api --silent "$repo/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+          fi
+          test "$(gh api "$repo/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          # A GITHUB_TOKEN tag push does not trigger a push workflow. Dispatch
+          # explicitly on the tag so the existing environment rules still apply.
+          url=$(gh api "$repo/actions/workflows/release.yml/dispatches" \
+            -H 'X-GitHub-Api-Version: 2026-03-10' -f ref="$TAG" -f "inputs[tag]=$TAG" --jq .html_url)
+          echo "### [Follow the build, signing approval and release draft for $TAG]($url)" >> "$GITHUB_STEP_SUMMARY"
+
   verify:
+    if: github.ref_type == 'tag'
     needs: candidate
     uses: ./.github/workflows/verify.yml
 
   cli:
+    if: github.ref_type == 'tag'
     needs: candidate
     uses: ./.github/workflows/cli.yml
 
   reader:
+    if: github.ref_type == 'tag'
     needs: candidate
     runs-on: windows-latest
     timeout-minutes: 90

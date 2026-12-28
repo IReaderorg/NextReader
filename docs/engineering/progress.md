@@ -2,6 +2,10 @@
 
 Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadmap](../engineering-roadmap.md) for engineering goals. Check the current Git status and recent commits before resuming. Keep the two existing Windows Flutter registration changes out of unrelated commits.
 
+## 2026-12-28 · Manual release dispatch
+
+The [manual run on main](https://github.com/IReaderorg/Omnira/actions/runs/52355675509) skipped every job because only tags could enter the release workflow. The [release guide](signed-releases.md) covers the new tag field and the separate signing run. Actionlint and six release tests passed. A disposable Git repository exercised tag creation and dispatch with a simulated API, tag reuse and rejection of an existing tag at another revision. The previous development check completed 1,395 active Rust tests with 19 ignored in an isolated target. The Windows ZIP passed inspection and disposable signing with 104 entries. These checks do not establish production signing or approval.
+
 ## 2026-12-28 · GitHub Actions recovery
 
 At `33d95420`, [the CLI run](https://github.com/IReaderorg/Omnira/actions/runs/52348103949) failed five illustrated transfer cases on all three hosts. `efac3f9b` reads both verified chapter revision prefixes and still rejects changed metadata. Windows passed 24 transfer tests, 150 active CLI tests and the cancellation check. [The application run](https://github.com/IReaderorg/Omnira/actions/runs/52348103879) passed Android and stopped at desktop catalog reproduction. `cde8bd82` regenerated four catalogs and restored Rust formatting. `e03962d4` repaired Dart formatting and lint failures. `e77b9af6` fixed strict Clippy diagnostics in playback tests. Windows passed workspace Clippy, architecture checks, 12 catalog tests, 513 engine unit tests and a clean tooling run of 297 tests with one skip. An existing server held the default debug executable open. The isolated server build passed all 133 active tests. Keep the combined check and hosted runs open.

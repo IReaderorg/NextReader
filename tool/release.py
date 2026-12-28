@@ -19,6 +19,19 @@ def check_tag(tag, manifest):
         raise ValueError("Expected a vX.Y.Z tag matching app/pubspec.yaml, optionally with -rc.N, -alpha.N or -beta.N")
 
 
+def release_tag(ref, requested, manifest):
+    if ref == "refs/heads/main":
+        tag = requested
+    elif ref.startswith("refs/tags/"):
+        tag = ref.removeprefix("refs/tags/")
+        if requested and requested != tag:
+            raise ValueError("The requested tag must match the selected tag")
+    else:
+        raise ValueError("Select main or a release tag")
+    check_tag(tag, manifest)
+    return tag
+
+
 def windows(folder, archive):
     required = {"omnira.exe", "flutter_windows.dll", "omnira_engine.dll",
                 "data/app.so", "THIRD_PARTY_NOTICES.txt"}
@@ -96,8 +109,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["check", "windows", "android", "sign"])
     action = parser.parse_args().action
-    tag = os.environ["GITHUB_REF_NAME"]
-    check_tag(tag, (ROOT / "app/pubspec.yaml").read_text("utf-8"))
+    tag = release_tag(os.environ["GITHUB_REF"], os.environ.get("REQUESTED_TAG", ""),
+                      (ROOT / "app/pubspec.yaml").read_text("utf-8"))
+    if action == "check":
+        print(tag)
+        return
     win = f"Omnira-{tag}-windows-x64.zip"
     dist = ROOT / "dist"
     apk = dist / f"Omnira-{tag}-android-arm64.apk"
