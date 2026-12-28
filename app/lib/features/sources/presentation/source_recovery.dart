@@ -38,11 +38,11 @@ class SourceRecovery extends StatelessWidget {
     Source source,
   ) async {
     final Object backend = registry.repository;
-    if (backend is! WasmSourceBackend || backend is! SourcePreferenceStore) {
-      return false;
-    }
+    if (backend is! SourcePreferenceStore) return false;
+    final SourcePreferenceStore store = backend;
+    if (backend is! WasmSourceBackend) return false;
     try {
-      final settings = await backend.sourcePreferences(source);
+      final settings = await store.sourcePreferences(source);
       return settings?.needsPlaybackService == true;
     } catch (_) {
       // If the local settings are unavailable, keep the playback error.
