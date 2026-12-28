@@ -23,7 +23,7 @@ struct Pending {
 
 pub(super) struct Metadata {
     pub(super) cancelled: Arc<AtomicBool>,
-    pub(super) reading: Option<super::selected::Reading>,
+    pub(super) reading: Option<super::selected::SelectedReading>,
 }
 
 impl Metadata {
@@ -42,7 +42,10 @@ impl Metadata {
             extractors: Vec::new(),
             cancelled: Arc::clone(&cancelled),
         });
-        Ok(Self { cancelled, reading: None })
+        Ok(Self {
+            cancelled,
+            reading: None,
+        })
     }
 
     pub(super) fn pin(&self, id: &str) -> Result<(), String> {

@@ -17,6 +17,7 @@ import '../../downloads/download_services.dart';
 import '../../library/presentation/book_header.dart';
 import '../../video/presentation/source_video_action.dart';
 import '../../reader/presentation/source_illustrated_action.dart';
+import '../../security/security_controller.dart';
 import '../../library/presentation/similar_titles.dart';
 import '../../library/presentation/open_library_book.dart';
 import '../domain/source.dart';
@@ -206,11 +207,14 @@ class _DetailsPageState extends State<DetailsPage> {
   Future<void> _act(
     _Snapshot view, {
     int? chapter,
+    bool resume = false,
     List<RemoteChapter>? save,
   }) async {
     if (_busy) return;
     final snapshot = _snapshot;
     final visit = view.visit;
+    final active = _chapterAction(context, visit);
+    if (!active()) return;
     setState(() => _busy = true);
     try {
       var current = await visit.confirm(
@@ -219,19 +223,25 @@ class _DetailsPageState extends State<DetailsPage> {
             ? null
             : view.details!.chapters[chapter].url,
       );
-      if (!mounted || !identical(snapshot, _snapshot)) return;
+      if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
       if (chapter != null && current?.ordinal == null) {
+        final details = view.details!;
+        final link = current;
         final selected = await Navigator.of(context).push<_PreviewResult>(
           MaterialPageRoute(
             builder: (_) => _LiveChapter(
               visit: visit,
-              link: current,
+              link: link,
+              book: details.book,
               start: chapter,
-              chapters: view.details!.chapters,
+              chapters: details.chapters,
             ),
           ),
         );
-        if (!mounted || !identical(snapshot, _snapshot) || selected == null) {
+        if (!mounted ||
+            !identical(snapshot, _snapshot) ||
+            !active() ||
+            selected == null) {
           return;
         }
         current = selected.link;
@@ -248,7 +258,10 @@ class _DetailsPageState extends State<DetailsPage> {
           book: current.book,
           library: DownloadScope.of(context).library,
           settings: settings,
-          chapter: current.ordinal,
+          chapter: resume
+              ? (current.book.finished ? 0 : current.book.chapter)
+              : current.ordinal,
+          stillCurrent: () => active() && identical(snapshot, _snapshot),
         );
         return;
       }
@@ -435,7 +448,18 @@ class _DetailsPageState extends State<DetailsPage> {
                     if (!_selecting)
                       SourceVideoAction.forSource(match: widget.match),
                     if (!_selecting)
-                      SourceIllustratedAction.forSource(match: widget.match),
+                      SourceIllustratedAction.forSource(
+                        match: (source: view.visit.source, book: book),
+                        onOpenChapter: chapters.isEmpty
+                            ? null
+                            : () => unawaited(
+                                _act(
+                                  view,
+                                  chapter: link == null ? 0 : null,
+                                  resume: link != null,
+                                ),
+                              ),
+                      ),
                     if (!_selecting)
                       SourceAttachmentAction.forSource(match: widget.match),
                     if (!_selecting && widget.chapterUrl != null)
@@ -649,15 +673,38 @@ class _DetailsPageState extends State<DetailsPage> {
   }
 }
 
+// A catalog confirmation can finish after Back, a profile lock or a switch
+// of library. The catalog visit itself revalidates the exact installation.
+bool Function() _chapterAction(BuildContext context, CatalogVisit visit) {
+  final route = ModalRoute.of(context);
+  final downloads = DownloadScope.of(context);
+  final gate = SecurityScope.maybeOf(context);
+  final session = gate?.coverSession;
+  final settings = ReadingScope.maybeOf(context);
+  final private = settings?.incognito;
+  return () =>
+      context.mounted &&
+      route?.isCurrent == true &&
+      identical(downloads, DownloadScope.of(context)) &&
+      identical(gate, SecurityScope.maybeOf(context)) &&
+      gate?.sealed != true &&
+      gate?.coverSession == session &&
+      identical(settings, ReadingScope.maybeOf(context)) &&
+      settings?.incognito == private &&
+      downloads.registry.allows(visit.source.adult);
+}
+
 class _LiveChapter extends StatefulWidget {
   const _LiveChapter({
     required this.visit,
     required this.link,
+    required this.book,
     required this.start,
     required this.chapters,
   });
   final CatalogVisit visit;
   final CatalogLink? link;
+  final RemoteBook book;
   final List<RemoteChapter> chapters;
   final int start;
   @override
@@ -666,21 +713,52 @@ class _LiveChapter extends StatefulWidget {
 
 class _LiveChapterState extends State<_LiveChapter> {
   late int _index = widget.start;
+  final _visit = IllustratedVisit();
   Future<String>? _text;
+  Widget? _viewer;
+  int _turn = 0;
+  bool _textOnly = false;
   bool _checking = false;
-  Future<String> _read() => widget.visit.preview(widget.chapters[_index]);
 
-  Future<void> _jump(int index, {bool download = false}) async {
-    if (_checking) return;
-    // The route can remain mounted during the back transition.
-    final route = ModalRoute.of(context);
+  Widget? _illustrated(BuildContext context) {
+    final turn = _turn;
+    final index = _index;
+    final active = _chapterAction(context, widget.visit);
+    void select(int target, {bool download = false, bool textOnly = false}) {
+      if (!mounted || turn != _turn || !active()) return;
+      unawaited(_jump(target, download: download, textOnly: textOnly));
+    }
+
+    return previewIllustratedChapter(
+      visit: _visit,
+      registry: DownloadScope.of(context).registry,
+      source: widget.visit.source,
+      book: widget.book,
+      chapters: widget.chapters,
+      index: index,
+      onSelected: select,
+      onDownload: () => select(index, download: true),
+      onText: () => select(index, textOnly: true),
+    );
+  }
+
+  Future<void> _jump(
+    int index, {
+    bool download = false,
+    bool textOnly = false,
+  }) async {
+    if (!mounted || _checking || index < 0 || index >= widget.chapters.length) {
+      return;
+    }
+    final active = _chapterAction(context, widget.visit);
+    if (!active()) return;
     setState(() => _checking = true);
     try {
       final current = await widget.visit.confirm(
         widget.link,
         chapterUrl: widget.chapters[index].url,
       );
-      if (!mounted || route?.isCurrent != true) return;
+      if (!mounted || !active()) return;
       if (download || current?.ordinal != null) {
         Navigator.of(context).pop<_PreviewResult>((
           link: current,
@@ -690,10 +768,13 @@ class _LiveChapterState extends State<_LiveChapter> {
       }
       setState(() {
         _index = index;
+        _turn++;
+        _viewer = null;
         _text = null;
+        _textOnly = textOnly;
       });
     } catch (error) {
-      if (mounted && route?.isCurrent == true) {
+      if (mounted && active()) {
         notify(context, sourceMessage(context.l10n, error));
       }
     } finally {
@@ -708,85 +789,100 @@ class _LiveChapterState extends State<_LiveChapter> {
     _content,
   );
 
-  Widget _content(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.chapters[_index].title)),
-    body: SafeArea(
-      child: FutureBuilder<String>(
-        // Attach the listener in the same frame, even for an immediate failure.
-        future: _text ??= _read(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          return ListView(
-            key: ValueKey(_index),
-            padding: const EdgeInsets.fromLTRB(
-              Space.page,
-              Space.md,
-              Space.page,
-              Space.target,
-            ),
-            children: [
-              if (snapshot.error case SourceFailure(
-                issue: SourceIssue.illustratedChapter,
-              )) ...[
-                SourceMessage(
-                  sourceMessage(context.l10n, snapshot.error),
-                  icon: Icons.image_outlined,
-                ),
-                Center(
-                  child: FilledButton.icon(
-                    onPressed: _checking
-                        ? null
-                        : () => _jump(_index, download: true),
-                    icon: const Icon(Icons.download_outlined),
-                    label: Text(context.l10n.catalogDownload(1)),
-                  ),
-                ),
-              ] else if (snapshot.hasError)
-                SourceRecovery(
-                  issue: SourceFailure.reason(snapshot.error),
-                  source: widget.visit.source,
-                  registry: DownloadScope.of(context).registry,
-                  retry: _checking ? null : () => _jump(_index),
-                )
-              else
-                ChapterBody(text: snapshot.requireData),
-              const SizedBox(height: Space.xl),
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  IconButton(
-                    onPressed: _checking || _index == 0
-                        ? null
-                        : () => _jump(_index - 1),
-                    tooltip: context.l10n.previousChapter,
-                    icon: const Icon(Icons.chevron_left_rounded),
-                  ),
-                  Text(
-                    context.l10n.chapterRatio(
-                      _index + 1,
-                      widget.chapters.length,
-                    ),
-                    semanticsLabel: context.l10n.chapterPosition(
-                      _index + 1,
-                      widget.chapters.length,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _checking || _index == widget.chapters.length - 1
-                        ? null
-                        : () => _jump(_index + 1),
-                    tooltip: context.l10n.nextChapter,
-                    icon: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
+  Widget _content(BuildContext context) {
+    final pagesFirst = widget.visit.source.illustratedOnly && !_textOnly;
+    return FutureBuilder<String>(
+      key: ValueKey(_turn),
+      // A declared comic goes directly to selected-page review. Only an
+      // explicit text fallback can start a prose request for that chapter.
+      future: pagesFirst
+          ? null
+          : (_text ??= widget.visit.preview(widget.chapters[_index])),
+      builder: (context, snapshot) {
+        final ready = snapshot.connectionState == ConnectionState.done;
+        final illustrated =
+            pagesFirst ||
+            ready &&
+                SourceFailure.reason(snapshot.error) ==
+                    SourceIssue.illustratedChapter;
+        if (illustrated && !_textOnly) {
+          // Keep the same reader and its consent owner while a turn is being
+          // confirmed. A successful jump gives the entire subtree a new key.
+          final viewer = _viewer ??= _illustrated(context);
+          if (viewer != null) return viewer;
+        }
+        return Scaffold(
+          appBar: AppBar(title: Text(widget.chapters[_index].title)),
+          body: SafeArea(
+            child: !ready && !illustrated
+                ? const Center(child: CircularProgressIndicator())
+                : _body(context, snapshot, illustrated),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    AsyncSnapshot<String> snapshot,
+    bool illustrated,
+  ) => ListView(
+    key: ValueKey(_index),
+    padding: const EdgeInsets.fromLTRB(
+      Space.page,
+      Space.md,
+      Space.page,
+      Space.target,
     ),
+    children: [
+      if (illustrated) ...[
+        SourceMessage(
+          SourceIssue.illustratedChapter.label(context.l10n),
+          icon: Icons.image_outlined,
+        ),
+        Center(
+          child: FilledButton.icon(
+            onPressed: _checking ? null : () => _jump(_index, download: true),
+            icon: const Icon(Icons.download_outlined),
+            label: Text(context.l10n.catalogDownload(1)),
+          ),
+        ),
+      ] else if (snapshot.hasError)
+        SourceRecovery(
+          issue: SourceFailure.reason(snapshot.error),
+          source: widget.visit.source,
+          registry: DownloadScope.of(context).registry,
+          retry: _checking ? null : () => _jump(_index, textOnly: _textOnly),
+        )
+      else
+        ChapterBody(text: snapshot.requireData),
+      const SizedBox(height: Space.xl),
+      Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          IconButton(
+            onPressed: _checking || _index == 0 ? null : () => _jump(_index - 1),
+            tooltip: context.l10n.previousChapter,
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
+          Text(
+            context.l10n.chapterRatio(_index + 1, widget.chapters.length),
+            semanticsLabel: context.l10n.chapterPosition(
+              _index + 1,
+              widget.chapters.length,
+            ),
+          ),
+          IconButton(
+            onPressed: _checking || _index == widget.chapters.length - 1
+                ? null
+                : () => _jump(_index + 1),
+            tooltip: context.l10n.nextChapter,
+            icon: const Icon(Icons.chevron_right_rounded),
+          ),
+        ],
+      ),
+    ],
   );
 }

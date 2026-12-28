@@ -2836,6 +2836,9 @@ class _BookPageState extends State<BookPage> {
                     link: current.link!,
                     bookId: id,
                     bookContext: context,
+                    onOpenChapter: current.firstReadable < 0
+                        ? null
+                        : () => choose('illustrated'),
                   ),
                 if (current != null && current.link != null)
                   SourceAttachmentAction(
@@ -2899,6 +2902,10 @@ class _BookPageState extends State<BookPage> {
     }
     if (action == 'chapters') {
       _revealChapterTools();
+      return;
+    }
+    if (action == 'illustrated' && current != null) {
+      await _resume(current);
       return;
     }
     if (action == 'website' || action == 'download') {

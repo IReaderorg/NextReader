@@ -10,7 +10,7 @@ use crate::domain::{
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use sha2::{Digest, Sha256};
 
-pub(super) fn current(conn: &Connection, id: u32) -> Result<ReaderPosition, String> {
+pub(in crate::data) fn current(conn: &Connection, id: u32) -> Result<ReaderPosition, String> {
     // Bind to identity, source replacement, current position, and the visit
     // affected by clearing history. Do not copy headings, content or URLs.
     let position = conn

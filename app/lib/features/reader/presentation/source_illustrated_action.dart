@@ -36,6 +36,7 @@ import 'reader_navigation.dart' show ReaderTouchSurface;
 import 'volume_keys.dart';
 
 part 'illustrated_online_reader.dart';
+part 'illustrated_selection.dart';
 part 'illustrated_lookup_review.dart';
 part 'illustrated_story.dart';
 
@@ -45,12 +46,17 @@ class SourceIllustratedAction extends StatefulWidget {
     required LinkedBookReference link,
     required this.bookContext,
     this.bookId,
+    this.onOpenChapter,
   }) : id = link.sourceId,
        book = link.book,
        revision = link.revision,
        expected = null;
 
-  SourceIllustratedAction.forSource({super.key, required BookMatch match})
+  SourceIllustratedAction.forSource({
+    super.key,
+    required BookMatch match,
+    this.onOpenChapter,
+  })
     : id = match.source.id,
       book = match.book,
       expected = match.source,
@@ -64,6 +70,7 @@ class SourceIllustratedAction extends StatefulWidget {
   final BuildContext? bookContext;
   final int? bookId;
   final int? revision;
+  final VoidCallback? onOpenChapter;
 
   @override
   State<SourceIllustratedAction> createState() =>
@@ -94,7 +101,10 @@ class _IllustratedBook {
 
   bool get authorized {
     final entry = registry.find(source.id);
-    return entry != null && entry.enabled && identical(entry.source, source);
+    return entry != null &&
+        entry.enabled &&
+        registry.allows(source.adult) &&
+        identical(entry.source, source);
   }
 
   void close(IllustratedPlan? plan) {
@@ -125,36 +135,6 @@ IllustratedIndex _snapshotIndex(IllustratedIndex index) => (
   token: index.token,
 );
 
-/// Reuse the online reader's separate catalog and image permission reviews
-/// when a linked chapter cannot be stored as a single offline download.
-Future<Widget?> linkedIllustratedReader({
-  required SourceRegistry registry,
-  required LinkedLibrary library,
-  required ActiveBookLink link,
-  required Source source,
-  required int bookId,
-  required int ordinal,
-  required String title,
-  required bool Function() current,
-}) async {
-  final selection = await _loadIllustrations(
-    registry, link.sourceId, link.book, bookId, source, current,
-  );
-  if (selection == null || !current()) return null;
-  final mapping = await library.linkedCatalog(source.id, link.book.url);
-  if (!current()) return null;
-  if (mapping == null ||
-      mapping.book.id != bookId ||
-      mapping.revision != link.revision ||
-      !selection.authorized) {
-    throw const SourceFailure(SourceIssue.changed);
-  }
-  return _IllustratedOnlineReader(
-    selection,
-    requested: (ordinal: ordinal, title: title),
-  );
-}
-
 Future<_IllustratedBook?> _loadIllustrations(
   SourceRegistry? registry,
   String id,
@@ -162,6 +142,7 @@ Future<_IllustratedBook?> _loadIllustrations(
   int? bookId,
   Source? expected,
   bool Function() current,
+  bool canOpenChapter,
 ) async {
   final Object? backend = registry?.repository;
   if (registry == null || backend is! IllustratedSource) return null;
@@ -170,14 +151,17 @@ Future<_IllustratedBook?> _loadIllustrations(
   final entry = registry.find(id);
   if (entry == null ||
       !entry.enabled ||
-      entry.source.adult ||
-      !entry.source.mayHaveContent ||
       entry.source.sha256.isEmpty ||
       (expected != null &&
           !identical(entry.source, expected)) ||
       book.url.origin != entry.source.base.origin) {
     return null;
   }
+  if (canOpenChapter && entry.source.illustratedOnly &&
+      backend is SelectedIllustratedSource) {
+    return _chapterOwner(registry, entry.source, book, bookId);
+  }
+  if (entry.source.adult || !entry.source.mayHaveContent) return null;
   // This is a local metadata query. No image origin is approved by a book
   // link, catalog record or source manifest.
   final Object candidate = backend;
@@ -229,6 +213,7 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
     if (widget.id != oldWidget.id ||
         widget.bookId != oldWidget.bookId ||
         widget.revision != oldWidget.revision ||
+        (widget.onOpenChapter == null) != (oldWidget.onOpenChapter == null) ||
         widget.book != oldWidget.book ||
         !identical(widget.expected, oldWidget.expected) ||
         widget.bookContext != oldWidget.bookContext) {
@@ -264,6 +249,7 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
     widget.bookId,
     widget.expected,
     () => mounted && revision == _revision,
+    widget.onOpenChapter != null,
   );
 
   @override
@@ -280,7 +266,12 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
           SecurityScope.maybeOf(context)?.sealed == true) {
         return const SizedBox.shrink();
       }
-      final title = context.l10n.imageReaderOnline;
+      final direct = snapshot.data?.source.illustratedOnly == true &&
+          snapshot.data?.backend is SelectedIllustratedSource &&
+          widget.onOpenChapter != null;
+      final title = direct
+          ? context.l10n.imageReaderOpen
+          : context.l10n.imageReaderOnline;
       if (snapshot.error case final error?) {
         final issue = SourceFailure.reason(error);
         if (issue == SourceIssue.cancelled ||
@@ -344,7 +335,14 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
               owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads,
             ) &&
             selection.authorized;
-        if (!current()) return;
+        if (!current() ||
+            selection.source.adult && security?.session.adultLocked != false) {
+          return;
+        }
+        if (direct) {
+          widget.onOpenChapter!();
+          return;
+        }
         _opening = generation;
         try {
           if (widget.revision case final revision?) {

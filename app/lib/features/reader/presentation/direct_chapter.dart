@@ -17,6 +17,23 @@ Future<ChapterInfo?> _downloadedHeading(
   }
 }
 
+/// Read one local heading window for a linked comic. A source refresh that
+/// changed the total must go through the ordinary catalog opening flow.
+Future<ChapterInfo?> _illustratedHeading(
+  ChapterWindowReader library,
+  Book book,
+  int index,
+  bool Function() current,
+) async {
+  final window = await library.headingWindow(book.id, current: current);
+  if (!current() || window == null || window.total != book.count) return null;
+  if (index < window.first.rows.length) return window.first.rows[index];
+  final start = index - index % ChapterHeadingWindow.pageSize;
+  final rows = await window.page(start, current: current);
+  if (!current() || index - start >= rows.length) return null;
+  return rows[index - start];
+}
+
 bool _samePassageHeading(ChapterInfo row, ChapterInfo expected) =>
     row.title == expected.title &&
     row.addedAt == expected.addedAt &&
@@ -159,7 +176,7 @@ extension _DirectChapter on _ReaderPageState {
         return null;
       }
       // A linked chapter may have been evicted between two turns. Only an
-      // explicit online turn can enter the normal guarded download flow.
+      // explicit online turn can enter the normal guarded source flow.
       if (!row.available && turn.localOnly) {
         unawaited(_save());
         return null;
@@ -218,7 +235,7 @@ extension _DirectChapter on _ReaderPageState {
               index >= view.total ||
               index < first.length &&
                   (first[index].title != _currentHeading.title ||
-                      !first[index].available)) {
+                      (!first[index].available && _onlineChapter == null))) {
             throw ChapterFlagsIssue.stale;
           }
           _catalogResult(null, null, window: view);
@@ -238,7 +255,7 @@ extension _DirectChapter on _ReaderPageState {
       if (rows.length != book.count ||
           index >= rows.length ||
           rows[index].title != _currentHeading.title ||
-          !rows[index].available) {
+          !rows[index].available && _onlineChapter == null) {
         throw ChapterFlagsIssue.stale;
       }
       _catalogResult(rows, full?.bookmarkRevision);

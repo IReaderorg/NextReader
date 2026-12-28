@@ -307,20 +307,38 @@ fn save_position(
     edit: &IllustratedEdit,
     saved_media: bool,
 ) -> Result<u32, String> {
-    if edit.offset > SCALE || !matches!(edit.action.as_str(), "resume" | "bookmark" | "remove") {
+    let confirm = edit.action == "confirm" && !saved_media && edit.offset == 0;
+    if edit.offset > SCALE
+        || !(confirm || matches!(edit.action.as_str(), "resume" | "bookmark" | "remove"))
+    {
         return Err(INVALID.into());
     }
     let binding = binding(dir, selection, book_url, &edit.chapter_key)?;
     let session = cache::find(&binding, &edit.page_id)?;
+    if !session.can_save {
+        return Err(DENIED.into());
+    }
     let page = session.pages.get(&edit.page_id).ok_or(STALE)?;
     if session.cancelled.load(Ordering::Acquire) {
         return Err(STALE.into());
     }
     session.grant.current()?;
-    let mut library = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
+    // Always serialize this plan before taking any SQLite lock. A read-only
+    // confirmation must not hold a read transaction while waiting on a writer.
+    let locked = session
+        .linked
+        .as_ref()
+        .map(|link| link.position.lock())
+        .transpose()
+        .map_err(|_| STALE)?;
+    let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
     let tx = library
         .connection()
-        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .transaction_with_behavior(if confirm {
+            TransactionBehavior::Deferred
+        } else {
+            TransactionBehavior::Immediate
+        })
         .map_err(|_| STORAGE)?;
     let book_id = owner(
         ledger,
@@ -340,6 +358,30 @@ fn save_position(
         .unwrap_or(0);
     if previous != edit.revision {
         return Err(STALE.into());
+    }
+    let current = || {
+        crate::data::reading::position::current(&tx, book_id)
+            .map(|position| position.revision)
+            .map_err(|_| STALE)
+    };
+    let mut checked = None;
+    if let Some((link, stamp)) = session.linked.as_ref().zip(locked) {
+        if saved_media || link.book_id != book_id {
+            return Err(STALE.into());
+        }
+        link.current(&tx)?;
+        if *stamp != current()? {
+            return Err(STALE.into());
+        }
+        // The UI just read the ordinary position to resume checked local
+        // saves. Confirm both revisions still belong to this open plan
+        // without manufacturing another visit, bookmark or sync event.
+        if confirm {
+            return Ok(previous);
+        }
+        checked = Some((link, stamp));
+    } else if confirm {
+        return Err(INVALID.into());
     }
     let revision = previous.checked_add(1).ok_or(LIMIT)?;
     let store = |slot: &str| {
@@ -394,31 +436,20 @@ fn save_position(
     // A direct chapter open and the separate illustrated shelf have different
     // owners. Only a still-mapped library chapter may update Continue Reading.
     let mut next_position = None;
-    if let Some(link) = &session.linked {
-        if saved_media || link.book_id != book_id {
-            return Err(STALE.into());
-        }
-        link.current(&tx)?;
-        let stamp = link.last_read.lock().map_err(|_| STALE)?;
-        let last_read = || -> Result<Option<f64>, String> {
-            tx.query_row("SELECT last_read FROM books WHERE id=?", [book_id], |r| r.get(0))
-                .map_err(|_| STORAGE.into())
-        };
-        if *stamp != last_read()? {
-            return Err(STALE.into());
-        }
+    if let Some((link, stamp)) = checked {
         let count = session.pages.len() as f64;
-        let fraction = if edit.offset == 0 && count > 1.0 {
+        let fraction = if !session.vertical && edit.offset == 0 && count > 1.0 {
             f64::from(page.ordinal) / (count - 1.0)
         } else {
             (f64::from(page.ordinal) + f64::from(edit.offset) / f64::from(SCALE)) / count
         };
         if crate::data::sqlite::write_illustrated_position(&tx, book_id, link.ordinal, fraction)
-            .map_err(|_| STORAGE)? != 1
+            .map_err(|_| STORAGE)?
+            != 1
         {
             return Err(STALE.into());
         }
-        next_position = Some((stamp, last_read()?));
+        next_position = Some((stamp, current()?));
     }
     if session.cancelled.load(Ordering::Acquire) {
         return Err(STALE.into());

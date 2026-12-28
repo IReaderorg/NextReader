@@ -8,7 +8,12 @@ import 'package:flutter/services.dart'
         LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart'
-    show ActionTile, MetadataLabel, SettingsGroup, notify;
+    show
+        ActionTile,
+        HorizontalScrollStrip,
+        MetadataLabel,
+        SettingsGroup,
+        notify;
 import 'package:nextreader/design/navigation.dart' show SectionHeader;
 import 'package:nextreader/design/reader_tabs.dart';
 import 'package:nextreader/design/reading_bottom_bar.dart';
@@ -244,129 +249,135 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
             final width = (box.maxWidth * (scale > 20 ? .9 : .76))
                 .clamp(0.0, 20 * scale)
                 .toDouble();
-            return ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: presets.length,
-              separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
-              itemBuilder: (context, i) {
-                final preset = presets[i];
-                final selected = identical(preset, selectedPreset);
-                final ink = selected
-                    ? colors.onSecondaryContainer
-                    : colors.onSurface;
-                final (name, description) = switch (preset.id) {
-                  ReaderPresetId.standard => (
-                    strings.readerPresetDefault,
-                    strings.readerDefaultDetail,
-                  ),
-                  ReaderPresetId.comfortable => (
-                    strings.readerPresetComfort,
-                    strings.readerComfortDetail,
-                  ),
-                  ReaderPresetId.compact => (
-                    strings.readerPresetCompact,
-                    strings.readerCompactDetail,
-                  ),
-                  ReaderPresetId.novel => (
-                    strings.presetNovel,
-                    strings.presetNovelDetail,
-                  ),
-                  ReaderPresetId.manga => (
-                    strings.presetManga,
-                    strings.presetMangaDetail,
-                  ),
-                  ReaderPresetId.minimal => (
-                    strings.presetMinimal,
-                    strings.presetMinimalDetail,
-                  ),
-                  ReaderPresetId.eInk => (
-                    strings.readerInk,
-                    strings.readerInkDetail,
-                  ),
-                  ReaderPresetId.nightFocus => (
-                    strings.readerPresetNight,
-                    strings.readerNightDetail,
-                  ),
-                };
-                return SizedBox(
-                  width: width,
-                  child: Semantics(
-                    button: true,
-                    selected: selected,
-                    child: Material(
-                      color: selected
-                          ? colors.secondaryContainer
-                          : colors.surfaceContainerLow,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: Space.control,
-                        side: BorderSide(
-                          color: selected
-                              ? colors.primary.withValues(alpha: .35)
-                              : readingOverlayBorderColor(context, alpha: .32),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        key: Key('reader-preset-${preset.id.name}'),
-                        onTap: () => savePreference(
-                          context,
-                          () => settings.applyPreset(preset),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: Space.md,
-                            vertical: Space.sm,
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.labelLarge
-                                          ?.copyWith(
-                                            color: ink,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
+            return HorizontalScrollStrip(
+              builder: (context, controller) => ListView.separated(
+                controller: controller,
+                scrollDirection: Axis.horizontal,
+                itemCount: presets.length,
+                separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+                itemBuilder: (context, i) {
+                  final preset = presets[i];
+                  final selected = identical(preset, selectedPreset);
+                  final ink = selected
+                      ? colors.onSecondaryContainer
+                      : colors.onSurface;
+                  final (name, description) = switch (preset.id) {
+                    ReaderPresetId.standard => (
+                      strings.readerPresetDefault,
+                      strings.readerDefaultDetail,
+                    ),
+                    ReaderPresetId.comfortable => (
+                      strings.readerPresetComfort,
+                      strings.readerComfortDetail,
+                    ),
+                    ReaderPresetId.compact => (
+                      strings.readerPresetCompact,
+                      strings.readerCompactDetail,
+                    ),
+                    ReaderPresetId.novel => (
+                      strings.presetNovel,
+                      strings.presetNovelDetail,
+                    ),
+                    ReaderPresetId.manga => (
+                      strings.presetManga,
+                      strings.presetMangaDetail,
+                    ),
+                    ReaderPresetId.minimal => (
+                      strings.presetMinimal,
+                      strings.presetMinimalDetail,
+                    ),
+                    ReaderPresetId.eInk => (
+                      strings.readerInk,
+                      strings.readerInkDetail,
+                    ),
+                    ReaderPresetId.nightFocus => (
+                      strings.readerPresetNight,
+                      strings.readerNightDetail,
+                    ),
+                  };
+                  return SizedBox(
+                    width: width,
+                    child: Semantics(
+                      button: true,
+                      selected: selected,
+                      child: Material(
+                        color: selected
+                            ? colors.secondaryContainer
+                            : colors.surfaceContainerLow,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: Space.control,
+                          side: BorderSide(
+                            color: selected
+                                ? colors.primary.withValues(alpha: .35)
+                                : readingOverlayBorderColor(
+                                    context,
+                                    alpha: .32,
                                   ),
-                                  if (selected) ...[
-                                    const SizedBox(width: Space.xs),
-                                    Icon(
-                                      Icons.check_rounded,
-                                      size: 16,
-                                      color: ink,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          key: Key('reader-preset-${preset.id.name}'),
+                          onTap: () => savePreference(
+                            context,
+                            () => settings.applyPreset(preset),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Space.md,
+                              vertical: Space.sm,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.labelLarge
+                                            ?.copyWith(
+                                              color: ink,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
                                     ),
+                                    if (selected) ...[
+                                      const SizedBox(width: Space.xs),
+                                      Icon(
+                                        Icons.check_rounded,
+                                        size: 16,
+                                        color: ink,
+                                      ),
+                                    ],
                                   ],
-                                ],
-                              ),
-                              const SizedBox(height: Space.xs),
-                              Flexible(
-                                child: Text(
-                                  description,
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: selected
-                                        ? ink
-                                        : colors.onSurfaceVariant,
+                                ),
+                                const SizedBox(height: Space.xs),
+                                Flexible(
+                                  child: Text(
+                                    description,
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: selected
+                                          ? ink
+                                          : colors.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             );
           },
         ),

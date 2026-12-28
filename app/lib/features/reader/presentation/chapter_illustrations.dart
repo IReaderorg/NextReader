@@ -12,6 +12,7 @@ import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../library/domain/library.dart';
+import '../../sources/domain/source.dart' show SourceFailure, SourceIssue;
 import 'reader_navigation.dart';
 
 // A very narrow image must not stretch a section to millions of logical
@@ -44,6 +45,7 @@ extension IllustratedContent on ChapterIllustrations {
     bool trim = false,
     Alignment alignment = Alignment.center,
     ValueListenable<({int first, int last})>? visibleWindow,
+    int preloadAhead = 0,
     int Function()? priorityPage,
     Listenable? transform,
     ColorFilter? filter,
@@ -57,10 +59,13 @@ extension IllustratedContent on ChapterIllustrations {
     onAspect,
     alignment,
     visibleWindow,
+    preloadAhead.clamp(0, 3),
     priorityPage,
     transform,
     filter,
-    trim && reader is ChapterImagePreviewReader,
+    trim &&
+        (reader is ChapterImagePreviewReader ||
+            (reader == null && requests.readTrimmedOnline != null)),
     quarterTurn,
     splitRightFirst,
   );
@@ -100,25 +105,96 @@ extension IllustratedContent on ChapterIllustrations {
   }
 }
 
-/// One limit across all mounted sections. A seek drops queued slots before
-/// asking for the next screen. An in-flight read keeps its lane until done.
+typedef _ImageKey = ({
+  ObjectKey owner,
+  int book,
+  int chapter,
+  int sequence,
+  String revision,
+  bool trim,
+  bool offline,
+  bool inline,
+});
+typedef _PageBytes = ({Uint8List bytes, bool trimmed});
+
+// A request belongs to a page, not to the first slot that mounted it.
+final class _ImageRead {
+  _ImageRead(this.key, {required this.online});
+
+  final _ImageKey key;
+  final bool online;
+  final slots = <_IllustrationState>{};
+  Future<void> Function()? _cancel;
+  bool cancelled = false;
+
+  bool get current =>
+      !cancelled && slots.any((slot) => slot._wanted && slot._readKey == key);
+
+  void attach(_IllustrationState slot) {
+    slots.add(slot);
+    slot._job = this;
+  }
+
+  void detach(_IllustrationState slot) {
+    slots.remove(slot);
+    if (!online || slots.isNotEmpty) return;
+    // A replacement slot can join in the same frame. Do not leave an
+    // abandoned online request running through the next scroll event.
+    scheduleMicrotask(() {
+      if (slots.isEmpty) _abort();
+    });
+  }
+
+  void onCancel(Future<void> Function() cancel) {
+    _cancel = cancel;
+    if (!current) _abort();
+  }
+
+  void _abort() {
+    cancelled = true;
+    final cancel = _cancel;
+    _cancel = null;
+    if (cancel != null) {
+      unawaited(Future<void>.sync(cancel).catchError((Object _) {}));
+    }
+  }
+}
+
+typedef ChapterImageOnlineRead = Future<Uint8List> Function(
+  int chapter,
+  int page,
+  String revision,
+  bool Function() visible,
+  void Function(Future<void> Function()) onCancel,
+);
+
+/// Two read lanes across the reader, at most one of them speculative.
+/// Only mounted pages in the shared window can request lookahead.
 final class ChapterImageRequests {
-  ChapterImageRequests({this.readOnline, this.onPageStatus});
+  ChapterImageRequests({
+    this.readOnline,
+    this.readTrimmedOnline,
+    this.onPageStatus,
+    this.offlineOnly,
+    this.loadOnline,
+  });
 
   // Only for the online viewer. Its engine checks image sizes at fetch time.
-  final Future<Uint8List> Function(
-    int chapter,
-    int page,
-    String revision,
-    bool Function() visible,
-    void Function(Future<void> Function()) onCancel,
-  )?
-  readOnline;
+  final ChapterImageOnlineRead? readOnline;
+  final ChapterImageOnlineRead? readTrimmedOnline;
   final void Function(int chapter, int page, String revision, bool ready)?
   onPageStatus;
+  final bool Function()? offlineOnly;
+  final VoidCallback? loadOnline;
+
+  ChapterImageOnlineRead? _online(bool trim) =>
+      trim ? readTrimmedOnline : readOnline;
 
   final _waiting = <_IllustrationState>{};
-  final _active = <(int, int, int, String, bool)>{};
+  final _active = <_ImageKey, _ImageRead>{};
+  final _ready = <_ImageKey, _PageBytes>{};
+  static const _byteBudget = 4 * 1024 * 1024;
+  int _mounted = 0;
   bool _scheduled = false;
   bool _lowMemory = false;
   bool get lowMemory => _lowMemory;
@@ -128,10 +204,46 @@ final class ChapterImageRequests {
   void trimMemory() {
     if (_lowMemory) return;
     _lowMemory = true;
+    _ready.clear();
     _waiting.removeWhere((slot) => !slot._eligible);
+    for (final job in _active.values.toList(growable: false)) {
+      if (job.online && !job.current) job._abort();
+    }
+  }
+
+  void _remember(_ImageKey key, _PageBytes data) {
+    // Count backing buffers, including a view into a larger allocation.
+    if (_lowMemory ||
+        key.inline ||
+        data.bytes.buffer.lengthInBytes > _byteBudget) {
+      return;
+    }
+    _ready.remove(key);
+    _ready[key] = data;
+    var bytes = _ready.values.fold<int>(
+      0,
+      (total, page) => total + page.bytes.buffer.lengthInBytes,
+    );
+    while (_ready.length > 4 || bytes > _byteBudget) {
+      bytes -= _ready.remove(_ready.keys.first)!.bytes.buffer.lengthInBytes;
+    }
+  }
+
+  bool _reuse(_IllustrationState slot) {
+    final key = slot._readKey;
+    final cached = _ready[key];
+    if (cached != null) {
+      if (slot._eligible) slot._show(cached);
+      return true;
+    }
+    final job = _active[key];
+    if (job == null || job.cancelled) return false;
+    job.attach(slot);
+    return true;
   }
 
   void _enqueue(_IllustrationState slot) {
+    if (!slot._wanted || _reuse(slot)) return;
     _waiting.add(slot);
     _schedule();
   }
@@ -147,14 +259,23 @@ final class ChapterImageRequests {
   }
 
   _IllustrationState? _next() {
-    _IllustrationState? first;
+    _IllustrationState? visible;
+    _IllustrationState? ahead;
     for (final slot in _waiting) {
-      if (!slot._eligible) return slot; // Discard before touching its widget.
-      if (_active.contains(slot._readKey)) continue;
-      first ??= slot;
-      if (_waiting.length == 1 || slot._priority) return slot;
+      if (!slot._wanted) return slot;
+      if (_active.containsKey(slot._readKey)) continue;
+      if (slot._inWindow) {
+        if (slot._priority) return slot;
+        visible ??= slot;
+      } else if (ahead == null || slot._distanceAhead < ahead._distanceAhead) {
+        ahead = slot;
+      }
     }
-    return first;
+    if (visible != null) return visible;
+    if (_active.values.any((job) => !job.slots.any((s) => s._eligible))) {
+      return null;
+    }
+    return ahead;
   }
 
   void _pump() {
@@ -163,17 +284,94 @@ final class ChapterImageRequests {
       final next = _next();
       if (next == null) return;
       _waiting.remove(next);
-      if (!next._eligible) continue;
-      // An immediate reversal can remount the same page while cancellation
-      // is pending. Never send two concurrent reads for the same variant.
+      if (!next._wanted || _reuse(next)) continue;
       final key = next._readKey;
-      _active.add(key);
-      unawaited(
-        next._read().whenComplete(() {
-          _active.remove(key);
-          _schedule();
-        }),
-      );
+      final reader = next.widget.section.reader;
+      final job = _ImageRead(key, online: reader == null)..attach(next);
+      _active[key] = job;
+      _waiting.removeWhere((slot) {
+        if (!slot._wanted) return true;
+        if (slot._readKey != key) return false;
+        job.attach(slot);
+        return true;
+      });
+      unawaited(_read(job, reader));
+    }
+  }
+
+  Future<void> _read(_ImageRead job, ChapterImageReader? reader) async {
+    final key = job.key;
+    final online = reader == null ? _online(key.trim) : null;
+    _PageBytes? result;
+    bool offlineMissing = false;
+    try {
+      Uint8List? preview;
+      if (key.trim && reader != null) {
+        preview = await (reader as ChapterImagePreviewReader)
+            .readTrimmedChapterImage(
+              key.book,
+              key.chapter,
+              key.sequence,
+              key.revision,
+            );
+        if (!job.current) return;
+        if (preview == null) {
+          if (!_trimUnsupported) {
+            _trimUnsupported = true;
+            for (final slot in job.slots) {
+              if (slot._eligible) {
+                slot._trimUnavailable();
+                break;
+              }
+            }
+          }
+          // Rejoin an existing original read rather than fetch twice.
+          return;
+        }
+      }
+      final data = preview ??
+          (online == null
+              ? await reader?.readChapterImage(
+                  key.book,
+                  key.chapter,
+                  key.sequence,
+                  key.revision,
+                )
+              : await online(
+                  key.chapter,
+                  key.sequence,
+                  key.revision,
+                  () => job.current,
+                  job.onCancel,
+                ));
+      if (job.current && data != null && data.isNotEmpty) {
+        result = (bytes: data, trimmed: key.trim);
+        _remember(key, result);
+      }
+    } on SourceFailure catch (error) {
+      offlineMissing = key.offline &&
+          (error.issue == SourceIssue.contentUnavailable ||
+              error.issue == SourceIssue.unavailable);
+    } catch (_) {
+      // The page shows a localized retry without retaining private details.
+    } finally {
+      job._cancel = null;
+      _active.remove(key);
+      for (final slot in job.slots) {
+        slot._job = null;
+        if (!slot._wanted) continue;
+        if (job.cancelled || key != slot._readKey) {
+          _enqueue(slot);
+        } else if (slot._eligible) {
+          if (result == null) {
+            slot._fail(offlineMissing: offlineMissing);
+          } else {
+            slot._show(result);
+          }
+        }
+      }
+      job.slots.clear();
+      _schedule();
     }
   }
 }
@@ -187,6 +385,7 @@ class _Illustration extends StatefulWidget {
     this.onAspect,
     this.alignment,
     this.visibleWindow,
+    this.preloadAhead,
     this.priorityPage,
     this.transform,
     this.filter,
@@ -203,6 +402,7 @@ class _Illustration extends StatefulWidget {
   final bool trim;
   final Alignment alignment;
   final ValueListenable<({int first, int last})>? visibleWindow;
+  final int preloadAhead;
   final int Function()? priorityPage;
   final Listenable? transform;
   final ColorFilter? filter;
@@ -261,22 +461,27 @@ class _IllustrationState extends State<_Illustration>
   ResizeImage? _image;
   ({Size size, double density})? _decodedFor;
   double? _frameAspect;
+  bool _aspectReported = false;
   bool _frameFitsLowMemory = false;
   BoxFit _fit = BoxFit.contain;
   bool _queued = false, _visible = false, _failed = false, _enabled = false;
-  bool _reading = false;
+  bool _prefetching = false, _offlineMissing = false;
+  _ImageRead? _job;
+  bool get _reading => _job != null;
   int _revision = 0;
   Timer? _settle;
-  Future<void> Function()? _cancelPending;
 
-  (int, int, int, String, bool) get _readKey {
+  _ImageKey get _readKey {
     final part = widget.section;
     return (
-      part.bookId,
-      part.index,
-      widget.item.sequence,
-      part.images.revision,
-      widget.trim && !part.requests.trimUnsupported,
+      owner: ObjectKey(part.reader ?? part.requests),
+      book: part.bookId,
+      chapter: part.index,
+      sequence: widget.item.sequence,
+      revision: part.images.revision,
+      trim: widget.trim && (part.reader == null || !part.requests.trimUnsupported),
+      offline: part.reader == null && part.requests.offlineOnly?.call() == true,
+      inline: widget.visibleWindow == null,
     );
   }
 
@@ -289,20 +494,34 @@ class _IllustrationState extends State<_Illustration>
         widget.ordinal >= window.first && widget.ordinal <= window.last;
   }
 
+  int get _distanceAhead => widget.ordinal - widget.visibleWindow!.value.last;
+
+  bool get _ahead {
+    final window = widget.visibleWindow?.value;
+    if (window == null ||
+        window.first > window.last ||
+        widget.section.requests.lowMemory ||
+        widget.item.bytes > ChapterImageRequests._byteBudget) {
+      return false;
+    }
+    // Logical page numbers increase in both LTR and RTL layouts.
+    return _distanceAhead >= 1 && _distanceAhead <= widget.preloadAhead;
+  }
+
   bool get _active =>
       _route?.isCurrent != false &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   bool get _eligible => mounted && _visible && _enabled && _inWindow && _active;
-  bool get _keepLocalRead =>
-      _reading &&
-      widget.section.reader != null &&
+  bool get _wanted =>
+      mounted &&
       _enabled &&
       _active &&
-      !widget.section.requests.lowMemory;
+      (widget.visibleWindow == null ? _visible : _inWindow || _ahead);
 
   @override
   void initState() {
     super.initState();
+    widget.section.requests._mounted++;
     WidgetsBinding.instance.addObserver(this);
     widget.visibleWindow?.addListener(_windowChanged);
   }
@@ -348,7 +567,8 @@ class _IllustrationState extends State<_Illustration>
       WidgetsBinding.instance.ensureVisualUpdate();
     } else if (state == AppLifecycleState.inactive) {
       _suspend();
-    } else if (_visible || _reading) {
+    } else {
+      widget.section.requests._ready.clear();
       _hide();
     }
   }
@@ -356,6 +576,14 @@ class _IllustrationState extends State<_Illustration>
   // A transient sheet may still show the underlying page. Keep its frame,
   // but stop queued work and reject late requests until the route returns.
   void _suspend() {
+    if (!_active) {
+      widget.section.requests._ready.clear();
+    } else if (!_enabled) {
+      widget.section.requests._ready.remove(_readKey);
+    }
+    if (!_enabled || !_active) {
+      _prefetching = false;
+    }
     if (_image == null) {
       if (_reading ||
           _settle != null ||
@@ -405,6 +633,9 @@ class _IllustrationState extends State<_Illustration>
   void dispose() {
     _stopWatchingRetry();
     _clear();
+    final requests = widget.section.requests;
+    requests._mounted--;
+    if (requests._mounted == 0) requests._ready.clear();
     widget.visibleWindow?.removeListener(_windowChanged);
     _scroll?.removeListener(_check);
     WidgetsBinding.instance.removeObserver(this);
@@ -413,20 +644,17 @@ class _IllustrationState extends State<_Illustration>
 
   void _clear() {
     _revision++;
-    _reading = false;
+    _job?.detach(this);
+    _job = null;
     _settle?.cancel();
     _settle = null;
-    final cancel = _cancelPending;
-    _cancelPending = null;
-    if (cancel != null) {
-      unawaited(Future<void>.sync(cancel).catchError((Object _) {}));
-    }
     widget.section.requests._waiting.remove(this);
     final image = _image;
     if (image != null) unawaited(image.evict());
     _image = null;
     _decodedFor = null;
     _frameAspect = null;
+    _aspectReported = false;
     _frameFitsLowMemory = false;
     _trimmed = false;
     _decoded = _reported = false;
@@ -437,6 +665,7 @@ class _IllustrationState extends State<_Illustration>
     // per-gesture listeners and re-place the guarded button on re-entry.
     if (_failed && _visible) _stopWatchingRetry();
     _visible = false;
+    _prefetching = false;
     if (_image == null) {
       _clear();
     } else {
@@ -471,28 +700,49 @@ class _IllustrationState extends State<_Illustration>
   }
 
   void _windowChanged() {
-    // Only crossing a window edge affects this panel. Its own layout and
-    // lifecycle changes still trigger checks, as do gestures over a retry.
-    if (_inWindow != _visible) _check();
+    if (_inWindow != _visible || _ahead != _prefetching) _check();
   }
 
   void _check() {
-    // Drop queued and cancellable work immediately. A local read cannot be
-    // stopped; let a reversal reuse it only while this same slot stays live.
-    if (_visible && !_inWindow && _image == null && !_keepLocalRead) _suspend();
+    // Invalidate the approval callback as soon as a seek leaves the range.
+    if (!_inWindow && !_ahead && _image == null) _suspend();
     if (_queued) return;
     _queued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _queued = false;
       if (!mounted) return;
-      final visible = _onScreen();
-      if (visible && !_active) {
+      if (!_enabled || !_active) {
         _suspend();
         return;
       }
-      if (visible && _failed) {
-        if (!_visible) {
-          _visible = true;
+      if (!_onScreen()) {
+        if (!_ahead) {
+          if (_visible || _prefetching || _reading) _hide();
+          return;
+        }
+        if (_prefetching) return;
+        // Keep only compressed bytes ahead of the viewport. Never lay out
+        // an unseen frame, report progress or display an error for it.
+        final hadFrame = _image != null;
+        if (_visible && _failed) _stopWatchingRetry();
+        _visible = false;
+        _prefetching = true;
+        if (hadFrame) {
+          setState(_clear);
+        } else if (!_failed) {
+          _request();
+        }
+        return;
+      }
+      if (_prefetching) {
+        _prefetching = false;
+        _settle?.cancel();
+        _settle = null;
+      }
+      final entering = !_visible;
+      _visible = true;
+      if (_failed) {
+        if (entering) {
           _watchRetry();
           widget.transform?.addListener(_check);
         }
@@ -500,39 +750,36 @@ class _IllustrationState extends State<_Illustration>
         _report(false);
         return;
       }
-      if (visible && _decoded) _report(true);
-      if (visible &&
-          _visible &&
-          _image != null &&
-          (widget.zoomable || widget.section.requests.readOnline != null)) {
-        _adaptDecode();
-        return;
-      }
-      if (visible == _visible &&
-          (!visible ||
-              _image != null ||
-              _reading ||
-              _settle != null ||
-              widget.section.requests._waiting.contains(this))) {
-        return;
-      }
-      _visible = visible;
-      if (!visible) {
-        if (!_keepLocalRead) _hide();
-      } else if (!_failed && !_reading) {
-        final requests = widget.section.requests;
-        if (widget.section.reader == null && requests.readOnline != null) {
-          // A fast fling should not occupy a worker lane with a timer or
-          // block an already settled page waiting for its approved request.
-          _settle = Timer(const Duration(milliseconds: 90), () {
-            _settle = null;
-            if (_eligible) requests._enqueue(this);
-          });
-        } else {
-          requests._enqueue(this);
+      if (_decoded) _report(true);
+      if (_image != null) {
+        if (widget.zoomable || widget.section.requests._online(widget.trim) != null) {
+          _adaptDecode();
         }
+        return;
       }
+      _request();
     });
+  }
+
+  void _request() {
+    final requests = widget.section.requests;
+    if (_reading || _settle != null || requests._waiting.contains(this)) {
+      requests._schedule();
+      return;
+    }
+    if (requests._reuse(this)) return;
+    if (_prefetching ||
+        widget.section.reader == null && requests._online(widget.trim) != null) {
+      // Give a settled screen first use of both lanes. Speculative reads
+      // wait longer so a fling does not fetch each intervening page.
+      final delay = _prefetching ? 180 : (_priority ? 70 : 90);
+      _settle = Timer(Duration(milliseconds: delay), () {
+        _settle = null;
+        if (mounted) requests._enqueue(this);
+      });
+    } else {
+      requests._enqueue(this);
+    }
   }
 
   // A larger viewport should not leave a portrait-sized decode on screen.
@@ -627,7 +874,14 @@ class _IllustrationState extends State<_Illustration>
     }
     // Request a bounded box even when the source dimensions are inaccurate.
     final pixels = width * height;
-    const maxPixels = 2 * 1024 * 1024;
+    final window = widget.visibleWindow?.value;
+    final panels = window == null
+        ? 1
+        : math.max(1, window.last - window.first + 1);
+    final maxPixels = math.min(
+      2 * 1024 * 1024,
+      (lean ? 1024 * 1024 : 4 * 1024 * 1024) ~/ panels,
+    );
     if (pixels > maxPixels) {
       final factor = math.sqrt(maxPixels / pixels);
       width = math.max(1, (width * factor).floor());
@@ -641,85 +895,34 @@ class _IllustrationState extends State<_Illustration>
     );
   }
 
-  Future<void> _read() async {
-    _reading = true;
-    final revision = _revision;
-    final part = widget.section;
-    final online = part.reader == null ? part.requests.readOnline : null;
-    try {
-      Uint8List? preview;
-      if (widget.trim && !part.requests.trimUnsupported) {
-        preview = await (part.reader as ChapterImagePreviewReader)
-            .readTrimmedChapterImage(
-              part.bookId,
-              part.index,
-              widget.item.sequence,
-              part.images.revision,
-            );
-        if (!mounted || !_eligible || revision != _revision) return;
-        // Only a null response means this host lacks the preview operation.
-        // Keep the requested variant mounted while using the original bytes.
-        if (preview == null && !part.requests.trimUnsupported) {
-          part.requests._trimUnsupported = true;
-          notify(context, context.l10n.readingFlowTrimUnavailable);
-        }
-      }
-      final data =
-          preview ??
-          (online == null
-              ? await part.reader?.readChapterImage(
-                  part.bookId,
-                  part.index,
-                  widget.item.sequence,
-                  part.images.revision,
-                )
-              : await online(
-                  part.index,
-                  widget.item.sequence,
-                  part.images.revision,
-                  () => _eligible && revision == _revision,
-                  (cancel) {
-                    if (_eligible && revision == _revision) {
-                      _cancelPending = cancel;
-                    } else {
-                      unawaited(
-                        Future<void>.sync(cancel).catchError((Object _) {}),
-                      );
-                    }
-                  },
-                ));
-      if (!mounted || !_eligible || revision != _revision) return;
-      if (data == null ||
-          data.isEmpty ||
-          (online == null &&
-              preview == null &&
-              data.length != widget.item.bytes)) {
-        _fail();
-        return;
-      }
-      final size = context.size!;
-      final density = MediaQuery.devicePixelRatioOf(context);
-      _trimmed = preview != null;
-      final image = _decode(MemoryImage(data), size, density);
-      setState(() {
-        final height =
-            !_trimmed && widget.item.width > 0 && widget.item.height > 0
-            ? size.width * widget.item.height / widget.item.width
-            : double.infinity;
-        _fit = widget.strip && (size.height - height).abs() < .5
-            ? BoxFit.fill
-            : BoxFit.contain;
-        _decodedFor = (size: size, density: density);
-        _image = image;
-      });
-    } catch (_) {
-      if (revision == _revision && _eligible) _fail();
-    } finally {
-      if (revision == _revision) {
-        _reading = false;
-        _cancelPending = null;
-      }
+  void _trimUnavailable() {
+    notify(context, context.l10n.readingFlowTrimUnavailable);
+  }
+
+  void _show(_PageBytes data) {
+    if (!_eligible) return;
+    if (widget.section.reader != null &&
+        !data.trimmed &&
+        data.bytes.length != widget.item.bytes) {
+      _fail();
+      return;
     }
+    final size = context.size;
+    if (size == null || size.isEmpty) return;
+    final density = MediaQuery.devicePixelRatioOf(context);
+    _trimmed = data.trimmed;
+    final image = _decode(MemoryImage(data.bytes), size, density);
+    setState(() {
+      final height =
+          !_trimmed && widget.item.width > 0 && widget.item.height > 0
+          ? size.width * widget.item.height / widget.item.width
+          : double.infinity;
+      _fit = widget.strip && (size.height - height).abs() < .5
+          ? BoxFit.fill
+          : BoxFit.contain;
+      _decodedFor = (size: size, density: density);
+      _image = image;
+    });
   }
 
   Widget _frame(BuildContext context, Widget child, int? frame, bool sync) {
@@ -731,10 +934,13 @@ class _IllustrationState extends State<_Illustration>
     if (frame == 0 && _eligible && child is RawImage) {
       final image = child.image;
       if (image != null && image.width > 0 && image.height > 0) {
-        _frameAspect ??= image.width / image.height;
+        final aspect = _frameAspect ??= image.width / image.height;
         _frameFitsLowMemory =
             image.width <= _lowMemoryEdge && image.height <= _lowMemoryEdge;
-        widget.onAspect?.call(widget.ordinal, image.height / image.width);
+        if (!_aspectReported && widget.onAspect != null) {
+          _aspectReported = true;
+          widget.onAspect!(widget.ordinal, 1 / aspect);
+        }
       }
     }
     // A gapless replacement can still paint its previous image before frame 0.
@@ -774,12 +980,13 @@ class _IllustrationState extends State<_Illustration>
     );
   }
 
-  void _fail() {
+  void _fail({bool offlineMissing = false}) {
     if (_failed) return;
-    _cancelPending = null;
+    widget.section.requests._ready.remove(_readKey);
     setState(() {
       _clear();
       _failed = true;
+      _offlineMissing = offlineMissing;
     });
     if (_visible) {
       _watchRetry();
@@ -857,57 +1064,79 @@ class _IllustrationState extends State<_Illustration>
     setState(() {
       _clear();
       _failed = false;
+      _offlineMissing = false;
     });
     widget.section.requests._enqueue(this);
   }
 
-  Widget _error(BuildContext context) => LayoutBuilder(
-    builder: (context, box) =>
-        box.maxHeight < Space.target * 2 || box.maxWidth < Space.target * 2
-        ? Center(
+  Widget _error(BuildContext context) {
+    final labels = context.l10n;
+    final message = _offlineMissing
+        ? labels.imageReaderOfflineGap
+        : labels.chapterIllustrationUnavailable;
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxHeight < Space.target * 2 || box.maxWidth < Space.target * 2) {
+          return Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: _canRetry
-                  ? _retryButton(context)
-                  : Icon(
-                      Icons.broken_image_outlined,
-                      semanticLabel:
-                          context.l10n.chapterIllustrationUnavailable,
-                    ),
+                  ? Semantics(label: message, child: _retryButton(context))
+                  : Icon(Icons.broken_image_outlined, semanticLabel: message),
             ),
-          )
-        : Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
+          );
+        }
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (_offlineMissing && box.maxHeight >= Space.target * 3)
               Flexible(
                 child: Text(
-                  context.l10n.chapterIllustrationUnavailable,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
+                  labels.chapterIllustration(widget.ordinal + 1),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),
-              if (_canRetry)
-                _retryButton(
-                  context,
-                  expanded:
-                      box.maxWidth >= Space.target * 5 &&
-                      box.maxHeight >= Space.target * 3 &&
-                      MediaQuery.textScalerOf(context).scale(14) <= 22,
-                ),
-            ],
-          ),
-  );
+            Flexible(
+              child: Text(
+                message,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (_canRetry)
+              _retryButton(
+                context,
+                expanded:
+                    box.maxWidth >= Space.target * 5 &&
+                    box.maxHeight >= Space.target * 3 &&
+                    MediaQuery.textScalerOf(context).scale(14) <= 22,
+              ),
+          ],
+        );
+      },
+    );
+  }
 
   bool get _canRetry =>
       widget.section.reader != null ||
-      widget.section.requests.readOnline != null;
+      widget.section.requests._online(widget.trim) != null;
 
   Widget _retryButton(BuildContext context, {bool expanded = false}) {
     final revision = _revision;
-    final label = context.l10n.readingFlowRetryImage(widget.ordinal + 1);
+    final load = _offlineMissing ? widget.section.requests.loadOnline : null;
+    final label = load == null
+        ? context.l10n.readingFlowRetryImage(widget.ordinal + 1)
+        : context.l10n.imageReaderLoadOnline;
     void retry() {
-      if (mounted && revision == _revision) _retry();
+      if (!mounted || revision != _revision) return;
+      if (load != null) {
+        load();
+      } else {
+        _retry();
+      }
     }
 
     const icon = Icon(Icons.refresh_rounded);

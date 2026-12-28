@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/controls.dart' show HorizontalScrollStrip;
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
@@ -257,99 +258,98 @@ class ReaderAppearanceControls extends StatelessWidget {
     const diameter = 60.0;
     final choices = SizedBox(
       height: 80,
-      child: ListView.separated(
-        key: const PageStorageKey('reader-paper-choices'),
-        primary: false,
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 10),
-        itemCount: _presets.length,
-        separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
-        itemBuilder: (context, index) {
-          final (paper, ink) = _presets[index];
-          final selected = options.paper == paper && options.ink == ink;
-          final label = strings.readerPaperPair(
-            _hex(Color(paper)),
-            _hex(Color(ink)),
-          );
-          return Semantics(
-            selected: selected,
-            inMutuallyExclusiveGroup: true,
-            button: true,
-            child: Tooltip(
-              message: label,
-              child: Material(
-                color: theme.colorScheme.surface,
-                shape: CircleBorder(
-                  side: BorderSide(
-                    color: selected
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.outlineVariant,
-                    width: selected ? 2 : 1,
+      child: HorizontalScrollStrip(
+        builder: (context, controller) => ListView.separated(
+          key: const PageStorageKey('reader-paper-choices'),
+          controller: controller,
+          primary: false,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.xs,
+            vertical: 10,
+          ),
+          itemCount: _presets.length,
+          separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+          itemBuilder: (context, index) {
+            final (paper, ink) = _presets[index];
+            final selected = options.paper == paper && options.ink == ink;
+            final label = strings.readerPaperPair(
+              _hex(Color(paper)),
+              _hex(Color(ink)),
+            );
+            return Semantics(
+              selected: selected,
+              inMutuallyExclusiveGroup: true,
+              button: true,
+              child: Tooltip(
+                message: label,
+                child: Material(
+                  color: theme.colorScheme.surface,
+                  shape: CircleBorder(
+                    side: BorderSide(
+                      color: selected
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.outlineVariant,
+                      width: selected ? 2 : 1,
+                    ),
                   ),
-                ),
-                child: InkWell(
-                  key: Key('reader-paper-$index'),
-                  customBorder: const CircleBorder(),
-                  onTap: () {
-                    if (!selected) {
-                      save(
-                        settings.readerOptions.copyWith(paper: paper, ink: ink),
-                      );
-                    }
-                  },
-                  child: SizedBox.square(
-                    dimension: diameter,
-                    child: Center(
-                      child: Ink(
-                        width: Space.target,
-                        height: Space.target,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Color(paper),
-                        ),
-                        child: selected
-                            ? Icon(Icons.check_rounded, color: Color(ink))
-                            : ExcludeSemantics(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(Space.sm),
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      strings.readerTypeExample,
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(color: Color(ink)),
+                  child: InkWell(
+                    key: Key('reader-paper-$index'),
+                    customBorder: const CircleBorder(),
+                    onTap: () {
+                      if (!selected) {
+                        save(
+                          settings.readerOptions.copyWith(
+                            paper: paper,
+                            ink: ink,
+                          ),
+                        );
+                      }
+                    },
+                    child: SizedBox.square(
+                      dimension: diameter,
+                      child: Center(
+                        child: Ink(
+                          width: Space.target,
+                          height: Space.target,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(paper),
+                          ),
+                          child: selected
+                              ? Icon(Icons.check_rounded, color: Color(ink))
+                              : ExcludeSemantics(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(Space.sm),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        strings.readerTypeExample,
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(color: Color(ink)),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
-    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    return LayoutBuilder(
+    return Column(
       key: _paperKey,
-      builder: (context, bounds) {
-        if (bounds.maxWidth < 320 * scale) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [title, choices],
-          );
-        }
-        return Row(
-          spacing: Space.sm,
-          children: [
-            Expanded(child: title),
-            Expanded(flex: 2, child: choices),
-          ],
-        );
-      },
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        title,
+        const SizedBox(height: Space.xs),
+        choices,
+      ],
     );
   }
 }

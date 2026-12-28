@@ -1,4 +1,58 @@
 {
+  "imageReader.defaultFit": {
+    "en": "Default page fit",
+    "es": "Ajuste de página predeterminado",
+    "fa": "برازش پیش‌فرض صفحه",
+    "ar": "وضع ملاءمة الصفحة الافتراضي"
+  },
+  "imageReader.defaultMode": {
+    "en": "Default page layout",
+    "es": "Diseño de página predeterminado",
+    "fa": "چیدمان پیش‌فرض صفحه",
+    "ar": "تخطيط الصفحة الافتراضي"
+  },
+  "imageReader.stripGap": {
+    "en": "Space between strip pages",
+    "es": "Espacio entre páginas de la tira",
+    "fa": "فاصلهٔ بین صفحه‌های نوار",
+    "ar": "المسافة بين صفحات الشريط"
+  },
+  "imageReader.seamless": {
+    "en": "No gap",
+    "es": "Sin espacio",
+    "fa": "بدون فاصله",
+    "ar": "بلا مسافة"
+  },
+  "imageReader.layoutHint": {
+    "en": "Saved book layouts take priority. Online chapters can specify their own reading direction.",
+    "es": "Los diseños guardados para cada libro tienen prioridad. Los capítulos en línea pueden indicar su propio sentido de lectura.",
+    "fa": "چیدمان ذخیره‌شدهٔ هر کتاب اولویت دارد. فصل‌های آنلاین می‌توانند جهت خواندن خود را تعیین کنند.",
+    "ar": "تُطبَّق تخطيطات الكتب المحفوظة أولًا. وقد تحدّد الفصول عبر الإنترنت اتجاه القراءة الخاص بها."
+  },
+  "imageReader.requestPages": {
+    "en": "Load this chapter’s page list?",
+    "es": "¿Cargar la lista de páginas de este capítulo?",
+    "fa": "فهرست صفحه‌های این فصل بارگیری شود؟",
+    "ar": "هل تريد تحميل قائمة صفحات هذا الفصل؟"
+  },
+  "imageReader.requestHint": {
+    "en": "The source can contact these sites for the selected chapter. Images require separate approval.",
+    "es": "La fuente puede consultar estos sitios para el capítulo elegido. Las imágenes requieren una aprobación aparte.",
+    "fa": "منبع می‌تواند برای فصل انتخابی به این سایت‌ها متصل شود. نمایش تصاویر نیاز به تأیید جداگانه دارد.",
+    "ar": "يمكن للمصدر الاتصال بهذه المواقع لجلب الفصل المختار. تحتاج الصور إلى موافقة منفصلة."
+  },
+  "imageReader.loadOnline": {
+    "en": "Load missing pages online",
+    "es": "Cargar las páginas que faltan en línea",
+    "fa": "بارگیری آنلاین صفحه‌های باقی‌مانده",
+    "ar": "تحميل الصفحات الناقصة عبر الإنترنت"
+  },
+  "imageReader.offlineGap": {
+    "en": "This page isn’t available offline.",
+    "es": "Esta página no está disponible sin conexión.",
+    "fa": "این صفحه به‌صورت آفلاین در دسترس نیست.",
+    "ar": "هذه الصفحة غير متاحة بلا اتصال."
+  },
   "imageReader.open": {
     "en": "View illustrated pages",
     "es": "Ver páginas ilustradas",

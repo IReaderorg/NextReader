@@ -35,7 +35,8 @@ import 'preferences_sheet.dart';
 import 'reader_backdrop.dart';
 import 'reader_chapter.dart';
 import 'chapter_illustrations.dart';
-import 'source_illustrated_action.dart' show linkedIllustratedReader;
+import 'source_illustrated_action.dart'
+    show IllustratedVisit, LinkedIllustratedReader, linkedIllustratedReader;
 import 'image_viewer.dart';
 import 'chapter_prompt.dart';
 import 'reader_load_view.dart';
@@ -125,27 +126,37 @@ Future<void> openChapter(
       notify(context, context.l10n.noteChanged);
       return;
     }
-    if (chapters == null &&
-        focus?.isBookmark != true &&
+    final sourceId = book.sourceId;
+    final comic = sourceId != null &&
+        focus == null &&
+        library is ChapterWindowReader &&
+        context.getInheritedWidgetOfExactType<DownloadScope>()
+                ?.downloads.registry.find(sourceId)?.source.illustratedOnly ==
+            true;
+    final largeLocal = book.count > 2048 &&
         (linked
             ? book.downloaded != 0 && library is ReaderBookmarkStore
-            : book.isLocal) &&
-        book.count > 2048 &&
+            : book.isLocal);
+    if (chapters == null &&
+        focus?.isBookmark != true &&
+        (comic || largeLocal) &&
         book.count <= 100000 &&
         index >= 0 &&
         index < book.count &&
-        !_needsReaderCatalog(library, settings) &&
+        (comic || !_needsReaderCatalog(library, settings)) &&
         library is ReviewedChapters &&
         library is ReaderChapterOpener &&
         library is ChapterHeadingReader) {
       final read = focus != null
           ? _passageHeading(library, book, focus, current)
+          : comic
+          ? _illustratedHeading(library as ChapterWindowReader, book, index, current)
           : linked
           ? _downloadedHeading(library as ReaderBookmarkStore, book, index)
           : library.headingAt(book.id, index);
       final heading = await (opening?.waitFor(read) ?? read);
       if (!context.mounted || !current()) return;
-      if (heading != null && heading.available) {
+      if (heading != null && (heading.available || comic)) {
         opening?.dispose(restoreFocus: false);
         await Navigator.push<void>(
           context,
@@ -339,6 +350,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ReadingActivity? activity;
   SecurityController? _security;
   bool _visible = false;
+  bool _prefersStrip = false;
   final _readerFocus = FocusNode();
   final _findField = FocusNode();
   ChapterFind? _find;
@@ -381,8 +393,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       translated == null;
   final _position = ValueNotifier<double>(0);
   final _pages = ValueNotifier<PageProgress?>(null);
+  ReaderOptions get _windowOptions => _viewingImages
+      ? _layouts.display.options(widget.settings)
+      : widget.settings.readerOptions;
+
   late final _keys = ReaderVolumeKeys((up) {
-    final action = widget.settings.readerOptions.volume(up: up);
+    final action = _windowOptions.volume(up: up);
     if (_displayActive && action != null) {
       _move(action);
     }
@@ -798,7 +814,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final active = _displayActive;
     _syncBookLayout(active);
     if (!active) _openingSavedFind = null;
-    if (!active && _checkingTurn) {
+    if (!active && !(_onlineChapter != null && _acceptsInput) && _checkingTurn) {
       setState(() {
         _chapterStep = null;
         _headingRequest = null;
@@ -840,20 +856,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final active = _displayActive;
     // Find can open from a shortcut or selection with the toolbar hidden.
     final controls = chrome || _find != null;
-    final level = active
-        ? widget.settings.readerOptions.windowBrightness
-        : null;
+    final options = _windowOptions;
+    final level = active ? options.windowBrightness : null;
     final dim = level != null && level < ReaderOptions.minControlsBrightness;
     _display.update(
       active && widget.settings.keepScreenOn,
       brightness: controls && dim ? null : level,
-      immersive:
-          active && !controls && widget.settings.readerOptions.immersiveMode,
+      immersive: active && !controls && options.immersiveMode,
     );
     // Find disables page turns, so Android keeps its normal volume controls.
     unawaited(
       _keys.update(
-        active && _find == null && widget.settings.readerOptions.volumeKeys,
+        active && _find == null && options.volumeKeys,
       ),
     );
   }
@@ -947,6 +961,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     super.didChangeDependencies();
     activity = StatisticsScope.of(context);
     _security = SecurityScope.maybeOf(context);
+    final sourceId = widget.book.sourceId;
+    _prefersStrip = sourceId != null &&
+        context.dependOnInheritedWidgetOfExactType<DownloadScope>()
+                ?.downloads.registry.find(sourceId)?.source.prefersStrip ==
+            true;
     final session = (_security, _security?.coverSession);
     if (_columnSession != session) {
       _debounce?.cancel();
@@ -1580,7 +1599,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   ({SourceIssue issue, bool localOnly, bool following, bool translated})?
   _failedTurn;
-  Widget? _onlineChapter;
+  LinkedIllustratedReader? _onlineChapter;
+  final _illustratedVisit = IllustratedVisit();
   int generation = 0;
   bool chrome = true;
   Completer<void>? _leaving;
@@ -2329,6 +2349,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _open(
     int target, {
     NotebookTarget? focus,
+    ({Source source, int revision, Uri chapter})? prose,
     bool localOnly = false,
     bool following = false,
     String? expectedHeading,
@@ -2376,7 +2397,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _headingRequest = null;
     }
     final replacing = generation > 0 && chapter == null && _failedTurn == null;
-    if (replacing && target == index && focus == _focus) return;
+    if (replacing && target == index && focus == _focus && prose == null) {
+      return;
+    }
     _pauseReading();
     if (chapter != null) {
       _resume = (chapter: index, progress: fraction);
@@ -2456,6 +2479,24 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (replacing) {
         await WidgetsBinding.instance.endOfFrame;
       }
+      // Disposal can enqueue one last illustrated checkpoint. Cross the
+      // boundary only after it has proved the corresponding library revision.
+      final checkpoint = _illustratedVisit.checkpoint;
+      if (checkpoint != null) {
+        await checkpoint;
+        if (!current()) return;
+        if (identical(_illustratedVisit.checkpoint, checkpoint)) {
+          _illustratedVisit.checkpoint = null;
+          final stamp = _illustratedVisit.takePosition(
+            _security,
+            widget.settings.incognito,
+          );
+          if (stamp != null && positionSession() && !_needsReview) {
+            _acknowledged = stamp;
+            _lastRequested = null;
+          }
+        }
+      }
       if (closing) await waitForExit();
       if (!mounted || revision != generation) return;
       if (!requireLocal && !_currentHeading.available) {
@@ -2478,7 +2519,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           if (!identical(downloads.library, widget.library)) {
             throw const SourceFailure(SourceIssue.changed);
           }
-          Widget? online;
+          LinkedIllustratedReader? online;
           await downloads.readNow(
             widget.book.id,
             target,
@@ -2486,7 +2527,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             missing: SourceIssue.backupMissing,
             expectedSourceId: widget.book.sourceId,
             checkedHeading: latest,
-            openPages: (link, source) async {
+            prose: prose,
+            openPages: (link, source, remote) async {
+              // Let the preceding local save settle before Rust captures the
+              // linked chapter's compare-and-swap baseline.
+              await _writing;
               if (!active()) return false;
               online = await linkedIllustratedReader(
                 registry: downloads.registry,
@@ -2495,7 +2540,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 source: source,
                 bookId: widget.book.id,
                 ordinal: target,
-                title: latest.title,
+                chapter: remote,
+                visit: _illustratedVisit,
+                onText: () {
+                  if (!active()) return;
+                  unawaited(_open(
+                    target,
+                    focus: focus,
+                    prose: (
+                      source: source,
+                      revision: link.revision,
+                      chapter: remote.url,
+                    ),
+                  ));
+                },
                 current: active,
               );
               return online != null;
@@ -2505,6 +2563,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           if (!active()) throw const SourceFailure(SourceIssue.cancelled);
           if (online != null) {
             setState(() => _onlineChapter = online);
+            _syncBookLayout(true);
             return;
           }
         }
@@ -3382,7 +3441,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if (_onlineChapter case final reader?) return reader;
+    if (_onlineChapter case final reader?) return _illustratedChapter(reader);
     final last = index == _chapterCount - 1;
     final part = displayed;
     // Loading temporarily masks the controls. Never change the reader's
@@ -3965,7 +4024,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _security?.sealed == false;
 
   String get _imageMode =>
-      _layouts.choice?.mode ?? widget.settings.imageReadingMode;
+      _layouts.choice?.mode ??
+      widget.settings.imageModeFor(_prefersStrip ? 'webtoon' : 'ltr');
 
   void _syncBookLayout(bool active) {
     final owner = _layoutOwner;
@@ -3978,7 +4038,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _layouts.choice = previous.choice;
       }
     }
-    if (!active || !_hasImages || !_layoutAccess || _layouts.requested) return;
+    if (!active ||
+        (!_hasImages && _onlineChapter == null) ||
+        !_layoutAccess ||
+        _layouts.requested) {
+      return;
+    }
     _layouts.requested = true;
     unawaited(_loadBookLayout(_layouts, widget.library as BookImageLayouts));
   }
@@ -3988,7 +4053,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     BookImageLayouts library,
   ) async {
     final id = widget.book.id;
-    final mode = widget.settings.imageReadingMode;
+    final mode = widget.settings.imageReadingDefault;
     ImageBookLayoutState? review;
     try {
       review = await library.imageBookLayout(id);
@@ -4011,14 +4076,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       session.localOnly = true;
       if (snapshot.revision.isEmpty) return;
       session.review = snapshot;
-      if (session.edits == 0 && mode == widget.settings.imageReadingMode) {
+      if (session.edits == 0 && mode == widget.settings.imageReadingDefault) {
         session.choice = snapshot.layout;
       }
     }
 
     // Inline illustrations share this book-wide snapshot, but completing
     // the read must not rebuild prose or move its reading position.
-    if (_viewingImages) {
+    if (_viewingImages || _onlineChapter != null) {
       setState(accept);
     } else {
       accept();
@@ -4096,6 +4161,45 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
+  Widget _illustratedChapter(LinkedIllustratedReader reader) {
+    final layouts = _layouts;
+    final turn = generation;
+    bool current() =>
+        mounted &&
+        !closing &&
+        generation == turn &&
+        identical(reader, _onlineChapter) &&
+        identical(layouts, _layouts) &&
+        layouts.owner == _layoutOwner &&
+        _security?.sealed != true;
+    return reader((
+      viewer: _imageViewer,
+      display: layouts.display,
+      layout: layouts.choice,
+      choose: (choice) {
+        if (!current() || choice == layouts.choice) return;
+        setState(() {
+          layouts.edits++;
+          layouts.choice = choice;
+        });
+      },
+      save: _layoutAccess && layouts.review != null
+          ? (choice) => unawaited(_saveBookLayout(layouts, choice, current))
+          : null,
+      saved: layouts.review?.layout != null,
+      saving: layouts.saving,
+      first: index == 0,
+      last: index == _chapterCount - 1,
+      drawer: _chapterDrawer(),
+      drawerChanged: (value) {
+        if (current()) _drawerChanged(value);
+      },
+      turn: (forward) {
+        if (current() && _acceptsInput) unawaited(_stepChapter(forward));
+      },
+    ));
+  }
+
   Widget _imageContent(bool last) {
     final revision = generation;
     final settings = widget.settings;
@@ -4117,8 +4221,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final canTrim =
         !_imagePreview &&
         original?.text.isEmpty == true &&
-        widget.book.isLocal &&
-        widget.book.sourceId?.isNotEmpty != true &&
         local is ChapterImagePreviewReader;
     final options = layouts.display.options(settings);
     final owns = _editionGuard();
@@ -4192,7 +4294,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 layoutCurrent() &&
                 !_drawerOpen &&
                 identical(widget.settings, settings),
-            refresh: () => setState(() {}),
+            refresh: () {
+              setState(() {});
+              _syncReaderWindow();
+            },
           ),
         ),
         initialFraction: _imagePreview ? preview : fraction,
@@ -4209,7 +4314,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             final layout = layouts.choice;
             choose((
               mode: next,
-              fit: layout?.fit ?? 'contain',
+              fit: layout?.fit ?? options.imagePageFit,
               paired: layout?.paired ?? false,
               cover: layout?.cover ?? true,
               wide: layout?.wide ?? false,

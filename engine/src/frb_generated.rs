@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 6388278;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1184138106;
 
 // Section: executor
 
@@ -21040,6 +21040,50 @@ fn wire__crate__api__wasm_illustrated_index_impl(
         },
     )
 }
+fn wire__crate__api__wasm_illustrated_open_chapter_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "wasm_illustrated_open_chapter",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_dir = <String>::sse_decode(&mut deserializer);
+            let api_selection =
+                <crate::data::wasm_sources::WasmSourceSelection>::sse_decode(&mut deserializer);
+            let api_request = <crate::domain::illustrated::IllustratedChapterRequest>::sse_decode(
+                &mut deserializer,
+            );
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::wasm_illustrated_open_chapter(
+                        api_db,
+                        api_dir,
+                        api_selection,
+                        api_request,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__wasm_illustrated_owner_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -21201,6 +21245,47 @@ fn wire__crate__api__wasm_illustrated_read_page_impl(
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::wasm_illustrated_read_page(
+                        api_dir,
+                        api_selection,
+                        api_request,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__wasm_illustrated_read_trimmed_page_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "wasm_illustrated_read_trimmed_page",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_dir = <String>::sse_decode(&mut deserializer);
+            let api_selection =
+                <crate::data::wasm_sources::WasmSourceSelection>::sse_decode(&mut deserializer);
+            let api_request =
+                <crate::domain::illustrated::IllustratedRead>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::wasm_illustrated_read_trimmed_page(
                         api_dir,
                         api_selection,
                         api_request,
@@ -26854,6 +26939,52 @@ impl SseDecode for crate::domain::illustrated::IllustratedChapter {
     }
 }
 
+impl SseDecode for crate::domain::illustrated::IllustratedChapterOpen {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_plan =
+            <Option<crate::domain::illustrated::IllustratedPlan>>::sse_decode(deserializer);
+        let mut var_progress =
+            <Option<crate::domain::illustrated::IllustratedProgress>>::sse_decode(deserializer);
+        let mut var_cached = <bool>::sse_decode(deserializer);
+        return crate::domain::illustrated::IllustratedChapterOpen {
+            plan: var_plan,
+            progress: var_progress,
+            cached: var_cached,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::illustrated::IllustratedChapterRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_bookUrl = <String>::sse_decode(deserializer);
+        let mut var_chapterUrl = <String>::sse_decode(deserializer);
+        let mut var_chapterTitle = <String>::sse_decode(deserializer);
+        let mut var_bookId = <Option<u32>>::sse_decode(deserializer);
+        let mut var_linkRevision = <Option<u32>>::sse_decode(deserializer);
+        let mut var_ordinal = <Option<u32>>::sse_decode(deserializer);
+        let mut var_operationId = <String>::sse_decode(deserializer);
+        let mut var_approvedOrigins = <Vec<String>>::sse_decode(deserializer);
+        let mut var_consent = <bool>::sse_decode(deserializer);
+        let mut var_adultConsent = <bool>::sse_decode(deserializer);
+        let mut var_privateReading = <bool>::sse_decode(deserializer);
+        return crate::domain::illustrated::IllustratedChapterRequest {
+            book_url: var_bookUrl,
+            chapter_url: var_chapterUrl,
+            chapter_title: var_chapterTitle,
+            book_id: var_bookId,
+            link_revision: var_linkRevision,
+            ordinal: var_ordinal,
+            operation_id: var_operationId,
+            approved_origins: var_approvedOrigins,
+            consent: var_consent,
+            adult_consent: var_adultConsent,
+            private_reading: var_privateReading,
+        };
+    }
+}
+
 impl SseDecode for crate::domain::illustrated::IllustratedEdit {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -29841,6 +29972,19 @@ impl SseDecode for Option<crate::domain::illustrated::IllustratedOwner> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::domain::illustrated::IllustratedOwner>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::domain::illustrated::IllustratedPlan> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::domain::illustrated::IllustratedPlan>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -35658,116 +35802,125 @@ fn pde_ffi_dispatcher_primary_impl(
         }
         563 => wire__crate__api__wasm_illustrated_image_impl(port, ptr, rust_vec_len, data_len),
         564 => wire__crate__api__wasm_illustrated_index_impl(port, ptr, rust_vec_len, data_len),
-        565 => wire__crate__api__wasm_illustrated_owner_impl(port, ptr, rust_vec_len, data_len),
-        566 => wire__crate__api__wasm_illustrated_plan_impl(port, ptr, rust_vec_len, data_len),
-        567 => wire__crate__api__wasm_illustrated_progress_impl(port, ptr, rust_vec_len, data_len),
-        568 => wire__crate__api__wasm_illustrated_read_page_impl(port, ptr, rust_vec_len, data_len),
-        569 => {
+        565 => {
+            wire__crate__api__wasm_illustrated_open_chapter_impl(port, ptr, rust_vec_len, data_len)
+        }
+        566 => wire__crate__api__wasm_illustrated_owner_impl(port, ptr, rust_vec_len, data_len),
+        567 => wire__crate__api__wasm_illustrated_plan_impl(port, ptr, rust_vec_len, data_len),
+        568 => wire__crate__api__wasm_illustrated_progress_impl(port, ptr, rust_vec_len, data_len),
+        569 => wire__crate__api__wasm_illustrated_read_page_impl(port, ptr, rust_vec_len, data_len),
+        570 => wire__crate__api__wasm_illustrated_read_trimmed_page_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        571 => {
             wire__crate__api__wasm_illustrated_resolve_index_impl(port, ptr, rust_vec_len, data_len)
         }
-        570 => {
+        572 => {
             wire__crate__api__wasm_illustrated_resolve_plan_impl(port, ptr, rust_vec_len, data_len)
         }
-        571 => wire__crate__api__wasm_illustrated_save_impl(port, ptr, rust_vec_len, data_len),
-        572 => wire__crate__api__wasm_inspect_bytes_impl(port, ptr, rust_vec_len, data_len),
-        573 => wire__crate__api__wasm_inspect_variants_impl(port, ptr, rust_vec_len, data_len),
-        574 => wire__crate__api__wasm_install_from_bytes_impl(port, ptr, rust_vec_len, data_len),
-        575 => wire__crate__api__wasm_install_from_url_impl(port, ptr, rust_vec_len, data_len),
-        576 => wire__crate__api__wasm_install_from_url_for_source_impl(
+        573 => wire__crate__api__wasm_illustrated_save_impl(port, ptr, rust_vec_len, data_len),
+        574 => wire__crate__api__wasm_inspect_bytes_impl(port, ptr, rust_vec_len, data_len),
+        575 => wire__crate__api__wasm_inspect_variants_impl(port, ptr, rust_vec_len, data_len),
+        576 => wire__crate__api__wasm_install_from_bytes_impl(port, ptr, rust_vec_len, data_len),
+        577 => wire__crate__api__wasm_install_from_url_impl(port, ptr, rust_vec_len, data_len),
+        578 => wire__crate__api__wasm_install_from_url_for_source_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        577 => wire__crate__api__wasm_install_variant_impl(port, ptr, rust_vec_len, data_len),
-        578 => wire__crate__api__wasm_legacy_match_impl(port, ptr, rust_vec_len, data_len),
-        579 => wire__crate__api__wasm_library_media_impl(port, ptr, rust_vec_len, data_len),
-        580 => wire__crate__api__wasm_list_repositories_impl(port, ptr, rust_vec_len, data_len),
-        581 => wire__crate__api__wasm_list_source_profiles_impl(port, ptr, rust_vec_len, data_len),
-        582 => wire__crate__api__wasm_list_sources_impl(port, ptr, rust_vec_len, data_len),
-        583 => wire__crate__api__wasm_pause_access_impl(port, ptr, rust_vec_len, data_len),
-        584 => wire__crate__api__wasm_remove_repository_impl(port, ptr, rust_vec_len, data_len),
-        585 => wire__crate__api__wasm_repository_configure_impl(port, ptr, rust_vec_len, data_len),
-        586 => wire__crate__api__wasm_repository_icon_impl(port, ptr, rust_vec_len, data_len),
-        587 => wire__crate__api__wasm_repository_install_impl(port, ptr, rust_vec_len, data_len),
-        588 => {
+        579 => wire__crate__api__wasm_install_variant_impl(port, ptr, rust_vec_len, data_len),
+        580 => wire__crate__api__wasm_legacy_match_impl(port, ptr, rust_vec_len, data_len),
+        581 => wire__crate__api__wasm_library_media_impl(port, ptr, rust_vec_len, data_len),
+        582 => wire__crate__api__wasm_list_repositories_impl(port, ptr, rust_vec_len, data_len),
+        583 => wire__crate__api__wasm_list_source_profiles_impl(port, ptr, rust_vec_len, data_len),
+        584 => wire__crate__api__wasm_list_sources_impl(port, ptr, rust_vec_len, data_len),
+        585 => wire__crate__api__wasm_pause_access_impl(port, ptr, rust_vec_len, data_len),
+        586 => wire__crate__api__wasm_remove_repository_impl(port, ptr, rust_vec_len, data_len),
+        587 => wire__crate__api__wasm_repository_configure_impl(port, ptr, rust_vec_len, data_len),
+        588 => wire__crate__api__wasm_repository_icon_impl(port, ptr, rust_vec_len, data_len),
+        589 => wire__crate__api__wasm_repository_install_impl(port, ptr, rust_vec_len, data_len),
+        590 => {
             wire__crate__api__wasm_repository_install_set_impl(port, ptr, rust_vec_len, data_len)
         }
-        589 => wire__crate__api__wasm_repository_policy_impl(port, ptr, rust_vec_len, data_len),
-        590 => wire__crate__api__wasm_repository_review_impl(port, ptr, rust_vec_len, data_len),
-        591 => wire__crate__api__wasm_repository_screenshot_impl(port, ptr, rust_vec_len, data_len),
-        592 => wire__crate__api__wasm_revoke_access_impl(port, ptr, rust_vec_len, data_len),
-        593 => wire__crate__api__wasm_saved_media_add_impl(port, ptr, rust_vec_len, data_len),
-        594 => {
+        591 => wire__crate__api__wasm_repository_policy_impl(port, ptr, rust_vec_len, data_len),
+        592 => wire__crate__api__wasm_repository_review_impl(port, ptr, rust_vec_len, data_len),
+        593 => wire__crate__api__wasm_repository_screenshot_impl(port, ptr, rust_vec_len, data_len),
+        594 => wire__crate__api__wasm_revoke_access_impl(port, ptr, rust_vec_len, data_len),
+        595 => wire__crate__api__wasm_saved_media_add_impl(port, ptr, rust_vec_len, data_len),
+        596 => {
             wire__crate__api__wasm_saved_media_cache_artwork_impl(port, ptr, rust_vec_len, data_len)
         }
-        595 => wire__crate__api__wasm_saved_media_page_impl(port, ptr, rust_vec_len, data_len),
-        596 => wire__crate__api__wasm_saved_media_position_impl(port, ptr, rust_vec_len, data_len),
-        597 => wire__crate__api__wasm_saved_media_remove_impl(port, ptr, rust_vec_len, data_len),
-        598 => wire__crate__api__wasm_saved_media_review_impl(port, ptr, rust_vec_len, data_len),
-        599 => wire__crate__api__wasm_set_source_enabled_impl(port, ptr, rust_vec_len, data_len),
-        600 => wire__crate__api__wasm_source_access_impl(port, ptr, rust_vec_len, data_len),
-        601 => wire__crate__api__wasm_source_begin_sign_in_impl(port, ptr, rust_vec_len, data_len),
-        602 => wire__crate__api__wasm_source_begin_webview_impl(port, ptr, rust_vec_len, data_len),
-        603 => wire__crate__api__wasm_source_book_details_impl(port, ptr, rust_vec_len, data_len),
-        604 => wire__crate__api__wasm_source_book_list_impl(port, ptr, rust_vec_len, data_len),
-        605 => wire__crate__api__wasm_source_cache_webview_impl(port, ptr, rust_vec_len, data_len),
-        606 => wire__crate__api__wasm_source_cache_webview_checked_impl(
+        597 => wire__crate__api__wasm_saved_media_page_impl(port, ptr, rust_vec_len, data_len),
+        598 => wire__crate__api__wasm_saved_media_position_impl(port, ptr, rust_vec_len, data_len),
+        599 => wire__crate__api__wasm_saved_media_remove_impl(port, ptr, rust_vec_len, data_len),
+        600 => wire__crate__api__wasm_saved_media_review_impl(port, ptr, rust_vec_len, data_len),
+        601 => wire__crate__api__wasm_set_source_enabled_impl(port, ptr, rust_vec_len, data_len),
+        602 => wire__crate__api__wasm_source_access_impl(port, ptr, rust_vec_len, data_len),
+        603 => wire__crate__api__wasm_source_begin_sign_in_impl(port, ptr, rust_vec_len, data_len),
+        604 => wire__crate__api__wasm_source_begin_webview_impl(port, ptr, rust_vec_len, data_len),
+        605 => wire__crate__api__wasm_source_book_details_impl(port, ptr, rust_vec_len, data_len),
+        606 => wire__crate__api__wasm_source_book_list_impl(port, ptr, rust_vec_len, data_len),
+        607 => wire__crate__api__wasm_source_cache_webview_impl(port, ptr, rust_vec_len, data_len),
+        608 => wire__crate__api__wasm_source_cache_webview_checked_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        607 => wire__crate__api__wasm_source_cancel_sign_in_impl(port, ptr, rust_vec_len, data_len),
-        608 => wire__crate__api__wasm_source_catalog_impl(port, ptr, rust_vec_len, data_len),
-        609 => {
+        609 => wire__crate__api__wasm_source_cancel_sign_in_impl(port, ptr, rust_vec_len, data_len),
+        610 => wire__crate__api__wasm_source_catalog_impl(port, ptr, rust_vec_len, data_len),
+        611 => {
             wire__crate__api__wasm_source_chapter_content_impl(port, ptr, rust_vec_len, data_len)
         }
-        610 => wire__crate__api__wasm_source_chapters_impl(port, ptr, rust_vec_len, data_len),
-        611 => wire__crate__api__wasm_source_clear_session_impl(port, ptr, rust_vec_len, data_len),
-        612 => wire__crate__api__wasm_source_cover_preview_impl(port, ptr, rust_vec_len, data_len),
-        613 => {
+        612 => wire__crate__api__wasm_source_chapters_impl(port, ptr, rust_vec_len, data_len),
+        613 => wire__crate__api__wasm_source_clear_session_impl(port, ptr, rust_vec_len, data_len),
+        614 => wire__crate__api__wasm_source_cover_preview_impl(port, ptr, rust_vec_len, data_len),
+        615 => {
             wire__crate__api__wasm_source_edit_preference_impl(port, ptr, rust_vec_len, data_len)
         }
-        614 => wire__crate__api__wasm_source_fetch_cover_impl(port, ptr, rust_vec_len, data_len),
-        615 => wire__crate__api__wasm_source_filter_fields_impl(port, ptr, rust_vec_len, data_len),
-        616 => wire__crate__api__wasm_source_filtered_books_impl(port, ptr, rust_vec_len, data_len),
-        617 => wire__crate__api__wasm_source_filters_impl(port, ptr, rust_vec_len, data_len),
-        618 => wire__crate__api__wasm_source_finish_sign_in_impl(port, ptr, rust_vec_len, data_len),
-        619 => wire__crate__api__wasm_source_forget_sign_in_impl(port, ptr, rust_vec_len, data_len),
-        620 => wire__crate__api__wasm_source_get_settings_impl(port, ptr, rust_vec_len, data_len),
-        621 => wire__crate__api__wasm_source_health_impl(port, ptr, rust_vec_len, data_len),
-        622 => wire__crate__api__wasm_source_icon_impl(port, ptr, rust_vec_len, data_len),
-        623 => wire__crate__api__wasm_source_identity_impl(port, ptr, rust_vec_len, data_len),
-        624 => wire__crate__api__wasm_source_listings_impl(port, ptr, rust_vec_len, data_len),
-        625 => wire__crate__api__wasm_source_merge_cookies_impl(port, ptr, rust_vec_len, data_len),
-        626 => wire__crate__api__wasm_source_play_video_impl(port, ptr, rust_vec_len, data_len),
-        627 => wire__crate__api__wasm_source_preferences_impl(port, ptr, rust_vec_len, data_len),
-        628 => wire__crate__api__wasm_source_recovery_set_impl(port, ptr, rust_vec_len, data_len),
-        629 => wire__crate__api__wasm_source_renew_sign_in_impl(port, ptr, rust_vec_len, data_len),
-        630 => wire__crate__api__wasm_source_rollback_impl(port, ptr, rust_vec_len, data_len),
-        631 => {
+        616 => wire__crate__api__wasm_source_fetch_cover_impl(port, ptr, rust_vec_len, data_len),
+        617 => wire__crate__api__wasm_source_filter_fields_impl(port, ptr, rust_vec_len, data_len),
+        618 => wire__crate__api__wasm_source_filtered_books_impl(port, ptr, rust_vec_len, data_len),
+        619 => wire__crate__api__wasm_source_filters_impl(port, ptr, rust_vec_len, data_len),
+        620 => wire__crate__api__wasm_source_finish_sign_in_impl(port, ptr, rust_vec_len, data_len),
+        621 => wire__crate__api__wasm_source_forget_sign_in_impl(port, ptr, rust_vec_len, data_len),
+        622 => wire__crate__api__wasm_source_get_settings_impl(port, ptr, rust_vec_len, data_len),
+        623 => wire__crate__api__wasm_source_health_impl(port, ptr, rust_vec_len, data_len),
+        624 => wire__crate__api__wasm_source_icon_impl(port, ptr, rust_vec_len, data_len),
+        625 => wire__crate__api__wasm_source_identity_impl(port, ptr, rust_vec_len, data_len),
+        626 => wire__crate__api__wasm_source_listings_impl(port, ptr, rust_vec_len, data_len),
+        627 => wire__crate__api__wasm_source_merge_cookies_impl(port, ptr, rust_vec_len, data_len),
+        628 => wire__crate__api__wasm_source_play_video_impl(port, ptr, rust_vec_len, data_len),
+        629 => wire__crate__api__wasm_source_preferences_impl(port, ptr, rust_vec_len, data_len),
+        630 => wire__crate__api__wasm_source_recovery_set_impl(port, ptr, rust_vec_len, data_len),
+        631 => wire__crate__api__wasm_source_renew_sign_in_impl(port, ptr, rust_vec_len, data_len),
+        632 => wire__crate__api__wasm_source_rollback_impl(port, ptr, rust_vec_len, data_len),
+        633 => {
             wire__crate__api__wasm_source_rollback_candidate_impl(port, ptr, rust_vec_len, data_len)
         }
-        632 => wire__crate__api__wasm_source_rollback_set_impl(port, ptr, rust_vec_len, data_len),
-        633 => wire__crate__api__wasm_source_search_impl(port, ptr, rust_vec_len, data_len),
-        634 => wire__crate__api__wasm_source_set_access_impl(port, ptr, rust_vec_len, data_len),
-        635 => wire__crate__api__wasm_source_set_setting_impl(port, ptr, rust_vec_len, data_len),
-        636 => wire__crate__api__wasm_source_user_agent_impl(port, ptr, rust_vec_len, data_len),
-        637 => wire__crate__api__wasm_source_video_options_impl(port, ptr, rust_vec_len, data_len),
-        638 => wire__crate__api__wasm_source_video_preview_impl(port, ptr, rust_vec_len, data_len),
-        639 => wire__crate__api__wasm_source_videos_impl(port, ptr, rust_vec_len, data_len),
-        640 => wire__crate__api__wasm_uninstall_source_impl(port, ptr, rust_vec_len, data_len),
-        641 => wire__crate__api__wasm_video_catalog_impl(port, ptr, rust_vec_len, data_len),
-        642 => wire__crate__api__wasm_video_resolution_plan_impl(port, ptr, rust_vec_len, data_len),
-        643 => wire__crate__api__wasm_video_resolve_impl(port, ptr, rust_vec_len, data_len),
-        644 => wire__crate__api__wasm_video_resolve_cancel_impl(port, ptr, rust_vec_len, data_len),
-        645 => wire__crate__api__wasm_video_resolve_catalog_impl(port, ptr, rust_vec_len, data_len),
-        646 => wire__crate__api__webdav_finish_impl(port, ptr, rust_vec_len, data_len),
-        647 => wire__crate__api__webdav_preview_impl(port, ptr, rust_vec_len, data_len),
-        648 => wire__crate__api__webdav_source_impl(port, ptr, rust_vec_len, data_len),
-        649 => wire__crate__api__webdav_target_impl(port, ptr, rust_vec_len, data_len),
-        650 => wire__crate__api__webdav_upload_impl(port, ptr, rust_vec_len, data_len),
+        634 => wire__crate__api__wasm_source_rollback_set_impl(port, ptr, rust_vec_len, data_len),
+        635 => wire__crate__api__wasm_source_search_impl(port, ptr, rust_vec_len, data_len),
+        636 => wire__crate__api__wasm_source_set_access_impl(port, ptr, rust_vec_len, data_len),
+        637 => wire__crate__api__wasm_source_set_setting_impl(port, ptr, rust_vec_len, data_len),
+        638 => wire__crate__api__wasm_source_user_agent_impl(port, ptr, rust_vec_len, data_len),
+        639 => wire__crate__api__wasm_source_video_options_impl(port, ptr, rust_vec_len, data_len),
+        640 => wire__crate__api__wasm_source_video_preview_impl(port, ptr, rust_vec_len, data_len),
+        641 => wire__crate__api__wasm_source_videos_impl(port, ptr, rust_vec_len, data_len),
+        642 => wire__crate__api__wasm_uninstall_source_impl(port, ptr, rust_vec_len, data_len),
+        643 => wire__crate__api__wasm_video_catalog_impl(port, ptr, rust_vec_len, data_len),
+        644 => wire__crate__api__wasm_video_resolution_plan_impl(port, ptr, rust_vec_len, data_len),
+        645 => wire__crate__api__wasm_video_resolve_impl(port, ptr, rust_vec_len, data_len),
+        646 => wire__crate__api__wasm_video_resolve_cancel_impl(port, ptr, rust_vec_len, data_len),
+        647 => wire__crate__api__wasm_video_resolve_catalog_impl(port, ptr, rust_vec_len, data_len),
+        648 => wire__crate__api__webdav_finish_impl(port, ptr, rust_vec_len, data_len),
+        649 => wire__crate__api__webdav_preview_impl(port, ptr, rust_vec_len, data_len),
+        650 => wire__crate__api__webdav_source_impl(port, ptr, rust_vec_len, data_len),
+        651 => wire__crate__api__webdav_target_impl(port, ptr, rust_vec_len, data_len),
+        652 => wire__crate__api__webdav_upload_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -38740,6 +38893,58 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::illustrated::IllustratedCh
     for crate::domain::illustrated::IllustratedChapter
 {
     fn into_into_dart(self) -> crate::domain::illustrated::IllustratedChapter {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::illustrated::IllustratedChapterOpen {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.plan.into_into_dart().into_dart(),
+            self.progress.into_into_dart().into_dart(),
+            self.cached.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::illustrated::IllustratedChapterOpen
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::illustrated::IllustratedChapterOpen>
+    for crate::domain::illustrated::IllustratedChapterOpen
+{
+    fn into_into_dart(self) -> crate::domain::illustrated::IllustratedChapterOpen {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::illustrated::IllustratedChapterRequest {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.book_url.into_into_dart().into_dart(),
+            self.chapter_url.into_into_dart().into_dart(),
+            self.chapter_title.into_into_dart().into_dart(),
+            self.book_id.into_into_dart().into_dart(),
+            self.link_revision.into_into_dart().into_dart(),
+            self.ordinal.into_into_dart().into_dart(),
+            self.operation_id.into_into_dart().into_dart(),
+            self.approved_origins.into_into_dart().into_dart(),
+            self.consent.into_into_dart().into_dart(),
+            self.adult_consent.into_into_dart().into_dart(),
+            self.private_reading.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::illustrated::IllustratedChapterRequest
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::illustrated::IllustratedChapterRequest>
+    for crate::domain::illustrated::IllustratedChapterRequest
+{
+    fn into_into_dart(self) -> crate::domain::illustrated::IllustratedChapterRequest {
         self
     }
 }
@@ -46654,6 +46859,35 @@ impl SseEncode for crate::domain::illustrated::IllustratedChapter {
     }
 }
 
+impl SseEncode for crate::domain::illustrated::IllustratedChapterOpen {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::domain::illustrated::IllustratedPlan>>::sse_encode(self.plan, serializer);
+        <Option<crate::domain::illustrated::IllustratedProgress>>::sse_encode(
+            self.progress,
+            serializer,
+        );
+        <bool>::sse_encode(self.cached, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::illustrated::IllustratedChapterRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.book_url, serializer);
+        <String>::sse_encode(self.chapter_url, serializer);
+        <String>::sse_encode(self.chapter_title, serializer);
+        <Option<u32>>::sse_encode(self.book_id, serializer);
+        <Option<u32>>::sse_encode(self.link_revision, serializer);
+        <Option<u32>>::sse_encode(self.ordinal, serializer);
+        <String>::sse_encode(self.operation_id, serializer);
+        <Vec<String>>::sse_encode(self.approved_origins, serializer);
+        <bool>::sse_encode(self.consent, serializer);
+        <bool>::sse_encode(self.adult_consent, serializer);
+        <bool>::sse_encode(self.private_reading, serializer);
+    }
+}
+
 impl SseEncode for crate::domain::illustrated::IllustratedEdit {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -48819,6 +49053,16 @@ impl SseEncode for Option<crate::domain::illustrated::IllustratedOwner> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::domain::illustrated::IllustratedOwner>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::domain::illustrated::IllustratedPlan> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::domain::illustrated::IllustratedPlan>::sse_encode(value, serializer);
         }
     }
 }

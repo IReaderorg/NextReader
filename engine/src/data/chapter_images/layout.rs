@@ -47,22 +47,27 @@ pub(in crate::data) fn initial_rtl_layout(conn: &Connection, id: i64) -> Result<
 }
 
 fn current(conn: &Connection, db: &str, id: u32) -> Result<(u32, ImageBookLayoutState), String> {
-    // Start from the book's indexed image sets. No text, cover or page bytes
-    // are needed, even for books with tens of thousands of text chapters.
+    // A linked title can be read a page at a time before an offline image set
+    // exists. Bind its display choice to the same book and link revision. This
+    // never changes availability, access to the source or download rights.
     let (version, stored, mut digest) = conn
         .query_row(
             "SELECT b.digest,b.link_revision,coalesce(l.version,0),l.layout
              FROM books b LEFT JOIN image_book_layout l ON l.book_id=b.id
              WHERE b.id=?1 AND octet_length(b.digest)=32
                AND (l.layout IS NULL OR octet_length(l.layout) BETWEEN 1 AND 128)
-               AND EXISTS (
+               AND (EXISTS (
+                 SELECT 1 FROM linked_books lnk
+                 WHERE lnk.book_id=b.id AND EXISTS (
+                   SELECT 1 FROM linked_chapters c WHERE c.book_id=lnk.book_id)
+               ) OR EXISTS (
                  SELECT 1 FROM chapter_image_sets s
                  WHERE s.book_id=b.id
                    AND EXISTS (SELECT 1 FROM chapters c
                        WHERE c.book_id=s.book_id AND c.ordinal=s.ordinal AND c.available=1)
                    AND EXISTS (SELECT 1 FROM chapter_images i
                        WHERE i.book_id=s.book_id AND i.ordinal=s.ordinal)
-               )",
+               ))",
             [id],
             |row| {
                 let identity = row.get_ref(0)?.as_blob()?;

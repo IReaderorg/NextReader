@@ -294,10 +294,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  IllustratedChapterRequest dco_decode_box_autoadd_illustrated_chapter_request(
+    dynamic raw,
+  );
+
+  @protected
   IllustratedEdit dco_decode_box_autoadd_illustrated_edit(dynamic raw);
 
   @protected
   IllustratedOwner dco_decode_box_autoadd_illustrated_owner(dynamic raw);
+
+  @protected
+  IllustratedPlan dco_decode_box_autoadd_illustrated_plan(dynamic raw);
 
   @protected
   IllustratedPosition dco_decode_box_autoadd_illustrated_position(dynamic raw);
@@ -883,6 +891,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   IllustratedChapter dco_decode_illustrated_chapter(dynamic raw);
+
+  @protected
+  IllustratedChapterOpen dco_decode_illustrated_chapter_open(dynamic raw);
+
+  @protected
+  IllustratedChapterRequest dco_decode_illustrated_chapter_request(dynamic raw);
 
   @protected
   IllustratedEdit dco_decode_illustrated_edit(dynamic raw);
@@ -1560,6 +1574,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   IllustratedOwner? dco_decode_opt_box_autoadd_illustrated_owner(dynamic raw);
+
+  @protected
+  IllustratedPlan? dco_decode_opt_box_autoadd_illustrated_plan(dynamic raw);
 
   @protected
   IllustratedPosition? dco_decode_opt_box_autoadd_illustrated_position(
@@ -2731,12 +2748,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  IllustratedChapterRequest sse_decode_box_autoadd_illustrated_chapter_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   IllustratedEdit sse_decode_box_autoadd_illustrated_edit(
     SseDeserializer deserializer,
   );
 
   @protected
   IllustratedOwner sse_decode_box_autoadd_illustrated_owner(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedPlan sse_decode_box_autoadd_illustrated_plan(
     SseDeserializer deserializer,
   );
 
@@ -3516,6 +3543,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   IllustratedChapter sse_decode_illustrated_chapter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedChapterOpen sse_decode_illustrated_chapter_open(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedChapterRequest sse_decode_illustrated_chapter_request(
     SseDeserializer deserializer,
   );
 
@@ -4439,6 +4476,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   IllustratedOwner? sse_decode_opt_box_autoadd_illustrated_owner(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedPlan? sse_decode_opt_box_autoadd_illustrated_plan(
     SseDeserializer deserializer,
   );
 
@@ -5895,6 +5937,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_illustrated_chapter_request(
+    IllustratedChapterRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_illustrated_edit(
     IllustratedEdit self,
     SseSerializer serializer,
@@ -5903,6 +5951,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_illustrated_owner(
     IllustratedOwner self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_illustrated_plan(
+    IllustratedPlan self,
     SseSerializer serializer,
   );
 
@@ -6893,6 +6947,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_illustrated_chapter(
     IllustratedChapter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_chapter_open(
+    IllustratedChapterOpen self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_chapter_request(
+    IllustratedChapterRequest self,
     SseSerializer serializer,
   );
 
@@ -8081,6 +8147,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_illustrated_owner(
     IllustratedOwner? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_illustrated_plan(
+    IllustratedPlan? self,
     SseSerializer serializer,
   );
 

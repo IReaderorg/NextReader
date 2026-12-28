@@ -18,6 +18,13 @@ _ImageColors _imageColors(ReaderOptions options) => (
 
 typedef _ImageDisplay = ({
   _ImageColors colors,
+  String pageFit,
+  int backgroundRgb,
+  int stripGap,
+  bool showPageNumber,
+  bool immersive,
+  bool volume,
+  bool invertVolume,
   bool trimPageBorders,
   bool trimStripBorders,
   int quarterTurn,
@@ -75,6 +82,13 @@ class ImageDisplaySession {
 
   _ImageDisplay _values(ReaderOptions options) => (
     colors: _imageColors(options),
+    pageFit: options.imagePageFit,
+    backgroundRgb: options.imageBackgroundRgb,
+    stripGap: options.stripPageGap,
+    showPageNumber: options.showImagePageNumber,
+    immersive: options.immersiveMode,
+    volume: options.volumeKeys,
+    invertVolume: options.invertVolume,
     trimPageBorders: options.trimPageBorders,
     trimStripBorders: options.trimStripBorders,
     quarterTurn: options.splitWidePage ? 0 : options.imageQuarterTurn,
@@ -94,6 +108,13 @@ class ImageDisplaySession {
 
   ReaderOptions _merge(ReaderOptions options, _ImageDisplay choice) =>
       options.copyWith(
+        imagePageFit: choice.pageFit,
+        imageBackgroundRgb: choice.backgroundRgb,
+        stripPageGap: choice.stripGap,
+        showImagePageNumber: choice.showPageNumber,
+        immersiveMode: choice.immersive,
+        volumeKeys: choice.volume,
+        invertVolume: choice.invertVolume,
         imageGrayscale: choice.colors.grayscale,
         imageInverted: choice.colors.inverted,
         imageTintRgb: choice.colors.rgb,
@@ -134,6 +155,7 @@ class ImageDisplaySession {
     final route = ModalRoute.of(context);
     final private = settings.incognito;
     final initial = _values(options(settings));
+    final initialMode = private ? null : settings.imageReadingDefault;
     bool active() =>
         context.mounted &&
         route?.isCurrent == true &&
@@ -143,30 +165,40 @@ class ImageDisplaySession {
     if (!active()) return;
     _open = true;
     try {
-      final choice = await _showImageDisplay(
+      final result = await _showImageDisplay(
         context,
         initial,
         options: options(settings),
-        private: private,
+        initialMode: initialMode,
         canTrim: canTrim,
       );
-      if (choice == null ||
-          choice == initial ||
+      if (result == null ||
           !context.mounted ||
           !active() ||
-          initial != _values(options(settings))) {
+          initial != _values(options(settings)) ||
+          !private && settings.imageReadingDefault != initialMode) {
         return;
       }
+      final (choice, mode) = result;
+      if (choice == initial && mode == initialMode) return;
       if (private) {
         _temporary = choice;
         refresh();
       } else {
-        await savePreference(
-          context,
-          () => settings.saveReaderOptions(
-            _merge(settings.readerOptions, choice),
-          ),
-        );
+        await savePreference(context, () async {
+          if (choice != initial) {
+            await settings.saveReaderOptions(
+              _merge(settings.readerOptions, choice),
+            );
+          }
+          // A reader can close or change privacy mode during the first save.
+          if (mode != null &&
+              mode != initialMode &&
+              active() &&
+              settings.imageReadingDefault == initialMode) {
+            await settings.saveImageReadingMode(mode);
+          }
+        });
       }
     } finally {
       _open = false;
@@ -174,19 +206,28 @@ class ImageDisplaySession {
   }
 }
 
-Future<_ImageDisplay?> _showImageDisplay(
+Future<(_ImageDisplay, String?)?> _showImageDisplay(
   BuildContext context,
   _ImageDisplay initial, {
   required ReaderOptions options,
-  required bool private,
+  required String? initialMode,
   required bool canTrim,
 }) {
+  final private = initialMode == null;
+  var mode = initialMode;
   var grayscale = initial.colors.grayscale;
   var inverted = initial.colors.inverted;
   var rgb = initial.colors.rgb;
   var strength = initial.colors.strength;
   var blend = initial.colors.blend;
   final warm = const ReaderOptions().imageTintRgb;
+  var background = initial.backgroundRgb;
+  var pageFit = _PageFit.fromLayout(initial.pageFit).name;
+  var gap = initial.stripGap.clamp(0, 32);
+  var showPageNumber = initial.showPageNumber;
+  var immersive = initial.immersive;
+  var volume = initial.volume;
+  var invertVolume = initial.invertVolume;
   var trimPageBorders = initial.trimPageBorders;
   var trimStripBorders = initial.trimStripBorders;
   var wide = (
@@ -205,15 +246,17 @@ Future<_ImageDisplay?> _showImageDisplay(
   final defaultZoomMs = const ReaderOptions().doubleTapZoomMs;
   var zoomMs = initial.doubleTapZoomMs.clamp(0, 500);
   var padding = initial.padding.clamp(0, 25);
-  return sheet<_ImageDisplay>(
+  return sheet<(_ImageDisplay, String?)>(
     context,
     StatefulBuilder(
       builder: (context, update) {
         final s = context.l10n;
         final theme = Theme.of(context);
+        final android =
+            !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
         void close([_ImageDisplay? result]) {
           if (ModalRoute.isCurrentOf(context) == true) {
-            Navigator.pop(context, result);
+            Navigator.pop(context, result == null ? null : (result, mode));
           }
         }
 
@@ -372,8 +415,8 @@ Future<_ImageDisplay?> _showImageDisplay(
           ],
         );
 
-        return SingleChildScrollView(
-          padding: Space.sheet,
+        final fields = Padding(
+          padding: Space.sheet.copyWith(bottom: Space.sm),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -394,6 +437,90 @@ Future<_ImageDisplay?> _showImageDisplay(
                 ),
               ),
               const SizedBox(height: Space.sm),
+              if (!private) ...[
+                DropdownButtonFormField<String>(
+                  key: const Key('image-default-layout'),
+                  initialValue: mode,
+                  decoration: InputDecoration(
+                    labelText: s.imageReaderDefaultMode,
+                  ),
+                  isExpanded: true,
+                  itemHeight: null,
+                  items: [
+                    DropdownMenuItem(
+                      value: 'source',
+                      child: Text(s.imageReaderSourceLayout),
+                    ),
+                    for (final item in _imageModes(s).entries)
+                      DropdownMenuItem(value: item.key, child: Text(item.value)),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) update(() => mode = value);
+                  },
+                ),
+                const SizedBox(height: Space.sm),
+              ],
+              DropdownButtonFormField<String>(
+                key: const Key('image-default-fit'),
+                initialValue: pageFit,
+                decoration: InputDecoration(labelText: s.imageReaderDefaultFit),
+                isExpanded: true,
+                itemHeight: null,
+                items: [
+                  for (final fit in _PageFit.values)
+                    DropdownMenuItem(
+                      value: fit.name,
+                      child: Text(fit.label(s)),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) update(() => pageFit = value);
+                },
+              ),
+              if (!private) ...[
+                const SizedBox(height: Space.xs),
+                Text(
+                  s.imageReaderLayoutHint,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.showPageNumber),
+                value: showPageNumber,
+                onChanged: (value) => update(() => showPageNumber = value),
+              ),
+              if (android) ...[
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.immersiveMode),
+                  value: immersive,
+                  onChanged: (value) => update(() => immersive = value),
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.volumeKeyNavigation),
+                  value: volume,
+                  onChanged: (value) => update(() => volume = value),
+                ),
+                if (volume)
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(s.invertVolumeKeys),
+                    value: invertVolume,
+                    onChanged: (value) => update(() => invertVolume = value),
+                  ),
+              ],
+              ReaderColorChoice(
+                label: s.backgroundColor,
+                value: background < 0 ? null : Color(0xff000000 | background),
+                fallback: theme.colorScheme.surfaceContainerLowest,
+                onChanged: (color) => update(() {
+                  background = color == null ? -1 : color.toARGB32() & 0xffffff;
+                }),
+              ),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: Text(s.readingFlowGrayscale),
@@ -512,6 +639,24 @@ Future<_ImageDisplay?> _showImageDisplay(
               taps(strip: false),
               const Divider(),
               const SizedBox(height: Space.sm),
+              ReaderOptionSlider(
+                sliderKey: const Key('image-strip-gap'),
+                label: s.imageReaderStripGap,
+                value: gap.toDouble(),
+                max: 32,
+                format: (value) => value == 0
+                    ? s.imageReaderSeamless
+                    : s.readerSpacingPixels(s.formatNumber(value)),
+                onCommit: (value) => update(() => gap = value.round()),
+              ),
+              ReaderOptionSlider(
+                label: s.imageReaderWebtoon,
+                format: s.readingFlowStripPadding,
+                value: padding.toDouble(),
+                max: 25,
+                divisions: 25,
+                onCommit: (value) => update(() => padding = value.round()),
+              ),
               taps(strip: true),
               if (canTrim)
                 SwitchListTile.adaptive(
@@ -528,53 +673,77 @@ Future<_ImageDisplay?> _showImageDisplay(
                 value: doubleTap,
                 onChanged: (value) => update(() => doubleTap = value),
               ),
-              ReaderOptionSlider(
-                label: s.imageReaderWebtoon,
-                format: s.readingFlowStripPadding,
-                value: padding.toDouble(),
-                max: 25,
-                divisions: 25,
-                onCommit: (value) => update(() => padding = value.round()),
-              ),
-              const SizedBox(height: Space.sm),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: Space.sm,
-                runSpacing: Space.xs,
-                children: [
-                  TextButton(onPressed: close, child: Text(s.cancel)),
-                  FilledButton(
-                    onPressed: () => close((
-                      colors: (
-                        grayscale: grayscale,
-                        inverted: inverted,
-                        rgb: rgb,
-                        strength: strength,
-                        blend: blend,
-                      ),
-                      trimPageBorders: trimPageBorders,
-                      trimStripBorders: trimStripBorders,
-                      quarterTurn: wide.$1,
-                      splitWidePage: wide.$2 != null,
-                      splitWideReversed: wide.$2 ?? initial.splitWideReversed,
-                      stripQuarterTurn: stripWide.$1,
-                      splitWideStrip: stripWide.$2 != null,
-                      splitWideStripReversed:
-                          stripWide.$2 ?? initial.splitWideStripReversed,
-                      pageTapZones: pageTapZones,
-                      stripTapZones: stripTapZones,
-                      invertPageTaps: invertPageTaps,
-                      invertStripTaps: invertStripTaps,
-                      doubleTap: doubleTap,
-                      doubleTapZoomMs: zoomMs,
-                      padding: padding,
-                    )),
-                    child: Text(s.apply),
-                  ),
-                ],
-              ),
             ],
           ),
+        );
+        void apply() => close((
+          pageFit: pageFit,
+          backgroundRgb: background,
+          stripGap: gap,
+          showPageNumber: showPageNumber,
+          immersive: immersive,
+          volume: volume,
+          invertVolume: invertVolume,
+          colors: (
+            grayscale: grayscale,
+            inverted: inverted,
+            rgb: rgb,
+            strength: strength,
+            blend: blend,
+          ),
+          trimPageBorders: trimPageBorders,
+          trimStripBorders: trimStripBorders,
+          quarterTurn: wide.$1,
+          splitWidePage: wide.$2 != null,
+          splitWideReversed: wide.$2 ?? initial.splitWideReversed,
+          stripQuarterTurn: stripWide.$1,
+          splitWideStrip: stripWide.$2 != null,
+          splitWideStripReversed: stripWide.$2 ?? initial.splitWideStripReversed,
+          pageTapZones: pageTapZones,
+          stripTapZones: stripTapZones,
+          invertPageTaps: invertPageTaps,
+          invertStripTaps: invertStripTaps,
+          doubleTap: doubleTap,
+          doubleTapZoomMs: zoomMs,
+          padding: padding,
+        ));
+
+        final actions = Padding(
+          padding: Space.sheet.copyWith(bottom: Space.md),
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: Space.sm,
+            runSpacing: Space.xs,
+            children: [
+              TextButton(onPressed: close, child: Text(s.cancel)),
+              FilledButton(onPressed: apply, child: Text(s.apply)),
+            ],
+          ),
+        );
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            // Keep Apply in reach. With a short keyboard-inset sheet or very
+            // large labels, let both actions flow with the settings instead.
+            final label = MediaQuery.textScalerOf(context).scale(14);
+            if (constraints.maxHeight < math.max(Space.target * 5, label * 12) ||
+                constraints.maxWidth < Space.target * 5) {
+              return SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [fields, actions],
+                ),
+              );
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(child: SingleChildScrollView(child: fields)),
+                const Divider(height: 1),
+                actions,
+              ],
+            );
+          },
         );
       },
     ),

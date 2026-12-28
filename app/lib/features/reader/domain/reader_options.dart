@@ -37,6 +37,10 @@ final class ReaderOptions {
     this.skipRepeatedTitles = false,
     this.customBrightness = false,
     this.brightness = maxBrightness,
+    String imagePageFit = 'contain',
+    int stripPageGap = 0,
+    int imageBackgroundRgb = -1,
+    this.showImagePageNumber = false,
     this.imageGrayscale = false,
     this.imageInverted = false,
     this.imageTintRgb = 0xffe0aa,
@@ -78,7 +82,18 @@ final class ReaderOptions {
     this.paragraphGap,
     this.ink,
     this.paper,
-  });
+  }) : imagePageFit = imagePageFit == 'width' || imagePageFit == 'height'
+           ? imagePageFit
+           : 'contain',
+       stripPageGap = stripPageGap < 0
+           ? 0
+           : stripPageGap > 32
+           ? 32
+           : stripPageGap,
+       imageBackgroundRgb =
+           imageBackgroundRgb >= 0 && imageBackgroundRgb <= 0xffffff
+           ? imageBackgroundRgb
+           : -1;
 
   final bool showScrollbar, selectable, bionic, showReadingTime, reducedMotion;
   static const defaultBreakInterval = 60;
@@ -97,6 +112,12 @@ final class ReaderOptions {
       ? value
       : defaultBreakInterval;
 
+  final String imagePageFit;
+  final int stripPageGap;
+
+  // A negative value follows the reader surface. Zero is opaque black.
+  final int imageBackgroundRgb;
+  final bool showImagePageNumber;
   final bool imageGrayscale, imageInverted, stripDoubleTapZoom;
   final int imageTintRgb, imageTintStrength;
   final ImageTintBlend imageTintBlend;
@@ -178,6 +199,10 @@ final class ReaderOptions {
     bool? skipRepeatedTitles,
     bool? customBrightness,
     int? brightness,
+    String? imagePageFit,
+    int? stripPageGap,
+    int? imageBackgroundRgb,
+    bool? showImagePageNumber,
     bool? imageGrayscale,
     bool? imageInverted,
     int? imageTintRgb,
@@ -265,6 +290,10 @@ final class ReaderOptions {
       minBrightness,
       maxBrightness,
     ),
+    imagePageFit: imagePageFit ?? this.imagePageFit,
+    stripPageGap: stripPageGap ?? this.stripPageGap,
+    imageBackgroundRgb: imageBackgroundRgb ?? this.imageBackgroundRgb,
+    showImagePageNumber: showImagePageNumber ?? this.showImagePageNumber,
     imageGrayscale: imageGrayscale ?? this.imageGrayscale,
     imageInverted: imageInverted ?? this.imageInverted,
     imageTintRgb: (imageTintRgb ?? this.imageTintRgb).clamp(0, 0xffffff),
@@ -395,6 +424,10 @@ final class ReaderOptions {
     if (skipRepeatedTitles) 'skipRepeatedTitles': true,
     'customBrightness': customBrightness,
     'brightness': brightness,
+    if (imagePageFit != 'contain') 'imagePageFit': imagePageFit,
+    if (stripPageGap != 0) 'stripPageGap': stripPageGap,
+    if (imageBackgroundRgb >= 0) 'imageBackgroundRgb': imageBackgroundRgb,
+    if (showImagePageNumber) 'showImagePageNumber': true,
     if (imageGrayscale) 'imageGrayscale': true,
     if (imageInverted) 'imageInverted': true,
     if (imageTintRgb != 0xffe0aa) 'imageTintRgb': imageTintRgb,
@@ -458,10 +491,15 @@ final class ReaderOptions {
 
       final speed = data['scrollSpeed'];
       final brightness = bounded('brightness', minBrightness, maxBrightness);
+      final fit = data['imagePageFit'];
       return ReaderOptions(
         customBrightness:
             brightness != null && data['customBrightness'] == true,
         brightness: brightness ?? maxBrightness,
+        imagePageFit: fit is String ? fit : 'contain',
+        stripPageGap: bounded('stripPageGap', 0, 32) ?? 0,
+        imageBackgroundRgb: bounded('imageBackgroundRgb', 0, 0xffffff) ?? -1,
+        showImagePageNumber: data['showImagePageNumber'] == true,
         imageGrayscale: data['imageGrayscale'] == true,
         imageInverted: data['imageInverted'] == true,
         imageTintRgb: bounded('imageTintRgb', 0, 0xffffff) ?? 0xffe0aa,

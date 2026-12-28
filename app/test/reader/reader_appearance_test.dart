@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -104,6 +105,39 @@ void main() {
       expect(settings.readerOptions.paper, 0xfff8fd89);
     },
   );
+
+  testWidgets('mouse dragging scrolls paper swatches horizontally on desktop', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 740));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final settings = ReadingPreferences(null);
+    addTearDown(settings.dispose);
+    await tester.pumpWidget(
+      localizedFeature(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: settings,
+              builder: (_, _) => ReaderAppearanceControls(settings: settings),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final strip = find.byKey(const PageStorageKey('reader-paper-choices'));
+    final before = tester.getCenter(find.byKey(const Key('reader-paper-0'))).dx;
+    await tester.drag(
+      strip,
+      const Offset(-220, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    final after = tester.getCenter(find.byKey(const Key('reader-paper-0'))).dx;
+    expect(after, lessThan(before - 100));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'reader and listening settings share a controlled alignment row',

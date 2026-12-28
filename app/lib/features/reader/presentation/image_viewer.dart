@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/rendering.dart'
     show
         ScrollCacheExtent,
@@ -33,6 +35,14 @@ part 'image_page_fit.dart';
 part 'image_spread_layout.dart';
 
 typedef _Location = ({int page, bool start, bool end});
+const _preloadAhead = 2;
+
+Map<String, String> _imageModes(AppStrings s) => {
+  'ltr': s.imageReaderLtr,
+  'rtl': s.imageReaderRtl,
+  'webtoon': s.imageReaderWebtoon,
+};
+
 typedef _ToolPages = ({int first, int last});
 typedef _PageToolChoice = ({
   ScrollController controller,
@@ -50,10 +60,12 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
     Size viewport,
     Map<int, double> learned,
     int padding,
+    this.gap,
     this.rightFirst,
     this.turn, {
     required bool trimmed,
   }) : width = fitWidth(viewport, padding),
+       requests = chapter.requests,
        offsets = List<double>.filled(chapter.images.items.length + 1, 0) {
     for (final (page, item) in chapter.images.items.indexed) {
       // Stored dimensions are only an estimate for a cropped preview.
@@ -64,19 +76,24 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
               : 4 / 3);
       offsets[page + 1] =
           offsets[page] +
-          scaledHeight(ratio, estimate: trimmed && !learned.containsKey(page));
+          scaledHeight(ratio, estimate: trimmed && !learned.containsKey(page)) +
+          _gapAfter(page);
     }
     extent = math.max(0.0, offsets.last - viewport.height);
   }
 
   _Strip.resize(_Strip previous, double height, this.rightFirst, this.turn)
     : width = previous.width,
+      gap = previous.gap,
+      requests = previous.requests,
       offsets = previous.offsets,
       extent = math.max(0.0, previous.offsets.last - height);
 
   static double fitWidth(Size viewport, int padding) =>
       math.min(viewport.width * (1 - padding.clamp(0, 25) / 50), 960.0);
   final double width;
+  final int gap;
+  final ChapterImageRequests requests;
   // Whole, rotated and split pages each use one sliver and ordinal.
   final bool? rightFirst;
   final int turn;
@@ -102,7 +119,10 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
   // changing the frame inside its slot.
   bool ready(int page, double? ratio) =>
       transforms(ratio) && (height(page) - scaledHeight(ratio!)).abs() < .5;
-  double height(int page) => offsets[page + 1] - offsets[page];
+  // Only space between panels. Aspect, split seams and saved fractions
+  // refer to the image itself, independent of the selected spacing.
+  int _gapAfter(int page) => page + 1 < count ? gap : 0;
+  double height(int page) => offsets[page + 1] - offsets[page] - _gapAfter(page);
   double start(int page) => math.min(offsets[page], extent);
 
   int _pageAt(double pixels) {
@@ -117,6 +137,12 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
       }
     }
     return low;
+  }
+
+  int _firstArtwork(double pixels) {
+    final page = _pageAt(pixels);
+    if (gap == 0 || page + 1 == count) return page;
+    return pixels >= offsets[page + 1] - gap ? page + 1 : page;
   }
 
   // Use one column of exact panel rectangles. The default varied-extent list
@@ -135,8 +161,12 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
       _pageAt(scrollOffset);
 
   @override
-  int getMaxChildIndexForScrollOffset(double scrollOffset) =>
-      _pageAt(scrollOffset);
+  int getMaxChildIndexForScrollOffset(double scrollOffset) {
+    // Mount the next two slots by ordinal. A pixel cache sized for two
+    // tall panels could also mount hundreds of short panels behind them.
+    final last = _pageAt(scrollOffset);
+    return requests.lowMemory ? last : math.min(count - 1, last + _preloadAhead);
+  }
 
   @override
   SliverGridGeometry getGeometryForChildIndex(int index) => SliverGridGeometry(
@@ -150,7 +180,7 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
   double computeMaxScrollOffset(int childCount) => offsets[childCount];
 
   ({int first, int last}) visible(double pixels, double viewport) {
-    final first = _pageAt(pixels);
+    final first = _firstArtwork(pixels);
     final end = pixels + math.max(0.0, viewport - .001);
     return (
       first: first,
@@ -170,7 +200,7 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
           ? pageOf(target)
           : atEnd && extent > .5
           ? count - 1
-          : _pageAt(pixels + .001),
+          : _firstArtwork(pixels + .001),
       start: pixels < .5,
       end: atEnd,
     );
@@ -380,11 +410,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     );
   }
 
-  _PageFit get _bookFit => switch (widget.bookLayout?.fit) {
-    'width' => _PageFit.width,
-    'height' => _PageFit.height,
-    _ => _PageFit.contain,
-  };
+  _PageFit get _bookFit => _PageFit.fromLayout(
+    widget.bookLayout?.fit ?? widget.options.imagePageFit,
+  );
 
   void _setPairing((bool, bool, bool) pairing) {
     if (_cover != pairing.$2) _layout = null;
@@ -426,6 +454,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     widget.size,
     _learned,
     widget.options.stripSidePadding,
+    widget.options.stripPageGap.clamp(0, 32),
     _stripOrder,
     _stripTurn,
     trimmed: widget.trimBorders,
@@ -449,6 +478,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   // Share one immutable filter across panels, page turns and zoom changes.
   late ColorFilter? _filter = _imageFilter(_imageColors(widget.options));
   bool _zoomed = false;
+  double? _panY;
   double? _travel;
   bool _beganAtStart = false, _beganAtEnd = false;
   final _jumpDialog = ImagePageJump();
@@ -459,6 +489,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   late double _fraction;
 
   int get _count => widget.pictures.images.items.length;
+  int get _ahead => widget.pictures.requests.lowMemory ? 0 : _preloadAhead;
   bool get _rtl => widget.mode == 'rtl';
   bool _roomForPair(Size size) =>
       _count >= 2 && size.width >= Space.tablet && size.width > size.height;
@@ -489,8 +520,14 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       : spread;
 
   bool get _locked => _zoomed || _pointers.length > 1 || _halfStops;
-  bool get _animate =>
-      widget.options.animate && !MediaQuery.disableAnimationsOf(context);
+  // A width/height fit is a reading mode. Its edge taps should step through
+  // the magnified page just like the arrows, while a manual zoom stays put.
+  bool get _zoomCapturesTap =>
+      _zoomed &&
+      (_manualZoom ||
+          _strip != null ||
+          !_halfStops && _fit == _PageFit.contain);
+  bool get _animate => widget.options.animate && activeMotion(context);
 
   bool _unknownSize(int page, {bool? trimmed}) {
     if (trimmed ?? widget.trimBorders) return true;
@@ -512,7 +549,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       _cover = storage?.readState(context, identifier: _coverChoice) != false;
       _widePages = storage?.readState(context, identifier: _wideChoice) == true;
       final fit = storage?.readState(context, identifier: _fitChoice);
-      if (fit is _PageFit) _fit = fit;
+      _fit = fit is _PageFit ? fit : _bookFit;
     }
     _zoom.addListener(_zoomChanged);
     _zoomMotion =
@@ -602,8 +639,17 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         controlled && _bookPairing != (_twoPages, _cover, _widePages)
         ? _bookPairing
         : null;
-    final fitChanged = controlled && _fit != _bookFit;
-    if (fitChanged) _fit = _bookFit;
+    final defaultChanged =
+        oldWidget.options.imagePageFit != widget.options.imagePageFit;
+    final fitChanged = (controlled || defaultChanged) && _fit != _bookFit;
+    if (fitChanged) {
+      _fit = _bookFit;
+      _manualZoom = false;
+    }
+    if (defaultChanged && !controlled) {
+      PageStorage.maybeOf(context)
+          ?.writeState(context, _bookFit, identifier: _fitChoice);
+    }
     final handoffPage = switched && !changed && _strip == null
         ? _focusedPanel(oldWidget.size, oldWidget.mode == 'rtl')
         : null;
@@ -635,6 +681,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         _strip != null &&
         (oldWidget.options.stripSidePadding !=
                 widget.options.stripSidePadding ||
+            oldWidget.options.stripPageGap != widget.options.stripPageGap ||
             _strip!.rightFirst != _stripOrder ||
             _strip!.turn != _stripTurn);
     if (before == after &&
@@ -857,6 +904,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     }
     _needsLayout = false;
     _drag.value = null;
+    _panY = null;
     _travel = null;
     _pointers.clear();
     // Paged fit resets the transform after attaching the new spread map.
@@ -1033,7 +1081,6 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       // Gesture and scroll completion wake deferred work without polling.
       if (_pointers.isNotEmpty ||
           _zoomMotion.isAnimating ||
-          (_zoomed && !_strip!.transformsWide) ||
           _drag.value != null ||
           !_scroll.hasClients ||
           _scroll.position.isScrollingNotifier.value) {
@@ -1050,6 +1097,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final padding = widget.options.stripSidePadding;
     final next =
         !_needsLayout &&
+            old.gap == widget.options.stripPageGap.clamp(0, 32) &&
             (old.rightFirst == null) == (_stripOrder == null) &&
             old.turn.abs() == _stripTurn.abs() &&
             _Strip.fitWidth(widget.size, padding) == old.width
@@ -1099,8 +1147,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       // jumps is a viewport change, never a new saved progress event.
       final logical = _fraction * _count;
       final jump = (logical - logical.round()).abs() < 1e-9;
-      if (transformed &&
-          controller.hasClients &&
+      // A zoomed pan can now move into previously unmeasured strip pages.
+      // Keep the artwork under the focal point as those heights arrive.
+      if (controller.hasClients &&
           (!jump || _zoomed) &&
           (!learning || _zoomed)) {
         final proposed =
@@ -1163,7 +1212,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
 
   @override
   void didHaveMemoryPressure() {
-    widget.pictures.requests.trimMemory();
+    setState(widget.pictures.requests.trimMemory);
     if (_paired && _zoomed) _pagedWindow(trim: true);
   }
 
@@ -1213,6 +1262,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (last.first == last.last &&
         last.first < strip.count &&
         strip.offsets[last.first] <= top &&
+        (strip.gap == 0 || top < strip.offsets[last.first + 1] - strip.gap) &&
         top + visible <= strip.offsets[last.first + 1]) {
       return;
     }
@@ -1466,6 +1516,36 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (!active) _queueLayout();
   }
 
+  void _updateInteraction(ScaleUpdateDetails details) {
+    final strip = _strip;
+    if (strip == null) {
+      if (details.scale != 1) _manualZoom = true;
+      return;
+    }
+    // The transform covers a single viewport. Pass only the unconsumed
+    // movement at its edge to the strip, in unscaled scroll coordinates.
+    final previous = _panY;
+    final y = _zoom.value.storage[13];
+    _panY = y;
+    if (previous == null ||
+        !_zoomed ||
+        details.scale != 1 ||
+        details.pointerCount != 1 ||
+        _pointers.length != 1 ||
+        _drag.value != null ||
+        !_scroll.hasClients) {
+      return;
+    }
+    final delta = details.focalPointDelta.dy;
+    final room = _panRoom.value;
+    if (delta == 0 || (delta < 0 ? room.down : room.up)) return;
+    final remaining = delta - (y - previous);
+    if (remaining * delta <= 0) return;
+    final scale = _zoom.value.getMaxScaleOnAxis();
+    final next = (_scroll.offset - remaining / scale).clamp(0.0, strip.extent);
+    if (next != _scroll.offset) _scroll.jumpTo(next);
+  }
+
   void _cancelDoubleTap() {
     _doubleTap = null;
     if (!_tapMotion) return;
@@ -1552,7 +1632,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     _zoomMotion.stop();
     _tapMotion = false;
     final ms = widget.options.doubleTapZoomMs.clamp(0, 500);
-    if (!_animate || doubleTap && (ms == 0 || !activeMotion(context))) {
+    if (!_animate || doubleTap && ms == 0) {
       _zoomPath = null;
       _zoom.value = target;
       return;
@@ -1579,7 +1659,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           _zoomMotion.isAnimating ||
           _fitPending ||
           _turnTarget != null ||
-          _zoomed && (!_halfStops || _manualZoom);
+          _zoomCapturesTap;
       if (_controlsOnly) _halfSwipe = null;
       _zoomMotion.stop();
       _tapMotion = false;
@@ -1630,9 +1710,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (_jumpDialog.active || ModalRoute.isCurrentOf(context) != true) return;
     _readingFocus.requestFocus();
     final size = widget.size;
-    if (_controlsOnly ||
-        _zoomed && (!_halfStops || _manualZoom) ||
-        size.isEmpty) {
+    if (_controlsOnly || _zoomCapturesTap || size.isEmpty) {
       widget.onAction(ReadingAction.controls);
       return;
     }
@@ -1660,6 +1738,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void _beginSeek() {
+    _panY = null;
     _rightHalf = null;
     _stripPlace = null;
     _controlsOnly = true;
@@ -1950,6 +2029,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         zoomable: true,
         transform: _zoom,
         visibleWindow: _visible,
+        preloadAhead: _ahead,
         priorityPage: visiblePage,
         onAspect: _aspectListener(first),
       );
@@ -1969,6 +2049,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             zoomable: true,
             transform: _zoom,
             visibleWindow: _visible,
+            preloadAhead: _ahead,
             priorityPage: visiblePage,
             alignment: (page == first) != _rtl
                 ? Alignment.centerRight
@@ -2000,9 +2081,16 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final strip = _strip;
     if (strip == null) {
       final controller = _scroll as PageController;
+      final preload = _ahead;
       return PageView.builder(
         key: ObjectKey(controller),
         controller: controller,
+        // PageView caches spreads on both sides. ChapterIllustrations limits
+        // reads to the visible window and two following logical pages.
+        allowImplicitScrolling: preload > 0,
+        scrollCacheExtent: preload > 0
+            ? ScrollCacheExtent.viewport(preload.toDouble())
+            : null,
         reverse: _rtl != (Directionality.of(context) == TextDirection.rtl),
         physics: physics,
         itemCount: _spread(_count - 1) + 1,
@@ -2039,6 +2127,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                   : null,
               transform: _zoom,
               visibleWindow: _visible,
+              preloadAhead: _ahead,
               priorityPage: visiblePage,
               onAspect: _aspectListener(page),
             );
@@ -2199,19 +2288,15 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       // The bar may be inset in landscape or a narrow desktop pane. Keep
       // the counter and chapters visible and fold only the tools that don't fit.
       final counterWidth = math.max(Space.target * 2, unit * 7 + Space.md);
+      final settings = widget.onImageDisplay ?? widget.onSettings;
       final moreZoom = box.maxWidth < Space.target * 3 + counterWidth;
       final moreSettings =
-          widget.onSettings != null &&
-          box.maxWidth < Space.target * 4 + counterWidth;
+          settings != null && box.maxWidth < Space.target * 4 + counterWidth;
       final overflow = moreZoom || moreSettings;
       final longLabel =
           box.maxWidth > 420 && box.maxWidth > Space.target * 4 + unit * 15;
       final zoom = _zoomed ? s.artDetailResetZoom : s.artDetailZoomIn;
-      final modes = {
-        'ltr': s.imageReaderLtr,
-        'rtl': s.imageReaderRtl,
-        'webtoon': s.imageReaderWebtoon,
-      };
+      final modes = _imageModes(s);
       final icon = switch (widget.mode) {
         'rtl' => Icons.swipe_left_rounded,
         'webtoon' => Icons.view_day_outlined,
@@ -2401,7 +2486,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                 }
               },
               itemBuilder: (_) => [
-                if (widget.onImageDisplay != null)
+                if (moreSettings && widget.onImageDisplay != null)
                   PopupMenuItem(
                     value: 'image-display',
                     child: Text(s.readingFlowImageDisplay),
@@ -2454,17 +2539,17 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                   CheckedPopupMenuItem(
                     value: 'fit-page',
                     checked: _fit == _PageFit.contain && !_manualZoom,
-                    child: Text(s.readingFlowFitPage),
+                    child: Text(_PageFit.contain.label(s)),
                   ),
                   CheckedPopupMenuItem(
                     value: 'fit-width',
                     checked: _fit == _PageFit.width && !_manualZoom,
-                    child: Text(s.readingFlowFitWidth),
+                    child: Text(_PageFit.width.label(s)),
                   ),
                   CheckedPopupMenuItem(
                     value: 'fit-height',
                     checked: _fit == _PageFit.height && !_manualZoom,
-                    child: Text(s.readingFlowFitHeight),
+                    child: Text(_PageFit.height.label(s)),
                   ),
                 ],
                 if (canSave) ...[
@@ -2494,17 +2579,20 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                   ),
                 if (moreZoom && _zoomed && (_strip != null || _split))
                   PopupMenuItem(value: 'zoom', child: Text(zoom)),
-                if (moreSettings)
+                if (widget.onSettings != null &&
+                    (moreSettings || widget.onImageDisplay != null))
                   PopupMenuItem(
                     value: 'settings',
                     child: Text(s.readerSettings),
                   ),
               ],
             ),
-            if (!moreSettings && widget.onSettings != null)
+            if (!moreSettings && settings != null)
               IconButton(
-                onPressed: widget.onSettings,
-                tooltip: s.readerSettings,
+                onPressed: settings,
+                tooltip: widget.onImageDisplay == null
+                    ? s.readerSettings
+                    : s.readingFlowImageDisplay,
                 icon: const Icon(Icons.tune_rounded),
               ),
           ],
@@ -2746,10 +2834,60 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     ),
   );
 
+  Widget _pageIndicator(BuildContext context) => IgnorePointer(
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.all(Space.sm),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_location, _visible]),
+          builder: (context, _) {
+            final s = context.l10n;
+            final theme = Theme.of(context);
+            final page = _zoomed ? visiblePage() : _location.value.page;
+            final spread = _spread(page);
+            final first = _first(spread);
+            final last = _last(spread);
+            final pair = first != last && !_zoomed;
+            final half = _halfStops
+                ? (_secondHalf ? s.readingFlowSecondHalf : s.readingFlowFirstHalf)
+                : null;
+            final label = pair
+                ? s.imageReaderSpread(first + 1, last + 1, _count)
+                : s.imageReaderPage(page + 1, _count);
+            final number = pair ? label : s.chapterRatio(page + 1, _count);
+            return ReadingPillBadge(
+              backgroundColor: theme.colorScheme.inverseSurface,
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.sm,
+                vertical: Space.xs,
+              ),
+              child: Text(
+                half == null ? number : '$number\n$half',
+                semanticsLabel: half == null ? label : '$label\n$half',
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onInverseSurface,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    ),
+  );
+
   Widget _viewport(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
+      if (widget.options.imageBackgroundRgb >= 0)
+        ColoredBox(color: Color(0xff000000 | widget.options.imageBackgroundRgb)),
       Listener(
+        key: const Key('reader-image-surface'),
         onPointerDown: (event) {
           _halfSwipe =
               _halfStops && _pointers.isEmpty && (!_manualZoom || !_zoomed)
@@ -2779,9 +2917,11 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             maxScale: 4,
             panEnabled: _zoomed && (!_halfStops || _manualZoom),
             scaleEnabled: _locked || _strip == null,
-            onInteractionUpdate: (details) {
-              if (_strip == null && details.scale != 1) _manualZoom = true;
+            onInteractionStart: (_) {
+              _panY = _strip != null && _zoomed ? _zoom.value.storage[13] : null;
             },
+            onInteractionUpdate: _updateInteraction,
+            onInteractionEnd: (_) => _panY = null,
             child: NotificationListener<ScrollNotification>(
               onNotification: _onScroll,
               child: _pages(context),
@@ -2790,7 +2930,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         ),
       ),
       if (widget.chrome)
-        Positioned(bottom: 0, left: 0, right: 0, child: _controls(context)),
+        Positioned(bottom: 0, left: 0, right: 0, child: _controls(context))
+      else if (widget.options.showImagePageNumber)
+        _pageIndicator(context),
     ],
   );
 }

@@ -8187,6 +8187,94 @@ class IllustratedChapter {
   };
 }
 
+class IllustratedChapterOpen {
+  final IllustratedPlan? plan;
+  final IllustratedProgress? progress;
+  final bool cached;
+
+  const IllustratedChapterOpen({
+    this.plan,
+    this.progress,
+    required this.cached,
+  });
+
+  factory IllustratedChapterOpen.fromJson(Map<String, dynamic> json) =>
+      IllustratedChapterOpen(
+        plan: json['plan'] == null
+            ? null
+            : IllustratedPlan.fromJson(json['plan'] as Map<String, dynamic>),
+        progress: json['progress'] == null
+            ? null
+            : IllustratedProgress.fromJson(
+                json['progress'] as Map<String, dynamic>,
+              ),
+        cached: json['cached'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'plan': plan?.toJson(),
+    'progress': progress?.toJson(),
+    'cached': cached,
+  };
+}
+
+class IllustratedChapterRequest {
+  final String bookUrl;
+  final String chapterUrl;
+  final String chapterTitle;
+  final int? bookId;
+  final int? linkRevision;
+  final int? ordinal;
+  final String operationId;
+  final List<String> approvedOrigins;
+  final bool consent;
+  final bool adultConsent;
+  final bool privateReading;
+
+  const IllustratedChapterRequest({
+    required this.bookUrl,
+    required this.chapterUrl,
+    required this.chapterTitle,
+    this.bookId,
+    this.linkRevision,
+    this.ordinal,
+    required this.operationId,
+    required this.approvedOrigins,
+    required this.consent,
+    required this.adultConsent,
+    required this.privateReading,
+  });
+
+  factory IllustratedChapterRequest.fromJson(Map<String, dynamic> json) =>
+      IllustratedChapterRequest(
+        bookUrl: json['bookUrl'] as String,
+        chapterUrl: json['chapterUrl'] as String,
+        chapterTitle: json['chapterTitle'] as String,
+        bookId: (json['bookId'] as num?)?.toInt(),
+        linkRevision: (json['linkRevision'] as num?)?.toInt(),
+        ordinal: (json['ordinal'] as num?)?.toInt(),
+        operationId: json['operationId'] as String,
+        approvedOrigins: List<String>.from(json['approvedOrigins'] as List),
+        consent: json['consent'] as bool,
+        adultConsent: json['adultConsent'] as bool,
+        privateReading: json['privateReading'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookUrl': bookUrl,
+    'chapterUrl': chapterUrl,
+    'chapterTitle': chapterTitle,
+    'bookId': bookId,
+    'linkRevision': linkRevision,
+    'ordinal': ordinal,
+    'operationId': operationId,
+    'approvedOrigins': List<String>.from(approvedOrigins),
+    'consent': consent,
+    'adultConsent': adultConsent,
+    'privateReading': privateReading,
+  };
+}
+
 class IllustratedEdit {
   final int bookId;
   final int revision;

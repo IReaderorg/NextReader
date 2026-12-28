@@ -153,7 +153,7 @@ fn lookup(dir: &str, scope: &str, chapter: &str, page: &[u8]) -> Option<Vec<u8>>
                AND e.size BETWEEN (CASE WHEN ?3=x'' THEN 0 ELSE 1 END) AND ?4
                AND typeof(e.digest)='blob' AND length(e.digest)=32
                AND typeof(p.body)='blob' AND length(p.body)=e.size",
-            params![scope.as_slice(), chapter.as_slice(), page, limit],
+            params![scope.as_slice(), chapter.as_slice(), page, limit as i64],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .ok()?;
@@ -269,7 +269,7 @@ fn publish(
                 chapter.as_slice(),
                 key,
                 hash.as_slice(),
-                body.len()
+                body.len() as i64
             ],
         )
         .ok()?;

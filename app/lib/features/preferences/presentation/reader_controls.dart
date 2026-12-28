@@ -232,35 +232,38 @@ class _ThemeStrip extends StatelessWidget {
         const SizedBox(height: Space.sm),
         Text(title, style: theme.textTheme.titleMedium),
         SizedBox(
-          height: 48 + MediaQuery.textScalerOf(context).scale(14),
-          child: ListView.separated(
-            key: storageKey,
-            primary: false,
-            scrollDirection: Axis.horizontal,
-            itemCount: count,
-            separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
-            itemBuilder: (context, index) {
-              final item = chip(context, index);
-              return Center(
-                child: ChoiceChip(
-                  key: item.key,
-                  avatar: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: item.surface,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: theme.colorScheme.outlineVariant,
+          height: 52 + MediaQuery.textScalerOf(context).scale(14),
+          child: HorizontalScrollStrip(
+            builder: (context, controller) => ListView.separated(
+              key: storageKey,
+              controller: controller,
+              primary: false,
+              scrollDirection: Axis.horizontal,
+              itemCount: count,
+              separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+              itemBuilder: (context, index) {
+                final item = chip(context, index);
+                return Center(
+                  child: ChoiceChip(
+                    key: item.key,
+                    avatar: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: item.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
                       ),
+                      child: Icon(Icons.circle, size: 12, color: item.primary),
                     ),
-                    child: Icon(Icons.circle, size: 12, color: item.primary),
+                    label: Text(item.name),
+                    selected: item.selected,
+                    // Re-selecting System also clears a disabled plugin's key.
+                    onSelected: (_) => savePreference(context, item.select),
                   ),
-                  label: Text(item.name),
-                  selected: item.selected,
-                  // Re-selecting System also clears a disabled plugin's key.
-                  onSelected: (_) => savePreference(context, item.select),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ],

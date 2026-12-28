@@ -192,11 +192,13 @@ Future<SourceLibrary> _show(
   double scale = 1,
   SaveSelection? save,
   QueueProbe? queue,
+  Source? installed,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   final settings = ReadingPreferences(null);
   final registry = SourceRegistry(Store());
-  await registry.install([testSource], null);
+  final source = installed ?? testSource;
+  await registry.install([source], null);
   final service = SourceLibrary(
     library,
     registry,
@@ -212,7 +214,7 @@ Future<SourceLibrary> _show(
         preferences: settings,
         child: localizedFeature(
           DetailsPage(
-            match: (source: testSource, book: catalog.book),
+            match: (source: source, book: catalog.book),
             onSave: save ?? service.save,
           ),
           language: language,
@@ -483,14 +485,46 @@ void main() {
     },
   );
 
-  testWidgets('linked picture reads wait for the complete worker copy', (
+  testWidgets('a declared manhwa opens without text preview or queue activity', (
     tester,
   ) async {
     final library = _Local();
     final catalog = _Pictures();
     final saved = await _seed(library, catalog);
     final queue = _PageQueue();
-    final service = await _show(tester, library, catalog, queue: queue);
+    final source = Source(
+      id: testSource.id,
+      name: testSource.name,
+      language: testSource.language,
+      base: testSource.base,
+      version: testSource.version,
+      supportedTypes: const ['manhwa'],
+    );
+    final service = await _show(
+      tester,
+      library,
+      catalog,
+      queue: queue,
+      installed: source,
+    );
+    var opens = 0;
+    Future<bool> open(ActiveBookLink link, Source owner, RemoteChapter row) async {
+      expect(owner, same(source));
+      expect(row.url, catalog.chapters[1].url);
+      expect(link.mapped, contains(1));
+      opens++;
+      return true;
+    }
+
+    await service.readNow(saved.id, 1, () => true, openPages: open);
+    expect(opens, 1);
+    expect(catalog.calls, isEmpty);
+    expect(queue.adds, isEmpty);
+    expect(queue.starts, 0);
+    expect((await library.headingAt(saved.id, 1))!.available, isFalse);
+
+    // An explicit offline copy remains a different operation. A later
+    // local open must work even when the source is no longer enabled.
     queue.onAdd = () async {
       expect((await library.headingAt(saved.id, 1))!.available, isFalse);
       await library.storeLinked(
@@ -502,10 +536,12 @@ void main() {
       );
       return const DownloadSnapshot(revision: 1);
     };
-    await service.readNow(saved.id, 1, () => true);
-    await service.readNow(saved.id, 1, () => true);
+    await service.download(saved, [1]);
+    await service.registry.enable(source.id, false);
+    await service.readNow(saved.id, 1, () => true, openPages: open);
+    expect(opens, 1);
     expect(queue.adds.single.$2, [1]);
-    expect(catalog.calls, ['Summer']);
+    expect(catalog.calls, isEmpty);
     expect((await library.headingAt(saved.id, 1))!.available, isTrue);
   });
 
@@ -535,7 +571,7 @@ void main() {
       saved.id,
       1,
       () => true,
-      openPages: (link, source) async {
+      openPages: (link, source, _) async {
         expect(link.sourceId, source.id);
         expect(link.mapped, contains(1));
         opened = true;
@@ -544,7 +580,10 @@ void main() {
     );
     expect(opened, isTrue);
     expect((await library.headingAt(saved.id, 1))!.available, isFalse);
-    expect(queue.adds.single.$2, [1]);
+    expect(catalog.calls, ['Summer']);
+    expect(queue.adds, isEmpty);
+    expect(queue.actions, isEmpty);
+    expect(queue.starts, 0);
   });
 
   testWidgets('a paused illustrated download stays paused on reader open', (

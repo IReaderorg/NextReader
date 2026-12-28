@@ -96,7 +96,10 @@ pub(super) fn visit(
                     .filter(|s| !s.is_empty());
                 let html = page.kind == "html" || plain.is_none();
                 if let Some(value) = plain.or_else(|| {
-                    page.html.as_deref().map(str::trim).filter(|s| !s.is_empty())
+                    page.html
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
                 }) {
                     emit(sequence as u32, Piece::Text { value, html })?;
                 }

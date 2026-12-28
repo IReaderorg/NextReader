@@ -1,6 +1,22 @@
 part of 'image_viewer.dart';
 
-enum _PageFit { contain, width, height }
+enum _PageFit {
+  contain,
+  width,
+  height;
+
+  static _PageFit fromLayout(String fit) => switch (fit) {
+    'width' => _PageFit.width,
+    'height' => _PageFit.height,
+    _ => _PageFit.contain,
+  };
+
+  String label(AppStrings s) => switch (this) {
+    _PageFit.contain => s.readingFlowFitPage,
+    _PageFit.width => s.readingFlowFitWidth,
+    _PageFit.height => s.readingFlowFitHeight,
+  };
+}
 
 // A landscape image gains space from a quarter turn only in portrait.
 int _portraitTurn(Size viewport, int preference) =>

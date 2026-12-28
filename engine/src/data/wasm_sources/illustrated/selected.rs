@@ -5,8 +5,8 @@ use super::super::{
 };
 use super::{
     DENIED, INVALID, LIMIT, MAX_ORIGINS, Part, Request, STALE, Source, UNSUPPORTED,
-    WasmSourceSelection, binding, cache, check_selection, describe, id, index, legacy,
-    preview, progress, sha256_hex, validate_public_https_url, work_key,
+    WasmSourceSelection, binding, cache, check_selection, describe, id, index, legacy, preview,
+    progress, sha256_hex, validate_public_https_url, work_key,
 };
 use crate::{
     data::{linked::linked_digest, sqlite::SqliteLibrary},
@@ -26,19 +26,19 @@ pub(super) struct Link {
     pub ordinal: u32,
     revision: u32,
     chapter_digest: String,
-    pub last_read: Arc<Mutex<Option<f64>>>,
+    pub position: Arc<Mutex<String>>,
 }
 
 impl Link {
     pub(super) fn current(&self, db: &Connection) -> Result<(), String> {
-        let linked = crate::data::linked::linked_chapter_window(
-            db, self.book_id, &[self.ordinal],
-        )?.ok_or(STALE)?;
+        let linked = crate::data::linked::linked_chapter_window(db, self.book_id, &[self.ordinal])?
+            .ok_or(STALE)?;
         if linked.revision != self.revision
             || linked.ordinals.as_slice() != [self.ordinal]
-            || linked.chapters.first().is_none_or(|row| {
-                sha256_hex(row.url.as_bytes()) != self.chapter_digest
-            })
+            || linked
+                .chapters
+                .first()
+                .is_none_or(|row| sha256_hex(row.url.as_bytes()) != self.chapter_digest)
         {
             return Err(STALE.into());
         }
@@ -46,8 +46,9 @@ impl Link {
     }
 }
 
-pub(super) struct Reading {
+pub(super) struct SelectedReading {
     pub link: Option<Link>,
+    pub can_save: bool,
     pub location: Option<preview::Location>,
     pub legacy: bool,
 }
@@ -57,32 +58,42 @@ fn linked(
     source: &str,
     request: &IllustratedChapterRequest,
 ) -> Result<(Option<Link>, Option<IllustratedProgress>), String> {
-    let (book_id, ordinal, revision) = match (request.book_id, request.ordinal, request.link_revision) {
-        (None, None, None) => return Ok((None, None)),
-        (Some(book), Some(ordinal), Some(revision)) => (book, ordinal, revision),
-        _ => return Err(INVALID.into()),
-    };
-    let mut library = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
+    let (book_id, ordinal, revision) =
+        match (request.book_id, request.ordinal, request.link_revision) {
+            (None, None, None) => return Ok((None, None)),
+            (Some(book), Some(ordinal), Some(revision)) => (book, ordinal, revision),
+            _ => return Err(INVALID.into()),
+        };
+    let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
     let tx = library.connection().transaction().map_err(|_| STORAGE)?;
-    let last_read: Option<f64> = tx.query_row(
-        "SELECT b.last_read FROM books b JOIN linked_books l ON l.book_id=b.id
-         WHERE b.id=?1 AND l.source_id=?2 AND l.book_url=?3",
-        params![book_id, source, request.book_url],
-        |row| row.get(0),
-    ).optional().map_err(|_| STORAGE)?.ok_or(STALE)?;
+    tx.query_row(
+            "SELECT 1 FROM linked_books
+             WHERE book_id=?1 AND source_id=?2 AND book_url=?3",
+            params![book_id, source, request.book_url],
+            |_| Ok(()),
+        )
+        .optional()
+        .map_err(|_| STORAGE)?
+        .ok_or(STALE)?;
+    let position = crate::data::reading::position::current(&tx, book_id).map_err(|_| STALE)?;
     let link = Link {
         book_id,
         ordinal,
         revision,
         chapter_digest: sha256_hex(request.chapter_url.as_bytes()),
-        last_read: Arc::new(Mutex::new(last_read)),
+        position: Arc::new(Mutex::new(position.revision)),
     };
     link.current(&tx)?;
     let progress = if request.private_reading {
         None
     } else {
         let work = linked_digest(source, &request.book_url);
-        Some(progress::positions_in(&progress::LINKED, &tx, book_id, &work)?)
+        Some(progress::positions_in(
+            &progress::LINKED,
+            &tx,
+            book_id,
+            &work,
+        )?)
     };
     Ok((Some(link), progress))
 }
@@ -106,16 +117,26 @@ fn resolve(
         let response = lookup.page(source, &query)?;
         let mut parts = response.work.parts.into_iter();
         let mut part = parts.next().ok_or(STALE)?;
-        if parts.next().is_some() || part.key != key || part.segments.is_empty()
-            || !matches!(part.kind.as_str(), "chapter" | "special" | "episode" | "volume")
-            || part.segments.iter().any(|s| !matches!(s.kind.as_str(), "image" | "text"))
+        if parts.next().is_some()
+            || part.key != key
+            || part.segments.is_empty()
+            || !matches!(
+                part.kind.as_str(),
+                "chapter" | "special" | "episode" | "volume"
+            )
+            || part
+                .segments
+                .iter()
+                .any(|s| !matches!(s.kind.as_str(), "image" | "text"))
         {
             return Err(INVALID.into());
         }
-        budget = budget.checked_sub(serde_json::to_vec(&part).map_err(|_| INVALID)?.len())
+        budget = budget
+            .checked_sub(serde_json::to_vec(&part).map_err(|_| INVALID)?.len())
             .ok_or(LIMIT)?;
         if let Some((_, first)) = &mut selected {
-            if first.kind != part.kind || first.direction != part.direction
+            if first.kind != part.kind
+                || first.direction != part.direction
                 || first.language != part.language
             {
                 return Err(STALE.into());
@@ -170,6 +191,9 @@ impl Target<'_> {
         let lookup = kind.as_deref().map(|k| index::Lookup::new(self.job, k));
         let selected = if let Some(active) = lookup.as_ref() {
             let (title, part) = resolve(&source, active, key.as_deref().ok_or(STALE)?)?;
+            if !source.metadata_only && part.segments.iter().all(|item| item.kind == "text") {
+                return Err("source.text_chapter".into());
+            }
             (title, source.chapter(&part)?, part, None)
         } else if let Some(selected) = found {
             selected
@@ -218,9 +242,13 @@ pub fn open(
     request: &IllustratedChapterRequest,
 ) -> Result<IllustratedChapterOpen, String> {
     check_selection(selection, &request.book_url)?;
-    if request.chapter_url.len() > 4096 || request.chapter_title.len() > 4096
+    if request.chapter_url.len() > 4096
+        || request.chapter_title.len() > 4096
         || request.approved_origins.len() > MAX_ORIGINS
-        || request.approved_origins.iter().any(|origin| origin.len() > 4096)
+        || request
+            .approved_origins
+            .iter()
+            .any(|origin| origin.len() > 4096)
     {
         return Err(LIMIT.into());
     }
@@ -256,14 +284,22 @@ pub fn open(
             ))?,
         })
     };
-    slot.reading = Some(Reading {
-        link: if request.private_reading { None } else { link },
+    slot.reading = Some(SelectedReading {
+        // Even private readers must revalidate the current link after resolving
+        // a chapter. A valid link by itself cannot authorize a progress write.
+        can_save: !request.private_reading && link.is_some(),
+        link,
         location,
         legacy: false,
     });
     job.current()?;
     let plan = if request.consent {
-        let target = Target { dir, selection, request, job: &job };
+        let target = Target {
+            dir,
+            selection,
+            request,
+            job: &job,
+        };
         Some(target.describe(source, &mut slot, features.content)?)
     } else {
         preview::reopen(dir, selection, request, source, &slot)?
@@ -271,7 +307,7 @@ pub fn open(
     if let Some(active) = &plan {
         let result = job.current().and_then(|()| {
             if let Some(link) = slot.reading.as_ref().and_then(|r| r.link.as_ref()) {
-                let mut library = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
+                let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
                 let tx = library.connection().transaction().map_err(|_| STORAGE)?;
                 link.current(&tx)?;
             }
@@ -279,7 +315,13 @@ pub fn open(
         });
         if let Err(error) = result {
             if let Some(first) = active.pages.first() {
-                let _ = super::close(dir, selection, &request.book_url, &active.chapter.key, &first.id);
+                let _ = super::close(
+                    dir,
+                    selection,
+                    &request.book_url,
+                    &active.chapter.key,
+                    &first.id,
+                );
             }
             return Err(error);
         }

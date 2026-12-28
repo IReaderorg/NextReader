@@ -6,7 +6,7 @@ use super::super::{
     parts::{self, Failure, Piece},
 };
 use super::{
-    INVALID, LIMIT, MAX_PAGES, Part, Segment, Track, UNSUPPORTED, download::MAX_TEXT, sha256_hex,
+    INVALID, LIMIT, MAX_PAGES, Part, Segment, Track, download::MAX_TEXT, sha256_hex,
 };
 use std::collections::HashMap;
 
@@ -33,12 +33,13 @@ pub(super) fn part(
     title: String,
 ) -> Result<Part, String> {
     // Avoid allocating illustrated segments for an ordinary prose chapter.
-    if pages.len() <= parts::MAX_PARTS
+    if !pages.is_empty()
+        && pages.len() <= parts::MAX_PARTS
         && pages.iter().all(|p| {
             matches!(p.kind.as_str(), "text" | "html") && p.url.is_none() && p.alt.is_none()
         })
     {
-        return Err(UNSUPPORTED.into());
+        return Err("source.text_chapter".into());
     }
     if key.is_empty()
         || key.len() > 256

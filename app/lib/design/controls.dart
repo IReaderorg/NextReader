@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -270,4 +273,85 @@ class SliverSettingsGroup extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _HorizontalScrollBehavior extends MaterialScrollBehavior {
+  const _HorizontalScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+    ...super.dragDevices,
+    PointerDeviceKind.mouse,
+  };
+}
+
+/// Enables mouse-drag, Shift+wheel, and an interactive scrollbar on horizontal
+/// picker strips (paper swatches, themes, reading presets) across desktop/web.
+class HorizontalScrollStrip extends StatefulWidget {
+  const HorizontalScrollStrip({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, ScrollController controller)
+  builder;
+
+  @override
+  State<HorizontalScrollStrip> createState() => _HorizontalScrollStripState();
+}
+
+class _HorizontalScrollStripState extends State<HorizontalScrollStrip> {
+  static const _behavior = _HorizontalScrollBehavior();
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !_controller.hasClients) return;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+    final raw = event.scrollDelta.dx != 0
+        ? event.scrollDelta.dx
+        : shift
+        ? event.scrollDelta.dy
+        : 0.0;
+    if (raw == 0) return;
+    final pos = _controller.position;
+    if (pos.maxScrollExtent <= 0) return;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final delta = rtl ? -raw : raw;
+    final next = (pos.pixels + delta).clamp(
+      pos.minScrollExtent,
+      pos.maxScrollExtent,
+    );
+    if ((next - pos.pixels).abs() > .5) {
+      pos.jumpTo(next.toDouble());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final desktop =
+        kIsWeb ||
+        switch (defaultTargetPlatform) {
+          TargetPlatform.windows ||
+          TargetPlatform.macOS ||
+          TargetPlatform.linux => true,
+          _ => false,
+        };
+    return Scrollbar(
+      controller: _controller,
+      thumbVisibility: desktop,
+      interactive: true,
+      thickness: 4,
+      radius: const Radius.circular(4),
+      child: ScrollConfiguration(
+        behavior: _behavior.copyWith(scrollbars: false),
+        child: Listener(
+          onPointerSignal: _onPointerSignal,
+          child: widget.builder(context, _controller),
+        ),
+      ),
+    );
+  }
 }

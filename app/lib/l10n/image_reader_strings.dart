@@ -12,11 +12,31 @@ extension ImageReaderStrings on AppStrings {
     'imageReader.textOmitted',
     'Some text is missing from this chapter.',
   );
+  String get imageReaderRequestPages =>
+      _text('imageReader.requestPages', 'Load this chapter’s page list?');
+  String get imageReaderRequestHint =>
+      _text('imageReader.requestHint', 'The source can contact these sites for the selected chapter. Images require separate approval.');
+  String get imageReaderLoadOnline =>
+      _text('imageReader.loadOnline', 'Load missing pages online');
+  String get imageReaderOfflineGap =>
+      _text('imageReader.offlineGap', 'This page isn’t available offline.');
   String get imageReaderMode => _text('imageReader.mode', 'Page layout');
   String get imageReaderLtr => _text('imageReader.ltr', 'Left to right');
   String get imageReaderRtl => _text('imageReader.rtl', 'Right to left');
   String get imageReaderWebtoon =>
       _text('imageReader.webtoon', 'Vertical strip');
+  String get imageReaderDefaultFit =>
+      _text('imageReader.defaultFit', 'Default page fit');
+  String get imageReaderDefaultMode =>
+      _text('imageReader.defaultMode', 'Default page layout');
+  String get imageReaderLayoutHint => _text(
+    'imageReader.layoutHint',
+    'Saved book layouts take priority. Online chapters can specify their own reading direction.',
+  );
+  String get imageReaderStripGap =>
+      _text('imageReader.stripGap', 'Space between strip pages');
+  String get imageReaderSeamless =>
+      _text('imageReader.seamless', 'No gap');
   String get imageReaderPrevious =>
       _text('imageReader.previous', 'Previous page');
   String imageReaderPage(int current, int total) => _text(

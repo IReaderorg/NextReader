@@ -65,8 +65,7 @@ final class NativeWasmBackend
         SourceHealthReader,
         SourceDiscovery,
         IllustratedLookup,
-        IllustratedPageLookup,
-        IllustratedSource,
+        SelectedIllustratedSource,
         IllustratedProgressStore,
         VideoSource,
         PlaybackCatalogSource,
@@ -1116,44 +1115,141 @@ final class NativeWasmBackend
       if (bookId != null && (owner.media || bookId != state.bookId)) {
         throw const SourceFailure(SourceIssue.staleModule);
       }
-      IllustratedPosition position(wire.IllustratedPosition row) => (
-        chapterKey: row.chapterKey,
-        pageKey: row.pageKey,
-        page: row.page,
-        offset: row.offset,
-      );
-      return IllustratedProgress(
-        revision: state.revision,
-        resume: state.resume == null ? null : position(state.resume!),
-        bookmarks: state.bookmarks.map(position).toList(growable: false),
-        save: (revision, change, chapter, pageId, offset) async {
-          try {
-            final persist = owner.media
-                ? api.wasmSavedMediaPosition
-                : api.wasmIllustratedSave;
-            return await persist(
-              db: db,
-              dir: dir,
-              selection: selection,
-              bookUrl: url,
-              edit: wire.IllustratedEdit(
-                bookId: state.bookId,
-                revision: revision,
-                chapterKey: chapter,
-                pageId: pageId,
-                offset: offset,
-                action: change.name,
-              ),
-            );
-          } catch (error, stack) {
-            _fail(SourceOperation.read, error, stack);
-          }
-        },
+      return _illustratedPositions(
+        state, db, dir, selection, url, media: owner.media,
       );
     } catch (error, stack) {
       _fail(SourceOperation.read, error, stack);
     }
   }
+
+  IllustratedProgress _illustratedPositions(
+    wire.IllustratedProgress state,
+    String db,
+    String dir,
+    wire.WasmSourceSelection selection,
+    String url, {
+    required bool media,
+    bool linked = false,
+  }) {
+    IllustratedPosition position(wire.IllustratedPosition row) => (
+      chapterKey: row.chapterKey,
+      pageKey: row.pageKey,
+      page: row.page,
+      offset: row.offset,
+    );
+    return IllustratedProgress(
+      revision: state.revision,
+      resume: state.resume == null ? null : position(state.resume!),
+      bookmarks: state.bookmarks.map(position).toList(growable: false),
+      confirm: !linked
+          ? null
+          : (revision, chapter, pageId) async {
+              final stamp = await api.readerPosition(db: db, id: state.bookId);
+              final confirmed = await api.wasmIllustratedSave(
+                db: db,
+                dir: dir,
+                selection: selection,
+                bookUrl: url,
+                edit: wire.IllustratedEdit(
+                  bookId: state.bookId,
+                  revision: revision,
+                  chapterKey: chapter,
+                  pageId: pageId,
+                  offset: 0,
+                  action: 'confirm',
+                ),
+              );
+              return confirmed == revision ? stamp.revision : null;
+            },
+      save: (revision, change, chapter, pageId, offset) async {
+        try {
+          final persist = media
+              ? api.wasmSavedMediaPosition
+              : api.wasmIllustratedSave;
+          return await persist(
+            db: db,
+            dir: dir,
+            selection: selection,
+            bookUrl: url,
+            edit: wire.IllustratedEdit(
+              bookId: state.bookId,
+              revision: revision,
+              chapterKey: chapter,
+              pageId: pageId,
+              offset: offset,
+              action: change.name,
+            ),
+          );
+        } catch (error, stack) {
+          _fail(SourceOperation.read, error, stack);
+        }
+      },
+    );
+  }
+
+  @override
+  IllustratedRequest<OpenIllustrations> openIllustratedChapter(
+    Source source,
+    Uri book,
+    RemoteChapter chapter, {
+    required IllustratedLink? link,
+    required List<String> approvedOrigins,
+    required bool adultConsent,
+    required bool privateReading,
+    required bool Function() current,
+  }) => _request<OpenIllustrations>(
+    source,
+    SourceOperation.read,
+    (dir, selection, operationId, active) async {
+      final db = await EngineDatabase().path;
+      active();
+      final url = book.toString();
+      final result = await api.wasmIllustratedOpenChapter(
+        db: db,
+        dir: dir,
+        selection: selection,
+        request: wire.IllustratedChapterRequest(
+          bookUrl: url,
+          chapterUrl: chapter.url.toString(),
+          chapterTitle: chapter.title,
+          bookId: link?.bookId,
+          linkRevision: link?.revision,
+          ordinal: link?.ordinal,
+          operationId: operationId,
+          approvedOrigins: approvedOrigins,
+          consent: approvedOrigins.isNotEmpty,
+          adultConsent: adultConsent,
+          privateReading: privateReading,
+        ),
+      );
+      final raw = result.plan;
+      final plan = raw == null ? null : _plan(raw, raw.chapter.key);
+      final progress = result.progress;
+      if ((result.cached && (privateReading || approvedOrigins.isNotEmpty)) ||
+          (plan != null && result.cached != approvedOrigins.isEmpty) ||
+          (progress != null && (progress.bookId != link?.bookId || privateReading))) {
+        if (plan != null) await closeIllustratedPlan(source, book, plan);
+        throw const SourceFailure(SourceIssue.invalidResponse);
+      }
+      return (
+        plan: plan,
+        cached: result.cached,
+        progress: progress == null
+            ? null
+            : _illustratedPositions(
+                progress, db, dir, selection, url, media: false, linked: true,
+              ),
+      );
+    },
+    stop: api.wasmIllustratedCancelLookup,
+    approved: current,
+    discard: (opened) async {
+      if (opened.plan case final plan?) {
+        await closeIllustratedPlan(source, book, plan);
+      }
+    },
+  );
 
   IllustratedIndex _index(wire.IllustratedIndex value) => (
     chapters: List<IllustratedChapter>.unmodifiable(
@@ -1377,10 +1473,13 @@ final class NativeWasmBackend
     String page, {
     required List<String> approvedOrigins,
     required bool Function() approved,
+    bool trim = false,
   }) => _request(
     source,
     SourceOperation.read,
-    (directory, selection, operationId, _) => api.wasmIllustratedReadPage(
+    (directory, selection, operationId, _) => (trim
+        ? api.wasmIllustratedReadTrimmedPage
+        : api.wasmIllustratedReadPage)(
       dir: directory,
       selection: selection,
       request: wire.IllustratedRead(

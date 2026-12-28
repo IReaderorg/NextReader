@@ -17,12 +17,14 @@ Iterable<Widget> _illustratedOrigins(ThemeData theme, List<String> origins) =>
 class _IllustratedLookupReview extends StatelessWidget {
   const _IllustratedLookupReview({
     required this.selection,
+    this.selected = false,
     required this.issue,
     required this.approve,
     required this.cancel,
   });
 
   final _IllustratedBook selection;
+  final bool selected;
   final SourceIssue? issue;
   final VoidCallback approve;
   final VoidCallback cancel;
@@ -48,9 +50,12 @@ class _IllustratedLookupReview extends StatelessWidget {
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: Space.xl),
-            Text(s.imageReaderLookupTitle, style: theme.textTheme.titleMedium),
+            Text(
+              selected ? s.imageReaderRequestPages : s.imageReaderLookupTitle,
+              style: theme.textTheme.titleMedium,
+            ),
             const SizedBox(height: Space.sm),
-            Text(s.imageReaderLookupHint),
+            Text(selected ? s.imageReaderRequestHint : s.imageReaderLookupHint),
             const SizedBox(height: Space.md),
             ..._illustratedOrigins(theme, selection.index.origins),
             if (issue case final problem?) ...[
@@ -74,9 +79,11 @@ class _IllustratedLookupReview extends StatelessWidget {
             FilledButton(
               onPressed: approve,
               child: Text(
-                issue == null
-                    ? s.imageReaderLoadChapters
-                    : s.imageReaderLookupRetry,
+                issue != null
+                    ? s.imageReaderLookupRetry
+                    : selected
+                    ? s.approve
+                    : s.imageReaderLoadChapters,
               ),
             ),
             TextButton(onPressed: cancel, child: Text(s.cancel)),

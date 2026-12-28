@@ -185,7 +185,7 @@ class ReadingPreferences extends ChangeNotifier {
     queueNextTranslation = parent.queueNextTranslation;
     autoTranslateNext = parent.autoTranslateNext;
     bilingualLayout = parent.bilingualLayout;
-    _imageReadingMode = parent.imageReadingMode;
+    _imageReadingMode = parent.imageReadingDefault;
     _captionDefaults = parent._captionDefaults;
     showHistoryTab = parent.showHistoryTab;
     maxPerformanceMode = parent.maxPerformanceMode;
@@ -627,12 +627,18 @@ class ReadingPreferences extends ChangeNotifier {
   late String _imageReadingMode = switch (_store?.get(_imageModeKey)) {
     'rtl' => 'rtl',
     'webtoon' => 'webtoon',
-    _ => 'ltr',
+    'ltr' => 'ltr',
+    _ => 'source',
   };
-  String get imageReadingMode => _imageReadingMode;
+
+  /// Keep the provider hint distinct from an explicit left-to-right choice.
+  String get imageReadingDefault => _imageReadingMode;
+  String get imageReadingMode => imageModeFor('ltr');
+  String imageModeFor(String suggested) =>
+      _imageReadingMode == 'source' ? suggested : _imageReadingMode;
 
   Future<void> saveImageReadingMode(String mode) async {
-    if (!const {'ltr', 'rtl', 'webtoon'}.contains(mode)) {
+    if (!const {'source', 'ltr', 'rtl', 'webtoon'}.contains(mode)) {
       throw ArgumentError.value(mode, 'mode');
     }
     if (mode == _imageReadingMode) return;
@@ -1371,6 +1377,7 @@ class ReadingPreferences extends ChangeNotifier {
       preloadNextChapter: false,
     );
     await saveReaderOptions(const ReaderOptions(paragraphGap: 4));
+    await saveImageReadingMode('source');
   }
 
   /// Per-media styles override the general layout. Clear both sets and the

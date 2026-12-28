@@ -10,6 +10,8 @@ SourceFailure sourceAdapterFailure(SourceOperation operation, Object error) {
   final issue = switch (code) {
     'source.conflict' when operation == SourceOperation.rollback =>
       SourceIssue.staleModule,
+    'source.text_chapter' when operation == SourceOperation.read =>
+      SourceIssue.readChapter,
     'source.invalid' when operation == SourceOperation.access =>
       SourceIssue.accessInvalid,
     'source.selection_required'

@@ -296,6 +296,7 @@ class SourceLibrary {
     String? expectedSourceId,
     String? expectedTitle,
     ChapterInfo? checkedHeading,
+    ({Source source, int revision, Uri chapter})? prose,
     Future<bool> Function(ActiveBookLink, Source, RemoteChapter)? openPages,
   }) async {
     if (!active()) return;
@@ -351,13 +352,23 @@ class SourceLibrary {
     }
 
     // Reading a comic never starts, resumes or waits for an offline job.
-    if (entry.source.illustratedOnly) return showPages();
+    if (prose != null) {
+      if (!identical(prose.source, entry.source) ||
+          prose.revision != link.revision ||
+          prose.chapter != chapter.url) {
+        throw const SourceFailure(SourceIssue.changed);
+      }
+    } else if (entry.source.illustratedOnly) {
+      return showPages();
+    }
     final String text;
     try {
       text = await catalog.read(entry.source, chapter);
     } on SourceFailure catch (error) {
       // Legacy and mixed catalogs may disclose images only on chapter access.
-      if (error.issue != SourceIssue.illustratedChapter) rethrow;
+      if (prose != null || error.issue != SourceIssue.illustratedChapter) {
+        rethrow;
+      }
       if (!active()) return;
       return showPages();
     }

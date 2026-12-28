@@ -163,9 +163,27 @@ final class IllustratedProgress {
     required this.resume,
     required List<IllustratedPosition> bookmarks,
     required this._save,
+    this._confirm,
   }) : _bookmarks = {for (final item in bookmarks) item.chapterKey: item};
 
   final SaveIllustratedPosition _save;
+  final Future<String?> Function(int, String, String)? _confirm;
+  String? _savedPage;
+
+  /// Return a checked library revision only for this reader's successful save.
+  /// An untouched chapter must never authorize overwriting another reader.
+  Future<String?> confirmPosition() async {
+    final check = _confirm;
+    final page = _savedPage;
+    final anchor = resume;
+    if (check == null || page == null || anchor == null || _failed) return null;
+    try {
+      return await check(_revision, anchor.chapterKey, page);
+    } catch (_) {
+      // The next local save keeps its original conflict check.
+      return null;
+    }
+  }
   final Map<String, IllustratedPosition> _bookmarks;
   int _revision;
   bool _failed = false;
@@ -199,6 +217,7 @@ final class IllustratedProgress {
           throw const SourceFailure(SourceIssue.staleModule);
         }
         _revision = next;
+        _savedPage = pageId;
         resume = position;
         if (change == IllustratedChange.bookmark) {
           _bookmarks[position.chapterKey] = position;
