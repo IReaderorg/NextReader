@@ -10,29 +10,50 @@ class ReaderTabs extends StatelessWidget {
     this.controller,
     required this.tabs,
     this.onTap,
+    this.fill = false,
   });
   final TabController? controller;
   final List<Widget> tabs;
   final ValueChanged<int>? onTap;
 
-  @override
-  Widget build(BuildContext context) {
+  /// Distribute fixed tab sets evenly across the bar when space allows.
+  final bool fill;
+
+  Widget _bar(BuildContext context, {required bool equal}) {
     final theme = Theme.of(context);
     return TabBar(
       controller: controller,
       tabs: tabs,
       onTap: onTap,
-      isScrollable: true,
-      tabAlignment: TabAlignment.start,
+      isScrollable: !equal,
+      tabAlignment: equal ? TabAlignment.fill : TabAlignment.start,
       dividerColor: Colors.transparent,
-      padding: const EdgeInsets.symmetric(horizontal: Space.xs),
-      labelPadding: const EdgeInsets.symmetric(horizontal: Space.md),
+      padding: equal
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: Space.xs),
+      labelPadding: EdgeInsets.symmetric(
+        horizontal: equal ? Space.xs : Space.md,
+      ),
       labelStyle: theme.textTheme.labelLarge?.copyWith(
         fontWeight: FontWeight.w600,
       ),
       unselectedLabelStyle: theme.textTheme.labelLarge,
       indicatorSize: TabBarIndicatorSize.label,
       indicatorWeight: 3,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!fill) return _bar(context, equal: false);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final equal =
+            tabs.isNotEmpty &&
+            MediaQuery.textScalerOf(context).scale(14) <= 18 &&
+            box.maxWidth >= tabs.length * 64;
+        return _bar(context, equal: equal);
+      },
     );
   }
 }

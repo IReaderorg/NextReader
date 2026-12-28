@@ -34,6 +34,18 @@ void main() {
       final labels = tester.element(find.byType(PreferencesSheet)).l10n;
       await tester.tap(find.text(labels.general));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text(labels.displaySettings),
+        200,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(labels.displaySettings));
+      await tester.pumpAndSettle();
 
       Future<void> check() async {
         final awake = find.text(labels.keepScreenOn);

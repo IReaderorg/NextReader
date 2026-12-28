@@ -147,6 +147,28 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.binding.setSurfaceSize(const Size(320, 760));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      // The browser test binding has no flutter/assets handler. The native
+      // run below checks these exact controls against the bundled catalog.
+      const spanish = {
+        'video.watch': 'Ver vídeo',
+        'video.expired':
+            'Esta selección ha caducado. Actualiza la lista y vuelve a elegir.',
+        'video.partial':
+            'Algunas opciones de reproducción no están disponibles.',
+        'video.permission':
+            'La fuente ya no tiene permiso para reproducir este vídeo.',
+        'refresh': 'Actualizar',
+        'retry': 'Reintentar',
+        'play': 'Reproducir',
+      };
+      if (kIsWeb) {
+        final previous = AppStrings.testCatalogLoader;
+        addTearDown(() => AppStrings.testCatalogLoader = previous);
+        AppStrings.testCatalogLoader = (key) async {
+          expect(key, 'assets/l10n/es.json');
+          return jsonEncode(spanish);
+        };
+      }
       final media = _Media();
       await tester.pumpWidget(
         DownloadScope(
@@ -172,6 +194,16 @@ void main() {
       );
       await tester.pumpAndSettle();
       final s = tester.element(find.byType(SourceVideoAction)).l10n;
+      expect(s.locale.languageCode, 'es');
+      expect({
+        'video.watch': s.videoWatch,
+        'video.expired': s.videoExpired,
+        'video.partial': s.videoPartial,
+        'video.permission': s.videoPermission,
+        'refresh': s.refresh,
+        'retry': s.retry,
+        'play': s.play,
+      }, spanish);
       Future<void> tap(String label) async {
         final target = find.text(label);
         await tester.ensureVisible(target);

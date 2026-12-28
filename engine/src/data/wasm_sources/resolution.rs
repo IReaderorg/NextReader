@@ -28,13 +28,24 @@ pub(super) struct Grant {
     pub source_id: String,
     pub policy: NetworkPolicy,
     pub revision: String,
+    adult: bool,
     digest: String,
 }
 
 impl Grant {
     pub fn snapshot(dir: &str, selected: &WasmSourceSelection) -> Result<(Self, Vec<u8>), String> {
+        Self::reader_snapshot(dir, selected, false)
+    }
+
+    // Only the explicitly selected chapter can carry the reader's current
+    // adult-content consent. Catalog probes and extractors remain restricted.
+    pub(super) fn reader_snapshot(
+        dir: &str,
+        selected: &WasmSourceSelection,
+        adult_consent: bool,
+    ) -> Result<(Self, Vec<u8>), String> {
         let _guard = source_guard();
-        let grant = Self::approved(dir, selected)?;
+        let grant = Self::approved(dir, selected, adult_consent)?;
         let bytes = grant
             .installer
             .read_wasm(&grant.source_id)
@@ -44,10 +55,14 @@ impl Grant {
 
     pub fn authority(dir: &str, selected: &WasmSourceSelection) -> Result<Self, String> {
         let _guard = source_guard();
-        Self::approved(dir, selected)
+        Self::approved(dir, selected, false)
     }
 
-    fn approved(dir: &str, selected: &WasmSourceSelection) -> Result<Self, String> {
+    fn approved(
+        dir: &str,
+        selected: &WasmSourceSelection,
+        adult_consent: bool,
+    ) -> Result<Self, String> {
         let installer = SourceInstaller::new(dir);
         let row = installer
             .installed_source_bounded(&selected.source_id, 8 * 1024 * 1024)
@@ -60,8 +75,7 @@ impl Grant {
                     && row.cover_origins == selected.expected_cover_origins
             })
             .ok_or(STALE)?;
-        // A catalog selection has no independent adult-content approval.
-        if row.nsfw {
+        if row.nsfw != adult_consent {
             return Err(DENIED.into());
         }
         let primary = row.approved_origins.first().ok_or(DENIED)?;
@@ -73,6 +87,7 @@ impl Grant {
         Ok(Self {
             installer,
             profile: dir.to_owned(),
+            adult: row.nsfw,
             source_id: row.id,
             digest: row.sha256,
             policy: NetworkPolicy::strict(row.approved_origins),
@@ -113,7 +128,7 @@ impl Grant {
         let mut ctx =
             SourceContext::for_resolution(self.policy.clone(), cancelled, Default::default());
         let (review, features) = runtime.inspect_contract(wasm, &ctx)?;
-        if review.manifest.id != self.source_id || review.manifest.nsfw {
+        if review.manifest.id != self.source_id || review.manifest.nsfw != self.adult {
             return Err(DENIED.into());
         }
         let online = features

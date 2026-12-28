@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ChapterBody, ParagraphIndent;
 import '../../../design/controls.dart';
+import '../../../design/reading_bottom_bar.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../plugins/plugin_scope.dart';
@@ -340,7 +341,12 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
 
   double get _fontSize => ReaderPreset.boundedSize(_size.value ?? widget.size);
 
-  Widget _sizing(BuildContext context, double? draft, Widget? picker) {
+  Widget _sizing(
+    BuildContext context,
+    double? draft,
+    Widget? picker, {
+    required bool includeLineHeight,
+  }) {
     final theme = Theme.of(context);
     final size = _fontSize;
     final minLine = size > ReaderPreset.minLine ? size : ReaderPreset.minLine;
@@ -354,11 +360,16 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: Space.sm,
           children: [
-            Text(label.fontSize, style: theme.textTheme.labelLarge),
+            Text(
+              label.fontSize,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                IconButton.filled(
+                IconButton.filledTonal(
                   tooltip: label.readerDecreaseSize,
                   icon: const Icon(Icons.remove_rounded),
                   onPressed: size <= ReaderPreset.minSize || draft != null
@@ -372,9 +383,15 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-                  child: Text(label.formatNumber(size.round())),
+                  child: Text(
+                    label.formatNumber(size.round()),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
-                IconButton.filled(
+                IconButton.filledTonal(
                   tooltip: label.readerIncreaseSize,
                   icon: const Icon(Icons.add_rounded),
                   onPressed: size >= ReaderPreset.maxSize || draft != null
@@ -390,37 +407,41 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
             ),
           ],
         ),
-        Slider(
-          key: const Key('reader-font-size'),
-          min: ReaderPreset.minSize,
-          max: ReaderPreset.maxSize,
-          divisions: (ReaderPreset.maxSize - ReaderPreset.minSize).round(),
-          value: size,
-          semanticFormatterCallback: (n) => label.readerOptionSemantics(
-            label.fontSize,
-            label.formatNumber(n.round()),
+        SliderTheme(
+          data: readingSliderTheme(context),
+          child: Slider(
+            key: const Key('reader-font-size'),
+            min: ReaderPreset.minSize,
+            max: ReaderPreset.maxSize,
+            divisions: (ReaderPreset.maxSize - ReaderPreset.minSize).round(),
+            value: size,
+            semanticFormatterCallback: (n) => label.readerOptionSemantics(
+              label.fontSize,
+              label.formatNumber(n.round()),
+            ),
+            onChanged: (n) => _size.value = n,
+            onChangeEnd: (n) {
+              _size.value = null;
+              if (n != widget.size) {
+                savePreference(context, () => widget.onChanged(size: n));
+              }
+            },
           ),
-          onChanged: (n) => _size.value = n,
-          onChangeEnd: (n) {
-            _size.value = null;
-            if (n != widget.size) {
-              savePreference(context, () => widget.onChanged(size: n));
-            }
-          },
         ),
         ?picker,
-        ReaderOptionSlider(
-          sliderKey: const Key('reader-line-height'),
-          label: label.lineHeight,
-          min: minLine,
-          max: maxLine,
-          value: ReaderPreset.boundedLine(size * widget.leading, size),
-          preview: _height,
-          onCommit: (n) => savePreference(
-            context,
-            () => widget.onChanged(leading: n / size),
+        if (includeLineHeight)
+          ReaderOptionSlider(
+            sliderKey: const Key('reader-line-height'),
+            label: label.lineHeight,
+            min: minLine,
+            max: maxLine,
+            value: ReaderPreset.boundedLine(size * widget.leading, size),
+            preview: _height,
+            onCommit: (n) => savePreference(
+              context,
+              () => widget.onChanged(leading: n / size),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -479,6 +500,7 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
   @override
   Widget build(BuildContext context) {
     final label = context.l10n;
+    final collapse = CollapsibleSettingsScope.shouldCollapse(context);
     void save(ReaderOptions options) =>
         savePreference(context, () => widget.saveOptions!(options));
     Widget paragraphSpacing(double value) => ReaderOptionSlider(
@@ -489,119 +511,221 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
       preview: _gap,
       onCommit: (n) => save(widget.options!.copyWith(paragraphGap: n.round())),
     );
+    final picker =
+        widget.fontPicker ??
+        Column(
+          children: [
+            if (widget.fonts?.active == null)
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: Text(label.readerSerif),
+                subtitle: Text(
+                  widget.serif ? serifReaderFamily : sansReaderFamily,
+                ),
+                value: widget.serif,
+                onChanged: (v) =>
+                    savePreference(context, () => widget.onChanged(serif: v)),
+              ),
+            if (widget.fonts case final fonts?) ReaderFontChoice(fonts: fonts),
+          ],
+        );
+    final fineTuning = <Widget>[
+      if (collapse)
+        ValueListenableBuilder<double?>(
+          valueListenable: _size,
+          builder: (context, _, _) {
+            final size = _fontSize;
+            final minLine = size > ReaderPreset.minLine
+                ? size
+                : ReaderPreset.minLine;
+            final maxLine = size > ReaderPreset.maxLine
+                ? size
+                : ReaderPreset.maxLine;
+            return ReaderOptionSlider(
+              sliderKey: const Key('reader-line-height'),
+              label: label.lineHeight,
+              min: minLine,
+              max: maxLine,
+              value: ReaderPreset.boundedLine(size * widget.leading, size),
+              preview: _height,
+              onCommit: (n) => savePreference(
+                context,
+                () => widget.onChanged(leading: n / size),
+              ),
+            );
+          },
+        ),
+      if (widget.options case final options?
+          when widget.saveOptions != null) ...[
+        ReaderOptionSlider(
+          sliderKey: const Key('reader-font-weight'),
+          label: label.fontWeight,
+          value: options.weight.toDouble(),
+          min: 1,
+          max: 900,
+          preview: _weight,
+          onCommit: (n) => save(widget.options!.copyWith(weight: n.round())),
+        ),
+        if (options.paragraphGap != null)
+          paragraphSpacing(options.paragraphGap!.toDouble())
+        else
+          ValueListenableBuilder<double?>(
+            valueListenable: _size,
+            builder: (context, _, _) =>
+                paragraphSpacing(options.spacing(_fontSize)),
+          ),
+        ReaderOptionSlider(
+          sliderKey: const Key('reader-paragraph-indent'),
+          label: label.paragraphIndent,
+          value: options.paragraphIndent.toDouble(),
+          max: 100,
+          divisions: 50,
+          preview: _indent,
+          onCommit: (n) =>
+              save(widget.options!.copyWith(paragraphIndent: n.round())),
+        ),
+        ReaderOptionSlider(
+          sliderKey: const Key('reader-letter-spacing'),
+          label: label.optionsLetterSpacing,
+          value: options.letterSpacing.toDouble(),
+          min: -2,
+          max: 8,
+          preview: _tracking,
+          format: (n) =>
+              label.readerSpacingPixels((n * .25).toStringAsFixed(2)),
+          onCommit: (n) =>
+              save(widget.options!.copyWith(letterSpacing: n.round())),
+        ),
+        ReaderOptionSlider(
+          sliderKey: const Key('reader-reading-speed'),
+          label: label.optionsReadingSpeed,
+          value: options.readingSpeedWpm.toDouble(),
+          min: 100,
+          max: 600,
+          divisions: 20,
+          format: label.optionsWpmValue,
+          onCommit: (n) =>
+              save(widget.options!.copyWith(readingSpeedWpm: n.round())),
+        ),
+        if (options.weight != 400 ||
+            options.paragraphGap != null ||
+            options.paragraphIndent != 8 ||
+            options.letterSpacing != 0)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(
+              key: const Key('reader-type-reset'),
+              onPressed: () {
+                _beforeReset = options;
+                save(options.copyWith(resetType: true));
+              },
+              child: Text(label.reset),
+            ),
+          )
+        else if (_beforeReset case final previous?)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              icon: const Icon(Icons.undo_rounded),
+              label: Text(label.undo),
+              onPressed: () => save(
+                options.copyWith(
+                  weight: previous.weight,
+                  paragraphGap: previous.paragraphGap,
+                  paragraphIndent: previous.paragraphIndent,
+                  letterSpacing: previous.letterSpacing,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ];
+    if (collapse) {
+      final options = widget.options;
+      final size = _fontSize;
+      final line = ReaderPreset.boundedLine(
+        size * widget.leading,
+        size,
+      ).round();
+      final summary = [
+        label.readerOptionValue(label.lineHeight, label.formatNumber(line)),
+        if (options != null) ...[
+          label.readerOptionValue(
+            label.fontWeight,
+            label.formatNumber(options.weight),
+          ),
+          label.readerOptionValue(
+            label.paragraphSpacing,
+            label.formatNumber(
+              (options.paragraphGap?.toDouble() ?? options.spacing(size))
+                  .round(),
+            ),
+          ),
+        ],
+      ].join(' · ');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ReadingControlTray(
+            padding: const EdgeInsets.fromLTRB(
+              Space.md,
+              Space.sm,
+              Space.md,
+              Space.md,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ValueListenableBuilder<double?>(
+                  valueListenable: _size,
+                  builder: (context, draft, child) =>
+                      _sizing(context, draft, child, includeLineHeight: false),
+                  child: picker,
+                ),
+                const SizedBox(height: Space.sm),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerLow,
+                    borderRadius: Space.control,
+                    border: Border.all(
+                      color: readingOverlayBorderColor(context, alpha: .25),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.md),
+                    child: ListenableBuilder(
+                      listenable: _sample,
+                      builder: _preview,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (fineTuning.isNotEmpty) ...[
+            const SizedBox(height: Space.sm),
+            CollapsibleSettingsCard(
+              storageId: 'reader-section-typography',
+              icon: Icons.format_line_spacing_rounded,
+              title: label.typography,
+              subtitle: summary,
+              children: fineTuning,
+            ),
+          ],
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ValueListenableBuilder<double?>(
           valueListenable: _size,
-          builder: _sizing,
-          child:
-              widget.fontPicker ??
-              Column(
-                children: [
-                  if (widget.fonts?.active == null)
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(label.readerSerif),
-                      subtitle: Text(
-                        widget.serif ? serifReaderFamily : sansReaderFamily,
-                      ),
-                      value: widget.serif,
-                      onChanged: (v) => savePreference(
-                        context,
-                        () => widget.onChanged(serif: v),
-                      ),
-                    ),
-                  if (widget.fonts case final fonts?)
-                    ReaderFontChoice(fonts: fonts),
-                ],
-              ),
+          builder: (context, draft, child) =>
+              _sizing(context, draft, child, includeLineHeight: true),
+          child: picker,
         ),
-        if (widget.options case final options?
-            when widget.saveOptions != null) ...[
-          ReaderOptionSlider(
-            sliderKey: const Key('reader-font-weight'),
-            label: label.fontWeight,
-            value: options.weight.toDouble(),
-            min: 1,
-            max: 900,
-            preview: _weight,
-            onCommit: (n) => save(widget.options!.copyWith(weight: n.round())),
-          ),
-          if (options.paragraphGap != null)
-            paragraphSpacing(options.paragraphGap!.toDouble())
-          else
-            ValueListenableBuilder<double?>(
-              valueListenable: _size,
-              builder: (context, _, _) =>
-                  paragraphSpacing(options.spacing(_fontSize)),
-            ),
-          ReaderOptionSlider(
-            sliderKey: const Key('reader-paragraph-indent'),
-            label: label.paragraphIndent,
-            value: options.paragraphIndent.toDouble(),
-            max: 100,
-            divisions: 50,
-            preview: _indent,
-            onCommit: (n) =>
-                save(widget.options!.copyWith(paragraphIndent: n.round())),
-          ),
-          ReaderOptionSlider(
-            sliderKey: const Key('reader-letter-spacing'),
-            label: label.optionsLetterSpacing,
-            value: options.letterSpacing.toDouble(),
-            min: -2,
-            max: 8,
-            preview: _tracking,
-            format: (n) =>
-                label.readerSpacingPixels((n * .25).toStringAsFixed(2)),
-            onCommit: (n) =>
-                save(widget.options!.copyWith(letterSpacing: n.round())),
-          ),
-          ReaderOptionSlider(
-            sliderKey: const Key('reader-reading-speed'),
-            label: label.optionsReadingSpeed,
-            value: options.readingSpeedWpm.toDouble(),
-            min: 100,
-            max: 600,
-            divisions: 20,
-            format: label.optionsWpmValue,
-            onCommit: (n) =>
-                save(widget.options!.copyWith(readingSpeedWpm: n.round())),
-          ),
-          if (options.weight != 400 ||
-              options.paragraphGap != null ||
-              options.paragraphIndent != 8 ||
-              options.letterSpacing != 0)
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(
-                key: const Key('reader-type-reset'),
-                onPressed: () {
-                  _beforeReset = options;
-                  save(options.copyWith(resetType: true));
-                },
-                child: Text(label.reset),
-              ),
-            )
-          else if (_beforeReset case final previous?)
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(
-                icon: const Icon(Icons.undo_rounded),
-                label: Text(label.undo),
-                onPressed: () => save(
-                  options.copyWith(
-                    weight: previous.weight,
-                    paragraphGap: previous.paragraphGap,
-                    paragraphIndent: previous.paragraphIndent,
-                    letterSpacing: previous.letterSpacing,
-                  ),
-                ),
-              ),
-            ),
-        ],
+        ...fineTuning,
         const Divider(),
         ListenableBuilder(listenable: _sample, builder: _preview),
       ],
@@ -660,20 +784,23 @@ class _ReaderOptionSliderState extends State<ReaderOptionSlider> {
     final divisions = widget.max > widget.min
         ? widget.divisions ?? (widget.max - widget.min).ceil()
         : null;
-    final slider = Slider(
-      key: widget.sliderKey,
-      value: value,
-      min: widget.min,
-      max: widget.max,
-      divisions: divisions,
-      label: widget.icon == null ? null : displayed,
-      semanticFormatterCallback: (n) =>
-          labels.readerOptionSemantics(widget.label, display(n)),
-      onChanged: divisions == null ? null : _update,
-      onChangeEnd: (n) {
-        _update(null);
-        if (n != widget.value) widget.onCommit(n);
-      },
+    final slider = SliderTheme(
+      data: readingSliderTheme(context),
+      child: Slider(
+        key: widget.sliderKey,
+        value: value,
+        min: widget.min,
+        max: widget.max,
+        divisions: divisions,
+        label: widget.icon == null ? null : displayed,
+        semanticFormatterCallback: (n) =>
+            labels.readerOptionSemantics(widget.label, display(n)),
+        onChanged: divisions == null ? null : _update,
+        onChangeEnd: (n) {
+          _update(null);
+          if (n != widget.value) widget.onCommit(n);
+        },
+      ),
     );
     final icon = widget.icon;
     if (icon != null) {

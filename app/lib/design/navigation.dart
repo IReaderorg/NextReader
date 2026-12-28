@@ -551,11 +551,13 @@ class SectionHeader extends StatelessWidget {
     this.count,
     this.icon,
     this.color,
+    this.padding,
   });
   final String title;
   final int? count;
   final IconData? icon;
   final Color? color;
+  final EdgeInsetsGeometry? padding;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -567,10 +569,12 @@ class SectionHeader extends StatelessWidget {
     return Semantics(
       header: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.lg,
-          vertical: Space.sm,
-        ),
+        padding:
+            padding ??
+            const EdgeInsets.symmetric(
+              horizontal: Space.lg,
+              vertical: Space.sm,
+            ),
         child: Row(
           children: [
             if (icon != null) ...[

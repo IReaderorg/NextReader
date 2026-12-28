@@ -2,6 +2,9 @@
 
 ## Integrated working changes · unverified
 
+- Linked image chapters use the download queue first. When a chapter exceeds offline limits or cannot be stored, compatible sources can open the online page viewer after permission review. Ambiguous chapter titles require manual selection. Online pages do not count as an offline download. Paused jobs stay paused.
+- The video player uses a themed file picker, a filled seek track and larger playback controls with compact layouts for small screens. Device and browser checks are pending.
+
 - Browse → Available includes installed sources, updates and confirmed removal. The overflow menu contains repository and local file setup. Saving an address stays local. Review one destination inline or confirm all enabled repositories before connecting. A successful review survives tab switches in the same unlocked session. If refresh fails, previous rows for an unchanged repository stay visible for retry, with installs and updates blocked until a fresh review.
 
 - Library, Details, Reader, source management, global search, Settings and Downloads reuse Material 3 controls. Preserve the narrow layout, large text, RTL, keyboard and E-Ink cases in the [screen inventory](docs/engineering/ireader-screen-coverage.md).

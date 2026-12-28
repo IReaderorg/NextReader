@@ -195,6 +195,8 @@ class ReaderTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final ink = colors.surface == colors.surfaceContainerHighest;
     final selected = edition;
     final choose = onEdition;
     String label(ReaderEdition value) => switch (value) {
@@ -203,6 +205,13 @@ class ReaderTopBar extends StatelessWidget {
       ReaderEdition.interleaved => s.optionsBilingualInterleaved,
       ReaderEdition.sideBySide => s.optionsBilingualSideBySide,
     };
+    final bar = theme.appBarTheme;
+    final customBar =
+        bar.backgroundColor != null && bar.backgroundColor != colors.surface;
+    final surface = customBar
+        ? bar.backgroundColor!
+        : colors.surfaceContainerLow;
+    final foreground = bar.foregroundColor ?? colors.onSurface;
     final subtitle =
         counter ??
         (selected != null && choose != null
@@ -210,16 +219,15 @@ class ReaderTopBar extends StatelessWidget {
                 label(selected),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.appBarTheme.foregroundColor,
-                ),
+                style: theme.textTheme.labelMedium?.copyWith(color: foreground),
               )
             : null);
-    final bar = theme.appBarTheme;
     final viewport = MediaQuery.sizeOf(context);
-    final titleStyle = subtitle == null && viewport.width >= Space.tablet
-        ? bar.titleTextStyle ?? theme.textTheme.titleLarge
-        : theme.textTheme.titleMedium;
+    final titleStyle =
+        (subtitle == null && viewport.width >= Space.tablet
+                ? bar.titleTextStyle ?? theme.textTheme.titleLarge
+                : theme.textTheme.titleMedium)
+            ?.copyWith(fontWeight: FontWeight.w600);
     final minimum = viewport.height < 460
         ? kToolbarHeight
         : bar.toolbarHeight ?? kToolbarHeight;
@@ -231,7 +239,7 @@ class ReaderTopBar extends StatelessWidget {
             .toDouble();
     final heading = MetadataLabel(
       title,
-      style: titleStyle?.copyWith(color: bar.foregroundColor),
+      style: titleStyle?.copyWith(color: foreground),
     );
     final caption = subtitle == null
         ? heading
@@ -243,8 +251,9 @@ class ReaderTopBar extends StatelessWidget {
               // A long page counter can otherwise wrap below the AppBar's
               // hit area when the edition selector shares the title slot.
               DefaultTextStyle.merge(
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: bar.foregroundColor,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: bar.foregroundColor ?? colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -256,9 +265,15 @@ class ReaderTopBar extends StatelessWidget {
       height: height + MediaQuery.paddingOf(context).top,
       child: AppBar(
         toolbarHeight: height,
+        backgroundColor: surface,
+        foregroundColor: foreground,
+        elevation: ink ? 0 : 4,
         scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: colors.shadow.withValues(alpha: .4),
+        shape: readingTopBarShape(context),
         leading: const BackButton(),
-        titleSpacing: 0,
+        titleSpacing: Space.xs,
         title: selected == null || choose == null
             ? caption
             : PopupMenuButton<ReaderEdition>(
@@ -283,6 +298,7 @@ class ReaderTopBar extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Flexible(child: caption),
+                      const SizedBox(width: Space.xs),
                       Icon(
                         Icons.arrow_drop_down_rounded,
                         semanticLabel: counter == null ? null : label(selected),
@@ -308,7 +324,24 @@ class ReaderTopBar extends StatelessWidget {
             isSelected: bookmarked,
             selectedIcon: bookmarkBusy
                 ? null
-                : const Icon(Icons.bookmark_rounded),
+                : DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: customBar
+                          ? foreground.withValues(alpha: .16)
+                          : colors.secondaryContainer,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(
+                        Icons.bookmark_rounded,
+                        size: 20,
+                        color: customBar
+                            ? foreground
+                            : colors.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
             icon: bookmarkBusy
                 ? Semantics(
                     liveRegion: true,
@@ -324,6 +357,7 @@ class ReaderTopBar extends StatelessWidget {
             tooltip: s.readerActions,
             icon: const Icon(Icons.more_vert_rounded),
           ),
+          const SizedBox(width: Space.xs),
         ],
       ),
     );
@@ -548,15 +582,23 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final ink = colors.surface == colors.surfaceContainerHighest;
     final search = widget.search;
     return Material(
-      color: theme.colorScheme.surface,
+      color: colors.surfaceContainerLow,
+      shape: readingTopBarShape(context, radius: 20),
+      clipBehavior: Clip.antiAlias,
+      elevation: ink ? 0 : 3,
+      shadowColor: colors.shadow.withValues(alpha: .35),
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Space.sm,
-            vertical: Space.xs,
+          padding: const EdgeInsets.fromLTRB(
+            Space.sm,
+            Space.xs,
+            Space.sm,
+            Space.sm,
           ),
           child: ListenableBuilder(
             listenable: search,
@@ -926,6 +968,8 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     final labels = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final short = MediaQuery.sizeOf(context).height < 460;
+    final largeText = MediaQuery.textScalerOf(context).scale(12) > 16;
     final canSwitch =
         widget.jumpToChapter != null && widget.count > 1 && widget.seek != null;
     final chapters = canSwitch && !_withinChapter;
@@ -952,69 +996,72 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
             widget.previous,
           ),
         Expanded(
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(trackHeight: 6),
-            child: Listener(
-              onPointerCancel: (_) {
-                if (_scrubbing) _cancelScrub();
-              },
-              child: Semantics(
-                label: chapters ? labels.chapters : labels.progress,
-                child: ListenableBuilder(
-                  listenable: chapters ? _drag : _positionChanges,
-                  builder: (_, _) => Slider(
-                    key: Key(
-                      chapters ? 'reader-chapter-slider' : 'reader-progress',
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: showSteps ? 0 : Space.sm),
+            child: SliderTheme(
+              data: readingSliderTheme(context),
+              child: Listener(
+                onPointerCancel: (_) {
+                  if (_scrubbing) _cancelScrub();
+                },
+                child: Semantics(
+                  label: chapters ? labels.chapters : labels.progress,
+                  child: ListenableBuilder(
+                    listenable: chapters ? _drag : _positionChanges,
+                    builder: (_, _) => Slider(
+                      key: Key(
+                        chapters ? 'reader-chapter-slider' : 'reader-progress',
+                      ),
+                      value:
+                          (_drag.value ??
+                                  (chapters
+                                      ? widget.index / last
+                                      : widget.progress.value))
+                              .clamp(0.0, 1.0),
+                      divisions: chapters && last <= 100 ? last : null,
+                      onChangeStart: widget.seek == null
+                          ? null
+                          : (_) {
+                              _scrubbing =
+                                  mounted &&
+                                  ModalRoute.isCurrentOf(context) != false;
+                              if (_scrubbing) autoScroll?.stop();
+                            },
+                      semanticFormatterCallback: (candidate) => chapters
+                          ? labels.chapterPosition(
+                              preview(candidate) + 1,
+                              widget.count,
+                            )
+                          : labels.readerProgressPercent(
+                              (candidate * 100).round(),
+                            ),
+                      onChanged: widget.seek == null
+                          ? null
+                          : (n) {
+                              if (!_scrubbing) return;
+                              _drag.value = n;
+                              if (chapters) _headingIndex.value = preview(n);
+                            },
+                      onChangeEnd: widget.seek == null
+                          ? null
+                          : (n) {
+                              // Slider callbacks can outlive the chapter or the
+                              // track geometry where this interaction started.
+                              if (!_scrubbing) return;
+                              _cancelScrub();
+                              if (ModalRoute.isCurrentOf(context) == false) {
+                                return;
+                              }
+                              if (!chapters) {
+                                widget.seek?.call(n);
+                                return;
+                              }
+                              final target = preview(n);
+                              if (target != widget.index) {
+                                widget.jumpToChapter?.call(target);
+                              }
+                            },
                     ),
-                    value:
-                        (_drag.value ??
-                                (chapters
-                                    ? widget.index / last
-                                    : widget.progress.value))
-                            .clamp(0.0, 1.0),
-                    divisions: chapters && last <= 100 ? last : null,
-                    onChangeStart: widget.seek == null
-                        ? null
-                        : (_) {
-                            _scrubbing =
-                                mounted &&
-                                ModalRoute.isCurrentOf(context) != false;
-                            if (_scrubbing) autoScroll?.stop();
-                          },
-                    semanticFormatterCallback: (candidate) => chapters
-                        ? labels.chapterPosition(
-                            preview(candidate) + 1,
-                            widget.count,
-                          )
-                        : labels.readerProgressPercent(
-                            (candidate * 100).round(),
-                          ),
-                    onChanged: widget.seek == null
-                        ? null
-                        : (n) {
-                            if (!_scrubbing) return;
-                            _drag.value = n;
-                            if (chapters) _headingIndex.value = preview(n);
-                          },
-                    onChangeEnd: widget.seek == null
-                        ? null
-                        : (n) {
-                            // Slider callbacks can outlive the chapter or the
-                            // track geometry where this interaction started.
-                            if (!_scrubbing) return;
-                            _cancelScrub();
-                            if (ModalRoute.isCurrentOf(context) == false) {
-                              return;
-                            }
-                            if (!chapters) {
-                              widget.seek?.call(n);
-                              return;
-                            }
-                            final target = preview(n);
-                            if (target != widget.index) {
-                              widget.jumpToChapter?.call(target);
-                            }
-                          },
                   ),
                 ),
               ),
@@ -1031,10 +1078,19 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
       valueListenable: _headingIndex,
       builder: (context, target, _) {
         final name = widget.titleAt?.call(target) ?? widget.chapterTitle;
-        final ink = canSwitch
-            ? colors.onSecondaryContainer
+        final pillBackground = chapters
+            ? colors.secondaryContainer
+            : colors.primaryContainer;
+        final pillInk = canSwitch
+            ? (chapters
+                  ? colors.onSecondaryContainer
+                  : colors.onPrimaryContainer)
             : colors.onSurfaceVariant;
-        final positionStyle = theme.textTheme.labelMedium?.copyWith(color: ink);
+        final positionStyle = theme.textTheme.labelMedium?.copyWith(
+          color: pillInk,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        );
         final ratio = Text(
           labels.chapterRatio(target + 1, widget.count),
           semanticsLabel: labels.chapterPosition(target + 1, widget.count),
@@ -1059,7 +1115,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                 },
               );
         return Padding(
-          padding: const EdgeInsetsDirectional.only(start: Space.md),
+          padding: const EdgeInsetsDirectional.only(start: Space.xs),
           child: Row(
             children: [
               Expanded(
@@ -1067,26 +1123,31 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                   name.isNotEmpty
                       ? name
                       : labels.bookOrdinal(labels.formatNumber(target + 1)),
-                  style: theme.textTheme.titleSmall,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface,
+                  ),
                 ),
               ),
-              if (canSwitch)
+              if (canSwitch) ...[
+                const SizedBox(width: Space.sm),
                 ConstrainedBox(
                   constraints: const BoxConstraints(
                     minHeight: Space.target,
-                    maxWidth: 152,
+                    maxWidth: 168,
                   ),
                   child: Tooltip(
                     message: chapters
                         ? labels.readerSeekText
                         : labels.readerSeekChapter,
-                    child: TextButton.icon(
+                    child: TextButton(
                       style: TextButton.styleFrom(
-                        foregroundColor: ink,
-                        backgroundColor: colors.secondaryContainer,
+                        foregroundColor: pillInk,
                         visualDensity: VisualDensity.standard,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: Space.md,
+                        minimumSize: const Size(0, Space.target),
+                        padding: EdgeInsets.zero,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: Space.pill,
                         ),
                       ),
                       onPressed: () {
@@ -1096,20 +1157,38 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                           _withinChapter = !_withinChapter;
                         });
                       },
-                      icon: Icon(
-                        chapters
-                            ? Icons.menu_book_rounded
-                            : Icons.subject_rounded,
-                        size: 18,
+                      child: ReadingPillBadge(
+                        backgroundColor: pillBackground,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              chapters
+                                  ? Icons.menu_book_rounded
+                                  : Icons.subject_rounded,
+                              size: 15,
+                              color: pillInk,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(child: position),
+                            if (!largeText) ...[
+                              const SizedBox(width: Space.xs),
+                              Icon(
+                                Icons.swap_horiz_rounded,
+                                size: 14,
+                                color: pillInk.withValues(alpha: .72),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                      label: position,
                     ),
                   ),
-                )
-              else if (widget.count > 1)
+                ),
+              ] else if (widget.count > 1)
                 Flexible(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                    padding: const EdgeInsets.symmetric(horizontal: Space.sm),
                     child: ratio,
                   ),
                 ),
@@ -1119,23 +1198,23 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
       },
     );
 
+    final scrubber = widget.seek == null
+        ? null
+        : DecoratedBox(
+            decoration: readingTrayDecoration(context),
+            child: autoScroll == null
+                ? progressSlider
+                : AutomaticScrollBar(
+                    controller: autoScroll,
+                    progress: progressSlider,
+                  ),
+          );
+
     final progress = Column(
       mainAxisSize: MainAxisSize.min,
-      children: [
-        heading,
-        if (widget.seek != null)
-          if (autoScroll == null)
-            progressSlider
-          else
-            AutomaticScrollBar(
-              controller: autoScroll,
-              progress: progressSlider,
-            ),
-      ],
+      children: [heading, ?scrubber],
     );
 
-    final short = MediaQuery.sizeOf(context).height < 460;
-    final largeText = MediaQuery.textScalerOf(context).scale(12) > 16;
     final count =
         1 +
         (widget.onListen == null ? 0 : 1) +
@@ -1144,6 +1223,11 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     Widget actions(BuildContext context, BoxConstraints box) {
       final slot = box.maxWidth / count;
       final captions = slot >= 70 && !largeText && !short;
+      final captionStyle =
+          (slot >= 110
+                  ? theme.textTheme.labelMedium
+                  : theme.textTheme.labelSmall)
+              ?.copyWith(fontWeight: FontWeight.w500);
       Widget action({
         Key? key,
         required IconData icon,
@@ -1165,12 +1249,12 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
             // Desktop density otherwise subtracts from the minimum itself.
             visualDensity: VisualDensity.standard,
             minimumSize: const Size.square(Space.target),
-            padding: const EdgeInsets.symmetric(
-              vertical: Space.xs,
+            padding: EdgeInsets.symmetric(
+              vertical: captions ? 6 : Space.xs,
               horizontal: Space.xs,
             ),
             shape: const RoundedRectangleBorder(borderRadius: Space.control),
-            textStyle: theme.textTheme.labelSmall,
+            textStyle: captionStyle,
           ),
           child: Semantics(
             label: active == null ? tooltip : labels.autoScroll,
@@ -1258,43 +1342,56 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     }
 
     return ReadingBottomBar(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          Space.sm,
-          Space.xs,
-          Space.sm,
-          Space.sm,
-        ),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final shortcuts = LayoutBuilder(builder: actions);
-            // Leave a phone-width track for the heading, seek mode and arrows.
-            // The sheet itself can be narrower than the app window.
-            final slot =
-                Space.target + (short || largeText ? Space.xs : Space.section);
-            final width = slot * count;
-            if (box.maxWidth >= 540 && box.maxWidth - width - Space.sm >= 320) {
-              return Row(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final horizontal = box.maxWidth < 360 || short ? Space.sm : Space.md;
+          final innerWidth = box.maxWidth - horizontal * 2;
+          final dock = ReadingControlTray(
+            padding: const EdgeInsets.all(Space.xs),
+            child: LayoutBuilder(builder: actions),
+          );
+          // Stack progress above the action dock on normal windows so long
+          // chapter titles, the scrubber and full action labels breathe.
+          // Only collapse side-by-side in short landscape viewports.
+          final compactSlot = Space.target + Space.xs;
+          final compactWidth = compactSlot * count + Space.sm;
+          if (short &&
+              innerWidth >= 540 &&
+              innerWidth - compactWidth - Space.sm >= 320) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                horizontal,
+                Space.xs,
+                horizontal,
+                Space.sm,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(child: progress),
                   const SizedBox(width: Space.sm),
-                  SizedBox(
-                    width: width,
-                    child: Material(
-                      color: colors.surfaceContainer,
-                      borderRadius: Space.card,
-                      child: shortcuts,
-                    ),
-                  ),
+                  SizedBox(width: compactWidth, child: dock),
                 ],
-              );
-            }
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [progress, shortcuts],
+              ),
             );
-          },
-        ),
+          }
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              horizontal,
+              Space.sm,
+              horizontal,
+              Space.md,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                progress,
+                const SizedBox(height: Space.sm),
+                dock,
+              ],
+            ),
+          );
+        },
       ),
     );
   }

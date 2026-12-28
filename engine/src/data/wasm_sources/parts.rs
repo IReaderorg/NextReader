@@ -63,54 +63,92 @@ struct Reference {
     alt: Option<String>,
 }
 
-fn plan(pages: Vec<WasmChapterPageContent>) -> Result<(String, Vec<Reference>), Failure> {
+// Visit the original order before the offline text join loses the distinction
+// between plain text and HTML. A streaming plan does not acquire download rights.
+pub(super) enum Piece<'a> {
+    Text {
+        value: &'a str,
+        html: bool,
+    },
+    Image {
+        url: String,
+        path: &'a str,
+        alt: Option<String>,
+    },
+}
+
+pub(super) fn visit(
+    pages: Vec<WasmChapterPageContent>,
+    image_limit: usize,
+    mut emit: impl FnMut(u32, Piece<'_>) -> Result<(), Failure>,
+) -> Result<(), Failure> {
     if pages.len() > MAX_PARTS {
         return Err(Failure::Limit);
     }
-    let mut text = String::new();
-    let mut images = Vec::new();
+    let mut images = 0;
     for (sequence, page) in pages.into_iter().enumerate() {
         match page.kind.as_str() {
             "text" | "html" if page.url.is_none() && page.alt.is_none() => {
-                let Some(part) = page
+                let plain = page
                     .text
                     .as_deref()
-                    .into_iter()
-                    .chain(page.html.as_deref())
                     .map(str::trim)
-                    .find(|s| !s.is_empty())
-                else {
-                    continue;
-                };
-                let separator = if text.is_empty() { "" } else { "\n\n" };
-                if part.len() > MAX_DOWNLOAD_BYTES.saturating_sub(text.len() + separator.len()) {
-                    return Err(Failure::Limit);
+                    .filter(|s| !s.is_empty());
+                let html = page.kind == "html" || plain.is_none();
+                if let Some(value) = plain.or_else(|| {
+                    page.html.as_deref().map(str::trim).filter(|s| !s.is_empty())
+                }) {
+                    emit(sequence as u32, Piece::Text { value, html })?;
                 }
-                text.push_str(separator);
-                text.push_str(part);
             }
             "image_url" if page.text.is_none() && page.html.is_none() => {
-                if images.len() >= MAX_IMAGES
-                    || page.alt.as_ref().is_some_and(|s| s.len() > MAX_ALT)
-                {
+                if images >= image_limit || page.alt.as_ref().is_some_and(|s| s.len() > MAX_ALT) {
                     return Err(Failure::Limit);
                 }
                 let url = page.url.ok_or(Failure::Invalid)?;
-                validate_public_https_url(&url).map_err(|_| Failure::Invalid)?;
+                let parsed = validate_public_https_url(&url).map_err(|_| Failure::Invalid)?;
                 // Some sites copy signed locations into the alternative text.
                 let alt = page
                     .alt
                     .filter(|s| !s.trim().is_empty() && !s.contains("://"));
-                images.push(Reference {
-                    sequence: sequence as u32,
-                    text_offset: text.len() as u32,
-                    url,
-                    alt,
-                });
+                emit(
+                    sequence as u32,
+                    Piece::Image {
+                        path: parsed.path(),
+                        url,
+                        alt,
+                    },
+                )?;
+                images += 1;
             }
             _ => return Err(Failure::Invalid),
         }
     }
+    Ok(())
+}
+
+fn plan(pages: Vec<WasmChapterPageContent>) -> Result<(String, Vec<Reference>), Failure> {
+    let mut text = String::new();
+    let mut images = Vec::new();
+    visit(pages, MAX_IMAGES, |sequence, piece| {
+        match piece {
+            Piece::Text { value, .. } => {
+                let separator = if text.is_empty() { "" } else { "\n\n" };
+                if value.len() > MAX_DOWNLOAD_BYTES.saturating_sub(text.len() + separator.len()) {
+                    return Err(Failure::Limit);
+                }
+                text.push_str(separator);
+                text.push_str(value);
+            }
+            Piece::Image { url, alt, .. } => images.push(Reference {
+                sequence,
+                text_offset: text.len() as u32,
+                url,
+                alt,
+            }),
+        }
+        Ok(())
+    })?;
     if text.is_empty() && images.is_empty() {
         return Err(Failure::Invalid);
     }

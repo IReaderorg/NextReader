@@ -35,6 +35,7 @@ import 'preferences_sheet.dart';
 import 'reader_backdrop.dart';
 import 'reader_chapter.dart';
 import 'chapter_illustrations.dart';
+import 'source_illustrated_action.dart' show linkedIllustratedReader;
 import 'image_viewer.dart';
 import 'chapter_prompt.dart';
 import 'reader_load_view.dart';
@@ -1579,6 +1580,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   ({SourceIssue issue, bool localOnly, bool following, bool translated})?
   _failedTurn;
+  Widget? _onlineChapter;
   int generation = 0;
   bool chrome = true;
   Completer<void>? _leaving;
@@ -2435,6 +2437,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _focus = focus;
       showOriginal = focus != null;
       _failedTurn = null;
+      _onlineChapter = null;
     });
     _syncActivity();
     bool current() => mounted && revision == generation;
@@ -2475,6 +2478,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           if (!identical(downloads.library, widget.library)) {
             throw const SourceFailure(SourceIssue.changed);
           }
+          Widget? online;
           await downloads.readNow(
             widget.book.id,
             target,
@@ -2482,9 +2486,27 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             missing: SourceIssue.backupMissing,
             expectedSourceId: widget.book.sourceId,
             checkedHeading: latest,
+            openPages: (link, source) async {
+              if (!active()) return false;
+              online = await linkedIllustratedReader(
+                registry: downloads.registry,
+                library: downloads.library,
+                link: link,
+                source: source,
+                bookId: widget.book.id,
+                ordinal: target,
+                title: latest.title,
+                current: active,
+              );
+              return online != null;
+            },
           );
           if (!current()) return;
           if (!active()) throw const SourceFailure(SourceIssue.cancelled);
+          if (online != null) {
+            setState(() => _onlineChapter = online);
+            return;
+          }
         }
         if (!mounted || revision != generation) return;
       }
@@ -3360,6 +3382,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_onlineChapter case final reader?) return reader;
     final last = index == _chapterCount - 1;
     final part = displayed;
     // Loading temporarily masks the controls. Never change the reader's

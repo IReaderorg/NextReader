@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -68,14 +69,19 @@ void main() {
   ) async {
     await tester.pumpWidget(const MaterialApp(home: Scaffold()));
     final html = playerDocument(tester.element(find.byType(Scaffold)), null);
-    final reply = await tester.runAsync(
+    Future<List<String>?> timing(int item, int sequence) => tester.runAsync(
       () => _probe(
         html,
         'nextreader.text:1:',
-        request: '{"action":"embedded","value":{"id":1,"slot":-2}}',
+        request: jsonEncode({
+          'action': 'embedded',
+          'value': {'id': 1, 'slot': -2, 'item': item, 'sequence': sequence},
+        }),
       ),
     );
-    expect(reply, ['nextreader.text:1:[0,0]']);
+    expect(await timing(1, 0), ['nextreader.text:1:invalid']);
+    expect(await timing(0, 1), ['nextreader.text:1:invalid']);
+    expect(await timing(0, 0), ['nextreader.text:1:[0,0]']);
   });
 
   testWidgets('a seek settling in a hidden document stays paused on return', (
@@ -148,6 +154,8 @@ Future<List<String>> _probe(
       result.complete(received);
     } else if (text.startsWith(prefix)) {
       received.add(text);
+      // Rejected requests have one terminal reply and no trailing end marker.
+      if (text == '${prefix}invalid') result.complete(received);
     }
   }
 
@@ -165,15 +173,16 @@ Future<List<String>> _probe(
 // Intercept the synthetic element before src is assigned. The frame's CSP
 // also has no loopback permission. Only the decoder commands are real.
 const _fakeDecoder = r'''
-const fake = {src:'', loads:0, plays:0, at:0, error:null};
+const fake = {src:'', loads:0, plays:0, at:0, state:0, error:null};
 const element = document.getElementById('video');
 Object.defineProperties(element, {
   src:{set(value) {fake.src = value;}},
   currentSrc:{get() {return fake.src;}},
+  readyState:{get() {return fake.state;}},
   currentTime:{get() {return fake.at;}, set(value) {fake.at = value;}},
   duration:{value:90},
   error:{get() {return fake.error;}},
-  load:{value() {fake.loads++; fake.error = null; fake.at = 0;}},
+  load:{value() {fake.loads++; fake.error = null; fake.at = 0; fake.state = 0;}},
   play:{value() {fake.plays++; return Promise.resolve();}},
   pause:{value() {}}
 });
@@ -186,6 +195,10 @@ try {
     fake.error = {};
     element.dispatchEvent(new Event('error'));
   };
+  const metadata = () => {
+    fake.state = element.HAVE_METADATA;
+    element.dispatchEvent(new Event('loadedmetadata'));
+  };
   const stream = fake.src;
   fail();
   // The initial error can precede the platform handoff. Repeated view
@@ -197,14 +210,17 @@ try {
   if (!stream || fake.loads !== 1) throw Error();
   send('retryRedirect', 0);
   send('retryRedirect', 0);
+  // An event from the failed load must not consume the pending resume.
   element.dispatchEvent(new Event('loadedmetadata'));
+  if (fake.at !== 0 || fake.plays !== 0) throw Error();
+  metadata();
   if (fake.src !== stream || fake.loads !== 2 || fake.plays !== 1 ||
       fake.at !== 12.5) throw Error();
   parent.postMessage('nextreader.status:resumed', '*');
   send('pause');
   fail();
   send('retryRedirect', 0);
-  element.dispatchEvent(new Event('loadedmetadata'));
+  metadata();
   if (fake.src !== stream || fake.loads !== 3 || fake.plays !== 1 ||
       fake.at !== 12.5) throw Error();
   parent.postMessage('nextreader.status:paused', '*');

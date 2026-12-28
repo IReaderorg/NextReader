@@ -32,6 +32,40 @@ typedef IllustratedRequest<T> = ({
   Future<void> Function() cancel,
 });
 
+typedef IllustratedLink = ({int bookId, int revision, int ordinal});
+typedef OpenIllustrations = ({
+  IllustratedPlan? plan,
+  IllustratedProgress? progress,
+  bool cached,
+});
+
+/// The exact remote chapter chosen in a catalog or a reviewed library link.
+/// An empty origin list permits a cache-only lookup, never a network request.
+abstract interface class SelectedIllustratedSource
+    implements IllustratedSource, IllustratedPageLookup {
+  IllustratedRequest<OpenIllustrations> openIllustratedChapter(
+    Source source,
+    Uri book,
+    RemoteChapter chapter, {
+    required IllustratedLink? link,
+    required List<String> approvedOrigins,
+    required bool adultConsent,
+    required bool privateReading,
+    required bool Function() current,
+  });
+
+  @override
+  IllustratedRequest<Uint8List> requestIllustratedImage(
+    Source source,
+    Uri book,
+    String chapter,
+    String page, {
+    required List<String> approvedOrigins,
+    required bool Function() approved,
+    bool trim = false,
+  });
+}
+
 /// A session grants anonymous header and selected page-list lookups only.
 /// Image requests and saving remain separate reader decisions.
 abstract interface class IllustratedLookup {

@@ -266,18 +266,13 @@ impl VideoAsset {
             .map_err(|_| DENIED)?;
         self.check()?;
         let stream = stream::open(
-            url,
+            &url,
             range,
             subtitle.is_some(),
             format,
             self.quality.audio_only,
             self.quality.live && !self.quality.seekable && subtitle.is_none(),
-            &|target| {
-                if subtitle.is_some_and(|i| !self.caption_current(i)) {
-                    return Err(EXPIRED.into());
-                }
-                self.redirect(target, active)
-            },
+            &redirect::FileRoute::new(self, &url, subtitle, active),
         )?;
         // Recheck before releasing any bytes. No install lock spans network I/O.
         if !active() {

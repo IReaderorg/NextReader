@@ -11,6 +11,7 @@ import 'package:nextreader/design/controls.dart'
     show ActionTile, MetadataLabel, SettingsGroup, notify;
 import 'package:nextreader/design/navigation.dart' show SectionHeader;
 import 'package:nextreader/design/reader_tabs.dart';
+import 'package:nextreader/design/reading_bottom_bar.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
@@ -229,7 +230,11 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         fonts?.active?.name ??
         (settings.serif ? serifReaderFamily : sansReaderFamily);
     return [
-      SectionHeader(strings.readerPresets, color: colors.primary),
+      SectionHeader(
+        strings.readerPresets,
+        color: colors.primary,
+        padding: const EdgeInsets.symmetric(vertical: Space.sm),
+      ),
       SizedBox(
         height: Space.sm * 2 + 4 * scale,
         child: LayoutBuilder(
@@ -292,7 +297,14 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
                       color: selected
                           ? colors.secondaryContainer
                           : colors.surfaceContainerLow,
-                      borderRadius: Space.control,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: Space.control,
+                        side: BorderSide(
+                          color: selected
+                              ? colors.primary.withValues(alpha: .35)
+                              : readingOverlayBorderColor(context, alpha: .32),
+                        ),
+                      ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         key: Key('reader-preset-${preset.id.name}'),
@@ -452,9 +464,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     final strings = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return [
-      SectionHeader(strings.translationSettingsTitle, color: colors.primary),
-      _KeepSettings(child: readerTranslationControls()),
+    final advancedTranslation = <Widget>[
       SwitchListTile.adaptive(
         key: const Key('reader-save-translations'),
         contentPadding: EdgeInsets.zero,
@@ -476,37 +486,6 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
           () => settings.update(applyGlossaryToTranslations: enabled),
         ),
       ),
-      SwitchListTile.adaptive(
-        key: const Key('reader-show-translation'),
-        contentPadding: EdgeInsets.zero,
-        title: Text(strings.chapterLanguageShow),
-        subtitle: Text(strings.chapterLanguageShowHint),
-        value:
-            widget.isTranslationVisible?.call() ??
-            settings.showTranslatedContent,
-        onChanged: (enabled) {
-          widget.displayTranslation?.call(enabled);
-          savePreference(
-            context,
-            () => settings.update(showTranslatedContent: enabled),
-          );
-        },
-      ),
-      SwitchListTile.adaptive(
-        contentPadding: EdgeInsets.zero,
-        title: Text(strings.bilingualMode),
-        subtitle: Text(strings.translationBilingualHint),
-        value: settings.bilingualMode,
-        onChanged: (v) =>
-            savePreference(context, () => settings.update(bilingualMode: v)),
-      ),
-      if (settings.bilingualMode) ...[
-        const SizedBox(height: Space.xs),
-        Text(strings.optionsBilingualLayout, style: theme.textTheme.labelLarge),
-        const SizedBox(height: Space.xs),
-        _bilingualChoices(context),
-        const SizedBox(height: Space.sm),
-      ],
       SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
         title: Text(strings.translationAutoNext),
@@ -562,10 +541,98 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
               glossary: glossary,
             ),
           ),
-      SectionHeader(strings.displaySettings, color: colors.primary),
+    ];
+    final displayControls = <Widget>[
       if (widget.navigation != null)
         ...ReaderNavigationControls.displayOptions(context, settings),
       ...settings.displayControls(context, padding: EdgeInsets.zero),
+    ];
+    return [
+      SectionHeader(
+        strings.translationSettingsTitle,
+        color: colors.primary,
+        padding: const EdgeInsets.symmetric(vertical: Space.sm),
+      ),
+      ReadingControlTray(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.md,
+          vertical: Space.xs,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _KeepSettings(child: readerTranslationControls()),
+            SwitchListTile.adaptive(
+              key: const Key('reader-show-translation'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.chapterLanguageShow),
+              subtitle: Text(strings.chapterLanguageShowHint),
+              value:
+                  widget.isTranslationVisible?.call() ??
+                  settings.showTranslatedContent,
+              onChanged: (enabled) {
+                widget.displayTranslation?.call(enabled);
+                savePreference(
+                  context,
+                  () => settings.update(showTranslatedContent: enabled),
+                );
+              },
+            ),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.bilingualMode),
+              subtitle: Text(strings.translationBilingualHint),
+              value: settings.bilingualMode,
+              onChanged: (v) => savePreference(
+                context,
+                () => settings.update(bilingualMode: v),
+              ),
+            ),
+            if (settings.bilingualMode) ...[
+              const SizedBox(height: Space.xs),
+              Text(
+                strings.optionsBilingualLayout,
+                style: theme.textTheme.labelLarge,
+              ),
+              const SizedBox(height: Space.xs),
+              _bilingualChoices(context),
+              const SizedBox(height: Space.sm),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: Space.sm),
+      CollapsibleSettingsCard(
+        storageId: 'reader-section-translation-advanced',
+        icon: Icons.translate_rounded,
+        title: strings.advanced,
+        subtitle: strings.translationManage,
+        searchLabels: [
+          strings.advanced,
+          strings.chapterLanguageSave,
+          strings.chapterLanguageGlossary,
+          strings.translationAutoNext,
+          strings.autoTranslateNextChapter,
+          strings.readTranslatedText,
+          strings.translationManage,
+          if (widget.bookId != null && widget.bookTitle != null) ...[
+            strings.glossary,
+            strings.manageTextReplacements,
+          ],
+        ],
+        children: advancedTranslation,
+      ),
+      const SizedBox(height: Space.sm),
+      CollapsibleSettingsCard(
+        storageId: 'reader-section-display',
+        icon: Icons.display_settings_rounded,
+        title: strings.displaySettings,
+        searchLabels: [
+          strings.displaySettings,
+          for (final item in displayControls) ..._labels(context, item),
+        ],
+        children: displayControls,
+      ),
     ];
   }
 
@@ -577,7 +644,11 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         settings: settings,
       ).sections(context))
         if (row is ReaderBackdropChoice) _KeepSettings(child: row) else row,
-      SectionHeader(context.l10n.theme, color: theme.colorScheme.primary),
+      SectionHeader(
+        context.l10n.theme,
+        color: theme.colorScheme.primary,
+        padding: const EdgeInsets.symmetric(vertical: Space.sm),
+      ),
       AppearanceChoices(
         value: settings.palette,
         onChanged: (v) => settings.update(palette: v),
@@ -699,6 +770,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         SectionHeader(
           context.l10n.readingFlowActiveFont,
           color: colors.primary,
+          padding: const EdgeInsets.symmetric(vertical: Space.sm),
         ),
         ListTile(
           title: name(activeCustom?.name ?? activeFamily, activeFamily),
@@ -710,6 +782,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         context.l10n.readerPopularFonts,
         color: colors.primary,
         count: filteredBuiltins.length,
+        padding: const EdgeInsets.symmetric(vertical: Space.sm),
       ),
       if (filteredBuiltins.isEmpty)
         Text(context.l10n.noMatchesFound)
@@ -768,54 +841,62 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     );
   }
 
-  Widget _sheet(BuildContext context, bool reduced) => CallbackShortcuts(
-    bindings: {
-      const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
-          _findSetting(context),
-      const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () =>
-          _findSetting(context),
-    },
-    child: Focus(
-      focusNode: _sheetFocus,
-      autofocus: true,
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: ReaderTabs(
-                  tabs: [
-                    for (final name in _tabNames(context.l10n)) Tab(text: name),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: context.l10n.searchSettings,
-                icon: const Icon(Icons.search_rounded),
-                onPressed: () => _findSetting(context),
-              ),
-              const CloseButton(),
-            ],
-          ),
-          const Divider(height: 1),
-          Expanded(
-            child: TabBarView(
-              physics: reduced ? const NeverScrollableScrollPhysics() : null,
-              children: [
-                for (var tab = 0; tab < _pages; tab++)
-                  _KeepSettings(
-                    child: ListenableBuilder(
-                      listenable: _sections[tab],
-                      builder: (context, _) => StatefulBuilder(
-                        builder: (context, refresh) =>
-                            _page(context, tab, refresh),
-                      ),
+  Widget _sheet(BuildContext context, bool reduced) => CollapsibleSettingsScope(
+    collapseSecondary: true,
+    child: CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+            _findSetting(context),
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () =>
+            _findSetting(context),
+      },
+      child: Focus(
+        focusNode: _sheetFocus,
+        autofocus: true,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ReaderTabs(
+                      fill: true,
+                      tabs: [
+                        for (final name in _tabNames(context.l10n))
+                          Tab(text: name),
+                      ],
                     ),
                   ),
-              ],
+                  IconButton(
+                    tooltip: context.l10n.searchSettings,
+                    icon: const Icon(Icons.search_rounded),
+                    onPressed: () => _findSetting(context),
+                  ),
+                  const CloseButton(),
+                ],
+              ),
             ),
-          ),
-        ],
+            const Divider(height: 1),
+            Expanded(
+              child: TabBarView(
+                physics: reduced ? const NeverScrollableScrollPhysics() : null,
+                children: [
+                  for (var tab = 0; tab < _pages; tab++)
+                    _KeepSettings(
+                      child: ListenableBuilder(
+                        listenable: _sections[tab],
+                        builder: (context, _) => StatefulBuilder(
+                          builder: (context, refresh) =>
+                              _page(context, tab, refresh),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

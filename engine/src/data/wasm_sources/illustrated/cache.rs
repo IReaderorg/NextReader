@@ -21,7 +21,10 @@ struct Pending {
     cancelled: Arc<AtomicBool>,
 }
 
-pub(super) struct Metadata(pub(super) Arc<AtomicBool>);
+pub(super) struct Metadata {
+    pub(super) cancelled: Arc<AtomicBool>,
+    pub(super) reading: Option<super::selected::Reading>,
+}
 
 impl Metadata {
     pub(super) fn start(
@@ -39,7 +42,7 @@ impl Metadata {
             extractors: Vec::new(),
             cancelled: Arc::clone(&cancelled),
         });
-        Ok(Self(cancelled))
+        Ok(Self { cancelled, reading: None })
     }
 
     pub(super) fn pin(&self, id: &str) -> Result<(), String> {
@@ -47,14 +50,14 @@ impl Metadata {
         self.current()?;
         let pending = active
             .iter_mut()
-            .find(|p| Arc::ptr_eq(&p.cancelled, &self.0))
+            .find(|p| Arc::ptr_eq(&p.cancelled, &self.cancelled))
             .ok_or(STALE)?;
         pending.extractors.push(id.to_owned());
         Ok(())
     }
 
     pub(super) fn current(&self) -> Result<(), String> {
-        if self.0.load(Ordering::Acquire) {
+        if self.cancelled.load(Ordering::Acquire) {
             return Err("source.cancelled".into());
         }
         Ok(())
@@ -64,7 +67,7 @@ impl Metadata {
 impl Drop for Metadata {
     fn drop(&mut self) {
         let mut active = DISCOVERY.lock().unwrap_or_else(|e| e.into_inner());
-        active.retain(|p| !Arc::ptr_eq(&p.cancelled, &self.0));
+        active.retain(|p| !Arc::ptr_eq(&p.cancelled, &self.cancelled));
     }
 }
 

@@ -1600,6 +1600,15 @@ pub fn wasm_source_identity(
     wasm_sources::identity::suggestions(&dir, &selection, &book_url)
 }
 
+pub fn wasm_illustrated_open_chapter(
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    request: crate::domain::illustrated::IllustratedChapterRequest,
+) -> Result<crate::domain::illustrated::IllustratedChapterOpen, String> {
+    wasm_sources::illustrated::selected::open(&db, &dir, &selection, &request)
+}
+
 pub fn wasm_illustrated_index(
     dir: String,
     selection: WasmSourceSelection,
@@ -1714,8 +1723,25 @@ pub fn wasm_illustrated_read_page(
     selection: WasmSourceSelection,
     request: IllustratedRead,
 ) -> Result<Vec<u8>, String> {
+    illustrated_page_variant(dir, selection, request, false)
+}
+
+pub fn wasm_illustrated_read_trimmed_page(
+    dir: String,
+    selection: WasmSourceSelection,
+    request: IllustratedRead,
+) -> Result<Vec<u8>, String> {
+    illustrated_page_variant(dir, selection, request, true)
+}
+
+fn illustrated_page_variant(
+    dir: String,
+    selection: WasmSourceSelection,
+    request: IllustratedRead,
+    trim: bool,
+) -> Result<Vec<u8>, String> {
     let started = std::time::Instant::now();
-    let result = wasm_sources::illustrated::read_image(&dir, &selection, &request);
+    let result = wasm_sources::illustrated::read_variant(&dir, &selection, &request, trim);
     if request.consent {
         wasm_sources::health::record(
             &dir,

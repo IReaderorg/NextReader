@@ -215,18 +215,18 @@ pub(in crate::data::wasm_sources) fn caption_format(
 }
 
 pub(super) fn open(
-    url: Url,
+    url: &Url,
     range: Option<&str>,
     subtitle: bool,
     hint: Option<&str>,
     audio: bool,
     live: bool,
-    redirect: &Redirect<'_>,
+    route: &super::redirect::FileRoute<'_>,
 ) -> Result<VideoStream, String> {
     let kind = if subtitle {
-        caption_format(&url, hint).ok_or(UNSUPPORTED)?
+        caption_format(url, hint).ok_or(UNSUPPORTED)?
     } else {
-        format(&url, hint, audio).ok_or(UNSUPPORTED)?
+        format(url, hint, audio).ok_or(UNSUPPORTED)?
     };
     let (mime, limit) = if subtitle {
         let mime = match kind {
@@ -242,8 +242,9 @@ pub(super) fn open(
             VIDEO_BYTES,
         )
     };
+    let redirect = |target: &Url| route.follow(target);
     if live && !subtitle {
-        return broadcast(url, mime, range, redirect);
+        return broadcast(url.clone(), mime, range, &redirect);
     }
     let accept = if subtitle {
         "text/vtt, application/x-subrip, application/srt, text/srt, text/x-ssa, text/x-ass, text/plain, application/octet-stream"
@@ -257,7 +258,7 @@ pub(super) fn open(
     // Progressive playback and downloads can keep a single response open
     // for hours. The blocking client still bounds connection and idle reads.
     let deadline = subtitle.then_some(Duration::from_secs(45));
-    let response = get(&client, url.clone(), accept, range, deadline, redirect)?;
+    let response = get(&client, url.clone(), accept, range, deadline, &redirect)?;
     let headers = response.headers();
     let supplied = content_type(headers)?;
     if headers.contains_key(TRANSFER_ENCODING)
@@ -274,9 +275,12 @@ pub(super) fn open(
         return Err(UNSUPPORTED.into());
     }
     // A strong validator is scoped to its resource. Two servers may use the
-    // same ETag for different bytes. Preserve existing direct-file identities.
+    // same ETag for different bytes. An uninterrupted Archive replica chain
+    // stays bound to the original selected file in the download identity.
     let final_url = response.url();
-    let moved = (final_url.origin() != url.origin() || final_url.path() != url.path()).then(|| {
+    let moved = (!route.follows_original_file()
+        && (final_url.origin() != url.origin() || final_url.path() != url.path()))
+    .then(|| {
         (
             final_url.origin().ascii_serialization(),
             final_url.path().to_owned(),

@@ -1,11 +1,15 @@
 //! Static descriptors run offline. Online chapter lookups and page images
 //! use separate, explicit grants. No raw asset URL crosses the API.
 mod cache;
+mod disk;
 mod download;
 mod fetch;
 pub mod index;
+mod legacy;
+mod preview;
 pub mod progress;
 mod prose;
+pub mod selected;
 
 pub(in crate::data) use download::approved_download;
 
@@ -41,6 +45,11 @@ pub(super) fn revoke(dir: &str, id: Option<&str>) {
     cache::cancel_pending(dir, id);
     index::revoke(dir, id);
     cache::revoke(dir, id);
+    // A transient app lock cancels reads, but does not clear offline pages.
+    // A targeted change (including sign-out) forgets that source's previews.
+    if let Some(source) = id {
+        disk::purge(dir, Some(&preview::scope(source)));
+    }
 }
 
 struct Page {
@@ -68,6 +77,8 @@ struct Session {
     cancelled: Arc<AtomicBool>,
     reads: cache::PageReads,
     images: cache::Images,
+    linked: Option<selected::Link>,
+    preview: Option<preview::Preview>,
 }
 
 fn id(value: &impl serde::Serialize) -> Result<String, String> {
@@ -127,7 +138,7 @@ impl Source {
     ) -> Result<Option<String>, String> {
         let runtime = host().for_source(&self.grant.source_id)?;
         let mut ctx = SourceContext::new(self.grant.policy.clone());
-        ctx.cancelled = Arc::clone(&request.0);
+        ctx.cancelled = Arc::clone(&request.cancelled);
         let mut query = Request {
             work_key: self.work.clone(),
             ..Default::default()
@@ -219,7 +230,7 @@ impl Source {
         }
         let runtime = host().for_source(&self.grant.source_id)?;
         let mut ctx = SourceContext::new(self.grant.policy.clone());
-        ctx.cancelled = Arc::clone(&request.0);
+        ctx.cancelled = Arc::clone(&request.cancelled);
         let mut query = Request {
             work_key: self.work.clone(),
             part_key: Some(part.key.clone()),
@@ -556,6 +567,9 @@ fn describe(
     if let Some(active) = lookup {
         active.current()?;
     }
+    let preview = request.reading.as_ref().and_then(|reading| {
+        preview::Preview::for_plan(reading, &chapter, &pages, &descriptors, prose.omitted)
+    });
     cache::remember(
         Session {
             binding,
@@ -571,6 +585,8 @@ fn describe(
             cancelled: Arc::new(AtomicBool::new(false)),
             reads: cache::PageReads::default(),
             images: cache::Images::default(),
+            linked: request.reading.as_ref().and_then(|r| r.link.clone()),
+            preview,
         },
         request,
     )?;
@@ -639,6 +655,15 @@ pub fn read_image(
     selection: &WasmSourceSelection,
     request: &crate::domain::illustrated::IllustratedRead,
 ) -> Result<Vec<u8>, String> {
+    read_variant(dir, selection, request, false)
+}
+
+pub(crate) fn read_variant(
+    dir: &str,
+    selection: &WasmSourceSelection,
+    request: &crate::domain::illustrated::IllustratedRead,
+    trim: bool,
+) -> Result<Vec<u8>, String> {
     let session = approved_session(
         dir,
         selection,
@@ -661,6 +686,17 @@ pub fn read_image(
         &session.cancelled
     };
     let bytes = fetch::page(&session, dir, selection, &request.page_id, page, cancelled)?;
+    // The unmodified preview remains shared with normal and mixed pages.
+    let bytes = if trim && !cancelled.load(Ordering::Acquire) {
+        let trimmed = crate::data::chapter_images::borders(bytes);
+        session.grant.current()?;
+        if let Some(source) = &page.extractor {
+            session.extractors.get(source).ok_or(STALE)?.current()?;
+        }
+        trimmed
+    } else {
+        bytes
+    };
     // A cached read can race a close even on clients without an operation ID.
     if session.cancelled.load(Ordering::Acquire) || cancelled.load(Ordering::Acquire) {
         return Err("source.cancelled".into());

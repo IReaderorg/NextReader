@@ -57,7 +57,7 @@ fn owner(dir: &str, selection: &WasmSourceSelection, book: &str) -> Result<Strin
     id(&("illustrated-index/v1", dir, selection, book))
 }
 
-fn allowed(source: &Source) -> Result<Vec<String>, String> {
+pub(super) fn allowed(source: &Source) -> Result<Vec<String>, String> {
     let origins = &source.grant.policy.approved_origins;
     if origins.is_empty() || origins.len() > MAX_ORIGINS {
         return Err(DENIED.into());
@@ -114,7 +114,7 @@ pub(super) struct Lookup<'a> {
 }
 
 impl<'a> Lookup<'a> {
-    fn new(job: &'a Job, kind: &'a str) -> Self {
+    pub(super) fn new(job: &'a Job, kind: &'a str) -> Self {
         Self {
             job,
             kind,

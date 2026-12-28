@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/bridge/wire.dart' as wire;
 import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/linked_library.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/downloads/download_services.dart';
@@ -97,6 +98,13 @@ class _Pictures extends _Catalog {
     calls.add(chapter.title);
     return sourcePreviewText([if (chapter.title == 'Summer') _text, _picture]);
   }
+}
+
+class _PageQueue extends QueueProbe implements PendingDownloadIndex {
+  Set<int> pending = {};
+
+  @override
+  Future<Set<int>> pendingChapters(int bookId) async => pending;
 }
 
 class _Local extends PreviewLibrary {
@@ -474,6 +482,102 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('linked picture reads wait for the complete worker copy', (
+    tester,
+  ) async {
+    final library = _Local();
+    final catalog = _Pictures();
+    final saved = await _seed(library, catalog);
+    final queue = _PageQueue();
+    final service = await _show(tester, library, catalog, queue: queue);
+    queue.onAdd = () async {
+      expect((await library.headingAt(saved.id, 1))!.available, isFalse);
+      await library.storeLinked(
+        saved.id,
+        0,
+        1,
+        catalog.chapters[1].url,
+        'Complete worker copy',
+      );
+      return const DownloadSnapshot(revision: 1);
+    };
+    await service.readNow(saved.id, 1, () => true);
+    await service.readNow(saved.id, 1, () => true);
+    expect(queue.adds.single.$2, [1]);
+    expect(catalog.calls, ['Summer']);
+    expect((await library.headingAt(saved.id, 1))!.available, isTrue);
+  });
+
+  testWidgets('an oversized image chapter can open page by page', (
+    tester,
+  ) async {
+    final library = _Local();
+    final catalog = _Pictures();
+    final saved = await _seed(library, catalog);
+    final queue = _PageQueue()
+      ..response = DownloadSnapshot(
+        revision: 2,
+        jobs: [
+          DownloadJob(
+            bookId: saved.id,
+            title: saved.title,
+            total: 1,
+            completed: 0,
+            state: DownloadState.failed,
+            failure: DownloadFailure.content,
+          ),
+        ],
+      );
+    final service = await _show(tester, library, catalog, queue: queue);
+    var opened = false;
+    await service.readNow(
+      saved.id,
+      1,
+      () => true,
+      openPages: (link, source) async {
+        expect(link.sourceId, source.id);
+        expect(link.mapped, contains(1));
+        opened = true;
+        return true;
+      },
+    );
+    expect(opened, isTrue);
+    expect((await library.headingAt(saved.id, 1))!.available, isFalse);
+    expect(queue.adds.single.$2, [1]);
+  });
+
+  testWidgets('a paused illustrated download stays paused on reader open', (
+    tester,
+  ) async {
+    final library = _Local();
+    final catalog = _Pictures();
+    final saved = await _seed(library, catalog);
+    final queue = _PageQueue()
+      ..pending = {1}
+      ..response = DownloadSnapshot(
+        revision: 1,
+        jobs: [
+          DownloadJob(
+            bookId: saved.id,
+            title: saved.title,
+            total: 1,
+            completed: 0,
+            state: DownloadState.paused,
+          ),
+        ],
+      );
+    final service = await _show(tester, library, catalog, queue: queue);
+    await expectLater(
+      service.readNow(saved.id, 1, () => true),
+      throwsA(isA<SourceFailure>().having(
+        (e) => e.issue, 'reason', SourceIssue.illustratedChapter,
+      )),
+    );
+    expect(queue.adds, isEmpty);
+    expect(queue.actions, isEmpty);
+    expect(queue.starts, 0);
+  });
 
   testWidgets(
     'a changed link cannot approve an illustrated download or persist a partial read',

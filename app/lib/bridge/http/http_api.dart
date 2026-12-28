@@ -101,6 +101,7 @@ final class HttpApiClient {
     'read_chapter_image': 4 * _mib,
     'read_trimmed_chapter_image': 4 * _mib,
     'wasm_illustrated_read_page': 4 * _mib,
+    'wasm_illustrated_read_trimmed_page': 4 * _mib,
     'wasm_illustrated_image': 4 * _mib,
     'export_notebook': 2 * _mib,
     'export_book': 128 * _mib,
@@ -3692,6 +3693,19 @@ Future<ProviderIdentity?> wasmSourceIdentity({
   return value == null ? null : _one(value, ProviderIdentity.fromJson);
 }
 
+Future<IllustratedChapterOpen> wasmIllustratedOpenChapter({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required IllustratedChapterRequest request,
+}) async {
+  final value = await httpApiClient.call('wasm_illustrated_open_chapter', {
+    'selection': selection.toJson(),
+    'request': request.toJson(),
+  });
+  return _one(value, IllustratedChapterOpen.fromJson);
+}
+
 Future<IllustratedIndex> wasmIllustratedIndex({
   required String dir,
   required WasmSourceSelection selection,
@@ -3795,6 +3809,17 @@ Future<IllustratedPlan> wasmIllustratedPlan({
   });
   return _one(value, IllustratedPlan.fromJson);
 }
+
+Future<Uint8List> wasmIllustratedReadTrimmedPage({
+  required String dir,
+  required WasmSourceSelection selection,
+  required IllustratedRead request,
+}) async => _unb64(
+  await httpApiClient.call('wasm_illustrated_read_trimmed_page', {
+    'selection': selection.toJson(),
+    'request': request.toJson(),
+  }),
+);
 
 Future<Uint8List> wasmIllustratedReadPage({
   required String dir,

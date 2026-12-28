@@ -239,6 +239,7 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
 
   Widget _slider(BuildContext context, double? drag, Widget? _) {
     final s = context.l10n;
+    final colors = Theme.of(context).colorScheme;
     final value = drag ?? (_last == 0 ? 0.0 : _current / _last);
     int number(double at) => (at * _last).round() + 1;
     final shown = number(value);
@@ -246,7 +247,13 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
     final count = Text(
       ratio,
       semanticsLabel: s.imageReaderPage(shown, _last + 1),
-      style: Theme.of(context).textTheme.labelLarge,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+        color: _last == 0
+            ? colors.onSurfaceVariant
+            : colors.onSecondaryContainer,
+        fontWeight: FontWeight.w600,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
@@ -254,18 +261,21 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
     return Row(
       children: [
         Expanded(
-          child: Slider(
-            key: const Key('reader-image-pages'),
-            value: value,
-            divisions: _last < 40 ? _last : null,
-            label: ratio,
-            semanticFormatterCallback: (v) =>
-                s.imageReaderPage(number(v), _last + 1),
-            onChanged: (v) => _drag.value = v,
-            onChangeEnd: (v) {
-              _drag.value = null;
-              if (widget.isActive()) seek(number(v) - 1);
-            },
+          child: SliderTheme(
+            data: readingSliderTheme(context),
+            child: Slider(
+              key: const Key('reader-image-pages'),
+              value: value,
+              divisions: _last < 40 ? _last : null,
+              label: ratio,
+              semanticFormatterCallback: (v) =>
+                  s.imageReaderPage(number(v), _last + 1),
+              onChanged: (v) => _drag.value = v,
+              onChangeEnd: (v) {
+                _drag.value = null;
+                if (widget.isActive()) seek(number(v) - 1);
+              },
+            ),
           ),
         ),
         if (MediaQuery.sizeOf(context).width >= 340)
@@ -273,10 +283,22 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
             message: s.imageReaderJump,
             child: TextButton(
               key: const Key('reader-story-jump'),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.standard,
+                minimumSize: const Size(0, Space.target),
+                padding: EdgeInsets.zero,
+                shape: const RoundedRectangleBorder(borderRadius: Space.pill),
+              ),
               onPressed: jumpToPage,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 72),
-                child: count,
+                constraints: const BoxConstraints(maxWidth: 88),
+                child: ReadingPillBadge(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Space.md,
+                    vertical: 6,
+                  ),
+                  child: count,
+                ),
               ),
             ),
           )
@@ -295,44 +317,58 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
     final s = context.l10n;
     final first = _current == 0;
     final last = _current == _last;
+    final compact = MediaQuery.sizeOf(context).width < 360;
+    final horizontal = compact ? Space.sm : Space.md;
     return ReadingBottomBar(
-      child: Directionality(
-        textDirection: widget.rtl ? TextDirection.rtl : TextDirection.ltr,
-        child: Row(
-          children: [
-            IconButton(
-              key: const Key('reader-chapters'),
-              tooltip: s.chapters,
-              onPressed: widget.onChapters,
-              icon: const Icon(Icons.format_list_bulleted_rounded),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          horizontal,
+          Space.sm,
+          horizontal,
+          Space.md,
+        ),
+        child: ReadingControlTray(
+          padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+          child: Directionality(
+            textDirection: widget.rtl ? TextDirection.rtl : TextDirection.ltr,
+            child: Row(
+              children: [
+                IconButton(
+                  key: const Key('reader-chapters'),
+                  tooltip: s.chapters,
+                  onPressed: widget.onChapters,
+                  icon: const Icon(Icons.format_list_bulleted_rounded),
+                ),
+                IconButton(
+                  tooltip: first ? s.previousChapter : s.imageReaderPrevious,
+                  onPressed: first && widget.firstChapter
+                      ? null
+                      : () => step(false),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 20),
+                ),
+                Expanded(
+                  child: ValueListenableBuilder<double?>(
+                    valueListenable: _drag,
+                    builder: _slider,
+                  ),
+                ),
+                IconButton(
+                  tooltip: !last
+                      ? s.nextPage
+                      : widget.lastChapter
+                      ? s.bookFinish
+                      : s.nextChapter,
+                  onPressed: () => step(true),
+                  icon: Icon(
+                    last && widget.lastChapter
+                        ? Icons.done_rounded
+                        : Icons.arrow_forward_rounded,
+                    size: 20,
+                  ),
+                ),
+              ],
             ),
-            IconButton(
-              tooltip: first ? s.previousChapter : s.imageReaderPrevious,
-              onPressed: first && widget.firstChapter
-                  ? null
-                  : () => step(false),
-              icon: const Icon(Icons.arrow_back_rounded),
-            ),
-            Expanded(
-              child: ValueListenableBuilder<double?>(
-                valueListenable: _drag,
-                builder: _slider,
-              ),
-            ),
-            IconButton(
-              tooltip: !last
-                  ? s.nextPage
-                  : widget.lastChapter
-                  ? s.bookFinish
-                  : s.nextChapter,
-              onPressed: () => step(true),
-              icon: Icon(
-                last && widget.lastChapter
-                    ? Icons.done_rounded
-                    : Icons.arrow_forward_rounded,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

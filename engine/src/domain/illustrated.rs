@@ -39,6 +39,34 @@ pub struct IllustratedChapter {
     pub direction: Option<String>,
 }
 
+/// Select one catalog row. For a saved book all three link fields are
+/// required together. No approved origins means a strictly local lookup.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IllustratedChapterRequest {
+    pub book_url: String,
+    pub chapter_url: String,
+    pub chapter_title: String,
+    pub book_id: Option<u32>,
+    pub link_revision: Option<u32>,
+    pub ordinal: Option<u32>,
+    pub operation_id: String,
+    pub approved_origins: Vec<String>,
+    pub consent: bool,
+    pub adult_consent: bool,
+    pub private_reading: bool,
+}
+
+/// An offline miss leaves the plan empty. A cached plan can serve only
+/// local bytes. Renewing it online requires a separate approved request.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IllustratedChapterOpen {
+    pub plan: Option<IllustratedPlan>,
+    pub progress: Option<IllustratedProgress>,
+    pub cached: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IllustratedPlan {

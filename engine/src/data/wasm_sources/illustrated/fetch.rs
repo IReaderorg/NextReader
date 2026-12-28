@@ -194,7 +194,22 @@ pub(super) fn page(
     if let Some(bytes) = session.images.get(page_id, now()?) {
         return Ok(bytes.to_vec());
     }
-    let (bytes, expires) = load(session, dir, selection, page, grant, cancelled, None)?;
+    if let Some(preview) = &session.preview {
+        if let Some(bytes) = preview.read(dir, &page.key) {
+            current(session, grant, page.track.expires_at)?;
+            if cancelled.load(Ordering::Acquire) {
+                return Err(CANCELLED.into());
+            }
+            session.images.put(page_id, &bytes, None);
+            return Ok(bytes);
+        }
+        // A local handle carries no network rights, even if an installed
+        // source could produce another plan for this same chapter.
+        if preview.offline {
+            return Err("source.unavailable".into());
+        }
+    }
+    let (bytes, expires, ttl) = load(session, dir, selection, page, grant, cancelled, None)?;
     if cancelled.load(Ordering::Acquire) {
         return Err(CANCELLED.into());
     }
@@ -210,6 +225,10 @@ pub(super) fn page(
         return Err(CANCELLED.into());
     }
     current(session, grant, expires)?;
+    if let Some(preview) = &session.preview {
+        preview.save(dir, &page.key, &png, ttl as u64, cancelled);
+        current(session, grant, expires)?;
+    }
     session.images.put(page_id, &png, expires);
     Ok(png)
 }
@@ -248,6 +267,7 @@ impl Batch<'_> {
         current(session, grant, page.track.expires_at)?;
         let cancelled = Arc::clone(&self.job.0);
         load(session, dir, selection, page, grant, &cancelled, Some(self))
+            .map(|(bytes, expires, _)| (bytes, expires))
     }
 }
 
@@ -259,7 +279,7 @@ fn load(
     grant: &Grant,
     cancelled: &Arc<AtomicBool>,
     batch: Option<&mut Batch<'_>>,
-) -> Result<(Vec<u8>, Option<u64>), String> {
+) -> Result<(Vec<u8>, Option<u64>, usize), String> {
     let resolved = resolve(
         session,
         dir,
@@ -334,6 +354,7 @@ fn load(
         cancelled,
         saving: batch.is_some(),
         remaining: AtomicUsize::new(limit),
+        ttl: AtomicUsize::new(MAX_TTL),
     };
     // Empty jar, no cover grants, and strictly same-origin redirects. Even a
     // different approved image host may not receive this asset's signed path.
@@ -378,7 +399,46 @@ fn load(
         batch.remaining = batch.remaining.checked_sub(spent).ok_or(LIMIT)?;
         current(session, grant, expires)?;
     }
-    Ok((bytes, expires))
+    Ok((bytes, expires, wire.ttl.load(Ordering::Relaxed)))
+}
+
+const MAX_TTL: usize = 7 * 24 * 60 * 60;
+
+// This is an additional restriction on an already retainable page. Neither
+// HTTP caching headers nor a redirected response can confer download rights.
+fn preview_lifetime(headers: &[(String, String)]) -> usize {
+    let mut age = 0;
+    let mut ttl = MAX_TTL;
+    let mut expires = false;
+    let mut explicit = false;
+    for (key, value) in headers {
+        if key.eq_ignore_ascii_case("cache-control") {
+            for part in value.split(',') {
+                let (name, field) = part.trim().split_once('=').unwrap_or((part.trim(), ""));
+                match name.trim().to_ascii_lowercase().as_str() {
+                    "no-store" | "no-cache" | "private" => return 0,
+                    "max-age" => {
+                        ttl = ttl.min(field.trim().trim_matches('"').parse().unwrap_or(0));
+                        explicit = true;
+                    }
+                    _ => {}
+                }
+            }
+        } else if key.eq_ignore_ascii_case("age") {
+            age = age.max(value.trim().parse().unwrap_or(MAX_TTL));
+        } else if key.eq_ignore_ascii_case("expires") {
+            expires = true;
+        } else if key.eq_ignore_ascii_case("set-cookie")
+            || (key.eq_ignore_ascii_case("pragma") && value.eq_ignore_ascii_case("no-cache"))
+            || (key.eq_ignore_ascii_case("vary")
+                && value.split(',').any(|name| matches!(
+                    name.trim().to_ascii_lowercase().as_str(), "*" | "authorization" | "cookie"
+                )))
+        {
+            return 0;
+        }
+    }
+    if expires && !explicit { 0 } else { ttl.saturating_sub(age) }
 }
 
 struct Wire<'a> {
@@ -389,6 +449,7 @@ struct Wire<'a> {
     cancelled: &'a AtomicBool,
     saving: bool,
     remaining: AtomicUsize,
+    ttl: AtomicUsize,
 }
 
 impl HttpTransport for Wire<'_> {
@@ -426,6 +487,9 @@ impl HttpTransport for Wire<'_> {
                 "source.unsupported" => UNSUPPORTED,
                 _ => NETWORK,
             })?;
+        if !self.saving && self.session.preview.is_some() {
+            self.ttl.fetch_min(preview_lifetime(&response.headers), Ordering::Relaxed);
+        }
         self.remaining
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
                 n.checked_sub(response.body.len())

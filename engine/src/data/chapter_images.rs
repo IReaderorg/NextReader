@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 
 mod layout;
 mod trim;
+pub(super) use trim::borders;
 pub(super) use layout::{SCHEMA as LAYOUT_SCHEMA, initial_rtl_layout};
 pub(crate) use layout::{book_layout, save_book_layout};
 

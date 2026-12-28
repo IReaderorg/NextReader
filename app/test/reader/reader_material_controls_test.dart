@@ -248,6 +248,12 @@ void main() {
     await tester.tap(find.byTooltip(s.readerSeekText));
     await tester.pumpAndSettle();
     expect(
+      tester.getRect(chapters).top,
+      greaterThanOrEqualTo(tester.getRect(slider).bottom),
+    );
+    tester.view.physicalSize = const Size(720, 400);
+    await tester.pumpAndSettle();
+    expect(
       tester.getRect(chapters).right,
       lessThanOrEqualTo(tester.getRect(slider).left),
     );

@@ -89,6 +89,26 @@ class _SettingList {
           }
           return;
         }
+        // Expand any collapsed section card inside this row when revealing
+        // a matched section or nested setting from search.
+        var expandedAny = false;
+        void expandCards(Element element) {
+          if (element is StatefulElement &&
+              element.state is CollapsibleSettingsCardState) {
+            final card = element.state as CollapsibleSettingsCardState;
+            if (!card.expanded) {
+              card.expand();
+              expandedAny = true;
+            }
+          }
+          element.visitChildElements(expandCards);
+        }
+
+        target.visitChildElements(expandCards);
+        if (expandedAny) {
+          await WidgetsBinding.instance.endOfFrame;
+          if (!current() || !target.mounted) return;
+        }
         // A grouped control (for example typography) can fill several screens.
         // Look only inside this mounted group for its visible subheading.
         BuildContext? heading;
@@ -144,10 +164,29 @@ extension _ReaderSettingsSearch on _PreferencesSheetState {
   List<String> _labels(BuildContext context, Widget row) {
     final s = context.l10n;
     final item = row is _KeepSettings ? row.child : row;
+    if (item is CollapsibleSettingsCard) {
+      return item.searchLabels.isNotEmpty ? item.searchLabels : [item.title];
+    }
+    if (item is ReadingControlTray) {
+      final found = <String>[];
+      void collect(Widget node) {
+        if (node is Column) {
+          for (final child in node.children) {
+            collect(child);
+          }
+        } else {
+          found.addAll(_labels(context, node));
+        }
+      }
+
+      collect(item.child);
+      return found;
+    }
     if (item is ReaderTypeControls) {
       return [
         s.fontSize,
         s.font,
+        s.typography,
         s.lineHeight,
         s.fontWeight,
         s.paragraphSpacing,

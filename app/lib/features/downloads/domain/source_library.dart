@@ -296,6 +296,7 @@ class SourceLibrary {
     String? expectedSourceId,
     String? expectedTitle,
     ChapterInfo? checkedHeading,
+    Future<bool> Function(ActiveBookLink, Source, RemoteChapter)? openPages,
   }) async {
     if (!active()) return;
     final generation = _libraryGeneration;
@@ -328,7 +329,38 @@ class SourceLibrary {
     if (!active()) return;
     if (_disposed || generation != _libraryGeneration) throw _missingSource;
     final entry = _authorized(link.sourceId, chapter.url);
-    final text = await catalog.read(entry.source, chapter);
+    Future<void> showPages() async {
+      if (openPages == null) {
+        throw const SourceFailure(SourceIssue.illustratedChapter);
+      }
+      final owner = (await library.bookLinks(id)).active;
+      if (!active()) return;
+      if (_disposed || generation != _libraryGeneration) throw _missingSource;
+      if (owner == null ||
+          owner.sourceId != entry.source.id ||
+          owner.revision != link.revision ||
+          !owner.mapped.contains(index)) {
+        throw const SourceFailure(SourceIssue.changed);
+      }
+      _recheck(entry, chapter.url);
+      final opened = await openPages(owner, entry.source, chapter);
+      if (!active()) return;
+      _recheck(entry, chapter.url);
+      if (generation != _libraryGeneration) throw _missingSource;
+      if (!opened) throw const SourceFailure(SourceIssue.illustratedChapter);
+    }
+
+    // Reading a comic never starts, resumes or waits for an offline job.
+    if (entry.source.illustratedOnly) return showPages();
+    final String text;
+    try {
+      text = await catalog.read(entry.source, chapter);
+    } on SourceFailure catch (error) {
+      // Legacy and mixed catalogs may disclose images only on chapter access.
+      if (error.issue != SourceIssue.illustratedChapter) rethrow;
+      if (!active()) return;
+      return showPages();
+    }
     if (!active()) return;
     if (_disposed || generation != _libraryGeneration) throw _missingSource;
     _recheck(entry, chapter.url);
@@ -348,7 +380,12 @@ class SourceLibrary {
     await registry.load();
     if (!active() || _disposed) return;
     final entry = registry.find(sourceId);
-    if (entry == null || !entry.enabled || entry.source.adult) return;
+    if (entry == null ||
+        !entry.enabled ||
+        entry.source.adult ||
+        entry.source.illustratedOnly) {
+      return;
+    }
     await queue.load();
     bool allowed() =>
         !_disposed &&

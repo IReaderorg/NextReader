@@ -3,8 +3,9 @@ part of 'source_illustrated_action.dart';
 /// Only matching library links participate in illustrated checkpoints.
 /// Chapter bodies, grants, layout overrides and plan IDs stay on this route.
 class _IllustratedOnlineReader extends StatefulWidget {
-  const _IllustratedOnlineReader(this.selection);
+  const _IllustratedOnlineReader(this.selection, {this.requested});
   final _IllustratedBook selection;
+  final ({int ordinal, String title})? requested;
 
   @override
   State<_IllustratedOnlineReader> createState() =>
@@ -35,6 +36,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   IllustratedIndex? _resolved;
   Future<void> Function()? _cancelLookup;
   String? _reopenChapter;
+  bool _requestedHandled = false;
+  bool _chooseChapter = false;
   bool get _needsReview =>
       widget.selection.index.token != null && _resolved == null;
   bool get _loading =>
@@ -353,6 +356,35 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       ];
     }
     _lookingUp = false;
+    final requested = widget.requested;
+    if (!_requestedHandled && requested != null) {
+      _requestedHandled = true;
+      // The illustrated index has opaque chapter keys. Its order can differ
+      // from the saved catalog. Never default to the first or last read page.
+      final title = requested.title.trim();
+      final matches = [
+        for (var i = 0; i < _catalog.length; i++)
+          if (title.isNotEmpty && _catalog[i].title.trim() == title) i,
+      ];
+      if (matches.length != 1) {
+        setState(() {
+          _chooseChapter = true;
+          _chapter = requested.ordinal.clamp(0, _catalog.length - 1).toInt();
+          _issue = SourceIssue.chapterMissing;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _chooseChapter) _showChapters();
+        });
+        return;
+      }
+      final target = matches.single;
+      final resume = _progress?.resume;
+      await _open(
+        target,
+        saved: resume?.chapterKey == _catalog[target].key ? resume : null,
+      );
+      return;
+    }
     final reopen = _reopenChapter;
     _reopenChapter = null;
     final saved = reopen == null ? _progress?.resume : _restoring;
@@ -551,6 +583,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     _cancelRequest();
     _retire();
     setState(() {
+      _chooseChapter = false;
       _chapter = index;
       _position = position;
       _restoring = saved;
@@ -1038,6 +1071,16 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         issue: issue,
         approve: reviewed(_approveLookup),
         cancel: reviewed(() => Navigator.pop(context)),
+      );
+    }
+    if (!_expired && _chooseChapter) {
+      return EmptyPanel(
+        title: widget.requested!.title,
+        message: SourceIssue.chapterMissing.label(s),
+        action: FilledButton(
+          onPressed: _showChapters,
+          child: Text(s.chapters),
+        ),
       );
     }
     if (_expired || issue != null) {

@@ -273,6 +273,27 @@ pub(super) fn write_position(
     index: u32,
     progress: f64,
 ) -> rusqlite::Result<usize> {
+    update_position(conn, id, index, progress, false)
+}
+
+/// The caller has just validated the live plan and link in this transaction.
+/// Reading a remote page is history, never evidence of an offline download.
+pub(super) fn write_illustrated_position(
+    tx: &rusqlite::Transaction<'_>,
+    id: u32,
+    index: u32,
+    progress: f64,
+) -> rusqlite::Result<usize> {
+    update_position(tx, id, index, progress, true)
+}
+
+fn update_position(
+    conn: &Connection,
+    id: u32,
+    index: u32,
+    progress: f64,
+    viewed_page: bool,
+) -> rusqlite::Result<usize> {
     // A rapid A -> B -> A within one SQLite tick must not revive the first
     // position revision. Order ties by a microsecond, without carrying forward
     // a future timestamp from a different clock or restored library.
@@ -283,8 +304,8 @@ pub(super) fn write_position(
              THEN last_read + 0.000001
              ELSE unixepoch('subsec') END
          WHERE id=?3 AND EXISTS(
-           SELECT 1 FROM chapters WHERE book_id=books.id AND ordinal=?1 AND available=1)",
-        params![index, progress, id],
+           SELECT 1 FROM chapters WHERE book_id=books.id AND ordinal=?1 AND (available=1 OR ?4))",
+        params![index, progress, id, viewed_page],
     )
 }
 

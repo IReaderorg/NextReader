@@ -84,9 +84,16 @@ String playerDocument(
 :root {
   color-scheme:$mode;
   --bg:${color(scheme.surface)};
+  --surface-low:${color(scheme.surfaceContainerLow)};
   --fg:${color(scheme.onSurface)};
   --detail:${color(scheme.onSurfaceVariant)};
   --container:${color(scheme.surfaceContainer)};
+  --surface-high:${color(scheme.surfaceContainerHigh)};
+  --raised:${color(scheme.surfaceContainerHighest)};
+  --edge:${color(scheme.outlineVariant)};
+  --tray-border:color-mix(in srgb,var(--edge) 38%,transparent);
+  --accent:${color(scheme.primaryContainer)};
+  --on-accent:${color(scheme.onPrimaryContainer)};
   --primary:${color(scheme.primary)};
   --on-primary:${color(scheme.onPrimary)};
   --tonal:${color(scheme.secondaryContainer)};
@@ -115,15 +122,24 @@ button {display:inline-flex;align-items:center;justify-content:center;gap:8px}
 button.primary {background:var(--primary);color:var(--on-primary);padding:10px 24px}
 button.icon {padding:0;width:48px;flex-shrink:0}
 svg {fill:currentColor;flex-shrink:0;width:24px;height:24px}
-#choose {display:grid;place-items:center;flex:1;overflow:auto;padding:20px;text-align:center}
-#choose section {max-width:380px}
-#choose figure {
-  margin:0 auto 20px;display:grid;place-items:center;
-  width:88px;height:88px;border-radius:28px;background:var(--tonal);color:var(--on-tonal)
+#choose {
+  display:grid;place-items:center;flex:1;overflow:auto;padding:20px;text-align:center;
+  background:radial-gradient(ellipse at 50% 44%,var(--container),var(--bg) 70%)
 }
-figure svg {width:44px;height:44px}
-h1 {font-size:1.55rem;font-weight:550;line-height:1.18;margin:0;text-wrap:balance}
-p {color:var(--detail);font-size:.94rem;margin:12px auto 24px;text-wrap:pretty}
+#choose section {max-width:420px;min-width:0;overflow-wrap:anywhere}
+#choose figure {
+  margin:14px auto 32px;display:grid;place-items:center;position:relative;isolation:isolate;
+  width:156px;height:94px;color:var(--on-accent)
+}
+#choose figure::before,#choose figure::after {
+  content:"";position:absolute;inset:0;border-radius:22px;z-index:-1;
+  background:var(--tonal);transform:rotate(-9deg)
+}
+#choose figure::after {background:var(--accent);transform:rotate(4deg)}
+figure svg {width:56px;height:56px;color:var(--primary)}
+h1 {font-size:clamp(1.5rem,4vw,2rem);font-weight:650;letter-spacing:-.025em;line-height:1.18;margin:0;text-wrap:balance}
+p {color:var(--detail);font-size:.94rem;margin:12px auto 26px;line-height:1.55;text-wrap:pretty}
+#open {min-height:54px;padding-inline:28px;font-size:1rem}
 #stage {display:flex;flex:1;min-height:72px;position:relative;background:black}
 video {width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
 video:not([controls]) {touch-action:pan-y pinch-zoom}
@@ -147,22 +163,66 @@ video:not([controls]) {touch-action:pan-y pinch-zoom}
 #seekPreview[data-side=right] {right:6%}
 video::cue {font-family:system-ui,sans-serif;background:rgba(0,0,0,.76);color:white}
 $cueRules
-#tools {background:var(--bg);flex:none;max-height:max(112px,42vh);overflow:auto}
-nav {max-width:1024px;margin:auto;padding:0 12px 8px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
-#timeline {flex:1 0 100%;display:flex;align-items:center;gap:12px;min-width:0;min-height:48px}
+#tools {
+  background:var(--surface-low);border-top:1px solid var(--tray-border);
+  flex:none;max-height:max(116px,44vh);overflow:auto;overscroll-behavior:contain
+}
+nav {
+  max-width:960px;margin:auto;padding:10px 16px 12px;
+  display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap
+}
+#timeline {
+  flex:1 0 100%;display:flex;align-items:center;gap:12px;min-width:0;min-height:48px;
+  background:var(--container);border:1px solid var(--tray-border);
+  border-radius:18px;padding:0 14px
+}
 #rendition {max-width:100%;font-size:.8rem;color:var(--detail);overflow-wrap:anywhere;text-align:center}
 #episodeAction {flex:1 0 100%;min-width:0;text-align:center}
 #nextEpisode {max-width:100%;padding:8px 18px}
 #nextEpisode span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#time,#end {font-size:.8rem;font-variant-numeric:tabular-nums;color:var(--detail)}
+#time,#end {font-size:.82rem;font-variant-numeric:tabular-nums;color:var(--detail);font-weight:600}
+#time {color:var(--primary)}
+#live::before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-inline-end:6px}
 #time,#end,#live {flex:none}
-#live {color:var(--primary);font-weight:550;margin-inline:auto}
+#live {color:var(--primary);font-weight:600;margin-inline:auto}
 input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primary);cursor:pointer}
 #position {flex:1;width:0}
-#transport,#controls {display:flex;align-items:center;justify-content:center;gap:6px;max-width:100%;flex-wrap:wrap}
-#transport button {background:transparent}
-#transport button:hover {background:var(--tonal)}
-#transport #toggle {background:var(--primary);color:var(--on-primary);border-radius:18px}
+@media (forced-colors:none) {
+  #position {
+    appearance:none;--played:0%;background:transparent
+  }
+  #position::-webkit-slider-runnable-track {
+    height:8px;border-radius:99px;
+    background:linear-gradient(to right,var(--primary) var(--played),var(--raised) var(--played))
+  }
+  #position::-moz-range-track {height:8px;border-radius:99px;background:var(--raised)}
+  #position::-moz-range-progress {height:8px;border-radius:99px;background:var(--primary)}
+  #position::-webkit-slider-thumb {
+    appearance:none;width:18px;height:18px;margin-top:-5px;border-radius:50%;
+    background:var(--primary);border:0
+  }
+  #position::-moz-range-thumb {width:18px;height:18px;border:0;border-radius:50%;background:var(--primary)}
+}
+#transport,#controls {
+  display:flex;align-items:center;justify-content:center;gap:6px;max-width:100%;flex-wrap:wrap;
+  background:var(--container);border:1px solid var(--tray-border);
+  border-radius:18px;padding:4px 8px
+}
+#controls:not(:has(> :not([hidden]))) {display:none}
+#transport button {background:transparent;border-radius:14px}
+#transport button:hover {background:var(--tonal);color:var(--on-tonal)}
+#transport #toggle {background:var(--primary);color:var(--on-primary);border-radius:50%;width:52px;height:52px}
+#toggle svg {width:28px;height:28px}
+#transport #back,#transport #forward {background:var(--surface-high);color:var(--fg);border-radius:14px}
+#controls select,#controls button {background:var(--surface-high);border-radius:14px}
+#controls select {font-variant-numeric:tabular-nums}
+#controls button:hover,#controls select:hover,#transport #back:hover,#transport #forward:hover {
+  background:var(--tonal);color:var(--on-tonal)
+}
+@media (prefers-reduced-motion:no-preference) {
+  button {transition:transform 110ms ease-out,background-color 140ms ease-out}
+  button:enabled:active {transform:scale(.96)}
+}
 #volume {width:84px}
 #controls button[aria-pressed=true] {background:var(--tonal);color:var(--on-tonal)}
 #controls select {max-width:min(36vw,14rem);text-overflow:ellipsis}
@@ -173,31 +233,47 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
 #repeatStatus:empty {display:none}
 #speedNotice {flex-basis:100%;text-align:center;overflow-wrap:anywhere;color:var(--detail)}
 #controls select:disabled {opacity:.5;cursor:default}
-#files {display:flex;align-items:center;gap:6px;max-width:100%;flex:1 1 270px;min-width:0}
-#queueToggle {flex:1;min-width:0;padding:0 10px}
+#files {
+  display:flex;align-items:center;gap:6px;max-width:100%;flex:1 1 270px;min-width:0;
+  background:var(--container);border:1px solid var(--tray-border);
+  border-radius:18px;padding:4px 6px
+}
+#queueToggle {flex:1;min-width:0;padding:0 12px;background:var(--surface-high);border-radius:14px}
+#queueCount {font-variant-numeric:tabular-nums;color:var(--primary)}
+#queueToggle[aria-expanded=true] {background:var(--accent);color:var(--on-accent)}
+#fileName {font-weight:600;font-size:.9rem}
 #fileName,#queueName {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
-#queuePanel {display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:680px;margin:auto;padding:8px}
+#queuePanel {
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:680px;margin:0 auto 10px;
+  padding:10px 12px;background:var(--container);border:1px solid var(--tray-border);border-radius:18px
+}
 #queueInfo {flex:1;min-width:0;font-size:.88rem;overflow-wrap:anywhere}
 #queueInfo div:last-child {color:var(--detail)}
 #queueSearch,#queue {flex:1 1 240px;min-width:0;max-width:100%;text-overflow:ellipsis}
-#queueSearch {font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--detail);
-  padding:0 12px;min-height:48px;border-radius:20px}
+#queueSearch {font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--edge);
+  padding:0 12px;min-height:48px;border-radius:14px}
 #queueActions {flex-basis:100%;display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 #notice {padding:12px 16px;max-height:30vh;overflow:auto;background:var(--alert);color:var(--on-alert);text-align:center}
 #notice button {margin-inline-start:8px}
 @media (max-width:650px) {
   #files {flex-basis:100%}
-  #tools nav {padding:0 6px 6px;gap:4px}
-  #timeline {gap:6px}
+  #tools nav {padding:8px 10px 10px;gap:6px}
+  #timeline {gap:8px;padding:0 10px}
   #volume {display:none}
-  #transport,#controls {gap:2px}
+  #transport,#controls {gap:4px;padding:4px 6px}
   #transport {flex:1 0 100%}
+  #controls {flex:1 0 100%}
   #controls select {padding:0 10px}
 }
 @media (max-height:390px) {
   #choose figure {display:none}
-  nav {padding:0 8px 4px;gap:4px}
+  nav {padding:6px 8px 6px;gap:4px}
   #files {flex-basis:180px}
+}
+@media (max-width:360px),(max-height:480px) {
+  #transport #toggle {width:48px;height:48px}
+  #transport {gap:2px}
+  #volume {display:none}
 }
 </style>
 </head>
@@ -207,7 +283,9 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
 <div id="choose" ${local ? '' : 'hidden'}>
   <section>
     <figure aria-hidden="true">
-      <svg viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v14h16V5H4zm5 2 8 5-8 5V7z" fill-rule="evenodd"/></svg>
+      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22"/>
+        <path fill="var(--on-primary)" d="M19 14q0-1 1-.5l15 10q.8.5 0 1l-15 10q-1 .5-1-.5z"/>
+      </svg>
     </figure>
     <h1>${escape(s.listeningLocalMedia)}</h1>
     <p>${escape(s.listeningLocalPrivate)}</p>
@@ -563,6 +641,7 @@ const _mediaScript = r'''
       scrub.min = String(range[0]);
       scrub.max = String(range[1]);
       scrub.value = String(at);
+      paintPosition();
       byId('end').textContent = clock(range[1]);
       scrub.setAttribute('aria-valuetext', clock(at));
     }
@@ -675,7 +754,13 @@ const _mediaScript = r'''
       if (!video.error) play();
     } else command({action:'pause'});
   }
+  function paintPosition() {
+    const span = Number(scrub.max) - Number(scrub.min);
+    const progress = span > 0 ? (scrub.valueAsNumber - Number(scrub.min)) / span : 0;
+    scrub.style.setProperty('--played', (100 * Math.max(0, Math.min(1, progress))) + '%');
+  }
   scrub.oninput = () => {
+    paintPosition();
     scrubbing = true;
     updateSkip();
     const preview = clock(Number(scrub.value));

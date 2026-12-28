@@ -249,6 +249,14 @@ void main() {
       navigation: ReaderNavigationControls.sections,
     );
     await tester.scrollUntilVisible(
+      find.text(labels.margins),
+      180,
+      scrollable: _verticalList(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(labels.margins));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
       find.byIcon(Icons.swap_horiz_rounded),
       180,
       scrollable: _verticalList(),
@@ -391,6 +399,14 @@ void main() {
       await returnToReader();
       expect(find.text(labels.readerPresets).hitTestable(), findsOneWidget);
       expect(transitions, findsNothing);
+      await tester.scrollUntilVisible(
+        find.text(labels.navigationControls),
+        180,
+        scrollable: _verticalList(),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(labels.navigationControls));
+      await tester.pumpAndSettle();
       final label = find.text(labels.pageTransitions);
       await tester.scrollUntilVisible(label, 180, scrollable: _verticalList());
       await tester.pumpAndSettle();
@@ -405,6 +421,59 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(PreferencesSheet), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'reader sheet spaces top tabs evenly and collapses secondary sections until tapped or searched',
+    (tester) async {
+      final settings = ReadingPreferences(null);
+      addTearDown(settings.dispose);
+      final labels = await _open(
+        tester,
+        settings,
+        navigation: ReaderNavigationControls.sections,
+      );
+      final tabBar = tester.widget<TabBar>(find.byType(TabBar));
+      expect(tabBar.isScrollable, isFalse);
+      expect(tabBar.tabAlignment, TabAlignment.fill);
+
+      // Everyday controls are visible immediately; fine-tuning starts collapsed.
+      expect(find.byKey(const Key('reader-font-size')), findsOneWidget);
+      expect(find.byKey(const Key('reader-font-weight')), findsNothing);
+      expect(find.byKey(const Key('reader-autoscroll-speed')), findsNothing);
+
+      // Tapping Typography expands its fine-tuning sliders.
+      await tester.scrollUntilVisible(
+        find.text(labels.typography),
+        180,
+        scrollable: _verticalList(),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(labels.typography));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reader-font-weight')), findsOneWidget);
+
+      // Searching for a collapsed section auto-expands and reveals it.
+      await tester.tap(find.byTooltip(labels.searchSettings));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byType(TextField),
+        ),
+        labels.optionsAutoScrollInterval,
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text(labels.autoScroll), findsOneWidget);
+      expect(
+        find.byKey(const Key('reader-autoscroll-interval')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

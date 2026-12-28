@@ -1,10 +1,22 @@
 # Omnira
 
+[App repository](https://github.com/IReaderorg/Omnira) · [Sources and plugins](https://github.com/IReaderorg/Omnira-sources)
+
 Omnira is a Flutter and Rust migration of [IReader](https://github.com/IReaderorg/IReader). The Android and Windows apps can import books, install supported sources, read offline, track progress and narrate chapters. Migration is in progress. Check [feature coverage](PARITY.md) before switching libraries.
 
 **Upgrading from NextReader?** Omnira is the new name for the same app. Update your existing installation in place to keep your library, settings and downloads. The rename leaves the Android package `dev.nextreader.app`, profile paths, `.nrb` backup format and `nextreader` commands unchanged.
 
 IReader has its own installation and storage. Keep your original books and IReader backups until you have checked your restored collection in Omnira.
+
+## Install sources
+
+Open **Sources → More source options (⋮) → Add repository**. Enter a name such as **Omnira Sources** and paste the catalog URL below.
+
+```text
+https://raw.githubusercontent.com/IReaderorg/Omnira-sources/repo/index.min.json
+```
+
+Save the repository, open **Available** and choose **Review repository**. Select **Install** next to a source and review the permissions it requests. For a trusted local package, choose **More source options (⋮) → Add source / .wasm file**.
 
 ## Run the app
 
@@ -53,7 +65,7 @@ The debug integration probe can light the display to draw synthetic content over
 
 - In **Library**, open the overflow menu and choose **Import a file**. Choose EPUB, CBZ, TXT, Markdown or a [supported PDF](docs/pdf.md). TXT and Markdown accept UTF-8 and UTF-16 with a byte order mark.
 - In **More → Backup and restore**, choose **Restore backup**. Inspect the preview before applying. You can import a [supported IReader backup](docs/legacy-import.md) or an [Omnira .nrb backup](docs/backup.md). Backups are unencrypted.
-- In **Sources → Extensions**, add an external HTTPS repository URL or install a local `.wasm` source file. Omnira ships with **zero hardcoded sources or built-in repositories**. See [External Rust WebAssembly Sources](docs/wasm-sources.md) for the ABI v1 contract, `index.json` schema, security boundaries, and local CLI testing.
+- Omnira ships without built-in sources or repositories. See [Install sources](#install-sources) for setup and [External Rust WebAssembly Sources](docs/wasm-sources.md) for the ABI v1 contract, `index.json` schema, security boundaries, and local CLI testing.
 - Entries marked 18+ are hidden by default. **More → Settings → Security & Privacy → Show NSFW Content** controls discovery and network access for these sources. Labels come from the publisher. Hiding a source does not erase previously saved books. Enable [Adult Content Lock](docs/privacy.md) to require a separate PIN or password check during each session.
 
 See [affected-test selection](docs/engineering/smart-tests.md) for scopes, JSON reports and comparison against a full run. See the [productivity roadmap](docs/engineering/productivity-roadmap.md) and [engineering log](docs/engineering/progress.md) for current tooling and platform coverage.

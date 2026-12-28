@@ -3,7 +3,7 @@ use crate::data::cover;
 use image::{DynamicImage, RgbaImage};
 use nextreader_source_host::http::DEFAULT_MAX_COVER_BYTES;
 
-pub(super) fn borders(bytes: Vec<u8>) -> Vec<u8> {
+pub(in crate::data) fn borders(bytes: Vec<u8>) -> Vec<u8> {
     if bytes.len() > DEFAULT_MAX_COVER_BYTES
         || !matches!(cover::cover_media(&bytes), Some(("png", _)))
     {

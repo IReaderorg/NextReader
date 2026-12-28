@@ -125,6 +125,91 @@ IllustratedIndex _snapshotIndex(IllustratedIndex index) => (
   token: index.token,
 );
 
+/// Reuse the online reader's separate catalog and image permission reviews
+/// when a linked chapter cannot be stored as a single offline download.
+Future<Widget?> linkedIllustratedReader({
+  required SourceRegistry registry,
+  required LinkedLibrary library,
+  required ActiveBookLink link,
+  required Source source,
+  required int bookId,
+  required int ordinal,
+  required String title,
+  required bool Function() current,
+}) async {
+  final selection = await _loadIllustrations(
+    registry, link.sourceId, link.book, bookId, source, current,
+  );
+  if (selection == null || !current()) return null;
+  final mapping = await library.linkedCatalog(source.id, link.book.url);
+  if (!current()) return null;
+  if (mapping == null ||
+      mapping.book.id != bookId ||
+      mapping.revision != link.revision ||
+      !selection.authorized) {
+    throw const SourceFailure(SourceIssue.changed);
+  }
+  return _IllustratedOnlineReader(
+    selection,
+    requested: (ordinal: ordinal, title: title),
+  );
+}
+
+Future<_IllustratedBook?> _loadIllustrations(
+  SourceRegistry? registry,
+  String id,
+  RemoteBook book,
+  int? bookId,
+  Source? expected,
+  bool Function() current,
+) async {
+  final Object? backend = registry?.repository;
+  if (registry == null || backend is! IllustratedSource) return null;
+  await registry.load();
+  if (!current()) return null;
+  final entry = registry.find(id);
+  if (entry == null ||
+      !entry.enabled ||
+      entry.source.adult ||
+      !entry.source.mayHaveContent ||
+      entry.source.sha256.isEmpty ||
+      (expected != null &&
+          !identical(entry.source, expected)) ||
+      book.url.origin != entry.source.base.origin) {
+    return null;
+  }
+  // This is a local metadata query. No image origin is approved by a book
+  // link, catalog record or source manifest.
+  final Object candidate = backend;
+  final IllustratedIndex index = candidate is IllustratedLookup
+      ? _snapshotIndex(
+          await candidate.illustratedIndex(entry.source, book.url),
+        )
+      : (
+          chapters: await backend.illustratedChapters(entry.source, book.url),
+          origins: const <String>[],
+          token: null,
+        );
+  if (!current() ||
+      !identical(registry.find(entry.source.id), entry)) {
+    return null;
+  }
+  final token = index.token;
+  if (token == null && index.chapters.isEmpty) return null;
+  if (token != null &&
+      (token.isEmpty || index.origins.isEmpty || index.chapters.isNotEmpty)) {
+    throw const SourceFailure(SourceIssue.invalidResponse);
+  }
+  return _IllustratedBook(
+    registry: registry,
+    backend: backend,
+    source: entry.source,
+    book: book,
+    index: index,
+    bookId: bookId,
+  );
+}
+
 class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
   StreamSubscription<void>? _changes;
   SourceRegistry? _registry;
@@ -172,55 +257,14 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
   Future<_IllustratedBook?> _load(
     SourceRegistry? registry,
     int revision,
-  ) async {
-    final Object? backend = registry?.repository;
-    if (registry == null || backend is! IllustratedSource) return null;
-    await registry.load();
-    if (!mounted || revision != _revision) return null;
-    final entry = registry.find(widget.id);
-    final book = widget.book;
-    if (entry == null ||
-        !entry.enabled ||
-        entry.source.adult ||
-        !entry.source.mayHaveContent ||
-        entry.source.sha256.isEmpty ||
-        (widget.expected != null &&
-            !identical(entry.source, widget.expected)) ||
-        book.url.origin != entry.source.base.origin) {
-      return null;
-    }
-    // This is a local metadata query. No image origin is approved by a book
-    // link, catalog record or source manifest.
-    final Object candidate = backend;
-    final IllustratedIndex index = candidate is IllustratedLookup
-        ? _snapshotIndex(
-            await candidate.illustratedIndex(entry.source, book.url),
-          )
-        : (
-            chapters: await backend.illustratedChapters(entry.source, book.url),
-            origins: const <String>[],
-            token: null,
-          );
-    if (!mounted ||
-        revision != _revision ||
-        !identical(registry.find(entry.source.id), entry)) {
-      return null;
-    }
-    final token = index.token;
-    if (token == null && index.chapters.isEmpty) return null;
-    if (token != null &&
-        (token.isEmpty || index.origins.isEmpty || index.chapters.isNotEmpty)) {
-      throw const SourceFailure(SourceIssue.invalidResponse);
-    }
-    return _IllustratedBook(
-      registry: registry,
-      backend: backend,
-      source: entry.source,
-      book: book,
-      index: index,
-      bookId: widget.bookId,
-    );
-  }
+  ) => _loadIllustrations(
+    registry,
+    widget.id,
+    widget.book,
+    widget.bookId,
+    widget.expected,
+    () => mounted && revision == _revision,
+  );
 
   @override
   void dispose() {

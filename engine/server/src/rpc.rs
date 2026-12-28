@@ -1981,6 +1981,12 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             typed(params, "selection")?,
             string(params, "bookUrl")?,
         )?),
+        "wasm_illustrated_open_chapter" => encode(api::wasm_illustrated_open_chapter(
+            db(),
+            dir(),
+            typed(params, "selection")?,
+            typed(params, "request")?,
+        )?),
         "wasm_illustrated_index" => encode(api::wasm_illustrated_index(
             dir(),
             typed(params, "selection")?,

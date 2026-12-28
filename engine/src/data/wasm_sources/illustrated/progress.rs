@@ -391,9 +391,41 @@ fn save_position(
         }
         _ => {}
     }
+    // A direct chapter open and the separate illustrated shelf have different
+    // owners. Only a still-mapped library chapter may update Continue Reading.
+    let mut next_position = None;
+    if let Some(link) = &session.linked {
+        if saved_media || link.book_id != book_id {
+            return Err(STALE.into());
+        }
+        link.current(&tx)?;
+        let stamp = link.last_read.lock().map_err(|_| STALE)?;
+        let last_read = || -> Result<Option<f64>, String> {
+            tx.query_row("SELECT last_read FROM books WHERE id=?", [book_id], |r| r.get(0))
+                .map_err(|_| STORAGE.into())
+        };
+        if *stamp != last_read()? {
+            return Err(STALE.into());
+        }
+        let count = session.pages.len() as f64;
+        let fraction = if edit.offset == 0 && count > 1.0 {
+            f64::from(page.ordinal) / (count - 1.0)
+        } else {
+            (f64::from(page.ordinal) + f64::from(edit.offset) / f64::from(SCALE)) / count
+        };
+        if crate::data::sqlite::write_illustrated_position(&tx, book_id, link.ordinal, fraction)
+            .map_err(|_| STORAGE)? != 1
+        {
+            return Err(STALE.into());
+        }
+        next_position = Some((stamp, last_read()?));
+    }
     if session.cancelled.load(Ordering::Acquire) {
         return Err(STALE.into());
     }
     tx.commit().map_err(|_| STORAGE)?;
+    if let Some((mut stamp, now)) = next_position {
+        *stamp = now;
+    }
     Ok(revision)
 }

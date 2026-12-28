@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/motion.dart';
+import '../../../design/reading_bottom_bar.dart'
+    show ReadingControlTray, readingOverlayBorderColor;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../shared/domain/numbers.dart' show positiveInteger;
@@ -1902,11 +1904,23 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         appBar: wide
             ? null
             : AppBar(
+                backgroundColor: Theme.of(context)
+                    .colorScheme
+                    .surfaceContainerLow,
+                scrolledUnderElevation: 0,
+                surfaceTintColor: Colors.transparent,
                 titleSpacing: Space.xs,
                 title: _title(context, unavailable),
-                actions: _toolbar(
-                  context,
-                  _selected && !unavailable && !_leaving,
+                actions: [
+                  ..._toolbar(context, _selected && !unavailable && !_leaving),
+                  const SizedBox(width: Space.xs),
+                ],
+                bottom: PreferredSize(
+                  preferredSize: const Size.fromHeight(1),
+                  child: ColoredBox(
+                    color: readingOverlayBorderColor(context, alpha: .32),
+                    child: const SizedBox(height: 1, width: double.infinity),
+                  ),
                 ),
               ),
         body: Focus(
@@ -1921,25 +1935,50 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                   Center(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(Space.xl),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.videocam_off_outlined, size: 44),
-                          const SizedBox(height: Space.lg),
-                          Text(
-                            _offline && _incognito
-                                ? s.videoOfflineBlocked
-                                : _retired
-                                ? s.videoLocked
-                                : s.videoUnsupported,
-                            textAlign: TextAlign.center,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 400),
+                        child: ReadingControlTray(
+                          radius: 24,
+                          padding: const EdgeInsets.all(Space.xl),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .secondaryContainer,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(Space.lg),
+                                  child: Icon(
+                                    Icons.videocam_off_outlined,
+                                    size: 36,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSecondaryContainer,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: Space.lg),
+                              Text(
+                                _offline && _incognito
+                                    ? s.videoOfflineBlocked
+                                    : _retired
+                                    ? s.videoLocked
+                                    : s.videoUnsupported,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodyLarge,
+                              ),
+                              const SizedBox(height: Space.lg),
+                              FilledButton.tonal(
+                                onPressed: () => Navigator.of(context).pop(),
+                                child: Text(s.back),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: Space.lg),
-                          FilledButton.tonal(
-                            onPressed: () => Navigator.of(context).pop(),
-                            child: Text(s.back),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   )

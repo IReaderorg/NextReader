@@ -2220,6 +2220,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       // Scrubbing previews only the number. Keep the menu and its actions
       // bound to the actual spread until the seek commits.
       Widget counter(BuildContext context, double? drag, Widget? _) {
+        final colors = Theme.of(context).colorScheme;
         final shown = drag == null ? page : _pageNumber(drag);
         final spoken = s.imageReaderPage(shown, _count);
         final label = first != last && drag == null
@@ -2237,7 +2238,13 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           textAlign: TextAlign.center,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelLarge,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: _count == 1
+                ? colors.onSurfaceVariant
+                : colors.onSecondaryContainer,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         );
         if (_count == 1) return text;
         return Semantics(
@@ -2245,246 +2252,263 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           label: s.imageReaderJump,
           value: spoken,
           hint: _paired ? label : half,
-          child: text,
+          child: ReadingPillBadge(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.md,
+              vertical: 6,
+            ),
+            child: text,
+          ),
         );
       }
 
-      return Row(
-        children: [
-          IconButton(
-            key: const Key('reader-chapters'),
-            tooltip: s.chapters,
-            onPressed: widget.onChapters,
-            icon: const Icon(Icons.format_list_bulleted_rounded),
-          ),
-          Expanded(
-            child: _count == 1
-                ? counter(context, null, null)
-                : CallbackShortcuts(
-                    // Space normally turns a page in the reader. A focused button
-                    // should keep its usual keyboard activation instead.
-                    bindings: {
-                      const SingleActivator(LogicalKeyboardKey.space):
-                          _jumpToPage,
-                    },
-                    child: Tooltip(
-                      message: s.imageReaderJump,
-                      excludeFromSemantics: true,
-                      child: TextButton(
-                        key: const Key('reader-image-jump'),
-                        onPressed: _jumpToPage,
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, Space.target),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: Space.xs,
+      return ReadingControlTray(
+        padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+        child: Row(
+          children: [
+            IconButton(
+              key: const Key('reader-chapters'),
+              tooltip: s.chapters,
+              onPressed: widget.onChapters,
+              icon: const Icon(Icons.format_list_bulleted_rounded),
+            ),
+            Expanded(
+              child: _count == 1
+                  ? counter(context, null, null)
+                  : CallbackShortcuts(
+                      // Space normally turns a page in the reader. A focused button
+                      // should keep its usual keyboard activation instead.
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.space):
+                            _jumpToPage,
+                      },
+                      child: Tooltip(
+                        message: s.imageReaderJump,
+                        excludeFromSemantics: true,
+                        child: TextButton(
+                          key: const Key('reader-image-jump'),
+                          onPressed: _jumpToPage,
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.standard,
+                            minimumSize: const Size(0, Space.target),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Space.xs,
+                            ),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: Space.pill,
+                            ),
                           ),
-                        ),
-                        child: ValueListenableBuilder<double?>(
-                          valueListenable: _drag,
-                          builder: counter,
+                          child: ValueListenableBuilder<double?>(
+                            valueListenable: _drag,
+                            builder: counter,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-          ),
-          if (!moreZoom)
-            IconButton(
-              tooltip: zoom,
-              onPressed: _toggleZoom,
-              icon: Icon(
-                _zoomed ? Icons.zoom_out_map_rounded : Icons.zoom_in_rounded,
-              ),
             ),
-          PopupMenuButton<Object>(
-            // Bind even an online single-page menu to its original controller.
-            // A pending menu result otherwise reaches the replacement widget.
-            key: ValueKey((
-              controller,
-              layout,
-              widget.bookLayout,
-              canSave,
-              widget.hasSavedLayout,
-              widget.savingLayout,
-              _paired ? (first, last) : null,
-            )),
-            tooltip:
-                overflow ||
-                    widget.onPageTool != null ||
-                    canSave ||
-                    widget.onImageDisplay != null
-                ? s.readerActions
-                : [
-                    s.imageReaderMode,
-                    modes[widget.mode],
-                  ].whereType<String>().join(' · '),
-            icon: overflow
-                ? const Icon(Icons.more_vert_rounded)
-                : Icon(icon, semanticLabel: modes[widget.mode]),
-            onSelected: (choice) {
-              if (!mounted ||
-                  !context.mounted ||
-                  pictures != widget.pictures ||
-                  mode != widget.mode ||
-                  controller != _scroll ||
-                  layout != _currentLayout ||
-                  ModalRoute.of(context)?.isCurrent != true ||
-                  WidgetsBinding.instance.lifecycleState !=
-                      AppLifecycleState.resumed) {
-                return;
-              }
-              if (choice is _PageToolChoice) {
-                unawaited(_openPageTool(choice));
-                return;
-              }
-              if (choice is! String) return;
-              switch (choice) {
-                case 'image-display':
-                  widget.onImageDisplay?.call();
-                case 'save-layout':
-                case 'default-layout':
-                  final reset = choice == 'default-layout';
-                  if (widget.savingLayout || reset && !widget.hasSavedLayout) {
-                    return;
-                  }
-                  widget.onSaveLayout?.call(reset ? null : layout);
-                case 'one-page':
-                  _setSpread(false, _cover);
-                case 'two-pages':
-                  _setSpread(true, true);
-                case 'pair-first':
-                  _setSpread(true, false);
-                case 'wide-pages':
-                  if (_paired && _layout != null) {
-                    _setSpread(true, _cover, widePages: !_widePages);
-                  }
-                case 'focus-first':
-                case 'focus-last':
-                  if (first != last) {
-                    _focusPanel(choice == 'focus-first' ? first : last);
-                  }
-                case 'fit-page':
-                  _setFit(_PageFit.contain);
-                case 'fit-width':
-                  _setFit(_PageFit.width);
-                case 'fit-height':
-                  _setFit(_PageFit.height);
-                case 'zoom-in':
-                  _adjustZoom(1.25);
-                case 'zoom-out':
-                  _adjustZoom(.8);
-                case 'zoom':
-                  _toggleZoom();
-                case 'settings':
-                  widget.onSettings?.call();
-                default:
-                  widget.onMode(choice);
-              }
-            },
-            itemBuilder: (_) => [
-              if (widget.onImageDisplay != null)
-                PopupMenuItem(
-                  value: 'image-display',
-                  child: Text(s.readingFlowImageDisplay),
+            if (!moreZoom)
+              IconButton(
+                tooltip: zoom,
+                onPressed: _toggleZoom,
+                icon: Icon(
+                  _zoomed ? Icons.zoom_out_map_rounded : Icons.zoom_in_rounded,
                 ),
-              if (widget.onPageTool != null) ...[
-                ..._pageTools(s),
-                const PopupMenuDivider(),
-              ],
-              if (widget.followSource case final automatic?)
-                CheckedPopupMenuItem(
-                  value: 'source',
-                  checked: automatic,
-                  child: Text(s.imageReaderSourceLayout),
-                ),
-              for (final entry in modes.entries)
-                CheckedPopupMenuItem(
-                  value: entry.key,
-                  checked:
-                      widget.followSource != true && entry.key == widget.mode,
-                  child: Text(entry.value),
-                ),
-              if (_canPair) ...[
-                const PopupMenuDivider(),
-                CheckedPopupMenuItem(
-                  value: 'one-page',
-                  checked: !_paired,
-                  child: Text(s.readingFlowSinglePage),
-                ),
-                if (_count > 2)
-                  CheckedPopupMenuItem(
-                    value: 'two-pages',
-                    checked: _paired && _cover,
-                    child: Text(s.readingFlowCoverFirst),
-                  ),
-                CheckedPopupMenuItem(
-                  value: 'pair-first',
-                  checked: _paired && !_cover,
-                  child: Text(s.readingFlowPairFirst),
-                ),
-                if (_paired) _widePagesAction(context),
-                if (_paired && first != last && _drag.value == null)
-                  for (final panel in [first, last])
-                    PopupMenuItem(
-                      value: panel == first ? 'focus-first' : 'focus-last',
-                      child: Text(s.readingFlowFocusPage(panel + 1)),
-                    ),
-              ],
-              if (_strip == null) ...[
-                const PopupMenuDivider(),
-                CheckedPopupMenuItem(
-                  value: 'fit-page',
-                  checked: _fit == _PageFit.contain && !_manualZoom,
-                  child: Text(s.readingFlowFitPage),
-                ),
-                CheckedPopupMenuItem(
-                  value: 'fit-width',
-                  checked: _fit == _PageFit.width && !_manualZoom,
-                  child: Text(s.readingFlowFitWidth),
-                ),
-                CheckedPopupMenuItem(
-                  value: 'fit-height',
-                  checked: _fit == _PageFit.height && !_manualZoom,
-                  child: Text(s.readingFlowFitHeight),
-                ),
-              ],
-              if (canSave) ...[
-                const PopupMenuDivider(),
-                PopupMenuItem(
-                  value: 'save-layout',
-                  enabled: !widget.savingLayout,
-                  child: Text(s.readingFlowSaveLayout),
-                ),
-                if (widget.hasSavedLayout)
+              ),
+            PopupMenuButton<Object>(
+              // Bind even an online single-page menu to its original controller.
+              // A pending menu result otherwise reaches the replacement widget.
+              key: ValueKey((
+                controller,
+                layout,
+                widget.bookLayout,
+                canSave,
+                widget.hasSavedLayout,
+                widget.savingLayout,
+                _paired ? (first, last) : null,
+              )),
+              tooltip:
+                  overflow ||
+                      widget.onPageTool != null ||
+                      canSave ||
+                      widget.onImageDisplay != null
+                  ? s.readerActions
+                  : [
+                      s.imageReaderMode,
+                      modes[widget.mode],
+                    ].whereType<String>().join(' · '),
+              icon: overflow
+                  ? const Icon(Icons.more_vert_rounded)
+                  : Icon(icon, semanticLabel: modes[widget.mode]),
+              onSelected: (choice) {
+                if (!mounted ||
+                    !context.mounted ||
+                    pictures != widget.pictures ||
+                    mode != widget.mode ||
+                    controller != _scroll ||
+                    layout != _currentLayout ||
+                    ModalRoute.of(context)?.isCurrent != true ||
+                    WidgetsBinding.instance.lifecycleState !=
+                        AppLifecycleState.resumed) {
+                  return;
+                }
+                if (choice is _PageToolChoice) {
+                  unawaited(_openPageTool(choice));
+                  return;
+                }
+                if (choice is! String) return;
+                switch (choice) {
+                  case 'image-display':
+                    widget.onImageDisplay?.call();
+                  case 'save-layout':
+                  case 'default-layout':
+                    final reset = choice == 'default-layout';
+                    if (widget.savingLayout ||
+                        reset && !widget.hasSavedLayout) {
+                      return;
+                    }
+                    widget.onSaveLayout?.call(reset ? null : layout);
+                  case 'one-page':
+                    _setSpread(false, _cover);
+                  case 'two-pages':
+                    _setSpread(true, true);
+                  case 'pair-first':
+                    _setSpread(true, false);
+                  case 'wide-pages':
+                    if (_paired && _layout != null) {
+                      _setSpread(true, _cover, widePages: !_widePages);
+                    }
+                  case 'focus-first':
+                  case 'focus-last':
+                    if (first != last) {
+                      _focusPanel(choice == 'focus-first' ? first : last);
+                    }
+                  case 'fit-page':
+                    _setFit(_PageFit.contain);
+                  case 'fit-width':
+                    _setFit(_PageFit.width);
+                  case 'fit-height':
+                    _setFit(_PageFit.height);
+                  case 'zoom-in':
+                    _adjustZoom(1.25);
+                  case 'zoom-out':
+                    _adjustZoom(.8);
+                  case 'zoom':
+                    _toggleZoom();
+                  case 'settings':
+                    widget.onSettings?.call();
+                  default:
+                    widget.onMode(choice);
+                }
+              },
+              itemBuilder: (_) => [
+                if (widget.onImageDisplay != null)
                   PopupMenuItem(
-                    value: 'default-layout',
+                    value: 'image-display',
+                    child: Text(s.readingFlowImageDisplay),
+                  ),
+                if (widget.onPageTool != null) ...[
+                  ..._pageTools(s),
+                  const PopupMenuDivider(),
+                ],
+                if (widget.followSource case final automatic?)
+                  CheckedPopupMenuItem(
+                    value: 'source',
+                    checked: automatic,
+                    child: Text(s.imageReaderSourceLayout),
+                  ),
+                for (final entry in modes.entries)
+                  CheckedPopupMenuItem(
+                    value: entry.key,
+                    checked:
+                        widget.followSource != true && entry.key == widget.mode,
+                    child: Text(entry.value),
+                  ),
+                if (_canPair) ...[
+                  const PopupMenuDivider(),
+                  CheckedPopupMenuItem(
+                    value: 'one-page',
+                    checked: !_paired,
+                    child: Text(s.readingFlowSinglePage),
+                  ),
+                  if (_count > 2)
+                    CheckedPopupMenuItem(
+                      value: 'two-pages',
+                      checked: _paired && _cover,
+                      child: Text(s.readingFlowCoverFirst),
+                    ),
+                  CheckedPopupMenuItem(
+                    value: 'pair-first',
+                    checked: _paired && !_cover,
+                    child: Text(s.readingFlowPairFirst),
+                  ),
+                  if (_paired) _widePagesAction(context),
+                  if (_paired && first != last && _drag.value == null)
+                    for (final panel in [first, last])
+                      PopupMenuItem(
+                        value: panel == first ? 'focus-first' : 'focus-last',
+                        child: Text(s.readingFlowFocusPage(panel + 1)),
+                      ),
+                ],
+                if (_strip == null) ...[
+                  const PopupMenuDivider(),
+                  CheckedPopupMenuItem(
+                    value: 'fit-page',
+                    checked: _fit == _PageFit.contain && !_manualZoom,
+                    child: Text(s.readingFlowFitPage),
+                  ),
+                  CheckedPopupMenuItem(
+                    value: 'fit-width',
+                    checked: _fit == _PageFit.width && !_manualZoom,
+                    child: Text(s.readingFlowFitWidth),
+                  ),
+                  CheckedPopupMenuItem(
+                    value: 'fit-height',
+                    checked: _fit == _PageFit.height && !_manualZoom,
+                    child: Text(s.readingFlowFitHeight),
+                  ),
+                ],
+                if (canSave) ...[
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'save-layout',
                     enabled: !widget.savingLayout,
-                    child: Text(s.readingFlowDefaultLayout),
+                    child: Text(s.readingFlowSaveLayout),
+                  ),
+                  if (widget.hasSavedLayout)
+                    PopupMenuItem(
+                      value: 'default-layout',
+                      enabled: !widget.savingLayout,
+                      child: Text(s.readingFlowDefaultLayout),
+                    ),
+                ],
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  value: 'zoom-in',
+                  enabled: _zoom.value.getMaxScaleOnAxis() < 4,
+                  child: Text(s.artDetailZoomIn),
+                ),
+                if (_zoomed)
+                  PopupMenuItem(
+                    value: 'zoom-out',
+                    child: Text(s.artDetailZoomOut),
+                  ),
+                if (moreZoom && _zoomed && (_strip != null || _split))
+                  PopupMenuItem(value: 'zoom', child: Text(zoom)),
+                if (moreSettings)
+                  PopupMenuItem(
+                    value: 'settings',
+                    child: Text(s.readerSettings),
                   ),
               ],
-              const PopupMenuDivider(),
-              PopupMenuItem(
-                value: 'zoom-in',
-                enabled: _zoom.value.getMaxScaleOnAxis() < 4,
-                child: Text(s.artDetailZoomIn),
-              ),
-              if (_zoomed)
-                PopupMenuItem(
-                  value: 'zoom-out',
-                  child: Text(s.artDetailZoomOut),
-                ),
-              if (moreZoom && _zoomed && (_strip != null || _split))
-                PopupMenuItem(value: 'zoom', child: Text(zoom)),
-              if (moreSettings)
-                PopupMenuItem(value: 'settings', child: Text(s.readerSettings)),
-            ],
-          ),
-          if (!moreSettings && widget.onSettings != null)
-            IconButton(
-              onPressed: widget.onSettings,
-              tooltip: s.readerSettings,
-              icon: const Icon(Icons.tune_rounded),
             ),
-        ],
+            if (!moreSettings && widget.onSettings != null)
+              IconButton(
+                onPressed: widget.onSettings,
+                tooltip: s.readerSettings,
+                icon: const Icon(Icons.tune_rounded),
+              ),
+          ],
+        ),
       );
     },
   );
@@ -2492,146 +2516,189 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   Widget _controls(BuildContext context) {
     final s = context.l10n;
     final single = _count == 1;
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.width < 360 || size.height < 460;
+    final horizontal = compact ? Space.sm : Space.md;
     return ReadingBottomBar(
-      child: ListenableBuilder(
-        listenable: Listenable.merge([_location, _panRoom]),
-        builder: (context, _) {
-          final current = _location.value;
-          final value = single ? _fraction : current.page / (_count - 1);
-          final spread = _spread(current.page);
-          final first = _first(spread);
-          final last = _last(spread);
-          final room = _panRoom.value;
-          final split = _halfStops;
-          final atStart =
-              current.start && (split ? !_secondHalf : !room.up && !room.back);
-          final atEnd =
-              current.end && (split ? _secondHalf : !room.down && !room.ahead);
-          final next = split && !atEnd
-              ? (_secondHalf ? s.nextPage : s.readingFlowSecondHalf)
-              : !atEnd
-              ? (_strip != null || room.down
-                    ? s.imageReaderScreenDown
-                    : room.ahead
-                    ? (_rtl ? s.readingFlowPanLeft : s.readingFlowPanRight)
-                    : _paired
-                    ? s.imageReaderNextSpread
-                    : s.nextPage)
-              : !widget.lastChapter
-              ? s.nextChapter
-              : widget.returnToText
-              ? s.imageReaderText
-              : s.bookFinish;
-          final previous = atStart
-              ? s.previousChapter
-              : split
-              ? (_secondHalf ? s.readingFlowFirstHalf : s.imageReaderPrevious)
-              : _strip != null || room.up
-              ? s.imageReaderScreenUp
-              : room.back
-              ? (_rtl ? s.readingFlowPanRight : s.readingFlowPanLeft)
-              : _paired
-              ? s.imageReaderPreviousSpread
-              : s.imageReaderPrevious;
-          final direction = _strip == null
-              ? (_rtl ? TextDirection.rtl : TextDirection.ltr)
-              : Directionality.of(context);
-          final scrub = !single || !(current.start && current.end);
-          Widget slider(double at) => Slider(
-            key: const Key('reader-image-pages'),
-            value: at,
-            divisions: !single && _count <= 40 ? _count - 1 : null,
-            semanticFormatterCallback: (v) => single
-                ? s.readerProgressPercent((v * 100).round())
-                : s.imageReaderPage(_pageNumber(v), _count),
-            onChanged: (v) => _drag.value = v,
-            onChangeEnd: (v) {
-              _drag.value = null;
-              seek(v, startOfPage: true);
-              _queueLayout();
-            },
-          );
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _pageActions(current.page + 1, first, last),
-              Directionality(
-                textDirection: direction,
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: previous,
-                      onPressed: atStart && widget.firstChapter
-                          ? null
-                          : () => step(false),
-                      icon: Icon(
-                        _strip == null && (split || !room.up)
-                            ? Icons.arrow_back_rounded
-                            : Icons.arrow_upward_rounded,
-                      ),
-                    ),
-                    if (scrub) ...[
-                      Expanded(
-                        child: single && _strip != null
-                            ? ListenableBuilder(
-                                listenable: Listenable.merge([_scroll, _drag]),
-                                builder: (context, _) {
-                                  final position = _drag.value ?? _fraction;
-                                  return Row(
-                                    children: [
-                                      Expanded(child: slider(position)),
-                                      ExcludeSemantics(
-                                        child: ConstrainedBox(
-                                          constraints: const BoxConstraints(
-                                            maxWidth: 64,
-                                          ),
-                                          child: Text(
-                                            s.readerProgressPercent(
-                                              (position * 100).round(),
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelMedium,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                },
-                              )
-                            : ValueListenableBuilder<double?>(
-                                valueListenable: _drag,
-                                builder: (_, drag, _) => slider(drag ?? value),
-                              ),
-                      ),
-                      IconButton(
-                        tooltip: next,
-                        onPressed: () => step(true),
-                        icon: Icon(
-                          atEnd && widget.lastChapter
-                              ? (widget.returnToText
-                                    ? Icons.subject_rounded
-                                    : Icons.done_rounded)
-                              : _strip == null && (split || !room.down)
-                              ? Icons.arrow_forward_rounded
-                              : Icons.arrow_downward_rounded,
-                        ),
-                      ),
-                    ] else
-                      Expanded(
-                        child: TextButton(
-                          onPressed: () => step(true),
-                          child: Text(next, overflow: TextOverflow.ellipsis),
-                        ),
-                      ),
-                  ],
-                ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          horizontal,
+          compact ? Space.xs : Space.sm,
+          horizontal,
+          compact ? Space.sm : Space.md,
+        ),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_location, _panRoom]),
+          builder: (context, _) {
+            final current = _location.value;
+            final value = single ? _fraction : current.page / (_count - 1);
+            final spread = _spread(current.page);
+            final first = _first(spread);
+            final last = _last(spread);
+            final room = _panRoom.value;
+            final split = _halfStops;
+            final atStart =
+                current.start &&
+                (split ? !_secondHalf : !room.up && !room.back);
+            final atEnd =
+                current.end &&
+                (split ? _secondHalf : !room.down && !room.ahead);
+            final next = split && !atEnd
+                ? (_secondHalf ? s.nextPage : s.readingFlowSecondHalf)
+                : !atEnd
+                ? (_strip != null || room.down
+                      ? s.imageReaderScreenDown
+                      : room.ahead
+                      ? (_rtl ? s.readingFlowPanLeft : s.readingFlowPanRight)
+                      : _paired
+                      ? s.imageReaderNextSpread
+                      : s.nextPage)
+                : !widget.lastChapter
+                ? s.nextChapter
+                : widget.returnToText
+                ? s.imageReaderText
+                : s.bookFinish;
+            final previous = atStart
+                ? s.previousChapter
+                : split
+                ? (_secondHalf ? s.readingFlowFirstHalf : s.imageReaderPrevious)
+                : _strip != null || room.up
+                ? s.imageReaderScreenUp
+                : room.back
+                ? (_rtl ? s.readingFlowPanRight : s.readingFlowPanLeft)
+                : _paired
+                ? s.imageReaderPreviousSpread
+                : s.imageReaderPrevious;
+            final direction = _strip == null
+                ? (_rtl ? TextDirection.rtl : TextDirection.ltr)
+                : Directionality.of(context);
+            final scrub = !single || !(current.start && current.end);
+            Widget slider(double at) => SliderTheme(
+              data: readingSliderTheme(context),
+              child: Slider(
+                key: const Key('reader-image-pages'),
+                value: at,
+                divisions: !single && _count <= 40 ? _count - 1 : null,
+                semanticFormatterCallback: (v) => single
+                    ? s.readerProgressPercent((v * 100).round())
+                    : s.imageReaderPage(_pageNumber(v), _count),
+                onChanged: (v) => _drag.value = v,
+                onChangeEnd: (v) {
+                  _drag.value = null;
+                  seek(v, startOfPage: true);
+                  _queueLayout();
+                },
               ),
-            ],
-          );
-        },
+            );
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ReadingControlTray(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+                  child: Directionality(
+                    textDirection: direction,
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: previous,
+                          onPressed: atStart && widget.firstChapter
+                              ? null
+                              : () => step(false),
+                          icon: Icon(
+                            _strip == null && (split || !room.up)
+                                ? Icons.arrow_back_rounded
+                                : Icons.arrow_upward_rounded,
+                            size: 20,
+                          ),
+                        ),
+                        if (scrub) ...[
+                          Expanded(
+                            child: single && _strip != null
+                                ? ListenableBuilder(
+                                    listenable: Listenable.merge([
+                                      _scroll,
+                                      _drag,
+                                    ]),
+                                    builder: (context, _) {
+                                      final position = _drag.value ?? _fraction;
+                                      return Row(
+                                        children: [
+                                          Expanded(child: slider(position)),
+                                          ExcludeSemantics(
+                                            child: ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                maxWidth: 64,
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsetsDirectional.only(
+                                                      end: Space.xs,
+                                                    ),
+                                                child: Text(
+                                                  s.readerProgressPercent(
+                                                    (position * 100).round(),
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .labelMedium
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        fontFeatures: const [
+                                                          FontFeature.tabularFigures(),
+                                                        ],
+                                                      ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  )
+                                : ValueListenableBuilder<double?>(
+                                    valueListenable: _drag,
+                                    builder: (_, drag, _) =>
+                                        slider(drag ?? value),
+                                  ),
+                          ),
+                          IconButton(
+                            tooltip: next,
+                            onPressed: () => step(true),
+                            icon: Icon(
+                              atEnd && widget.lastChapter
+                                  ? (widget.returnToText
+                                        ? Icons.subject_rounded
+                                        : Icons.done_rounded)
+                                  : _strip == null && (split || !room.down)
+                                  ? Icons.arrow_forward_rounded
+                                  : Icons.arrow_downward_rounded,
+                              size: 20,
+                            ),
+                          ),
+                        ] else
+                          Expanded(
+                            child: TextButton(
+                              onPressed: () => step(true),
+                              child: Text(
+                                next,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                SizedBox(height: compact ? Space.xs : Space.sm),
+                _pageActions(current.page + 1, first, last),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

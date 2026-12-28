@@ -207,6 +207,19 @@ class Source {
   final bool mayHavePlayback;
   final bool mayHaveDiscovery;
 
+  // A routing hint only. The installed guest and the current origin grants
+  // still decide whether the requested chapter can be opened.
+  bool get illustratedOnly =>
+      supportedTypes.isNotEmpty &&
+      supportedTypes.every(
+        (kind) => const {
+          'comic', 'comics', 'manga', 'manhwa', 'manhua', 'webtoon', 'cbz',
+        }.contains(kind),
+      );
+
+  bool get prefersStrip =>
+      supportedTypes.contains('manhwa') || supportedTypes.contains('webtoon');
+
   String get versionLabel => version.toString();
 
   List<String> get effectiveOrigins =>

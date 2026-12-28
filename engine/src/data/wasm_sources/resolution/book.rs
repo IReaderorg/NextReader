@@ -82,31 +82,37 @@ pub fn inspect(
         }
         None => Some(first),
     };
-    let (grant, wasm) = Grant::snapshot(dir, selection)?;
+    let snapshot = inspect_reader(dir, selection, false)?;
+    let known = SourceFeatures::from_review(&snapshot.review, &snapshot.features);
+    let supported = area.supported(&known);
+    if let Some(mut slot) = pending {
+        *slot = Some(known);
+    }
+    Ok(supported.then_some(snapshot))
+}
+
+pub(in crate::data::wasm_sources) fn inspect_reader(
+    dir: &str,
+    selection: &WasmSourceSelection,
+    adult_consent: bool,
+) -> Result<Snapshot, String> {
+    let (grant, wasm) = Grant::reader_snapshot(dir, selection, adult_consent)?;
     let (review, features) = host()
         .for_source(&grant.source_id)?
         .inspect_contract(&wasm, &SourceContext::new(grant.policy.clone()))
         .map_err(|_| INVALID)?;
-    if review.manifest.id != grant.source_id || review.manifest.nsfw {
+    if review.manifest.id != grant.source_id || review.manifest.nsfw != adult_consent {
         return Err(DENIED.into());
     }
     let primary = grant.policy.approved_origins.first().ok_or(DENIED)?;
     approve_manifest_origins(&review.manifest.base_urls, std::slice::from_ref(primary))
         .map_err(|_| DENIED)?;
-    let known = SourceFeatures::from_review(&review, &features);
-    let supported = area.supported(&known);
-    if let Some(mut slot) = pending {
-        *slot = Some(known);
-    }
-    if !supported {
-        return Ok(None);
-    }
-    Ok(Some(Snapshot {
+    Ok(Snapshot {
         grant,
         wasm,
         review,
         features,
-    }))
+    })
 }
 
 pub struct BookSource {
@@ -125,6 +131,13 @@ impl BookSource {
         let Some(snapshot) = inspect(dir, selection, Area::Content)? else {
             return Ok(None);
         };
+        Self::from_snapshot(snapshot, book_url).map(Some)
+    }
+
+    pub(in crate::data::wasm_sources) fn from_snapshot(
+        snapshot: Snapshot,
+        book_url: &str,
+    ) -> Result<Self, String> {
         let Snapshot {
             grant,
             wasm,
@@ -146,12 +159,12 @@ impl BookSource {
             }
         }
         let metadata_only = features.enabled.iter().any(|f| f.id == "source.metadata");
-        Ok(Some(Self {
+        Ok(Self {
             grant,
             wasm,
             work,
             metadata_only,
-        }))
+        })
     }
 }
 

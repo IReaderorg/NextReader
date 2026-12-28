@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
 import '../../../design/motion.dart' show LoadingBar;
+import '../../../design/reading_bottom_bar.dart' show readingTopBarShape;
 import '../../../design/theme.dart' show Space;
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
@@ -2102,14 +2103,31 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         appBar: immersive
             ? null
             : AppBar(
+                backgroundColor:
+                    theme.appBarTheme.backgroundColor != null &&
+                        theme.appBarTheme.backgroundColor !=
+                            theme.colorScheme.surface
+                    ? theme.appBarTheme.backgroundColor
+                    : theme.colorScheme.surfaceContainerLow,
+                elevation:
+                    theme.colorScheme.surface ==
+                        theme.colorScheme.surfaceContainerHighest
+                    ? 0
+                    : 4,
+                scrolledUnderElevation: 0,
+                surfaceTintColor: Colors.transparent,
+                shadowColor: theme.colorScheme.shadow.withValues(alpha: .4),
+                shape: readingTopBarShape(context),
                 leading: const BackButton(),
-                titleSpacing: 0,
+                titleSpacing: Space.xs,
                 title: Tooltip(
                   message: title,
                   excludeFromSemantics: true,
                   child: Text(
                     title,
-                    style: theme.textTheme.titleMedium,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

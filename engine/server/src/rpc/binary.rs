@@ -45,6 +45,14 @@ pub(super) fn handler(method: &str) -> Option<Handler> {
             )
             .map(Some)
         },
+        "wasm_illustrated_read_trimmed_page" => |state, params| {
+            api::wasm_illustrated_read_trimmed_page(
+                state.sources_dir(),
+                typed(params, "selection")?,
+                typed(params, "request")?,
+            )
+            .map(Some)
+        },
         "wasm_illustrated_read_page" => |state, params| {
             api::wasm_illustrated_read_page(
                 state.sources_dir(),
