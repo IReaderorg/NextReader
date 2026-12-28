@@ -17,6 +17,18 @@ class Release(unittest.TestCase):
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
 
+    def test_manual_release_from_main_creates_or_reuses_only_the_requested_tag(self):
+        manifest = "version: 1.0.0+2"
+        tag = "v1.0.0-rc.1"
+        self.assertEqual(release.release_tag("refs/heads/main", tag, manifest), tag)
+        self.assertEqual(release.release_tag(f"refs/tags/{tag}", tag, manifest), tag)
+        self.assertEqual(release.release_tag(f"refs/tags/{tag}", "", manifest), tag)
+        for ref, requested in (("refs/heads/main", ""), ("refs/heads/dev", tag),
+                               ("refs/heads/main", "v1.1.0"), ("refs/heads/main", "../tag"),
+                               (f"refs/tags/{tag}", "v1.0.0")):
+            with self.assertRaises(ValueError):
+                release.release_tag(ref, requested, manifest)
+
     def test_tag_must_match_app_version(self):
         for tag in ("v1.2.3", "v1.2.3-rc.1"):
             release.check_tag(tag, "version: 1.2.3+5")
