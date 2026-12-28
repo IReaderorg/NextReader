@@ -161,12 +161,14 @@ fn apply(db: &str, change: TrackingChange) -> Result<()> {
             if enabled && link.reading.is_none() {
                 return Err(Rejected);
             }
-            if let Some(key) = change.review_key
-                && sync::current_book(db, &operation, book)?.review_key != Some(key)
-            {
-                return Err(Stale);
-            }
             link.automatic = enabled;
+            if let Some(key) = change.review_key {
+                let current = sync::current_book(db, &operation, book)?;
+                if current.review_key.as_deref() != Some(key.as_str()) {
+                    return Err(Stale);
+                }
+                return operation.save_reviewed_automatic(&state, book, &key);
+            }
         }
         Refresh | Send => {
             let link = state.link(book).ok_or(Stale)?;

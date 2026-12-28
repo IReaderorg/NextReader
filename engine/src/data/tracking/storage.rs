@@ -191,14 +191,28 @@ impl<'a> Operation<'a> {
     }
 
     pub fn save(&self, state: Option<&Snapshot>) -> Result<()> {
-        self.write(state, false).map(drop)
+        self.write(state, false, None).map(drop)
     }
 
     pub(super) fn save_revision(&self, state: &Snapshot) -> Result<String> {
-        self.write(Some(state), false)
+        self.write(Some(state), false, None)
     }
 
-    fn write(&self, state: Option<&Snapshot>, unreadable: bool) -> Result<String> {
+    pub(super) fn save_reviewed_automatic(
+        &self,
+        state: &Snapshot,
+        book: u32,
+        key: &str,
+    ) -> Result<()> {
+        self.write(Some(state), false, Some((book, key))).map(drop)
+    }
+
+    fn write(
+        &self,
+        state: Option<&Snapshot>,
+        unreadable: bool,
+        automatic: Option<(u32, &str)>,
+    ) -> Result<String> {
         let mut library = library(self.db)?;
         let conn = library.connection();
         let next: String = conn
@@ -225,6 +239,16 @@ impl<'a> Operation<'a> {
             || (!unreadable && saved.snapshot?.as_ref() != state)
         {
             return Err(Storage);
+        }
+        // The provider reservation does not exclude an edition change or a
+        // local progress edit while sealing the account. Bind consent to the
+        // book in the same transaction that makes the grant durable.
+        if let Some((book, key)) = automatic {
+            credentials::require_unlocked(&tx).map_err(|_| Storage)?;
+            let current = super::sync::send_book_in(&tx, book)?;
+            if current.review_key.as_deref() != Some(key) {
+                return Err(Stale);
+            }
         }
         tx.commit().map_err(|_| Storage)?;
         Ok(next)
@@ -265,7 +289,7 @@ pub(super) fn import(db: &str, tracker: Tracker, legacy: String) -> Result<bool>
     }
     let Ok(state) = Snapshot::decode(tracker, &legacy) else {
         if !row.retry_import {
-            operation.write(None, true)?;
+            operation.write(None, true, None)?;
         }
         return Ok(false);
     };

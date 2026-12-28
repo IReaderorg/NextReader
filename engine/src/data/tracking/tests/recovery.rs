@@ -39,6 +39,39 @@ fn replacing_the_edition_invalidates_both_approvals_before_provider_access() {
 }
 
 #[test]
+fn automatic_approval_checks_the_edition_in_the_account_commit() {
+    let (_dir, db) = library();
+    assert!(import(&db, MyAnimeList, legacy(MyAnimeList)).expect("import"));
+    automatic(&db, MyAnimeList, false).expect("disable");
+    let mut enable = request(&db, MyAnimeList, TrackingAction::Automatic);
+    enable.enabled = Some(true);
+    enable.review_key = review_progress(&db, MyAnimeList, &enable.revision, vec![BOOK])
+        .expect("review")
+        .pop()
+        .expect("one title")
+        .book
+        .review_key;
+    assert!(enable.review_key.is_some());
+
+    // Inject the interleaving deterministically after the preflight read.
+    let sql = Connection::open(&db).expect("library");
+    sql.execute_batch(
+        "CREATE TRIGGER change_edition BEFORE UPDATE OF sealed ON tracker_accounts
+         BEGIN UPDATE books SET link_revision=link_revision+1; END;",
+    )
+    .expect("edition change");
+    assert_eq!(change(&db, enable.clone()), Err("tracking.stale".into()));
+    let kept = info(&db, MyAnimeList);
+    assert_eq!(kept.revision, enable.revision);
+    assert!(!kept.link.expect("original link").automatic);
+
+    sql.execute_batch("DROP TRIGGER change_edition")
+        .expect("remove race");
+    change(&db, enable).expect("retry after rollback");
+    assert!(info(&db, MyAnimeList).link.expect("linked").automatic);
+}
+
+#[test]
 fn import_is_private_idempotent_and_disconnect_prevents_reimport() {
     let (dir, db) = library();
     let raw = legacy(AniList);

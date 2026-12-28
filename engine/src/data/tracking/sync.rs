@@ -85,7 +85,7 @@ pub(super) fn local_books(
     Ok(items)
 }
 
-fn send_book_in(conn: &Connection, id: u32) -> Result<TrackingLinkedBook, TrackIssue> {
+pub(super) fn send_book_in(conn: &Connection, id: u32) -> Result<TrackingLinkedBook, TrackIssue> {
     local_books(conn, [id], true)?.pop().ok_or(Stale)
 }
 
