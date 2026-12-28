@@ -203,6 +203,22 @@ class BackupPlanTest {
         assertTrue(old.canRetireFor(newest, { it == newest }) { true })
     }
 
+    @Test fun stopDuringTheLastSessionCheckCannotRetireAnOlderCopy() {
+        val old = SavedBackup(PendingBackup(20L, UUID.randomUUID()), 10L, 3L, 1L, "a".repeat(64))
+        val newest = SavedBackup(PendingBackup(21L, UUID.randomUUID()), 11L, 4L, 2L, "b".repeat(64))
+        val session = WorkerSession()
+        var running = true
+        assertFalse(old.canRetireFor(newest, { it == newest }) {
+            session.checkpoint({ running }) {
+                running = false
+                true
+            }
+        })
+        assertFalse(session.checkpoint({ running }) { error("Stopped worker queried the profile") })
+        assertFalse(session.checkpoint({ true }) { false })
+        assertTrue(session.checkpoint({ true }) { true })
+    }
+
     @Test fun interruptedCopiesStopBeforeTheNextChunkAndRejectWrongSizes() {
         val source = ByteArray(128 * 1024) { 42 }
         val received = java.io.ByteArrayOutputStream()

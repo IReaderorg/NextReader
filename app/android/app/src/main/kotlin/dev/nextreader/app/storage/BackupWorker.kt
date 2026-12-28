@@ -39,10 +39,11 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
     fun withdraw() { withdrawn = true }
 
     @Keep
-    fun proceed(): Boolean {
-        if (isStopped || withdrawn || SystemClock.elapsedRealtime() >= deadline) return false
+    fun proceed(): Boolean = session.checkpoint({
+        !isStopped && !withdrawn && !sessionPaused && SystemClock.elapsedRealtime() < deadline
+    }) {
         if (!BackupSchedule.allowed(applicationContext, session)) sessionPaused = true
-        return !sessionPaused
+        !sessionPaused
     }
 
     // Keep cancellation cheap on every buffer. Publication and retirement

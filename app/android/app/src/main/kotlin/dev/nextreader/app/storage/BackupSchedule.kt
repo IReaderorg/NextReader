@@ -17,6 +17,11 @@ import java.util.concurrent.TimeUnit
 internal class WorkerSession {
     private var epoch = 0L
 
+    // Keyguard, profile and connectivity checks can block across a stop or
+    // deadline. A successful reply must still belong to this invocation.
+    inline fun checkpoint(running: () -> Boolean, permitted: () -> Boolean): Boolean =
+        running() && permitted() && running()
+
     fun allowed(context: Context): Boolean {
         if (!NativeDownloads.available) return false
         val current = NativeDownloads.session(context.filesDir.absolutePath, epoch)

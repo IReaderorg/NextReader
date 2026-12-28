@@ -66,14 +66,17 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
     @Keep
     fun proceed(): Boolean = runCatching {
         val connectivity = manager ?: return false
-        !isStopped && !stopped.get() && SystemClock.elapsedRealtime() < deadline &&
-            LibrarySchedule.active.accepts(run) && LibrarySchedule.allowed(applicationContext, session) &&
-            LibrarySchedule.current(applicationContext) == plan &&
-            (!plan.charging || battery?.isCharging == true) &&
-            connectivity.activeNetwork == selected &&
-            accepts(connectivity.getNetworkCapabilities(selected)) &&
-            (!plan.wifi || connectivity.getLinkProperties(selected)?.interfaceName == device) &&
-            !isStopped && !stopped.get() && LibrarySchedule.active.accepts(run)
+        session.checkpoint({
+            !isStopped && !stopped.get() && SystemClock.elapsedRealtime() < deadline &&
+                LibrarySchedule.active.accepts(run)
+        }) {
+            LibrarySchedule.allowed(applicationContext, session) &&
+                LibrarySchedule.current(applicationContext) == plan &&
+                (!plan.charging || battery?.isCharging == true) &&
+                connectivity.activeNetwork == selected &&
+                accepts(connectivity.getNetworkCapabilities(selected)) &&
+                (!plan.wifi || connectivity.getLinkProperties(selected)?.interfaceName == device)
+        }
     }.getOrDefault(false)
 
     private fun later(): Result {
