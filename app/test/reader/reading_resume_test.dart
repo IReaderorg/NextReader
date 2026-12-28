@@ -22,6 +22,11 @@ class _Library extends PreviewLibrary {
   final writes = <(int, double)>[];
   int? failOnce;
   Completer<void>? blocked;
+  Future<List<ChapterInfo>>? pendingContents;
+
+  @override
+  Future<List<ChapterInfo>> contents(int id) =>
+      pendingContents ?? super.contents(id);
 
   @override
   Future<Chapter> read(int id, int chapter) async {
@@ -244,6 +249,51 @@ void main() {
     expect(frames, [closeTo(.31, .000001), 0.0]);
     await _leave(tester);
   });
+
+  testWidgets(
+    'Escape cancels a slow chapter lookup and restores keyboard focus',
+    (tester) async {
+      final library = await _mount(tester, language: 'ar', scale: 1.8);
+      final rows = await library.contents((await library.latest).id);
+      final pending = Completer<List<ChapterInfo>>();
+      library.pendingContents = pending.future;
+      final labels = tester.element(find.byKey(_openButton)).l10n;
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      final opener = Focus.of(tester.element(find.text('Leer')));
+      expect(opener.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(find.byType(ReaderPage), findsNothing);
+      expect(find.text(labels.imageReaderLoadingChapters), findsOneWidget);
+      final cancel = find.widgetWithText(TextButton, labels.cancel);
+      expect(cancel.hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<TextButton>(cancel).focusNode!.hasPrimaryFocus,
+        isTrue,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(cancel, findsNothing);
+      expect(opener.hasPrimaryFocus, isTrue);
+      library.pendingContents = null;
+      pending.complete(rows);
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderPage), findsNothing);
+      expect(library.writes, isEmpty);
+      expect(opener.hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderPage), findsOneWidget);
+      expect(currentReaderProgress(tester), closeTo(.31, .000001));
+      await _leave(tester);
+    },
+  );
 
   testWidgets('a delayed opening has a localized Back at the RTL start', (
     tester,

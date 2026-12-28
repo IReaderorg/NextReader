@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app_services.dart';
@@ -168,6 +169,55 @@ void main() {
       expect(catalog.requests, isEmpty);
     },
   );
+
+  testWidgets('keyboard review cancels on Escape and sends only on approval', (
+    tester,
+  ) async {
+    final registry = SourceRegistry(Store());
+    await registry.install([testSource, _source('declined')], null);
+    final catalog = _Catalog();
+    final s = await _open(tester, registry, catalog);
+    final consent = find.text(s.globalSearchConsent);
+
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tabTo(String label) async {
+      final target = find.text(label);
+      for (var i = 0; i < 12; i++) {
+        if (Focus.of(tester.element(target)).hasPrimaryFocus) return;
+        await press(LogicalKeyboardKey.tab);
+      }
+      fail('Tab did not reach the search control');
+    }
+
+    Future<void> review() async {
+      await tabTo(s.globalSearchOnline);
+      await press(LogicalKeyboardKey.enter);
+      expect(consent, findsOneWidget);
+      expect(catalog.requests, isEmpty);
+    }
+
+    await review();
+    await tabTo(s.cancel);
+    await tabTo(s.readerSourceCount(s.globalSearchOnline, 2));
+    await press(LogicalKeyboardKey.escape);
+    expect(consent, findsNothing);
+    expect(_tile('An Atlas of Rain'), findsOneWidget);
+    expect(catalog.requests, isEmpty);
+
+    await review();
+    await tabTo('declined');
+    await press(LogicalKeyboardKey.space);
+    await tabTo(s.readerSourceCount(s.globalSearchOnline, 1));
+    expect(catalog.requests, isEmpty);
+    await press(LogicalKeyboardKey.enter);
+    expect(consent, findsNothing);
+    expect(catalog.requests, [(testSource.id, 'Atlas', 1)]);
+    expect(_tile('shelf result 1'), findsOneWidget);
+  });
 
   testWidgets(
     'review sends only the selected query and retry targets one failed provider',
