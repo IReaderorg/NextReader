@@ -44,8 +44,11 @@ class _EditorState extends State<_Editor> {
       _error = null;
     });
     try {
+      final name = _name.text.trim();
       await widget.directory.save(
-        _name.text,
+        name.isEmpty && widget.previous == null
+            ? RepositoryPin.indexUrl(_url.text.trim()).host
+            : name,
         _url.text,
         previous: widget.previous,
       );
@@ -81,6 +84,7 @@ class _EditorState extends State<_Editor> {
             textInputAction: TextInputAction.next,
             decoration: InputDecoration(
               labelText: s.name,
+              hintText: widget.previous == null ? s.optional : null,
               border: const OutlineInputBorder(),
             ),
           ),

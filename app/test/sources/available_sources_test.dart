@@ -176,22 +176,12 @@ Future<void> _approveRefresh(
 ) async {
   final labels = tester.element(find.byType(AvailableSourcesView)).l10n;
   expect(backend.fetches, isEmpty);
-  await tester.tap(find.byTooltip(labels.sourceInstallRefresh));
-  await tester.pumpAndSettle();
-  final dialog = find.byType(AlertDialog);
-  expect(
-    find.descendant(
-      of: dialog,
-      matching: find.textContaining(repository.origin),
-    ),
-    findsOneWidget,
-  );
-  expect(backend.fetches, isEmpty);
+  expect(find.textContaining(repository.origin), findsOneWidget);
+  expect(find.text(labels.repoReleaseContact), findsOneWidget);
   expect(backend.icons, isEmpty);
   expect(backend.requests, isEmpty);
-  await tester.tap(
-    find.descendant(of: dialog, matching: find.text(labels.refresh)),
-  );
+  await tester.ensureVisible(find.text(labels.sourceInstallReview));
+  await tester.tap(find.text(labels.sourceInstallReview));
   await tester.pumpAndSettle();
   expect(backend.fetches, [repository]);
 }
@@ -284,6 +274,53 @@ Future<(_FakeBackend, SourceRegistry, List<WasmRepoEntry>)> _mountUpdates(
 }
 
 void main() {
+  testWidgets('a multi-repository refresh still reviews every host', (
+    tester,
+  ) async {
+    final backend = _FakeBackend();
+    final pins = [
+      for (final name in ['one', 'two'])
+        RepositoryPin(name: name, url: 'https://$name.example.org/index.json'),
+    ];
+    final directory = RepositoryDirectory(
+      _MemoryRepoStore(pins),
+      fetchIndex: backend.fetchRepositoryIndex,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppStrings.delegates,
+        supportedLocales: AppStrings.supportedLocales,
+        home: Scaffold(
+          body: AvailableSourcesView(
+            directory: directory,
+            registry: SourceRegistry(backend),
+            backend: backend,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(AvailableSourcesView)).l10n;
+    await tester.tap(find.byTooltip(s.sourceInstallRefresh));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    for (final pin in pins) {
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.textContaining(pin.url.origin),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(backend.fetches, isEmpty);
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text(s.refresh)),
+    );
+    await tester.pumpAndSettle();
+    expect(backend.fetches, pins.map((pin) => pin.url));
+  });
+
   testWidgets('adding a repository is local until review is requested', (
     tester,
   ) async {
@@ -319,6 +356,7 @@ void main() {
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(directory.pins.single.url, Uri.parse(address));
+    expect(find.byType(AvailableSourcesView), findsOneWidget);
     expect(backend.fetches, isEmpty);
     expect(backend.requests, isEmpty);
     expect(find.text(address), findsOneWidget);
@@ -717,7 +755,7 @@ void main() {
         fetchIndex: backend.fetchRepositoryIndex,
       );
 
-      int? reportedCount;
+      List<AvailableSourceItem>? reviewed;
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: AppStrings.delegates,
@@ -727,16 +765,16 @@ void main() {
               directory: directory,
               registry: registry,
               backend: backend,
-              onCountChanged: (n) => reportedCount = n,
+              onCatalogChanged: (items) => reviewed = items,
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(reportedCount, 0);
+      expect(reviewed, isNull);
       await _approveRefresh(tester, backend, repoUri);
-      expect(reportedCount, 2);
+      expect(reviewed, hasLength(2));
       expect(find.text('Updates available'), findsOneWidget);
       expect(find.text('Update'), findsWidgets);
       expect(find.text('Persian Tales'), findsOneWidget);
@@ -755,6 +793,27 @@ void main() {
         backend.installed.any((e) => e.source.id == 'org.example.fresh'),
         isTrue,
       );
+      expect(find.text('Installed'), findsOneWidget);
+
+      // Reopening Available in the same session uses the reviewed listing.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: Scaffold(
+            body: AvailableSourcesView(
+              directory: directory,
+              registry: registry,
+              backend: backend,
+              initialCatalog: reviewed,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(backend.fetches, [repoUri]);
+      expect(find.text('Persian Tales'), findsOneWidget);
       expect(find.text('Installed'), findsOneWidget);
     },
   );

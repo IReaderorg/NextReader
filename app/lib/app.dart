@@ -1632,7 +1632,9 @@ class _SourcesHubState extends State<_SourcesHub> {
   final _search = TextEditingController();
   int _refreshTick = 0;
   bool _refreshing = false;
-  ({int count, bool adult, Object pins})? _available;
+  // Only retain reviewed listings while browsing the same unlocked session.
+  ({List<AvailableSourceItem> items, bool adult, Object pins, Object session})?
+  _available;
 
   bool closeSearch() {
     if (!_searching) return false;
@@ -1837,12 +1839,16 @@ class _SourcesHubState extends State<_SourcesHub> {
     return StreamBuilder<void>(
       stream: _registry.changes,
       builder: (context, _) {
+        final security = SecurityScope.maybeOf(context);
+        final session = (security, security?.coverSession);
         final available = _available;
-        final visibleCount =
+        final catalog =
             available != null &&
+                security?.sealed != true &&
+                available.session == session &&
                 available.adult == _registry.allows(true) &&
                 identical(available.pins, sourceRepositories.pins)
-            ? available.count
+            ? available.items
             : null;
         return Column(
           children: [
@@ -1932,7 +1938,7 @@ class _SourcesHubState extends State<_SourcesHub> {
                         strings.sourceHubInstalled,
                         _registry.catalogCount,
                       ),
-                      segment(1, strings.sourceHubAvailable, visibleCount),
+                      segment(1, strings.sourceHubAvailable, catalog?.length),
                     ],
                   ),
                 ),
@@ -1943,27 +1949,35 @@ class _SourcesHubState extends State<_SourcesHub> {
                   ? SourcesPage(
                       key: const ValueKey('sources-discover'),
                       discover: true,
+                      onRepositoryAdded: () => setState(() {
+                        _tab = 1;
+                        _search.clear();
+                        _searching = false;
+                      }),
                       registry: _registry,
                       refreshSignal: _refreshTick,
                       searchQuery: _search.text,
                       onSave: widget.onSave,
                     )
                   : AvailableSourcesView(
-                      key: const ValueKey('sources-available'),
+                      key: ValueKey(('sources-available', session)),
                       registry: _registry,
                       onSave: widget.onSave,
                       searchQuery: _search.text,
                       refreshSignal: _refreshTick,
-                      onCountChanged: (n) {
+                      initialCatalog: catalog,
+                      onCatalogChanged: (items) {
                         if (!mounted || _tab != 1) return;
-                        final updated = (
-                          count: n,
-                          adult: _registry.allows(true),
-                          pins: sourceRepositories.pins,
-                        );
-                        if (_available != updated) {
-                          setState(() => _available = updated);
-                        }
+                        setState(() {
+                          _available = items == null
+                              ? null
+                              : (
+                                  items: items,
+                                  adult: _registry.allows(true),
+                                  pins: sourceRepositories.pins,
+                                  session: session,
+                                );
+                        });
                       },
                     ),
             ),

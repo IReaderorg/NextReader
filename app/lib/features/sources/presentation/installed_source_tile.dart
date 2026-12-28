@@ -23,6 +23,7 @@ class InstalledSourceTile extends StatelessWidget {
     required this.setEnabled,
     required this.onTap,
     required this.onLongPress,
+    this.onRemove,
   });
 
   final String name, language;
@@ -31,6 +32,7 @@ class InstalledSourceTile extends StatelessWidget {
   final int version;
   final bool adult, enabled, discover, isPinned;
   final VoidCallback togglePin, onTap, onLongPress;
+  final VoidCallback? onRemove;
   final ValueChanged<bool> setEnabled;
 
   @override
@@ -102,6 +104,12 @@ class InstalledSourceTile extends StatelessWidget {
                   ? s.sourceHubDisable(name)
                   : s.sourceHubEnable(name),
               child: Switch(value: enabled, onChanged: setEnabled),
+            ),
+          if (onRemove != null)
+            IconButton(
+              tooltip: s.sourceHubRemove,
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: onRemove,
             ),
           IconButton(
             tooltip: s.sourceManagerActions(name),

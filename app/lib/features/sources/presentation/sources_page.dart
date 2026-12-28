@@ -36,6 +36,7 @@ class SourcesPage extends StatefulWidget {
     this.refreshSignal = 0,
     this.pinsStore,
     this.registry,
+    this.onRepositoryAdded,
   });
   final bool discover;
   final SaveSelection onSave;
@@ -43,6 +44,7 @@ class SourcesPage extends StatefulWidget {
   final int refreshSignal;
   final SourcePinsStore? pinsStore;
   final SourceRegistry? registry;
+  final VoidCallback? onRepositoryAdded;
 
   @override
   State<SourcesPage> createState() => _SourcesPageState();
@@ -361,16 +363,20 @@ class _SourcesPageState extends State<SourcesPage> {
     if (action == 'refresh' && item.repository != null) {
       return _install(item.repository!);
     }
-    if (action == 'remove') {
-      final s = context.l10n;
-      final accepted = await confirmReaderAction(
-        context,
-        s.sourceHubRemoveTitle(source.name),
-        s.sourceHubRemoveDetail,
-      );
-      if (!mounted || !accepted || !current()) return;
-      await _apply(item, (store) => store.remove(source.id), removing: true);
-    }
+    if (action == 'remove') await _remove(item);
+  }
+
+  Future<void> _remove(InstalledSource item) async {
+    if (!_current(item)) return;
+    final active = _activeSession();
+    final s = context.l10n;
+    final accepted = await confirmReaderAction(
+      context,
+      s.sourceHubRemoveTitle(item.source.name),
+      s.sourceHubRemoveDetail,
+    );
+    if (!accepted || !active() || !_current(item)) return;
+    await _apply(item, (store) => store.remove(item.source.id), removing: true);
   }
 
   @override
@@ -449,6 +455,7 @@ class _SourcesPageState extends State<SourcesPage> {
           context,
           registry: registry,
           ownerActive: () => mounted && identical(registry, _registry),
+          onRepositoryAdded: widget.onRepositoryAdded,
           onSave: widget.onSave,
         ),
         if (_registry.showAdult) const AdultAccessButton(),
@@ -507,6 +514,7 @@ class _SourcesPageState extends State<SourcesPage> {
             _apply(item, (store) => store.enable(source.id, value)),
         onTap: () => browse ? _open(item) : _manage(item),
         onLongPress: () => _manage(item),
+        onRemove: () => _remove(item),
       );
     }
 

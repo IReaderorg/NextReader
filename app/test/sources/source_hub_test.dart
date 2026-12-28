@@ -172,6 +172,23 @@ InstalledSource _observed(
 );
 
 void main() {
+  testWidgets('installed row removes a source after direct confirmation', (
+    tester,
+  ) async {
+    final store = _Installed();
+    final registry = SourceRegistry(store);
+    await _page(tester, registry, discover: true);
+    final s = tester.element(find.byType(SourcesPage)).l10n;
+    await tester.tap(find.byTooltip(s.sourceHubRemove));
+    await tester.pumpAndSettle();
+    expect(find.text(s.sourceHubRemoveTitle(testSource.name)), findsOneWidget);
+    expect(store.entries, hasLength(1));
+    await tester.tap(find.text(s.remove));
+    await tester.pumpAndSettle();
+    expect(store.entries, isEmpty);
+    expect(store.browses, 0);
+  });
+
   testWidgets(
     'the visible source menu reaches management without a long press',
     (tester) async {

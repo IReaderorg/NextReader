@@ -2,6 +2,8 @@
 
 ## Integrated working changes · unverified
 
+- Browse now offers inline review for a single enabled repository, keeps its reviewed catalog across tab switches in the same session and allows removal directly from an installed row. Saving a URL alone makes no network request. Multiple repositories still require a destination review.
+
 - Library, Details, Reader, source management, global search, Settings and Downloads reuse Material 3 controls. Preserve the narrow layout, large text, RTL, keyboard and E-Ink cases in the [screen inventory](docs/engineering/ireader-screen-coverage.md).
 - Layout-only edits retain the Library’s loaded pages. Book Details defers chapter refreshes while covered. Global search keeps confirmation controls accessible below the provider list. Recheck narrow selection menus, tab and cursor restoration, offline chapter availability and lock changes during a review. The app must never send a local query without explicit consent.
 - [Reading Hub](app/lib/features/statistics/presentation/reading_hub.dart) (X2, 57–58) separates refresh from confirmed reset. Concurrent goal edits prompt review. The [badge list](app/lib/features/statistics/presentation/reading_insights.dart) separates 14 reference achievements from five extras. Activity and calendar controls reuse loaded days. Hourly detail loads on request where supported.

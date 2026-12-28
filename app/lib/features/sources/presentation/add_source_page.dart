@@ -65,7 +65,11 @@ List<Widget> sourceSetupActions(
       if (!context.mounted || !current() || saved != true) return;
       final added = store.pins.where((pin) => !existing.contains(pin.url));
       final pin = added.singleOrNull;
-      onRepositoryAdded?.call();
+      // The Browse hub can review the saved address inline.
+      if (onRepositoryAdded != null) {
+        onRepositoryAdded();
+        return;
+      }
       if (pin == null || !store.active(pin)) return;
       repository = pin.url;
     }
