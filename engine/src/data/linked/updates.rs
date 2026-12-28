@@ -7,7 +7,7 @@ use crate::{
         migration::RefreshResult,
     },
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     policy::NetworkPolicy,
     repository::CatalogSession,
     runtime::{SourceContext, WasmSourceHost},
@@ -244,7 +244,7 @@ fn checkpoint(target: &Target<'_>, session: &CatalogSession) -> Result<Option<Ch
         return Err(STALE.into());
     }
     let binding = Sha256::new()
-        .chain_update(b"nextreader/linked-updates/v1\0")
+        .chain_update(b"omnira/linked-updates/v1\0")
         .chain_update(session.update_binding(background)?)
         .chain_update(target.revision.to_be_bytes())
         .chain_update(target.book_url.as_bytes())

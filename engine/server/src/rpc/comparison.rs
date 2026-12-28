@@ -1,7 +1,7 @@
 //! Source names and selection travel over RPC. Verification markers are
 //! handled on the server, including for a separate browser on another device.
 use super::{ServerState, api, encode, opt_bool, opt_string, string, typed, verify_challenge};
-use nextreader_engine::domain::source_comparison::SourceComparison;
+use omnira_engine::domain::source_comparison::SourceComparison;
 use serde_json::{Map, Value};
 
 const INVALID: &str = "comparison.invalid";

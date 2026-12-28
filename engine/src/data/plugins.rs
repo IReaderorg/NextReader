@@ -9,9 +9,9 @@ pub mod tools;
 
 use super::wasm_sources::{download_package, repositories, source_guard, source_write_guard};
 use crate::domain::plugins::{PluginItem, PluginLibrary, PluginOffer};
-use nextreader_source_host::policy::validate_public_https_url;
-use nextreader_source_host::repository::is_valid_source_id;
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::policy::validate_public_https_url;
+use omnira_source_host::repository::is_valid_source_id;
+use omnira_source_host::runtime::sha256_hex;
 use serde::Deserialize;
 use std::collections::BTreeSet;
 

@@ -5,7 +5,7 @@ use crate::data::{
 };
 use std::io::Cursor;
 
-use nextreader_source_host::{
+use omnira_source_host::{
     http::{HttpTransport, RawHttpResponse, UreqTransport},
     runtime::sha256_hex,
 };

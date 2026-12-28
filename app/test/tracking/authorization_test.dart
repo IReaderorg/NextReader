@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/tracking/data/authorization.dart';
-import 'package:nextreader/features/tracking/domain/tracking.dart';
+import 'package:omnira/features/tracking/data/authorization.dart';
+import 'package:omnira/features/tracking/domain/tracking.dart';
 
 import 'tracking_fixture.dart';
 

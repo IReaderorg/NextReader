@@ -53,7 +53,7 @@ fn random_id() -> Result<String, String> {
 }
 
 fn digest(value: &str) -> String {
-    nextreader_source_host::runtime::sha256_hex(value.as_bytes())
+    omnira_source_host::runtime::sha256_hex(value.as_bytes())
 }
 
 fn identifier(value: &str, limit: usize) -> bool {

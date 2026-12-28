@@ -5,8 +5,8 @@ use super::{
     wasm_sources::jobs::{self, Job},
 };
 use crate::domain::{OpdsEntry, OpdsPage};
-use nextreader_source_host::policy::validate_public_https_url;
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::policy::validate_public_https_url;
+use omnira_source_host::runtime::sha256_hex;
 use roxmltree::Node;
 use serde_json::Value;
 use std::io::{self, BufWriter, Seek, Write};

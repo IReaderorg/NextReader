@@ -8,18 +8,18 @@
     <exclude domain="root" path="."/>
     <exclude domain="database" path="."/>
     <exclude domain="sharedpref" path="."/>
-    <exclude domain="sharedpref" path="nextreader_downloads.xml"/>
-    <exclude domain="sharedpref" path="nextreader_library_refresh.xml"/>
-    <exclude domain="sharedpref" path="nextreader_tracking.xml"/>
-    <exclude domain="sharedpref" path="nextreader_lock.xml"/>
-    <exclude domain="sharedpref" path="nextreader_cloud.xml"/>
-    <exclude domain="sharedpref" path="nextreader.speech.keys.v1.xml"/>
-    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader_tracking.xml"/>
-    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader_lock.xml"/>
-    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader_cloud.xml"/>
-    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader.speech.keys.v1.xml"/>
-    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader_tracking.xml"/>
-    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader_lock.xml"/>
-    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader_cloud.xml"/>
-    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader.speech.keys.v1.xml"/>
+    <exclude domain="sharedpref" path="omnira_downloads.xml"/>
+    <exclude domain="sharedpref" path="omnira_library_refresh.xml"/>
+    <exclude domain="sharedpref" path="omnira_tracking.xml"/>
+    <exclude domain="sharedpref" path="omnira_lock.xml"/>
+    <exclude domain="sharedpref" path="omnira_cloud.xml"/>
+    <exclude domain="sharedpref" path="omnira.speech.keys.v1.xml"/>
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:omnira_tracking.xml"/>
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:omnira_lock.xml"/>
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:omnira_cloud.xml"/>
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:omnira.speech.keys.v1.xml"/>
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:omnira_tracking.xml"/>
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:omnira_lock.xml"/>
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:omnira_cloud.xml"/>
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:omnira.speech.keys.v1.xml"/>
 </full-backup-content>

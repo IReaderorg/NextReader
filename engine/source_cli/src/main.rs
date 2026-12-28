@@ -1,6 +1,6 @@
-use nextreader_source_host::policy::NetworkPolicy;
-use nextreader_source_host::repository::read_module;
-use nextreader_source_host::runtime::{SourceContext, WasmSourceHost};
+use omnira_source_host::policy::NetworkPolicy;
+use omnira_source_host::repository::read_module;
+use omnira_source_host::runtime::{SourceContext, WasmSourceHost};
 use std::env;
 use std::path::Path;
 use std::process::ExitCode;
@@ -10,28 +10,28 @@ mod author;
 fn usage() {
     eprintln!(
         "Usage:
-  nextreader-source --version [--json]
-  nextreader-source new <lang> <slug> <name> <origin> [--template direct|simple_html] [--nsfw]
+  omnira-source --version [--json]
+  omnira-source new <lang> <slug> <name> <origin> [--template direct|simple_html] [--nsfw]
       [--category CATEGORY] [--supported-types TYPE[,TYPE...]]
-  nextreader-source build <cargo-package> [--watch] [--cases FILE [--source ID] [--case NAME] [--trace]]
-  nextreader-source inspect <file.wasm> [--source ID] [--target-host legacy|FILE]
-  nextreader-source compare <previous.wasm> <proposed.wasm> [--source ID [--previous-source OLD_ID]] [--cases FILE [--case NAME]]
-  nextreader-source docs <file.wasm> [--source ID]
-  nextreader-source test|run <file.wasm> [--source ID] [--cases FILE [--case NAME]] [--trace] [--watch]
-  nextreader-source package <file.wasm> --out FILE [--source ID] [--index FILE --repo-url HTTPS_URL]
-  nextreader-source validate <file.wasm> [--source ID] [--index FILE --repo-url HTTPS_URL] [--target-host legacy|FILE]
-  nextreader-source validate <index.json> --repo-url HTTPS_URL
+  omnira-source build <cargo-package> [--watch] [--cases FILE [--source ID] [--case NAME] [--trace]]
+  omnira-source inspect <file.wasm> [--source ID] [--target-host legacy|FILE]
+  omnira-source compare <previous.wasm> <proposed.wasm> [--source ID [--previous-source OLD_ID]] [--cases FILE [--case NAME]]
+  omnira-source docs <file.wasm> [--source ID]
+  omnira-source test|run <file.wasm> [--source ID] [--cases FILE [--case NAME]] [--trace] [--watch]
+  omnira-source package <file.wasm> --out FILE [--source ID] [--index FILE --repo-url HTTPS_URL]
+  omnira-source validate <file.wasm> [--source ID] [--index FILE --repo-url HTTPS_URL] [--target-host legacy|FILE]
+  omnira-source validate <index.json> --repo-url HTTPS_URL
     All index checks accept --public-key KEY --signature FILE
     Declared package requirements are compared offline. No packages are installed or granted access.
-  nextreader-source selector <page.html> [CSS] [--attr NAME] [--preview]
+  omnira-source selector <page.html> [CSS] [--attr NAME] [--preview]
 
 Run new and build at the root of a trusted source workspace. Build uses Cargo offline and locked.
 New creates sources/CATEGORY/lang/slug. CATEGORY defaults to novels.
   Categories: novels, manga, video/movies, video/series, video/anime, video/multi, audio, universal
   Optional supported types: novel, manga, manhwa, manhua, movie, series, anime, audio
   Types describe the source independently of its folder. Omission leaves supported_types unset.
-  nextreader-source new en demo Demo https://catalog.example.org --supported-types novel
-  nextreader-source new en cinema Cinema https://catalog.example.org --category video/multi --supported-types movie,series --template direct
+  omnira-source new en demo Demo https://catalog.example.org --supported-types novel
+  omnira-source new en cinema Cinema https://catalog.example.org --category video/multi --supported-types movie,series --template direct
 If needed, add the printed crate path to [workspace].members before refreshing Cargo.lock.
 Test and run are offline. Without cases they exercise the manifest, listings and filters.
   For source.playback_links v1, use resolve with work_key links.v1.<stable-key> and optional cursor.
@@ -41,11 +41,11 @@ Selector reads CSS from standard input when omitted. Enter :quit to leave.
 Use --preview only with synthetic local input to print short text samples.
 
 Live operations require an explicit origin. Add --source ID to select a bundle variant.
-  nextreader-source popular <file.wasm> <origin> [page]
-  nextreader-source search  <file.wasm> <origin> <query> [page]
-  nextreader-source details <file.wasm> <origin> <book_key>
-  nextreader-source chapters <file.wasm> <origin> <book_key> [page]
-  nextreader-source chapter <file.wasm> <origin> <chapter_key>"
+  omnira-source popular <file.wasm> <origin> [page]
+  omnira-source search  <file.wasm> <origin> <query> [page]
+  omnira-source details <file.wasm> <origin> <book_key>
+  omnira-source chapters <file.wasm> <origin> <book_key> [page]
+  omnira-source chapter <file.wasm> <origin> <chapter_key>"
     );
 }
 
@@ -162,7 +162,7 @@ fn main() -> ExitCode {
             let reason = match err.as_str() {
                 "registry.limit" => "module exceeds the size limit",
                 "registry.unavailable" => "cannot read the local module",
-                _ if err.contains(nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER) => {
+                _ if err.contains(omnira_source_host::webview::WEBVIEW_REQUIRED_MARKER) => {
                     "verification required"
                 }
                 _ => "source command failed",

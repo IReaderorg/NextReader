@@ -1,5 +1,5 @@
 //! Exercise the public trace contract through the binary and a real loopback server.
-use nextreader_engine::{api, domain::Chapter};
+use omnira_engine::{api, domain::Chapter};
 use serde_json::Value;
 use std::{fs, process::Command};
 
@@ -27,7 +27,7 @@ impl Profile {
         profile
     }
     fn run(&self, args: &[&str], exit: i32) -> Value {
-        let output = Command::new(env!("CARGO_BIN_EXE_nextreader"))
+        let output = Command::new(env!("CARGO_BIN_EXE_omnira"))
             .current_dir(self.0.path())
             .arg("--data-dir")
             .arg(self.0.path())
@@ -47,11 +47,11 @@ impl Profile {
 fn cross_process_traces_are_optional_bounded_private_and_correlated() {
     for server in [false, true] {
         let p = Profile::new();
-        let recording = p.0.path().join(".nextreader.trace");
+        let recording = p.0.path().join(".omnira.trace");
         let live = server.then(|| {
-            let mut cfg = nextreader_server::ServerConfig::new(p.0.path());
+            let mut cfg = omnira_server::ServerConfig::new(p.0.path());
             cfg.bind = "127.0.0.1:0".into();
-            nextreader_server::start(cfg).expect("live server")
+            omnira_server::start(cfg).expect("live server")
         });
         let result = p.run(&["library", "list"], 0);
         assert!(result.get("operationId").is_none());
@@ -108,7 +108,7 @@ fn cross_process_traces_are_optional_bounded_private_and_correlated() {
         assert!(perf["result"]["eventCount"].as_u64().expect("count") > 0);
         assert_eq!(perf["result"]["level"], "detailed");
         p.run(&["diagnostics", "export", "--dry-run"], 0);
-        let path = p.0.path().join("nextreader-diagnostics.json");
+        let path = p.0.path().join("omnira-diagnostics.json");
         assert!(!path.exists());
         p.run(&["diagnostics", "export"], 0);
         let raw = fs::read_to_string(&path).expect("report");
@@ -153,7 +153,7 @@ fn cross_process_traces_are_optional_bounded_private_and_correlated() {
 #[test]
 fn malformed_record_and_locked_profile_cannot_change_results_or_disclose_values() {
     let p = Profile::new();
-    let path = p.0.path().join(".nextreader.trace");
+    let path = p.0.path().join(".omnira.trace");
     fs::write(&path, "sensitive-token").expect("unrecognized");
     let list = p.run(&["library", "list"], 0);
     assert_eq!(list["result"]["total"], 1);

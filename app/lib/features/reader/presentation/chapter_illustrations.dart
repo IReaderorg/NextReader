@@ -6,10 +6,10 @@ import 'dart:ui' as ui show Image;
 import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/controls.dart' show notify;
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/controls.dart' show notify;
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../../library/domain/library.dart';
 import '../../sources/domain/source.dart' show SourceFailure, SourceIssue;

@@ -21,10 +21,10 @@ from `app/`. Use the separate entry point and hot reload (`r`) after an edit.
 
 ```text
 flutter run -d chrome --no-pub -t playground/main.dart
-flutter run -d chrome --no-pub -t playground/main.dart --dart-define=NEXTREADER_STORY=book-details
+flutter run -d chrome --no-pub -t playground/main.dart --dart-define=OMNIRA_STORY=book-details
 ```
 
-An explicit `NEXTREADER_STORY` takes precedence over the browser URL. Without
+An explicit `OMNIRA_STORY` takes precedence over the browser URL. Without
 the define, paste one of these query strings after the preview's root path,
 before any URL fragment. The preview controls provide selectable text for
 the current query, including the selected viewport. Only catalog options

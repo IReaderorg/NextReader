@@ -1,7 +1,7 @@
 use super::{ListArgs, page};
 use crate::{CliError, CliResult, Context};
 use clap::{Args, Subcommand};
-use nextreader_engine::domain::tracking::{
+use omnira_engine::domain::tracking::{
     Reading, ReadingStatus, Tracker, TrackerInfo, TrackingAction, TrackingChange,
 };
 use serde_json::{Value, json};

@@ -1,5 +1,5 @@
 mod source_fixture;
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::linked,
     domain::linked::{LinkedChapter, LinkedDetails, link_book},
@@ -183,7 +183,7 @@ fn revoked_and_hidden_sources_cannot_be_resumed_or_revealed() {
 
 #[test]
 fn repair_checks_the_preview_and_keeps_the_old_copy_until_explicit_resume() {
-    use nextreader_server::{ServerConfig, start};
+    use omnira_server::{ServerConfig, start};
     for remote in [false, true] {
         let tmp = tempfile::tempdir().expect("private profile");
         let root = tmp.path();

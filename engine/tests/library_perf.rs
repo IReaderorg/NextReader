@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use nextreader_engine::{api::*, domain::Chapter};
+use omnira_engine::{api::*, domain::Chapter};
 
 #[test]
 fn retained_provider_indexes_must_match_before_a_recovery_upgrade_can_commit() {

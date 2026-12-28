@@ -83,7 +83,7 @@ impl LanTls {
                 .add(certificate)
                 .map_err(|_| "Invalid LAN client authority.")?;
         }
-        let provider = Arc::new(nextreader_source_host::http::tls_provider());
+        let provider = Arc::new(omnira_source_host::http::tls_provider());
         let clients = WebPkiClientVerifier::builder_with_provider(roots.into(), provider.clone())
             .build()
             .map_err(|_| "Cannot verify LAN clients.")?;
@@ -138,13 +138,12 @@ mod tests {
         let mut state = ServerState::new(AppConfig::new(temp.path())).expect("state");
         // Exercise the real dispatch guard. No socket or certificate is needed,
         // and this empty resolver cannot complete a TLS handshake.
-        let tls = ServerConfig::builder_with_provider(Arc::new(
-            nextreader_source_host::http::tls_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .expect("protocols")
-        .with_no_client_auth()
-        .with_cert_resolver(Arc::new(rustls::server::ResolvesServerCertUsingSni::new()));
+        let tls =
+            ServerConfig::builder_with_provider(Arc::new(omnira_source_host::http::tls_provider()))
+                .with_safe_default_protocol_versions()
+                .expect("protocols")
+                .with_no_client_auth()
+                .with_cert_resolver(Arc::new(rustls::server::ResolvesServerCertUsingSni::new()));
         state.lan_tls = Some(LanTls(Arc::new(tls)));
         for method in ["video_redirect_origin", "video_redirect_decision"] {
             for params in [

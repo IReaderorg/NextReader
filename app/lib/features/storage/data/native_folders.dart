@@ -23,9 +23,9 @@ final class NativeFolders implements FolderDriver {
   NativeFolders.android({required this._temporary}) : _pick = null;
   final Future<Uri?> Function()? _pick;
   final Future<Directory> Function()? _temporary;
-  static const _channel = MethodChannel('dev.nextreader.app/folders');
-  static final _filename = RegExp(r'^NextReader-[0-9T-]{15,32}\.nrb$');
-  static final _stage = RegExp(r'\.nextreader-[a-f0-9]{32}\.tmp');
+  static const _channel = MethodChannel('dev.omnira.app/folders');
+  static final _filename = RegExp(r'^Omnira-[0-9T-]{15,32}\.nrb$');
+  static final _stage = RegExp(r'\.omnira-[a-f0-9]{32}\.tmp');
   @override
   bool get supported => true;
 
@@ -84,7 +84,7 @@ final class NativeFolders implements FolderDriver {
     if (mobile != null) {
       // Only the native owner may prepare the private staging directory.
       // Reject the general cache, sibling directories and redirected paths.
-      final expected = path.join(root, 'nextreader-manual-backups');
+      final expected = path.join(root, 'omnira-manual-backups');
       final prepared = await _channel.invokeMethod<String>('prepareWrite', {
         'id': id,
       });

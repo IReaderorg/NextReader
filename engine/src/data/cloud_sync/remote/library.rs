@@ -30,7 +30,7 @@ impl Book {
     }
 
     fn link(&self) -> String {
-        format!("nextreader://book/{}", self.id)
+        format!("omnira://book/{}", self.id)
     }
 
     // Match IReader's UnifiedSyncManifest projection of its synced_books fallback.

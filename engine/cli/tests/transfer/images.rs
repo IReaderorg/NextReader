@@ -1,7 +1,7 @@
 //! Real terminal access, paging and local publication with a fixed schema 26 fixture.
 use super::Library;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::linked::{LinkedChapter, LinkedDetails},
 };
@@ -493,7 +493,7 @@ fn illustrated_epub_reimports_once_and_survives_checked_restore_without_covers()
         assert_eq!(fresh.call(&["import", "book-1.epub"], 0)["bookId"], 1);
         fresh.call(&["backup", "create", "--no-covers"], 0);
         let backup = fs::read(fresh.work.path().join("backup.nrb")).expect("backup");
-        assert!(backup.starts_with(b"NextReader\x1a\x0e"));
+        assert!(backup.starts_with(b"OmniraBook\x1a\x0e"));
         drop(fresh);
 
         let restored = Library::new(!remote);

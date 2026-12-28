@@ -1,4 +1,4 @@
-use nextreader_engine::data::{
+use omnira_engine::data::{
     kv::{self, KvEntry, LegacySource, import_legacy},
     sqlite::evict_path,
 };
@@ -23,13 +23,13 @@ fn native_startup_distinguishes_pending_import_from_reset_and_hides_vault_rows()
     unprefixed.key = "other".to_owned();
     // The public importer must reject credentials, even on a partially
     // migrated profile. Simulate rows left by a historical SQLite writer.
-    for key in nextreader_engine::data::credentials::KEYS {
+    for key in omnira_engine::data::credentials::KEYS {
         assert!(import_legacy(&db, LegacySource::Native, vec![entry(key, "fixture")]).is_err());
     }
     assert_eq!(kv::native_initial(&db).expect("still pending"), None);
     import_legacy(&db, LegacySource::Native, vec![unprefixed]).expect("native import");
     let sql = Connection::open(&db).expect("legacy writer");
-    for key in nextreader_engine::data::credentials::KEYS {
+    for key in omnira_engine::data::credentials::KEYS {
         let row = entry(key, "fixture");
         sql.execute(
             "INSERT INTO app_kv(key,value_type,value_json) VALUES(?1,?2,?3)",

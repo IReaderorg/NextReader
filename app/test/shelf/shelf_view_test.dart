@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_selection.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_selection.dart';
 
 const books = [
   Book(

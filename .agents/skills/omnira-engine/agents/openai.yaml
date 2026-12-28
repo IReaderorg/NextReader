@@ -1,0 +1,4 @@
+interface:
+  display_name: "Omnira Engine"
+  short_description: "Build and test the offline Rust reading engine"
+  default_prompt: "Use $omnira-engine to implement and verify this Omnira change."

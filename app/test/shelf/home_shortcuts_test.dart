@@ -5,25 +5,25 @@ import 'package:flutter/semantics.dart' as semantics show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/design/navigation.dart';
-import 'package:nextreader/features/downloads/domain/source_library.dart';
-import 'package:nextreader/features/downloads/presentation/downloads_page.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_queries.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
-import 'package:nextreader/features/library/presentation/activity_page.dart';
-import 'package:nextreader/features/library/presentation/book_page.dart';
-import 'package:nextreader/features/library/presentation/library_options.dart';
-import 'package:nextreader/features/preferences/settings_page.dart';
-import 'package:nextreader/features/reader/presentation/reader_page.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/security_controller.dart';
-import 'package:nextreader/features/sources/domain/registry.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/sources/presentation/browse_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/design/navigation.dart';
+import 'package:omnira/features/downloads/domain/source_library.dart';
+import 'package:omnira/features/downloads/presentation/downloads_page.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_queries.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/features/library/presentation/activity_page.dart';
+import 'package:omnira/features/library/presentation/book_page.dart';
+import 'package:omnira/features/library/presentation/library_options.dart';
+import 'package:omnira/features/preferences/settings_page.dart';
+import 'package:omnira/features/reader/presentation/reader_page.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/presentation/browse_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../downloads/queue_probe.dart';
@@ -127,7 +127,7 @@ void main() {
   ) async {
     _size(tester, const Size(320, 720));
     final library = _Starting();
-    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpWidget(Omnira(library: library));
     await tester.pump();
     await _twice(tester, ReaderTab.library);
     library.shelf.complete();
@@ -169,7 +169,7 @@ void main() {
     addTearDown(downloads.dispose);
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
-      NextReader(library: library, downloads: downloads, preferences: prefs),
+      Omnira(library: library, downloads: downloads, preferences: prefs),
     );
     await tester.pumpAndSettle();
     expect(find.text(book.title), findsNothing);
@@ -201,7 +201,7 @@ void main() {
     final library = PreviewLibrary(empty: true);
     final book = await library.importBook();
     await library.position(book.id, 0, .1);
-    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpWidget(Omnira(library: library));
     await tester.pumpAndSettle();
     await _tap(tester, ReaderTab.updates);
     await tester.pump(const Duration(milliseconds: 600));
@@ -228,7 +228,7 @@ void main() {
     await library.importBook();
     final id = (await library.books()).single.id;
     await library.position(id, 1, .4);
-    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpWidget(Omnira(library: library));
     await tester.pumpAndSettle();
     await _twice(tester, ReaderTab.history);
     await tester.pumpAndSettle();
@@ -258,7 +258,7 @@ void main() {
       QueueProbe(),
     );
     addTearDown(downloads.dispose);
-    await tester.pumpWidget(NextReader(library: library, downloads: downloads));
+    await tester.pumpWidget(Omnira(library: library, downloads: downloads));
     await tester.pumpAndSettle();
     await _twice(tester, ReaderTab.history);
     await tester.pumpAndSettle();
@@ -275,7 +275,7 @@ void main() {
     addTearDown(() => SharedPreferences.setMockInitialValues({}));
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
-      NextReader(library: _Unavailable(), preferences: prefs),
+      Omnira(library: _Unavailable(), preferences: prefs),
     );
     await tester.pumpAndSettle();
     final message = tester.element(_navigation).l10n.shelfLoadFailed;
@@ -303,7 +303,7 @@ void main() {
     final library = _Delayed();
     await library.importBook();
     await library.position((await library.books()).single.id, 0, .1);
-    await tester.pumpWidget(NextReader(library: library, security: owner));
+    await tester.pumpWidget(Omnira(library: library, security: owner));
     await tester.pumpAndSettle();
     const pin = '1234';
     await owner.run(() => session.setSecret(SecretKind.pin, pin));
@@ -338,7 +338,7 @@ void main() {
     final library = _Delayed();
     await library.importBook();
     await library.position((await library.books()).single.id, 0, .1);
-    await tester.pumpWidget(NextReader(library: library, security: owner));
+    await tester.pumpWidget(Omnira(library: library, security: owner));
     await tester.pumpAndSettle();
     await _twice(tester, ReaderTab.history);
     await tester.pump();
@@ -362,7 +362,7 @@ void main() {
     final library = _Delayed();
     await library.importBook();
     await library.position((await library.books()).single.id, 0, .1);
-    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpWidget(Omnira(library: library));
     await tester.pumpAndSettle();
     await _twice(tester, ReaderTab.history);
     await tester.pump();
@@ -386,7 +386,7 @@ void main() {
     addTearDown(() => SharedPreferences.setMockInitialValues({}));
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
-      NextReader(library: PreviewLibrary(), preferences: prefs),
+      Omnira(library: PreviewLibrary(), preferences: prefs),
     );
     await tester.pumpAndSettle();
     expect(tester.widget<ReaderNavigation>(_navigation).rail, isTrue);
@@ -423,7 +423,7 @@ void main() {
     addTearDown(() => SharedPreferences.setMockInitialValues({}));
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
-      NextReader(library: library, downloads: downloads, preferences: prefs),
+      Omnira(library: library, downloads: downloads, preferences: prefs),
     );
     await tester.pumpAndSettle();
     await _twice(tester, ReaderTab.sources);

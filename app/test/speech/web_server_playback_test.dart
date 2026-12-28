@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/speech/data/web_server_playback.dart';
-import 'package:nextreader/features/speech/data/web_speech_controller.dart';
-import 'package:nextreader/features/speech/data/web_speech_voices.dart';
-import 'package:nextreader/features/speech/domain/server_session.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
-import 'package:nextreader/features/speech/domain/speech_server.dart';
-import 'package:nextreader/features/speech/domain/voices.dart';
+import 'package:omnira/features/speech/data/web_server_playback.dart';
+import 'package:omnira/features/speech/data/web_speech_controller.dart';
+import 'package:omnira/features/speech/data/web_speech_voices.dart';
+import 'package:omnira/features/speech/domain/server_session.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/domain/speech_server.dart';
+import 'package:omnira/features/speech/domain/voices.dart';
 
 class _Driver implements WebSpeechDriver {
   @override

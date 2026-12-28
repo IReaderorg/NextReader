@@ -1,7 +1,7 @@
 //! Terminal queue presentation. Admission, execution, retry and checkpoint
 //! decisions are made in engine::data::downloads for both transports.
 use crate::{CliError, CliResult, Context};
-use nextreader_engine::{
+use omnira_engine::{
     data::downloads::terminal,
     domain::downloads::{
         DownloadAction, DownloadFailure, DownloadQueue, DownloadSelection, DownloadState,
@@ -291,7 +291,7 @@ pub(crate) fn run(ctx: &Context, command: DownloadCommand) -> CliResult<Value> {
 
 #[test]
 fn foreground_verification_reports_only_the_reason_and_progress() {
-    use nextreader_engine::domain::downloads::{DownloadChallenge, DownloadJob};
+    use omnira_engine::domain::downloads::{DownloadChallenge, DownloadJob};
 
     let mut queue = DownloadQueue {
         jobs: vec![DownloadJob {

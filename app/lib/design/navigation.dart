@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/semantics.dart' as semantics show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'theme.dart';
 import 'chapter_body.dart' show ReadingScope;

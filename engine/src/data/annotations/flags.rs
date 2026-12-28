@@ -102,7 +102,7 @@ fn edition(conn: &Connection, id: u32) -> Result<(Sha256, u32), String> {
                 let link: u32 = row.get(1)?;
                 let count: u32 = row.get(2)?;
                 let hash = Sha256::new()
-                    .chain_update(b"nextreader/chapter-flags/v1\0")
+                    .chain_update(b"omnira/chapter-flags/v1\0")
                     .chain_update(id.to_be_bytes())
                     .chain_update(digest)
                     .chain_update(link.to_be_bytes())

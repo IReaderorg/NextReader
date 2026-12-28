@@ -166,7 +166,7 @@ fn source_diagnostics_use_installed_metadata_and_reject_stale_cover_approvals() 
 
 #[test]
 fn http_issues_fresh_ids_and_runtime_counters_match_the_engine() {
-    use nextreader_engine::{
+    use omnira_engine::{
         api,
         data::telemetry::{self, Layer, Level},
     };

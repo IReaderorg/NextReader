@@ -5,8 +5,8 @@ use super::{
     preferences::{self, Saved},
     random, sha256_hex, source_guard, source_write_guard, validate_public_https_url,
 };
-use nextreader_source_host::http::RawHttpResponse;
-use nextreader_source_host::repository::releases::{SignedIndex, verify_signature};
+use omnira_source_host::http::RawHttpResponse;
+use omnira_source_host::repository::releases::{SignedIndex, verify_signature};
 use std::{
     collections::VecDeque,
     sync::{

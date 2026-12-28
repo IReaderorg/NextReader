@@ -15,7 +15,7 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-pub const FILE_NAME: &str = ".nextreader.trace";
+pub const FILE_NAME: &str = ".omnira.trace";
 const MAX_BYTES: usize = 1024 * 1024;
 const VERSION: u8 = 1;
 

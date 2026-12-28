@@ -1,4 +1,4 @@
-import 'package:nextreader/platform/domain/secure_vault.dart';
+import 'package:omnira/platform/domain/secure_vault.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/types.dart';
 

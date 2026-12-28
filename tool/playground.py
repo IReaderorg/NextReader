@@ -71,7 +71,7 @@ def main(argv):
                 return get.returncode
         command = [flutter, "run", "--no-pub", "-d", args.device, "-t", TARGET]
         if args.story:
-            command.append("--dart-define=NEXTREADER_STORY=" + args.story)
+            command.append("--dart-define=OMNIRA_STORY=" + args.story)
         return subprocess.run(command, cwd=app).returncode
     except KeyboardInterrupt:
         return 130

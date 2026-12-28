@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::linked::open,
     domain::linked::{
@@ -127,7 +127,7 @@ fn saves_metadata_and_unique_chapter_urls_without_inventing_downloads() {
     assert_eq!(
         conn.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .expect("schema"),
-        nextreader_engine::data::sqlite::SCHEMA_VERSION
+        omnira_engine::data::sqlite::SCHEMA_VERSION
     );
 }
 
@@ -300,7 +300,7 @@ fn portable_backups_keep_link_identity_content_and_the_ability_to_refresh() {
     api::bookmark(db.clone(), id, 1, true).expect("bookmark");
     let copy = tmp.path().join("copy.nrb").display().to_string();
     let data = api::backup_library(db).expect("backup");
-    assert!(data.starts_with(b"NextReader\x1a\x0f"));
+    assert!(data.starts_with(b"OmniraBook\x1a\x0f"));
     std::fs::write(&copy, data).expect("file");
     let (_other, target) = fixture();
     // The destination already has an unrelated book with the same title and ID.
@@ -308,7 +308,7 @@ fn portable_backups_keep_link_identity_content_and_the_ability_to_refresh() {
         target.clone(),
         original.title.clone(),
         original.author.clone(),
-        vec![nextreader_engine::domain::Chapter {
+        vec![omnira_engine::domain::Chapter {
             title: "Local".into(),
             text: "Keep me".into(),
         }],
@@ -363,7 +363,7 @@ fn stale_or_wrong_chapter_downloads_cannot_change_other_books_or_recreated_rows(
         db.clone(),
         "Local".into(),
         "Reader".into(),
-        vec![nextreader_engine::domain::Chapter {
+        vec![omnira_engine::domain::Chapter {
             title: "Local".into(),
             text: "Untouched".into(),
         }],
@@ -499,7 +499,7 @@ fn upgrading_v3_leaves_existing_books_unlinked_and_keeps_history_intact() {
     assert_eq!(
         old.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .expect("upgraded"),
-        nextreader_engine::data::sqlite::SCHEMA_VERSION
+        omnira_engine::data::sqlite::SCHEMA_VERSION
     );
 }
 
@@ -531,7 +531,7 @@ fn public_download_and_eviction_only_enable_epub_export_for_a_complete_copy() {
     )
     .expect("complete");
     let bytes = api::export_book(db.clone(), linked.id).expect("complete EPUB");
-    let decoded = nextreader_engine::data::epub::parse(&bytes).expect("EPUB");
+    let decoded = omnira_engine::data::epub::parse(&bytes).expect("EPUB");
     assert_eq!(decoded.chapters[1].text, "The next page.");
     api::evict_download(db.clone(), linked.id, second.clone()).expect("evict one");
     assert!(api::export_book(db.clone(), linked.id).is_err());

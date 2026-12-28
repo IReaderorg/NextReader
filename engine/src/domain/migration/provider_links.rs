@@ -207,7 +207,7 @@ pub(crate) fn proposed(
         normalize(edition)?;
         if edition.key.is_empty() {
             edition.key = fingerprint(
-                b"nextreader/provider-edition/v1\0",
+                b"omnira/provider-edition/v1\0",
                 &(
                     &current.work_key,
                     current.revision,

@@ -171,7 +171,7 @@ fn reviewed<'a>(
     let titles = titles(db, revision)?;
     let terms = prepare(entries, &titles)?;
     let mut digest = Sha256::new()
-        .chain_update(b"nextreader/private-glossary/v1\0")
+        .chain_update(b"omnira/private-glossary/v1\0")
         .chain_update(revision.to_be_bytes())
         .chain_update(config_revision.to_be_bytes())
         .chain_update(stamp);

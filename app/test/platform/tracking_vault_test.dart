@@ -1,14 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/wire.dart' as wire;
-import 'package:nextreader/platform/engine_vault_io.dart';
+import 'package:omnira/bridge/wire.dart' as wire;
+import 'package:omnira/platform/engine_vault_io.dart';
 
 import '../support/preference_fixtures.dart';
 
 void main() {
-  const ani = 'nextreader.tracking.v1.aniList';
-  const mal = 'nextreader.tracking.v1.myAnimeList';
+  const ani = 'omnira.tracking.v1.aniList';
+  const mal = 'omnira.tracking.v1.myAnimeList';
 
   test(
     'concurrent access shares a migration and retries damaged providers',

@@ -7,7 +7,7 @@
 
 #include "speech_engine.h"
 
-namespace nextreader {
+namespace omnira {
 
 class SpeechPlugin {
  public:
@@ -25,4 +25,4 @@ class SpeechPlugin {
   SpeechEngine engine_;
 };
 
-}  // namespace nextreader
+}  // namespace omnira

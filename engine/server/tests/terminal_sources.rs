@@ -1,16 +1,16 @@
 //! Exercise the real guarded terminal and ordinary browser dispatch on one
 //! private server state. No external traffic or host WebView is needed.
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::linked::{LinkedChapter, LinkedDetails},
 };
-use nextreader_server::{
+use omnira_server::{
     ServerConfig, ServerState,
     challenge::{ChallengeCookie, ChallengeRequest, ChallengeSolver, SolvedChallenge},
     rpc,
 };
-use nextreader_source_host::{protocol::HostHttpResponse, repository::SourceInstaller};
+use omnira_source_host::{protocol::HostHttpResponse, repository::SourceInstaller};
 use serde_json::{Value, json};
 use std::{fs, path::Path, sync::Arc, time::Duration};
 
@@ -27,7 +27,7 @@ fn module() -> Vec<u8> {
 
 fn install_args() -> Value {
     let bytes = module();
-    let digest = nextreader_source_host::runtime::sha256_hex(&bytes);
+    let digest = omnira_source_host::runtime::sha256_hex(&bytes);
     json!({"wasmBytes": BASE64.encode(bytes), "expectedSha256":digest,
         "approvedOrigins":[ORIGIN], "coverOrigins":[], "consent":true})
 }
@@ -117,7 +117,7 @@ fn same_digest_different_origins_invalidate_terminal_review_and_comparison() {
         let row = api::wasm_install_from_bytes(state.sources_dir(), module(), origins, covers)
             .expect("reinstall");
         assert_eq!(args["expectedSha256"], row.sha256);
-        let changed = nextreader_engine::data::wasm_sources::source_catalog_reviewed(
+        let changed = omnira_engine::data::wasm_sources::source_catalog_reviewed(
             &state.sources_dir(),
             &original,
             BOOK,
@@ -359,7 +359,7 @@ impl ChallengeSolver for AccountChange {
             api::wasm_source_merge_cookies(
                 dir.clone(),
                 ID.into(),
-                vec![nextreader_engine::data::wasm_sources::WasmCookie {
+                vec![omnira_engine::data::wasm_sources::WasmCookie {
                     name: "session".into(),
                     value: "current".into(),
                     domain: "93.184.216.34".into(),

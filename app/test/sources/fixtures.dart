@@ -1,4 +1,4 @@
-import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/source.dart';
 
 final Source testSource = Source(
   id: 'shelf',

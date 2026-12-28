@@ -4,7 +4,7 @@ use crate::{
     CliError, CliResult, files,
     fixture::profile::{self, refused},
 };
-use nextreader_engine::data::{dev_fixture::snapshot::Info, ownership};
+use omnira_engine::data::{dev_fixture::snapshot::Info, ownership};
 use std::{
     fs::{self, File, OpenOptions},
     io::ErrorKind,

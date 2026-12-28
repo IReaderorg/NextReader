@@ -19,7 +19,7 @@ from verification.scopes import FEATURES
 
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNER = "nextreader-workspaces-v1"
+OWNER = "omnira-workspaces-v1"
 MAX_WORKERS = 32
 STALE_SECONDS = 24 * 60 * 60
 CONTRACTS = ("engine/src/api", "engine/src/api.rs", "engine/server/src",
@@ -224,7 +224,7 @@ def _verify(state, name, item, dry):
         raise UnsafePath
     root = state / name
     temp = str(root / "temp")
-    env = dict(os.environ, NEXTREADER_DEV_HOME=str(root / "home"), TMPDIR=temp, TEMP=temp, TMP=temp)
+    env = dict(os.environ, OMNIRA_DEV_HOME=str(root / "home"), TMPDIR=temp, TEMP=temp, TMP=temp)
     if item["isolatedBuild"]:
         env["CARGO_TARGET_DIR"] = str(root / "cargo")
     result = subprocess.run(

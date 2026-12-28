@@ -8,7 +8,7 @@ use super::{
     DENIED, INVALID, LIMIT, STALE, UNSUPPORTED, VideoAsset, VideoStream, sha256_hex, stream,
 };
 use crate::domain::{attachments::AttachmentItem, video::VideoCue};
-use nextreader_source_host::policy::validate_public_https_url;
+use omnira_source_host::policy::validate_public_https_url;
 use reqwest::blocking::Client;
 use serde::Serialize;
 use std::collections::HashMap;

@@ -3,15 +3,15 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/library/domain/library.dart'
+import 'package:omnira/bridge/api_client_io.dart' as api;
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/library/domain/library.dart'
     show EpubExportOptions;
-import 'package:nextreader/features/reader/data/fonts/reader_font_store.dart';
-import 'package:nextreader/features/reader/domain/reader_font.dart';
-import 'package:nextreader/features/reader/domain/reader_fonts.dart';
-import 'package:nextreader/features/speech/data/waveform.dart';
-import 'package:nextreader/features/speech/domain/speech_server.dart';
+import 'package:omnira/features/reader/data/fonts/reader_font_store.dart';
+import 'package:omnira/features/reader/domain/reader_font.dart';
+import 'package:omnira/features/reader/domain/reader_fonts.dart';
+import 'package:omnira/features/speech/data/waveform.dart';
+import 'package:omnira/features/speech/domain/speech_server.dart';
 
 import '../test/speech/remote_checks.dart' show waveBytes;
 import 'probe_pixel.dart';
@@ -163,7 +163,7 @@ void readerMediaTests() {
   testWidgets(
     'only verified local files activate and removing a choice keeps the original file',
     (_) async {
-      final support = await Directory.systemTemp.createTemp('nextreader-face-');
+      final support = await Directory.systemTemp.createTemp('omnira-face-');
       addTearDown(() async {
         final parent = await support.parent.resolveSymbolicLinks();
         final temp = await Directory.systemTemp.resolveSymbolicLinks();
@@ -171,7 +171,7 @@ void readerMediaTests() {
             support.uri.pathSegments
                 .where((s) => s.isNotEmpty)
                 .last
-                .startsWith('nextreader-face-')) {
+                .startsWith('omnira-face-')) {
           await support.delete(recursive: true);
         }
       });

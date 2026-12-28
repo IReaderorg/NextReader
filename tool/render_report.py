@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 REPEATED = ('previewQuery', 'shelfOpen', 'shelfScroll', 'chapterFirstFrame', 'readerScroll')
-LINE = re.compile(rb'NextReader render (local|[0-9a-f]{32}) (\{[^\r\n]*\})\s*$')
+LINE = re.compile(rb'Omnira render (local|[0-9a-f]{32}) (\{[^\r\n]*\})\s*$')
 LIMIT = 4 * 1024 * 1024
 BOUNDS = {
     'books': (1000, 30000), 'queryBooks': (1000, 1000), 'paragraphs': (120, 2000),

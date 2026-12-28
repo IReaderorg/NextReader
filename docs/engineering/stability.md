@@ -7,7 +7,7 @@ Run this opt-in desktop test after changing the server, reading progress, provid
 Build both binaries from a trusted checkout. Keep them unchanged for the duration of the test. From `engine` with the project's pinned Rust toolchain, one possible offline build is
 
 ```sh
-cargo build --locked --offline --jobs 2 --no-default-features -p nextreader_cli -p nextreader_server --bins --target-dir ../.local/recovery-target
+cargo build --locked --offline --jobs 2 --no-default-features -p omnira_cli -p omnira_server --bins --target-dir ../.local/recovery-target
 ```
 
 From the repository root, run the safety tests followed by the rehearsal.

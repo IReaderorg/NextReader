@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/speech/domain/voices.dart';
-import 'package:nextreader/features/speech/presentation/sleep_timer.dart';
-import 'package:nextreader/features/speech/presentation/voice_picker.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/speech/domain/voices.dart';
+import 'package:omnira/features/speech/presentation/sleep_timer.dart';
+import 'package:omnira/features/speech/presentation/voice_picker.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 class _Voices implements VoiceRepository {
   final selections = <(String, String)>[];

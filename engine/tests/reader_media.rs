@@ -1,6 +1,6 @@
-use nextreader_engine::api;
-use nextreader_engine::domain::reader_font::ReaderFontQuery;
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_engine::api;
+use omnira_engine::domain::reader_font::ReaderFontQuery;
+use omnira_source_host::runtime::sha256_hex;
 use std::fs;
 use std::path::PathBuf;
 
@@ -15,7 +15,7 @@ fn library() -> (tempfile::TempDir, String, PathBuf) {
 }
 
 fn marked(digest: &str, bytes: &[u8]) -> Vec<u8> {
-    let mut record = format!("NextReader font v1\n{digest}\n").into_bytes();
+    let mut record = format!("Omnira font v1\n{digest}\n").into_bytes();
     record.extend_from_slice(bytes);
     record
 }
@@ -234,7 +234,7 @@ fn failed_font_removal_keeps_the_saved_face_retryable() {
         "CREATE TABLE missing_owner(id INTEGER PRIMARY KEY);
          CREATE TABLE blocked_font(id INTEGER REFERENCES missing_owner DEFERRABLE INITIALLY DEFERRED);
          CREATE TRIGGER reject_forget AFTER UPDATE ON app_kv
-         WHEN NEW.key='nextreader.fontShelf.v1' BEGIN INSERT INTO blocked_font VALUES(1); END;",
+         WHEN NEW.key='omnira.fontShelf.v1' BEGIN INSERT INTO blocked_font VALUES(1); END;",
     )
     .expect("fail commit");
     failed();

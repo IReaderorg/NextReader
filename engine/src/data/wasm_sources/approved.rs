@@ -10,11 +10,11 @@ use crate::domain::{
     linked::{self, LinkedChapter, LinkedDetails},
     migration::RefreshTarget,
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     http::RawHttpResponse,
     page::{Document, MAX_BYTES},
 };
-use nextreader_source_sdk::{page::Action, protocol::SourceResponse};
+use omnira_source_sdk::{page::Action, protocol::SourceResponse};
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};

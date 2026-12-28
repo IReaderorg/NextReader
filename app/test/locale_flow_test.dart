@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -14,7 +14,7 @@ void main() {
     addTearDown(platform.clearLocalesTestValue);
     addTearDown(platform.clearPlatformBrightnessTestValue);
     platform.localesTestValue = const [Locale('xx'), Locale('zh', 'HK')];
-    await tester.pumpWidget(NextReader(library: PreviewLibrary()));
+    await tester.pumpWidget(Omnira(library: PreviewLibrary()));
     await tester.pumpAndSettle();
     final settings = tester
         .widget<ReadingScope>(find.byType(ReadingScope))
@@ -25,10 +25,10 @@ void main() {
       expect(Localizations.localeOf(context), locale);
       final theme = Theme.of(context);
       const regional = {
-        'NextReader UI JP',
-        'NextReader UI KR',
-        'NextReader UI SC',
-        'NextReader UI TC',
+        'Omnira UI JP',
+        'Omnira UI KR',
+        'Omnira UI SC',
+        'Omnira UI TC',
       };
       for (final style in [
         theme.textTheme.bodyMedium!,
@@ -40,20 +40,20 @@ void main() {
       }
     }
 
-    expectLanguage(const Locale('zh', 'TW'), 'NextReader UI TC');
+    expectLanguage(const Locale('zh', 'TW'), 'Omnira UI TC');
     platform.localesTestValue = const [Locale('zh', 'SG')];
     await tester.pumpAndSettle();
-    expectLanguage(const Locale('zh', 'CN'), 'NextReader UI SC');
+    expectLanguage(const Locale('zh', 'CN'), 'Omnira UI SC');
     await settings.update(languageTag: 'ja');
     await tester.pumpAndSettle();
-    expectLanguage(const Locale('ja'), 'NextReader UI JP');
+    expectLanguage(const Locale('ja'), 'Omnira UI JP');
     platform.platformBrightnessTestValue = Brightness.dark;
     platform.localesTestValue = const [Locale('ko')];
     await tester.pumpAndSettle();
-    expectLanguage(const Locale('ja'), 'NextReader UI JP');
+    expectLanguage(const Locale('ja'), 'Omnira UI JP');
     await settings.update(languageTag: '');
     await tester.pumpAndSettle();
-    expectLanguage(const Locale('ko'), 'NextReader UI KR');
+    expectLanguage(const Locale('ko'), 'Omnira UI KR');
     expect(tester.takeException(), isNull);
   });
 
@@ -65,7 +65,7 @@ void main() {
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final app = NextReader(library: PreviewLibrary(), preferences: prefs);
+    final app = Omnira(library: PreviewLibrary(), preferences: prefs);
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
     await tester.tap(find.text('More').last);

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/speech/speech_services.dart';
+import 'package:omnira/features/speech/speech_services.dart';
 
 void main() {
   test('narration is limited to the two native speech engines', () {

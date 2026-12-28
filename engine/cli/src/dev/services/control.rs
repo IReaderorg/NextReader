@@ -2,7 +2,7 @@
 //! Stop never trusts a process ID or accepts a host from disk.
 use super::{MAX_TTL, Preset, VERSION};
 use crate::{CliError, CliResult, files, fixture::profile};
-use nextreader_engine::data::ownership;
+use omnira_engine::data::ownership;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -72,7 +72,7 @@ impl Directory {
     pub fn open(scope: &str, create: bool) -> CliResult<Option<Self>> {
         let folder = profile::home(create)?.join(format!(".services-{scope}"));
         let marker = folder.join(".owner");
-        let owner = format!("nextreader-dev-services-v{VERSION}:{scope}");
+        let owner = format!("omnira-dev-services-v{VERSION}:{scope}");
         if create {
             match profile::create_private(&folder) {
                 Ok(()) => {

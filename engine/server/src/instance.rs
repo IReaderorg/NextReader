@@ -1,6 +1,6 @@
 //! Loopback discovery is scoped to an explicitly selected storage directory.
 //! The registration identifies a running instance. It grants no permissions.
-use nextreader_engine::data::{library_access, ownership};
+use omnira_engine::data::{library_access, ownership};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{File, OpenOptions},
@@ -10,8 +10,8 @@ use std::{
     sync::Arc,
 };
 
-const LEASE: &str = ".nextreader-server.lock";
-const RECORD: &str = ".nextreader-server.v1.json";
+const LEASE: &str = ".omnira-server.lock";
+const RECORD: &str = ".omnira-server.v1.json";
 const UNAVAILABLE: &str = "server.unavailable";
 const BUSY: &str = "profile.busy";
 

@@ -1,6 +1,6 @@
-import 'package:nextreader/features/library/domain/category_rules.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/features/library/domain/category_rules.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
 
 /// A controlled snapshot for widget tests. The real matching and migrations
 /// are exercised against the native store, without a Dart rules interpreter.

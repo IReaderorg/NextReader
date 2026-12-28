@@ -9,7 +9,7 @@ use crate::{
         migration::{provider_links::fingerprint, recovery::Heading},
     },
 };
-use nextreader_source_host::repository::{CatalogSession, SourceInstaller};
+use omnira_source_host::repository::{CatalogSession, SourceInstaller};
 use std::time::{Duration, Instant};
 
 const BAD_REPLY: &str = "source.invalid_response";
@@ -93,11 +93,11 @@ impl<'a> Source<'a> {
             .chunks(64)
             .map(|page| {
                 job.current()?;
-                fingerprint(b"nextreader/provider-online/chapters/v1\0", &page)
+                fingerprint(b"omnira/provider-online/chapters/v1\0", &page)
             })
             .collect::<Result<Vec<_>, String>>()?;
         let binding = fingerprint(
-            b"nextreader/provider-online/installation/v1\0",
+            b"omnira/provider-online/installation/v1\0",
             &(
                 dir,
                 selection,

@@ -2,8 +2,8 @@
 //! copy drops its guarded staging file and the unpublished destination file.
 use super::extension;
 use crate::{CliError, CliResult, Context, files, fixture::profile};
-use nextreader_engine::data::ownership;
-use nextreader_server::rpc::transfer::{Handoff, check_directory, valid_name};
+use omnira_engine::data::ownership;
+use omnira_server::rpc::transfer::{Handoff, check_directory, valid_name};
 use serde_json::Value;
 use std::{
     fs::{File, OpenOptions},

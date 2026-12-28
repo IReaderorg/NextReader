@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::backup::{export, restore},
     data::restore::RestoreNoticeKind,
@@ -93,7 +93,7 @@ fn roundtrip_restores_a_checked_snapshot_and_preview_never_creates_a_library() {
 
 #[test]
 fn stored_cover_choice_applies_to_save_as_and_folder_without_editing_the_library() {
-    use nextreader_engine::{data::sync_config, domain::sync_config::SyncSettingsPatch};
+    use omnira_engine::{data::sync_config, domain::sync_config::SyncSettingsPatch};
     let (tmp, db, path, target) = fixture();
     let id = seed(&db, "Private ending.");
     api::bookmark(db.clone(), id, 1, true).expect("bookmark");
@@ -117,7 +117,7 @@ fn stored_cover_choice_applies_to_save_as_and_folder_without_editing_the_library
     let compact = set(previous.revision, false);
     let bytes = api::backup_library(db.clone()).expect("save as");
     let folder = tmp.path().canonicalize().expect("folder");
-    let name = "NextReader-2026-12-19T040512.nrb";
+    let name = "Omnira-2026-12-19T040512.nrb";
     let directory = folder.display().to_string();
     assert_eq!(
         api::backup_library_to_folder(db.clone(), directory, name.into(), false),
@@ -304,7 +304,7 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
         )
         .expect("omit embedded covers, retain source links");
     let bytes = export(&db).expect("snapshot");
-    assert!(bytes.starts_with(b"NextReader\x1a\x13"));
+    assert!(bytes.starts_with(b"OmniraBook\x1a\x13"));
     std::fs::write(&path, bytes).expect("write");
     for apply in [false, true] {
         let report = restore(&target, &path, apply).expect("merge");
@@ -379,7 +379,7 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
     }
 }
 
-const MAGIC: &[u8] = b"NextReader\x1a\x01";
+const MAGIC: &[u8] = b"OmniraBook\x1a\x01";
 fn encode_frames(raw: &[u8]) -> Vec<u8> {
     use std::io::Write;
     let mut zip = flate2::write::GzEncoder::new(MAGIC.to_vec(), flate2::Compression::fast());
@@ -411,7 +411,7 @@ fn publication_fields_roundtrip_without_overwriting_local_duplicates() {
         )
         .expect("metadata");
         let bytes = export(&db).expect("v15");
-        assert!(bytes.starts_with(b"NextReader\x1a\x0f"));
+        assert!(bytes.starts_with(b"OmniraBook\x1a\x0f"));
         std::fs::write(&path, &bytes).expect("backup");
         assert_eq!(restore(&target, &path, false).expect("preview").added, 1);
         assert!(!std::path::Path::new(&target).exists());
@@ -457,7 +457,7 @@ fn pending_publication_roundtrips_and_only_fills_missing_fields_on_promotion() {
     )
     .expect("pending fields");
     let staged = export(&db).expect("pending-only v15");
-    assert!(staged.starts_with(b"NextReader\x1a\x0f"));
+    assert!(staged.starts_with(b"OmniraBook\x1a\x0f"));
     let mut invalid = frames(&staged);
     // SourceBook tags 8 (status) and 9 (fixed-width timestamp) in the pending frame.
     let index = invalid
@@ -791,8 +791,8 @@ fn translation_backup_merges_only_newer_records_and_rolls_back_failed_writes() {
     assert_eq!(translated_text(&target, local, 0).as_deref(), Some("Local"));
 }
 
-fn linked_book() -> nextreader_engine::domain::linked::LinkedDetails {
-    use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
+fn linked_book() -> omnira_engine::domain::linked::LinkedDetails {
+    use omnira_engine::domain::linked::{LinkedChapter, LinkedDetails};
     LinkedDetails {
         genres: None,
         publication_status: None,
@@ -1116,7 +1116,7 @@ fn concurrent_restores_recheck_duplicates_after_the_write_lock() {
 #[test]
 #[ignore = "bounded synthetic restore and reading stress, run alone with --ignored --exact"]
 fn repeated_restores_preserve_concurrent_reading_across_reopens() {
-    use nextreader_engine::{
+    use omnira_engine::{
         data::diagnostics::library_diagnostics, domain::diagnostics::LibraryHealth,
     };
     use std::{sync::Barrier, time::Instant};
@@ -1245,7 +1245,7 @@ fn history_roundtrip_keeps_individual_timestamps_and_never_recreates_cleared_vis
     api::restore_backup(target.clone(), path, true).expect("restore .nrb");
     let visits = api::library_activity(target.clone(), true, 0, 25).expect("visits");
     let additions = api::library_activity(target.clone(), false, 0, 25).expect("additions");
-    let times = |entries: Vec<nextreader_engine::domain::activity::Activity>| {
+    let times = |entries: Vec<omnira_engine::domain::activity::Activity>| {
         entries
             .into_iter()
             .map(|v| (v.index, v.time))
@@ -1329,7 +1329,7 @@ fn linked_archives(db: &str, old_version: u8) -> [(u8, Vec<u8>); 2] {
 
 #[test]
 fn importing_a_linked_backup_rechecks_url_origin_uniqueness_and_source_identity() {
-    use nextreader_engine::{
+    use omnira_engine::{
         data::linked::open,
         domain::linked::{LinkedChapter, LinkedDetails, link_book},
     };
@@ -1387,7 +1387,7 @@ fn importing_a_linked_backup_rechecks_url_origin_uniqueness_and_source_identity(
 
 #[test]
 fn a_valid_gzip_checksum_cannot_authorize_mismatched_annotation_data() {
-    use nextreader_engine::domain::annotations::AnnotationDraft;
+    use omnira_engine::domain::annotations::AnnotationDraft;
     let (_tmp, db, path, target) = fixture();
     let book_id = seed(&db, "A tide. Sea");
     api::create_annotation(
@@ -1463,7 +1463,7 @@ fn a_valid_gzip_checksum_cannot_authorize_mismatched_annotation_data() {
 
 #[test]
 fn interrupted_backup_writer_never_yields_an_accepted_restore_and_can_retry() {
-    use nextreader_engine::data::backup::export_to;
+    use omnira_engine::data::backup::export_to;
     use std::io::{self, Write};
     #[derive(Debug)]
     struct Interrupted(Vec<u8>);

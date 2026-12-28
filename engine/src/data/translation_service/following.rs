@@ -182,7 +182,7 @@ fn identity(
         .optional()?
         .ok_or(Issue::Stale)?;
     let fields = serde_json::to_string(&(
-        "nextreader/following/v1",
+        "omnira/following/v1",
         book,
         origin,
         previous,

@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::source_comparison::{ComparisonSource, SourceComparison},
 };

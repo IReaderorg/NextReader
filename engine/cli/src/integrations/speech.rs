@@ -1,7 +1,7 @@
 use super::{guard_revision, page};
 use crate::{CliError, CliResult, Context, files};
 use clap::{Args, Subcommand};
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::{
         collection_page::ChapterText,

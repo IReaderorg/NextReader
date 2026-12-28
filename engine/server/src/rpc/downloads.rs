@@ -4,7 +4,7 @@ use super::{
     ServerState, api, bool_of, collection_lock, encode, invalid, lock, opt_u32, typed, u32_list,
     u32_of, verify_challenge,
 };
-use nextreader_engine::domain::downloads::{DownloadChallenge, DownloadQueue};
+use omnira_engine::domain::downloads::{DownloadChallenge, DownloadQueue};
 use serde_json::{Map, Value};
 
 fn redact_challenge(queue: &mut DownloadQueue) {
@@ -131,9 +131,7 @@ pub(super) fn dispatch(
 /// Called only after terminal authentication, app lock and database checks.
 /// The engine owns scheduling, per-job source checks and snapshot redaction.
 pub(super) fn terminal(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
-    use nextreader_engine::{
-        data::downloads::terminal as queue, domain::downloads::DownloadAction,
-    };
+    use omnira_engine::{data::downloads::terminal as queue, domain::downloads::DownloadAction};
     use serde::Deserialize;
 
     #[derive(Deserialize)]

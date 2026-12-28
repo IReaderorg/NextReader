@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/preferences/presentation/reader_controls.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/preferences/presentation/reader_controls.dart';
 
 void main() {
   testWidgets('palette rows build lazily and report only the chosen presets', (

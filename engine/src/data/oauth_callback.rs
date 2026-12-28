@@ -92,7 +92,7 @@ fn nonce<const N: usize>() -> Result<String, Error> {
 }
 
 fn digest(state: &str) -> String {
-    nextreader_source_host::runtime::sha256_hex(state.as_bytes())
+    omnira_source_host::runtime::sha256_hex(state.as_bytes())
 }
 
 fn visible_ascii(value: &str, max: usize) -> bool {

@@ -1,10 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/engine.dart';
-import 'package:nextreader/platform/cloud_credentials.dart';
-import 'package:nextreader/platform/server_preferences_io.dart';
+import 'package:omnira/bridge/api_client_io.dart' as api;
+import 'package:omnira/bridge/engine.dart';
+import 'package:omnira/platform/cloud_credentials.dart';
+import 'package:omnira/platform/server_preferences_io.dart';
 
 import '../test/support/preference_fixtures.dart';
 
@@ -15,7 +15,7 @@ void preferenceTests() {
 
     setUp(() async {
       await ensureEngine();
-      final dir = await Directory.systemTemp.createTemp('nextreader-prefs-');
+      final dir = await Directory.systemTemp.createTemp('omnira-prefs-');
       addTearDown(() => dir.delete(recursive: true));
       db = '${dir.path}/library.sqlite3';
       addTearDown(() => api.releaseIdleLibrary(db: db));

@@ -1,4 +1,4 @@
-import 'package:nextreader/design/motion.dart';
+import 'package:omnira/design/motion.dart';
 
 import 'dart:async';
 

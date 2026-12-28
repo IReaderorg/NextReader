@@ -55,7 +55,7 @@ fn review(conn: &Connection, id: u32) -> Result<(RefreshTarget, [u8; 32], u32), 
         return Err(STALE.into());
     }
     let mut digest = Sha256::new()
-        .chain_update(b"nextreader/reviewed-page/v1\0")
+        .chain_update(b"omnira/reviewed-page/v1\0")
         .chain_update(id.to_be_bytes())
         .chain_update(target.revision.to_be_bytes())
         .chain_update(status.to_be_bytes())

@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::migration::open,
     domain::{
@@ -437,7 +437,7 @@ fn failed_refresh_rolls_back_metadata_and_concurrent_retries_count_only_once() {
 
 #[test]
 fn repeated_reader_save_keeps_the_same_sqlite_body_and_rechecks_its_identity() {
-    use nextreader_engine::domain::migration::store_linked_download;
+    use omnira_engine::domain::migration::store_linked_download;
 
     let (_tmp, db, id) = seed();
     let mut repo = open(&db).expect("open");
@@ -467,7 +467,7 @@ fn repeated_reader_save_keeps_the_same_sqlite_body_and_rechecks_its_identity() {
 
 #[test]
 fn guarded_operations_reject_stale_callbacks_and_refresh_appends_after_all_ordinals() {
-    use nextreader_engine::domain::migration::{
+    use omnira_engine::domain::migration::{
         evict_linked_chapters, refresh_linked_book, store_linked_download,
     };
     let (_tmp, db, id) = seed();
@@ -537,7 +537,7 @@ fn guarded_operations_reject_stale_callbacks_and_refresh_appends_after_all_ordin
 
 #[test]
 fn stale_or_ambiguous_manual_choices_and_unsafe_targets_never_replace_the_original() {
-    use nextreader_engine::domain::migration::MigrationChoice;
+    use omnira_engine::domain::migration::MigrationChoice;
     let (_tmp, db, id) = seed();
     let mut repo = open(&db).expect("repo");
     let old = linked_state(&mut repo, id).expect("before");
@@ -644,7 +644,7 @@ fn failed_inspection_creates_no_file_and_failed_apply_rolls_back_every_mapping()
 #[test]
 fn remote_covers_are_limited_to_checked_still_images_on_the_current_source() {
     use image::{DynamicImage, ImageFormat};
-    use nextreader_engine::domain::migration::save_linked_cover;
+    use omnira_engine::domain::migration::save_linked_cover;
     let (tmp, db, id) = seed();
     let mut repo = open(&db).expect("repo");
     let initial = linked_state(&mut repo, id).expect("link").expect("linked");
@@ -704,7 +704,7 @@ fn remote_covers_are_limited_to_checked_still_images_on_the_current_source() {
 
 #[test]
 fn old_calls_cannot_change_reused_urls_and_explicit_add_keeps_the_existing_migrated_book() {
-    use nextreader_engine::{
+    use omnira_engine::{
         data::{annotations, linked},
         domain::{
             annotations::evict_chapters,
@@ -802,7 +802,7 @@ fn preview_never_upgrades_a_v5_database_and_apply_preserves_positions() {
     assert_eq!((targets[0].book_id, targets[0].revision), (7, 0));
     assert_eq!(version(), 5);
     let saved = api::apply_migration(db.clone(), draft, review.token).expect("upgrade");
-    assert_eq!(version(), nextreader_engine::data::sqlite::SCHEMA_VERSION);
+    assert_eq!(version(), omnira_engine::data::sqlite::SCHEMA_VERSION);
     assert_eq!((saved.id, saved.progress, saved.last_read), (7, 0.25, 42.0));
     assert_eq!(
         api::read_chapter(db, 7, 0).expect("original").text,

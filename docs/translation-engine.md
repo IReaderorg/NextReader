@@ -96,7 +96,7 @@ Completed checkpoints are never sent again.
 - `translation_bilingual` interleaves nonempty paragraphs and keeps unmatched
   paragraphs from the longer side. One empty side leaves the other unchanged.
 
-From `engine`, run `cargo test --locked -p nextreader_engine --lib translation_service`
-and `cargo test --locked -p nextreader_engine --test translation_service`.
+From `engine`, run `cargo test --locked -p omnira_engine --lib translation_service`
+and `cargo test --locked -p omnira_engine --test translation_service`.
 Tests use synthetic libraries and loopback HTTP fixtures. They require no
 live account, user book or external provider.

@@ -1,4 +1,4 @@
-import 'package:nextreader/features/storage/domain/sync_config.dart';
+import 'package:omnira/features/storage/domain/sync_config.dart';
 
 /// Scripted engine responses. Parsing, defaults, validation and persistence
 /// are exercised against the real Rust database in tests/sync_config.rs.

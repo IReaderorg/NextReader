@@ -1,12 +1,12 @@
 use super::{book, chapter_index, invalid, page};
 use crate::{CliError, CliResult, Context, files, transfer};
 use clap::{Args, Subcommand};
-use nextreader_engine::api;
-use nextreader_engine::domain::activity::{ActivityQuery, ActivityScope, ActivityWindow};
-use nextreader_engine::domain::collection_page::{
+use omnira_engine::api;
+use omnira_engine::domain::activity::{ActivityQuery, ActivityScope, ActivityWindow};
+use omnira_engine::domain::collection_page::{
     ChapterConstraint, ChapterFilter, ChapterOrder, ChapterQuery,
 };
-use nextreader_engine::domain::statistics::ReadingHour;
+use omnira_engine::domain::statistics::ReadingHour;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;

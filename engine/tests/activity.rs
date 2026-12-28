@@ -1,10 +1,10 @@
-use nextreader_engine::api::{
+use omnira_engine::api::{
     bookmark, clear_history, clear_updates, contents, create_category, library_activity,
     library_activity_query, mark_as_read, remove_book, remove_history_entry, save_book,
     set_membership, set_position, shelf_page,
 };
-use nextreader_engine::domain::Chapter;
-use nextreader_engine::domain::activity::{ActivityQuery, ActivityScope};
+use omnira_engine::domain::Chapter;
+use omnira_engine::domain::activity::{ActivityQuery, ActivityScope};
 #[test]
 fn reading_activity_tracks_real_chapters_without_rewriting_read_state_on_history_clear() {
     let directory = tempfile::tempdir().expect("test operation");
@@ -333,7 +333,7 @@ fn clear_updates_hides_prior_chapters_without_affecting_date_fetched_history_or_
     // Malformed app_kv value falls back safely to 0.0 on read and recovers on clear_updates.
     let conn = rusqlite::Connection::open(&db).expect("open db");
     conn.execute(
-        "UPDATE app_kv SET value_json='\"not-a-number\"' WHERE key='nextreader.updatesAfter.v1'",
+        "UPDATE app_kv SET value_json='\"not-a-number\"' WHERE key='omnira.updatesAfter.v1'",
         [],
     )
     .expect("corrupt kv");

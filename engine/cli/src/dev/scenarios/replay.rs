@@ -10,7 +10,7 @@ use crate::{
     CliError, CliResult, Context,
     fixture::{VERSION, profile},
 };
-use nextreader_engine::data::{
+use omnira_engine::data::{
     telemetry::{self, Layer, Level, Metrics, Trace},
     trace_scope,
 };

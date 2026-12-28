@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/library/presentation/book_options.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/library/presentation/book_options.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 void main() {
   testWidgets(

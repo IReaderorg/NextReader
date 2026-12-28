@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/speech/domain/narration_sequence.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/domain/narration_sequence.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
 
 import 'playback_test.dart' show TestSpeech;
 

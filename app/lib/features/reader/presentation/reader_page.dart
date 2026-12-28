@@ -1,4 +1,4 @@
-import 'package:nextreader/design/motion.dart';
+import 'package:omnira/design/motion.dart';
 
 import 'dart:async';
 
@@ -15,7 +15,7 @@ import '../../security/security_controller.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../../downloads/download_services.dart';
 import '../../plugins/plugin_scope.dart';

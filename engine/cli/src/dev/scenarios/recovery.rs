@@ -1,7 +1,7 @@
 //! Exercise historical import and an interrupted streaming write in a fresh library.
 use super::{Check, Fixture, Trial};
 use crate::{CliError, files};
-use nextreader_engine::{api, data::backup};
+use omnira_engine::{api, data::backup};
 use std::{
     fs::{self, File},
     io::{self, Write},

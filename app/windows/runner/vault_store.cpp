@@ -12,12 +12,12 @@
 #include <fstream>
 #include <vector>
 
-namespace nextreader {
+namespace omnira {
 namespace {
 namespace fs = std::filesystem;
 
 constexpr char kMagic[8] = {'N', 'R', 'V', 'A', 'U', 'L', 'T', '1'};
-constexpr char kEntropy[] = "NextReader.Vault.v1";
+constexpr char kEntropy[] = "Omnira.Vault.v1";
 constexpr size_t kMaxFileBytes = 4 * 1024 * 1024;
 constexpr size_t kMaxEntries = 4096;
 constexpr size_t kMaxKeyBytes = 512;
@@ -57,8 +57,8 @@ bool ValidKey(const std::string& key) {
 // supplies the bare key, but earlier clients could include the namespace.
 std::optional<std::string> StoredKey(
     const std::map<std::string, std::string>& entries, const std::string& key) {
-  constexpr char kProfile[] = "nextreader.privacy.v1";
-  constexpr char kScoped[] = "nextreader_lock:nextreader.privacy.v1";
+  constexpr char kProfile[] = "omnira.privacy.v1";
+  constexpr char kScoped[] = "omnira_lock:omnira.privacy.v1";
   if (key != kProfile && key != kScoped) return key;
   std::optional<std::string> match;
   for (const auto& entry : entries) {
@@ -66,8 +66,8 @@ std::optional<std::string> StoredKey(
     if (name == kProfile || name == kScoped) {
       if (match) return std::nullopt;
       match = name;
-    } else if (name.starts_with("nextreader_lock:") ||
-               name.starts_with("nextreader.privacy.")) {
+    } else if (name.starts_with("omnira_lock:") ||
+               name.starts_with("omnira.privacy.")) {
       return std::nullopt;
     }
   }
@@ -135,7 +135,7 @@ bool ProtectBytes(const std::vector<uint8_t>& plaintext,
   entropy.pbData = reinterpret_cast<BYTE*>(const_cast<char*>(kEntropy));
 
   DATA_BLOB output{};
-  if (!CryptProtectData(&input, L"NextReader Vault", &entropy, nullptr, nullptr,
+  if (!CryptProtectData(&input, L"Omnira Vault", &entropy, nullptr, nullptr,
                         CRYPTPROTECT_UI_FORBIDDEN, &output)) {
     return false;
   }
@@ -203,7 +203,7 @@ fs::path VaultStore::DefaultFile() {
   if (SUCCEEDED(result) && local) folder = local;
   CoTaskMemFree(local);
   if (folder.empty()) return {};
-  return folder / L"dev.nextreader" / L"NextReader" / L"vault.dpapi";
+  return folder / L"dev.omnira" / L"Omnira" / L"vault.dpapi";
 }
 
 VaultStore::VaultStore(fs::path file) : file_(std::move(file)) {}
@@ -317,4 +317,4 @@ bool VaultStore::DeleteAll() {
   return SaveLocked({});
 }
 
-}  // namespace nextreader
+}  // namespace omnira

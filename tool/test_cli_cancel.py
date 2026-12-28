@@ -22,10 +22,10 @@ def _interrupt(child):
 
 
 def _probe(binary):
-    with tempfile.TemporaryDirectory(prefix="nextreader-cancel-") as work:
+    with tempfile.TemporaryDirectory(prefix="omnira-cancel-") as work:
         root = Path(work)
-        env = dict(os.environ, NEXTREADER_DATA_DIR=str(root / "ordinary"),
-                   NEXTREADER_DEV_HOME=str(root / "dev"))
+        env = dict(os.environ, OMNIRA_DATA_DIR=str(root / "ordinary"),
+                   OMNIRA_DEV_HOME=str(root / "dev"))
         cmd = [binary, "--json", "dev", "profile"]
 
         def run(*args, expected=0):

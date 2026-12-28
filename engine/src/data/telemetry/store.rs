@@ -14,12 +14,12 @@ const UNSAFE: &str = "trace.unsafe";
 const BUSY: &str = "trace.busy";
 const CORRUPT: &str = "trace.corrupt";
 const MAX_LINE: usize = 1024;
-const OFF_SIZE: u64 = b"{\"nextreaderTrace\":1,\"level\":\"off\"}\n".len() as u64;
+const OFF_SIZE: u64 = b"{\"omniraTrace\":1,\"level\":\"off\"}\n".len() as u64;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Header {
-    nextreader_trace: u8,
+    omnira_trace: u8,
     level: Level,
     #[serde(skip_serializing_if = "Option::is_none")]
     generation: Option<String>,
@@ -70,7 +70,7 @@ fn header(file: &mut File) -> Result<(Header, u64), &'static str> {
         Level::Off => state.generation.is_none(),
         _ => state.generation.as_deref().is_some_and(valid_id),
     };
-    if !valid || state.nextreader_trace != VERSION || line(&state)? != bytes[..end] {
+    if !valid || state.omnira_trace != VERSION || line(&state)? != bytes[..end] {
         return Err(CORRUPT);
     }
     Ok((state, end as u64))
@@ -98,7 +98,7 @@ pub fn configure_checked(root: &Path, level: Level, allow_clear: bool) -> Result
         return Ok(());
     }
     let next = Header {
-        nextreader_trace: VERSION,
+        omnira_trace: VERSION,
         level,
         generation: (level != Level::Off).then(fresh_id).transpose()?,
     };

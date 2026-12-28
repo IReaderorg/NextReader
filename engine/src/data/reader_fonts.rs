@@ -2,7 +2,7 @@
 //! contain a marker. Old server files contain the exact SFNT bytes.
 use super::sqlite::SqliteLibrary;
 use crate::domain::reader_font::{MAX_BYTES, ReaderFontInfo, verified_name};
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::runtime::sha256_hex;
 use rusqlite::{Connection, TransactionBehavior};
 use std::collections::HashSet;
 use std::fs::{self, File, Metadata, OpenOptions};
@@ -86,7 +86,7 @@ fn lock(folder: &Path) -> Result<File, String> {
 }
 
 fn marker(digest: &str) -> String {
-    format!("NextReader font v1\n{digest}\n")
+    format!("Omnira font v1\n{digest}\n")
 }
 
 struct Record {

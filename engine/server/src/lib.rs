@@ -2,7 +2,7 @@
 //!
 //! The server owns the data directory (`library.sqlite3` and `wasm_sources/`),
 //! serves the compiled Flutter web build, and answers JSON RPC calls on
-//! `POST /rpc`. Every RPC method maps one-to-one onto a `nextreader_engine::api`
+//! `POST /rpc`. Every RPC method maps one-to-one onto a `omnira_engine::api`
 //! function with the same snake_case name, except that the server injects the
 //! database path and WASM sources directory.
 
@@ -73,7 +73,7 @@ impl Drop for ServerState {
         // Drop the pool's handle while this registration still owns the
         // profile. A failed launch or a direct CLI call owns no registration.
         if self.registration.is_some() {
-            nextreader_engine::api::release_idle_library(self.db_path());
+            omnira_engine::api::release_idle_library(self.db_path());
         }
     }
 }
@@ -208,7 +208,7 @@ pub fn start_with_challenge(
     )?);
     let state = Arc::new(state);
     let join = thread::Builder::new()
-        .name("nextreader-http".into())
+        .name("omnira-http".into())
         .spawn(move || {
             let mut workers = Vec::<JoinHandle<()>>::new();
             while let Ok(Some((stream, peer))) = incoming.accept() {
@@ -245,7 +245,7 @@ pub fn start_with_challenge(
 
 /// Default data directory shared with the native desktop app.
 pub fn default_data_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("NEXTREADER_DATA_DIR")
+    if let Ok(dir) = std::env::var("OMNIRA_DATA_DIR")
         && !dir.trim().is_empty()
     {
         return PathBuf::from(dir);
@@ -254,28 +254,26 @@ pub fn default_data_dir() -> PathBuf {
         && let Ok(appdata) = std::env::var("APPDATA")
         && !appdata.trim().is_empty()
     {
-        return PathBuf::from(appdata)
-            .join("dev.nextreader")
-            .join("NextReader");
+        return PathBuf::from(appdata).join("dev.omnira").join("Omnira");
     }
     if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
         && !xdg.trim().is_empty()
     {
-        return PathBuf::from(xdg).join("dev.nextreader").join("NextReader");
+        return PathBuf::from(xdg).join("dev.omnira").join("Omnira");
     }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
     PathBuf::from(home)
         .join(".local")
         .join("share")
-        .join("dev.nextreader")
-        .join("NextReader")
+        .join("dev.omnira")
+        .join("Omnira")
 }
 
 /// Resolve an explicit override or a web build owned by this executable.
 /// The launcher validates the final path after applying any --web-root flag.
 pub fn default_web_root() -> Option<PathBuf> {
     web_root_from(
-        std::env::var_os("NEXTREADER_WEB_ROOT").map(PathBuf::from),
+        std::env::var_os("OMNIRA_WEB_ROOT").map(PathBuf::from),
         std::env::current_exe().ok().as_deref(),
     )
 }
@@ -311,7 +309,7 @@ fn web_root_from(configured: Option<PathBuf>, executable: Option<&Path>) -> Opti
 }
 
 fn bundled_web(owner: &Path, relative: &str) -> Option<PathBuf> {
-    use nextreader_engine::data::ownership::link;
+    use omnira_engine::data::ownership::link;
 
     let mut root = owner.to_path_buf();
     for component in Path::new(relative) {
@@ -340,7 +338,7 @@ mod web_root_tests {
     fn web_root_ignores_unrelated_ancestors_and_prefers_the_bundle() {
         let home = tempfile::tempdir().expect("private folder");
         let bin = home.path().join("installed");
-        let exe = bin.join("nextreader-server.exe");
+        let exe = bin.join("omnira-server.exe");
         build(home.path(), "app/build/web");
         build(home.path(), "build/web");
         assert_eq!(web_root_from(None, None), None);
@@ -369,8 +367,8 @@ mod web_root_tests {
         let home = tempfile::tempdir().expect("private folder");
         let repo = home.path();
         let app = build(repo, "app/build/web");
-        let debug = repo.join("engine/target/debug/nextreader-server");
-        let release = repo.join("engine/target/release/nextreader-server");
+        let debug = repo.join("engine/target/debug/omnira-server");
+        let release = repo.join("engine/target/release/omnira-server");
         assert_eq!(web_root_from(None, Some(&debug)), None);
         fs::create_dir_all(repo.join("engine/server")).expect("workspace");
         for marker in [
@@ -384,7 +382,7 @@ mod web_root_tests {
             assert_eq!(web_root_from(None, Some(&exe)), Some(app.clone()));
         }
         assert_eq!(
-            web_root_from(None, Some(&repo.join("tools/nextreader-server"))),
+            web_root_from(None, Some(&repo.join("tools/omnira-server"))),
             None
         );
     }
@@ -397,9 +395,6 @@ mod web_root_tests {
         let bin = home.path().join("installed");
         fs::create_dir(&bin).expect("installation");
         std::os::unix::fs::symlink(outside, bin.join("web")).expect("redirect");
-        assert_eq!(
-            web_root_from(None, Some(&bin.join("nextreader-server"))),
-            None
-        );
+        assert_eq!(web_root_from(None, Some(&bin.join("omnira-server"))), None);
     }
 }

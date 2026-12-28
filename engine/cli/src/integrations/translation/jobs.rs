@@ -1,7 +1,7 @@
 use super::{State, Status, opaque};
 use crate::{CliError, CliResult, Context};
-use nextreader_engine::data::translation_service::Invocation;
-use nextreader_engine::domain::translation_service::{
+use omnira_engine::data::translation_service::Invocation;
+use omnira_engine::domain::translation_service::{
     TranslationAction as Action, TranslationTaskRecord as Task,
 };
 use serde_json::{Value, json};

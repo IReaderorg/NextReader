@@ -43,7 +43,7 @@ pub fn write_to_folder(directory: &str, name: &str, data: &[u8]) -> Result<(), S
 
 fn validate_name(name: &str) -> Result<(), String> {
     let stamp = name
-        .strip_prefix("NextReader-")
+        .strip_prefix("Omnira-")
         .and_then(|n| n.strip_suffix(".nrb"));
     if stamp.is_some_and(|s| {
         (15..=32).contains(&s.len())
@@ -117,7 +117,7 @@ fn save(
     let handle = File::open(&folder).map_err(|_| FOLDER)?;
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).map_err(|_| WRITE)?;
-    let stage = format!(".nextreader-{:032x}.tmp", u128::from_le_bytes(bytes));
+    let stage = format!(".omnira-{:032x}.tmp", u128::from_le_bytes(bytes));
     let mut temp = tempfile::Builder::new()
         .prefix(&stage)
         .rand_bytes(0)

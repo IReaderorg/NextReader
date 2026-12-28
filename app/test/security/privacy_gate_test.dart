@@ -2,19 +2,19 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_queries.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/security_controller.dart';
-import 'package:nextreader/features/security/presentation/privacy_gate.dart';
-import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_queries.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/features/security/presentation/privacy_gate.dart';
+import 'package:omnira/features/preferences/presentation/preference_pages.dart';
+import 'package:omnira/settings.dart';
 
-import 'package:nextreader/features/security/presentation/security_controls.dart';
+import 'package:omnira/features/security/presentation/security_controls.dart';
 
 import 'session_case.dart' show TestVerifier, TestVault;
 
@@ -78,7 +78,7 @@ void main() {
       addTearDown(controller.dispose);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(
-        NextReader(library: library, security: controller),
+        Omnira(library: library, security: controller),
       );
       await tester.pumpAndSettle();
       expect(controller.sealed, isTrue);
@@ -147,7 +147,7 @@ void main() {
       );
     final controller = _controller(store, []);
     addTearDown(controller.dispose);
-    await tester.pumpWidget(NextReader(library: library, security: controller));
+    await tester.pumpWidget(Omnira(library: library, security: controller));
     await tester.pump();
     expect(find.text('Unlock'), findsNothing);
     expect(controller.sealed, isTrue);
@@ -180,7 +180,7 @@ void main() {
       supportsDevice: () async => false,
     );
     addTearDown(controller.dispose);
-    await tester.pumpWidget(NextReader(library: library, security: controller));
+    await tester.pumpWidget(Omnira(library: library, security: controller));
     expect(find.byType(PrivacyGate), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(requests, [true]);
@@ -209,7 +209,7 @@ void main() {
       addTearDown(controller.dispose);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(
-        NextReader(library: library, security: controller),
+        Omnira(library: library, security: controller),
       );
       await tester.pumpAndSettle();
       expect(requests, [true]);

@@ -1,5 +1,5 @@
 use super::*;
-use nextreader_source_host::repository::InstalledWasmSource;
+use omnira_source_host::repository::InstalledWasmSource;
 use std::fs;
 use std::io::Cursor;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -178,7 +178,7 @@ impl HttpTransport for Loopback {
 
 #[test]
 fn compiled_source_lists_a_cover_over_http_and_reuses_the_approved_thumbnail() {
-    use nextreader_source_host::{runtime::WasmSourceHost, webview::UnavailableWebView};
+    use omnira_source_host::{runtime::WasmSourceHost, webview::UnavailableWebView};
     use std::sync::Arc;
 
     let transport = Arc::new(Loopback(AtomicUsize::new(0)));

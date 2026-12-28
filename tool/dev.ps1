@@ -250,7 +250,7 @@ try {
                 $Bind = "127.0.0.1:$($served.port)"
                 $DataDir = Join-Path $root ".local/workspaces/$($Name.ToLowerInvariant())/server"
             }
-            $serverArgs = @('run','--locked','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server')
+            $serverArgs = @('run','--locked','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','omnira_server')
             if ($Release) { $serverArgs += @('--release') }
             $serverArgs += @('--','--headless','--bind',$Bind)
             if ($Lan) { $serverArgs += '--lan' }
@@ -260,11 +260,11 @@ try {
                 $serverArgs += @('--web-root',$webRoot,'--web-gzip-dir',(Join-Path $root '.local/build/web-gzip'))
             }
             Push-Location $root
-            $previousKey = $env:NEXTREADER_SERVED_WORKSPACE
+            $previousKey = $env:OMNIRA_SERVED_WORKSPACE
             $previousTarget = $env:CARGO_TARGET_DIR
             try {
                 if ($served) {
-                    $env:NEXTREADER_SERVED_WORKSPACE = $served.key
+                    $env:OMNIRA_SERVED_WORKSPACE = $served.key
                     if ($served.isolatedBuild) {
                         $env:CARGO_TARGET_DIR = Join-Path (Split-Path -Parent $DataDir) 'cargo'
                     }
@@ -274,13 +274,13 @@ try {
                     Invoke-ReaderTool cargo $serverArgs
                 }
             } finally {
-                $env:NEXTREADER_SERVED_WORKSPACE = $previousKey
+                $env:OMNIRA_SERVED_WORKSPACE = $previousKey
                 $env:CARGO_TARGET_DIR = $previousTarget
                 Pop-Location
             }
         }
         app {
-            $serverArgs = @('run','--locked','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server')
+            $serverArgs = @('run','--locked','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','omnira_server')
             if ($Release) { $serverArgs += @('--release') }
             $serverArgs += @('--','--window','--bind',$Bind)
             if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
@@ -292,7 +292,7 @@ try {
             try { Invoke-ReaderTool cargo $serverArgs } finally { Pop-Location }
         }
         web {
-            Invoke-ReaderTool flutter @('run','--no-pub','-d','web-server','--web-port=8080',"--dart-define=NEXTREADER_SERVER=http://$Bind")
+            Invoke-ReaderTool flutter @('run','--no-pub','-d','web-server','--web-port=8080',"--dart-define=OMNIRA_SERVER=http://$Bind")
         }
         windows {
             $mode = if ($Release) { '--release' } else { '--debug' }
@@ -301,8 +301,8 @@ try {
         android {
             if (!$Device) { throw 'Choose a device with flutter devices, then pass -Device <id>.' }
             & "$PSScriptRoot/install-android.ps1" -Device $Device -CommunityDefaults:$CommunityDefaults
-            Invoke-ReaderTool adb @('-s',$Device,'shell','am','start','-W','-n','dev.nextreader.app/.MainActivity')
-            Invoke-ReaderTool flutter @('attach','-d',$Device,'--app-id','dev.nextreader.app')
+            Invoke-ReaderTool adb @('-s',$Device,'shell','am','start','-W','-n','dev.omnira.app/.MainActivity')
+            Invoke-ReaderTool flutter @('attach','-d',$Device,'--app-id','dev.omnira.app')
         }
         test { Invoke-ReaderTool flutter @('test','--no-pub','--concurrency=1','--reporter','expanded',$TestPath) }
         native {

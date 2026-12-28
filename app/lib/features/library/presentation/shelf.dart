@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/mira.dart';

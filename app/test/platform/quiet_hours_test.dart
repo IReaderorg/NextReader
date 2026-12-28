@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/platform/domain/platform_settings.dart';
+import 'package:omnira/features/platform/domain/platform_settings.dart';
 
 void main() {
   test(

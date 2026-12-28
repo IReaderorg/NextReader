@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/tracking/data/tracking_store.dart';
-import 'package:nextreader/features/tracking/domain/tracking.dart';
+import 'package:omnira/features/tracking/data/tracking_store.dart';
+import 'package:omnira/features/tracking/domain/tracking.dart';
 
 void main() {
   test(

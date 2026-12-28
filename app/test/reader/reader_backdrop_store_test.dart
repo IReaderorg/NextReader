@@ -5,11 +5,11 @@ import 'package:flutter/foundation.dart' show TargetPlatform, kIsWeb;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/bridge/engine.dart' show EngineDatabase;
-import 'package:nextreader/features/reader/data/reader_backdrop_store.dart';
-import 'package:nextreader/features/reader/domain/reader_backdrop.dart';
-import 'package:nextreader/features/reader/presentation/reader_backdrop.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/bridge/engine.dart' show EngineDatabase;
+import 'package:omnira/features/reader/data/reader_backdrop_store.dart';
+import 'package:omnira/features/reader/domain/reader_backdrop.dart';
+import 'package:omnira/features/reader/presentation/reader_backdrop.dart';
+import 'package:omnira/settings.dart';
 
 import '../l10n/feature_locale.dart';
 import 'backdrop_fixture.dart' show paperControl;
@@ -38,7 +38,7 @@ void main() {
   testWidgets(
     'Android receives bounded bytes from the reader chooser and preserves cancellation and failures',
     (tester) async {
-      const channel = MethodChannel('dev.nextreader.app/reader_photo');
+      const channel = MethodChannel('dev.omnira.app/reader_photo');
       final messenger = tester.binding.defaultBinaryMessenger;
       Object? reply;
       var selections = 0, transfers = 0;

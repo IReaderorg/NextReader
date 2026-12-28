@@ -447,7 +447,7 @@ CREATE TABLE IF NOT EXISTS legacy_chapters (
 pub(super) fn legacy_digest(source_id: i64, key: &str) -> [u8; 32] {
     // Namespace imported identities separately from content hashes used by local files.
     Sha256::new()
-        .chain_update(b"nextreader/ireader/v1\0")
+        .chain_update(b"omnira/ireader/v1\0")
         .chain_update(source_id.to_be_bytes())
         .chain_update(key.as_bytes())
         .finalize()

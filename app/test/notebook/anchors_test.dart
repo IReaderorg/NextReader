@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/library/domain/notebook.dart';
-import 'package:nextreader/features/reader/presentation/notebook/anchors.dart';
+import 'package:omnira/features/library/domain/notebook.dart';
+import 'package:omnira/features/reader/presentation/notebook/anchors.dart';
 
 Note mark(
   int start,

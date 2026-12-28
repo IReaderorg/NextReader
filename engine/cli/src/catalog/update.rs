@@ -2,9 +2,7 @@
 //! Never forward the selection, source data or a server error to the console.
 use super::contract;
 use crate::{CliError, CliResult, Context, messages};
-use nextreader_engine::data::migration::update::{
-    UpdateIssue, UpdateItem, UpdatePage, UpdateState,
-};
+use omnira_engine::data::migration::update::{UpdateIssue, UpdateItem, UpdatePage, UpdateState};
 use serde_json::{Value, json};
 
 fn issue_code(issue: UpdateIssue) -> &'static str {

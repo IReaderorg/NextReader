@@ -79,8 +79,8 @@ No median exceeded both the default 20% and 1 ms tolerances on the repeat. A sep
 ### Reproduce
 
 ```sh
-nextreader benchmark baseline save --file before.json --books 10000 --chapters 100000 --iterations 15 --json --quiet
-nextreader benchmark baseline compare --file before.json --json --quiet
+omnira benchmark baseline save --file before.json --books 10000 --chapters 100000 --iterations 15 --json --quiet
+omnira benchmark baseline compare --file before.json --json --quiet
 ```
 
 The CI comparison uses 1,000 books and 15 iterations for a smaller per-change workload. It builds base and candidate separately on the same runner, stores the reports, and checks for increases above both 25% and 2 ms. A base predating the CLI is reported as unavailable. Baselines with changed schema, fixture, build or processor class are incompatible. Changes to any of those dimensions require a reviewed new baseline.
@@ -100,7 +100,7 @@ On the same Windows development toolchain, the previous reader prepared updates 
 
 The comparison used a temporary file-backed SQLite library, an unoptimized build with debug symbols disabled, one warmup and five alternating samples. Each sample checked all six identity fields in order. The larger shelf produced 98.95% fewer response bytes. The sample ranges for reads were 1,212.950–1,333.364 ms and 11.783–14.204 ms. This isolates preparation and serialization. Network time, Flutter frames, HTTP envelopes and bridge scheduling are outside the measurement.
 
-Reproduce with `cargo test --manifest-path engine/Cargo.toml --locked -p nextreader_engine --test refresh_cost -- --ignored --nocapture`. There is no wall-clock threshold in unit tests.
+Reproduce with `cargo test --manifest-path engine/Cargo.toml --locked -p omnira_engine --test refresh_cost -- --ignored --nocapture`. There is no wall-clock threshold in unit tests.
 
 A repeat through the public Rust API returned identical byte and call counts. Median reads on 500 books were 1,161.611 ms and 12.695 ms. On three books they were 5.476 ms and 1.794 ms. The repeat ran during other development checks.
 
@@ -119,4 +119,4 @@ A controlled probe on a recently written SQLite WAL in the temporary directory i
 
 The fixed executable was 25,496,576 bytes, compared with 23,925,760 bytes at `dfa0223`. Warm engine admission still measured 447–467 µs versus 140–141 µs at that earlier revision. The additional validation remains in place. These are host observations. They provide no evidence about Android rendering or device battery use.
 
-Run each compatible release binary from the repository root with `nextreader --json --quiet benchmark baseline compare --file docs/engineering/baselines/windows-cli-v2.json`. Use the same build and fixture parameters. Keep incompatible schema or toolchain results in a separate series.
+Run each compatible release binary from the repository root with `omnira --json --quiet benchmark baseline compare --file docs/engineering/baselines/windows-cli-v2.json`. Use the same build and fixture parameters. Keep incompatible schema or toolchain results in a separate series.

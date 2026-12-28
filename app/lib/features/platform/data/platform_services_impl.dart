@@ -53,7 +53,7 @@ final class PlatformDeepLinkChannel {
     }
   }
 
-  static const _channel = MethodChannel('dev.nextreader.app/deep_links');
+  static const _channel = MethodChannel('dev.omnira.app/deep_links');
   final _controller = StreamController<AppDeepLink>.broadcast();
   AppDeepLink? _windowLaunch;
 
@@ -106,7 +106,7 @@ final class PlatformDeepLinkChannel {
 final class PlatformNotificationBridge {
   const PlatformNotificationBridge();
 
-  static const _channel = MethodChannel('dev.nextreader.app/notifications');
+  static const _channel = MethodChannel('dev.omnira.app/notifications');
 
   Future<bool> openOsNotificationSettings() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {

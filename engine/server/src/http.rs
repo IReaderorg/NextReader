@@ -9,7 +9,7 @@ use crate::{
     origin::{Headers, Rejection},
     rpc,
 };
-use nextreader_engine::data::{
+use omnira_engine::data::{
     telemetry::{Layer, Metrics, Trace},
     trace_scope,
 };
@@ -136,14 +136,14 @@ pub(super) fn exchange(
             .as_ref()
             .and_then(|r| r.endpoint.as_ref())
         {
-            write!(stream, "NextReader-Instance: {}\r\n", endpoint.instance)?;
+            write!(stream, "Omnira-Instance: {}\r\n", endpoint.instance)?;
             // Optional compatibility signal for a tool-launched loopback workspace.
             // Instance verification remains mandatory and grants no permissions.
-            if let Ok(key) = std::env::var("NEXTREADER_SERVED_WORKSPACE")
+            if let Ok(key) = std::env::var("OMNIRA_SERVED_WORKSPACE")
                 && key.len() == 64
                 && key.bytes().all(|b| b.is_ascii_hexdigit())
             {
-                write!(stream, "NextReader-Workspace: {key}\r\n")?;
+                write!(stream, "Omnira-Workspace: {key}\r\n")?;
             }
         }
         write!(stream, "\r\n")?;
@@ -264,7 +264,7 @@ fn route_get(state: &ServerState, request: &Request, headers: &Headers) -> Respo
             200,
             "OK",
             json!({
-                "ok": true, "service": "nextreader-server"
+                "ok": true, "service": "omnira-server"
             }),
         ),
         "/health" => Response::json(
@@ -272,7 +272,7 @@ fn route_get(state: &ServerState, request: &Request, headers: &Headers) -> Respo
             "OK",
             json!({
                 "ok": true,
-                "service": "nextreader-server",
+                "service": "omnira-server",
                 "dataDir": state.config.data_dir.to_string_lossy(),
                 "webRoot": state.config.web_root.as_ref().map(|p| p.to_string_lossy().into_owned()),
             }),
@@ -339,7 +339,7 @@ fn route_post(state: &ServerState, request: Request, socket: &TcpStream) -> Resp
         return match result {
             Ok(Some(bytes)) => {
                 let mut response =
-                    Response::bytes(200, "OK", "application/vnd.nextreader.bytes.v1", bytes);
+                    Response::bytes(200, "OK", "application/vnd.omnira.bytes.v1", bytes);
                 if let Some(trace) = trace {
                     response.operation = Some(trace.id().to_owned());
                     complete_trace(trace, method, request_bytes, None, || response)
@@ -531,7 +531,7 @@ fn write_response(
         format!(
             "Access-Control-Allow-Origin: {value}\r\n\
              Access-Control-Allow-Headers: content-type\r\n\
-             Access-Control-Expose-Headers: NextReader-Document, NextReader-Recovery, NextReader-Operation, NextReader-Illustrated-Recovery\r\n\
+             Access-Control-Expose-Headers: Omnira-Document, Omnira-Recovery, Omnira-Operation, Omnira-Illustrated-Recovery\r\n\
              Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS\r\n"
         )
     } else {
@@ -541,14 +541,14 @@ fn write_response(
     // request. Older web clients continue to send JSON to the same endpoint.
     let upload = if response.status == 200 && response.content_type.starts_with("application/json")
     {
-        "NextReader-Document: 1\r\nNextReader-Recovery: 1\r\nNextReader-Illustrated-Recovery: 1\r\n"
+        "Omnira-Document: 1\r\nOmnira-Recovery: 1\r\nOmnira-Illustrated-Recovery: 1\r\n"
     } else {
         ""
     };
     let operation = response
         .operation
         .as_deref()
-        .map(|id| format!("NextReader-Operation: {id}\r\n"))
+        .map(|id| format!("Omnira-Operation: {id}\r\n"))
         .unwrap_or_default();
     let head = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\

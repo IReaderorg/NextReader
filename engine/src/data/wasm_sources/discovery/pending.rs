@@ -1,7 +1,7 @@
 //! Continuation handles stay local to the current process.
 //! Keep only bounded identifiers. Never store a user's query or book URL.
 use super::{INVALID, STALE, WasmSourceSelection, sha256_hex};
-use nextreader_source_host::discovery::Query;
+use omnira_source_host::discovery::Query;
 use std::{
     collections::VecDeque,
     sync::Mutex,

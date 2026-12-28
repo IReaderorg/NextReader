@@ -1,14 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/statistics/domain/statistics.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/statistics/domain/statistics.dart';
 
 void statisticsTests() {
   testWidgets(
     'active reading checkpoints are idempotent across launches, reset preserves goals and book',
     (tester) async {
-      final dir = await Directory.systemTemp.createTemp('nextreader-activity-');
+      final dir = await Directory.systemTemp.createTemp('omnira-activity-');
       addTearDown(() => dir.delete(recursive: true));
       final file = '${dir.path}/collection.sqlite3';
       final library = NativeLibrary(database: file);

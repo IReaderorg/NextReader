@@ -1,4 +1,4 @@
-name: nextreader
+name: omnira
 description: Omnira for novels, ebooks and illustrated stories.
 publish_to: none
 version: 1.0.0+2
@@ -77,33 +77,33 @@ flutter:
     - family: NotoNaskhArabic
       fonts:
         - asset: assets/fonts/NotoNaskhArabic-Regular.ttf
-    - family: NextReader UI Bengali
+    - family: Omnira UI Bengali
       fonts:
-        - asset: assets/fonts/NextReaderUIBengali.ttf
-    - family: NextReader UI Devanagari
+        - asset: assets/fonts/OmniraUIBengali.ttf
+    - family: Omnira UI Devanagari
       fonts:
-        - asset: assets/fonts/NextReaderUIDevanagari.ttf
-    - family: NextReader UI Malayalam
+        - asset: assets/fonts/OmniraUIDevanagari.ttf
+    - family: Omnira UI Malayalam
       fonts:
-        - asset: assets/fonts/NextReaderUIMalayalam.ttf
-    - family: NextReader UI Tamil
+        - asset: assets/fonts/OmniraUIMalayalam.ttf
+    - family: Omnira UI Tamil
       fonts:
-        - asset: assets/fonts/NextReaderUITamil.ttf
-    - family: NextReader UI Sinhala
+        - asset: assets/fonts/OmniraUITamil.ttf
+    - family: Omnira UI Sinhala
       fonts:
-        - asset: assets/fonts/NextReaderUISinhala.ttf
-    - family: NextReader UI Thai
+        - asset: assets/fonts/OmniraUISinhala.ttf
+    - family: Omnira UI Thai
       fonts:
-        - asset: assets/fonts/NextReaderUIThai.ttf
-    - family: NextReader UI JP
+        - asset: assets/fonts/OmniraUIThai.ttf
+    - family: Omnira UI JP
       fonts:
-        - asset: assets/fonts/NextReaderUIJP.ttf
-    - family: NextReader UI KR
+        - asset: assets/fonts/OmniraUIJP.ttf
+    - family: Omnira UI KR
       fonts:
-        - asset: assets/fonts/NextReaderUIKR.ttf
-    - family: NextReader UI SC
+        - asset: assets/fonts/OmniraUIKR.ttf
+    - family: Omnira UI SC
       fonts:
-        - asset: assets/fonts/NextReaderUISC.ttf
-    - family: NextReader UI TC
+        - asset: assets/fonts/OmniraUISC.ttf
+    - family: Omnira UI TC
       fonts:
-        - asset: assets/fonts/NextReaderUITC.ttf
+        - asset: assets/fonts/OmniraUITC.ttf

@@ -1,6 +1,6 @@
-use nextreader_engine::api;
-use nextreader_engine::data::sqlite;
-use nextreader_engine::domain::Chapter;
+use omnira_engine::api;
+use omnira_engine::data::sqlite;
+use omnira_engine::domain::Chapter;
 
 #[test]
 fn repeated_calls_reuse_pooled_sqlite_connections() {
@@ -86,7 +86,7 @@ fn concurrent_readers_and_writers_share_pool_without_lock_errors() {
 #[cfg(windows)]
 #[test]
 fn metadata_rechecks_a_replaced_sidecar_without_accepting_aliases() {
-    use nextreader_engine::data::ownership::database_metadata;
+    use omnira_engine::data::ownership::database_metadata;
     use std::{fs, io, sync::Barrier};
     let dir = tempfile::tempdir().expect("private folder");
     let file = dir.path().join("library.sqlite3-shm");
@@ -145,7 +145,7 @@ fn existing_empty_and_unknown_profiles_cannot_be_initialized_by_app_calls() {
                     api::list_books(db.clone()).expect_err("no schema creation"),
                     "profile.damaged"
                 );
-                assert!(nextreader_engine::data::kv::get_all(&db).is_err());
+                assert!(omnira_engine::data::kv::get_all(&db).is_err());
                 assert_eq!(std::fs::read(&file).expect("retained"), original);
                 assert!(!dir.path().join(format!("{name}-wal")).exists());
             }
@@ -251,9 +251,6 @@ fn simultaneous_first_opens_publish_one_library_and_keep_every_insert() {
         std::fs::read_dir(dir.path())
             .expect("profile")
             .flatten()
-            .all(|e| !e
-                .file_name()
-                .to_string_lossy()
-                .starts_with(".nextreader-init-"))
+            .all(|e| !e.file_name().to_string_lossy().starts_with(".omnira-init-"))
     );
 }

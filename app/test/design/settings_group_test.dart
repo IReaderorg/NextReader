@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart';
-import 'package:nextreader/design/navigation.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/controls.dart';
+import 'package:omnira/design/navigation.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/sources/domain/webview_handoff.dart';
-import 'package:nextreader/features/sources/presentation/challenge/challenge_session.dart';
-import 'package:nextreader/features/sources/presentation/challenge/challenge_webview_types.dart';
-import 'package:nextreader/features/sources/presentation/challenge/webview_challenge_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/sources/domain/webview_handoff.dart';
+import 'package:omnira/features/sources/presentation/challenge/challenge_session.dart';
+import 'package:omnira/features/sources/presentation/challenge/challenge_webview_types.dart';
+import 'package:omnira/features/sources/presentation/challenge/webview_challenge_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 final class _FakeChallengeWebView implements ChallengeWebView {
   _FakeChallengeWebView({
@@ -213,7 +213,7 @@ void main() {
     'isolated Android channel accepts only the approved cookie result',
     (tester) async {
       final messenger = tester.binding.defaultBinaryMessenger;
-      const channel = MethodChannel('dev.nextreader/source_session');
+      const channel = MethodChannel('dev.omnira/source_session');
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       final approved = Uri.parse('$_origin/sign-in');
       final reply = <String, Object>{
@@ -451,7 +451,7 @@ void main() {
                           MaterialPageRoute(
                             builder: (_) => WebViewChallengePage(
                               request: request,
-                              userAgent: 'NextReader-Test/1.0',
+                              userAgent: 'Omnira-Test/1.0',
                               openWebView:
                                   ({
                                     required url,
@@ -523,7 +523,7 @@ void main() {
             request: const WebViewChallengeRequest(
               url: 'https://fixture.example.test/private-path',
             ),
-            userAgent: 'NextReader-Test/1.0',
+            userAgent: 'Omnira-Test/1.0',
             openWebView:
                 ({
                   required url,
@@ -575,7 +575,7 @@ void main() {
         MaterialApp(
           home: WebViewChallengePage(
             request: request,
-            userAgent: 'NextReader-Test/1.0',
+            userAgent: 'Omnira-Test/1.0',
             openWebView: ({
               required url,
               required userAgent,

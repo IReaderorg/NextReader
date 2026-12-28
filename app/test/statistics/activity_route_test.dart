@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/features/more/presentation/more_page.dart';
-import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/features/more/presentation/more_page.dart';
+import 'package:omnira/features/statistics/presentation/reading_hub.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'statistics_fixture.dart';
@@ -37,7 +37,7 @@ void main() {
       final library = PreviewLibrary();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(
-        NextReader(library: library, preferences: prefs, statistics: stats),
+        Omnira(library: library, preferences: prefs, statistics: stats),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Open last chapter').first);

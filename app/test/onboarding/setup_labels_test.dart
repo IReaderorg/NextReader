@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/onboarding/onboarding_screen.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/onboarding/onboarding_screen.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'onboarding_screen_test.dart' show choose, mount;
 import 'setup_repository.dart';

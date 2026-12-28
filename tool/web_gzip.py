@@ -19,7 +19,7 @@ SHELL = ("index.html", "flutter_bootstrap.js", "main.dart.js")
 OPTIONAL = ("assets/AssetManifest.bin.json", "assets/FontManifest.json")
 MAX_SOURCE = 32 * 1024**2
 MAX_GZIP = 8 * 1024**2
-OWNER = b"nextreader.web.gzip.v1"
+OWNER = b"omnira.web.gzip.v1"
 
 
 def asset(root: Path, name: str):

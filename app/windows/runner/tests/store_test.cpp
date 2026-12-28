@@ -5,16 +5,16 @@
 #include <iostream>
 
 namespace fs = std::filesystem;
-using nextreader::SpeechSettings;
-using nextreader::SpeechStore;
+using omnira::SpeechSettings;
+using omnira::SpeechStore;
 
 int main() {
   _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
   SetErrorMode(SEM_NOGPFAULTERRORBOX);
   const fs::path file = L"private-test/settings.v1";
-  const auto key = nextreader::ChapterKey("A secret title", "Private text");
+  const auto key = omnira::ChapterKey("A secret title", "Private text");
   assert(key.size() == 64);
-  assert(key != nextreader::ChapterKey("A secret title", "Private edit"));
+  assert(key != omnira::ChapterKey("A secret title", "Private edit"));
   const SpeechSettings expected{1.25, .9, "voice-en", key, 145};
   {
     SpeechStore store(file);
@@ -44,11 +44,11 @@ int main() {
   }
   {
     auto settings = expected;
-    const auto book = nextreader::ChapterKey("book", "old");
-    const auto slot = nextreader::ChapterKey("slot", "first");
-    const auto other = nextreader::ChapterKey("slot", "second");
-    const auto current = nextreader::ChapterKey("A secret title", "Private text", slot);
-    const auto duplicate = nextreader::ChapterKey("A secret title", "Private text", other);
+    const auto book = omnira::ChapterKey("book", "old");
+    const auto slot = omnira::ChapterKey("slot", "first");
+    const auto other = omnira::ChapterKey("slot", "second");
+    const auto current = omnira::ChapterKey("A secret title", "Private text", slot);
+    const auto duplicate = omnira::ChapterKey("A secret title", "Private text", other);
     assert(current != duplicate && current != key);
     assert(!settings.Previous(book, key));  // Never claim a global row.
     settings.Mark(book, key, 18);
@@ -62,7 +62,7 @@ int main() {
     assert(!settings.Resume(book, current, true));
     assert(settings.Previous(book, key) == 18);
     for (int i = 0; i != 63; ++i) {
-      settings.Mark(nextreader::ChapterKey("book", std::to_string(i)), key, 3);
+      settings.Mark(omnira::ChapterKey("book", std::to_string(i)), key, 3);
     }
     settings.chapter = key;
     settings.offset = 15;
@@ -77,9 +77,9 @@ int main() {
   {
     SpeechStore store(file);
     const auto& saved = store.Current();
-    const auto book = nextreader::ChapterKey("book", "old");
-    const auto slot = nextreader::ChapterKey("slot", "first");
-    const auto current = nextreader::ChapterKey("A secret title", "Private text", slot);
+    const auto book = omnira::ChapterKey("book", "old");
+    const auto slot = omnira::ChapterKey("slot", "first");
+    const auto current = omnira::ChapterKey("A secret title", "Private text", slot);
     assert(saved.Previous(book, key) == 18);
     assert(saved.Resume(book, current, true) == 8);
     assert(store.ClearPosition());
@@ -94,18 +94,18 @@ int main() {
   {
     SpeechStore store(file);
     auto settings = store.Current();
-    const auto book = [](int i) { return nextreader::ChapterKey("book", std::to_string(i)); };
+    const auto book = [](int i) { return omnira::ChapterKey("book", std::to_string(i)); };
     for (int i = 0; i != 66; ++i) settings.Mark(book(i), key, i + 1);
     assert(!settings.Resume(book(1), key));
     assert(settings.Resume(book(2), key) == 3);
-    assert(!settings.Resume(book(2), nextreader::ChapterKey("changed", "text")));
+    assert(!settings.Resume(book(2), omnira::ChapterKey("changed", "text")));
     settings.Mark(book(2), key, 0);
     assert(!settings.Resume(book(2), key));
     store.Save(settings);
   }
   {
     SpeechStore store(file);
-    const auto book = nextreader::ChapterKey("book", "65");
+    const auto book = omnira::ChapterKey("book", "65");
     assert(store.Current().Resume(book, key) == 66);
     assert(store.Current().HasPosition());
     assert(store.ClearPosition());

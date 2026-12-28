@@ -1,5 +1,5 @@
 use image::{DynamicImage, ImageFormat, load_from_memory};
-use nextreader_engine::api::cover_thumbnail;
+use omnira_engine::api::cover_thumbnail;
 use std::io::Cursor;
 
 fn image(width: u32, height: u32) -> Vec<u8> {

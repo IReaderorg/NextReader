@@ -37,7 +37,7 @@ final class ReaderFont {
 
   ReaderFont asSaved() => ReaderFont._(digest, name, size, true);
 
-  String get family => 'NextReader-$digest';
+  String get family => 'Omnira-$digest';
   Map<String, Object> encode() => {
     'digest': digest,
     'name': name,

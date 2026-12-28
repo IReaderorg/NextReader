@@ -2,7 +2,7 @@
 //! acquiring a database, installation or HTTP lock. Other clients keep using
 //! their normal source host and connection pool.
 use super::{Step, Stop};
-use nextreader_source_host::http::{HttpTransport, RawHttpResponse};
+use omnira_source_host::http::{HttpTransport, RawHttpResponse};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 use std::time::{Duration, Instant};
 use url::Url;

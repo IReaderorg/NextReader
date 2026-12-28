@@ -2,7 +2,7 @@
 //! method input. Verify the selected server on the same connection before
 //! the request body can leave this process.
 use crate::{CliError, CliResult};
-use nextreader_server::instance::{self, Endpoint};
+use omnira_server::instance::{self, Endpoint};
 use serde_json::{Value, json};
 use std::{
     io::{BufReader, Read, Write},
@@ -87,7 +87,7 @@ pub(crate) fn exchange(
     };
     // The launcher can narrow discovery to one reserved workspace. Refuse a
     // different registered port before opening a socket. Never select a port here.
-    let workspace = std::env::var_os("NEXTREADER_EXPECT_WORKSPACE")
+    let workspace = std::env::var_os("OMNIRA_EXPECT_WORKSPACE")
         .map(|value| expected_workspace(endpoint, value.to_str().ok_or_else(unavailable)?))
         .transpose()?;
     let mut socket =
@@ -144,10 +144,10 @@ pub(crate) fn exchange(
             }
             if interim {
                 if response.code != Some(100)
-                    || !matches_one(response.headers, "NextReader-Instance", &endpoint.instance)
-                    || workspace.as_deref().is_some_and(|key| {
-                        !matches_one(response.headers, "NextReader-Workspace", key)
-                    })
+                    || !matches_one(response.headers, "Omnira-Instance", &endpoint.instance)
+                    || workspace
+                        .as_deref()
+                        .is_some_and(|key| !matches_one(response.headers, "Omnira-Workspace", key))
                 {
                     return Err(unavailable());
                 }
@@ -223,15 +223,11 @@ mod tests {
         assert!(expected_workspace(&endpoint, &format!("23001:{key}")).is_err());
         assert!(expected_workspace(&endpoint, "23000:invalid").is_err());
         let header = httparse::Header {
-            name: "nextreader-workspace",
+            name: "omnira-workspace",
             value: key.as_bytes(),
         };
-        assert!(matches_one(&[header], "NextReader-Workspace", &key));
-        assert!(!matches_one(&[header], "NextReader-Instance", &key));
-        assert!(!matches_one(
-            &[header, header],
-            "NextReader-Workspace",
-            &key
-        ));
+        assert!(matches_one(&[header], "Omnira-Workspace", &key));
+        assert!(!matches_one(&[header], "Omnira-Instance", &key));
+        assert!(!matches_one(&[header, header], "Omnira-Workspace", &key));
     }
 }

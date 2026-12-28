@@ -248,7 +248,7 @@ extension OptionsStrings on AppStrings {
   );
   String get optionsStorageAnswer => _text(
     'options.storageAnswer',
-    'Omnira keeps your library in the existing NextReader data folder. Windows protects the app’s credential vault with DPAPI for your user account. Exported .nrb backups are unencrypted and may include private notes. Keep them somewhere safe.',
+    'Omnira keeps your library in the Omnira data folder. Windows protects the app’s credential vault with DPAPI for your user account. Exported .nrb backups are unencrypted and may include private notes. Keep them somewhere safe.',
   );
   String get optionsTour =>
       _text('options.tour', 'Interactive Quick-Start Guide');

@@ -27,7 +27,7 @@ final class RenderReport {
       'kind': kind,
       ...fields,
     });
-    debugPrintSynchronously('NextReader render $_nonce $row');
+    debugPrintSynchronously('Omnira render $_nonce $row');
   }
 }
 

@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/data/privacy_store.dart';
-import 'package:nextreader/platform/domain/secure_vault.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/data/privacy_store.dart';
+import 'package:omnira/platform/domain/secure_vault.dart';
 
 import 'session_case.dart' show check;
 

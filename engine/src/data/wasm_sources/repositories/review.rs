@@ -9,10 +9,10 @@ use super::{
     source_guard, source_write_guard,
 };
 use crate::data::cover;
-use nextreader_source_host::repository::{
+use omnira_source_host::repository::{
     DependencySnapshot, RepoSourceEntry, ReviewedModule, parse_repository_index, same_grants,
 };
-use nextreader_source_sdk::protocol::ABI_VERSION;
+use omnira_source_sdk::protocol::ABI_VERSION;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -38,7 +38,7 @@ impl Offer<'_> {
             id: entry.id.clone(),
             name: entry.name.clone(),
             lang: entry.lang.clone(),
-            supported_types: Some(nextreader_source_host::media::SourceTypes::labels(
+            supported_types: Some(omnira_source_host::media::SourceTypes::labels(
                 self.row.supported_types.as_ref(),
                 None,
             )),

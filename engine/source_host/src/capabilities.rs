@@ -44,8 +44,8 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     ("source.metadata", 1),
     ("source.extractor", 1),
     (crate::content::EXTRACTOR_ONLY_ID, crate::content::VERSION),
-    ("source.media", nextreader_source_sdk::media::VERSION),
-    ("source.page", nextreader_source_sdk::page::VERSION),
+    ("source.media", omnira_source_sdk::media::VERSION),
+    ("source.page", omnira_source_sdk::page::VERSION),
 ];
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

@@ -228,7 +228,7 @@ pub(super) fn control_digests(
             .as_str()
             .map_err(|_| STORAGE)?;
         let digest = Sha256::new()
-            .chain_update(b"nextreader/download-control/v1\0")
+            .chain_update(b"omnira/download-control/v1\0")
             .chain_update([u8::from(active)])
             .chain_update(identity.as_bytes())
             .finalize();
@@ -397,7 +397,7 @@ fn eviction_digest(
            AND (p.book_id IS NULL OR (j.link_revision=b.link_revision AND octet_length(j.generation)=32))"
     )).map_err(db_error)?;
     let mut digest = Sha256::new()
-        .chain_update(b"nextreader/eviction/v1\0")
+        .chain_update(b"omnira/eviction/v1\0")
         .chain_update(catalog.as_bytes());
     // Same total hashing budget as offline storage cleanup. The image
     // revision already binds the image set to its text and page digests.

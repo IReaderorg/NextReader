@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 /// The regular label only rebuilds at a minute boundary. Elapsed time is a
 /// separate 24 px indicator updated once per second while visible.

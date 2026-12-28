@@ -20,7 +20,7 @@ impl Guard {
     pub(in crate::data) fn new(db: &str, archive: &[u8; 32]) -> Result<Self, String> {
         let mut guard = Self {
             hash: Sha256::new()
-                .chain_update(b"nextreader/restore/preview/v1\0")
+                .chain_update(b"omnira/restore/preview/v1\0")
                 .chain_update(archive),
             rows: MAX_ROWS,
             bytes: MAX_BYTES,

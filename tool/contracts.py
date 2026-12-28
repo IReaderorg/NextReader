@@ -81,7 +81,7 @@ def _write(root, inputs):
     existing = sources.read_files(root, [STAMP])
     if STAMP in existing:
         value = json.loads(existing[STAMP])
-        if not isinstance(value, dict) or value.get("owner") != "nextreader.contracts" or value.get("version") != 1:
+        if not isinstance(value, dict) or value.get("owner") != "omnira.contracts" or value.get("version") != 1:
             raise ValueError("Unrecognized metadata")
         if value == inputs:
             return

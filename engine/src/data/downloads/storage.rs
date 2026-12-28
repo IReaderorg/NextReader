@@ -103,7 +103,7 @@ pub fn list(db: &str, cursor: Option<&str>, limit: u32) -> Result<StoragePage, S
     let (offset, previous) = boundary(cursor)?;
     read(db, |tx| {
         let mut result = StoragePage::default();
-        let mut checksum = Sha256::new().chain_update(b"nextreader/storage-page/1\0");
+        let mut checksum = Sha256::new().chain_update(b"omnira/storage-page/1\0");
         let mut ids = Vec::new();
         let mut counts = Vec::new();
         let mut query = tx.prepare(&scan(tx)?).map_err(db_error)?;

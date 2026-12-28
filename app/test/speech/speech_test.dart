@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
 
 void main() {
   test('current chapter identity controls resume, not its title alone', () {

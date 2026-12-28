@@ -159,7 +159,7 @@ fn handoff(
     let cast_handle = if renderer.is_some() {
         let mut random = [0; 32];
         getrandom::fill(&mut random).map_err(|_| UNAVAILABLE)?;
-        Some(nextreader_source_host::runtime::sha256_hex(&random))
+        Some(omnira_source_host::runtime::sha256_hex(&random))
     } else {
         None
     };

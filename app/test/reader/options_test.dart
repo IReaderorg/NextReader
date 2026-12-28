@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/reader/domain/reader_options.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/reader/domain/reader_options.dart';
+import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

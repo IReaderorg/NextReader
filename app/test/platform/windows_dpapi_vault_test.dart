@@ -23,8 +23,8 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     final storage = FlutterSecureStorageWindows();
-    const options = {'storageNamespace': 'nextreader_lock'};
-    const key = 'nextreader.privacy.v1';
+    const options = {'storageNamespace': 'omnira_lock'};
+    const key = 'omnira.privacy.v1';
     final refused = throwsA(
       isA<PlatformException>().having((e) => e.code, 'code', 'vault_io'),
     );
@@ -37,7 +37,7 @@ void main() {
     expect(await storage.readAll(options: options), isEmpty);
   });
 
-  test('FlutterSecureStorageWindows dispatches all operations to dev.nextreader.app/vault', () async {
+  test('FlutterSecureStorageWindows dispatches all operations to dev.omnira.app/vault', () async {
     final calls = <MethodCall>[];
     final backing = <String, String>{};
     const channel = MethodChannel(FlutterSecureStorageWindows.channelName);
@@ -77,33 +77,33 @@ void main() {
     await storage.write(
       key: 'pin',
       value: 'argon2-hash',
-      options: const {'storageNamespace': 'nextreader_lock'},
+      options: const {'storageNamespace': 'omnira_lock'},
     );
     expect(
       await storage.read(
         key: 'pin',
-        options: const {'storageNamespace': 'nextreader_lock'},
+        options: const {'storageNamespace': 'omnira_lock'},
       ),
       'argon2-hash',
     );
     expect(
       await storage.containsKey(
         key: 'pin',
-        options: const {'storageNamespace': 'nextreader_lock'},
+        options: const {'storageNamespace': 'omnira_lock'},
       ),
       isTrue,
     );
     expect(await storage.readAll(options: const {}), {
-      'nextreader_lock:pin': 'argon2-hash',
+      'omnira_lock:pin': 'argon2-hash',
     });
     await storage.delete(
       key: 'pin',
-      options: const {'storageNamespace': 'nextreader_lock'},
+      options: const {'storageNamespace': 'omnira_lock'},
     );
     expect(
       await storage.read(
         key: 'pin',
-        options: const {'storageNamespace': 'nextreader_lock'},
+        options: const {'storageNamespace': 'omnira_lock'},
       ),
       isNull,
     );

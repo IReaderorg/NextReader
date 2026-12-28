@@ -1,4 +1,4 @@
-import 'package:nextreader/features/tracking/domain/tracking.dart';
+import 'package:omnira/features/tracking/domain/tracking.dart';
 
 /// Synthetic account rows and captured operations for interaction tests.
 class TrackingFixture implements TrackingService {

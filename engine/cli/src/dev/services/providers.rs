@@ -10,8 +10,8 @@ const PASSWORD: &str = "fixture-only";
 const EMAIL: &str = "reader@example.test";
 const BEARER: &str = "Bearer synthetic-user-session";
 
-pub(in crate::dev) fn login() -> nextreader_engine::domain::community::CommunityLogin {
-    nextreader_engine::domain::community::CommunityLogin {
+pub(in crate::dev) fn login() -> omnira_engine::domain::community::CommunityLogin {
+    omnira_engine::domain::community::CommunityLogin {
         email: EMAIL.into(),
         password: PASSWORD.into(),
         username: String::new(),

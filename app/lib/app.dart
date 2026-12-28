@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_licenses.dart';
@@ -70,8 +70,8 @@ import 'settings.dart';
 import 'features/security/security_controller.dart';
 import 'features/security/presentation/privacy_gate.dart';
 
-class NextReader extends StatefulWidget {
-  const NextReader({
+class Omnira extends StatefulWidget {
+  const Omnira({
     super.key,
     required this.library,
     this.preferences,
@@ -93,10 +93,10 @@ class NextReader extends StatefulWidget {
   final ReaderBackdropStore? backdrop;
   final AppServices? services;
   @override
-  State<NextReader> createState() => _NextReaderState();
+  State<Omnira> createState() => _OmniraState();
 }
 
-class _NextReaderState extends State<NextReader> {
+class _OmniraState extends State<Omnira> {
   final _home = GlobalKey<_HomeState>();
   late bool _started = widget.storage?.completed ?? true;
   late final downloads =
@@ -238,7 +238,7 @@ class _NextReaderState extends State<NextReader> {
   }
 
   @override
-  void didUpdateWidget(NextReader oldWidget) {
+  void didUpdateWidget(Omnira oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.security != oldWidget.security) {
       oldWidget.security?.removeListener(_sourcePrivacyChanged);

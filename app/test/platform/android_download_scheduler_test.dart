@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/platform/data/platform_services_impl.dart';
-import 'package:nextreader/features/platform/domain/platform_settings.dart';
+import 'package:omnira/features/platform/data/platform_services_impl.dart';
+import 'package:omnira/features/platform/domain/platform_settings.dart';
 
 final class _Store implements PlatformSettingsStore {
   PlatformAutomationSettings value = const PlatformAutomationSettings();
@@ -21,7 +21,7 @@ final class _Store implements PlatformSettingsStore {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const adapter = PlatformNotificationBridge();
-  const channel = MethodChannel('dev.nextreader.app/notifications');
+  const channel = MethodChannel('dev.omnira.app/notifications');
   const manual = PlatformAutomationSettings();
   const accepted = PlatformAutomationSettings(
     backgroundSchedulingApproved: true,

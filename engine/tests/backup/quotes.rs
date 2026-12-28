@@ -1,5 +1,5 @@
 use super::{MAGIC, encode_frames, export, fixture, restore, seed};
-use nextreader_engine::{api, data::quotes, domain::statistics::ReadingSession};
+use omnira_engine::{api, data::quotes, domain::statistics::ReadingSession};
 use prost::Message;
 use rusqlite::Connection;
 

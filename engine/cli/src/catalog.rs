@@ -11,7 +11,7 @@ use clap::{
     Args, Subcommand,
     builder::{PossibleValuesParser, TypedValueParser},
 };
-use nextreader_engine::domain::{
+use omnira_engine::domain::{
     BookSummary,
     collection_page::{MAX_BOOK_METADATA_BYTES, MAX_HEADING_BYTES},
     shelf_query::MAX_PAGE,
@@ -164,8 +164,8 @@ impl FilingSelection {
     fn review(
         &self,
         ctx: &Context,
-        purpose: nextreader_engine::domain::shelf::FilingPurpose,
-    ) -> CliResult<nextreader_engine::domain::shelf::FilingReview> {
+        purpose: omnira_engine::domain::shelf::FilingPurpose,
+    ) -> CliResult<omnira_engine::domain::shelf::FilingReview> {
         let value = ctx.rpc(
             "review_shelf_filing",
             json!({"bookIds": self.selection.ids,"purpose":purpose}),

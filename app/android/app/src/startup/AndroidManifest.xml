@@ -7,10 +7,10 @@
         android:dataExtractionRules="@xml/startup_extraction"
         android:testOnly="true"
         tools:replace="android:fullBackupContent,android:dataExtractionRules">
-        <meta-data android:name="nextreader.startup" android:value="${startupOwner}" />
-        <activity android:name="dev.nextreader.app.MainActivity" tools:node="remove" />
+        <meta-data android:name="omnira.startup" android:value="${startupOwner}" />
+        <activity android:name="dev.omnira.app.MainActivity" tools:node="remove" />
         <activity
-            android:name="dev.nextreader.app.probe.startup.StartupActivity"
+            android:name="dev.omnira.app.probe.startup.StartupActivity"
             android:exported="true"
             android:permission="android.permission.DUMP"
             android:launchMode="singleTop"
@@ -23,7 +23,7 @@
                 android:resource="@style/NormalTheme" />
         </activity>
         <activity
-            android:name="dev.nextreader.app.probe.startup.HandoffActivity"
+            android:name="dev.omnira.app.probe.startup.HandoffActivity"
             android:exported="false"
             android:theme="@style/LaunchTheme" />
     </application>

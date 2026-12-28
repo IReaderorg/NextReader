@@ -1,5 +1,5 @@
 //! Checked restores authorize a specific input and current library state.
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::restore::{PreparedRestore, restore},
 };
@@ -193,7 +193,7 @@ fn both_formats_recheck_under_the_writer_reservation_after_preflight() {
 
 #[test]
 fn both_formats_reject_a_gap_even_after_preflight_and_allow_a_repaired_library() {
-    use nextreader_engine::domain::Chapter;
+    use omnira_engine::domain::Chapter;
     let (source, original, legacy) = fixture(vec![book("/port")]);
     restore(&original, &legacy, true).expect("unrelated source");
     let portable = source.path().join("archive.nrb").display().to_string();
@@ -267,7 +267,7 @@ fn both_formats_reject_a_gap_even_after_preflight_and_allow_a_repaired_library()
 
 #[test]
 fn approval_preserves_unrelated_progress_but_checks_the_exact_translation_original() {
-    use nextreader_engine::domain::{Chapter, translations::TranslationRecord};
+    use omnira_engine::domain::{Chapter, translations::TranslationRecord};
     let (root, db, _) = fixture(vec![]);
     let book = api::save_book(
         db.clone(),

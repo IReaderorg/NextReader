@@ -10,10 +10,8 @@ struct Checkout(PathBuf);
 
 impl Checkout {
     fn new(case: &str) -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "nextreader-source-new-{}-{case}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("omnira-source-new-{}-{case}", std::process::id()));
         fs::create_dir(&root).expect("exclusive temporary checkout");
         let checkout = Self(root);
         for directory in ["sources", "sdk", "tools/templates", "templates/simple_html"] {
@@ -21,7 +19,7 @@ impl Checkout {
         }
         fs::write(
             checkout.0.join("Cargo.toml"),
-            "[workspace]\nresolver = \"3\"\n[workspace.dependencies]\nnextreader_source_sdk = { path = \"sdk\" }\n",
+            "[workspace]\nresolver = \"3\"\n[workspace.dependencies]\nomnira_source_sdk = { path = \"sdk\" }\n",
         )
         .expect("workspace");
         for path in ["sdk/Cargo.toml", "templates/simple_html/Cargo.toml"] {
@@ -38,7 +36,7 @@ impl Checkout {
     }
 
     fn new_source(&self, slug: &str, flags: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_nextreader-source"))
+        Command::new(env!("CARGO_BIN_EXE_omnira-source"))
             .current_dir(&self.0)
             .args(["new", "EN", slug, "Fixture", "https://catalog.example.org"])
             .args(flags)
@@ -59,7 +57,7 @@ fn legacy_new_keeps_the_id_package_and_abi_under_novels() {
     let run = checkout.new_source("Demo", &[]);
     assert!(run.status.success());
     let report: Value = serde_json::from_slice(&run.stdout).expect("new source report");
-    assert_eq!(report["id"], "org.nextreader.en.demo");
+    assert_eq!(report["id"], "org.omnira.en.demo");
     assert_eq!(report["package"], "source_en_demo");
     assert_eq!(report["template"], "simple_html");
     let root = checkout.0.join("sources/novels/en/demo");
@@ -67,7 +65,7 @@ fn legacy_new_keeps_the_id_package_and_abi_under_novels() {
     assert!(manifest.contains("abi = 1\n"));
     assert!(!manifest.contains("supported_types"));
     let cargo = fs::read_to_string(root.join("Cargo.toml")).expect("crate");
-    assert!(cargo.contains("nextreader_source_sdk.workspace = true"));
+    assert!(cargo.contains("omnira_source_sdk.workspace = true"));
     assert!(cargo.contains(r#"path = "../../../../templates/simple_html""#));
     assert!(
         root.join("../../../../templates/simple_html/Cargo.toml")
@@ -114,7 +112,7 @@ fn typed_paths_resolve_the_checkout_template_and_keep_explicit_types() {
         let cargo = fs::read_to_string(root.join("Cargo.toml")).expect("crate");
         let path = cargo
             .lines()
-            .find(|row| row.starts_with("nextreader_template_simple_html = "))
+            .find(|row| row.starts_with("omnira_template_simple_html = "))
             .and_then(|row| row.split('"').nth(1))
             .expect("template dependency");
         assert_eq!(
@@ -147,7 +145,7 @@ fn typed_paths_resolve_the_checkout_template_and_keep_explicit_types() {
     assert!(run.status.success());
     let root = checkout.0.join("sources/video/multi/en/custom");
     let cargo = fs::read_to_string(root.join("Cargo.toml")).expect("direct");
-    assert!(cargo.contains("nextreader_source_sdk.workspace = true"));
+    assert!(cargo.contains("omnira_source_sdk.workspace = true"));
     assert!(!cargo.contains("simple_html"));
     let metadata = fs::read_to_string(root.join("source.toml")).expect("direct metadata");
     assert!(metadata.contains("nsfw = true\n"));
@@ -161,7 +159,7 @@ fn typed_paths_resolve_the_checkout_template_and_keep_explicit_types() {
 
 #[test]
 fn author_help_shows_the_category_and_independent_type_list() {
-    let run = Command::new(env!("CARGO_BIN_EXE_nextreader-source"))
+    let run = Command::new(env!("CARGO_BIN_EXE_omnira-source"))
         .arg("--help")
         .output()
         .expect("author help");

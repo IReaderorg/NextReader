@@ -49,8 +49,8 @@ class Launcher(unittest.TestCase):
     def test_default_release_uses_additive_cargo_config_and_the_selected_executable(self):
         with tempfile.TemporaryDirectory(prefix="release path ") as root:
             folder = Path(root)
-            tool = folder / "nextreader-source"
-            other = folder / "nextreader"
+            tool = folder / "omnira-source"
+            other = folder / "omnira"
             tool.touch()
             other.touch()
 
@@ -66,7 +66,7 @@ class Launcher(unittest.TestCase):
                 proc.wait.return_value = 0
                 self.assertEqual(terminal.build(release=True, source=True), tool)
                 args = cargo.call_args.args[0]
-                self.assertEqual(args[args.index("-p")+1], "nextreader_source_cli")
+                self.assertEqual(args[args.index("-p")+1], "omnira_source_cli")
                 self.assertEqual(args[args.index("--bin")+1], tool.name)
                 config = args[args.index("--config")+1]
                 self.assertTrue(config.startswith("build.rustflags="))
@@ -105,10 +105,10 @@ class Launcher(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             self.assertRaises(OSError, terminal.executable, [b"{}", b"non-json"])
             root = Path(home)
-            fake = root / "nextreader"
+            fake = root / "omnira"
             fake.touch()
             event = {"reason": "compiler-artifact", "target": {"name": "other", "kind": ["bin"]},
                      "executable": str(fake)}
             self.assertRaises(OSError, terminal.executable, [json.dumps(event)])
-            event["target"]["name"] = "nextreader"
+            event["target"]["name"] = "omnira"
             self.assertEqual(terminal.executable([json.dumps(event)]), fake)

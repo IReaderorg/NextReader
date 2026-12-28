@@ -1,6 +1,6 @@
 //! Compare the refresh request shapes without a network or UI.
-//! cargo test -p nextreader_engine --test refresh_cost -- --ignored --nocapture
-use nextreader_engine::{
+//! cargo test -p omnira_engine --test refresh_cost -- --ignored --nocapture
+use omnira_engine::{
     api,
     domain::{
         linked::{LinkedChapter, LinkedDetails},

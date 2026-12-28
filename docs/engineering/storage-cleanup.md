@@ -13,18 +13,18 @@ Cleanup clears only the approved offline text and availability flags. It keeps b
 Use the selected local library or its verified running server. These examples show the commands in order. Substitute the current book ID, cursor and preview ID from your own results.
 
 ```text
-nextreader --json --page-size 32 storage list
-nextreader --json storage list --cursor <nextCursor>
-nextreader --json storage preview
-nextreader --json storage cleanup --dry-run
-nextreader storage cleanup --preview-id <previewId> --yes
+omnira --json --page-size 32 storage list
+omnira --json storage list --cursor <nextCursor>
+omnira --json storage preview
+omnira --json storage cleanup --dry-run
+omnira storage cleanup --preview-id <previewId> --yes
 ```
 
 For one book, use the same options on preview and confirmation. Omit `--all` for read downloads only.
 
 ```text
-nextreader --json storage preview --book 42 --all
-nextreader storage cleanup --book 42 --all --preview-id <previewId> --yes
+omnira --json storage preview --book 42 --all
+omnira storage cleanup --book 42 --all --preview-id <previewId> --yes
 ```
 
 The list includes offline and total chapters even for unlinked books. `reclaimable` counts read downloads. Each row has `removable` and `readRemovable` for its two actions. A null `nextCursor` ends pagination. Start a new list on a conflict. A preview ID describes one selection. It grants no permissions and belongs only in the review workflow. A successful write returns `removed`.
@@ -43,10 +43,10 @@ The native bridge, HTTP client and CLI call the same Rust operations. Older clie
 Run the focused checks from `engine/` after regenerating the native and web adapters.
 
 ```text
-cargo test --locked --offline --jobs 2 -p nextreader_engine --test storage
-cargo test --locked --offline --jobs 2 -p nextreader_engine --lib downloads::storage
-cargo test --locked --offline --jobs 2 -p nextreader_server --lib storage_cleanup
-cargo test --locked --offline --jobs 2 -p nextreader_cli --test catalog storage
+cargo test --locked --offline --jobs 2 -p omnira_engine --test storage
+cargo test --locked --offline --jobs 2 -p omnira_engine --lib downloads::storage
+cargo test --locked --offline --jobs 2 -p omnira_server --lib storage_cleanup
+cargo test --locked --offline --jobs 2 -p omnira_cli --test catalog storage
 ```
 
 From `app/`, run `flutter test --no-pub test/l10n/storage_hub_test.dart test/bridge/http_api_test.dart`. The tests cover Spanish feedback, a narrow RTL session, cancellation, stale selection and paging without per-book content calls.
@@ -64,9 +64,9 @@ The app queues eligible findings together. A repair checks at most 32 MiB of old
 For one chapter from the terminal, use one-based chapter numbers. The review only examines the current offline copy. Confirmation rechecks the exact text, source permissions and queue capacity. It records a paused replacement. The last command starts the download with explicit network consent.
 
 ```text
-nextreader --json health repair --book 42 --chapter 2 --dry-run
-nextreader --json health repair --book 42 --chapter 2 --preview-id <previewId> --yes
-nextreader download resume --book 42 --wait --consent
+omnira --json health repair --book 42 --chapter 2 --dry-run
+omnira --json health repair --book 42 --chapter 2 --preview-id <previewId> --yes
+omnira download resume --book 42 --wait --consent
 ```
 
 A successful preview includes the issue reason and an opaque review ID. Keep that ID out of logs. A stale selection or conflicting job returns a conflict. Canceling a repair leaves the original chapter readable. Bulk storage cleanup skips chapters with pending repairs, including repairs created after an earlier review.

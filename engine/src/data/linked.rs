@@ -18,7 +18,7 @@ pub fn open(db: &str) -> Result<impl LinkedRepository + use<>, String> {
 
 pub(super) fn linked_digest(source_id: &str, book_url: &str) -> [u8; 32] {
     Sha256::new()
-        .chain_update(b"nextreader/linked/v1\0")
+        .chain_update(b"omnira/linked/v1\0")
         .chain_update((source_id.len() as u64).to_be_bytes())
         .chain_update(source_id.as_bytes())
         .chain_update(book_url.as_bytes())

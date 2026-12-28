@@ -1,5 +1,5 @@
 use super::{MAGIC, encode_frames, export, fixture, frames, restore, seed};
-use nextreader_engine::{api, data::reviews as stored, domain::reviews::ReviewRecord};
+use omnira_engine::{api, data::reviews as stored, domain::reviews::ReviewRecord};
 use rusqlite::Connection;
 
 fn save(db: &str, book_id: u32, chapter_index: Option<u32>, body: &str, updated_at_us: i64) {
@@ -131,7 +131,7 @@ fn duplicate_reviews_keep_strictly_newer_changes_and_retry_after_rollback() {
 
 #[test]
 fn merging_two_valid_review_lists_cannot_exceed_the_per_book_budget() {
-    use nextreader_engine::domain::{
+    use omnira_engine::domain::{
         Chapter,
         reviews::{MAX_BODY_BYTES, MAX_LIST_BYTES},
     };

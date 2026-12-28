@@ -3,10 +3,8 @@
 //! provider address from terminal RPC parameters.
 use super::super::{api, b64, collection_lock, encode, opt_bool, opt_u32, string, typed};
 use super::{ServerState, Value, dispatch, lock};
-use nextreader_engine::data::translation_service::{
-    Invocation, cancel_invocation, poll_invocation,
-};
-use nextreader_engine::domain::{
+use omnira_engine::data::translation_service::{Invocation, cancel_invocation, poll_invocation};
+use omnira_engine::domain::{
     tracking::{TrackingAction, TrackingChange},
     translation_service::{
         TranslationAction, TranslationIssue, TranslationTaskRecord, TranslationTaskStatus,

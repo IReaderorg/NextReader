@@ -3,12 +3,12 @@ use crate::{
     CliError, CliResult, Context, files,
     output::{page, safe_text},
 };
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::plugins,
     domain::plugins::{PluginItem, PluginLibrary, PluginOffer},
 };
-use nextreader_source_host::repository::is_valid_source_id;
+use omnira_source_host::repository::is_valid_source_id;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 

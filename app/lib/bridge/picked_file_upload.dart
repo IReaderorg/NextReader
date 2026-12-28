@@ -35,7 +35,7 @@ String backupSnapshotName(String name) =>
     isPortableBackupName(name) ? 'snapshot.nrb' : 'snapshot.backup';
 
 /// The browser has no filesystem path, so picked bytes are uploaded directly to
-/// nextreader-server, which imports or restores them server-side.
+/// omnira-server, which imports or restores them server-side.
 Future<T> withPickedFile<T>(
   PlatformFile file, {
   required bool snapshot,

@@ -74,7 +74,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(data["ruleCount"]["other"],"{0} rules")
 
 
-class NextReaderTests(unittest.TestCase):
+class OmniraTests(unittest.TestCase):
     def test_missing_shelf_labels_are_translated_in_all_three_locales(self):
         _, catalogs = import_catalog.local_only()
         for tag in ("es", "fa", "ar"):

@@ -10,8 +10,8 @@ from owned_files import UnsafePath, atomic_record, directory, plain, read_record
 from web_build import files, fingerprint
 
 
-CLI_NAME = "nextreader.exe" if os.name == "nt" else "nextreader"
-_OWNER = "nextreader.warm.cli.v1"
+CLI_NAME = "omnira.exe" if os.name == "nt" else "omnira"
+_OWNER = "omnira.warm.cli.v1"
 _RECEIPT = ".local/build/cli-warm.json"
 
 
@@ -108,7 +108,7 @@ def remember(root, binary, before):
     """Only the artifact selected by Cargo's successful compiler-artifact event."""
     if before != inputs(root):
         return
-    worker = Path(os.getenv("NEXTREADER_DEV_HOME", "")).parent
+    worker = Path(os.getenv("OMNIRA_DEV_HOME", "")).parent
     isolated = worker if binary.parent == worker / "cargo/debug" else None
     signature = _identity(root, binary, isolated)
     path, _ = _receipt(root, isolated)  # Keep foreign or damaged metadata intact.

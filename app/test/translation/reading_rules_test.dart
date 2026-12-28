@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/translation/domain/reading_rules.dart';
+import 'package:omnira/features/translation/domain/reading_rules.dart';
 
 import 'test_settings_store.dart';
 

@@ -8,7 +8,7 @@ use crate::data::{
     cover,
     wasm_sources::{jobs::Job, transport},
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     cookies::CookieJar,
     http::{
         ControlledRequest, DEFAULT_MAX_COVER_BYTES, HttpBroker, HttpTransport, RawHttpResponse,

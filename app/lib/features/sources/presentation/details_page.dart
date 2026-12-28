@@ -7,8 +7,8 @@ import '../../community/presentation/stories_gallery_page.dart';
 import '../../translation/translation.dart'
     show catalogSession, CatalogTranslationStatus;
 
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/design/chapter_body.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/design/chapter_body.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../downloads/domain/linked_library.dart';

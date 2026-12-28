@@ -51,7 +51,7 @@ class SilentSpeechProbeTests(unittest.TestCase):
                 self.proof = hashlib.sha256(self.challenge).hexdigest()
                 return b""
             if args == ("shell", "am", "instrument", "--user", "0", "-w", probe.COMPONENT):
-                self.assertIn("dev.nextreader.app.probe.voice/", probe.COMPONENT)
+                self.assertIn("dev.omnira.app.probe.voice/", probe.COMPONENT)
                 self.assertIn("SpeechProbe", probe.COMPONENT)
                 self.assertLessEqual(options["timeout"], 90)
                 return self.result()

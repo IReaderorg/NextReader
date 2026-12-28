@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::{reading_rules, sqlite::evict_path, translation_service as service, translations},
     domain::{
@@ -186,7 +186,7 @@ fn read_request(socket: &TcpStream) -> (String, Value) {
 
 #[test]
 fn queued_translation_correlates_with_the_provider_without_logging_private_data() {
-    use nextreader_engine::data::{
+    use omnira_engine::data::{
         telemetry::{self, Layer, Level, Trace},
         trace_scope,
     };

@@ -18,7 +18,7 @@ use super::{
     sha256_hex, validate_public_https_url,
 };
 use crate::domain::attachments::{AttachmentCatalog, AttachmentItem};
-use nextreader_source_host::content::{Part, Request, Segment, Track, Work};
+use omnira_source_host::content::{Part, Request, Segment, Track, Work};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 

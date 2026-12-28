@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/translation/domain/reading_rules.dart';
-import 'package:nextreader/features/translation/domain/translation_settings.dart';
-import 'package:nextreader/features/translation/presentation/settings_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/translation/domain/reading_rules.dart';
+import 'package:omnira/features/translation/domain/translation_settings.dart';
+import 'package:omnira/features/translation/presentation/settings_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'test_settings_store.dart';
 

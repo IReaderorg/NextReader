@@ -1,7 +1,7 @@
 use crate::cookies::CookieJar;
 use crate::policy::NetworkPolicy;
 use encoding_rs::Encoding;
-use nextreader_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
+use omnira_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::sync::Arc;
@@ -145,7 +145,7 @@ const EVENT_HEADERS: [(&str, &str); 4] = [
     ("accept", "text/event-stream"),
     ("accept-encoding", "identity"),
     ("cache-control", "no-cache"),
-    ("user-agent", "NextReader"),
+    ("user-agent", "Omnira"),
 ];
 
 pub struct ControlledRequest<'a> {

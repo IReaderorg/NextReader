@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 void main() {
   testWidgets(
@@ -48,15 +48,15 @@ void main() {
       await tester.tap(open);
       await tester.pumpAndSettle();
       const labels = {
-        'bn': ('বাংলা', 'NextReader UI Bengali'),
-        'hi': ('हिन्दी', 'NextReader UI Devanagari'),
-        'ml': ('മലയാളം', 'NextReader UI Malayalam'),
-        'si': ('සිංහල', 'NextReader UI Sinhala'),
-        'th': ('ไทย', 'NextReader UI Thai'),
-        'ja': ('日本語', 'NextReader UI JP'),
-        'ko': ('한국어', 'NextReader UI KR'),
-        'zh-CN': ('简体中文', 'NextReader UI SC'),
-        'zh-TW': ('繁體中文', 'NextReader UI TC'),
+        'bn': ('বাংলা', 'Omnira UI Bengali'),
+        'hi': ('हिन्दी', 'Omnira UI Devanagari'),
+        'ml': ('മലയാളം', 'Omnira UI Malayalam'),
+        'si': ('සිංහල', 'Omnira UI Sinhala'),
+        'th': ('ไทย', 'Omnira UI Thai'),
+        'ja': ('日本語', 'Omnira UI JP'),
+        'ko': ('한국어', 'Omnira UI KR'),
+        'zh-CN': ('简体中文', 'Omnira UI SC'),
+        'zh-TW': ('繁體中文', 'Omnira UI TC'),
       };
       final regional = {
         for (final tag in ['ja', 'ko', 'zh-CN', 'zh-TW']) labels[tag]!.$2,

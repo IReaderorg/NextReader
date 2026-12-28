@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/sources/domain/registry.dart';
-import 'package:nextreader/features/sources/domain/repositories/directory.dart';
-import 'package:nextreader/features/sources/presentation/repositories/repositories_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/features/sources/domain/repositories/directory.dart';
+import 'package:omnira/features/sources/presentation/repositories/repositories_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../downloads/source_library_test.dart' show Store;
 import '../l10n/feature_locale.dart';

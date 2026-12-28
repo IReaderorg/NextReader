@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart';
+import 'package:omnira/design/theme.dart';
 
 /// Place the requested row at the center sliver's origin. Flutter can then
 /// build outward in both directions without measuring every preceding row.

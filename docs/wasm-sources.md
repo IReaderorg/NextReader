@@ -8,7 +8,7 @@ The same guest binary targets the Rust host on each supported platform. Browser 
 
 ## Architecture
 
-- **Guest SDK** in `nextreader-sources/sdk` defines ABI v1 (`nextreader_abi_version() -> u32 == 1`), the `Source` trait and typed models (`BookPage`, `BookDetails`, `ChapterPage`, `ChapterPageContent`). The app's `engine/source_sdk` mirror serves existing host consumers during migration.
+- **Guest SDK** in `Omnira-sources/sdk` defines ABI v1 (`omnira_abi_version() -> u32 == 1`), the `Source` trait and typed models (`BookPage`, `BookDetails`, `ChapterPage`, `ChapterPageContent`). The app's `engine/source_sdk` mirror serves existing host consumers during migration.
 - **Host Runtime (`engine/source_host`):** Runs `.wasm` modules inside `wasmi` with:
   - Linear memory cap (default **32 MiB**) enforced by `wasmi::ResourceLimiter`
   - Deterministic **fuel metering** (default **50M instructions**) to stop infinite loops
@@ -64,9 +64,9 @@ Press and hold a source and open **Source report & recovery** to preview a [reda
 
 ## Authoring & Testing a Source Locally
 
-Work in a standalone `nextreader-sources` checkout. Follow its `AUTHORING.md` for the pinned Rust toolchain, the `wasm32-unknown-unknown` target and locked dependencies. The examples below assume the dependencies are already available offline.
+Work in a standalone `Omnira-sources` checkout. Follow its `AUTHORING.md` for the pinned Rust toolchain, the `wasm32-unknown-unknown` target and locked dependencies. The examples below assume the dependencies are already available offline.
 
-The regular layout is `sources/<category>/<language>/<slug>/`. Test Source and FreeWebNovel live in `sources/novels/en/testsource/` and `sources/novels/en/freewebnovel/`. Illustrated chapters use `sources/manga/` and films use `sources/video/movies/`. Keep the SDK shared through the workspace. A direct guest implements `nextreader_source_sdk::Source` and calls `export_source!(MySource);`. The HTML factory remains optional.
+The regular layout is `sources/<category>/<language>/<slug>/`. Test Source and FreeWebNovel live in `sources/novels/en/testsource/` and `sources/novels/en/freewebnovel/`. Illustrated chapters use `sources/manga/` and films use `sources/video/movies/`. Keep the SDK shared through the workspace. A direct guest implements `omnira_source_sdk::Source` and calls `export_source!(MySource);`. The HTML factory remains optional.
 
 Build the existing pair from the source repository root.
 
@@ -74,12 +74,12 @@ Build the existing pair from the source repository root.
 cargo build --offline --locked --target wasm32-unknown-unknown --release -p source_en_testsource -p source_en_freewebnovel
 ```
 
-With a trusted compatible `nextreader-source` executable and the default Cargo target directory, inspect the module and replay synthetic cases locally.
+With a trusted compatible `omnira-source` executable and the default Cargo target directory, inspect the module and replay synthetic cases locally.
 
 ```sh
-nextreader-source inspect target/wasm32-unknown-unknown/release/source_en_testsource.wasm
-nextreader-source test target/wasm32-unknown-unknown/release/source_en_testsource.wasm --cases tools/cases/testsource.json
-nextreader-source test target/wasm32-unknown-unknown/release/source_en_freewebnovel.wasm --cases tools/cases/freewebnovel.json
+omnira-source inspect target/wasm32-unknown-unknown/release/source_en_testsource.wasm
+omnira-source test target/wasm32-unknown-unknown/release/source_en_testsource.wasm --cases tools/cases/testsource.json
+omnira-source test target/wasm32-unknown-unknown/release/source_en_freewebnovel.wasm --cases tools/cases/freewebnovel.json
 ```
 
 Use the configured target directory if it differs. Keep remote access and reader approval separate from offline replay. See the [source CLI guide](engineering/source-cli.md#standalone-source-authoring) for selectors and tool availability.

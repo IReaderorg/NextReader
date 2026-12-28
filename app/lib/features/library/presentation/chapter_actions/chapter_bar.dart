@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart' show notify;
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/controls.dart' show notify;
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../../../security/security_controller.dart';
 import '../../domain/library.dart';

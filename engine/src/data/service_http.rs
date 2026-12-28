@@ -2,7 +2,7 @@
 //! authorization and response shapes. This module owns destination checks,
 //! redirect policy, timeouts, streaming and limits on decoded bytes.
 
-use nextreader_source_host::policy::{is_public_ip, validate_public_https_url};
+use omnira_source_host::policy::{is_public_ip, validate_public_https_url};
 use reqwest::{
     blocking::{Body, Client},
     dns::{Addrs, Name, Resolve, Resolving},
@@ -232,17 +232,14 @@ fn request(
 pub(crate) fn public_document(
     url: &str,
     max_bytes: usize,
-) -> Result<nextreader_source_host::http::RawHttpResponse, String> {
+) -> Result<omnira_source_host::http::RawHttpResponse, String> {
     let response = request(
         "GET",
         destination(url)?,
         &[
             ("Accept", "text/html"),
             ("Accept-Encoding", "identity"),
-            (
-                "User-Agent",
-                concat!("NextReader/", env!("CARGO_PKG_VERSION")),
-            ),
+            ("User-Agent", concat!("Omnira/", env!("CARGO_PKG_VERSION"))),
         ],
         None,
         max_bytes,
@@ -272,7 +269,7 @@ pub(crate) fn public_document(
             .read_to_end(&mut body)
             .map_err(stream_error)?;
     }
-    Ok(nextreader_source_host::http::RawHttpResponse {
+    Ok(omnira_source_host::http::RawHttpResponse {
         status,
         headers,
         body,

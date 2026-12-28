@@ -1,10 +1,10 @@
 use super::*;
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::runtime::sha256_hex;
 use std::fs;
 use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-const SOURCE: &str = "org.nextreader.testsource";
+const SOURCE: &str = "org.omnira.testsource";
 const CHAPTER: &str = "https://books.example.org/chapter/1";
 // As in cover_preview tests, numeric public image URLs skip DNS. All requests
 // go only to a supplied in-memory transport. There is no socket fallback.

@@ -25,7 +25,7 @@ Future<T> _withTempFile<T>(
   Future<T> Function(String path) use, {
   bool snapshot = true,
 }) async {
-  final temp = await (await getTemporaryDirectory()).createTemp('nextreader-');
+  final temp = await (await getTemporaryDirectory()).createTemp('omnira-');
   try {
     // The caller can change its byte list while reviewing. Check the actual
     // upload again immediately before staging each preview or checked apply.

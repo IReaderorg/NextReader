@@ -94,7 +94,7 @@ fn start_listener(
     };
     let mut random = [0; 32];
     getrandom::fill(&mut random).map_err(|_| UNAVAILABLE)?;
-    let path = format!("/{}", nextreader_source_host::runtime::sha256_hex(&random));
+    let path = format!("/{}", omnira_source_host::runtime::sha256_hex(&random));
     let listener = TcpListener::bind((local, 0)).map_err(|_| UNAVAILABLE)?;
     listener.set_nonblocking(true).map_err(|_| UNAVAILABLE)?;
     let host = listener.local_addr().map_err(|_| UNAVAILABLE)?.to_string();

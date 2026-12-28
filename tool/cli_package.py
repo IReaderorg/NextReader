@@ -14,7 +14,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from terminal import build, ENGINE, release_roots
 
 ROOT = ENGINE.parent
-EXECUTABLES = {"nextreader", "nextreader.exe"}
+EXECUTABLES = {"omnira", "omnira.exe"}
 GUIDES = [
     "cli-reference.md", "cli-contract.md", "fixtures.md", "benchmarking.md",
     "services.md", "library-cli.md", "transfer-cli.md", "source-cli.md", "update-cli.md",
@@ -104,9 +104,9 @@ def package(output: Path, name: str, files: dict[str, Path]) -> Path:
 
 def check_dependencies():
     for package_name, forbidden in (
-        ("nextreader_cli", {"flutter_rust_bridge", "tao", "wry"}),
-        ("nextreader_source_cli", {"flutter_rust_bridge", "tao", "wry", "nextreader_cli", "nextreader_server"}),
-        ("nextreader_engine", {"clap", "ctrlc", "nextreader_cli", "nextreader_server"}),
+        ("omnira_cli", {"flutter_rust_bridge", "tao", "wry"}),
+        ("omnira_source_cli", {"flutter_rust_bridge", "tao", "wry", "omnira_cli", "omnira_server"}),
+        ("omnira_engine", {"clap", "ctrlc", "omnira_cli", "omnira_server"}),
     ):
         result = subprocess.check_output(
             ["cargo", "tree", "--locked", "-p", package_name, "--edges", "normal",
@@ -117,8 +117,8 @@ def check_dependencies():
 
 
 def _probe(binary: Path, work: Path, *args):
-    env = dict(os.environ, NEXTREADER_DATA_DIR=str(work / "library"),
-               NEXTREADER_DEV_HOME=str(work / "dev"))
+    env = dict(os.environ, OMNIRA_DATA_DIR=str(work / "library"),
+               OMNIRA_DEV_HOME=str(work / "dev"))
     result = subprocess.run([binary, "--json", "--quiet", *args], env=env, cwd=work,
                             check=True, capture_output=True, timeout=60)
     reply = json.loads(result.stdout)
@@ -139,7 +139,7 @@ def _source_tool(binary: Path):
         report = json.loads(result.stdout)
     except (OSError, subprocess.SubprocessError, UnicodeError, json.JSONDecodeError):
         raise ValueError("Source author verification failed") from None
-    expected = {"name": "nextreader-source", "version": "0.1.0", "protocol": 1, "abi": 1}
+    expected = {"name": "omnira-source", "version": "0.1.0", "protocol": 1, "abi": 1}
     required = {"new", "build", "test", "inspect", "compare", "run", "package", "validate",
                 "selector", "docs", "popular", "search", "details", "chapters", "chapter"}
     if (not isinstance(report, dict)
@@ -171,7 +171,7 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         identity = _probe(binary, work, "doctor")
-        name = f"nextreader-cli-{identity['version']}-{identity['platform']}"
+        name = f"omnira-cli-{identity['version']}-{identity['platform']}"
         artifact = package(args.output, name, files)
         with ZipFile(artifact) as archive:
             executable = Path(archive.extract(binary.name, work))

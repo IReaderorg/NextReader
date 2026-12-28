@@ -3,7 +3,7 @@ use crate::data::{
     linked as store,
     wasm_sources::{install_from_bytes, set_source_enabled, source_set_setting},
 };
-use nextreader_source_host::repository::read_module;
+use omnira_source_host::repository::read_module;
 use std::path::PathBuf;
 
 const ORIGIN: &str = "https://fixture.example.test";
@@ -73,8 +73,7 @@ impl Fixture {
         let db = root.path().join("books.sqlite").display().to_string();
         let path = if extended {
             PathBuf::from(
-                std::env::var_os("NEXTREADER_TEST_EXTENDED_FIXTURE")
-                    .expect("compiled opt-in fixture"),
+                std::env::var_os("OMNIRA_TEST_EXTENDED_FIXTURE").expect("compiled opt-in fixture"),
             )
         } else {
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm")
@@ -184,7 +183,7 @@ fn single_anonymous_get_then_an_offline_guest_and_atomic_apply_through_api() {
     let snapshot = result.expect("one verified public response");
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].line, "GET /work/9 HTTP/1.1\r\n");
-    assert!(requests[0].headers["user-agent"].starts_with("NextReader/"));
+    assert!(requests[0].headers["user-agent"].starts_with("Omnira/"));
     for key in ["cookie", "referer", "authorization", "proxy-authorization"] {
         assert!(!requests[0].headers.contains_key(key));
     }

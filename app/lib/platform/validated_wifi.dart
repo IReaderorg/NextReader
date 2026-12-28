@@ -8,7 +8,7 @@ bool get supportsValidatedWifi =>
 Future<bool> onValidatedWifi() async {
   if (!supportsValidatedWifi) return false;
   try {
-    const channel = MethodChannel('dev.nextreader.app/tracking');
+    const channel = MethodChannel('dev.omnira.app/tracking');
     return await channel.invokeMethod<bool>('wifiConnected') == true;
   } on PlatformException {
     return false;

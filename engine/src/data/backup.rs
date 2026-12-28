@@ -49,30 +49,30 @@ use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, Write};
 
-const MAGIC: &[u8] = b"NextReader\x1a\x01";
-const LINKED_MAGIC: &[u8] = b"NextReader\x1a\x02";
-const ANNOTATED_MAGIC: &[u8] = b"NextReader\x1a\x03";
-const MIGRATED_MAGIC: &[u8] = b"NextReader\x1a\x04";
-const READING_MAGIC: &[u8] = b"NextReader\x1a\x05";
-const TRANSLATED_MAGIC: &[u8] = b"NextReader\x1a\x06";
-const REVIEWED_MAGIC: &[u8] = b"NextReader\x1a\x07";
-const QUOTED_MAGIC: &[u8] = b"NextReader\x1a\x08";
-const RULES_MAGIC: &[u8] = b"NextReader\x1a\x09";
-const TEXT_RULES_MAGIC: &[u8] = b"NextReader\x1a\x0a";
-const DOWNLOADS_MAGIC: &[u8] = b"NextReader\x1a\x0b";
-const CLOUD_MAGIC: &[u8] = b"NextReader\x1a\x0c";
-const PENDING_MAGIC: &[u8] = b"NextReader\x1a\x0d";
-const IMAGES_MAGIC: &[u8] = b"NextReader\x1a\x0e";
-const PUBLICATION_MAGIC: &[u8] = b"NextReader\x1a\x0f";
+const MAGIC: &[u8] = b"OmniraBook\x1a\x01";
+const LINKED_MAGIC: &[u8] = b"OmniraBook\x1a\x02";
+const ANNOTATED_MAGIC: &[u8] = b"OmniraBook\x1a\x03";
+const MIGRATED_MAGIC: &[u8] = b"OmniraBook\x1a\x04";
+const READING_MAGIC: &[u8] = b"OmniraBook\x1a\x05";
+const TRANSLATED_MAGIC: &[u8] = b"OmniraBook\x1a\x06";
+const REVIEWED_MAGIC: &[u8] = b"OmniraBook\x1a\x07";
+const QUOTED_MAGIC: &[u8] = b"OmniraBook\x1a\x08";
+const RULES_MAGIC: &[u8] = b"OmniraBook\x1a\x09";
+const TEXT_RULES_MAGIC: &[u8] = b"OmniraBook\x1a\x0a";
+const DOWNLOADS_MAGIC: &[u8] = b"OmniraBook\x1a\x0b";
+const CLOUD_MAGIC: &[u8] = b"OmniraBook\x1a\x0c";
+const PENDING_MAGIC: &[u8] = b"OmniraBook\x1a\x0d";
+const IMAGES_MAGIC: &[u8] = b"OmniraBook\x1a\x0e";
+const PUBLICATION_MAGIC: &[u8] = b"OmniraBook\x1a\x0f";
 // Older clients reject v16 rather than losing organization on restore.
 // Libraries with default organization still use the oldest applicable version.
-const ORGANIZATION_MAGIC: &[u8] = b"NextReader\x1a\x10";
+const ORGANIZATION_MAGIC: &[u8] = b"OmniraBook\x1a\x10";
 // Only archives with explicit provider links need the book-ID mapping footer.
-const PROVIDERS_MAGIC: &[u8] = b"NextReader\x1a\x11";
+const PROVIDERS_MAGIC: &[u8] = b"OmniraBook\x1a\x11";
 // Only titles or illustrated reading state require the v18 media section.
-const MEDIA_MAGIC: &[u8] = b"NextReader\x1a\x12";
+const MEDIA_MAGIC: &[u8] = b"OmniraBook\x1a\x12";
 // Do not let older clients silently discard original IReader genres or dates.
-const ORIGINAL_METADATA_MAGIC: &[u8] = b"NextReader\x1a\x13";
+const ORIGINAL_METADATA_MAGIC: &[u8] = b"OmniraBook\x1a\x13";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 pub const MAX_FILE: usize = 128 * MIB;

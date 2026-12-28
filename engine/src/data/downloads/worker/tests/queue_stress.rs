@@ -3,7 +3,7 @@
 use super::super::scheduled::{self, Plan, Step, Stop};
 use super::*;
 use crate::{api, domain::shelf_query::MAX_PAGE};
-use nextreader_source_host::{
+use omnira_source_host::{
     http::{HttpTransport, RawHttpResponse},
     policy::NetworkPolicy,
     runtime::{SourceContext, WasmSourceHost},

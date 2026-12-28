@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/community/community_services.dart';
-import 'package:nextreader/features/community/presentation/stories_gallery_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/community/community_services.dart';
+import 'package:omnira/features/community/presentation/stories_gallery_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'community_fixture.dart';
 

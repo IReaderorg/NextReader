@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::{
         kv::{self, KvEntry, LegacySource},
@@ -387,7 +387,7 @@ fn interrupted_schema_upgrade_retries_without_dropping_the_old_preference() {
     assert_eq!(load(&db).expect("recovered").rules.len(), 1);
     assert_eq!(
         count("PRAGMA user_version"),
-        nextreader_engine::data::sqlite::SCHEMA_VERSION
+        omnira_engine::data::sqlite::SCHEMA_VERSION
     );
     assert_eq!(count("SELECT count(*) FROM app_kv"), 0);
 }
@@ -433,7 +433,7 @@ fn reset_can_remove_unreadable_typed_rows_without_bypassing_revision_checks() {
         reset(&db, first.revision).expect_err("stale reset"),
         "rules.stale"
     );
-    let current = nextreader_engine::data::reading_rules::revision(&db).expect("revision only");
+    let current = omnira_engine::data::reading_rules::revision(&db).expect("revision only");
     assert_eq!(current, saved.revision);
     let cleared = reset(&db, current).expect("safe recovery");
     assert!(cleared.rules.is_empty() && cleared.server.is_none());

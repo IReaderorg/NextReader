@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart';
-import 'package:nextreader/design/motion.dart' show LoadingBar;
+import 'package:omnira/design/controls.dart';
+import 'package:omnira/design/motion.dart' show LoadingBar;
 
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/theme.dart';

@@ -4,7 +4,7 @@ import '../../../bridge/http/http_api.dart' as http_api;
 import '../domain/destination.dart';
 import 'device_setup.dart';
 
-/// Server-backed backup destination for `nextreader-server` web mode.
+/// Server-backed backup destination for `omnira-server` web mode.
 BackupDestination createStorage(SharedPreferences preferences) =>
     DeviceSetup(preferences, const ServerFolders());
 

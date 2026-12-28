@@ -11,7 +11,7 @@ mod imp {
     use std::ptr;
 
     const CRYPTPROTECT_UI_FORBIDDEN: u32 = 0x01;
-    const ENTROPY: &[u8] = b"NextReader.ServerVault.v1";
+    const ENTROPY: &[u8] = b"Omnira.ServerVault.v1";
 
     #[repr(C)]
     struct DataBlob {
@@ -139,7 +139,7 @@ mod imp {
 }
 
 #[cfg(windows)]
-const NATIVE_PURPOSE: &[u8] = b"NextReader.Vault.v1";
+const NATIVE_PURPOSE: &[u8] = b"Omnira.Vault.v1";
 #[cfg(windows)]
 const NATIVE_HEADER: &[u8] = b"NRVAULT1";
 
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn dpapi_round_trip_hides_plaintext_and_rejects_tampering() {
-        let secret = br#"{"nextreader_lock":{"pin":"argon2-secret-value"}}"#;
+        let secret = br#"{"omnira_lock":{"pin":"argon2-secret-value"}}"#;
         let sealed = protect_vault_bytes(secret).expect("protect");
         assert!(sealed.starts_with(DPAPI_MAGIC));
         assert!(

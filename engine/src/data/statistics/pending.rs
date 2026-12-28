@@ -22,7 +22,7 @@ pub(in crate::data) fn find(
 /// The parent digest already separates legacy and linked source namespaces.
 pub(in crate::data) fn token(parent: Token, chapter: &str) -> Token {
     Sha256::new()
-        .chain_update(b"nextreader/reading-chapter/v1\0")
+        .chain_update(b"omnira/reading-chapter/v1\0")
         .chain_update(parent)
         .chain_update((chapter.len() as u64).to_be_bytes())
         .chain_update(chapter.as_bytes())

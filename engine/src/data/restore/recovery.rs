@@ -288,11 +288,11 @@ impl RecoveryInput {
         let domain: &[u8] = match (self.portable, labeled) {
             (Some(_), false) => return Err("restore.invalid".into()),
             (Some(PortableRecovery::Illustrated), true) => {
-                b"nextreader/recover-portable/illustrated/selected/v1\0"
+                b"omnira/recover-portable/illustrated/selected/v1\0"
             }
-            (Some(PortableRecovery::Text), true) => b"nextreader/recover-portable/selected/v1\0",
-            (None, true) => b"nextreader/recover-legacy/selected/v1\0",
-            (None, false) => b"nextreader/recover-legacy/v1\0",
+            (Some(PortableRecovery::Text), true) => b"omnira/recover-portable/selected/v1\0",
+            (None, true) => b"omnira/recover-legacy/selected/v1\0",
+            (None, false) => b"omnira/recover-legacy/v1\0",
         };
         let mut identity = Sha256::new().chain_update(domain).chain_update(self.digest);
         let mut remaining = CHOICE_BYTES;

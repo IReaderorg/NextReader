@@ -1,5 +1,5 @@
 //! Omnira 1.0 native callers pass individual arguments, including consent.
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::wasm_sources::WasmSourceSelection,
     domain::{offline_media::OfflineCaptionList, video::VideoQualityPage},

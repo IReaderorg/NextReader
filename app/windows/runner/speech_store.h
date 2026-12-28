@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-namespace nextreader {
+namespace omnira {
 
 std::string ChapterKey(const std::string& title, const std::string& text,
                        const std::string& slot = {});
@@ -67,4 +67,4 @@ class SpeechStore {
   std::thread writer_;
 };
 
-}  // namespace nextreader
+}  // namespace omnira

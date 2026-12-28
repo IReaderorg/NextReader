@@ -20,7 +20,7 @@ const EXISTS: &str = "community_translation:exists";
 const DENIED: &str = "community_translation:denied";
 const FAILED: &str = "community_translation:unavailable";
 const PARTIAL: &str = "community_translation:partial";
-const ENGINE: &str = "nextreader";
+const ENGINE: &str = "omnira";
 type Result<T> = std::result::Result<T, String>;
 
 fn configuration(db: &str) -> Result<(i64, String)> {
@@ -29,7 +29,7 @@ fn configuration(db: &str) -> Result<(i64, String)> {
     if base.is_empty() || base.contains(['?', '#']) {
         return Err(UNCONFIGURED.into());
     }
-    nextreader_source_host::policy::validate_public_https_url(&format!("{base}/v1/health"))
+    omnira_source_host::policy::validate_public_https_url(&format!("{base}/v1/health"))
         .map_err(|_| UNCONFIGURED)?;
     Ok((profile.revision, base.to_owned()))
 }
@@ -613,7 +613,7 @@ impl Client<'_> {
         let suffix = uuid()?;
         // The local ordinal is not a source chapter number.
         let engine = match self.chapter.saved_engine.as_str() {
-            "" | "unknown" | "nextreader unknown" => ENGINE,
+            "" | "unknown" | "omnira unknown" => ENGINE,
             name => name,
         };
         let stem = engine_stem(engine).ok_or(INVALID)?;

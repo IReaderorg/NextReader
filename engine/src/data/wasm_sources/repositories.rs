@@ -6,7 +6,7 @@ use super::{
     source_guard, source_write_guard, validate_public_https_url,
 };
 use crate::domain::repositories::{RepositoryPolicy, RepositoryRelease, RepositoryReview};
-use nextreader_source_host::repository::{
+use omnira_source_host::repository::{
     InstalledWasmSource,
     releases::{self, Release, channel_level},
 };
@@ -59,4 +59,4 @@ fn random() -> Result<String, String> {
     Ok(sha256_hex(&nonce))
 }
 
-use nextreader_source_host::repository::releases::hex;
+use omnira_source_host::repository::releases::hex;

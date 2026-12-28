@@ -8,7 +8,7 @@ import '../domain/speech_server.dart';
 
 /// Endpoint-specific device keys never enter profile fields or app settings.
 final class DeviceSpeechKeys implements SpeechKeys {
-  late final _vault = PlatformVault('nextreader.speech.keys.v1');
+  late final _vault = PlatformVault('omnira.speech.keys.v1');
 
   @override
   bool supports(SpeechServer server) =>
@@ -19,7 +19,7 @@ final class DeviceSpeechKeys implements SpeechKeys {
       server.address.startsWith('https://');
 
   String _slot(SpeechServer server) =>
-      'nextreader.speech.v1.${sha256.convert(utf8.encode(server.address))}';
+      'omnira.speech.v1.${sha256.convert(utf8.encode(server.address))}';
 
   Future<String?> read(SpeechServer server) async {
     if (!supports(server)) return null;

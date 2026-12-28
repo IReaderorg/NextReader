@@ -150,7 +150,7 @@ fn page_csrf(body: &[u8]) -> Result<String, String> {
 
 fn read(url: Url, page: Option<&Url>) -> Request {
     let mut headers = vec![
-        ("user-agent".into(), "NextReader/1".into()),
+        ("user-agent".into(), "Omnira/1".into()),
         ("accept-encoding".into(), "identity".into()),
         ("cache-control".into(), "no-store".into()),
     ];

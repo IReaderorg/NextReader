@@ -1,4 +1,4 @@
-use nextreader_engine::api;
+use omnira_engine::api;
 use serde_json::Value;
 use std::{
     fs,
@@ -7,11 +7,11 @@ use std::{
 };
 
 fn cli(dir: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_nextreader"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_omnira"));
     command
-        .env("NEXTREADER_DATA_DIR", dir.join("ignored"))
-        .env("NEXTREADER_DEV_HOME", dir.join("dev"))
-        .env("NEXTREADER_TOKEN", "secret-marker")
+        .env("OMNIRA_DATA_DIR", dir.join("ignored"))
+        .env("OMNIRA_DEV_HOME", dir.join("dev"))
+        .env("OMNIRA_TOKEN", "secret-marker")
         .current_dir(dir.parent().expect("arbitrary directory"))
         .arg("--data-dir")
         .arg(dir);
@@ -65,10 +65,10 @@ fn discovery_and_completions_are_independent_of_the_working_directory() {
     for (args, expected) in [
         (vec!["--help"], "doctor"),
         (vec!["--version"], env!("CARGO_PKG_VERSION")),
-        (vec!["completion", "bash"], "nextreader"),
-        (vec!["completion", "powershell"], "nextreader"),
-        (vec!["completion", "fish"], "nextreader"),
-        (vec!["completion", "zsh"], "nextreader"),
+        (vec!["completion", "bash"], "omnira"),
+        (vec!["completion", "powershell"], "omnira"),
+        (vec!["completion", "fish"], "omnira"),
+        (vec!["completion", "zsh"], "omnira"),
     ] {
         let output = cli(&data).args(args).output().expect("start");
         assert!(output.status.success());
@@ -199,11 +199,11 @@ fn quiet_json_is_one_envelope_and_local_mode_never_probes_another_database() {
 fn corrupt_configuration_and_active_writers_are_never_overwritten() {
     let home = tempfile::tempdir().expect("home");
     let data = home.path();
-    let lock = fs::File::create(data.join(".nextreader-cli.lock")).expect("lock file");
+    let lock = fs::File::create(data.join(".omnira-cli.lock")).expect("lock file");
     lock.try_lock().expect("exclusive");
     let set = ["config", "set", "locale", "es"];
     assert_eq!(run(data, &set, 5)["error"]["code"], "busy");
-    let config = data.join("nextreader-cli.v1.json");
+    let config = data.join("omnira-cli.v1.json");
     assert!(!config.exists());
     drop(lock);
     fs::write(&config, b"secret-marker").expect("old");
@@ -220,11 +220,11 @@ fn changed_registration_does_not_send_a_body_or_fall_back_to_local() {
     };
     let home = tempfile::tempdir().expect("home");
     let dir = home.path();
-    let lease = fs::File::create(dir.join(".nextreader-server.lock")).expect("lease");
+    let lease = fs::File::create(dir.join(".omnira-server.lock")).expect("lease");
     lease.try_lock().expect("lock");
     let listener = TcpListener::bind("127.0.0.1:0").expect("listen");
     let forged = serde_json::json!({"address":listener.local_addr().expect("addr"),"instance":"a".repeat(32)});
-    fs::write(dir.join(".nextreader-server.v1.json"), forged.to_string()).expect("record");
+    fs::write(dir.join(".omnira-server.v1.json"), forged.to_string()).expect("record");
     let peer = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("local");
         stream
@@ -237,7 +237,7 @@ fn changed_registration_does_not_send_a_body_or_fall_back_to_local() {
             data.push(next[0]);
         }
         stream
-            .write_all(b"HTTP/1.1 100 Continue\r\nNextReader-Instance: stale\r\n\r\n")
+            .write_all(b"HTTP/1.1 100 Continue\r\nOmnira-Instance: stale\r\n\r\n")
             .expect("send");
         let mut body = Vec::new();
         stream.read_to_end(&mut body).expect("close");

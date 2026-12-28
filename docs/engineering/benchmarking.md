@@ -1,24 +1,24 @@
 # Synthetic CLI benchmarks
 
-Use `nextreader benchmark` to measure a local CLI executable and the Rust application engine. Each invocation creates a private temporary library and cleans it up on exit. The command never opens the configured library, uses an existing server or starts a provider. The HTTP workload starts the real Rust server on an ephemeral IPv4 loopback port using only its disposable library. The only retained file is an explicitly requested baseline. Use [the build guide](rust-builds.md) for compilation timings and distribution sizes.
+Use `omnira benchmark` to measure a local CLI executable and the Rust application engine. Each invocation creates a private temporary library and cleans it up on exit. The command never opens the configured library, uses an existing server or starts a provider. The HTTP workload starts the real Rust server on an ephemeral IPv4 loopback port using only its disposable library. The only retained file is an explicitly requested baseline. Use [the build guide](rust-builds.md) for compilation timings and distribution sizes.
 
 ## Run a workload
 
-Use the same executable build profile on both sides of a comparison. From the repository's `engine` directory, `cargo build --locked --release -p nextreader_cli` produces the terminal binary. The examples below assume that binary is on the executable search path.
+Use the same executable build profile on both sides of a comparison. From the repository's `engine` directory, `cargo build --locked --release -p omnira_cli` produces the terminal binary. The examples below assume that binary is on the executable search path.
 
 ```text
-nextreader benchmark startup
-nextreader benchmark library --books 10000
-nextreader benchmark search --books 10000 --chapters 100000 --iterations 25
-nextreader benchmark database
-nextreader benchmark import
-nextreader benchmark backup
-nextreader benchmark downloads
-nextreader benchmark translation
-nextreader benchmark rules
-nextreader benchmark http --books 10000 --chapters 100000 --iterations 25
-nextreader benchmark all --json
-nextreader benchmark all --books 10000 --dry-run
+omnira benchmark startup
+omnira benchmark library --books 10000
+omnira benchmark search --books 10000 --chapters 100000 --iterations 25
+omnira benchmark database
+omnira benchmark import
+omnira benchmark backup
+omnira benchmark downloads
+omnira benchmark translation
+omnira benchmark rules
+omnira benchmark http --books 10000 --chapters 100000 --iterations 25
+omnira benchmark all --json
+omnira benchmark all --books 10000 --dry-run
 ```
 
 The default fixture has 100 books and 1,000 chapters. Set `--books` from 1 to 10,000 and `--chapters` to a total from the book count to 100,000, with at most 10,000 chapters per book. Chapters are distributed evenly. Omitted chapter counts use ten per book. With only a chapter count, up to 100 books are created. The synthetic source identities have no installed provider. One in ten books, starting with book 1, has a linked chapter unavailable offline.
@@ -49,11 +49,11 @@ The shelf and search requests use the same query and first-page limit as their d
 ## Save and compare
 
 ```text
-nextreader benchmark baseline save --workload library --books 10000 --iterations 25 --file before.json
-nextreader benchmark baseline compare --file before.json --threshold-percent 20 --min-delta-us 1000 --json
+omnira benchmark baseline save --workload library --books 10000 --iterations 25 --file before.json
+omnira benchmark baseline compare --file before.json --threshold-percent 20 --min-delta-us 1000 --json
 ```
 
-Save defaults to all workloads and `nextreader-benchmark.json` in the current directory. Publication is atomic and refuses to replace an existing file. Keep separately named baseline files as history. Compare inherits the saved workload, dimensions and iterations unless supplied explicitly.
+Save defaults to all workloads and `omnira-benchmark.json` in the current directory. Publication is atomic and refuses to replace an existing file. Keep separately named baseline files as history. Compare inherits the saved workload, dimensions and iterations unless supplied explicitly.
 
 When two valid run identities differ, `--json` returns the sorted field names in `error.details.reasons`. The same check runs with `--dry-run` before any measurement. A schema upgrade, for example, returns `["databaseSchema"]` when the remaining fields match. Keep the earlier report and save a new one against the upgraded schema. A malformed report has no field breakdown. Neither error echoes values from the supplied file.
 

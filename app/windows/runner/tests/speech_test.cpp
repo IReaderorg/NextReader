@@ -4,7 +4,7 @@
 #include "speech_session.h"
 
 int main() {
-  using nextreader::SpeechSession;
+  using omnira::SpeechSession;
   SpeechSession chapter(L"  First line.\n\nSecond section.\r\n第三章");
   assert(chapter.Current() == L"First line.");
   assert(!chapter.HasPrevious());

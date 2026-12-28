@@ -15,7 +15,7 @@ LegacyTrackerVault? _legacyTrackers;
 CloudCredentialMigration configureEngineVault() {
   final vault = NativeCloudVault(importPlatformCredentials: true);
   _primary = vault;
-  _legacyTrackers = LegacyTrackerVault(PlatformVault('nextreader_tracking'));
+  _legacyTrackers = LegacyTrackerVault(PlatformVault('omnira_tracking'));
   return _legacyCloud = CloudCredentialMigration(vault);
 }
 
@@ -69,7 +69,7 @@ final class LegacyTrackerVault {
   ) async {
     var pending = false;
     for (final tracker in wire.Tracker.values) {
-      final key = 'nextreader.tracking.v1.${tracker.name}';
+      final key = 'omnira.tracking.v1.${tracker.name}';
       final raw = await _vault.read(key);
       if (raw == null) continue;
       if (!await importLegacy(tracker, raw)) {
@@ -93,7 +93,7 @@ final class NativeCloudVault implements ImportingVault {
     ConditionalVault? device,
     this.importPlatformCredentials = false,
   }) : _database = EngineDatabase(database),
-       _device = device ?? PlatformVault('nextreader_cloud');
+       _device = device ?? PlatformVault('omnira_cloud');
 
   final EngineDatabase _database;
   final ConditionalVault _device;

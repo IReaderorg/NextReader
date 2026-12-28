@@ -52,7 +52,7 @@ class BuildMetricsTest(unittest.TestCase):
                 {"reason": "compiler-artifact", "fresh": True,
                  "target": {"name": "dependency"}, "filenames": []},
                 {"reason": "compiler-artifact", "fresh": fresh,
-                 "target": {"name": "nextreader_engine"}, "filenames": [str(artifact)]},
+                 "target": {"name": "omnira_engine"}, "filenames": [str(artifact)]},
                 {"reason": "compiler-message", "message": "sensitive"},
                 {"reason": "build-finished", "success": True},
             ]
@@ -105,7 +105,7 @@ class BuildMetricsTest(unittest.TestCase):
         self.assertEqual(report["error"], "cargo.output")
 
     def test_dependency_versions_are_distinct_from_repeated_tree_edges(self):
-        tree = """nextreader_engine v0.1.0 (sensitive path)
+        tree = """omnira_engine v0.1.0 (sensitive path)
 serde v1.0.0
 derive-me v1.0.0 (proc-macro)
 serde v1.0.0 (*)

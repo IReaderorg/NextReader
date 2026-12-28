@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::{
         diagnostics::{library_diagnostics, source_diagnostics},

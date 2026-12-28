@@ -1,10 +1,10 @@
 import 'dart:developer' show Timeline;
 
 import 'package:flutter/widgets.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
-import 'package:nextreader/features/library/presentation/shelf_tile.dart';
-import 'package:nextreader/main.dart' as app;
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_bar.dart';
+import 'package:omnira/features/library/presentation/shelf_tile.dart';
+import 'package:omnira/main.dart' as app;
 
 import '../fixtures.dart';
 import '../usage_io.dart';

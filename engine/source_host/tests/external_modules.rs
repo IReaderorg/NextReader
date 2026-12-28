@@ -1,14 +1,14 @@
 //! Opt-in compatibility checks for previously authored external guests.
 //! No request can leave this test. The guest SDK and selectors are real.
-//! Supply NEXTREADER_ORIGINAL_WASM_DIR as well to compare a pinned v1 build
-//! against NEXTREADER_TEST_WASM_DIR. Each guest gets independent host state.
-//! Leave NEXTREADER_TEST_RELEASE unset for the release 1 comparison. Only
+//! Supply OMNIRA_ORIGINAL_WASM_DIR as well to compare a pinned v1 build
+//! against OMNIRA_TEST_WASM_DIR. Each guest gets independent host state.
+//! Leave OMNIRA_TEST_RELEASE unset for the release 1 comparison. Only
 //! the additional release 2 run sets it to 2 and requires pinned originals.
 //! Both runs use ABI 1 and the same host operations.
 //! The current crates are sources/novels/en/testsource and
 //! sources/novels/en/freewebnovel in the guest checkout. Keep selecting the
 //! compiled names here so pinned originals can use their historical layout.
-use nextreader_source_host::{
+use omnira_source_host::{
     cookies::StoredCookie,
     http::{HttpTransport, RawHttpResponse},
     policy::NetworkPolicy,
@@ -18,7 +18,7 @@ use nextreader_source_host::{
         WebViewChallengeCache, WebViewResult, find_webview_required, webview_required_error,
     },
 };
-use nextreader_source_sdk::protocol::{
+use omnira_source_sdk::protocol::{
     ABI_VERSION, ChapterPageContent, FilterDef, FilterValue, HostHttpResponse, SourceManifest,
 };
 use std::ffi::OsStr;
@@ -55,15 +55,15 @@ fn expect_challenge(error: &str, gated: &str) {
 }
 
 #[test]
-#[ignore = "requires migrated FreeWebNovel in NEXTREADER_TEST_WASM_DIR"]
+#[ignore = "requires migrated FreeWebNovel in OMNIRA_TEST_WASM_DIR"]
 fn supplied_details_use_the_ordinary_parser_without_transport() {
-    use nextreader_source_host::page::Document;
-    use nextreader_source_sdk::page::Action;
-    use nextreader_source_sdk::protocol::SourceResponse;
+    use omnira_source_host::page::Document;
+    use omnira_source_sdk::page::Action;
+    use omnira_source_sdk::protocol::SourceResponse;
     let (wasm, original, release) = modules("source_en_freewebnovel.wasm");
     let pages = Arc::new(Pages::default());
     let host = WasmSourceHost::new(pages.clone(), Arc::new(WebViewChallengeCache::default()));
-    let origin = inspect(&host, &wasm, "org.nextreader.en.freewebnovel", release);
+    let origin = inspect(&host, &wasm, "org.omnira.en.freewebnovel", release);
     let key = format!("{origin}/novel/7");
     let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![origin.clone()]));
     let (page, _) = Document::review(&key, DETAILS).expect("approved public book");
@@ -121,8 +121,8 @@ fn only_an_explicit_two_selects_a_different_source_release() {
 }
 
 fn modules(name: &str) -> (Vec<u8>, Option<Vec<u8>>, u32) {
-    let release = selected_release(std::env::var_os("NEXTREADER_TEST_RELEASE").as_deref())
-        .expect("leave NEXTREADER_TEST_RELEASE unset or set it to exactly 2");
+    let release = selected_release(std::env::var_os("OMNIRA_TEST_RELEASE").as_deref())
+        .expect("leave OMNIRA_TEST_RELEASE unset or set it to exactly 2");
     let read = |root| {
         let dir = PathBuf::from(root);
         assert!(
@@ -131,13 +131,12 @@ fn modules(name: &str) -> (Vec<u8>, Option<Vec<u8>>, u32) {
         );
         read_module(&dir.join(name)).expect("required compiled guest")
     };
-    let candidate = read(
-        std::env::var_os("NEXTREADER_TEST_WASM_DIR").expect("select a compiled guest directory"),
-    );
-    let original = std::env::var_os("NEXTREADER_ORIGINAL_WASM_DIR").map(read);
+    let candidate =
+        read(std::env::var_os("OMNIRA_TEST_WASM_DIR").expect("select a compiled guest directory"));
+    let original = std::env::var_os("OMNIRA_ORIGINAL_WASM_DIR").map(read);
     assert!(
         release == 1 || original.is_some(),
-        "release 2 requires NEXTREADER_ORIGINAL_WASM_DIR"
+        "release 2 requires OMNIRA_ORIGINAL_WASM_DIR"
     );
     (candidate, original, release)
 }
@@ -187,7 +186,7 @@ fn inspect(host: &WasmSourceHost, wasm: &[u8], id: &str, release: u32) -> String
 }
 
 #[test]
-#[ignore = "requires existing external modules in NEXTREADER_TEST_WASM_DIR"]
+#[ignore = "requires existing external modules in OMNIRA_TEST_WASM_DIR"]
 fn external_catalog_filters_and_pagination_require_no_transport() {
     let (wasm, original, release) = modules("source_en_testsource.wasm");
     let pages = Arc::new(Pages::default());
@@ -197,7 +196,7 @@ fn external_catalog_filters_and_pagination_require_no_transport() {
         module.imports().next().is_none(),
         "the offline guest requires no host imports"
     );
-    inspect(&host, &wasm, "org.nextreader.testsource", release);
+    inspect(&host, &wasm, "org.omnira.testsource", release);
     let mut ctx = SourceContext::new(NetworkPolicy::strict(vec![]));
     assert!(matches!(
         host.filters(&wasm, &mut ctx).expect("definitions").as_slice(),
@@ -318,13 +317,13 @@ impl HttpTransport for Pages {
 }
 
 #[test]
-#[ignore = "requires existing external modules in NEXTREADER_TEST_WASM_DIR"]
+#[ignore = "requires existing external modules in OMNIRA_TEST_WASM_DIR"]
 fn external_html_ajax_rtl_filters_challenge_and_checked_retries() {
     let (wasm, original, release) = modules("source_en_freewebnovel.wasm");
     let pages = Arc::new(Pages::default());
     let challenges = Arc::new(WebViewChallengeCache::default());
     let host = WasmSourceHost::new(pages.clone(), challenges.clone());
-    let origin = inspect(&host, &wasm, "org.nextreader.en.freewebnovel", release);
+    let origin = inspect(&host, &wasm, "org.omnira.en.freewebnovel", release);
     // Skip DNS only with this socket-free transport. It serves fixed routes and has no fallback.
     let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![origin.clone()]));
     assert_eq!(host.listings(&wasm, &mut ctx).expect("listings").len(), 3);

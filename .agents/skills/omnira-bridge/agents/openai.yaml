@@ -1,0 +1,4 @@
+interface:
+  display_name: "Omnira Bridge"
+  short_description: "Generate and verify typed native app bindings"
+  default_prompt: "Use $omnira-bridge to implement and verify this Omnira change."

@@ -1,7 +1,7 @@
 //! A temporary reader rendition. The original PNG and its revision stay intact.
 use crate::data::cover;
 use image::{DynamicImage, RgbaImage};
-use nextreader_source_host::http::DEFAULT_MAX_COVER_BYTES;
+use omnira_source_host::http::DEFAULT_MAX_COVER_BYTES;
 
 pub(in crate::data) fn borders(bytes: Vec<u8>) -> Vec<u8> {
     if bytes.len() > DEFAULT_MAX_COVER_BYTES

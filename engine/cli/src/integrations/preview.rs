@@ -1,7 +1,7 @@
 //! Local samples never pass through an RPC, provider or command-line argument.
 use crate::{CliError, CliResult, Context, files, transfer};
 use clap::Args;
-use nextreader_engine::api;
+use omnira_engine::api;
 use serde_json::{Value, json};
 use std::{
     io::{IsTerminal, Read},

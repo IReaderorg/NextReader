@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/mira.dart';
-import 'package:nextreader/features/statistics/domain/statistics.dart';
-import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/mira.dart';
+import 'package:omnira/features/statistics/domain/statistics.dart';
+import 'package:omnira/features/statistics/presentation/reading_hub.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
 
 import '../l10n/feature_locale.dart';
 import 'statistics_fixture.dart';

@@ -16,7 +16,7 @@ final class WindowBrightnessFailure implements Exception {
 /// Serialize window requests on a single channel while leaving each policy
 /// (privacy, reading and key navigation) in the feature that owns it.
 abstract final class DeviceDisplay {
-  static const channel = MethodChannel('dev.nextreader.app/display');
+  static const channel = MethodChannel('dev.omnira.app/display');
   static Future<Object?> Function(MethodCall)? _keyHandler;
   static ValueChanged<List<int>?>? _accentHandler;
   static int _accentGeneration = 0;

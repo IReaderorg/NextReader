@@ -47,14 +47,14 @@ extension BackupStrings on AppStrings {
   String get backupSaveAs => _text('backup.saveAs', 'Save backup as…');
   String get backupSelect => _text(
     'backup.select',
-    'Choose an IReader backup or a .nrb file from Omnira or NextReader to review.',
+    'Choose an IReader backup or a .nrb file from Omnira to review.',
   );
 
   String get backupRecoverText =>
       _text('backup.recoverText', 'Recover missing text');
   String get backupRecoverHint => _text(
     'backup.recoverHint',
-    'Choose an Omnira or NextReader backup (.nrb), or an IReader backup (ZIP or Protobuf). Recover only missing text in books already in your library.',
+    'Choose an Omnira backup (.nrb), or an IReader backup (ZIP or Protobuf). Recover only missing text in books already in your library.',
   );
   String get backupRecoverTitle =>
       _text('backup.recoverTitle', 'Recover chapter text?');

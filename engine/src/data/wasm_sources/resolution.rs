@@ -6,8 +6,8 @@ use super::{
     NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection, host, is_valid_source_id,
     map_installed, source_guard,
 };
-use nextreader_source_host::{content, repository::approve_manifest_origins};
-use nextreader_source_sdk::protocol::ABI_VERSION;
+use omnira_source_host::{content, repository::approve_manifest_origins};
+use omnira_source_sdk::protocol::ABI_VERSION;
 
 use std::{
     sync::{

@@ -31,7 +31,7 @@ class Playground(unittest.TestCase):
             self.assertEqual(playground.main(["--story", "book-card"]), 17)
             call = run.call_args
             self.assertEqual(call.args[0], ["flutter", "run", "--no-pub", "-d", "chrome",
-                                            "-t", "playground/main.dart", "--dart-define=NEXTREADER_STORY=book-card"])
+                                            "-t", "playground/main.dart", "--dart-define=OMNIRA_STORY=book-card"])
             self.assertEqual(call.kwargs["cwd"], Path(playground.ROOT) / "app")
 
     def test_unknown_stories_devices_and_cli_passthrough_are_rejected(self):

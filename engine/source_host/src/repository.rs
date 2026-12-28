@@ -2,7 +2,7 @@ use crate::cache::HttpCache;
 use crate::cookies::CookieJar;
 use crate::policy::{NetworkPolicy, validate_public_https_url};
 use crate::runtime::{SourceContext, WasmSourceHost, sha256_hex};
-use nextreader_source_sdk::protocol::ABI_VERSION;
+use omnira_source_sdk::protocol::ABI_VERSION;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -543,7 +543,7 @@ struct PendingInstall<'a> {
 }
 
 struct Prepared {
-    manifest: nextreader_source_sdk::protocol::SourceManifest,
+    manifest: omnira_source_sdk::protocol::SourceManifest,
     actual_sha: String,
     hints: SourceFeatures,
     requirements: Vec<Requirement>,

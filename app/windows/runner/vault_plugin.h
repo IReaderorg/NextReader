@@ -10,10 +10,10 @@
 
 #include "vault_store.h"
 
-namespace nextreader {
+namespace omnira {
 
 // Exposes the native Windows DPAPI vault over MethodChannel
-// `dev.nextreader.app/vault` without requiring Visual Studio C++ ATL.
+// `dev.omnira.app/vault` without requiring Visual Studio C++ ATL.
 class VaultPlugin {
  public:
   explicit VaultPlugin(flutter::BinaryMessenger* messenger,
@@ -29,6 +29,6 @@ class VaultPlugin {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 };
 
-}  // namespace nextreader
+}  // namespace omnira
 
 #endif  // RUNNER_VAULT_PLUGIN_H_

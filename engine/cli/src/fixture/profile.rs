@@ -2,7 +2,7 @@
 //! retain the same permanent outer lease, even as the active generation changes.
 use super::{Recipe, VERSION};
 use crate::{CliError, CliResult};
-use nextreader_engine::data::ownership;
+use omnira_engine::data::ownership;
 use serde::{Deserialize, Serialize};
 use std::{
     env,
@@ -11,7 +11,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-const ROOT_MARKER: &str = ".nextreader-dev-home-v1";
+const ROOT_MARKER: &str = ".omnira-dev-home-v1";
 pub(crate) const MARKER: &str = ".owner.json";
 pub(crate) const LEASE: &str = ".lease";
 pub(crate) const GENERATION_DIGITS: usize = 24;
@@ -44,7 +44,7 @@ pub(crate) fn name(name: &str) -> CliResult<()> {
 }
 
 fn location() -> CliResult<PathBuf> {
-    if let Some(root) = env::var_os("NEXTREADER_DEV_HOME") {
+    if let Some(root) = env::var_os("OMNIRA_DEV_HOME") {
         return Ok(PathBuf::from(root));
     }
     #[cfg(windows)]
@@ -55,7 +55,7 @@ fn location() -> CliResult<PathBuf> {
     let cache = env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")));
-    Ok(cache.ok_or_else(refused)?.join("NextReaderDev"))
+    Ok(cache.ok_or_else(refused)?.join("OmniraDev"))
 }
 
 fn metadata(path: &Path) -> CliResult<Option<fs::Metadata>> {
@@ -78,7 +78,7 @@ fn directory(path: &Path) -> CliResult<bool> {
 fn overlaps_library(path: &Path) -> bool {
     // The server helper resolves its configured path from the environment.
     // It does not open the library or create any directory.
-    let data = nextreader_server::default_data_dir();
+    let data = omnira_server::default_data_dir();
     #[cfg(windows)]
     let (path, data) = (
         PathBuf::from(path.to_string_lossy().to_lowercase()),

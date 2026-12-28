@@ -1,4 +1,4 @@
-name: NextReader
+name: Omnira
 on:
   push:
     branches: [main]
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: "nextreader-${{ github.ref }}"
+  group: "omnira-${{ github.ref }}"
   cancel-in-progress: true
 
 jobs:
@@ -63,12 +63,12 @@ jobs:
         if: "matrix.target == 'desktop'"
         run: |
           Set-Location engine
-          cargo build --locked -p nextreader_server --jobs 3
+          cargo build --locked -p omnira_server --jobs 3
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -B ../tool/test_lan.py target/debug/nextreader-server.exe
+          python -B ../tool/test_lan.py target/debug/omnira-server.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # The public DNS preflight stays separate from offline tests.
-          cargo test --locked -p nextreader_server --test server download_worker_opens_verification -- --ignored
+          cargo test --locked -p omnira_server --test server download_worker_opens_verification -- --ignored
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build web preview
         if: "matrix.target == 'desktop'"

@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:nextreader/features/reader/domain/reader_font.dart';
-import 'package:nextreader/features/reader/domain/reader_fonts.dart';
+import 'package:omnira/features/reader/domain/reader_font.dart';
+import 'package:omnira/features/reader/domain/reader_fonts.dart';
 
 class _Repository implements ReaderFontRepository {
   final kept = <ReaderFont?>[];

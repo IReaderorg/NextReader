@@ -1,4 +1,4 @@
-use nextreader_engine::{api, data::ownership};
+use omnira_engine::{api, data::ownership};
 use std::fs;
 
 #[test]
@@ -37,7 +37,7 @@ fn application_handles_and_exclusive_profile_changes_are_mutually_exclusive() {
 
 #[test]
 fn pooled_reads_and_edits_reject_a_second_name_until_the_original_is_safe() {
-    use nextreader_engine::domain::Chapter;
+    use omnira_engine::domain::Chapter;
     for name in ["library.sqlite3", "restored.db"] {
         let dir = tempfile::tempdir().expect("private folder");
         let file = dir.path().join(name);
@@ -123,7 +123,7 @@ fn a_linked_lock_or_an_invalid_guard_never_becomes_a_database() {
     let dir = tempfile::tempdir().expect("profile");
     let target = dir.path().join("unrelated");
     fs::write(&target, b"keep").expect("data");
-    let lock = dir.path().join(".nextreader.lock");
+    let lock = dir.path().join(".omnira.lock");
     #[cfg(unix)]
     std::os::unix::fs::symlink(&target, &lock).expect("symlink");
     #[cfg(windows)]
@@ -139,7 +139,7 @@ fn profile_lock_must_have_one_name() {
     let dir = tempfile::tempdir().expect("profile");
     let other = dir.path().join("unrelated");
     fs::write(&other, b"keep").expect("data");
-    let lock = dir.path().join(".nextreader.lock");
+    let lock = dir.path().join(".omnira.lock");
     fs::hard_link(&other, &lock).expect("hard link");
     assert_eq!(
         ownership::claim(dir.path()).expect_err("alias"),

@@ -5,27 +5,27 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/storage/data/native_folders.dart';
-import 'package:nextreader/features/storage/domain/destination.dart'
+import 'package:omnira/features/storage/data/native_folders.dart';
+import 'package:omnira/features/storage/domain/destination.dart'
     show BackupScheduleUnconfirmed;
 import 'package:integration_test/integration_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/downloads/domain/downloads.dart'
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/downloads/domain/downloads.dart'
     show DownloadException, DownloadIssue;
-import 'package:nextreader/features/library/domain/library.dart'
+import 'package:omnira/features/library/domain/library.dart'
     show EpubExportOptions, RestoreIssue;
-import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/engine.dart' show ensureEngine;
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/features/library/data/category_rules_store.dart';
-import 'package:nextreader/features/library/data/reviews_store.dart';
-import 'package:nextreader/features/statistics/data/quotes_store.dart';
-import 'package:nextreader/features/translation/data/saved_translations_store.dart';
+import 'package:omnira/bridge/api_client_io.dart' as api;
+import 'package:omnira/bridge/engine.dart' show ensureEngine;
+import 'package:omnira/app_services.dart';
+import 'package:omnira/features/library/data/category_rules_store.dart';
+import 'package:omnira/features/library/data/reviews_store.dart';
+import 'package:omnira/features/statistics/data/quotes_store.dart';
+import 'package:omnira/features/translation/data/saved_translations_store.dart';
 
-import 'package:nextreader/features/reader/display.dart';
-import 'package:nextreader/platform/display.dart';
-import 'package:nextreader/features/security/data/device_auth.dart';
-import 'package:nextreader/bridge/local_verifier.dart';
+import 'package:omnira/features/reader/display.dart';
+import 'package:omnira/platform/display.dart';
+import 'package:omnira/features/security/data/device_auth.dart';
+import 'package:omnira/bridge/local_verifier.dart';
 
 import '../test/support/shelf_case.dart';
 import 'category_rule_cases.dart';
@@ -117,7 +117,7 @@ void main() {
   testWidgets(
     'a separate recovery fills only missing IReader text after review',
     (_) async {
-      final dir = await Directory.systemTemp.createTemp('nextreader-recovery-');
+      final dir = await Directory.systemTemp.createTemp('omnira-recovery-');
       addTearDown(() => dir.delete(recursive: true));
       final database = '${dir.path}/legacy.sqlite3';
       final library = NativeLibrary(database: database);
@@ -133,7 +133,7 @@ void main() {
       await path.writeAsBytes(complete);
       // Exercise the real checked native calls while keeping scheduling private
       // to this fixture, including on a Windows runner.
-      const folders = MethodChannel('dev.nextreader.app/folders');
+      const folders = MethodChannel('dev.omnira.app/folders');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final previous = debugDefaultTargetPlatformOverride;
@@ -214,7 +214,7 @@ void main() {
   testWidgets(
     'a published backup opens in a new database and never overwrites an existing file',
     (tester) async {
-      final dir = await Directory.systemTemp.createTemp('nextreader-backup-');
+      final dir = await Directory.systemTemp.createTemp('omnira-backup-');
       addTearDown(() => dir.delete(recursive: true));
       final source = NativeLibrary(database: '${dir.path}/local.db');
       addTearDown(source.releaseIdleConnections);
@@ -224,7 +224,7 @@ void main() {
       await source.bookmark(book.id, 0, true);
       final folders = NativeFolders.desktop(pickDirectory: () async => dir.uri);
       final grant = (await folders.pick())!;
-      const name = 'NextReader-2026-12-18T000000000000.nrb';
+      const name = 'Omnira-2026-12-18T000000000000.nrb';
       await folders.write(grant.id, name, source);
       await expectLater(
         folders.write(grant.id, name, source),
@@ -237,7 +237,7 @@ void main() {
         name: name,
         stageForAndroid: true,
       );
-      expect(staged, matches(RegExp(r'^\.nextreader-[0-9a-f]{32}\.tmp$')));
+      expect(staged, matches(RegExp(r'^\.omnira-[0-9a-f]{32}\.tmp$')));
       final cache = File('${grant.id}/$staged');
       expect(
         await cache.readAsBytes(),
@@ -277,7 +277,7 @@ void main() {
             isA<PlatformException>().having((e) => e.code, 'type', 'folder'),
           ),
         );
-        const display = MethodChannel('dev.nextreader.app/display');
+        const display = MethodChannel('dev.omnira.app/display');
         try {
           expect(
             await display.invokeMethod<bool>('volumeNavigation', true),
@@ -292,7 +292,7 @@ void main() {
   testWidgets(
     'bulk shelf changes keep separate memberships and undo only once',
     (tester) async {
-      final dir = await Directory.systemTemp.createTemp('nextreader-bulk-');
+      final dir = await Directory.systemTemp.createTemp('omnira-bulk-');
       addTearDown(() => dir.delete(recursive: true));
       final library = NativeLibrary(database: '${dir.path}/shelf.sqlite3');
       addTearDown(library.releaseIdleConnections);
@@ -330,7 +330,7 @@ void main() {
     'switching source retains a readable unmatched chapter, allows undo, and rejects stale workers',
     (tester) async {
       final dir = await Directory.systemTemp.createTemp(
-        'nextreader-source-switch-',
+        'omnira-source-switch-',
       );
       addTearDown(() => dir.delete(recursive: true));
       final library = NativeLibrary(database: '${dir.path}/library.sqlite3');
@@ -408,7 +408,7 @@ void main() {
   testWidgets(
     'highlights anchor to original UTF-16 ranges and flags change atomically',
     (tester) async {
-      final dir = await Directory.systemTemp.createTemp('nextreader-notes-');
+      final dir = await Directory.systemTemp.createTemp('omnira-notes-');
       addTearDown(() => dir.delete(recursive: true));
       final db = '${dir.path}/library.sqlite3';
       final repo = NativeLibrary(database: db);
@@ -501,7 +501,7 @@ void main() {
   testWidgets('native import survives reopening and removal of the original', (
     tester,
   ) async {
-    final dir = await Directory.systemTemp.createTemp('nextreader-test-');
+    final dir = await Directory.systemTemp.createTemp('omnira-test-');
     addTearDown(() => dir.delete(recursive: true));
     final db = '${dir.path}/library.sqlite3';
     final library = NativeLibrary(database: db);
@@ -545,7 +545,7 @@ void main() {
   testWidgets('source updates preserve previously downloaded chapters by URL', (
     tester,
   ) async {
-    final dir = await Directory.systemTemp.createTemp('nextreader-linked-');
+    final dir = await Directory.systemTemp.createTemp('omnira-linked-');
     addTearDown(() => dir.delete(recursive: true));
     final db = '${dir.path}/library.sqlite3';
     final native = NativeLibrary(database: db);

@@ -2,16 +2,16 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/features/community/community_services.dart';
-import 'package:nextreader/features/community/presentation/community_controls.dart';
-import 'package:nextreader/features/community/presentation/community_hub_page.dart';
-import 'package:nextreader/features/community/presentation/developer_admin_page.dart';
-import 'package:nextreader/features/community/presentation/feature_store_page.dart';
-import 'package:nextreader/features/community/presentation/leaderboard_profile_page.dart';
-import 'package:nextreader/features/statistics/domain/statistics.dart';
-import 'package:nextreader/features/storage/domain/sync_config.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/app_services.dart';
+import 'package:omnira/features/community/community_services.dart';
+import 'package:omnira/features/community/presentation/community_controls.dart';
+import 'package:omnira/features/community/presentation/community_hub_page.dart';
+import 'package:omnira/features/community/presentation/developer_admin_page.dart';
+import 'package:omnira/features/community/presentation/feature_store_page.dart';
+import 'package:omnira/features/community/presentation/leaderboard_profile_page.dart';
+import 'package:omnira/features/statistics/domain/statistics.dart';
+import 'package:omnira/features/storage/domain/sync_config.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../storage/sync_config_fixture.dart';
 import 'community_fixture.dart';

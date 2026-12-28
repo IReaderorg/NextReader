@@ -6,15 +6,15 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart'
+import 'package:omnira/design/controls.dart'
     show ActionTile, MetadataLabel, SettingsGroup;
-import 'package:nextreader/design/motion.dart' show LoadingBar, LoadingSpinner;
-import 'package:nextreader/design/navigation.dart'
+import 'package:omnira/design/motion.dart' show LoadingBar, LoadingSpinner;
+import 'package:omnira/design/navigation.dart'
     show HomeToolbar, SectionHeader;
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/design/reading_bottom_bar.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/shared/domain/numbers.dart' show positiveInteger;
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/design/reading_bottom_bar.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/shared/domain/numbers.dart' show positiveInteger;
 
 import '../domain/reader_options.dart';
 import 'auto_scroll.dart';

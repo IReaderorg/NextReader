@@ -8,8 +8,8 @@ const OTHER: &str = "https://edge.cdn.example.test";
 
 #[test]
 fn storage_replicas_must_serve_the_selected_archive_file() {
-    let movie = Url::parse("https://archive.org/download/example/folder/film%20A.mp4")
-        .expect("movie");
+    let movie =
+        Url::parse("https://archive.org/download/example/folder/film%20A.mp4").expect("movie");
     let selected = super::archive_download(&movie, false).expect("direct file");
     assert!(super::archive_download(&movie, true).is_none());
     for suffix in ["srt", "vtt"] {

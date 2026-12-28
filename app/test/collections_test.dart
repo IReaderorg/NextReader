@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/app_services.dart';
+import 'package:omnira/preview.dart';
 
 import 'support/category_rules_fixture.dart';
 
@@ -17,7 +17,7 @@ void main() {
       final store = CategoryRulesFixture(library);
       final services = AppServices.create(categoryRules: store);
       addTearDown(services.dispose);
-      await tester.pumpWidget(NextReader(library: library, services: services));
+      await tester.pumpWidget(Omnira(library: library, services: services));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Wild Orchard').first);
       await tester.pumpAndSettle();

@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart' hide notify;
-import 'package:nextreader/design/motion.dart' show LoadingSpinner;
-import 'package:nextreader/design/navigation.dart' show SectionHeader;
-import 'package:nextreader/design/theme.dart';
+import 'package:omnira/design/controls.dart' hide notify;
+import 'package:omnira/design/motion.dart' show LoadingSpinner;
+import 'package:omnira/design/navigation.dart' show SectionHeader;
+import 'package:omnira/design/theme.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';

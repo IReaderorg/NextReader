@@ -7,7 +7,7 @@ use super::{
 };
 use crate::cache::{DEFAULT_HTTP_CACHE_TTL_SECS, MAX_CACHED_ENTRY_BYTES, is_cacheable_response};
 use crate::cookies::{COOKIES_LIMIT, StoredCookie};
-use nextreader_source_sdk::protocol::HostHttpResponse;
+use omnira_source_sdk::protocol::HostHttpResponse;
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 use std::fs;

@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/translation/data/saved_translations_store.dart';
-import 'package:nextreader/features/translation/domain/saved_translation.dart';
-import 'package:nextreader/features/translation/domain/translation_service.dart';
-import 'package:nextreader/features/translation/presentation/saved_translations_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/translation/data/saved_translations_store.dart';
+import 'package:omnira/features/translation/domain/saved_translation.dart';
+import 'package:omnira/features/translation/domain/translation_service.dart';
+import 'package:omnira/features/translation/presentation/saved_translations_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'translation_fixture.dart';
 

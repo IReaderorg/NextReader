@@ -2,7 +2,7 @@
 use super::worker::Task;
 use crate::data::wasm_sources::{self, parts};
 use crate::domain::downloads::DownloadFailure as Failure;
-use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
+use omnira_source_host::webview::WEBVIEW_REQUIRED_MARKER;
 
 pub(super) struct Issue {
     pub failure: Failure,
@@ -47,7 +47,7 @@ fn authorize(dir: &str, task: &Task) -> Result<Identity, Failure> {
 }
 
 pub(super) fn fetch(
-    host: &nextreader_source_host::runtime::WasmSourceHost,
+    host: &omnira_source_host::runtime::WasmSourceHost,
     dir: &str,
     task: &Task,
     current: &(dyn Fn() -> bool + Sync),
@@ -102,7 +102,7 @@ fn classify(message: &str, url: &str) -> Issue {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nextreader_source_host::webview::parse_webview_required;
+    use omnira_source_host::webview::parse_webview_required;
 
     #[test]
     fn only_bounded_same_origin_verification_data_reaches_the_renderer() {

@@ -1,5 +1,5 @@
 //! Real CLI, application engine, SQLite and loopback provider fixtures only.
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::dev_fixture::{self, Preset, Recipe},
     domain::{
@@ -38,7 +38,7 @@ struct Case {
 // Reserve it per fixture, leaving concurrent clients of that server independent.
 // Drop the listener before admitting another profile.
 struct ReaderFixture {
-    _server: nextreader_server::RunningServer,
+    _server: omnira_server::RunningServer,
     _reservation: MutexGuard<'static, ()>,
 }
 
@@ -68,10 +68,10 @@ impl Case {
         let reservation = SERVER
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut config = nextreader_server::ServerConfig::new(self.root());
+        let mut config = omnira_server::ServerConfig::new(self.root());
         config.bind = "127.0.0.1:0".into();
         ReaderFixture {
-            _server: nextreader_server::start(config).expect("reader server"),
+            _server: omnira_server::start(config).expect("reader server"),
             _reservation: reservation,
         }
     }
@@ -85,7 +85,7 @@ impl Case {
         let deadline = Instant::now() + Duration::from_secs(8);
         loop {
             api::release_idle_library(self.db());
-            match nextreader_engine::data::ownership::claim(&self.root()) {
+            match omnira_engine::data::ownership::claim(&self.root()) {
                 Ok(_) => return,
                 Err(reason) if reason == "profile.busy" && Instant::now() < deadline => {
                     std::thread::sleep(Duration::from_millis(20))
@@ -98,11 +98,11 @@ impl Case {
         self.root().join("library.sqlite3").display().to_string()
     }
     fn command(&self) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_nextreader"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_omnira"));
         command
             .current_dir(self.dir.path())
-            .env("NEXTREADER_DATA_DIR", self.dir.path().join("never-open"))
-            .env("NEXTREADER_DEV_HOME", self.dir.path().join("development"))
+            .env("OMNIRA_DATA_DIR", self.dir.path().join("never-open"))
+            .env("OMNIRA_DEV_HOME", self.dir.path().join("development"))
             .arg("--json");
         command
     }
@@ -535,8 +535,8 @@ fn deadline_cancels_only_its_own_work_and_publishes_no_partial_output() {
     let active = api::translation_state(case.db()).expect("owner");
     assert!(matches!(
         active.tasks[0].status,
-        nextreader_engine::domain::translation_service::TranslationTaskStatus::Running
-            | nextreader_engine::domain::translation_service::TranslationTaskStatus::Queued
+        omnira_engine::domain::translation_service::TranslationTaskStatus::Running
+            | omnira_engine::domain::translation_service::TranslationTaskStatus::Queued
     ));
     api::translation_control(case.db(), Action::Cancel, Some(id), None).expect("release owner");
     case.release_owner();
@@ -582,7 +582,7 @@ fn persisted_conflicts_are_inspectable_without_materializing_private_summaries()
 
 #[test]
 fn terminal_checks_approval_and_never_accepts_provider_or_secret_overrides() {
-    use nextreader_server::{ServerConfig, ServerState, rpc};
+    use omnira_server::{ServerConfig, ServerState, rpc};
     use serde_json::json;
 
     let case = Case::new();
@@ -689,7 +689,7 @@ fn loopback_server_reuses_the_recorded_profile_and_rejects_transient_secrets() {
 #[cfg(windows)]
 #[test]
 fn configured_sync_uses_the_protected_session_and_explicit_scope() {
-    use nextreader_engine::domain::community::CommunityLogin;
+    use omnira_engine::domain::community::CommunityLogin;
     let mut case = Case::new();
     case.seed();
     let address = case.start("success");
@@ -738,7 +738,7 @@ fn configured_sync_uses_the_protected_session_and_explicit_scope() {
 #[cfg(windows)]
 #[test]
 fn tracking_uses_a_sealed_link_and_keeps_dry_runs_offline() {
-    use nextreader_engine::domain::tracking::Tracker;
+    use omnira_engine::domain::tracking::Tracker;
     let case = Case::new();
     case.seed();
     let snapshot = serde_json::json!({

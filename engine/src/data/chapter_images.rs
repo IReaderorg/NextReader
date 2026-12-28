@@ -6,7 +6,7 @@ use super::{
     wasm_sources::parts::{ChapterImage, MAX_ALT, MAX_IMAGES, MAX_PARTS, MAX_PIXELS, MAX_STORED},
 };
 use crate::domain::{collection_page::INVALID, hex_digest, linked::validate_text};
-use nextreader_source_host::http::DEFAULT_MAX_COVER_BYTES;
+use omnira_source_host::http::DEFAULT_MAX_COVER_BYTES;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
@@ -78,7 +78,7 @@ fn revision(id: u32, index: u32, text: &str, records: &[Record]) -> Result<[u8; 
         return Err(STORAGE.into());
     }
     let mut hash = Sha256::new()
-        .chain_update(b"nextreader/chapter-images/v1\0")
+        .chain_update(b"omnira/chapter-images/v1\0")
         .chain_update(id.to_be_bytes())
         .chain_update(index.to_be_bytes())
         .chain_update((text.len() as u32).to_be_bytes())

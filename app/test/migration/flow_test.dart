@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'restored.dart';
 
@@ -17,7 +17,7 @@ void main() {
       await library.registry.install([library.source], null);
       addTearDown(library.service.dispose);
       await tester.pumpWidget(
-        NextReader(library: library, downloads: library.service),
+        Omnira(library: library, downloads: library.service),
       );
       await tester.pumpAndSettle();
       Future<void> tap(String label, {bool tooltip = false}) async {

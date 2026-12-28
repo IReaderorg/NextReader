@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/downloads/domain/linked_library.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/downloads/domain/linked_library.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_bar.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../downloads/source_library_test.dart' show TestCatalog;
 import 'fixtures.dart';

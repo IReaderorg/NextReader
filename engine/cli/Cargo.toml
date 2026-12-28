@@ -1,12 +1,12 @@
 [package]
-name = "nextreader_cli"
+name = "omnira_cli"
 description = "Omnira headless application and developer tools"
 version = "0.1.0"
 edition = "2024"
 publish = false
 
 [[bin]]
-name = "nextreader"
+name = "omnira"
 path = "src/main.rs"
 
 [dependencies]
@@ -16,9 +16,9 @@ clap_complete = "4.6"
 ctrlc = "3.5"
 getrandom = "0.4"
 httparse = "1"
-nextreader_engine = { path = "..", default-features = false, features = ["cli-dev"] }
-nextreader_server = { path = "../server", default-features = false }
-nextreader_source_host = { path = "../source_host" }
+omnira_engine = { path = "..", default-features = false, features = ["cli-dev"] }
+omnira_server = { path = "../server", default-features = false }
+omnira_source_host = { path = "../source_host" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3.27.0"

@@ -1,4 +1,4 @@
-import 'package:nextreader/features/onboarding/domain/onboarding.dart';
+import 'package:omnira/features/onboarding/domain/onboarding.dart';
 
 class SetupRepository implements OnboardingRepository {
   @override

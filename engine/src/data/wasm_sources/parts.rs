@@ -6,7 +6,7 @@ use super::{
 };
 use crate::data::cover;
 use crate::domain::linked::MAX_DOWNLOAD_BYTES;
-use nextreader_source_host::http::{DEFAULT_MAX_COVER_BYTES, HttpBroker, RawHttpResponse};
+use omnira_source_host::http::{DEFAULT_MAX_COVER_BYTES, HttpBroker, RawHttpResponse};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -171,7 +171,7 @@ pub struct ChapterImagePlacement {
 /// source origins without exposing signed image locations or opening sockets.
 #[cfg(feature = "cli-dev")]
 pub fn reader_chapter(
-    pages: Vec<nextreader_source_sdk::protocol::ChapterPageContent>,
+    pages: Vec<omnira_source_sdk::protocol::ChapterPageContent>,
     policy: &super::NetworkPolicy,
 ) -> Result<(String, Vec<ChapterImagePlacement>), String> {
     let (text, references) = plan(super::chapter_pages(pages)).map_err(|error| match error {

@@ -9,7 +9,7 @@ void registerAssetLicenses() {
   _registered = true;
   LicenseRegistry.addLicense(() async* {
     final notices = {
-      'nextreader_engine': ['licenses/native/Rust.txt'],
+      'omnira_engine': ['licenses/native/Rust.txt'],
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...{
         'AndroidX': ['licenses/native/Android.txt'],
         'Google ML Kit & Play services': ['licenses/native/Google.txt'],
@@ -20,7 +20,7 @@ void registerAssetLicenses() {
       'Roboto': ['fonts/roboto_license.txt'],
       'Lora': ['fonts/OFL.txt'],
       'Noto Naskh Arabic': ['fonts/NotoNaskhArabic-OFL.txt'],
-      'NextReader UI': [
+      'Omnira UI': [
         'fonts/NOTICE.txt',
         'fonts/Bengali-OFL.txt',
         'fonts/Devanagari-OFL.txt',

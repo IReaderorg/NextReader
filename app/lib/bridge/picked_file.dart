@@ -21,7 +21,7 @@ import 'picked_file_io.dart'
     if (dart.library.js_interop) 'picked_file_web.dart';
 
 const _bookExtensions = ['txt', 'md', 'epub', 'pdf', 'cbz'];
-const _documents = MethodChannel('dev.nextreader.app/reader_photo');
+const _documents = MethodChannel('dev.omnira.app/reader_photo');
 bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 /// Android also disposes the owned snapshot on activity teardown. A stale
@@ -297,11 +297,11 @@ final class DocumentSaver {
     // Older engines return the original suggested filename. Only allow
     // known export formats and supply a local name for the save dialog.
     final (name, mime) = switch (filename) {
-      'NextReader.txt' || 'Omnira.txt' => ('Omnira.txt', 'text/plain'),
-      'NextReader.srt' || 'Omnira.srt' => ('Omnira.srt', 'text/plain'),
-      'NextReader.md' || 'Omnira.md' => ('Omnira.md', 'text/markdown'),
-      'NextReader.vtt' || 'Omnira.vtt' => ('Omnira.vtt', 'text/vtt'),
-      'NextReader.json' || 'Omnira.json' => ('Omnira.json', 'application/json'),
+      'Omnira.txt' => ('Omnira.txt', 'text/plain'),
+      'Omnira.srt' => ('Omnira.srt', 'text/plain'),
+      'Omnira.md' => ('Omnira.md', 'text/markdown'),
+      'Omnira.vtt' => ('Omnira.vtt', 'text/vtt'),
+      'Omnira.json' => ('Omnira.json', 'application/json'),
       _ => throw ArgumentError.value(filename, 'filename'),
     };
     return _write(name, mime, bytes);

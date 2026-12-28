@@ -58,7 +58,7 @@ class Discovery(unittest.TestCase):
         self.git("mv", "app/lib/features/reader/a.dart", renamed)
         self.git("rm", "--quiet", "-f", "app/test/reader/old_test.dart")
         self.write("engine/src/data/downloads.rs", "changed")
-        self.write("tool/l10n/nextreader/messages.json", "{}")
+        self.write("tool/l10n/omnira/messages.json", "{}")
         self.git("add", "tool")
         self.write("app/test/translation/á_test.dart", "test")
         self.write(".gitignore", ".ignored\n")
@@ -67,7 +67,7 @@ class Discovery(unittest.TestCase):
         self.assertEqual(set(result.paths), {
             "app/lib/features/reader/a.dart", renamed,
             "app/test/reader/old_test.dart", "engine/src/data/downloads.rs",
-            "tool/l10n/nextreader/messages.json", "app/test/translation/á_test.dart",
+            "tool/l10n/omnira/messages.json", "app/test/translation/á_test.dart",
             ".gitignore",
         })
         self.assertEqual(result.counts["renamed"], 1)
@@ -190,9 +190,9 @@ class Selection(unittest.TestCase):
 
     def test_headless_cli_path_runs_both_command_contracts(self):
         steps = self.commands("engine/cli/src/context.rs")
-        self.assertIn("nextreader_cli", steps["cli.test"])
-        self.assertIn("nextreader_source_cli", steps["source-cli.test"])
-        self.assertIn("nextreader_cli", steps["rust.clippy"])
+        self.assertIn("omnira_cli", steps["cli.test"])
+        self.assertIn("omnira_source_cli", steps["source-cli.test"])
+        self.assertIn("omnira_cli", steps["rust.clippy"])
         self.assertNotIn("flutter.pub", steps)
 
     def test_worker_selects_persistence_and_retry_with_fixture_first(self):
@@ -210,7 +210,7 @@ class Selection(unittest.TestCase):
         self.assertIn("test/downloads", steps["flutter.test"])
         self.assertIn("test/shelf", steps["flutter.test"])
         self.assertIn("test/bridge/http_api_test.dart", steps["flutter.test"])
-        self.assertIn("nextreader_server", steps["server.test"])
+        self.assertIn("omnira_server", steps["server.test"])
         self.assertIn("contracts.models", steps)
         self.assertNotIn("native.windows", steps)
 
@@ -508,15 +508,15 @@ class Invocation(unittest.TestCase):
             self.assertEqual(execute(steps, root)[-1]["status"], "failed")
             stale = build.parent / "arm64/runner/Release"
             stale.mkdir(parents=True)
-            (stale / "nextreader.exe").write_bytes(b"old")
+            (stale / "omnira.exe").write_bytes(b"old")
             self.assertEqual(execute(steps, root)[-1]["status"], "failed")
-            (stale / "nextreader_vault.lib").touch()
-            (bundle / "nextreader.exe").touch()
+            (stale / "omnira_vault.lib").touch()
+            (bundle / "omnira.exe").touch()
             self.assertEqual(execute(steps, root)[-1]["status"], "failed")
-            (bundle / "nextreader.exe").write_bytes(b"fixture")
-            (build / "nextreader_speech.lib").touch()
+            (bundle / "omnira.exe").write_bytes(b"fixture")
+            (build / "omnira_speech.lib").touch()
             self.assertEqual(execute(steps, root)[-1]["status"], "passed")
-            for name in ("nextreader_speech.lib", "nextreader_vault.lib"):
+            for name in ("omnira_speech.lib", "omnira_vault.lib"):
                 with self.subTest(name=name):
                     (bundle / name).touch()
                     result = execute(steps, root)[-1]
@@ -526,9 +526,9 @@ class Invocation(unittest.TestCase):
                     self.assertNotIn(name, json.dumps(result))
                     (bundle / name).unlink()
             with patch.dict("os.environ", FLUTTER_HOST_ARCH="arm64"):
-                (stale / "nextreader.exe").write_bytes(b"fixture")
+                (stale / "omnira.exe").write_bytes(b"fixture")
                 self.assertEqual(execute(steps, root)[-1]["status"], "failed")
-                (stale / "nextreader_vault.lib").unlink()
+                (stale / "omnira_vault.lib").unlink()
                 self.assertEqual(execute(steps, root)[-1]["status"], "passed")
 
     @staticmethod
@@ -563,7 +563,7 @@ class Invocation(unittest.TestCase):
             home = root / "private-windows-profile"
             bundle = root / "app/build/windows/x64/runner/Release"
             (bundle / "data").mkdir(parents=True)
-            (bundle / "nextreader.exe").write_bytes(b"fixture")
+            (bundle / "omnira.exe").write_bytes(b"fixture")
             (root / "app/pubspec.lock").write_bytes(b"enforced")
             with patch.object(Path, "home", return_value=home):
                 for base, expected in ((root / "build", "passed"), (home, "failed")):
@@ -601,7 +601,7 @@ class Invocation(unittest.TestCase):
             self._release_apk(root, b"fixture")
             bundle = root / "app/build/windows/x64/runner/Release"
             bundle.mkdir(parents=True)
-            (bundle / "nextreader.exe").write_bytes(b"fixture")
+            (bundle / "omnira.exe").write_bytes(b"fixture")
             with patch("verification.run.shutil.which", return_value="flutter"), \
                     patch("verification.run.subprocess.run", return_value=subprocess.CompletedProcess([], 0)):
                 self.assertTrue(all(row["status"] == "passed" for row in execute(steps, root)))

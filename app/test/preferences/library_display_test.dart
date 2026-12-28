@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/features/library/presentation/library_options.dart';
-import 'package:nextreader/features/preferences/presentation/library_display.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/features/library/presentation/library_options.dart';
+import 'package:omnira/features/preferences/presentation/library_display.dart';
+import 'package:omnira/settings.dart';
 
 void main() {
   test(

@@ -3,19 +3,19 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/navigation.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/platform/platform_services.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_queries.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
-import 'package:nextreader/features/library/presentation/book_viewport.dart';
-import 'package:nextreader/features/library/presentation/shelf_tile.dart';
-import 'package:nextreader/features/library/presentation/shelf_pages.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/design/navigation.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/platform/platform_services.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_queries.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/features/library/presentation/book_viewport.dart';
+import 'package:omnira/features/library/presentation/shelf_tile.dart';
+import 'package:omnira/features/library/presentation/shelf_pages.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/app_services.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/feature_locale.dart' show tapVisible;
@@ -93,7 +93,7 @@ void main() {
     tester,
   ) async {
     final library = _ObservedShelf();
-    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpWidget(Omnira(library: library));
     await tester.pumpAndSettle();
     expect(find.text('An Atlas of Rain'), findsOneWidget);
     expect(library.fullReads, 0);
@@ -106,7 +106,7 @@ void main() {
       categoryRules: CategoryRulesFixture(library),
     );
     addTearDown(services.dispose);
-    await tester.pumpWidget(NextReader(library: library, services: services));
+    await tester.pumpWidget(Omnira(library: library, services: services));
     await tester.pumpAndSettle();
     library.rejectCategory = await library.createCollection(
       'Weekend',
@@ -127,7 +127,7 @@ void main() {
   testWidgets('a keyboard tab change ends selection and restores navigation', (
     tester,
   ) async {
-    await tester.pumpWidget(NextReader(library: _ObservedShelf()));
+    await tester.pumpWidget(Omnira(library: _ObservedShelf()));
     await tester.pumpAndSettle();
     await tester.longPress(find.text('An Atlas of Rain'));
     await tester.pumpAndSettle();
@@ -146,11 +146,11 @@ void main() {
     tester,
   ) async {
     final library = _ObservedShelf();
-    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpWidget(Omnira(library: library));
     await tester.pumpAndSettle();
     final s = tester.element(find.byType(ReaderNavigation)).l10n;
     for (final url in [
-      'nextreader://book/4294967297',
+      'omnira://book/4294967297',
       'https://reader.invalid/?book=4294967297',
     ]) {
       deepLinkChannel.dispatchRaw(url);
@@ -168,7 +168,7 @@ void main() {
   ) async {
     final library = _ObservedShelf();
     await library.createCollection('Weekend');
-    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpWidget(Omnira(library: library));
     await tester.pumpAndSettle();
     await tester.longPress(find.text('An Atlas of Rain'));
     await tester.pumpAndSettle();
@@ -185,7 +185,7 @@ void main() {
     'bulk selection spans unmounted pages without reading all summaries',
     (tester) async {
       final library = _ObservedShelf.large();
-      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpWidget(Omnira(library: library));
       await tester.pumpAndSettle();
       expect(library.fullReads, 0);
       expect(library.pages, isEmpty);
@@ -217,7 +217,7 @@ void main() {
 
       Future<void> mount() async {
         await tester.pumpWidget(
-          NextReader(library: library, preferences: preferences),
+          Omnira(library: library, preferences: preferences),
         );
         await tester.pumpAndSettle();
       }
@@ -290,7 +290,7 @@ void main() {
     'each search starts at the top and closing restores the shelf offset',
     (tester) async {
       final library = _ObservedShelf.large();
-      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpWidget(Omnira(library: library));
       await tester.pumpAndSettle();
       ScrollPosition position() => tester
           .state<ScrollableState>(
@@ -322,7 +322,7 @@ void main() {
     tester,
   ) async {
     final library = _ObservedShelf();
-    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpWidget(Omnira(library: library));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Search library'));
     await tester.pumpAndSettle();
@@ -347,7 +347,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final library = _ObservedShelf.large();
-      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpWidget(Omnira(library: library));
       await tester.pumpAndSettle();
       final position = tester
           .state<ScrollableState>(
@@ -398,7 +398,7 @@ void main() {
     'a stale page reloads the snapshot and does not paint an old item',
     (tester) async {
       final library = _ObservedShelf.large()..staleReads = 1;
-      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpWidget(Omnira(library: library));
       await tester.pumpAndSettle();
       final scrollable = find.descendant(
         of: find.byType(BookViewport),

@@ -14,11 +14,11 @@ def cli(binary, worker, command, expected=None):
     # Keep the platform and library-root settings used by the CLI overlap guard.
     # A health inspection needs no inherited credentials or provider settings.
     env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR", "HOME", "APPDATA",
-           "XDG_DATA_HOME", "NEXTREADER_DATA_DIR") if key in os.environ}
-    env.update(NEXTREADER_DEV_HOME=str(worker / "home"), TEMP=str(worker / "temp"),
+           "XDG_DATA_HOME", "OMNIRA_DATA_DIR") if key in os.environ}
+    env.update(OMNIRA_DEV_HOME=str(worker / "home"), TEMP=str(worker / "temp"),
                TMP=str(worker / "temp"), TMPDIR=str(worker / "temp"))
     if expected:
-        env["NEXTREADER_EXPECT_WORKSPACE"] = expected
+        env["OMNIRA_EXPECT_WORKSPACE"] = expected
     result = subprocess.run([binary, "--json", "--quiet", "--timeout", "4s", *command],
                             env=env, cwd=worker / "temp", stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5)

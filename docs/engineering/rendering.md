@@ -28,15 +28,15 @@ When the small run is stable, choose a comparable workload. Use a fresh baseline
 ./tool/render-probe.ps1 -Device $Device -Lab 1 -Repeats 5 -Hz 60 -SessionSeconds 60 -Baseline .local/phone-render.json -Regress chapterFirstFrame.p95Us=20
 ```
 
-The launcher runs the existing installer against a dedicated target. Gradle assigns `dev.nextreader.app.probe` for debug and profile and uses debug signing. Release variants are disabled for this target. The installer holds the built APK open and verifies its package with `aapt` before installation. It replaces only the disposable probe. The launcher reads matching events from that process for the fresh run, stops the same probe process at completion or failure, and leaves the test APK installed. It never uninstalls or clears data. After a disconnect, verify the test process stopped before reusing the device. Run only one probe at a time. The ordinary native probe rebuilds its test APK on its next invocation.
+The launcher runs the existing installer against a dedicated target. Gradle assigns `dev.omnira.app.probe` for debug and profile and uses debug signing. Release variants are disabled for this target. The installer holds the built APK open and verifies its package with `aapt` before installation. It replaces only the disposable probe. The launcher reads matching events from that process for the fresh run, stops the same probe process at completion or failure, and leaves the test APK installed. It never uninstalls or clears data. After a disconnect, verify the test process stopped before reusing the device. Run only one probe at a time. The ordinary native probe rebuilds its test APK on its next invocation.
 
 ## Windows and browser
 
-Use a clean project build lane, an isolated profile for browser testing, and the standalone target. Run one command at a time from `app/`. Keep the window focused until the completion event. Quit after the final line. Save only lines containing `NextReader render local ` in a temporary text stream. Do not retain or share the raw runner console.
+Use a clean project build lane, an isolated profile for browser testing, and the standalone target. Run one command at a time from `app/`. Keep the window focused until the completion event. Quit after the final line. Save only lines containing `Omnira render local ` in a temporary text stream. Do not retain or share the raw runner console.
 
 ```powershell
 flutter run --no-pub -d windows --profile -t performance_test/render_probe.dart --dart-define=RENDER_REPEATS=5 |
-    Where-Object { $_ -match 'NextReader render local ' } |
+    Where-Object { $_ -match 'Omnira render local ' } |
     python -B ../tool/render_report.py --lab 2
 ```
 

@@ -46,13 +46,13 @@ Durable library covers never participate in eviction.
 
 ## Repeatable measurement
 
-Run `cargo test --locked -p nextreader_engine --lib compiled_source_lists_a_cover`
+Run `cargo test --locked -p omnira_engine --lib compiled_source_lists_a_cover`
 from `engine` after building the repository's existing `fixture_novel` test
 module. A test transport serves its listing and a real PNG over loopback HTTP
 with separate site and image permissions. The test verifies a 360 by 540
 preview, one fetch per resource, a cache hit and no persistent session write.
 
-Run `cargo test --locked -p nextreader_engine --lib one_thumbnail_replaces_two_full_image_transfers -- --nocapture`
+Run `cargo test --locked -p omnira_engine --lib one_thumbnail_replaces_two_full_image_transfers -- --nocapture`
 from `engine`. The test uses a deterministic 900 by 1350 RGB PNG and an
 in-memory transport. Eleven isolated debug runs on Windows measured a median
 of 213.1 ms for the first preview and 0.42 ms on a hit. The 95th percentiles

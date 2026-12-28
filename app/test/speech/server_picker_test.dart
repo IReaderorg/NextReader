@@ -3,16 +3,16 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/features/speech/data/platform_speech.dart';
-import 'package:nextreader/features/speech/domain/server_session.dart';
-import 'package:nextreader/features/speech/domain/speech_server.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
-import 'package:nextreader/features/speech/presentation/server_picker.dart';
-import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
-import 'package:nextreader/features/speech/speech_services.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/features/speech/data/platform_speech.dart';
+import 'package:omnira/features/speech/domain/server_session.dart';
+import 'package:omnira/features/speech/domain/speech_server.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/presentation/server_picker.dart';
+import 'package:omnira/features/speech/presentation/speech_sheet.dart';
+import 'package:omnira/features/speech/speech_services.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
 
 import 'playback_test.dart' show TestSpeech;
 import 'sheet_test.dart' show expandedTransport;
@@ -44,14 +44,14 @@ List<String> _idleDevice() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   messenger.setMockStreamHandler(
-    const EventChannel('dev.nextreader.app/speech/state'),
+    const EventChannel('dev.omnira.app/speech/state'),
     MockStreamHandler.inline(
       onListen: (_, sink) => sink.success({'phase': 'idle'}),
     ),
   );
   final commands = <String>[];
   messenger.setMockMethodCallHandler(
-    const MethodChannel('dev.nextreader.app/speech'),
+    const MethodChannel('dev.omnira.app/speech'),
     (call) async {
       commands.add(call.method);
       return null;
@@ -255,7 +255,7 @@ void main() {
       title: 'Secret title',
       text: 'A book. More text.',
     );
-    const channel = MethodChannel('dev.nextreader.app/speech');
+    const channel = MethodChannel('dev.omnira.app/speech');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final calls = <MethodCall>[];

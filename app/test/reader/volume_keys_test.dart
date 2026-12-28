@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/reader/presentation/volume_keys.dart';
+import 'package:omnira/features/reader/presentation/volume_keys.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('dev.nextreader.app/display');
+  const channel = MethodChannel('dev.omnira.app/display');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final requests = <Object?>[];

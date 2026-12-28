@@ -4,11 +4,11 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/community/community_services.dart';
-import 'package:nextreader/features/community/presentation/leaderboard_profile_page.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/security_controller.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/community/community_services.dart';
+import 'package:omnira/features/community/presentation/leaderboard_profile_page.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../security/session_case.dart' show TestVault, TestVerifier;
 import '../storage/sync_config_fixture.dart';

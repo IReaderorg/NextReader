@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/engine.dart';
-import 'package:nextreader/features/library/data/reviews_store.dart';
-import 'package:nextreader/features/translation/data/saved_translations_store.dart';
+import 'package:omnira/bridge/engine.dart';
+import 'package:omnira/features/library/data/reviews_store.dart';
+import 'package:omnira/features/translation/data/saved_translations_store.dart';
 
 void main() {
   test('widget tests explicitly select isolated stores', () {

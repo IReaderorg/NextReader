@@ -34,7 +34,7 @@ def invoke(step, root: Path) -> int | tuple[int, tuple[str, ...]]:
     elif step.key == "android.unit":
         argv[0] = str(root / step.cwd / argv[0])
     if step.key == "web.lan":
-        binary = "nextreader-server.exe" if os.name == "nt" else "nextreader-server"
+        binary = "omnira-server.exe" if os.name == "nt" else "omnira-server"
         argv[-1] = str(Path(os.environ.get("CARGO_TARGET_DIR") or "target") / "debug" / binary)
     # Pass only reviewed command tokens. Test logs may include source text,
     # paths, API data or device identities, even on a successful run.
@@ -76,10 +76,10 @@ def _windows_bundle_ready(app):
         "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
     )
     bundle = app / "build/windows" / arch / "runner/Release"
-    runner = bundle / "nextreader.exe"
+    runner = bundle / "omnira.exe"
     if runner.is_symlink() or not runner.is_file() or not runner.stat().st_size:
         return False
-    forbidden = {"nextreader_speech.lib", "nextreader_vault.lib"}
+    forbidden = {"omnira_speech.lib", "omnira_vault.lib"}
     try:
         home = Path.home()
         for item in bundle.rglob("*"):

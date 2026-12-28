@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'text_share_result.dart';
 
-const _channel = MethodChannel('dev.nextreader.app/share');
+const _channel = MethodChannel('dev.omnira.app/share');
 
 bool get supported => defaultTargetPlatform == TargetPlatform.android;
 

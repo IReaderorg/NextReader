@@ -39,7 +39,7 @@ def run(seconds=0):
 
 def stream(rows):
     return io.BytesIO(('ignored local device text\n'+''.join(
-        'I/flutter (123): NextReader render local '+json.dumps(row)+'\n' for row in rows
+        'I/flutter (123): Omnira render local '+json.dumps(row)+'\n' for row in rows
     )).encode())
 
 

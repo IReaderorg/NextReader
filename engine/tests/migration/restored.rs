@@ -1,5 +1,5 @@
 use super::legacy::{book, fixture};
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::{migration::open, restore::restore},
     domain::{
@@ -152,7 +152,7 @@ fn archives_keep_sparse_links_legacy_provenance_and_duplicate_protection_across_
     let backup = tmp.path().join("portable.nrb").display().to_string();
     let bytes = api::backup_library(db.clone()).expect("after migration");
     // The successful source check supplies a publication timestamp.
-    assert_eq!(&bytes[..12], b"NextReader\x1a\x0f");
+    assert_eq!(&bytes[..12], b"OmniraBook\x1a\x0f");
     std::fs::write(&backup, &bytes).expect("archive");
     let target = tmp.path().join("target.db").display().to_string();
     assert_eq!(
@@ -223,7 +223,7 @@ fn archives_keep_sparse_links_legacy_provenance_and_duplicate_protection_across_
 
 #[test]
 fn restored_sessions_match_the_original_chapter_after_reconnect_and_undo() {
-    use nextreader_engine::domain::statistics::ReadingSession;
+    use omnira_engine::domain::statistics::ReadingSession;
     let mut reversed = book("/harbour");
     reversed.chapters.swap(0, 1);
     let (tmp, db, path) = fixture(vec![reversed]);
@@ -276,7 +276,7 @@ fn restored_sessions_match_the_original_chapter_after_reconnect_and_undo() {
 
 #[test]
 fn detached_history_follows_the_original_legacy_key_through_reconnect_and_undo() {
-    use nextreader_engine::domain::statistics::ReadingSession;
+    use omnira_engine::domain::statistics::ReadingSession;
     let (tmp, src, original) = fixture(vec![book("/harbour")]);
     let mut other = book("/harbour");
     other.chapters[1].key = "/different".into();
@@ -346,7 +346,7 @@ fn detached_history_follows_the_original_legacy_key_through_reconnect_and_undo()
 
 #[test]
 fn detached_history_uses_the_linked_key_when_only_the_active_book_matches() {
-    use nextreader_engine::domain::statistics::ReadingSession;
+    use omnira_engine::domain::statistics::ReadingSession;
     let (tmp, src, path) = fixture(vec![book("/harbour")]);
     restore(&src, &path, true).expect("legacy");
     let id = api::list_books(src.clone()).expect("shelf")[0].id;
@@ -399,7 +399,7 @@ fn detached_history_uses_the_linked_key_when_only_the_active_book_matches() {
 
 #[test]
 fn detached_history_replaying_an_unchanged_added_chapter_after_undo_is_a_no_op() {
-    use nextreader_engine::domain::statistics::ReadingSession;
+    use omnira_engine::domain::statistics::ReadingSession;
     let (tmp, db, path) = fixture(vec![book("/harbour")]);
     restore(&db, &path, true).expect("legacy");
     let id = api::list_books(db.clone()).expect("shelf")[0].id;
@@ -438,7 +438,7 @@ fn detached_history_replaying_an_unchanged_added_chapter_after_undo_is_a_no_op()
     let file = archive.display().to_string();
     let plan = api::restore_backup_preview(db.clone(), file.clone()).expect("review unchanged");
     let peer = tmp.path().join("peer.db").display().to_string();
-    nextreader_engine::data::backup::restore(&peer, &file, true).expect("copy before continuing");
+    omnira_engine::data::backup::restore(&peer, &file, true).expect("copy before continuing");
     let saved = api::restore_backup_checked(db.clone(), file, plan.preview_id).expect("replay");
     assert_eq!((saved.added, saved.duplicates), (0, 1));
     assert_eq!(saved.warnings, plan.report.warnings);
@@ -447,7 +447,7 @@ fn detached_history_replaying_an_unchanged_added_chapter_after_undo_is_a_no_op()
     std::fs::write(&archive, api::backup_library(db.clone()).expect("updated")).expect("save");
     for apply in [false, true] {
         assert!(
-            nextreader_engine::data::backup::restore(&peer, &archive.display().to_string(), apply)
+            omnira_engine::data::backup::restore(&peer, &archive.display().to_string(), apply)
                 .expect_err("no key to authorize an extension")
                 .contains("session identifier")
         );
@@ -467,7 +467,7 @@ fn detached_history_replaying_an_unchanged_added_chapter_after_undo_is_a_no_op()
 
 #[test]
 fn ambiguous_old_urls_require_manual_matches_even_when_one_title_looks_right() {
-    use nextreader_engine::domain::migration::MigrationChoice;
+    use omnira_engine::domain::migration::MigrationChoice;
     let mut source = book("/harbour");
     source.source_id = i64::MIN;
     source.chapters[1].key = "https://ORIGINAL.example:443/one".into();

@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/features/reader/presentation/notebook/notebook.dart';
+import 'package:omnira/preview.dart';
 
 import 'reader/reader_controls.dart';
 
@@ -20,7 +20,7 @@ void main() {
         (title: 'Shore', text: 'Light over blue water.'),
       ]);
       await library.annotate(book.id, 1, 11, 15, 'blue', 'A color', 2);
-      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpWidget(Omnira(library: library));
       await tester.pumpAndSettle();
       Future<void> tap(Finder finder) async {
         await tester.tap(finder);

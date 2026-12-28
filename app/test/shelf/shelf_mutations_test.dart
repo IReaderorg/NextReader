@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_mutations.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_mutations.dart';
 
 class Writes implements ShelfMutations {
   final writes = <List<List<int>>>[];

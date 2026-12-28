@@ -10,8 +10,8 @@ use crate::domain::{
     linked::{LinkedChapter, LinkedDetails, MAX_CHAPTERS, parse_url},
     migration::{self, MigrationRepository, RefreshResult, RefreshTarget},
 };
-use nextreader_source_host::repository::{CatalogSession, SourceInstaller};
-use nextreader_source_sdk::protocol::{BookDetails, ChapterPage, SourceRequest, SourceResponse};
+use omnira_source_host::repository::{CatalogSession, SourceInstaller};
+use omnira_source_sdk::protocol::{BookDetails, ChapterPage, SourceRequest, SourceResponse};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
@@ -111,7 +111,7 @@ pub(super) fn execution_error(error: &str, origins: &[String], gui: bool) -> Str
         Some(_) => VERIFICATION.into(),
         None if error == "page.incomplete" => INVALID.into(),
         None if gui && error.starts_with("source.") => {
-            nextreader_source_host::runtime::guest_code(error).to_owned()
+            omnira_source_host::runtime::guest_code(error).to_owned()
         }
         None => UNAVAILABLE.into(),
     }
@@ -362,7 +362,7 @@ fn with_catalog<R>(
             publish(catalog, cursor, session)
         }
         Err(error) => {
-            if error.starts_with(nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER) {
+            if error.starts_with(omnira_source_host::webview::WEBVIEW_REQUIRED_MARKER) {
                 session.finish(&installer, &context)?;
             }
             Err(error)

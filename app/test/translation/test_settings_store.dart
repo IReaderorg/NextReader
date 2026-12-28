@@ -1,17 +1,17 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/translation/data/settings_store.dart';
-import 'package:nextreader/features/translation/domain/reading_rules.dart';
-import 'package:nextreader/features/translation/domain/translation_settings.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/translation/data/settings_store.dart';
+import 'package:omnira/features/translation/domain/reading_rules.dart';
+import 'package:omnira/features/translation/domain/translation_settings.dart';
 
 Future<SettingsStore> openRuleStore({
   int books = 1,
   Iterable<TextRule> rules = const [],
   void Function()? onChanged,
 }) async {
-  final directory = await Directory.systemTemp.createTemp('nextreader-rules-');
+  final directory = await Directory.systemTemp.createTemp('omnira-rules-');
   addTearDown(() => directory.delete(recursive: true));
   final path = '${directory.path}/library.db';
   final library = NativeLibrary(database: path);

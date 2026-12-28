@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/speech/domain/listening_book.dart';
-import 'package:nextreader/features/speech/domain/playback.dart';
-import 'package:nextreader/features/speech/domain/playback_controls.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
-import 'package:nextreader/features/translation/data/saved_translations_store.dart';
-import 'package:nextreader/features/translation/domain/saved_translation.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/speech/domain/listening_book.dart';
+import 'package:omnira/features/speech/domain/playback.dart';
+import 'package:omnira/features/speech/domain/playback_controls.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
+import 'package:omnira/features/translation/data/saved_translations_store.dart';
+import 'package:omnira/features/translation/domain/saved_translation.dart';
 
 import 'playback_test.dart' show TestSpeech;
 

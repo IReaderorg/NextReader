@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
+import 'package:omnira/design/chapter_body.dart';
 
 final class PaginationCancelled implements Exception {
   const PaginationCancelled();

@@ -145,9 +145,7 @@ impl Preview {
         )?;
         let (header, image) = stored.split_at_checked(8)?;
         let expires = u64::from_be_bytes(header.try_into().ok()?);
-        if fetch::now().ok()? >= expires
-            || !image.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
-        {
+        if fetch::now().ok()? >= expires || !image.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
             return None;
         }
         // Only the bounded, single-frame raster produced by reader_preview is

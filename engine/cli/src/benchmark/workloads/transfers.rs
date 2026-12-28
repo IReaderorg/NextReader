@@ -1,5 +1,5 @@
 use super::{Case, CliError, CliResult, Fixture, LOCAL_BOOK, Measurement, Sampler, verified};
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::{downloads::DownloadAction, shelf_query::MAX_PAGE},
 };
@@ -43,7 +43,7 @@ impl Sampler<'_> {
     }
 
     pub(super) fn backup(&self, fixture: &Fixture) -> CliResult<Measurement> {
-        let name = "NextReader-2026-12-19T150000123.nrb";
+        let name = "Omnira-2026-12-19T150000123.nrb";
         let directory = fixture.root().canonicalize()?;
         let grant = directory.to_str().ok_or_else(|| CliError::new("storage"))?;
         let path = directory.join(name);

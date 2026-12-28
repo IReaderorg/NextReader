@@ -3,13 +3,13 @@
 Use the CLI to exercise provider adapters with disposable examples. These checks cover protocol compatibility, errors and recovery. Live accounts, hosted infrastructure and external websites require separate verification.
 
 ```sh
-nextreader dev services start --json
-nextreader dev services status
-nextreader dev services stop
-nextreader --profile agent-a dev services start --preset rate-limit --ttl-seconds 120
-nextreader --profile agent-b dev services start --preset offline
-nextreader --profile agent-a dev services stop
-nextreader --profile agent-b dev services stop
+omnira dev services start --json
+omnira dev services status
+omnira dev services stop
+omnira --profile agent-a dev services start --preset rate-limit --ttl-seconds 120
+omnira --profile agent-b dev services start --preset offline
+omnira --profile agent-a dev services stop
+omnira --profile agent-b dev services stop
 ```
 
 Choose a separate `--profile` name per agent. A service uses the name as a namespace without opening or creating a library. The default name is `default`. Starting a second service in the same namespace returns `busy` (exit 5). A stopped or missing service reports `running: false`, including on a repeated stop. Use `--dry-run` to validate arguments without creating state or opening sockets.
@@ -74,5 +74,5 @@ Supabase routes require the `apikey` header set to `synthetic-public-key`. Use `
 
 ```sh
 cargo build --manifest-path engine/source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --release --locked
-cargo test --manifest-path engine/Cargo.toml --locked -p nextreader_cli --test services --jobs 2
+cargo test --manifest-path engine/Cargo.toml --locked -p omnira_cli --test services --jobs 2
 ```

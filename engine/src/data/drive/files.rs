@@ -130,7 +130,7 @@ impl RemoteFile {
         // Keep the provider's full timestamp precision, version and optional
         // digest inside the opaque revision. Missing fields are distinct.
         let mut hash = Sha256::new()
-            .chain_update(b"nextreader/drive/backup-choice/v1\0")
+            .chain_update(b"omnira/drive/backup-choice/v1\0")
             .chain_update(account);
         for field in [
             Some(&self.file.id),
@@ -411,13 +411,7 @@ fn upload_file(db: &str, transfer: &str, revision: Option<i64>) -> Result<DriveF
     job.check()?;
     Session::verify(db, &session.fingerprint)?;
     let date = time::OffsetDateTime::now_utc().date();
-    let file = send_upload(
-        db,
-        &job,
-        &session,
-        archive,
-        format!("NextReader-{date}.nrb"),
-    )?;
+    let file = send_upload(db, &job, &session, archive, format!("Omnira-{date}.nrb"))?;
     Session::verify(db, &session.fingerprint)?;
     Ok(file)
 }

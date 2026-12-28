@@ -1,5 +1,5 @@
 //! Guarded position writes share the legacy position/history transaction.
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::{Chapter, ReaderPosition},
 };

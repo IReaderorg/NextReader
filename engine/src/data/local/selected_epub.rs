@@ -230,7 +230,7 @@ fn capture(
         return Err(STORAGE.into());
     }
     let mut hash = Sha256::new()
-        .chain_update(b"nextreader/selected-epub/v1\0")
+        .chain_update(b"omnira/selected-epub/v1\0")
         .chain_update(id.to_be_bytes())
         .chain_update([selection.translated as u8, selection.include_images as u8]);
     field(&mut hash, indices.as_bytes());

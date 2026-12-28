@@ -6,7 +6,7 @@
 #include "flutter_window.h"
 #include "utils.h"
 
-static int RunNextReader();
+static int RunOmnira();
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
@@ -20,12 +20,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (FAILED(::RoInitialize(RO_INIT_SINGLETHREADED))) {
     return EXIT_FAILURE;
   }
-  const int result = RunNextReader();
+  const int result = RunOmnira();
   ::RoUninitialize();
   return result;
 }
 
-static int RunNextReader() {
+static int RunOmnira() {
   flutter::DartProject project(L"data");
 
   std::vector<std::string> command_line_arguments =

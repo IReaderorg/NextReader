@@ -1,5 +1,5 @@
 //! Public cleanup behavior, including the sparse links left by a source switch.
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::{
         downloads::{self, storage},
@@ -381,7 +381,7 @@ mod legacy;
 
 #[test]
 fn restored_text_stays_protected_through_relink_undo_and_backup() {
-    use nextreader_engine::domain::migration::MigrationDraft;
+    use omnira_engine::domain::migration::MigrationDraft;
     let (root, db, path) = legacy::fixture(vec![legacy::book("/harbour")]);
     let f = Fixture { root, db };
     api::restore_backup(f.db.clone(), path, true).expect("IReader restore");
@@ -444,7 +444,7 @@ fn restored_text_stays_protected_through_relink_undo_and_backup() {
     std::fs::write(&archive, api::backup_library(f.db.clone()).expect("backup"))
         .expect("test archive");
     api::restore_backup(restored.db.clone(), archive.display().to_string(), true)
-        .expect("NextReader restore");
+        .expect("Omnira restore");
 
     for library in [&f, &restored] {
         let report = storage::list(&library.db, None, 1).expect("protected and new chapters");

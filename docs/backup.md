@@ -23,7 +23,7 @@ archive to the client. The configured folder stays selected.
 
 Under **Sync & Cloud Backup → Local backups**, **Include book covers** controls
 stored images in manual archives, including Save As, folder saves and
-[`nextreader backup create`](engineering/transfer-cli.md). The default is on.
+[`omnira backup create`](engineering/transfer-cli.md). The default is on.
 Turning it off leaves source links in the archive and keeps the original
 images in your library. Google Drive backups still include stored covers.
 
@@ -36,7 +36,7 @@ permissions cannot start a schedule. The first file can be created as soon
 as you approve it. Android may defer subsequent runs, including when space
 is low. The default interval is 24 hours and the default limit is five files.
 
-Scheduled files go only to **Download/NextReader Backups** on the device's
+Scheduled files go only to **Download/Omnira Backups** on the device's
 primary shared storage. This is separate from the manual backup folder.
 These **unencrypted** files include books you add later, offline chapters,
 reading history and private notes. Anyone or any app with access to that
@@ -138,7 +138,7 @@ Matching uses the same digest as normal import. Two books with the same title an
 
 ## Recovering missing text
 
-In **Recover missing text**, choose a local Omnira or NextReader `.nrb`
+In **Recover missing text**, choose a local Omnira `.nrb`
 archive. Select the books to repair and review the number of chapters.
 This separate operation fills empty, unavailable chapters from text already
 in that backup. On Android approval stops scheduled backups.
@@ -240,7 +240,7 @@ preview. Text, bookmarks, notes and positions on duplicate books stay local.
 
 ## Format and limits
 
-The header contains the ASCII bytes `NextReader`, byte `0x1a` and a version byte. The exporter selects the lowest version that preserves the library. Older readers can reject unsupported versions before importing anything.
+The header contains the ASCII bytes `Omnira`, byte `0x1a` and a version byte. The exporter selects the lowest version that preserves the library. Older readers can reject unsupported versions before importing anything.
 
 | Version | Adds |
 | --- | --- |

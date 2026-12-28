@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/statistics/domain/statistics.dart';
-import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
+import 'package:omnira/features/statistics/domain/statistics.dart';
+import 'package:omnira/features/statistics/presentation/reading_hub.dart';
 
 /// The narrow toolbar and badge strips scroll horizontally. Only the vertical
 /// dashboard can reveal another lazy section.

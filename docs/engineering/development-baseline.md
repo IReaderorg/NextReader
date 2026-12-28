@@ -8,7 +8,7 @@ All times below are wall seconds from process invocation through exit. Cargo use
 
 | Check | Seconds | Conditions and result |
 | --- | ---: | --- |
-| Clean Rust engine build | 154.528 | `cargo build --offline --locked --jobs 2 -p nextreader_engine --lib`, 271 compiling entries |
+| Clean Rust engine build | 154.528 | `cargo build --offline --locked --jobs 2 -p omnira_engine --lib`, 271 compiling entries |
 | Warm no-change engine build | 1.145 | Median of five with no compiler events, range 0.898–4.342 |
 | Single-line engine edit | 6.699 | Private error constant changed in an isolated lab copy, dependencies warm. Reverting took 7.525. Disabling incremental took 18.271 for the edit. |
 | Cargo format | 1.361 | Entire workspace |
@@ -32,7 +32,7 @@ All times below are wall seconds from process invocation through exit. Cargo use
 
 ## Startup, memory and sizes
 
-Run `python -B tool/measure_startup.py engine/target/release/nextreader-server.exe --repeat 7` after building the release server. The probe launches its own headless process on an assigned loopback port, makes two list requests, verifies the empty synthetic database and discards it. Fresh process and fresh database with warm OS caches. Medians in milliseconds are computed separately for each column.
+Run `python -B tool/measure_startup.py engine/target/release/omnira-server.exe --repeat 7` after building the release server. The probe launches its own headless process on an assigned loopback port, makes two list requests, verifies the empty synthetic database and discards it. Fresh process and fresh database with warm OS caches. Medians in milliseconds are computed separately for each column.
 
 | Build | Temp directory | Launch to listen | First HTTP list including SQLite initialization | Warm list | Launch to first result |
 | --- | ---: | ---: | ---: | ---: | ---: |

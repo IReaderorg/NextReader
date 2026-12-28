@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     data::sync_config as settings,
     domain::sync_config::{SyncDefaults, SyncProject, SyncProjectInput, SyncSettingsPatch},
 };
@@ -188,7 +188,7 @@ fn clearing_bootstrap_projects_survives_reopen_without_resetting_network_prefere
 
 mod upgrade {
     use super::*;
-    use nextreader_engine::data::{
+    use omnira_engine::data::{
         kv::{self, KvEntry, LegacySource},
         sqlite::{SCHEMA_VERSION, evict_path},
     };
@@ -506,7 +506,7 @@ fn a_failed_project_write_rolls_back_settings_and_all_role_credentials() {
 
 #[test]
 fn incomplete_build_defaults_leave_local_preferences_editable_and_never_change_existing_projects() {
-    use nextreader_engine::data::kv::{self, KvEntry, LegacySource};
+    use omnira_engine::data::kv::{self, KvEntry, LegacySource};
     let temp = tempfile::tempdir().expect("library");
     let malformed = SyncDefaults {
         projects: vec![

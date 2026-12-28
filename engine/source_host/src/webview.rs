@@ -1,5 +1,5 @@
 use crate::cookies::StoredCookie;
-use nextreader_source_sdk::protocol::{HostHttpResponse, HostWebViewRequest};
+use omnira_source_sdk::protocol::{HostHttpResponse, HostWebViewRequest};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 /// that the platform has not provided yet. The payload after the marker is the
 /// JSON-encoded [`HostWebViewRequest`] so the UI can open the exact URL (and wait
 /// selector) the source needs.
-pub const WEBVIEW_REQUIRED_MARKER: &str = "NEXTREADER_WEBVIEW_REQUIRED:";
+pub const WEBVIEW_REQUIRED_MARKER: &str = "OMNIRA_WEBVIEW_REQUIRED:";
 
 const MAX_CACHED_PAGES: usize = 64;
 const DEFAULT_PAGE_TTL: Duration = Duration::from_secs(15 * 60);

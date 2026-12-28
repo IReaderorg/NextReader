@@ -6,8 +6,8 @@ mod selector;
 mod target;
 mod workspace;
 
-use nextreader_source_host::protocol::ABI_VERSION;
-use nextreader_source_host::repository::{is_valid_source_id, read_module};
+use omnira_source_host::protocol::ABI_VERSION;
+use omnira_source_host::repository::{is_valid_source_id, read_module};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -15,7 +15,7 @@ use std::io::Read;
 use std::path::Path;
 
 type Result<T> = std::result::Result<T, &'static str>;
-const USAGE: &str = "invalid arguments. See nextreader-source --help";
+const USAGE: &str = "invalid arguments. See omnira-source --help";
 const COMMANDS: &[&str] = &[
     "new", "build", "test", "inspect", "compare", "run", "package", "validate", "selector", "docs",
     "popular", "search", "details", "chapters", "chapter",
@@ -31,16 +31,16 @@ pub(super) fn dispatch(args: &[String]) -> Option<Result<()>> {
         "--version" | "-V" => {
             let version = env!("CARGO_PKG_VERSION");
             match rest {
-                [] => println!("nextreader-source {version}"),
+                [] => println!("omnira-source {version}"),
                 [flag] if flag == "--json" => println!(
                     "{}",
                     json!({
-                        "name":"nextreader-source","version":version,"protocol":1,
+                        "name":"omnira-source","version":version,"protocol":1,
                         "abi":ABI_VERSION,"commands":COMMANDS,"packageVariants":1,
-                        "hostContracts": nextreader_source_host::capabilities::SUPPORTED.iter()
+                        "hostContracts": omnira_source_host::capabilities::SUPPORTED.iter()
                             .map(|(id, version)| json!({
                                 "id": id, "version": version,
-                                "requires":nextreader_source_host::capabilities::prerequisites(id, *version)
+                                "requires":omnira_source_host::capabilities::prerequisites(id, *version)
                                     .iter().map(|(name, v)| json!({"id":name,"version":v})).collect::<Vec<_>>(),
                             }))
                             .collect::<Vec<_>>(),

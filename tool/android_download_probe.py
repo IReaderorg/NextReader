@@ -18,7 +18,7 @@ from android_probe_host import (
 )
 import owned_files
 
-ACTIVITY = PACKAGE + "/dev.nextreader.app.MainActivity"
+ACTIVITY = PACKAGE + "/dev.omnira.app.MainActivity"
 CHAPTERS = 96
 MAX_WASM = 8 * 1024 * 1024
 STAGES = frozenset(("profile", "engine", "fixture", "handoff", "library", "scheduling",
@@ -164,7 +164,7 @@ def boot_stage(adb, run):
             return "unknown"
         line = (
             f"logcat -d --pid={pid.decode()} -v raw -s flutter:I '*:S' | "
-            f"sed -n 's/^NextReader jobs {run} \\([a-z]*\\)$/\\1/p' | tail -n 1"
+            f"sed -n 's/^Omnira jobs {run} \\([a-z]*\\)$/\\1/p' | tail -n 1"
         )
         stage = adb("shell", "-T", "sh", "-c", shlex.quote(line)).strip()
         return next((key for key in BOOT if key.encode() == stage), "unknown")
@@ -190,7 +190,7 @@ def fixture():
 def _handoff(record, digest, remaining):
     require(type(remaining) is int and 32 <= remaining < CHAPTERS)
     return {
-        "tag": "nextreader.download-stopped.v1", "apk": record["sha256"],
+        "tag": "omnira.download-stopped.v1", "apk": record["sha256"],
         "run": record["identity"]["owner"], "fixture": digest, "remaining": remaining,
     }
 

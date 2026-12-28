@@ -4,15 +4,15 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/downloads/download_services.dart';
-import 'package:nextreader/features/downloads/domain/source_covers.dart';
-import 'package:nextreader/features/downloads/domain/source_library.dart';
-import 'package:nextreader/features/library/presentation/book_cover.dart';
-import 'package:nextreader/features/security/presentation/covered_art.dart';
-import 'package:nextreader/features/sources/domain/registry.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/sources/presentation/catalog_cover.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/features/downloads/download_services.dart';
+import 'package:omnira/features/downloads/domain/source_covers.dart';
+import 'package:omnira/features/downloads/domain/source_library.dart';
+import 'package:omnira/features/library/presentation/book_cover.dart';
+import 'package:omnira/features/security/presentation/covered_art.dart';
+import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/presentation/catalog_cover.dart';
+import 'package:omnira/preview.dart';
 
 import '../sources/fixtures.dart';
 import 'queue_probe.dart' show QueueProbe;

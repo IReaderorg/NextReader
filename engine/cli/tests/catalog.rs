@@ -1,5 +1,5 @@
 //! End-to-end catalog commands against isolated SQLite libraries only.
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::dev_fixture::{self, Recipe},
     domain::{
@@ -47,13 +47,13 @@ impl Library {
     }
 
     fn call(&self, args: &[&str], expected: i32) -> Value {
-        let run = Command::new(env!("CARGO_BIN_EXE_nextreader"))
+        let run = Command::new(env!("CARGO_BIN_EXE_omnira"))
             .arg("--data-dir")
             .arg(self.0.path())
             .args(["--json", "--quiet"])
             .args(args)
             .output()
-            .expect("run nextreader");
+            .expect("run omnira");
         assert_eq!(run.status.code(), Some(expected), "{args:?} {run:?}");
         let mut envelope: Value = serde_json::from_slice(&run.stdout).expect("one JSON object");
         assert_eq!(envelope["ok"], expected == 0);
@@ -499,9 +499,9 @@ fn loopback_catalog_pages_and_preview_match_the_local_transport() {
         &["quotes", "list"],
     ];
     let local: Vec<_> = cases.iter().map(|args| lib.ok(args)).collect();
-    let mut config = nextreader_server::ServerConfig::new(lib.0.path());
+    let mut config = omnira_server::ServerConfig::new(lib.0.path());
     config.bind = "127.0.0.1:0".to_owned();
-    let server = nextreader_server::start(config).expect("loopback server");
+    let server = omnira_server::start(config).expect("loopback server");
     for (args, expected) in cases.iter().zip(local) {
         let mut remote = vec!["--mode", "server"];
         remote.extend_from_slice(args);
@@ -513,18 +513,17 @@ fn loopback_catalog_pages_and_preview_match_the_local_transport() {
 
 #[test]
 fn app_lock_is_rechecked_for_both_transports_and_raw_values_are_redacted() {
-    use nextreader_server::{ServerConfig, start};
+    use omnira_server::{ServerConfig, start};
     let lib = Library::new();
     let path = lib.0.path().join("vault.json");
     let store = |kind: &str| {
         let value = serde_json::json!({"version":1,"kind":kind,
             "verifier":(kind!="off").then_some("Private note"),"timeout":"immediate",
             "covers":false,"adultLock":false,"device":false,"secure":false});
-        let vault =
-            serde_json::json!({"nextreader_lock":{"nextreader.privacy.v1":value.to_string()}});
+        let vault = serde_json::json!({"omnira_lock":{"omnira.privacy.v1":value.to_string()}});
         std::fs::write(
             &path,
-            nextreader_engine::data::credentials::dpapi::protect_vault_bytes(
+            omnira_engine::data::credentials::dpapi::protect_vault_bytes(
                 vault.to_string().as_bytes(),
             )
             .expect("synthetic application vault"),

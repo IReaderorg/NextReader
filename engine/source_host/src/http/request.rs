@@ -160,7 +160,7 @@ impl Request {
             None => None,
         };
         let mut headers: Vec<_> = req.headers.into_iter().collect();
-        headers.push(("user-agent".into(), "NextReader/1".into()));
+        headers.push(("user-agent".into(), "Omnira/1".into()));
         headers.push(("accept-encoding".into(), "identity".into()));
         let body = if let Some(body) = req.body {
             let (kind, data) = body.encode(raw)?;

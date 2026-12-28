@@ -4,7 +4,7 @@ use crate::protocol::{HostHttpRequest, HostHttpResponse, HostWebViewRequest};
 mod ffi {
     use crate::protocol::unpack_ptr_len;
 
-    #[link(wasm_import_module = "nextreader_host")]
+    #[link(wasm_import_module = "omnira_host")]
     unsafe extern "C" {
         pub fn http_request(ptr: i32, len: i32) -> i64;
         pub fn webview_fetch(ptr: i32, len: i32) -> i64;
@@ -18,7 +18,7 @@ mod ffi {
         pub fn setting_set(key_ptr: i32, key_len: i32, val_ptr: i32, val_len: i32) -> i32;
     }
 
-    /// Takes ownership of a buffer previously allocated by the host calling `nextreader_alloc`.
+    /// Takes ownership of a buffer previously allocated by the host calling `omnira_alloc`.
     pub unsafe fn take_guest_bytes(packed: i64) -> Vec<u8> {
         let (ptr, len) = unpack_ptr_len(packed);
         if ptr == 0 || len <= 0 {

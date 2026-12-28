@@ -16,7 +16,7 @@ use std::{
 
 static SDK: OnceLock<(JavaVM, GlobalRef)> = OnceLock::new();
 
-#[unsafe(export_name = "Java_dev_nextreader_app_translation_DeviceTranslation_bindNative")]
+#[unsafe(export_name = "Java_dev_omnira_app_translation_DeviceTranslation_bindNative")]
 pub extern "system" fn bind(env: JNIEnv<'_>, owner: JObject<'_>) -> jboolean {
     if let (Ok(vm), Ok(reference)) = (env.get_java_vm(), env.new_global_ref(owner)) {
         let _ = SDK.set((vm, reference));
@@ -98,7 +98,7 @@ fn run(
     }
     let batch = env.call_method(
         sdk.as_obj(), "begin",
-        "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Z)Ldev/nextreader/app/translation/DeviceBatch;",
+        "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Z)Ldev/omnira/app/translation/DeviceBatch;",
         &[JValue::Object(&from), JValue::Object(&to), JValue::Object(&inputs),
           JValue::Bool(u8::from(server.provider == "geminiNano"))],
     ).and_then(|v| v.l()).map_err(unavailable)?;

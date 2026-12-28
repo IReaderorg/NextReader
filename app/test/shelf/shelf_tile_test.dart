@@ -4,16 +4,16 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
-import 'package:nextreader/features/library/presentation/book_cover.dart';
-import 'package:nextreader/features/library/presentation/book_tile.dart';
-import 'package:nextreader/features/library/presentation/shelf_tile.dart';
-import 'package:nextreader/features/security/presentation/covered_art.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/features/library/presentation/book_cover.dart';
+import 'package:omnira/features/library/presentation/book_tile.dart';
+import 'package:omnira/features/library/presentation/shelf_tile.dart';
+import 'package:omnira/features/security/presentation/covered_art.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
 
 class _Covers extends PreviewLibrary {
   _Covers() : super(empty: true);

@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/speech/data/listening_store.dart';
-import 'package:nextreader/features/speech/domain/listening_preferences.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
-import 'package:nextreader/features/speech/domain/speech_server.dart';
-import 'package:nextreader/features/speech/domain/voices.dart';
-import 'package:nextreader/features/speech/presentation/listening_settings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/speech/data/listening_store.dart';
+import 'package:omnira/features/speech/domain/listening_preferences.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/domain/speech_server.dart';
+import 'package:omnira/features/speech/domain/voices.dart';
+import 'package:omnira/features/speech/presentation/listening_settings.dart';
+import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'playback_test.dart' show TestSpeech;

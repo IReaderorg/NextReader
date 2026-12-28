@@ -1,17 +1,17 @@
 //! Both guests use ABI 1. Compare release 1 with release 1 unless the candidate
-//! is explicitly selected with NEXTREADER_TEST_RELEASE=2. Installation uses an
+//! is explicitly selected with OMNIRA_TEST_RELEASE=2. Installation uses an
 //! empty origin policy and catalog execution uses the socket-free transport below.
 use super::{LinkedChapter, LinkedDetails, PathBuf, WasmSourceHost, api, read_module};
-use nextreader_engine::data::wasm_sources::{WasmInstalledSource, WasmSourceSelection};
-use nextreader_engine::domain::annotations::AnnotationDraft;
-use nextreader_source_host::{
+use omnira_engine::data::wasm_sources::{WasmInstalledSource, WasmSourceSelection};
+use omnira_engine::domain::annotations::AnnotationDraft;
+use omnira_source_host::{
     http::{HttpTransport, RawHttpResponse},
     policy::NetworkPolicy,
     repository::{SourceInstaller, manifest_origins},
     runtime::{SourceContext, sha256_hex},
     webview::WebViewChallengeCache,
 };
-use nextreader_source_sdk::protocol::SourceManifest;
+use omnira_source_sdk::protocol::SourceManifest;
 use std::{fs, path::Path, sync::Arc, time::Duration};
 use url::Url;
 
@@ -25,7 +25,7 @@ struct Guest {
 }
 
 const TEST: Guest = Guest {
-    id: "org.nextreader.testsource",
+    id: "org.omnira.testsource",
     file: "source_en_testsource.wasm",
     book: "/book/lanterns-of-the-salt-sea",
     first: [
@@ -35,7 +35,7 @@ const TEST: Guest = Guest {
     count: 5,
 };
 const HTML: Guest = Guest {
-    id: "org.nextreader.en.freewebnovel",
+    id: "org.omnira.en.freewebnovel",
     file: "source_en_freewebnovel.wasm",
     book: "/novel/7",
     first: ["/chapter/1", "/chapter/2"],
@@ -186,14 +186,14 @@ const OFFLINE: &str = "Sample offline chapter.";
 const SETTING: &str = "upgrade-test-order";
 
 fn exercise(guest: Guest, other: Guest) {
-    let release = match std::env::var_os("NEXTREADER_TEST_RELEASE") {
+    let release = match std::env::var_os("OMNIRA_TEST_RELEASE") {
         None => 1,
         Some(value) if value == "2" => 2,
-        _ => panic!("leave NEXTREADER_TEST_RELEASE unset or set it to 2"),
+        _ => panic!("leave OMNIRA_TEST_RELEASE unset or set it to 2"),
     };
-    let original = load("NEXTREADER_ORIGINAL_WASM_DIR", guest);
-    let replacement = load("NEXTREADER_TEST_WASM_DIR", guest);
-    let peer_bytes = load("NEXTREADER_ORIGINAL_WASM_DIR", other);
+    let original = load("OMNIRA_ORIGINAL_WASM_DIR", guest);
+    let replacement = load("OMNIRA_TEST_WASM_DIR", guest);
+    let peer_bytes = load("OMNIRA_ORIGINAL_WASM_DIR", other);
     let host = WasmSourceHost::new(
         Arc::new(Documents),
         Arc::new(WebViewChallengeCache::default()),
@@ -425,13 +425,13 @@ fn exercise(guest: Guest, other: Guest) {
 }
 
 #[test]
-#[ignore = "requires both original guests in NEXTREADER_ORIGINAL_WASM_DIR and the selected replacement in NEXTREADER_TEST_WASM_DIR"]
+#[ignore = "requires both original guests in OMNIRA_ORIGINAL_WASM_DIR and the selected replacement in OMNIRA_TEST_WASM_DIR"]
 fn testsource_upgrade_reopen_and_rollback() {
     exercise(TEST, HTML);
 }
 
 #[test]
-#[ignore = "requires both original guests in NEXTREADER_ORIGINAL_WASM_DIR and the selected replacement in NEXTREADER_TEST_WASM_DIR"]
+#[ignore = "requires both original guests in OMNIRA_ORIGINAL_WASM_DIR and the selected replacement in OMNIRA_TEST_WASM_DIR"]
 fn freewebnovel_upgrade_reopen_and_rollback() {
     exercise(HTML, TEST);
 }

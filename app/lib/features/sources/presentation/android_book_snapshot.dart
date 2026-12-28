@@ -6,7 +6,7 @@ import '../domain/public_book_page.dart';
 import 'book_snapshot_session.dart';
 import 'book_web_view.dart';
 
-const _viewType = 'dev.nextreader.app/book_snapshot';
+const _viewType = 'dev.omnira.app/book_snapshot';
 
 OpenBookWebView androidBookSnapshot(PublicBookPagePort port) => (target) async {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {

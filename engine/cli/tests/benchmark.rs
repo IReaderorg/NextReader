@@ -3,10 +3,10 @@ use serde_json::Value;
 use std::{fs, path::Path, process::Command};
 
 fn run(dir: &Path, args: &[&str], exit: i32) -> Value {
-    let output = Command::new(env!("CARGO_BIN_EXE_nextreader"))
+    let output = Command::new(env!("CARGO_BIN_EXE_omnira"))
         .current_dir(dir)
-        .env("NEXTREADER_DATA_DIR", dir.join("do-not-open"))
-        .env("NEXTREADER_DEV_HOME", dir.join("unused-dev-home"))
+        .env("OMNIRA_DATA_DIR", dir.join("do-not-open"))
+        .env("OMNIRA_DEV_HOME", dir.join("unused-dev-home"))
         .args(["--json", "--quiet", "benchmark"])
         .args(args)
         .output()
@@ -23,7 +23,7 @@ fn run(dir: &Path, args: &[&str], exit: i32) -> Value {
             "before dawn",
             "127.0.0.1",
             "terminal",
-            "NextReader-Instance",
+            "Omnira-Instance",
             dir.file_name().expect("test name").to_str().expect("text"),
         ] {
             assert!(!text.contains(private), "leaked data");

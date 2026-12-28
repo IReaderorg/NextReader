@@ -83,7 +83,7 @@ abstract interface class VariantInstaller {
 }
 
 /// Unified contract for external Rust WebAssembly source management and execution.
-/// Native platforms delegate to `nextreader_source_host` (`wasmi`) via FFI;
+/// Native platforms delegate to `omnira_source_host` (`wasmi`) via FFI;
 /// the Chrome preview uses an empty in-memory stub with zero hardcoded sources.
 abstract interface class WasmSourceBackend
     implements SourceRepository, WasmSourceActions, OrderedCatalog {

@@ -20,7 +20,7 @@ fn original() -> LinkedDetails {
     LinkedDetails {
         genres: None,
         publication_status: None,
-        source_id: "org.nextreader.testsource".into(),
+        source_id: "org.omnira.testsource".into(),
         book_url: "https://books.example/story".into(),
         title: "Original".into(),
         author: "Author".into(),

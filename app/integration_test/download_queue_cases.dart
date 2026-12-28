@@ -1,12 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/downloads/data/engine_downloads.dart';
-import 'package:nextreader/features/downloads/domain/downloads.dart';
-import 'package:nextreader/features/library/domain/library.dart'
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/downloads/data/engine_downloads.dart';
+import 'package:omnira/features/downloads/domain/downloads.dart';
+import 'package:omnira/features/library/domain/library.dart'
     show BackupNoticeKind;
-import 'package:nextreader/features/sources/domain/source.dart' show Source;
+import 'package:omnira/features/sources/domain/source.dart' show Source;
 
 void downloadQueueTests() {
   group('Durable download queue', () {
@@ -34,7 +34,7 @@ void downloadQueueTests() {
     }
 
     setUp(() async {
-      root = await Directory.systemTemp.createTemp('nextreader-queue-');
+      root = await Directory.systemTemp.createTemp('omnira-queue-');
       addTearDown(() => root.delete(recursive: true));
       library = open('library');
       queue = store(library);

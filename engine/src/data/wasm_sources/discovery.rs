@@ -13,7 +13,7 @@ use crate::{
     data::{telemetry::Layer, trace_scope},
     domain::discovery::{DiscoveryPage, DiscoveryRequest, DiscoverySchema},
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     discovery::{Query, Request, Response, Schema},
     webview::WEBVIEW_REQUIRED_MARKER,
 };

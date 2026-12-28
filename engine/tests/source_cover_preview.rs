@@ -1,4 +1,4 @@
-use nextreader_engine::data::wasm_sources::source_cover_preview;
+use omnira_engine::data::wasm_sources::source_cover_preview;
 
 #[test]
 fn unavailable_installation_cannot_echo_private_data_or_create_state() {

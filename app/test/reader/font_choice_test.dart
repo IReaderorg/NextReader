@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/reader/domain/reader_font.dart';
-import 'package:nextreader/features/reader/domain/reader_fonts.dart';
-import 'package:nextreader/features/reader/presentation/reader_font_choice.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/reader/domain/reader_font.dart';
+import 'package:omnira/features/reader/domain/reader_fonts.dart';
+import 'package:omnira/features/reader/presentation/reader_font_choice.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/features/reader/presentation/preferences_sheet.dart';
+import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Files implements ReaderFontRepository {
@@ -49,18 +49,18 @@ void main() {
     final theme = ReaderDesign.theme(settings.palette, Brightness.light);
     const prose = [
       'NotoNaskhArabic',
-      'NextReader UI Bengali',
-      'NextReader UI Devanagari',
-      'NextReader UI Malayalam',
-      'NextReader UI Tamil',
-      'NextReader UI Sinhala',
-      'NextReader UI Thai',
+      'Omnira UI Bengali',
+      'Omnira UI Devanagari',
+      'Omnira UI Malayalam',
+      'Omnira UI Tamil',
+      'Omnira UI Sinhala',
+      'Omnira UI Thai',
     ];
     const regional = [
-      'NextReader UI JP',
-      'NextReader UI KR',
-      'NextReader UI SC',
-      'NextReader UI TC',
+      'Omnira UI JP',
+      'Omnira UI KR',
+      'Omnira UI SC',
+      'Omnira UI TC',
     ];
     expect(theme.textTheme.bodyMedium!.fontFamily, 'Roboto');
     for (final style in [

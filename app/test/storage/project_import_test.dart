@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/features/storage/domain/personal_sync.dart';
-import 'package:nextreader/features/storage/domain/sync_config.dart';
-import 'package:nextreader/features/storage/presentation/community_server.dart';
-import 'package:nextreader/features/storage/presentation/personal_panel.dart';
-import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/app_services.dart';
+import 'package:omnira/features/storage/domain/personal_sync.dart';
+import 'package:omnira/features/storage/domain/sync_config.dart';
+import 'package:omnira/features/storage/presentation/community_server.dart';
+import 'package:omnira/features/storage/presentation/personal_panel.dart';
+import 'package:omnira/features/storage/presentation/sync_backup_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'cloud_fixture.dart';
 import 'sync_config_fixture.dart';

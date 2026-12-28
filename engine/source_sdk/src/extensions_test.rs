@@ -12,7 +12,7 @@ fn actions() -> Vec<Action> {
 #[test]
 fn additive_fields_leave_v1_manifest_readable() {
     let manifest = SourceManifest {
-        id: "org.nextreader.en.freewebnovel".into(),
+        id: "org.omnira.en.freewebnovel".into(),
         name: "FreeWebNovel".into(),
         lang: "en".into(),
         version: 1,

@@ -1,14 +1,14 @@
 //! Run the same public host operations against two compiled ABI 1 modules.
 //! No fixture has a network fallback. Keep guest bytes and headers out of panics.
 use super::{BOOK, DETAILS, Pages, expect_challenge, expect_code, filter, verified_fixture};
-use nextreader_source_host::{
+use omnira_source_host::{
     cookies::CookieJar,
     http::{HttpBroker, HttpTransport, RawHttpResponse},
     policy::NetworkPolicy,
     runtime::{SourceContext, WasmSourceHost},
     webview::{WebViewChallengeCache, WebViewFetcher, WebViewResult},
 };
-use nextreader_source_sdk::protocol::{HostHttpRequest, HostWebViewRequest, SourceManifest};
+use omnira_source_sdk::protocol::{HostHttpRequest, HostWebViewRequest, SourceManifest};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 use std::time::Duration;
 use url::Url;

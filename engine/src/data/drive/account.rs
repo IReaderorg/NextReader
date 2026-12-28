@@ -93,7 +93,7 @@ impl Session {
             &tokens.grant
         };
         Ok(Sha256::new()
-            .chain_update(b"nextreader/drive/manifest/v1\0")
+            .chain_update(b"omnira/drive/manifest/v1\0")
             .chain_update(grant.as_bytes())
             .finalize()
             .into())

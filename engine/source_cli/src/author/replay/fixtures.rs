@@ -1,10 +1,10 @@
 use super::{Reply, operations::Command};
 use crate::author::{Result, read};
-use nextreader_source_host::http::{Url, redirect_target};
-use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
-use nextreader_source_host::protocol::{HostWebViewRequest, SourceRequest};
-use nextreader_source_host::repository::is_valid_source_id;
-use nextreader_source_host::runtime::guest_code;
+use omnira_source_host::http::{Url, redirect_target};
+use omnira_source_host::policy::{NetworkPolicy, validate_public_https_url};
+use omnira_source_host::protocol::{HostWebViewRequest, SourceRequest};
+use omnira_source_host::repository::is_valid_source_id;
+use omnira_source_host::runtime::guest_code;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};
 use std::path::Path;
@@ -50,7 +50,7 @@ impl Rendered {
         let html = value["html"]
             .as_str()
             .filter(|s| {
-                s.len() <= nextreader_source_host::page::MAX_BYTES
+                s.len() <= omnira_source_host::page::MAX_BYTES
                     && !s.trim().is_empty()
                     && !s.contains('\0')
             })

@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/features/library/domain/notebook.dart';
-import 'package:nextreader/features/reader/domain/reader_options.dart';
-import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
-import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/features/library/domain/notebook.dart';
+import 'package:omnira/features/reader/domain/reader_options.dart';
+import 'package:omnira/features/reader/presentation/notebook/notebook.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation.dart';
+import 'package:omnira/settings.dart';
 
 import '../notebook/memory_notebook.dart';
 

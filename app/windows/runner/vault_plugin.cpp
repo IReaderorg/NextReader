@@ -5,7 +5,7 @@
 #include <string>
 #include <utility>
 
-namespace nextreader {
+namespace omnira {
 namespace {
 using Value = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
@@ -29,7 +29,7 @@ VaultPlugin::VaultPlugin(flutter::BinaryMessenger* messenger,
                          std::filesystem::path file)
     : store_(std::move(file)),
       channel_(std::make_unique<flutter::MethodChannel<Value>>(
-          messenger, "dev.nextreader.app/vault",
+          messenger, "dev.omnira.app/vault",
           &flutter::StandardMethodCodec::GetInstance())) {
   channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<Value>& call,
@@ -166,4 +166,4 @@ void VaultPlugin::HandleCall(
   result->Error("vault_io", "Failed to access Windows DPAPI vault.");
 }
 
-}  // namespace nextreader
+}  // namespace omnira

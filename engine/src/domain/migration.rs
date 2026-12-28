@@ -540,7 +540,7 @@ fn fingerprint(
     chapters: &[ChapterIdentity],
 ) -> String {
     let mut hash = Sha256::new();
-    hash.update(b"nextreader/migration/v2\0");
+    hash.update(b"omnira/migration/v2\0");
     hash.update(draft.book_id.to_be_bytes());
     hash.update(revision.to_be_bytes());
     hash.update(publication.0.to_be_bytes());

@@ -1,7 +1,7 @@
 use crate::domain::app_updates::{ReleaseCheck, version};
 use std::time::Duration;
 
-const LATEST: &str = "https://api.github.com/repos/IReaderorg/NextReader/releases/latest";
+const LATEST: &str = "https://api.github.com/repos/IReaderorg/Omnira/releases/latest";
 
 #[derive(serde::Deserialize)]
 struct Release {
@@ -23,7 +23,7 @@ pub fn check(current_version: &str, approved: bool) -> Result<ReleaseCheck, Stri
         LATEST,
         &[
             ("Accept", "application/vnd.github+json"),
-            ("User-Agent", "NextReader"),
+            ("User-Agent", "Omnira"),
         ],
         None,
         1024 * 1024,

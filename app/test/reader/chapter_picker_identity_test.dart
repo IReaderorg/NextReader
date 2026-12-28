@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_list.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/chapter_drawer.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/chapter_list.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/chapter_drawer.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import '../l10n/feature_locale.dart';
 

@@ -112,7 +112,7 @@ fn copies_are_independently_writable_and_cannot_replace_an_existing_profile() {
 
 #[test]
 fn restores_expected_damaged_historical_offline_interrupted_and_reader_states() {
-    use nextreader_engine::{data::kv, domain::downloads::DownloadState};
+    use omnira_engine::{data::kv, domain::downloads::DownloadState};
     let home = Home::new();
     for preset in [
         "empty",
@@ -138,7 +138,7 @@ fn restores_expected_damaged_historical_offline_interrupted_and_reader_states() 
             "migration" => assert_eq!(copy["database"]["schemaVersion"], 5),
             "corrupted" => assert_eq!(
                 fs::read(&db).expect("malformed fixture"),
-                b"NextReader synthetic recovery fixture\n"
+                b"Omnira synthetic recovery fixture\n"
             ),
             "offline" => {
                 let sync = api::cloud_load(db.clone(), "fixture".into()).expect("pending sync");

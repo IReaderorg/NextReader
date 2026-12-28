@@ -1,6 +1,6 @@
 use super::{RESPONSE, response};
 use crate::author::replay::Offline;
-use nextreader_source_host::{
+use omnira_source_host::{
     cookies::CookieJar, http::HttpBroker, policy::NetworkPolicy, protocol::HostHttpRequest,
 };
 use serde_json::{Value, json};

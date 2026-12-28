@@ -9,7 +9,7 @@ use super::{
     Build, DENIED, HLS_MIME, INVALID, Info, Kind, LIMIT, MAX_DEPTH, MAX_FILES, MAX_TRACKS, Output,
     STALE, Track, UNSUPPORTED, Url, index, sha256_hex, token,
 };
-use nextreader_source_host::utilities::hls_attributes;
+use omnira_source_host::utilities::hls_attributes;
 use std::collections::HashMap;
 use std::fmt::Write;
 

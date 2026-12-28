@@ -1,10 +1,10 @@
 //! The server negotiates its own ephemeral endpoint. Only disposable data
 //! crosses this real process and loopback HTTP boundary.
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::dev_fixture::{self, Recipe},
 };
-use nextreader_server::{ServerConfig, start};
+use omnira_server::{ServerConfig, start};
 use serde_json::Value;
 use std::process::Command;
 
@@ -14,7 +14,7 @@ fn cli_database_summary_agrees_with_a_live_server_on_the_selected_data_directory
     let recipe = Recipe::custom(2, 6, 1, 42).expect("recipe");
     dev_fixture::seed(dir.path(), recipe, || false).expect("fixture");
     let read = |mode: &str| {
-        let response = Command::new(env!("CARGO_BIN_EXE_nextreader"))
+        let response = Command::new(env!("CARGO_BIN_EXE_omnira"))
             .args(["--mode", mode, "--data-dir"])
             .arg(dir.path())
             .args(["--json", "database", "info"])
@@ -35,9 +35,9 @@ fn cli_database_summary_agrees_with_a_live_server_on_the_selected_data_directory
     assert_eq!(read("server"), local);
     // A real, healthy server without the selected launcher identity must fail
     // reuse. The same endpoint remains available for regular CLI calls.
-    let probe = Command::new(env!("CARGO_BIN_EXE_nextreader"))
+    let probe = Command::new(env!("CARGO_BIN_EXE_omnira"))
         .env(
-            "NEXTREADER_EXPECT_WORKSPACE",
+            "OMNIRA_EXPECT_WORKSPACE",
             format!("{}:{}", server.addr.port(), "1".repeat(64)),
         )
         .args(["--mode", "server", "--data-dir"])

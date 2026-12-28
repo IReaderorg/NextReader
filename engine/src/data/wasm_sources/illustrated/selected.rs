@@ -14,7 +14,7 @@ use crate::{
         IllustratedChapterOpen, IllustratedChapterRequest, IllustratedPlan, IllustratedProgress,
     },
 };
-use nextreader_source_host::repository::SourceFeatures;
+use omnira_source_host::repository::SourceFeatures;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::sync::{Arc, Mutex};
 
@@ -67,14 +67,14 @@ fn linked(
     let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
     let tx = library.connection().transaction().map_err(|_| STORAGE)?;
     tx.query_row(
-            "SELECT 1 FROM linked_books
+        "SELECT 1 FROM linked_books
              WHERE book_id=?1 AND source_id=?2 AND book_url=?3",
-            params![book_id, source, request.book_url],
-            |_| Ok(()),
-        )
-        .optional()
-        .map_err(|_| STORAGE)?
-        .ok_or(STALE)?;
+        params![book_id, source, request.book_url],
+        |_| Ok(()),
+    )
+    .optional()
+    .map_err(|_| STORAGE)?
+    .ok_or(STALE)?;
     let position = crate::data::reading::position::current(&tx, book_id).map_err(|_| STALE)?;
     let link = Link {
         book_id,

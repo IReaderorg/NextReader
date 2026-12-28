@@ -3,11 +3,11 @@ use super::{
 };
 use crate::{CliError, CliResult, Context};
 use clap::{Args, Subcommand};
-use nextreader_engine::domain::collection_page::{
+use omnira_engine::domain::collection_page::{
     ChapterConstraint, ChapterEntry, ChapterFilter, ChapterOrder, ChapterPage, ChapterQuery,
     MAX_HEADING_BYTES, MAX_TEXT_BYTES,
 };
-use nextreader_engine::domain::{
+use omnira_engine::domain::{
     PositionUpdate, ReaderPosition,
     annotations::{ChapterFlagChange, ReaderBookmark},
     reading_rules::ChapterImages,
@@ -394,7 +394,7 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
             let mut item = serde_json::to_value(book_summary(ctx, id)?)?;
             present_book(&mut item)?;
             if include_metadata {
-                let details = nextreader_engine::api::imported_book_details(ctx.db(), id)
+                let details = omnira_engine::api::imported_book_details(ctx.db(), id)
                     .map_err(CliError::engine)?;
                 ctx.check()?;
                 item["importedDetails"] = details.map_or(Value::Null, |details| {
@@ -415,7 +415,7 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
             }
             let anchor = book_summary(ctx, id)?;
             // Only IDs are displayed, so request the smallest metadata page.
-            let matches = nextreader_engine::api::shelf_by_author(
+            let matches = omnira_engine::api::shelf_by_author(
                 ctx.db(),
                 id,
                 anchor.author,

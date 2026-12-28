@@ -161,7 +161,7 @@ def arguments(argv):
     deps = commands.add_parser("dependencies", help="inspect the active Cargo tree")
     deps.set_defaults(run=dependencies)
     for command in [build_cmd, deps]:
-        command.add_argument("--package", default="nextreader_engine")
+        command.add_argument("--package", default="omnira_engine")
     files = commands.add_parser("sizes", help="report byte counts in file argument order")
     files.set_defaults(run=sizes)
     files.add_argument("paths", nargs="+", type=Path)

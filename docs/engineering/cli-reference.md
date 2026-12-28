@@ -2,7 +2,7 @@
 
 [Automation contract](cli-contract.md) · [Library and reading](library-cli.md) · [Sources and downloads](source-cli.md) · [Library update](update-cli.md) · [Files and recovery](transfer-cli.md) · [Translation, speech and accounts](integrations-cli.md) · [Test libraries](fixtures.md) · [Service simulations](services.md) · [Benchmarks](benchmarking.md) · [Capability matrix](capability-matrix.md)
 
-The terminal program runs the Rust engine directly or uses the local Omnira server. It builds independently of the Flutter SDK and the Windows WebView. The separate `nextreader-source` utility retains its existing arguments and provider-development workflow.
+The terminal program runs the Rust engine directly or uses the local Omnira server. It builds independently of the Flutter SDK and the Windows WebView. The separate `omnira-source` utility retains its existing arguments and provider-development workflow.
 
 Use [checked reading progress](library-cli.md) when another reader can edit the same book. Review available guest choices with [source filters](source-cli.md). For [storage cleanup and health repair](storage-cleanup.md), keep the review ID with its selection, confirm explicitly and start a fresh review after a conflict. Repair queues a paused replacement. Network work needs a separate consented resume.
 
@@ -12,25 +12,25 @@ Use the Rust version in `engine/rust-toolchain.toml`, Cargo and your platform's 
 
 ```sh
 cd engine
-cargo build --locked --release -p nextreader_cli
+cargo build --locked --release -p omnira_cli
 cargo install --locked --path cli --root ../.local/cli-install
 cd ..
 ```
 
-The build produces `engine/target/release/nextreader` or `nextreader.exe` unless `CARGO_TARGET_DIR` is set. The install step puts a separate copy in `.local/cli-install/bin`. For packaged downloads, verify the SHA-256 sidecar and extract into a private, fresh directory. On Unix allow execution of the extracted binary. Select that directory explicitly or add it to your terminal's search path. The Windows Flutter application also has a file named `nextreader.exe`. Keep the applications in separate directories and check `Get-Command nextreader` or `command -v nextreader` before using scripts.
+The build produces `engine/target/release/omnira` or `omnira.exe` unless `CARGO_TARGET_DIR` is set. The install step puts a separate copy in `.local/cli-install/bin`. For packaged downloads, verify the SHA-256 sidecar and extract into a private, fresh directory. On Unix allow execution of the extracted binary. Select that directory explicitly or add it to your terminal's search path. The Windows Flutter application also has a file named `omnira.exe`. Keep the applications in separate directories and check `Get-Command omnira` or `command -v omnira` before using scripts.
 
 ```powershell
 $env:PATH = (Resolve-Path .local/cli-install/bin).Path + [IO.Path]::PathSeparator + $env:PATH
-nextreader --version
-nextreader --help
-nextreader database verify --help
-nextreader completion powershell
+omnira --version
+omnira --help
+omnira database verify --help
+omnira completion powershell
 ```
 
 ```sh
 export PATH="$PWD/.local/cli-install/bin:$PATH"
-nextreader --version
-nextreader completion bash
+omnira --version
+omnira completion bash
 ```
 
 Completion also supports `elvish`, `fish` and `zsh`. Review the generated script before placing it in your shell's completion directory. With `--json`, the script is in `result.script`.
@@ -40,26 +40,26 @@ Completion also supports `elvish`, `fish` and `zsh`. Review the generated script
 The following example creates an independent developer library. Choose a fresh name. The ordinary application and its saved accounts are never required.
 
 ```sh
-nextreader dev profile create cli-demo --preset small
-nextreader --profile cli-demo doctor
-nextreader --profile cli-demo diagnostics --json
-nextreader --profile cli-demo database info
-nextreader --profile cli-demo database migration-status
-nextreader --profile cli-demo database verify
-nextreader --profile cli-demo library list --page-size 5
-nextreader --profile cli-demo book chapters 1
-nextreader --profile cli-demo category rules apply --dry-run
-nextreader --profile cli-demo category rules review
-nextreader --profile cli-demo backup create --dry-run
-nextreader --profile cli-demo config list
-nextreader --profile cli-demo config get page-size
-nextreader --profile cli-demo config set page-size 32 --dry-run
-nextreader --profile cli-demo config set page-size 32
-nextreader --profile cli-demo config set locale es
-nextreader --profile cli-demo --locale en doctor
+omnira dev profile create cli-demo --preset small
+omnira --profile cli-demo doctor
+omnira --profile cli-demo diagnostics --json
+omnira --profile cli-demo database info
+omnira --profile cli-demo database migration-status
+omnira --profile cli-demo database verify
+omnira --profile cli-demo library list --page-size 5
+omnira --profile cli-demo book chapters 1
+omnira --profile cli-demo category rules apply --dry-run
+omnira --profile cli-demo category rules review
+omnira --profile cli-demo backup create --dry-run
+omnira --profile cli-demo config list
+omnira --profile cli-demo config get page-size
+omnira --profile cli-demo config set page-size 32 --dry-run
+omnira --profile cli-demo config set page-size 32
+omnira --profile cli-demo config set locale es
+omnira --profile cli-demo --locale en doctor
 ```
 
-The CLI configuration is versioned separately in `nextreader-cli.v1.json`. Its complete allowlist is `page-size` (1–128, default 64), `locale` (`en` or `es`) and `timeout` (default 300 seconds). Concurrent updates take a lock and re-read the current configuration. Credentials, provider settings, source permissions and application preferences do not belong in this file. Preserve an unrecognized or damaged file for review.
+The CLI configuration is versioned separately in `omnira-cli.v1.json`. Its complete allowlist is `page-size` (1–128, default 64), `locale` (`en` or `es`) and `timeout` (default 300 seconds). Concurrent updates take a lock and re-read the current configuration. Credentials, provider settings, source permissions and application preferences do not belong in this file. Preserve an unrecognized or damaged file for review.
 
 To apply the exact category matches you reviewed, pass the returned
 `previewId` to `category rules apply --preview-id ID` with the same profile.
@@ -72,7 +72,7 @@ command is still available for counts alone.
 | --- | --- |
 | `--profile NAME` | Choose an existing isolated developer profile by name. See [fixtures](fixtures.md) for generation and reset. |
 | `--data-dir DIR` | Select a local directory containing `library.sqlite3`. Mutually exclusive with `--profile`. |
-| Neither | Resolve the server's data directory. An explicit `NEXTREADER_DATA_DIR` wins. Otherwise the server uses its OS application-data location. |
+| Neither | Resolve the server's data directory. An explicit `OMNIRA_DATA_DIR` wins. Otherwise the server uses its OS application-data location. |
 | `--mode auto` | Default. Use a valid active registration in this directory or the local engine when no registration is active. |
 | `--mode local` | Use only the local engine. A live application can block ownership. Read-only diagnostics use a separate SQLite probe. |
 | `--mode server` | Require the selected directory's running loopback instance. There is no host search or fallback to another library. |
@@ -108,11 +108,11 @@ Use Ctrl+C for cooperative interruption. A parser, database commit or OS call al
 ## Work offline or delegate a download
 
 ```sh
-nextreader source list --json
-nextreader download add --book 42 --unread --enqueue-only
-nextreader download status --json
-nextreader --mode server download resume --book 42 --consent --wait
-nextreader library update --dry-run --json
+omnira source list --json
+omnira download add --book 42 --unread --enqueue-only
+omnira download status --json
+omnira --mode server download resume --book 42 --consent --wait
+omnira library update --dry-run --json
 ```
 
 Choose the target profile before running these examples. An enqueue-only selection is paused. Local work runs in the foreground. An authenticated server can keep a job running after the CLI returns. [Queue ownership](source-cli.md#run-and-recover-queue-jobs) describes what happens to each mode on exit. [Linked library refresh](update-cli.md) updates chapter lists without fetching chapter bodies.
@@ -120,8 +120,8 @@ Choose the target profile before running these examples. An enqueue-only selecti
 ## Save a private notebook locally
 
 ```sh
-nextreader --mode local annotations export --book 42 --output notes.md --notes-only --dry-run
-nextreader --mode local bookmarks export --book 42 --search forest --output bookmarks.txt
+omnira --mode local annotations export --book 42 --output notes.md --notes-only --dry-run
+omnira --mode local bookmarks export --book 42 --search forest --output bookmarks.txt
 ```
 
 Choose a new `.md` or `.txt` path. Omit `--dry-run` to save. Both commands
@@ -132,13 +132,13 @@ excerpts and notes. Terminal output omits their contents and the path.
 ## Inspect integrations before sending data
 
 ```sh
-nextreader rules list --book 42
-nextreader translation queue
-nextreader translate --book 42 --chapter 10 --target fa --dry-run
-nextreader speech profiles
-nextreader sync status
-nextreader sync conflicts
-nextreader tracking list --book 42
+omnira rules list --book 42
+omnira translation queue
+omnira translate --book 42 --chapter 10 --target fa --dry-run
+omnira speech profiles
+omnira sync status
+omnira sync conflicts
+omnira tracking list --book 42
 ```
 
 Configure the provider and account in the reader. Review the saved destination and scope before supplying `--consent`. A dry run makes no provider request. For [jobs, credentials and recovery](integrations-cli.md), check the command-specific requirements. A translation key can only enter the local CLI through a pipe.
@@ -146,25 +146,25 @@ Configure the provider and account in the reader. Review the saved destination a
 ## Reproduce a workflow
 
 ```sh
-nextreader --json dev diagnostics
-nextreader dev fixture create --books 10000 --chapters 100000
-nextreader dev scenario list
-nextreader dev scenario run library-roundtrip
-nextreader dev scenario run --all
-nextreader --json dev scenario run reader-settings --record
-nextreader dev reproduce REPRODUCTION_ID --dry-run
-nextreader dev fixture snapshot create baseline --preset small
-nextreader --profile worker-a dev fixture snapshot restore baseline
-nextreader dev migration test
-nextreader dev contracts verify
-nextreader dev contracts verify --project "$PWD" --json
-nextreader dev contracts coverage --project "$PWD" --json
-nextreader dev contracts diff --project "$PWD" --base HEAD --json
-nextreader dev architecture check --project "$PWD" --base HEAD --json
-nextreader dev architecture report --project "$PWD" --json
-nextreader dev architecture dependencies --project "$PWD" --json
-nextreader benchmark startup --iterations 9
-nextreader benchmark all --json
+omnira --json dev diagnostics
+omnira dev fixture create --books 10000 --chapters 100000
+omnira dev scenario list
+omnira dev scenario run library-roundtrip
+omnira dev scenario run --all
+omnira --json dev scenario run reader-settings --record
+omnira dev reproduce REPRODUCTION_ID --dry-run
+omnira dev fixture snapshot create baseline --preset small
+omnira --profile worker-a dev fixture snapshot restore baseline
+omnira dev migration test
+omnira dev contracts verify
+omnira dev contracts verify --project "$PWD" --json
+omnira dev contracts coverage --project "$PWD" --json
+omnira dev contracts diff --project "$PWD" --base HEAD --json
+omnira dev architecture check --project "$PWD" --base HEAD --json
+omnira dev architecture report --project "$PWD" --json
+omnira dev architecture dependencies --project "$PWD" --json
+omnira benchmark startup --iterations 9
+omnira benchmark all --json
 ```
 
 [Contract verification](application-contracts.md) without a project runs paired native and server operations on temporary libraries. For source checks, give `--project` an absolute path to a trusted checkout. That mode executes its Python tools. `coverage` lists static exposure and gaps. `diff` compares source contracts against a Git revision. Test platform behavior separately.
@@ -175,7 +175,7 @@ See the [fixture guide](fixtures.md) for scenario scope, the [service guide](ser
 
 The [scenario list](scenarios.md) describes the 13 standalone cases and the optional controlled, compiled WASM workflow. [Reproductions](reproductions.md) store a private, bounded record of eligible failures or explicitly recorded passes. [Fixture snapshots](fixture-snapshots.md) give each worker an independent writable copy. Both are developer-only operations.
 
-To inspect repository verification timings, use [developer metrics](dev-metrics.md) with an explicitly trusted absolute checkout path. For example, from a trusted checkout in PowerShell, run `nextreader --json dev metrics tests --project (Get-Location).Path`. The command invokes that project's Python tooling. It is never required for ordinary application operations.
+To inspect repository verification timings, use [developer metrics](dev-metrics.md) with an explicitly trusted absolute checkout path. For example, from a trusted checkout in PowerShell, run `omnira --json dev metrics tests --project (Get-Location).Path`. The command invokes that project's Python tooling. It is never required for ordinary application operations.
 
 ## Repository shortcuts
 
@@ -190,7 +190,7 @@ To inspect repository verification timings, use [developer metrics](dev-metrics.
 python -B tool/dev.py cli dev contracts verify --json
 python -B tool/dev.py benchmark library --books 10000 --json
 python -B tool/dev.py verify --feature cli
-python -B tool/examples/verify_library.py .local/cli-install/bin/nextreader
+python -B tool/examples/verify_library.py .local/cli-install/bin/omnira
 python -B tool/cli_package.py --output .local/packages
 ```
 

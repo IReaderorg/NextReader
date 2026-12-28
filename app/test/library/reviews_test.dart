@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/features/community/community_services.dart';
-import 'package:nextreader/features/library/data/reviews_store.dart';
-import 'package:nextreader/features/library/domain/reviews.dart';
-import 'package:nextreader/features/library/presentation/reviews_sheet.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/app_services.dart';
+import 'package:omnira/features/community/community_services.dart';
+import 'package:omnira/features/library/data/reviews_store.dart';
+import 'package:omnira/features/library/domain/reviews.dart';
+import 'package:omnira/features/library/presentation/reviews_sheet.dart';
+import 'package:omnira/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Community extends Fake

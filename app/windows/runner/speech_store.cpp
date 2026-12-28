@@ -12,7 +12,7 @@
 #include <system_error>
 #include <utility>
 
-namespace nextreader {
+namespace omnira {
 namespace {
 namespace fs = std::filesystem;
 constexpr size_t kMaxFile = 10240;
@@ -23,7 +23,7 @@ bool Digest(const std::string& value) {
 }
 
 std::string ScopedBook(const std::string& book) {
-  return ChapterKey("nextreader:speech:v3", book);
+  return ChapterKey("omnira:speech:v3", book);
 }
 
 bool Valid(const SpeechSettings& settings) {
@@ -175,7 +175,7 @@ fs::path SpeechStore::LocalFile() {
   if (SUCCEEDED(result)) folder = local;
   CoTaskMemFree(local);
   if (folder.empty()) return {};
-  return folder / L"dev.nextreader" / L"NextReader" / L"narration.v1";
+  return folder / L"dev.omnira" / L"Omnira" / L"narration.v1";
 }
 
 SpeechStore::SpeechStore(fs::path file) : file_(std::move(file)) {
@@ -251,4 +251,4 @@ void SpeechStore::WriteLoop() {
   }
 }
 
-}  // namespace nextreader
+}  // namespace omnira

@@ -369,7 +369,7 @@ pub fn cancel(dir: &str, selection: &WasmSourceSelection, operation: &str) -> Re
 fn reviewed_page_rechecks_consent_and_installed_grant_on_cached_reads() {
     use super::{Grant, image, revoke};
     use crate::data::wasm_sources::install_from_bytes;
-    use nextreader_source_host::repository::SourceInstaller;
+    use omnira_source_host::repository::SourceInstaller;
 
     const SITE: &str = "https://fixture.example.test";
     const BOOK: &str = "https://fixture.example.test/title/1";
@@ -402,7 +402,7 @@ fn reviewed_page_rechecks_consent_and_installed_grant_on_cached_reads() {
             key: "page/1".into(),
             kind: "image".into(),
             metadata: content::Metadata::from([(
-                "nextreader.illustrated".into(),
+                "omnira.illustrated".into(),
                 content::MetadataValue {
                     version: 1,
                     values: [("origin".into(), "review".into())].into(),

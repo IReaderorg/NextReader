@@ -2,15 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/community/data/engine_community_repository.dart';
-import 'package:nextreader/features/community/domain/community_models.dart';
-import 'package:nextreader/features/community/domain/community_repository.dart';
-import 'package:nextreader/features/storage/data/sync_config_store.dart';
-import 'package:nextreader/features/translation/data/settings_store.dart';
-import 'package:nextreader/features/translation/domain/reading_rules.dart';
-import 'package:nextreader/platform/secure_vault.dart';
+import 'package:omnira/bridge/api_client_io.dart' as api;
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/community/data/engine_community_repository.dart';
+import 'package:omnira/features/community/domain/community_models.dart';
+import 'package:omnira/features/community/domain/community_repository.dart';
+import 'package:omnira/features/storage/data/sync_config_store.dart';
+import 'package:omnira/features/translation/data/settings_store.dart';
+import 'package:omnira/features/translation/domain/reading_rules.dart';
+import 'package:omnira/platform/secure_vault.dart';
 
 void communityServiceTests() {
   testWidgets(
@@ -26,7 +26,7 @@ void communityServiceTests() {
       if (!Platform.isWindows) {
         final alias = 'device.v1.${await api.deviceVaultSlot(db: db)}';
         addTearDown(
-          () => PlatformVault('nextreader_cloud').replace(alias, null),
+          () => PlatformVault('omnira_cloud').replace(alias, null),
         );
       }
       final provider = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

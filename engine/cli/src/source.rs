@@ -6,13 +6,13 @@ use crate::{
     CliError, CliResult, Context, files,
     output::{page, safe_text},
 };
-use nextreader_engine::{
+use omnira_engine::{
     data::wasm_sources::{
         WasmFilterValue, WasmInstalledSource, check_filter_values, review_module,
     },
     domain::diagnostics::SourceDiagnostics,
 };
-use nextreader_source_host::repository::{
+use omnira_source_host::repository::{
     WASM_LIMIT, approve_manifest_origins, is_valid_source_id, manifest_origins,
 };
 use serde_json::{Value, json};
@@ -118,7 +118,7 @@ fn module(
     let bytes = files::read(file, WASM_LIMIT)?;
     let review = review_module(&bytes).map_err(|_| CliError::new("invalid_input"))?;
     let inspected = review.manifest;
-    let sha256 = nextreader_source_host::runtime::sha256_hex(&bytes);
+    let sha256 = omnira_source_host::runtime::sha256_hex(&bytes);
     if inspected.nsfw {
         return Err(CliError::new("permission"));
     }

@@ -15,7 +15,7 @@ import time
 
 def assigned_port(line: str) -> int:
     match = re.fullmatch(
-        r"(?:Omnira|NextReader) server listening on http://127\.0\.0\.1:([1-9][0-9]{0,4})",
+        r"Omnira server listening on http://127\.0\.0\.1:([1-9][0-9]{0,4})",
         line.rstrip("\r\n"),
     )
     if not match or int(match[1]) > 65535:
@@ -47,7 +47,7 @@ def sample(binary: Path) -> dict:
     executable = binary.resolve(strict=True)
     clock = time.perf_counter_ns
     started = clock()
-    with tempfile.TemporaryDirectory(prefix="nextreader-startup-") as work:
+    with tempfile.TemporaryDirectory(prefix="omnira-startup-") as work:
         # Windows release builds use the GUI subsystem. Capture the explicit
         # --no-webview child pipe and never attach to an existing listener.
         launch = clock()

@@ -151,7 +151,7 @@ final class DeviceSetup implements BackupDestination {
         );
         await _driver.write(
           grant.id,
-          'NextReader-$date.nrb',
+          'Omnira-$date.nrb',
           archive,
           stillApproved: stillApproved,
         );

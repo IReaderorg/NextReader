@@ -5,25 +5,25 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
-import 'package:nextreader/features/reader/domain/reader_options.dart';
-import 'package:nextreader/features/reader/presentation/reader_navigation.dart'
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/features/preferences/presentation/preference_pages.dart';
+import 'package:omnira/features/reader/domain/reader_options.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation.dart'
     show ChapterFindBar;
-import 'package:nextreader/features/reader/presentation/reader_page.dart';
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/security/presentation/privacy_gate.dart';
-import 'package:nextreader/features/security/security_controller.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
-import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/reader/presentation/reader_page.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/presentation/privacy_gate.dart';
+import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/features/reader/presentation/preferences_sheet.dart';
+import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/feature_locale.dart';
 import '../security/session_case.dart' show TestVault, TestVerifier;
 
-const _channel = MethodChannel('dev.nextreader.app/display');
+const _channel = MethodChannel('dev.omnira.app/display');
 const _slider = Key('reader-brightness');
 
 class _RejectingStore extends Fake implements SharedPreferences {

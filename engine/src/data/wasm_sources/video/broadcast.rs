@@ -2,11 +2,11 @@
 //! and resolution must still agree on programme identity and the active phase.
 use super::{EXPIRED, INVALID, sha256_hex};
 use crate::domain::video::{VideoBroadcast, VideoQuality};
-use nextreader_source_host::{
+use omnira_source_host::{
     broadcast::{Programme, programme},
     content::{Part, Track, Work},
 };
-use nextreader_source_sdk::media::VideoChoice;
+use omnira_source_sdk::media::VideoChoice;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]

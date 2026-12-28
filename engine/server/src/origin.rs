@@ -37,7 +37,7 @@ pub fn validate_setting(value: Option<&str>) -> Result<(), String> {
     if valid {
         Ok(())
     } else {
-        Err("Use one exact loopback origin such as http://localhost:8080 for --allow-origin or NEXTREADER_ALLOWED_ORIGIN.".into())
+        Err("Use one exact loopback origin such as http://localhost:8080 for --allow-origin or OMNIRA_ALLOWED_ORIGIN.".into())
     }
 }
 
@@ -123,9 +123,9 @@ impl Headers {
     /// A binary document is a distinct, non-simple RPC content type. Do
     /// not accept parameters or content-type lists for this framing.
     pub(super) fn document_upload(&self) -> bool {
-        self.content_type.as_deref().is_some_and(|value| {
-            value.eq_ignore_ascii_case("application/vnd.nextreader.document.v1")
-        })
+        self.content_type
+            .as_deref()
+            .is_some_and(|value| value.eq_ignore_ascii_case("application/vnd.omnira.document.v1"))
     }
 
     pub fn authorize<'a>(

@@ -6,13 +6,13 @@ mod fixtures;
 mod operations;
 
 use super::{Options, Result, manifest};
-use nextreader_source_host::http::{HttpTransport, RawHttpResponse, Url};
-use nextreader_source_host::policy::NetworkPolicy;
-use nextreader_source_host::protocol::{HostHttpResponse, HostWebViewRequest};
-use nextreader_source_host::runtime::{
+use omnira_source_host::http::{HttpTransport, RawHttpResponse, Url};
+use omnira_source_host::policy::NetworkPolicy;
+use omnira_source_host::protocol::{HostHttpResponse, HostWebViewRequest};
+use omnira_source_host::runtime::{
     CompiledSource, SourceContext, WasmSourceHost, guest_code, sha256_hex,
 };
-use nextreader_source_host::webview::{
+use omnira_source_host::webview::{
     UnavailableWebView, WEBVIEW_REQUIRED_MARKER, WebViewFetcher, WebViewResult,
 };
 use serde_json::{Value, json};
@@ -116,7 +116,7 @@ impl HttpTransport for Offline {
 
     fn websocket_window(
         &self,
-        request: &nextreader_source_host::http::ControlledRequest<'_>,
+        request: &omnira_source_host::http::ControlledRequest<'_>,
         max_messages: u8,
         authorized: &dyn Fn() -> bool,
     ) -> std::result::Result<Vec<String>, String> {
@@ -229,7 +229,7 @@ struct Session<'a> {
     id: String,
     origins: Vec<String>,
     digest: String,
-    preferences: Option<Arc<nextreader_source_host::preferences::Schema>>,
+    preferences: Option<Arc<omnira_source_host::preferences::Schema>>,
     host: WasmSourceHost,
     compiled: CompiledSource,
     offline: Arc<Offline>,

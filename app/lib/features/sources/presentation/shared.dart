@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart';
+import 'package:omnira/design/theme.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../security/presentation/security_controls.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
 
-export 'package:nextreader/design/controls.dart' show notify;
+export 'package:omnira/design/controls.dart' show notify;
 
 extension SourceIssueLabel on SourceIssue {
   /// A retry must be able to succeed without changing the source or its grants.

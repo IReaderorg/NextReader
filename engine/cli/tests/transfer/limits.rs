@@ -35,7 +35,7 @@ fn archive_limits_survive_the_local_and_loopback_terminal_boundaries() {
         let lib = Library::new(remote);
         // A gzip member containing only a 1025-byte header length. The
         // portable format caps this record at 1024 before reading its body.
-        let mut bytes = b"NextReader\x1a\x01".to_vec();
+        let mut bytes = b"OmniraBook\x1a\x01".to_vec();
         bytes.extend([
             31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 99, 100, 97, 96, 0, 0, 165, 16, 241, 158, 4, 0, 0, 0,
         ]);

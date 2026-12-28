@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/statistics/domain/statistics.dart';
+import 'package:omnira/features/statistics/domain/statistics.dart';
 
 import 'statistics_fixture.dart';
 

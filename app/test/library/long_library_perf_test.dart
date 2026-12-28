@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/library/presentation/book_cover.dart';
-import 'package:nextreader/features/library/presentation/shelf.dart';
-import 'package:nextreader/features/library/presentation/shelf_pages.dart';
-import 'package:nextreader/features/library/presentation/shelf_tile.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/library/presentation/book_cover.dart';
+import 'package:omnira/features/library/presentation/shelf.dart';
+import 'package:omnira/features/library/presentation/shelf_pages.dart';
+import 'package:omnira/features/library/presentation/shelf_tile.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
 
 import '../../performance_test/libraries.dart';
 import '../../performance_test/metrics_test.dart' as sampling;

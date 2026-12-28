@@ -5,7 +5,7 @@ use super::{
     ownership,
 };
 use image::DynamicImage;
-use nextreader_source_host::runtime::sha256_hex;
+use omnira_source_host::runtime::sha256_hex;
 use std::{
     fs::{self, File, OpenOptions},
     io::{ErrorKind, Read, Write},
@@ -62,7 +62,7 @@ pub fn prepare(data: &[u8]) -> Result<Vec<u8>, String> {
 const FOLDER: &str = "reader-paper-v1";
 const CURRENT: &str = "current";
 const STAGE: &str = ".pending";
-const MAGIC: &[u8] = b"NextReader paper v1\n";
+const MAGIC: &[u8] = b"Omnira paper v1\n";
 const NONCE: usize = 16;
 const CHECKSUM: usize = MAGIC.len() + NONCE;
 const HEADER: usize = CHECKSUM + 64;

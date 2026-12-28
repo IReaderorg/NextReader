@@ -9,7 +9,7 @@ use crate::{
 };
 use catalog::Catalog;
 use clap::Subcommand;
-use nextreader_engine::data::{
+use omnira_engine::data::{
     dev_fixture::snapshot::{self, Info},
     ownership,
 };

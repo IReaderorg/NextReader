@@ -1,4 +1,4 @@
-use nextreader_engine::{
+use omnira_engine::{
     api,
     data::shelf_query::{page, query, random, selection_categories},
     domain::{
@@ -184,7 +184,7 @@ fn view() -> ShelfQuery {
 
 #[test]
 fn prose_successors_require_the_adjacent_text_or_its_own_live_chapter_link() {
-    use nextreader_engine::domain::BookSummary;
+    use omnira_engine::domain::BookSummary;
     use rusqlite::{Connection, params};
 
     let (_dir, db) = database();
@@ -210,7 +210,7 @@ fn prose_successors_require_the_adjacent_text_or_its_own_live_chapter_link() {
     conn.execute(
         "INSERT INTO linked_books(book_id,source_id,book_url,synopsis)
          VALUES(?1,?2,'https://example.org/book','')",
-        params![linked, "org.nextreader.testsource"],
+        params![linked, "org.omnira.testsource"],
     )
     .expect("linked book");
     conn.execute(
@@ -279,8 +279,8 @@ fn shelf_keeps_local_and_source_identity_separate_from_downloads_and_reading() {
     set_flags(&db, local, 0, 0, false, 1.0, (0, 0.0));
     let conn = rusqlite::Connection::open(&db).expect("snapshot fixture");
     for (id, source) in [
-        (linked, "org.nextreader.testsource"),
-        (earlier, "org.nextreader.en.freewebnovel"),
+        (linked, "org.omnira.testsource"),
+        (earlier, "org.omnira.en.freewebnovel"),
     ] {
         conn.execute(
             "INSERT INTO linked_books(book_id,source_id,book_url,synopsis) VALUES(?1,?2,'https://example.org/books/1','')",
@@ -305,7 +305,7 @@ fn shelf_keeps_local_and_source_identity_separate_from_downloads_and_reading() {
     assert_eq!(recent.id, linked);
     let info = recent.shelf.expect("source metadata");
     assert!(!info.is_local);
-    assert_eq!(info.source_id.as_deref(), Some("org.nextreader.testsource"));
+    assert_eq!(info.source_id.as_deref(), Some("org.omnira.testsource"));
     assert_eq!(info.source_language, None);
     assert_eq!(info.fetched_at, 33.0);
     assert!(!dir.path().join("wasm_sources").exists());
@@ -525,7 +525,7 @@ fn tri_state_filters_apply_to_smart_user_and_hidden_all_counts_before_paging() {
     assert_eq!(all.library_count, 4);
     assert_eq!(all.ids, [c, d]);
     assert!(all.resume.is_none());
-    let categories = |s: &nextreader_engine::domain::shelf_query::ShelfSnapshot| {
+    let categories = |s: &omnira_engine::domain::shelf_query::ShelfSnapshot| {
         s.tabs
             .iter()
             .map(|tab| (tab.id, tab.count))

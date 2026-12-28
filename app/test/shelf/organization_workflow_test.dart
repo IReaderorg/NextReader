@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_mutations.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_queries.dart';
-import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
-import 'package:nextreader/features/library/presentation/book_page.dart';
-import 'package:nextreader/features/library/presentation/shelf.dart';
-import 'package:nextreader/features/library/presentation/shelf_tile.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_mutations.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_queries.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/features/library/presentation/book_page.dart';
+import 'package:omnira/features/library/presentation/shelf.dart';
+import 'package:omnira/features/library/presentation/shelf_tile.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
 
 import '../chapters/fixtures.dart' as detail;
 import 'shelf_workflow_test.dart' show BulkLibrary, mount, press;

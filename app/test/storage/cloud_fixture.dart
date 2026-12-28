@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/storage/domain/cloud_sync.dart';
-import 'package:nextreader/features/storage/domain/sync_config.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/storage/domain/cloud_sync.dart';
+import 'package:omnira/features/storage/domain/sync_config.dart';
 
 /// Scripted outcomes only. The Rust-backed tests cover persistence and transport.
 class CloudFixture implements CloudSyncStore {
@@ -34,7 +34,7 @@ class CloudFixture implements CloudSyncStore {
   bool tokenReceived = false;
   @override
   bool supportsBrowserAuthorization = true;
-  static const file = (id: 'opaque-id', name: 'NextReader-cloud.nrb');
+  static const file = (id: 'opaque-id', name: 'Omnira-cloud.nrb');
   static const report = (
     added: 2,
     duplicates: 1,

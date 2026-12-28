@@ -29,7 +29,7 @@ class Warm(unittest.TestCase):
         self.http = self.enterContext(patch("warm_probes.http.client.HTTPConnection"))
         self.adb = self.enterContext(patch("warm_probes.socket.create_connection"))
         self.enterContext(patch.object(workspaces, "ROOT", self.root))
-        self.enterContext(patch.dict(os.environ, {"NEXTREADER_DEV_HOME": str(self.worker / "home")},
+        self.enterContext(patch.dict(os.environ, {"OMNIRA_DEV_HOME": str(self.worker / "home")},
                                      clear=True))
         self.item = dict(feature="reader", scopes=["app/lib/features/reader"], updated=int(time.time()),
                          browser=True, device=True, port=27125, isolatedBuild=False, runtime=None)
@@ -117,8 +117,8 @@ class Warm(unittest.TestCase):
         self.assertEqual(str(self.worker / "server"), args[args.index("--data-dir") + 1])
         env = self.cli.call_args.kwargs["env"]
         self.assertNotIn("TOKEN", env)
-        self.assertEqual(str(self.worker / "home"), env["NEXTREADER_DEV_HOME"])
-        self.assertEqual(f"27125:{info['key']}", env["NEXTREADER_EXPECT_WORKSPACE"])
+        self.assertEqual(str(self.worker / "home"), env["OMNIRA_DEV_HOME"])
+        self.assertEqual(f"27125:{info['key']}", env["OMNIRA_EXPECT_WORKSPACE"])
         self.reply(mode="local", database=dict(status="counted"))
         self.probe("server", expected=1)
         self.cli.reset_mock()
@@ -290,11 +290,11 @@ class Warm(unittest.TestCase):
         self.artifact.write_text("recompiled")
         cargo = Mock()
         cargo.stdout = [json.dumps({"reason": "compiler-artifact", "executable": str(self.artifact),
-                                   "target": {"name": "nextreader", "kind": ["bin"]}})]
+                                   "target": {"name": "omnira", "kind": ["bin"]}})]
         cargo.wait.return_value = 0
         with patch.object(terminal, "ENGINE", self.root / "engine"), patch("subprocess.Popen") as popen:
             popen.return_value.__enter__.return_value = cargo
-            with patch.dict(os.environ, {"NEXTREADER_DEV_HOME": str(self.root / "other")}):
+            with patch.dict(os.environ, {"OMNIRA_DEV_HOME": str(self.root / "other")}):
                 terminal.build(release=False)
                 self.assertIsNone(warm_inputs.verified(self.root, warm_inputs.inputs(self.root)))
             terminal.build(release=False)

@@ -1,5 +1,5 @@
 use super::*;
-use nextreader_source_host::{
+use omnira_source_host::{
     http::UreqTransport,
     policy::NetworkPolicy,
     repository::SourceInstaller,

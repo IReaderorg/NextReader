@@ -1,10 +1,10 @@
 use super::fixtures::{fields, matches_value};
 use crate::author::Result;
-use nextreader_engine::data::wasm_sources::{self, WasmFilterValue};
-use nextreader_source_host::policy::NetworkPolicy;
-use nextreader_source_host::protocol::{SourceRequest, SourceResponse};
-use nextreader_source_host::runtime::{CompiledSource, SourceContext, WasmSourceHost};
-use nextreader_source_host::{content, discovery, page, updates};
+use omnira_engine::data::wasm_sources::{self, WasmFilterValue};
+use omnira_source_host::policy::NetworkPolicy;
+use omnira_source_host::protocol::{SourceRequest, SourceResponse};
+use omnira_source_host::runtime::{CompiledSource, SourceContext, WasmSourceHost};
+use omnira_source_host::{content, discovery, page, updates};
 use serde_json::{Value, json};
 use std::time::Instant;
 

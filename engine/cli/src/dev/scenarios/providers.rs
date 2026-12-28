@@ -5,7 +5,7 @@ use crate::{
     CliError, Context,
     dev::services::{self, Loopback, Preset},
 };
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::{
         reading_preferences::ReadingServer,

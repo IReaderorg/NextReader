@@ -5,7 +5,7 @@ use super::{
     manifest::{Contract, inspect},
     module, replay,
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     policy::NetworkPolicy,
     preferences::{Field, Schema},
     protocol::ABI_VERSION,

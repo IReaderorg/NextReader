@@ -6,7 +6,7 @@ fn labels_match_ireader_without_disclosing_custom_endpoints() {
     assert_eq!(engine_id("ollama"), "ollama (local llm)");
     assert_eq!(engine_id("huggingFace"), "ai translation (no api key)");
     assert_ne!(engine_id("openAiCompatible"), engine_id("openAi"));
-    assert_eq!(engine_id("https://custom.invalid"), "nextreader unknown");
+    assert_eq!(engine_id("https://custom.invalid"), "omnira unknown");
 }
 
 #[test]

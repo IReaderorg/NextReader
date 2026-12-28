@@ -13,7 +13,7 @@ import owned_files
 from render_report import fields, number, require, unique
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = 'dev.nextreader.app.probe.startup'
+PACKAGE = 'dev.omnira.app.probe.startup'
 COMPONENT = PACKAGE + '/.StartupActivity'
 MAX_APK = 384 * 1024 * 1024
 NONCE = re.compile('[0-9a-f]{32}')

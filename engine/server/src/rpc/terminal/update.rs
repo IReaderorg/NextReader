@@ -1,7 +1,7 @@
 //! Terminal-only operations. Clients cannot supply source paths, URLs,
 //! replacement metadata, module permissions or a more permissive adult policy.
 use super::{ServerState, Value, library_access, lock, ownership};
-use nextreader_engine::data::migration::update;
+use omnira_engine::data::migration::update;
 use serde::Deserialize;
 use std::{cell::Cell, io::ErrorKind};
 

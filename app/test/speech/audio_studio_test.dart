@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/speech/domain/audio_studio.dart';
-import 'package:nextreader/features/speech/domain/speech_server.dart';
-import 'package:nextreader/features/speech/presentation/audio_studio_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/speech/domain/audio_studio.dart';
+import 'package:omnira/features/speech/domain/speech_server.dart';
+import 'package:omnira/features/speech/presentation/audio_studio_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'speech_fixture.dart';
 

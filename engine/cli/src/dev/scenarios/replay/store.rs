@@ -2,7 +2,7 @@
 //! No caller-supplied path, filesystem walk or cleanup of other artifacts.
 use super::{CliError, CliResult, Record, record::damaged};
 use crate::files;
-use nextreader_engine::data::ownership;
+use omnira_engine::data::ownership;
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{File, OpenOptions},
@@ -10,14 +10,14 @@ use std::{
     path::Path,
 };
 
-const ARCHIVE: &str = ".nextreader-reproductions.json";
-const LOCK: &str = ".nextreader-reproductions.lock";
+const ARCHIVE: &str = ".omnira-reproductions.json";
+const LOCK: &str = ".omnira-reproductions.lock";
 pub(super) const KEEP: usize = 16;
 const MAX_BYTES: usize = 128 * 1024;
 
 #[derive(Serialize, Deserialize)]
 enum Format {
-    #[serde(rename = "nextreader.scenarios.v1")]
+    #[serde(rename = "omnira.scenarios.v1")]
     V1,
 }
 

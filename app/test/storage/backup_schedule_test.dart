@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/storage/domain/destination.dart';
-import 'package:nextreader/platform/backup_schedule.dart';
+import 'package:omnira/features/storage/domain/destination.dart';
+import 'package:omnira/platform/backup_schedule.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('dev.nextreader.app/folders');
+  const channel = MethodChannel('dev.omnira.app/folders');
   const plan = (hours: 24, maximum: 5, covers: true);
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

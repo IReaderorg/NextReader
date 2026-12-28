@@ -30,7 +30,7 @@ impl Checkout {
             fs::create_dir_all(project.join(child)).expect("checkout");
         }
         fs::write(project.join("engine/Cargo.toml"), "[workspace]\n").expect("engine");
-        fs::write(project.join("app/pubspec.yaml"), "name: nextreader\n").expect("app");
+        fs::write(project.join("app/pubspec.yaml"), "name: omnira\n").expect("app");
         fs::write(
             caller.join("sitecustomize.py"),
             "open('profile-leak','w').close()",
@@ -77,12 +77,12 @@ impl Checkout {
 
     fn tool(&self, name: &str, args: &[&str], code: i32) -> Value {
         let private = self.caller.join("unopened");
-        let out = Command::new(env!("CARGO_BIN_EXE_nextreader"))
+        let out = Command::new(env!("CARGO_BIN_EXE_omnira"))
             .current_dir(&self.caller)
-            .env("NEXTREADER_DATA_DIR", &private)
-            .env("NEXTREADER_DEV_HOME", &private)
+            .env("OMNIRA_DATA_DIR", &private)
+            .env("OMNIRA_DEV_HOME", &private)
             .env("PYTHONPATH", &self.caller)
-            .env("NEXTREADER_SECRET", "private-string")
+            .env("OMNIRA_SECRET", "private-string")
             .args(["--json", "dev", name])
             .args(args)
             .output()
@@ -108,7 +108,7 @@ impl Checkout {
         let folder = self.project.join(".local/verification/evidence");
         fs::create_dir_all(&folder).expect("ledger");
         let report = json!({
-            "schemaVersion": 1, "owner": "nextreader.verification.v1", "runId": key,
+            "schemaVersion": 1, "owner": "omnira.verification.v1", "runId": key,
             "recordedAtMs": if key == BEFORE {1_000} else {2_000}, "command":"verify",
             "status":"passed",
             "evidence":{"version":1,"revision":"a".repeat(40),"inputDigest":digest.repeat(64),
@@ -190,7 +190,7 @@ fn rejects_forged_responses_and_discards_interpreter_diagnostics() {
     let c = Checkout::new();
     c.script(
         r#"import json, os, sys
-assert 'NEXTREADER_SECRET' not in os.environ
+assert 'OMNIRA_SECRET' not in os.environ
 assert 'PYTHONPATH' not in os.environ
 assert sys.flags.ignore_environment and sys.flags.no_site and sys.flags.dont_write_bytecode
 assert sys.argv[1:] == ['metrics','tests','--json','--limit','2']

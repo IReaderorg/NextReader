@@ -283,7 +283,7 @@ fn prepare(
     rows.truncate(included);
     let matched = evidence.len() as u32;
     let token = fingerprint(
-        b"nextreader/provider-recovery/v1\0",
+        b"omnira/provider-recovery/v1\0",
         &(
             draft,
             (&digest, revision, &owner, &state, &local_title),

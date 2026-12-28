@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/sources/data/source_http.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/shared/data/bounded_bytes.dart';
+import 'package:omnira/features/sources/data/source_http.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/shared/data/bounded_bytes.dart';
 
 void main() {
   test(

@@ -168,17 +168,17 @@ struct Edge {
 
 #[derive(Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd)]
 enum Package {
-    #[serde(rename = "nextreader_cli")]
+    #[serde(rename = "omnira_cli")]
     Cli,
-    #[serde(rename = "nextreader_engine")]
+    #[serde(rename = "omnira_engine")]
     Engine,
-    #[serde(rename = "nextreader_server")]
+    #[serde(rename = "omnira_server")]
     Server,
-    #[serde(rename = "nextreader_source_cli")]
+    #[serde(rename = "omnira_source_cli")]
     SourceCli,
-    #[serde(rename = "nextreader_source_host")]
+    #[serde(rename = "omnira_source_host")]
     SourceHost,
-    #[serde(rename = "nextreader_source_sdk")]
+    #[serde(rename = "omnira_source_sdk")]
     SourceSdk,
 }
 
@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn inconsistent_dependency_counts_and_checkout_names_do_not_escape() {
         let counts = json!({"new":0,"existing":0,"resolved":0,"blocking":0});
-        let edge = json!({"source":"nextreader_cli","target":"nextreader_engine"});
+        let edge = json!({"source":"omnira_cli","target":"omnira_engine"});
         let report = json!({"status":"ok","summary":counts,"rules":{},
             "dependencies":{"edgeCount":2,"featureEdges":0,"featureImports":0,"pubEdges":0,"cargoEdges":2,
                 "cargoCycles":0,"dartCycles":0,"cycleCount":0,"workspace":[edge],"extras":"private-string"}});
@@ -205,7 +205,7 @@ mod tests {
             ("workspace", json!([edge, edge])),
             (
                 "workspace",
-                json!([{"source":"private-string","target":"nextreader_engine"}]),
+                json!([{"source":"private-string","target":"omnira_engine"}]),
             ),
         ] {
             let mut bad = report.clone();

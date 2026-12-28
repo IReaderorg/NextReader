@@ -3,12 +3,12 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/storage/data/cloud_sync_store.dart';
-import 'package:nextreader/platform/cloud_credentials.dart';
-import 'package:nextreader/platform/domain/secure_vault.dart';
-import 'package:nextreader/platform/secure_vault_io.dart';
-import 'package:nextreader/platform/engine_vault_io.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/storage/data/cloud_sync_store.dart';
+import 'package:omnira/platform/cloud_credentials.dart';
+import 'package:omnira/platform/domain/secure_vault.dart';
+import 'package:omnira/platform/secure_vault_io.dart';
+import 'package:omnira/platform/engine_vault_io.dart';
 
 class _TestVault implements SecureVault, ImportingVault {
   @override
@@ -58,7 +58,7 @@ void vaultTests() {
     'Windows encrypted cloud rows survive restart and honor sign-out',
     (tester) async {
       final dir = await Directory.systemTemp.createTemp(
-        'nextreader-credentials-',
+        'omnira-credentials-',
       );
       addTearDown(() => dir.delete(recursive: true));
       final db = '${dir.path}/library.sqlite3';
@@ -88,7 +88,7 @@ void vaultTests() {
     'Windows vault migrates, replaces and deletes an encrypted credential',
     (tester) async {
       // Fail before calling the vault if Flutter stops building the test runner.
-      const runner = MethodChannel('dev.nextreader.app/display');
+      const runner = MethodChannel('dev.omnira.app/display');
       final path = await runner.invokeMethod<String>('integrationVaultPath');
       expect(path, isNotNull);
       final file = File(path!);

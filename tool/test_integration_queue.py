@@ -83,7 +83,7 @@ class QueueTests(unittest.TestCase):
     def verify(self, root, args):
         self.assertTrue(root.is_relative_to(self.state))
         self.assertFalse(root.is_symlink())
-        for variable in ("NEXTREADER_DATA_DIR", "NEXTREADER_DEV_HOME", "TMP", "CARGO_TARGET_DIR"):
+        for variable in ("OMNIRA_DATA_DIR", "OMNIRA_DEV_HOME", "TMP", "CARGO_TARGET_DIR"):
             self.assertTrue(Path(os.environ[variable]).is_relative_to(self.state))
         self.assertEqual(git(root, "branch", "--show-current"), "")
         report = self.report(root, args)
@@ -149,7 +149,7 @@ class QueueTests(unittest.TestCase):
                 code = workspaces.main(["create", "--name", "observer", "--feature", "tooling",
                                         "--scope", "docs/observer.md", "--json"])
                 self.assertEqual(code, 0)
-            self.assertNotIn("NEXTREADER_SERVER", os.environ)
+            self.assertNotIn("OMNIRA_SERVER", os.environ)
             self.assertNotIn("ANDROID_SERIAL", os.environ)
 
         def inject(*args):
@@ -157,9 +157,9 @@ class QueueTests(unittest.TestCase):
                 unrelated_workspace(*args)
 
         self.inject = inject
-        with patch.dict(os.environ, {"NEXTREADER_SERVER": "private", "ANDROID_SERIAL": "private"}):
+        with patch.dict(os.environ, {"OMNIRA_SERVER": "private", "ANDROID_SERIAL": "private"}):
             result = self.check("--level", "milestone")
-            self.assertEqual(os.environ["NEXTREADER_SERVER"], "private")
+            self.assertEqual(os.environ["OMNIRA_SERVER"], "private")
         self.assertEqual(result["status"], "passed")
         self.assertEqual([row[1] for row in self.calls], ["feature", "feature", "milestone"])
         self.assertEqual(self.calls[0][2], ("tool/catalog.py", "tool/reader.py"))

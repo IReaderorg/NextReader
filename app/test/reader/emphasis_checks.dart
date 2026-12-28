@@ -1,4 +1,4 @@
-import 'package:nextreader/features/reader/presentation/word_emphasis.dart';
+import 'package:omnira/features/reader/presentation/word_emphasis.dart';
 
 void _expect(bool value, String reason) {
   if (!value) throw StateError(reason);

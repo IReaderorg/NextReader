@@ -2,11 +2,11 @@
 //! The compiled fixture reads its private GET cache. No novel source is bundled.
 mod source_fixture;
 
-use nextreader_engine::{
+use omnira_engine::{
     api,
     domain::linked::{LinkedChapter, LinkedDetails},
 };
-use nextreader_server::{ServerConfig, ServerState, rpc};
+use omnira_server::{ServerConfig, ServerState, rpc};
 use serde_json::{Value, json};
 use source_fixture::{ID, ORIGIN, cache, install, run};
 use std::{cell::Cell, fs, path::PathBuf, process::Command};
@@ -24,9 +24,9 @@ impl Profile {
         #[cfg(target_os = "macos")]
         let base = base.canonicalize().expect("canonical temp");
         let home = base.join("development");
-        let result = Command::new(env!("CARGO_BIN_EXE_nextreader"))
-            .env("NEXTREADER_DEV_HOME", &home)
-            .env("NEXTREADER_DATA_DIR", base.join("unused"))
+        let result = Command::new(env!("CARGO_BIN_EXE_omnira"))
+            .env("OMNIRA_DEV_HOME", &home)
+            .env("OMNIRA_DATA_DIR", base.join("unused"))
             .args(["dev", "profile", "create", "updates", "--json"])
             .output()
             .expect("create synthetic profile");
@@ -115,9 +115,9 @@ impl Profile {
 
     fn call(&self, mode: &str, args: &[&str], expected: i32) -> Value {
         let production = self.home.with_file_name("unused");
-        let child = Command::new(env!("CARGO_BIN_EXE_nextreader"))
-            .env("NEXTREADER_DEV_HOME", &self.home)
-            .env("NEXTREADER_DATA_DIR", &production)
+        let child = Command::new(env!("CARGO_BIN_EXE_omnira"))
+            .env("OMNIRA_DEV_HOME", &self.home)
+            .env("OMNIRA_DATA_DIR", &production)
             .args([
                 "--profile",
                 "updates",
@@ -171,7 +171,7 @@ fn both_modes(test: impl Fn(&Profile, &str)) {
         let server = (mode == "server").then(|| {
             let mut cfg = ServerConfig::new(&profile.root);
             cfg.bind = "127.0.0.1:0".to_owned();
-            nextreader_server::start(cfg).expect("loopback server")
+            omnira_server::start(cfg).expect("loopback server")
         });
         test(&profile, mode);
         if let Some(server) = server {
@@ -202,7 +202,7 @@ fn preview_consent_and_real_compiled_refresh_match_local_and_http_profiles() {
         let server = (mode == "server").then(|| {
             let mut cfg = ServerConfig::new(&profile.root);
             cfg.bind = "127.0.0.1:0".to_owned();
-            nextreader_server::start(cfg).expect("server")
+            omnira_server::start(cfg).expect("server")
         });
         let preview = profile.call(mode, &["library", "update", "--dry-run"], 0);
         assert_eq!(preview["dryRun"], true);

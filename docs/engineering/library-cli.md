@@ -1,18 +1,18 @@
 # Library commands
 
-Run `nextreader dev profile create demo --preset small` to try these commands in an isolated library. Every example selects that profile explicitly. Use `--json` for one versioned result on stdout and inspect the exit status before consuming it. Omit `--json` for terminal output.
+Run `omnira dev profile create demo --preset small` to try these commands in an isolated library. Every example selects that profile explicitly. Use `--json` for one versioned result on stdout and inspect the exit status before consuming it. Omit `--json` for terminal output.
 
 ## Find a book
 
 ```sh
-nextreader --profile demo --json --page-size 5 library list --sort title
-nextreader --profile demo --json --page-size 5 library list --sort title --offset 5
-nextreader --profile demo library search lantern --include unread
-nextreader --profile demo library list --category 1 --exclude finished --sort last-read --descending
-nextreader --profile demo library stats
-nextreader --profile demo book info 2
-nextreader --profile demo --mode local --json book info 2 --include-metadata
-nextreader --profile demo --mode local --json book by-author 2
+omnira --profile demo --json --page-size 5 library list --sort title
+omnira --profile demo --json --page-size 5 library list --sort title --offset 5
+omnira --profile demo library search lantern --include unread
+omnira --profile demo library list --category 1 --exclude finished --sort last-read --descending
+omnira --profile demo library stats
+omnira --profile demo book info 2
+omnira --profile demo --mode local --json book info 2 --include-metadata
+omnira --profile demo --mode local --json book by-author 2
 ```
 
 `book info` omits private imported details by default. In local mode,
@@ -36,22 +36,22 @@ Select a book by its stable `id`. Search matches literal text in titles and auth
 
 Lists return `items`, the zero-based `offset` and a nullable `nextOffset`. Pass `nextOffset` as the next `--offset` with the same options. The global `--page-size` accepts 1 through 128 rows. Shelf and chapter pages also report `total`. Other full pages can be followed by one empty page. Each request uses a fresh snapshot, so restart paging if the records change.
 
-Use `nextreader --profile demo library export --output demo.nrb` for a new [portable snapshot](transfer-cli.md). This uses the same writer and overwrite protections as `backup create`.
+Use `omnira --profile demo library export --output demo.nrb` for a new [portable snapshot](transfer-cli.md). This uses the same writer and overwrite protections as `backup create`.
 
 ## Read and update progress
 
 ```sh
-nextreader --profile demo book chapters 2 --search chapter --sort title
-nextreader --profile demo book chapters 2 --include downloaded --exclude read
-nextreader --profile demo --json book adjacent 2 --chapter 1 --unread --offline --skip-repeat
-nextreader --profile demo --json book read 2 --chapter 1 --limit 4096
-nextreader --profile demo book progress 2
-nextreader --profile demo book progress 2 --chapter 2 --progress 0.5 --dry-run
-nextreader --profile demo book progress 2 --chapter 2 --progress 0.5
-nextreader --profile demo book flags 2 --chapter 1,2 --bookmarked true
-nextreader --profile demo history list
-nextreader --profile demo stats
-nextreader --profile demo --json stats --day 20000 --hours
+omnira --profile demo book chapters 2 --search chapter --sort title
+omnira --profile demo book chapters 2 --include downloaded --exclude read
+omnira --profile demo --json book adjacent 2 --chapter 1 --unread --offline --skip-repeat
+omnira --profile demo --json book read 2 --chapter 1 --limit 4096
+omnira --profile demo book progress 2
+omnira --profile demo book progress 2 --chapter 2 --progress 0.5 --dry-run
+omnira --profile demo book progress 2 --chapter 2 --progress 0.5
+omnira --profile demo book flags 2 --chapter 1,2 --bookmarked true
+omnira --profile demo history list
+omnira --profile demo stats
+omnira --profile demo --json stats --day 20000 --hours
 ```
 
 Chapter numbers start at 1. JSON also preserves the engine's zero-based `index`. Sorting or filtering never renumbers chapters. Sort by `source`, `title`, `bookmarked` or `read` with optional `--descending`. Chapter filters support `read`, `unread`, `downloaded`, `bookmarked`, `locked` and `duplicate`. Duplicate headings are detected across the entire book before other filters and search.
@@ -82,8 +82,8 @@ Add `--hours` to include an `hours` array for the selected day. Each session cou
 ### Review a chapter edit
 
 ```sh
-nextreader --profile demo book flags 2 --chapter 1,3 --read true --review
-nextreader --profile demo book flags 2 --chapter 1,3 --read true --revision "$REVISION"
+omnira --profile demo book flags 2 --chapter 1,3 --read true --review
+omnira --profile demo book flags 2 --chapter 1,3 --read true --revision "$REVISION"
 ```
 
 Choose one flag, `--read` or `--bookmarked`. Review returns the selected
@@ -95,15 +95,15 @@ requires a new review.
 
 ### Protect another reader's progress
 
-`nextreader --profile demo --json book progress 2` returns the saved chapter, fraction, visit time and an opaque `result.revision`. When another reader can edit this book, pass the revision you reviewed to both the preview and the save. Without `--if-position`, the existing command saves unconditionally.
+`omnira --profile demo --json book progress 2` returns the saved chapter, fraction, visit time and an opaque `result.revision`. When another reader can edit this book, pass the revision you reviewed to both the preview and the save. Without `--if-position`, the existing command saves unconditionally.
 
 ```powershell
-$saved = nextreader --profile demo --json book progress 2 | ConvertFrom-Json
+$saved = omnira --profile demo --json book progress 2 | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw $saved.error.code }
 $revision = $saved.result.revision
-nextreader --profile demo book progress 2 --chapter 2 --progress 0.5 --if-position $revision --dry-run
+omnira --profile demo book progress 2 --chapter 2 --progress 0.5 --if-position $revision --dry-run
 if ($LASTEXITCODE -eq 0) {
-    nextreader --profile demo book progress 2 --chapter 2 --progress 0.5 --if-position $revision
+    omnira --profile demo book progress 2 --chapter 2 --progress 0.5 --if-position $revision
 }
 ```
 
@@ -112,19 +112,19 @@ The preview leaves the position and history untouched. The save checks the revis
 ## Organize and review
 
 ```sh
-nextreader --profile demo category list --book 2
-nextreader --profile demo category create Coastal
-nextreader --profile demo category assign 1 --book 2,3 --dry-run
-nextreader --profile demo category assign 1 --book 2,3 --filing-revision "$revision"
-nextreader --profile demo category rules list
-nextreader --profile demo category rules apply --dry-run
-nextreader --profile demo library mark-read --book 2,3 --dry-run
-nextreader --profile demo bookmarks list --book 2
-nextreader --profile demo annotations list --book 2 --chapter 1
-nextreader --profile demo annotations list --book 2 --search lighthouse --notes-only --color 2
-nextreader --profile demo bookmarks list --book 2 --search coast
-nextreader --profile demo quotes list
-nextreader --profile demo book remove 2 --dry-run
+omnira --profile demo category list --book 2
+omnira --profile demo category create Coastal
+omnira --profile demo category assign 1 --book 2,3 --dry-run
+omnira --profile demo category assign 1 --book 2,3 --filing-revision "$revision"
+omnira --profile demo category rules list
+omnira --profile demo category rules apply --dry-run
+omnira --profile demo library mark-read --book 2,3 --dry-run
+omnira --profile demo bookmarks list --book 2
+omnira --profile demo annotations list --book 2 --chapter 1
+omnira --profile demo annotations list --book 2 --search lighthouse --notes-only --color 2
+omnira --profile demo bookmarks list --book 2 --search coast
+omnira --profile demo quotes list
+omnira --profile demo book remove 2 --dry-run
 ```
 
 Annotation search matches highlighted passages and notes before paging. Use `--notes-only` for written notes and `--color` for a highlight index from 0 to 5. Text stays private unless you request `--include-text`. Bookmark search matches chapter titles. Search arguments can appear in shell history.

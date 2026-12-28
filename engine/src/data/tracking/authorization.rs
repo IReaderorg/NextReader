@@ -23,7 +23,7 @@ use zeroize::Zeroizing;
 const PIN: &str = "https://anilist.co/api/v2/oauth/pin";
 const MAL: &str = "https://myanimelist.net";
 const MAL_PORT: u16 = 48652;
-const MAL_PATH: &str = "/nextreader/mal";
+const MAL_PATH: &str = "/omnira/mal";
 const LIFETIME: Duration = Duration::from_secs(120);
 const SCOPE: Scope = Scope::Tracking;
 

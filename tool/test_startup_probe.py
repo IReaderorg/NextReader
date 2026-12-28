@@ -33,7 +33,7 @@ def sample(condition):
 
 
 def line(row, token=NONCE):
-    return 'I/flutter ( 412): NextReader startup ' + token + ' ' + json.dumps(row)
+    return 'I/flutter ( 412): Omnira startup ' + token + ' ' + json.dumps(row)
 
 
 class Scope(unittest.TestCase):
@@ -75,7 +75,7 @@ class Scope(unittest.TestCase):
         old = device.identity(identity())
         other = device.identity(identity(owner=NONCE))
         device.upgrade_allowed(old, other)
-        for changed in [dict(package='dev.nextreader.app'), dict(package='dev.nextreader.app.probe'),
+        for changed in [dict(package='dev.omnira.app'), dict(package='dev.omnira.app.probe'),
                         dict(scope=2), dict(scope=True), dict(owner=NONCE + 'x'),
                         dict(owner=''), dict(versionCode=True), dict(signer=''),
                         dict(signer='7' * 64), dict(versionCode=2)]:
@@ -223,7 +223,7 @@ class Scope(unittest.TestCase):
 class Results(unittest.TestCase):
     def test_old_log_lines_never_authorize_the_current_run(self):
         good = line(dict(version=1, kind='verified', iteration=0))
-        noise = ['other application', 'NextReader startup private',
+        noise = ['other application', 'Omnira startup private',
                  good.replace(NONCE, OWNER)]
         self.assertEqual(probe.events(noise, NONCE), [])
         self.assertEqual(probe.events(noise+[good], NONCE)[0]['kind'], 'verified')

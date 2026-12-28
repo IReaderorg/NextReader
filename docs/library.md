@@ -42,7 +42,7 @@ On Windows, five paired runs with fresh SQLite files compared 500 individual `do
 | Explicit ordinals per book | 4,034 ms | 3,777–4,247 ms | 11,879,529 bytes |
 | Book IDs in pages | 404 ms | 384–425 ms | 120,420 bytes |
 
-These figures exclude fixture creation, Flutter, transport, worker execution and network requests. They measure queue preparation on one development machine. From `engine/`, run `cargo test --locked -p nextreader_engine --test downloads shelf_download_five_hundred_books_keep_last_slot_for_a_smaller_selection -- --nocapture` to repeat the paged case and check the remaining capacity.
+These figures exclude fixture creation, Flutter, transport, worker execution and network requests. They measure queue preparation on one development machine. From `engine/`, run `cargo test --locked -p omnira_engine --test downloads shelf_download_five_hundred_books_keep_last_slot_for_a_smaller_selection -- --nocapture` to repeat the paged case and check the remaining capacity.
 
 ## Scope
 

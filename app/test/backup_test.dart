@@ -1,15 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app.dart';
-import 'package:nextreader/design/navigation.dart';
-import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/library/presentation/backup_page.dart';
-import 'package:nextreader/features/library/presentation/backup_preview.dart';
-import 'package:nextreader/features/more/presentation/more_page.dart';
-import 'package:nextreader/features/storage/domain/destination.dart';
-import 'package:nextreader/features/storage/storage_scope.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/app.dart';
+import 'package:omnira/design/navigation.dart';
+import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/backup_page.dart';
+import 'package:omnira/features/library/presentation/backup_preview.dart';
+import 'package:omnira/features/more/presentation/more_page.dart';
+import 'package:omnira/features/storage/domain/destination.dart';
+import 'package:omnira/features/storage/storage_scope.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 
 class ReviewLibrary extends PreviewLibrary {
   ReviewLibrary({
@@ -293,7 +293,7 @@ void main() {
     'preview missing chapters and require confirmation before applying a backup',
     (tester) async {
       final library = ReviewLibrary();
-      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpWidget(Omnira(library: library));
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(

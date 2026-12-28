@@ -1,14 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
-import 'package:nextreader/features/more/presentation/info_pages.dart';
-import 'package:nextreader/features/statistics/data/quotes_store.dart';
-import 'package:nextreader/features/statistics/domain/quotes.dart';
-import 'package:nextreader/features/statistics/presentation/quotes_page.dart';
-import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/settings.dart';
+import 'package:omnira/design/chapter_body.dart' show ReadingScope;
+import 'package:omnira/features/more/presentation/info_pages.dart';
+import 'package:omnira/features/statistics/data/quotes_store.dart';
+import 'package:omnira/features/statistics/domain/quotes.dart';
+import 'package:omnira/features/statistics/presentation/quotes_page.dart';
+import 'package:omnira/features/statistics/presentation/reading_hub.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'statistics_fixture.dart';

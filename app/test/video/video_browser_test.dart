@@ -7,7 +7,7 @@ import 'dart:js_interop';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/video/presentation/video_document.dart';
+import 'package:omnira/features/video/presentation/video_document.dart';
 
 @JS('document.createElement')
 external _Frame _createElement(String name);
@@ -53,14 +53,14 @@ void main() {
             .replaceAll('http://127.0.0.1:*', '')
             .replaceFirst('<script>', '<script>$_fakeDecoder</script><script>')
             .replaceFirst('</body>', '<script>$_redirectProbe</script></body>'),
-        'nextreader.status:',
+        'omnira.status:',
       ),
     );
     expect(reply, [
-      'nextreader.status:0',
-      'nextreader.status:resumed',
-      'nextreader.status:0',
-      'nextreader.status:paused',
+      'omnira.status:0',
+      'omnira.status:resumed',
+      'omnira.status:0',
+      'omnira.status:paused',
     ]);
   });
 
@@ -72,16 +72,16 @@ void main() {
     Future<List<String>?> timing(int item, int sequence) => tester.runAsync(
       () => _probe(
         html,
-        'nextreader.text:1:',
+        'omnira.text:1:',
         request: jsonEncode({
           'action': 'embedded',
           'value': {'id': 1, 'slot': -2, 'item': item, 'sequence': sequence},
         }),
       ),
     );
-    expect(await timing(1, 0), ['nextreader.text:1:invalid']);
-    expect(await timing(0, 1), ['nextreader.text:1:invalid']);
-    expect(await timing(0, 0), ['nextreader.text:1:[0,0]']);
+    expect(await timing(1, 0), ['omnira.text:1:invalid']);
+    expect(await timing(0, 1), ['omnira.text:1:invalid']);
+    expect(await timing(0, 0), ['omnira.text:1:[0,0]']);
   });
 
   testWidgets('a seek settling in a hidden document stays paused on return', (
@@ -148,7 +148,7 @@ Future<List<String>> _probe(
       return;
     }
     final text = (data as JSString).toDart;
-    if (text == 'nextreader.ready' && request != null) {
+    if (text == 'omnira.ready' && request != null) {
       sender.postMessage(request, '*');
     } else if (text == '${prefix}end') {
       result.complete(received);
@@ -190,7 +190,7 @@ Object.defineProperties(element, {
 
 const _redirectProbe = r'''
 try {
-  const send = (action, value) => window.nextReaderMedia({action, value});
+  const send = (action, value) => window.omniraMedia({action, value});
   const fail = () => {
     fake.error = {};
     element.dispatchEvent(new Event('error'));
@@ -216,18 +216,18 @@ try {
   metadata();
   if (fake.src !== stream || fake.loads !== 2 || fake.plays !== 1 ||
       fake.at !== 12.5) throw Error();
-  parent.postMessage('nextreader.status:resumed', '*');
+  parent.postMessage('omnira.status:resumed', '*');
   send('pause');
   fail();
   send('retryRedirect', 0);
   metadata();
   if (fake.src !== stream || fake.loads !== 3 || fake.plays !== 1 ||
       fake.at !== 12.5) throw Error();
-  parent.postMessage('nextreader.status:paused', '*');
+  parent.postMessage('omnira.status:paused', '*');
 } catch (_) {
-  parent.postMessage('nextreader.status:failed', '*');
+  parent.postMessage('omnira.status:failed', '*');
 } finally {
-  parent.postMessage('nextreader.status:end', '*');
+  parent.postMessage('omnira.status:end', '*');
 }
 ''';
 
@@ -260,7 +260,7 @@ const _hiddenSeekProbe =
   };
   await video.play();
   const landed = once('seeked');
-  window.nextReaderMedia({action:'seek', value:850});
+  window.omniraMedia({action:'seek', value:850});
   if (!video.seeking || video.paused) throw Error('seek did not start in playback');
   visibility(true);
   await landed;
@@ -271,7 +271,7 @@ const _hiddenSeekProbe =
   visibility(false);
   if (!video.paused) throw Error('return resumed playback');
   const moved = once('seeked');
-  window.nextReaderMedia({action:'seek', value:250});
+  window.omniraMedia({action:'seek', value:250});
   await moved;
   if (!video.paused || Math.abs(video.currentTime - .25) > .1) {
     throw Error('new position lost on return');
@@ -294,7 +294,7 @@ const _repeatProbe =
   let interrupt;
   video.addEventListener('timeupdate', event => {
     if (!video.ended) event.stopImmediatePropagation();
-    else if (interrupt) window.nextReaderMedia(interrupt);
+    else if (interrupt) window.omniraMedia(interrupt);
   }, true);
   for (const [mode, command] of [
     ['playing', null],

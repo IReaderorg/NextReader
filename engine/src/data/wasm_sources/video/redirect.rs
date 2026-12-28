@@ -9,14 +9,13 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use url::Url;
 
-const MAX_DECISIONS: usize = nextreader_source_host::http::DEFAULT_MAX_REDIRECTS;
+const MAX_DECISIONS: usize = omnira_source_host::http::DEFAULT_MAX_REDIRECTS;
 const REVIEW_TIME: Duration = Duration::from_secs(90);
 
 // Share Location parsing with HTTP and cover requests. Media additionally
 // requires a public HTTPS destination and an asset-scoped decision below.
 pub(super) fn destination(base: &Url, reference: &str) -> Result<Url, String> {
-    let target =
-        nextreader_source_host::http::redirect_target(base, reference).map_err(|_| DENIED)?;
+    let target = omnira_source_host::http::redirect_target(base, reference).map_err(|_| DENIED)?;
     validate_public_https_url(target.as_str()).map_err(|_| DENIED.into())
 }
 
@@ -86,7 +85,7 @@ impl<'a> FileRoute<'a> {
     ) -> Self {
         // open_while has already validated this selected URL against its
         // current source grant. Never extend the exception to an extractor.
-        let archive_file = if asset.grant.source_id == "org.nextreader.en.internetarchive.movies"
+        let archive_file = if asset.grant.source_id == "org.omnira.en.internetarchive.movies"
             && asset.extractor.is_none()
             && !asset.quality.live
             && !asset.quality.adaptive

@@ -18,7 +18,7 @@ use url::Url;
 
 mod specimen;
 
-const KEY: &str = "nextreader.fontShelf.v1";
+const KEY: &str = "omnira.fontShelf.v1";
 const NETWORK: &str = "font.network";
 const PAGE: usize = 40;
 // The preview and the explicit download can run together, but a burst of

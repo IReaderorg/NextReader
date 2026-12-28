@@ -1,12 +1,12 @@
 //! Exercise the browser /rpc envelope in process, without fetching media.
-use nextreader_server::{ServerConfig, ServerState, rpc};
+use omnira_server::{ServerConfig, ServerState, rpc};
 use serde_json::{Value, json};
 
 const VIDEO_ORIGIN: &str = "https://fixture.example.test";
 
 fn open_fixture_player(state: &ServerState) -> String {
     use base64::Engine as _;
-    use nextreader_source_host::protocol::pack_ptr_len;
+    use omnira_source_host::protocol::pack_ptr_len;
 
     // Same import-free ABI 1 reply table as wasm_sources/video/content.rs.
     // The normal Fixture Novel build has no video extension. This direct MP4
@@ -14,8 +14,8 @@ fn open_fixture_player(state: &ServerState) -> String {
     const MODULE: &[u8] = b"\0asm\x01\0\0\0\
         \x01\x10\x03\x60\0\x01\x7f\x60\x01\x7f\x01\x7f\x60\x02\x7f\x7f\x01\x7e\
         \x03\x04\x03\0\x01\x02\x05\x04\x01\x01\x01\x01\
-        \x07\x48\x04\x06memory\x02\0\x16nextreader_abi_version\0\0\
-        \x10nextreader_alloc\0\x01\x0fnextreader_call\0\x02\
+        \x07\x48\x04\x06memory\x02\0\x16omnira_abi_version\0\0\
+        \x10omnira_alloc\0\x01\x0fomnira_call\0\x02\
         \x0a\x1a\x03\x04\0\x41\x01\x0b\x05\0\x41\x80\x20\x0b\
         \x0d\0\x20\0\x2d\0\x07\x41\x03\x74\x29\x03\0\x0b\
         \x0b\x87\x20\x01\0\x41\0\x0b\x80\x20";

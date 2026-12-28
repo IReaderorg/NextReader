@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/speech/data/platform_speech.dart';
-import 'package:nextreader/features/speech/domain/speech.dart';
+import 'package:omnira/features/speech/data/platform_speech.dart';
+import 'package:omnira/features/speech/domain/speech.dart';
 
 import 'narration_identity_test.dart' show repeatedBook;
 
@@ -25,7 +25,7 @@ void main() {
     },
   );
 
-  const channel = MethodChannel('dev.nextreader.app/speech');
+  const channel = MethodChannel('dev.omnira.app/speech');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 

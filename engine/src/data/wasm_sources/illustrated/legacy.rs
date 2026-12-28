@@ -5,9 +5,7 @@ use super::super::{
     attachments::public_label,
     parts::{self, Failure, Piece},
 };
-use super::{
-    INVALID, LIMIT, MAX_PAGES, Part, Segment, Track, download::MAX_TEXT, sha256_hex,
-};
+use super::{INVALID, LIMIT, MAX_PAGES, Part, Segment, Track, download::MAX_TEXT, sha256_hex};
 use std::collections::HashMap;
 
 // Query credentials and a rotating CDN must not change a reading position.

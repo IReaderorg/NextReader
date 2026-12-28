@@ -12,13 +12,13 @@ const SECOND: &str = "https://second.example.test";
 const URL: &str = "https://fixture.example.test/reader?part=1";
 
 fn install(dir: &str) -> WasmSourceSelection {
-    // One memory page, input at 2048. nextreader_call returns a 512-byte
+    // One memory page, input at 2048. omnira_call returns a 512-byte
     // manifest at offset 512 for the host's offline declaration review.
     let mut module = b"\0asm\x01\0\0\0\
         \x01\x10\x03\x60\0\x01\x7f\x60\x01\x7f\x01\x7f\x60\x02\x7f\x7f\x01\x7e\
         \x03\x04\x03\0\x01\x02\x05\x03\x01\0\x01\
-        \x07\x48\x04\x06memory\x02\0\x16nextreader_abi_version\0\0\
-        \x10nextreader_alloc\0\x01\x0fnextreader_call\0\x02\
+        \x07\x48\x04\x06memory\x02\0\x16omnira_abi_version\0\0\
+        \x10omnira_alloc\0\x01\x0fomnira_call\0\x02\
         \x0a\x17\x03\x04\0\x41\x01\x0b\x05\0\x41\x80\x10\x0b\
         \x0a\0\x42\x80\x84\x80\x80\x80\xc0\0\x0b\
         \x0b\x88\x04\x01\0\x41\x80\x04\x0b\x80\x04"

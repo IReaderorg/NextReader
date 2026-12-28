@@ -1,10 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/more/presentation/info_pages.dart';
-import 'package:nextreader/features/platform/platform_services.dart';
-import 'package:nextreader/features/platform/presentation/platform_settings_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/features/more/presentation/info_pages.dart';
+import 'package:omnira/features/platform/platform_services.dart';
+import 'package:omnira/features/platform/presentation/platform_settings_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 Widget _app(Widget page, String language, {double scale = 1}) => MaterialApp(
   locale: Locale(language),
@@ -25,7 +25,7 @@ Future<void> _press(WidgetTester tester, Finder target) async {
 }
 
 void _withoutScheduler(WidgetTester tester) {
-  const channel = MethodChannel('dev.nextreader.app/notifications');
+  const channel = MethodChannel('dev.omnira.app/notifications');
   final messenger = tester.binding.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(channel, (call) async {
     expect(call.method, 'supportsDownloadScheduling');
@@ -62,7 +62,7 @@ void main() {
   testWidgets(
     'Android notification settings remain available without enabling alerts',
     (tester) async {
-      const channel = MethodChannel('dev.nextreader.app/notifications');
+      const channel = MethodChannel('dev.omnira.app/notifications');
       final messenger = tester.binding.defaultBinaryMessenger;
       final calls = <String>[];
       messenger.setMockMethodCallHandler(channel, (call) async {

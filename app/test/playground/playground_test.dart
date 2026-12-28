@@ -3,19 +3,19 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/chapter_body.dart';
-import 'package:nextreader/design/controls.dart';
-import 'package:nextreader/design/navigation.dart';
-import 'package:nextreader/features/downloads/download_services.dart';
-import 'package:nextreader/features/downloads/presentation/downloads_page.dart';
-import 'package:nextreader/features/downloads/presentation/storage_cleanup_page.dart';
-import 'package:nextreader/features/library/presentation/book_tile.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
-import 'package:nextreader/features/sources/presentation/installed_source_tile.dart';
-import 'package:nextreader/features/speech/presentation/playback_bar.dart';
-import 'package:nextreader/features/translation/presentation/editors.dart';
-import 'package:nextreader/l10n/app_strings.dart';
-import 'package:nextreader/preview.dart';
+import 'package:omnira/design/chapter_body.dart';
+import 'package:omnira/design/controls.dart';
+import 'package:omnira/design/navigation.dart';
+import 'package:omnira/features/downloads/download_services.dart';
+import 'package:omnira/features/downloads/presentation/downloads_page.dart';
+import 'package:omnira/features/downloads/presentation/storage_cleanup_page.dart';
+import 'package:omnira/features/library/presentation/book_tile.dart';
+import 'package:omnira/features/library/presentation/chapter_actions/chapter_bar.dart';
+import 'package:omnira/features/sources/presentation/installed_source_tile.dart';
+import 'package:omnira/features/speech/presentation/playback_bar.dart';
+import 'package:omnira/features/translation/presentation/editors.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 
 import '../../playground/catalog.dart';
 import '../../playground/preview.dart';
@@ -197,7 +197,7 @@ void main() {
           dependency,
           isNot(
             matches(
-              r'bridge/|dart:io|dart:html|package:http/|shared_preferences|app_services|package:nextreader/(app|main)\.dart|\.\./test/',
+              r'bridge/|dart:io|dart:html|package:http/|shared_preferences|app_services|package:omnira/(app|main)\.dart|\.\./test/',
             ),
           ),
           reason: file.path,

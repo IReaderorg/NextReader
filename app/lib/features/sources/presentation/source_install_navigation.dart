@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart' show sheet;
+import 'package:omnira/design/controls.dart' show sheet;
 
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/theme.dart' show Space;

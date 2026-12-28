@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $ProfileName,
-    [string] $Executable = 'nextreader'
+    [string] $Executable = 'omnira'
 )
 $ErrorActionPreference = 'Stop'
 $tool = Get-Command -CommandType Application -Name $Executable -ErrorAction Stop | Select-Object -First 1

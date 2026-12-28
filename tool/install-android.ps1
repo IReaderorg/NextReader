@@ -74,46 +74,46 @@ try {
     if ($StartupBuild) {
         # The guarded startup launcher owns the install after retaining the
         # exact signed APK. This branch is build-only.
-        $build += @('-t','performance_test/startup_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId")
-        $prior = $env:NEXTREADER_STARTUP_ID
+        $build += @('-t','performance_test/startup_probe.dart',"--dart-define=OMNIRA_PROBE_ID=$ProbeId")
+        $prior = $env:OMNIRA_STARTUP_ID
         try {
-            $env:NEXTREADER_STARTUP_ID = $ProbeId
+            $env:OMNIRA_STARTUP_ID = $ProbeId
             flutter @build
             if ($LASTEXITCODE) { throw 'Startup build failed.' }
         } finally {
-            $env:NEXTREADER_STARTUP_ID = $prior
+            $env:OMNIRA_STARTUP_ID = $prior
         }
         return
     } elseif ($Render) {
-        $build += @('-t','performance_test/render_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId",
+        $build += @('-t','performance_test/render_probe.dart',"--dart-define=OMNIRA_PROBE_ID=$ProbeId",
             "--dart-define=RENDER_BOOKS=$Books","--dart-define=RENDER_PARAGRAPHS=$Paragraphs",
             "--dart-define=RENDER_REPEATS=$Repeats","--dart-define=RENDER_SCROLL_MS=$ScrollMs",
             "--dart-define=RENDER_IDLE_SECONDS=$IdleSeconds","--dart-define=RENDER_SESSION_SECONDS=$SessionSeconds",
             "--dart-define=RENDER_HZ=$Hz","--dart-define=RENDER_TICKS=$ticks")
         if ($RenderChrome) { $build += '--dart-define=RENDER_CHROME=true' }
     } elseif ($DownloadProbe) {
-        $build += @('-t','integration_test/android_download_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId")
+        $build += @('-t','integration_test/android_download_probe.dart',"--dart-define=OMNIRA_PROBE_ID=$ProbeId")
     } elseif ($ProbeId) {
-        $build += @('-t','integration_test/android_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId")
+        $build += @('-t','integration_test/android_probe.dart',"--dart-define=OMNIRA_PROBE_ID=$ProbeId")
     }
-    $previousNano = $env:ORG_GRADLE_PROJECT_nextreaderNano
+    $previousNano = $env:ORG_GRADLE_PROJECT_omniraNano
     $useNano = $false
     if (!$ProbeId) {
         $api = adb -s $Device shell getprop ro.build.version.sdk
         $useNano = !$LASTEXITCODE -and $api -match '^\d+$' -and [int]$api -ge 34
     }
-    $previousSpeechId = $env:NEXTREADER_SPEECH_ID
-    $previousDownloadId = $env:NEXTREADER_DOWNLOAD_ID
+    $previousSpeechId = $env:OMNIRA_SPEECH_ID
+    $previousDownloadId = $env:OMNIRA_DOWNLOAD_ID
     try {
-        $env:ORG_GRADLE_PROJECT_nextreaderNano = if ($useNano) { 'true' } else { 'false' }
-        $env:NEXTREADER_SPEECH_ID = if ($SpeechProbe) { $ProbeId } else { $null }
-        $env:NEXTREADER_DOWNLOAD_ID = if ($DownloadProbe) { $ProbeId } else { $null }
+        $env:ORG_GRADLE_PROJECT_omniraNano = if ($useNano) { 'true' } else { 'false' }
+        $env:OMNIRA_SPEECH_ID = if ($SpeechProbe) { $ProbeId } else { $null }
+        $env:OMNIRA_DOWNLOAD_ID = if ($DownloadProbe) { $ProbeId } else { $null }
         flutter @build
         if ($LASTEXITCODE) { throw 'Android build failed.' }
     } finally {
-        $env:ORG_GRADLE_PROJECT_nextreaderNano = $previousNano
-        $env:NEXTREADER_SPEECH_ID = $previousSpeechId
-        $env:NEXTREADER_DOWNLOAD_ID = $previousDownloadId
+        $env:ORG_GRADLE_PROJECT_omniraNano = $previousNano
+        $env:OMNIRA_SPEECH_ID = $previousSpeechId
+        $env:OMNIRA_DOWNLOAD_ID = $previousDownloadId
     }
     if ($DownloadProbe -or $SpeechProbe) {
         $purpose = if ($SpeechProbe) { 'speech' } else { 'download' }

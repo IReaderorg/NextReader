@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/reader/domain/reader_backdrop.dart';
+import 'package:omnira/features/reader/domain/reader_backdrop.dart';
 
 Future<Uint8List> paperSample({bool inverse = false}) async {
   final recorder = ui.PictureRecorder();

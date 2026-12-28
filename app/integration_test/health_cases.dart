@@ -1,14 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/library/domain/chapter_health.dart';
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/library/domain/chapter_health.dart';
 
 void healthTests() {
   testWidgets('native chapter health can stop at a page boundary and retry', (
     tester,
   ) async {
-    final dir = await Directory.systemTemp.createTemp('nextreader-health-');
+    final dir = await Directory.systemTemp.createTemp('omnira-health-');
     addTearDown(() => dir.delete(recursive: true));
     final library = NativeLibrary(database: '${dir.path}/health.db');
     addTearDown(library.releaseIdleConnections);

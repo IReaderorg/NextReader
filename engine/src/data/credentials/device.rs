@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use zeroize::Zeroizing;
 
 const LOCKED: &str = "cloud.storage";
-const PROOF: &str = "nextreader.device.v1";
+const PROOF: &str = "omnira.device.v1";
 const MAGIC: &[u8] = b"NRKV1";
 
 fn keys() -> &'static Mutex<HashMap<String, Arc<LessSafeKey>>> {
@@ -111,7 +111,7 @@ fn encrypt(key: &LessSafeKey, slot: &str, kind: &str, value: &str) -> Result<Vec
     let mut bytes = [0u8; aead::NONCE_LEN];
     getrandom::fill(&mut bytes).map_err(|_| LOCKED)?;
     let mut sealed = Zeroizing::new(value.as_bytes().to_vec());
-    let context = format!("nextreader.v1/{slot}/{kind}");
+    let context = format!("omnira.v1/{slot}/{kind}");
     key.seal_in_place_append_tag(
         Nonce::assume_unique_for_key(bytes),
         Aad::from(context.as_bytes()),
@@ -127,7 +127,7 @@ fn decrypt(key: &LessSafeKey, slot: &str, kind: &str, raw: &[u8]) -> Result<Stri
         .and_then(|raw| raw.split_first_chunk::<{ aead::NONCE_LEN }>())
         .ok_or(INVALID)?;
     let mut bytes = Zeroizing::new(ciphertext.to_vec());
-    let context = format!("nextreader.v1/{slot}/{kind}");
+    let context = format!("omnira.v1/{slot}/{kind}");
     let data = key
         .open_in_place(
             Nonce::assume_unique_for_key(*nonce),

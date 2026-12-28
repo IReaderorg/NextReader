@@ -63,7 +63,7 @@ pub(super) fn first(raw: Value) -> Result<Value> {
 
 pub(super) fn safe_url(raw: &str) -> String {
     let url = raw.trim();
-    nextreader_source_host::policy::validate_public_https_url(url)
+    omnira_source_host::policy::validate_public_https_url(url)
         .map(|_| url.to_owned())
         .unwrap_or_default()
 }

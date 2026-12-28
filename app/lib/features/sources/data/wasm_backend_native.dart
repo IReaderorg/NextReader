@@ -45,7 +45,7 @@ typedef PrepareVerification = Future<SubmitVerification> Function(
 );
 
 /// External Rust WASM source backend. Native platforms reach the Rust engine
-/// through FFI; the web build reaches the same engine through nextreader-server.
+/// through FFI; the web build reaches the same engine through omnira-server.
 final class NativeWasmBackend
     with
         _RepositoryReleases,

@@ -37,7 +37,7 @@ fn checked_header(value: &str) -> bool {
 
 fn scope(origin: &str, user: &str) -> [u8; 32] {
     Sha256::new()
-        .chain_update(b"nextreader/sync/subject/v1\0")
+        .chain_update(b"omnira/sync/subject/v1\0")
         .chain_update(origin)
         .chain_update(b"\0")
         .chain_update(user)

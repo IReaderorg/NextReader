@@ -1,9 +1,7 @@
 use super::{FilingSelection, Selection, choices, distinct, invalid, page, selection};
 use crate::{CliResult, Context};
 use clap::{Args, Subcommand};
-use nextreader_engine::domain::shelf_query::{
-    ShelfConstraint, ShelfFilter, ShelfOrder, ShelfQuery,
-};
+use omnira_engine::domain::shelf_query::{ShelfConstraint, ShelfFilter, ShelfOrder, ShelfQuery};
 use serde_json::{Value, json};
 
 #[derive(Subcommand)]
@@ -127,8 +125,7 @@ fn unfile(ctx: &Context, selected: FilingSelection) -> CliResult<Value> {
     let ids = &selected.selection.ids;
     let mut result = json!({"bookIds":ids,"dryRun":ctx.dry_run});
     if ctx.dry_run {
-        let reviewed =
-            selected.review(ctx, nextreader_engine::domain::shelf::FilingPurpose::Unfile)?;
+        let reviewed = selected.review(ctx, omnira_engine::domain::shelf::FilingPurpose::Unfile)?;
         result["filingRevision"] = json!(reviewed.revision);
     } else if let Some(revision) = selected.filing_revision {
         ctx.rpc(

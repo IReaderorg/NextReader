@@ -1,7 +1,7 @@
 use super::super::tests::{fixture, until};
 use super::*;
-use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
-use nextreader_source_sdk::protocol::{ChapterItem, ChapterPage};
+use omnira_source_host::webview::WEBVIEW_REQUIRED_MARKER;
+use omnira_source_sdk::protocol::{ChapterItem, ChapterPage};
 use std::cell::Cell;
 use std::thread;
 

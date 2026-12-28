@@ -196,7 +196,7 @@ Use synthetic temporary libraries. The ordinary suite forces SQLite to hit a per
 Run the concurrent restore scenario from the engine directory when changing startup, restore, ownership or pool behavior.
 
 ```sh
-cargo test --locked -p nextreader_engine --test backup -- --exact repeated_restores_preserve_concurrent_reading_across_reopens --ignored --nocapture
+cargo test --locked -p omnira_engine --test backup -- --exact repeated_restores_preserve_concurrent_reading_across_reopens --ignored --nocapture
 ```
 
 In two Windows development runs the ten integrity checks passed after 120 restores, 60 repeated imports and 240 progress and bookmark updates per run. The first run reported 2.738 seconds inside the test loop. The second took 2.523 seconds wall time for the test process and peaked at 13,062,144 sampled working-set bytes at 50 ms intervals. These are separate observations. Keep the exercise free of timing assertions. Actual device storage exhaustion, long sessions and physical interruption still require separate testing.

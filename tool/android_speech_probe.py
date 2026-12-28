@@ -10,7 +10,7 @@ from android_probe_host import (
     SPEECH_PACKAGE as PACKAGE, Refused, device, issue_ticket, preflight, require, scope,
 )
 
-COMPONENT = PACKAGE + "/dev.nextreader.app.speech.SpeechProbe"
+COMPONENT = PACKAGE + "/dev.omnira.app.speech.SpeechProbe"
 BLOCKERS = {
     "blocked": "No verified installed local voice was available.",
     "blocked.engine": "The default speech engine could not be verified.",

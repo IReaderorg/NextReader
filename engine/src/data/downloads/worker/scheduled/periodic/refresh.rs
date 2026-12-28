@@ -6,7 +6,7 @@ use crate::{
         similar_titles::valid_genres,
     },
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     policy::NetworkPolicy,
     repository::{CatalogSession, SourceInstaller},
     runtime::{SourceContext, WasmSourceHost},

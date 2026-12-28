@@ -4,13 +4,13 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:nextreader/bridge/http/http_api.dart' as api;
-import 'package:nextreader/bridge/http/wire_models.dart' as wire;
-import 'package:nextreader/features/security/domain/app_lock.dart';
-import 'package:nextreader/features/sources/data/challenge_bridge_web.dart';
-import 'package:nextreader/features/sources/data/source_errors.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/sources/domain/webview_handoff.dart';
+import 'package:omnira/bridge/http/http_api.dart' as api;
+import 'package:omnira/bridge/http/wire_models.dart' as wire;
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/sources/data/challenge_bridge_web.dart';
+import 'package:omnira/features/sources/data/source_errors.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/webview_handoff.dart';
 
 typedef _Call = ({String method, Map<String, dynamic> params});
 
@@ -1007,7 +1007,7 @@ void main() {
 
   test('catalog forwards the digest once without a directory and preserves the challenge', () async {
     const marker =
-        'NEXTREADER_WEBVIEW_REQUIRED:{"url":"https://fixture.example.test/check"}';
+        'OMNIRA_WEBVIEW_REQUIRED:{"url":"https://fixture.example.test/check"}';
     const book = 'https://fixture.example.test/book';
     final digest = List.filled(64, 'a').join();
     final calls = <_Call>[];
@@ -1124,7 +1124,7 @@ void main() {
   test('engine errors keep their raw message and challenge marker', () async {
     const message =
         'Cloudflare challenge on https://freewebnovel.com/sort/most-popular '
-        'requires WebView verification: NEXTREADER_WEBVIEW_REQUIRED:'
+        'requires WebView verification: OMNIRA_WEBVIEW_REQUIRED:'
         '{"url":"https://freewebnovel.com/sort/most-popular","wait_selector":null,"timeout_ms":null}';
     api.configureHttpApi(_client((call) => const _Failure(message)));
 
@@ -1132,7 +1132,7 @@ void main() {
     try {
       await api.wasmSourceBookList(
         dir: 'server',
-        sourceId: 'org.nextreader.en.freewebnovel',
+        sourceId: 'org.omnira.en.freewebnovel',
         listingId: 'popular',
         page: 1,
       );
@@ -1336,7 +1336,7 @@ void main() {
     api.configureHttpApi(
       _client((call) {
         expect(call.method, 'restore_backup_upload');
-        expect(call.params['name'], 'NextReader.nrb');
+        expect(call.params['name'], 'Omnira.nrb');
         expect(call.params['data'], base64Encode([1, 2, 3]));
         expect(call.params['apply'], false);
         return {
@@ -1356,7 +1356,7 @@ void main() {
 
     final report = await api.restoreBackupUpload(
       db: 'server',
-      name: 'NextReader.nrb',
+      name: 'Omnira.nrb',
       bytes: [1, 2, 3],
       apply: false,
     );
@@ -1595,7 +1595,7 @@ void main() {
             'vault_replace' => null,
             'storage_backup_dir' => {'id': 'C:/backups', 'label': 'backups'},
             'storage_write_backup' =>
-              'C:/backups/NextReader-2026-12-18T120000.nrb',
+              'C:/backups/Omnira-2026-12-18T120000.nrb',
             _ => throw StateError('unexpected $method'),
           };
           return http.Response(jsonEncode({'ok': true, 'result': result}), 200);
@@ -1604,11 +1604,11 @@ void main() {
     );
 
     expect(
-      await api.vaultRead(namespace: 'nextreader_lock', key: 'pin'),
+      await api.vaultRead(namespace: 'omnira_lock', key: 'pin'),
       'stored-secret',
     );
     await api.vaultReplace(
-      namespace: 'nextreader_lock',
+      namespace: 'omnira_lock',
       key: 'pin',
       value: 'hash',
     );
@@ -1616,10 +1616,10 @@ void main() {
     expect(dir.label, 'backups');
     expect(
       await api.storageWriteBackup(
-        name: 'NextReader-2026-12-18T120000.nrb',
+        name: 'Omnira-2026-12-18T120000.nrb',
         data: [9, 8],
       ),
-      contains('NextReader-2026-12-18T120000.nrb'),
+      contains('Omnira-2026-12-18T120000.nrb'),
     );
     expect(calls.map((c) => c['method']), [
       'vault_read',
@@ -2041,7 +2041,7 @@ void main() {
         'lastRead': 124,
         'shelf': {
           'isLocal': false,
-          'sourceId': 'org.nextreader.testsource',
+          'sourceId': 'org.omnira.testsource',
           'sourceLanguage': 'EN',
           'fetchedAt': 44,
           'lastUpdated': 22.75,
@@ -2108,7 +2108,7 @@ void main() {
       expect(window.items.single.shelf?.publicationStatus, 2);
       final page = await api.shelfPage(db: db, ids: [7, 9]);
       expect(page.map((b) => b.id), [7, 9]);
-      expect(page.first.shelf?.sourceId, 'org.nextreader.testsource');
+      expect(page.first.shelf?.sourceId, 'org.omnira.testsource');
       expect(page.first.shelf?.isLocal, isFalse);
       expect(page.last.shelf, isNull);
       expect(await api.shelfRandom(db: db), isNull);
@@ -4321,7 +4321,7 @@ void main() {
             : null;
       }, log: calls),
     );
-    const name = 'NextReader-2026-12-19T150000123.nrb';
+    const name = 'Omnira-2026-12-19T150000123.nrb';
     expect(
       await api.backupLibraryToFolder(
         db: 'private-db',

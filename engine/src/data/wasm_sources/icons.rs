@@ -5,8 +5,8 @@ use super::{
     validate_public_https_url,
 };
 use crate::data::{cover, ownership};
-use nextreader_source_host::http::UreqTransport;
-use nextreader_source_host::repository::{
+use omnira_source_host::http::UreqTransport;
+use omnira_source_host::repository::{
     InstalledWasmSource, MAX_ICON_BYTES, RepositoryIcon, is_valid_source_id,
     parse_repository_with_icons,
 };

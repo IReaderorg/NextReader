@@ -2,12 +2,12 @@ import 'package:flutter/foundation.dart' show TargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/app_services.dart';
-import 'package:nextreader/features/platform/platform_services.dart';
-import 'package:nextreader/features/platform/presentation/platform_settings_page.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/app_services.dart';
+import 'package:omnira/features/platform/platform_services.dart';
+import 'package:omnira/features/platform/presentation/platform_settings_page.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
-const _channel = MethodChannel('dev.nextreader.app/notifications');
+const _channel = MethodChannel('dev.omnira.app/notifications');
 const _active = PlatformAutomationSettings(
   backgroundDownloadScheduling: true,
   backgroundSchedulingApproved: true,

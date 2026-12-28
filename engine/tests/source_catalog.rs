@@ -1,9 +1,9 @@
 //! Exercise the real compiled in-tree module against its private response cache.
-use nextreader_engine::api;
-use nextreader_engine::data::wasm_sources::{self, refresh_target, source_catalog_checked};
-use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
-use nextreader_engine::domain::migration::RefreshTarget;
-use nextreader_source_host::{protocol::HostHttpResponse, repository::SourceInstaller};
+use omnira_engine::api;
+use omnira_engine::data::wasm_sources::{self, refresh_target, source_catalog_checked};
+use omnira_engine::domain::linked::{LinkedChapter, LinkedDetails};
+use omnira_engine::domain::migration::RefreshTarget;
+use omnira_source_host::{protocol::HostHttpResponse, repository::SourceInstaller};
 use std::cell::Cell;
 use std::fs;
 use std::time::Duration;
@@ -153,7 +153,7 @@ fn compiled_cached_catalog_loads_once_and_only_new_links_count() {
 
 #[test]
 fn same_digest_with_a_new_origin_between_approval_and_execution_is_stale() {
-    use nextreader_engine::data::migration::update::{self, UpdateIssue, UpdateState};
+    use omnira_engine::data::migration::update::{self, UpdateIssue, UpdateState};
 
     let fixture = Fixture::new();
     let plan = update::plan(&fixture.db, &fixture.dir, 0, None, 1).expect("plan");

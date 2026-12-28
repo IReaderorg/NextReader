@@ -55,7 +55,7 @@ extension BackupExtraStrings on AppStrings {
   );
   String get backupRollingHint => _text(
     'backupExtra.hint',
-    'Keep saving unencrypted .nrb files to Download/NextReader Backups on this device. Android Trash may still use storage until emptied.',
+    'Keep saving unencrypted .nrb files to Download/Omnira Backups on this device. Android Trash may still use storage until emptied.',
   );
   String get backupRollingOption => _text(
     'backupExtra.option',

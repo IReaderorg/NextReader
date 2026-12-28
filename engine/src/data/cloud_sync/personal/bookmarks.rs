@@ -15,7 +15,7 @@ const MAX_MARKS: usize = 10_000;
 type Key = [u8; 32];
 
 fn key(row: &Value) -> Result<Key, String> {
-    let mut digest = Sha256::new().chain_update(b"nextreader/bookmark/v1");
+    let mut digest = Sha256::new().chain_update(b"omnira/bookmark/v1");
     for name in ["bookGlobalId", "globalId", "key"] {
         let field = row[name]
             .as_str()
@@ -38,7 +38,7 @@ impl Baseline {
         Ok(account_token(
             local,
             client,
-            Sha256::new().chain_update(b"nextreader/bookmark-account/v1"),
+            Sha256::new().chain_update(b"omnira/bookmark-account/v1"),
         )?
         .finalize()
         .into())
@@ -211,7 +211,7 @@ impl Review {
             differences(conn, &existing.document)
         })?;
         let mut hash = selection_token(&local, &client)?
-            .chain_update(b"nextreader/bookmark-decisions/v1")
+            .chain_update(b"omnira/bookmark-decisions/v1")
             .chain_update(revision.to_be_bytes())
             .chain_update(Sha256::digest(approved_url.as_bytes()))
             .chain_update(existing.version.unwrap_or(-1).to_be_bytes())
@@ -400,7 +400,7 @@ pub fn resolve_bookmarks(
             return Err(LIMIT.into());
         }
         payload["timestamp"] = json!(stamp);
-        payload["deviceId"] = json!("NextReader");
+        payload["deviceId"] = json!("Omnira");
         if serde_json::to_vec(&payload).map_err(|_| INVALID)?.len() > MAX - 1024 {
             return Err(LIMIT.into());
         }

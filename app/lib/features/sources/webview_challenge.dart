@@ -8,7 +8,7 @@ import 'presentation/challenge/webview_challenge_page.dart';
 /// Navigator key owned by the root [MaterialApp] so the source backend can present
 /// the verification screen above whatever route is currently visible.
 final GlobalKey<NavigatorState> challengeNavigatorKey =
-    GlobalKey<NavigatorState>(debugLabel: 'nextreader-challenge');
+    GlobalKey<NavigatorState>(debugLabel: 'omnira-challenge');
 
 const String _fallbackUserAgent = 'Mozilla/5.0 (compatible; Omnira/1.0)';
 

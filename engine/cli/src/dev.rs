@@ -12,7 +12,7 @@ use crate::{
     fixture::{self, Fixture, FixtureSpec, Preset, Recipe, VERSION, profile},
 };
 use clap::{Args, Subcommand};
-use nextreader_engine::data::{dev_fixture, sqlite::SCHEMA_VERSION};
+use omnira_engine::data::{dev_fixture, sqlite::SCHEMA_VERSION};
 use serde_json::{Value, json};
 
 #[derive(Subcommand)]

@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/sources/domain/public_book_page.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/sources/presentation/android_book_snapshot.dart';
-import 'package:nextreader/features/sources/presentation/book_web_view.dart';
+import 'package:omnira/features/sources/domain/public_book_page.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/presentation/android_book_snapshot.dart';
+import 'package:omnira/features/sources/presentation/book_web_view.dart';
 
-const _type = 'dev.nextreader.app/book_snapshot';
+const _type = 'dev.omnira.app/book_snapshot';
 const _channel = MethodChannel('$_type/7');
 const _details = BookPageAction.details;
 const _chapters = BookPageAction.chapters;

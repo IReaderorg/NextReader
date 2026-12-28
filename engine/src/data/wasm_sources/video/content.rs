@@ -9,12 +9,12 @@ use super::{
 use crate::domain::video::{
     VideoCue, VideoEpisode, VideoMarker, VideoQuality, VideoQualityPage, VideoTimeline,
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     content::{Request, Response, Segment, Track},
     policy::validate_public_https_url,
     runtime::SourceContext,
 };
-use nextreader_source_sdk::media::{Subtitle, VideoChoice};
+use omnira_source_sdk::media::{Subtitle, VideoChoice};
 use std::collections::HashSet;
 use url::{Position, Url};
 
@@ -406,7 +406,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
     let mut picked = None;
     let mut progress = None;
     let first = runtime.content(wasm, &query, ctx)?;
-    let (mut local, mut online) = if nextreader_source_host::content::playback_index(&first.work) {
+    let (mut local, mut online) = if omnira_source_host::content::playback_index(&first.work) {
         if selected.is_none() && matches!(lookup, super::Lookup::Passive) {
             // The old videos operation cannot approve a catalog request.
             return Ok((episodes, None));
@@ -465,9 +465,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         .deferred_key
                         .as_deref()
                         .filter(|key| playback_links && key.starts_with("links.v1."));
-                    if links
-                        .is_some_and(|key| !nextreader_source_host::content::playback_handle(key))
-                    {
+                    if links.is_some_and(|key| !omnira_source_host::content::playback_handle(key)) {
                         return Err(INVALID.into());
                     }
                     count += 1;
@@ -694,12 +692,12 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
     use crate::data::wasm_sources::{
         TEST_HOST, WasmSourceSelection, clear_session, install_from_bytes,
     };
-    use nextreader_source_host::{
+    use omnira_source_host::{
         http::{HttpTransport, RawHttpResponse},
         runtime::WasmSourceHost,
         webview::UnavailableWebView,
     };
-    use nextreader_source_sdk::protocol::pack_ptr_len;
+    use omnira_source_sdk::protocol::pack_ptr_len;
     use serde_json::json;
     use std::sync::{Arc, LazyLock};
 
@@ -742,8 +740,8 @@ fn compiled_metadata_handoff_requires_both_current_grants() {
     const MODULE: &[u8] = b"\0asm\x01\0\0\0\
         \x01\x10\x03\x60\0\x01\x7f\x60\x01\x7f\x01\x7f\x60\x02\x7f\x7f\x01\x7e\
         \x03\x04\x03\0\x01\x02\x05\x04\x01\x01\x01\x01\
-        \x07\x48\x04\x06memory\x02\0\x16nextreader_abi_version\0\0\
-        \x10nextreader_alloc\0\x01\x0fnextreader_call\0\x02\
+        \x07\x48\x04\x06memory\x02\0\x16omnira_abi_version\0\0\
+        \x10omnira_alloc\0\x01\x0fomnira_call\0\x02\
         \x0a\x1a\x03\x04\0\x41\x01\x0b\x05\0\x41\x80\x20\x0b\
         \x0d\0\x20\0\x2d\0\x07\x41\x03\x74\x29\x03\0\x0b\
         \x0b\x87\x20\x01\0\x41\0\x0b\x80\x20";

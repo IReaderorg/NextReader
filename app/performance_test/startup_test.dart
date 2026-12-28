@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/library/domain/library_diagnostics.dart';
+import 'package:omnira/features/library/domain/library_diagnostics.dart';
 import 'package:path/path.dart' as path;
 
 import 'startup/clock.dart';

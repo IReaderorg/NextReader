@@ -9,7 +9,7 @@ use std::fs;
 fn offline_inspection_reports_declared_extensions_without_a_session() {
     let tmp = tempfile::tempdir().expect("temp");
     let root = tmp.path().join("uninitialized");
-    let file = std::env::var("NEXTREADER_TEST_EXTENDED_FIXTURE").expect("compiled opt-in fixture");
+    let file = std::env::var("OMNIRA_TEST_EXTENDED_FIXTURE").expect("compiled opt-in fixture");
     let info = run(&root, &["source", "inspect", &file], 0);
     assert_eq!(info["id"], ID);
     assert_eq!(info["media"]["version"], 1);

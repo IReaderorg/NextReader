@@ -122,7 +122,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
-        stem: 'nextreader_engine',
+        stem: 'omnira_engine',
         ioDirectory: '../engine/target/release/',
         webPrefix: 'pkg/',
         wasmBindgenName: 'wasm_bindgen',

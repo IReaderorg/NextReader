@@ -3,7 +3,7 @@
 /engine/source_examples/*/target/
 /.local/
 /app/test/**/failures/*.png
-/nextreader-benchmark.json
+/omnira-benchmark.json
 *.log
 .idea/
 *.iml

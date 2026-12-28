@@ -1,4 +1,4 @@
-//! JSON RPC dispatch onto `nextreader_engine::api`.
+//! JSON RPC dispatch onto `omnira_engine::api`.
 
 mod binary;
 mod cloud;
@@ -20,18 +20,18 @@ use crate::challenge::{ChallengeRequest, ChallengeSolver, SolvedChallenge, parse
 use crate::platform;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use nextreader_engine::api;
-use nextreader_engine::data::wasm_sources::WasmCookie;
-use nextreader_engine::domain::Chapter;
-use nextreader_engine::domain::activity::ActivityQuery;
-use nextreader_engine::domain::annotations::AnnotationDraft;
-use nextreader_engine::domain::attachments::AttachmentImportRequest;
-use nextreader_engine::domain::linked::LinkedDetails;
-use nextreader_engine::domain::migration::MigrationDraft;
-use nextreader_engine::domain::offline_media::OfflineCaptionSave;
-use nextreader_engine::domain::reader_font::ReaderFontQuery;
-use nextreader_engine::domain::statistics::{ReadingGoals, ReadingSession};
-use nextreader_engine::domain::video::VideoResolutionRequest;
+use omnira_engine::api;
+use omnira_engine::data::wasm_sources::WasmCookie;
+use omnira_engine::domain::Chapter;
+use omnira_engine::domain::activity::ActivityQuery;
+use omnira_engine::domain::annotations::AnnotationDraft;
+use omnira_engine::domain::attachments::AttachmentImportRequest;
+use omnira_engine::domain::linked::LinkedDetails;
+use omnira_engine::domain::migration::MigrationDraft;
+use omnira_engine::domain::offline_media::OfflineCaptionSave;
+use omnira_engine::domain::reader_font::ReaderFontQuery;
+use omnira_engine::domain::statistics::{ReadingGoals, ReadingSession};
+use omnira_engine::domain::video::VideoResolutionRequest;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -128,7 +128,7 @@ fn bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String> {
 }
 
 fn plugin_bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String> {
-    use nextreader_engine::data::plugins::MAX_BYTES;
+    use omnira_engine::data::plugins::MAX_BYTES;
     let encoded = params
         .get(key)
         .and_then(Value::as_str)
@@ -140,7 +140,7 @@ fn plugin_bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, Strin
 }
 
 fn paper_bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String> {
-    use nextreader_engine::data::reader_paper::MAX_BYTES;
+    use omnira_engine::data::reader_paper::MAX_BYTES;
     let text = params
         .get(key)
         .and_then(Value::as_str)
@@ -153,7 +153,7 @@ fn paper_bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String
 
 // Bound the list before deserializing a second copy of the input. The
 // engine validates the chapter identities, availability and output budgets.
-fn epub_selection(selection: &Value) -> Result<nextreader_engine::domain::EpubSelection, String> {
+fn epub_selection(selection: &Value) -> Result<omnira_engine::domain::EpubSelection, String> {
     let count = selection
         .get("indices")
         .and_then(Value::as_array)
@@ -230,7 +230,7 @@ pub(crate) fn binary_result(
     method: &str,
     params: &Value,
 ) -> Option<Result<Option<Vec<u8>>, String>> {
-    use nextreader_engine::data::{telemetry::Layer, trace_scope};
+    use omnira_engine::data::{telemetry::Layer, trace_scope};
     let run = binary::handler(method)?;
     Some(trace_scope::measure(
         &state.db_path(),
@@ -2511,10 +2511,9 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             encode(api::wasm_source_access(dir(), typed(params, "selection")?)?)
         }
         "wasm_source_set_access" => {
-            let approval = typed::<nextreader_engine::data::wasm_sources::WasmRequestApproval>(
-                params, "approval",
-            )
-            .map_err(|_| "source.permission")?;
+            let approval =
+                typed::<omnira_engine::data::wasm_sources::WasmRequestApproval>(params, "approval")
+                    .map_err(|_| "source.permission")?;
             if !approval.bearer.is_empty() || !approval.refresh_bearer.is_empty() {
                 return Err("source.permission".into());
             }
@@ -3143,7 +3142,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
 /// opens the verification UI, the rendered page and cookies are cached in the
 /// engine, and the call is retried before answering the web UI.
 pub fn envelope(state: &ServerState, method: &str, params: &Value) -> Value {
-    use nextreader_engine::data::{telemetry::Layer, trace_scope};
+    use omnira_engine::data::{telemetry::Layer, trace_scope};
     match trace_scope::measure(&state.db_path(), Layer::Engine, method, || {
         run_with_challenge(state, method, params)
     }) {
@@ -3220,7 +3219,7 @@ fn verify_challenge(
 
 fn store_verified_page(
     state: &ServerState,
-    selected: &nextreader_engine::data::wasm_sources::WasmInstalledSource,
+    selected: &omnira_engine::data::wasm_sources::WasmInstalledSource,
     request: &ChallengeRequest,
     solved: SolvedChallenge,
     receipt: String,
@@ -3326,7 +3325,7 @@ mod tests {
 
     fn marker_error(url: &str) -> String {
         format!(
-            "Cloudflare challenge on {url} requires WebView verification: NEXTREADER_WEBVIEW_REQUIRED:{{\"url\":\"{url}\",\"wait_selector\":\"#chapter-body\",\"timeout_ms\":15000}}"
+            "Cloudflare challenge on {url} requires WebView verification: OMNIRA_WEBVIEW_REQUIRED:{{\"url\":\"{url}\",\"wait_selector\":\"#chapter-body\",\"timeout_ms\":15000}}"
         )
     }
 
@@ -3504,7 +3503,7 @@ mod tests {
             },
         )
         .expect_err("still challenged");
-        assert!(error.contains("NEXTREADER_WEBVIEW_REQUIRED:"));
+        assert!(error.contains("OMNIRA_WEBVIEW_REQUIRED:"));
         assert_eq!(runs, 4, "initial call plus three retries");
         assert_eq!(stores, 3);
         assert_eq!(solver.calls().len(), 3);

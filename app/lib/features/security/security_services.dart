@@ -13,7 +13,7 @@ SecurityController createSecurity() {
   return SecurityController(
     AppLock(
       PrivacyStore(
-        PlatformVault('nextreader_lock'),
+        PlatformVault('omnira_lock'),
         revokeBackups: platformBackupSchedule.revoke,
       ),
       const RustLocalVerifier(),

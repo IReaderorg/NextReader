@@ -5,13 +5,13 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/sources/domain/registry.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/sources/domain/wasm_backend.dart';
-import 'package:nextreader/features/sources/presentation/installed_source_tile.dart';
-import 'package:nextreader/features/sources/presentation/source_badge.dart';
-import 'package:nextreader/l10n/app_strings.dart';
+import 'package:omnira/design/theme.dart';
+import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/wasm_backend.dart';
+import 'package:omnira/features/sources/presentation/installed_source_tile.dart';
+import 'package:omnira/features/sources/presentation/source_badge.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'fixtures.dart';
 

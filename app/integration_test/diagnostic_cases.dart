@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/native_library.dart';
-import 'package:nextreader/features/library/domain/library_diagnostics.dart';
-import 'package:nextreader/features/sources/data/wasm_backend_native.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:omnira/bridge/api_client_io.dart' as api;
+import 'package:omnira/bridge/native_library.dart';
+import 'package:omnira/features/library/domain/library_diagnostics.dart';
+import 'package:omnira/features/sources/data/wasm_backend_native.dart';
+import 'package:omnira/features/sources/domain/source.dart';
 
 void diagnosticTests() {
   testWidgets(

@@ -60,7 +60,7 @@ impl PersonalReader {
 
     /// Keep the full v1 range on the wire. The local baseline must reflect
     /// what our layout can actually display, or each timer tick sees an edit.
-    pub(crate) fn for_nextreader(self) -> Self {
+    pub(crate) fn for_omnira(self) -> Self {
         let font_size = self.font_size.clamp(8, 180);
         // IReader stores absolute line heights. A large type size still
         // needs at least one full glyph line even beyond the regular slider.

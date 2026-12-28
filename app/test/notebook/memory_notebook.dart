@@ -1,4 +1,4 @@
-import 'package:nextreader/features/library/domain/notebook.dart';
+import 'package:omnira/features/library/domain/notebook.dart';
 
 class MemoryNotebook implements Notebook {
   final entries = <Note>[];

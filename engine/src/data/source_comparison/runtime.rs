@@ -8,11 +8,11 @@ use crate::domain::{
     linked::{valid_author, valid_title},
     source_comparison::ChapterSummary,
 };
-use nextreader_source_host::{
+use omnira_source_host::{
     repository::{CatalogSession, SourceInstaller},
     runtime::{SourceContext, WasmSourceHost},
 };
-use nextreader_source_sdk::protocol::{BookItem, SourceRequest, SourceResponse};
+use omnira_source_sdk::protocol::{BookItem, SourceRequest, SourceResponse};
 
 const MAX_RESULTS: usize = 4096;
 const MAX_PAGES: u32 = 100;

@@ -1,15 +1,15 @@
 [package]
-name = "nextreader_server"
+name = "omnira_server"
 version = "0.1.0"
 edition = "2024"
 publish = false
 
 [lib]
-name = "nextreader_server"
+name = "omnira_server"
 path = "src/lib.rs"
 
 [[bin]]
-name = "nextreader-server"
+name = "omnira-server"
 path = "src/main.rs"
 
 [features]
@@ -21,8 +21,8 @@ base64 = "0.23"
 getrandom = "0.4"
 mio = { version = "1.2", default-features = false, features = ["net", "os-poll"] }
 tempfile = "3.27.0"
-nextreader_engine = { path = "..", default-features = false }
-nextreader_source_host = { path = "../source_host" }
+omnira_engine = { path = "..", default-features = false }
+omnira_source_host = { path = "../source_host" }
 rustls.workspace = true
 zeroize = "1"
 serde = { version = "1", features = ["derive"] }

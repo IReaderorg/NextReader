@@ -3,7 +3,7 @@ use crate::domain::discovery::{
     DiscoveryAction, DiscoveryItem, DiscoveryOption, DiscoveryPage, DiscoveryRequest,
     DiscoverySchema,
 };
-use nextreader_source_host::discovery::{Action, Choice, Item, Page, Query, Schema};
+use omnira_source_host::discovery::{Action, Choice, Item, Page, Query, Schema};
 
 impl From<Choice> for DiscoveryOption {
     fn from(choice: Choice) -> Self {

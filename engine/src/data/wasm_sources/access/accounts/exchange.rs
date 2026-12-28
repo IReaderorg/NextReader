@@ -1,7 +1,7 @@
 //! Same-origin OAuth device grant for public clients. No guest headers,
 //! redirects, ambient cookies, browser state, logs or background polling.
 use super::{AUTH, BUSY, CANCELLED, DENIED, DeviceAccount, EXPIRED, INVALID, LIFETIME};
-use nextreader_source_host::{
+use omnira_source_host::{
     http::{ControlledRequest, HttpTransport},
     policy::validate_public_https_url,
 };
@@ -88,7 +88,7 @@ fn post(
     let headers = [
         (
             "User-Agent".into(),
-            concat!("NextReader/", env!("CARGO_PKG_VERSION")).into(),
+            concat!("Omnira/", env!("CARGO_PKG_VERSION")).into(),
         ),
         (
             "Content-Type".into(),

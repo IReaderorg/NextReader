@@ -25,8 +25,8 @@ From the repository root, build the existing synthetic fixture and run the engin
 ```powershell
 Push-Location engine
 cargo build --locked --manifest-path source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --release
-cargo test --locked -p nextreader_engine --lib source_comparison
-cargo test --locked -p nextreader_engine --test source_comparison
+cargo test --locked -p omnira_engine --lib source_comparison
+cargo test --locked -p omnira_engine --test source_comparison
 Pop-Location
 ./tool/dev.ps1 test -TestPath test/sources/source_comparison_test.dart
 ```

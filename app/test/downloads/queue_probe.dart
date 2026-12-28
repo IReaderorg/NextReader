@@ -1,6 +1,6 @@
-import 'package:nextreader/features/downloads/domain/downloads.dart';
-import 'package:nextreader/features/library/domain/chapter_health.dart';
-import 'package:nextreader/features/library/domain/library.dart'
+import 'package:omnira/features/downloads/domain/downloads.dart';
+import 'package:omnira/features/library/domain/chapter_health.dart';
+import 'package:omnira/features/library/domain/library.dart'
     show ReviewedUpdate;
 
 /// Scripted bridge replies. The real Rust tests own chapter selection,

@@ -1,6 +1,6 @@
 use super::{Options, Result, USAGE, read};
-use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
-use nextreader_source_host::protocol::ABI_VERSION;
+use omnira_source_host::policy::{NetworkPolicy, validate_public_https_url};
+use omnira_source_host::protocol::ABI_VERSION;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs::{self, File, Metadata};
@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 mod build_watch;
 
-const ROOT: &str = "run this command from the root of a trusted nextreader-sources checkout";
+const ROOT: &str = "run this command from the root of a trusted omnira-sources checkout";
 const TEMPLATE: &str = "missing or incompatible source template in tools/templates";
 const CREATE: &str = "could not create the new source. Check workspace access and existing files";
 const EXISTS: &str = "the source directory already exists. No files replaced";
@@ -134,9 +134,7 @@ fn supported_types(value: Option<&str>) -> Result<String> {
     let mut types = Vec::new();
     for token in value.split(',') {
         if !TYPES.contains(&token) || types.contains(&token) {
-            return Err(
-                "use distinct comma-separated --supported-types from nextreader-source --help",
-            );
+            return Err("use distinct comma-separated --supported-types from omnira-source --help");
         }
         types.push(token);
     }
@@ -213,12 +211,12 @@ pub(super) fn scaffold(options: &Options<'_>) -> Result<()> {
 
     let category = options.get("--category").unwrap_or("novels");
     if !CATEGORIES.contains(&category) {
-        return Err("choose a --category listed by nextreader-source --help");
+        return Err("choose a --category listed by omnira-source --help");
     }
     let types = supported_types(options.get("--supported-types"))?;
     workspace()?;
     let kind = options.get("--template").unwrap_or("simple_html");
-    let id = format!("org.nextreader.{lang}.{slug}");
+    let id = format!("org.omnira.{lang}.{slug}");
     let package = format!("source_{lang}_{slug}");
     let nsfw = options.get("--nsfw").is_some();
     let code = template(
@@ -241,12 +239,12 @@ pub(super) fn scaffold(options: &Options<'_>) -> Result<()> {
     let directory = reserve_source(category, &lang, &slug)?;
     let dependency = if kind == "simple_html" {
         let root = "../".repeat(directory.components().count());
-        format!("nextreader_template_simple_html = {{ path = \"{root}templates/simple_html\" }}\n")
+        format!("omnira_template_simple_html = {{ path = \"{root}templates/simple_html\" }}\n")
     } else {
         String::new()
     };
     let cargo = format!(
-        "[package]\nname = \"{package}\"\nversion = \"1.0.0\"\nedition.workspace = true\nlicense.workspace = true\npublish = false\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\nnextreader_source_sdk.workspace = true\n{dependency}\n[lints]\nworkspace = true\n"
+        "[package]\nname = \"{package}\"\nversion = \"1.0.0\"\nedition.workspace = true\nlicense.workspace = true\npublish = false\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\nomnira_source_sdk.workspace = true\n{dependency}\n[lints]\nworkspace = true\n"
     );
     fs::create_dir(directory.join("src")).map_err(|_| CREATE)?;
     create(&directory.join("src/lib.rs"), &code)?;
@@ -310,7 +308,7 @@ pub(super) fn build(options: &Options<'_>) -> Result<()> {
             "{}",
             json!({
                 "built":package,"target":"wasm32-unknown-unknown","profile":"release",
-                "bytes":bytes.len(),"sha256":nextreader_source_host::runtime::sha256_hex(&bytes),
+                "bytes":bytes.len(),"sha256":omnira_source_host::runtime::sha256_hex(&bytes),
             })
         );
         if cases.is_some() {

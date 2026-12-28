@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/library/domain/library.dart';
+import 'package:omnira/features/library/domain/library.dart';
 
 import 'fixtures.dart';
 

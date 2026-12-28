@@ -1,7 +1,7 @@
 use super::report::{Case, VERSION};
 use crate::resources;
 use crate::{CliResult, Context};
-use nextreader_engine::{api, data::sqlite};
+use omnira_engine::{api, data::sqlite};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::{Duration, Instant};

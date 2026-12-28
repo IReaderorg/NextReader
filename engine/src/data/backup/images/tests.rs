@@ -19,7 +19,7 @@ fn link(db: &str) -> u32 {
         LinkedDetails {
             genres: None,
             publication_status: None,
-            source_id: "org.nextreader.testsource".into(),
+            source_id: "org.omnira.testsource".into(),
             book_url: "https://books.example/story".into(),
             title: "Illustrations".into(),
             author: "".into(),
@@ -98,7 +98,7 @@ fn verify(db: &str, value: u8) {
     let tx = lib.connection().transaction().expect("snapshot");
     let id = tx
         .query_row(
-            "SELECT book_id FROM linked_books WHERE source_id='org.nextreader.testsource'",
+            "SELECT book_id FROM linked_books WHERE source_id='org.omnira.testsource'",
             [],
             |r| r.get::<_, u32>(0),
         )
@@ -179,7 +179,7 @@ fn malformed_images_and_impossible_versions_never_open_the_target() {
     reject(&bad);
     save(&db, id, 36);
     let data = export(&db).expect("illustrated");
-    for version in [LINKED_MAGIC, PENDING_MAGIC, b"NextReader\x1a\x0f"] {
+    for version in [LINKED_MAGIC, PENDING_MAGIC, b"OmniraBook\x1a\x0f"] {
         let mut bad = data.clone();
         bad[..MAGIC.len()].copy_from_slice(version);
         reject(&bad);
@@ -237,8 +237,8 @@ fn scheduled_snapshots_keep_required_pages_and_leave_the_last_good_copy_recovera
     let mut archive = scheduled(false).expect("no optional covers");
     let mut bytes = Vec::new();
     archive.read_to_end(&mut bytes).expect("delivery");
-    assert_eq!(&bytes[..12], b"NextReader\x1a\x0e");
-    let name = "NextReader-20261220T000000.nrb";
+    assert_eq!(&bytes[..12], b"OmniraBook\x1a\x0e");
+    let name = "Omnira-20261220T000000.nrb";
     let physical = dir.path().canonicalize().expect("physical folder grant");
     let folder = physical.to_str().expect("test path");
     let saved = dir.path().join(name);
@@ -379,7 +379,7 @@ fn required_images_survive_omitted_covers_checked_restore_reopen_and_duplicate_r
     save(&source, id, 10);
     let data =
         export_configured_to(&source, Vec::new(), Some(false)).expect("backup without covers");
-    assert_eq!(&data[..12], b"NextReader\x1a\x0e");
+    assert_eq!(&data[..12], b"OmniraBook\x1a\x0e");
     let preview = PreparedRestore::read(file(&data), false)
         .expect("read")
         .preview(&destination)
@@ -517,7 +517,7 @@ fn pending_history_coexists_with_pages_and_image_free_books_keep_their_format() 
     )
     .expect("publication fields");
     let enriched = export(&db).expect("v15");
-    assert_eq!(&enriched[..12], b"NextReader\x1a\x0f");
+    assert_eq!(&enriched[..12], b"OmniraBook\x1a\x0f");
     let mut automatic = Vec::new();
     scheduled::snapshot(dir.path(), false, || true)
         .expect("scheduled")

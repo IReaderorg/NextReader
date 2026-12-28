@@ -1,5 +1,5 @@
 // Pure-Dart OS Deep Link & Web multi-window URL parser for Omnira.
-// Supports `nextreader://` custom URL schemes and `/?book=...` web URLs.
+// Supports `omnira://` custom URL schemes and `/?book=...` web URLs.
 
 enum DeepLinkKind {
   book,
@@ -85,7 +85,7 @@ final class AppDeepLink {
     );
   }
 
-  /// Parses `nextreader://...` deep links or web query URLs (`/?book=2&chapter=0`).
+  /// Parses `omnira://...` deep links or web query URLs (`/?book=2&chapter=0`).
   static AppDeepLink parse(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) {
@@ -96,7 +96,7 @@ final class AppDeepLink {
       return const AppDeepLink(kind: DeepLinkKind.unknown);
     }
 
-    if (uri.scheme == 'nextreader') {
+    if (uri.scheme == 'omnira') {
       return _parseCustomScheme(uri);
     }
     if (uri.scheme == 'http' || uri.scheme == 'https') {

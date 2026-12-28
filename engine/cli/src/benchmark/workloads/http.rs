@@ -11,8 +11,8 @@ use crate::{
     },
     transport,
 };
-use nextreader_engine::{api, domain::collection_page::MAX_TEXT_BYTES};
-use nextreader_server::{
+use omnira_engine::{api, domain::collection_page::MAX_TEXT_BYTES};
+use omnira_server::{
     RunningServer, ServerConfig,
     instance::{self, Endpoint},
 };
@@ -30,7 +30,7 @@ impl Session {
         let unavailable = |_| CliError::new("unavailable");
         let mut config = ServerConfig::new(root);
         config.bind = "127.0.0.1:0".to_owned();
-        let server = nextreader_server::start(config).map_err(unavailable)?;
+        let server = omnira_server::start(config).map_err(unavailable)?;
         let endpoint = instance::discover(root)
             .map_err(unavailable)?
             .filter(|found| found.address == server.addr && found.address.ip().is_loopback())

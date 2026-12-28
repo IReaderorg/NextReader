@@ -134,7 +134,7 @@ class BundledTransfer(unittest.TestCase):
             header, data = path.read_bytes().split(b"\n", 1)
             raw = self.assets[path.stem]
             self.assertEqual(gzip.decompress(data), raw)
-            self.assertEqual(header, b"nextreader.web.gzip.v1 " + sha256(raw).hexdigest().encode()
+            self.assertEqual(header, b"omnira.web.gzip.v1 " + sha256(raw).hexdigest().encode()
                              + b" " + sha256(data).hexdigest().encode())
         with self.assertRaises(ValueError):
             variants.asset(self.root, "../private")

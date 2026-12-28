@@ -9,7 +9,7 @@ from contract_audit.sources import comparison_tree, git, historical_blobs, owned
 
 # Keep generated and vendor trees out of Git comparisons as well as file reads.
 PATHS = tuple(":(top,glob)" + pattern for pattern in (
-    "app/lib/**/*.dart", "app/pubspec.yaml", "tool/l10n/nextreader/*.json",
+    "app/lib/**/*.dart", "app/pubspec.yaml", "tool/l10n/omnira/*.json",
     API, "engine/Cargo.toml", "engine/*/Cargo.toml",
     "engine/src/domain.rs", "engine/src/domain/**/*.rs",
     "engine/src/data/sqlite.rs", "engine/src/data/backup.rs", "engine/src/data/**/*.sql",
