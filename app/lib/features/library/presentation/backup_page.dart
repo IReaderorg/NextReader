@@ -1139,6 +1139,27 @@ class _BackupPageState extends State<_BackupView> {
                     ...recoveryActions,
                     const SizedBox(height: Space.lg),
                     SectionHeader(
+                      strings.backupImportApps,
+                      icon: Icons.download_rounded,
+                    ),
+                    SettingsGroup(
+                      children: [
+                        ActionTile(
+                          icon: Icons.import_export_rounded,
+                          title: strings.backupImportIReader,
+                          subtitle: strings.backupImportIReaderHint,
+                          onTap: busy ? null : _restore,
+                        ),
+                        ActionTile(
+                          icon: Icons.file_download_outlined,
+                          title: strings.backupImportLnReader,
+                          subtitle: strings.backupImportLnReaderHint,
+                          onTap: busy ? null : _restore,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: Space.lg),
+                    SectionHeader(
                       strings.backupFoldersFormats,
                       icon: Icons.folder_special_outlined,
                     ),
@@ -1174,6 +1195,7 @@ class _BackupPageState extends State<_BackupView> {
                               Chip(label: Text(strings.backupPdf)),
                               Chip(label: Text(strings.backupNrb)),
                               Chip(label: Text(strings.backupLegacy)),
+                              Chip(label: Text(strings.backupLnReader)),
                             ],
                           ),
                         ),

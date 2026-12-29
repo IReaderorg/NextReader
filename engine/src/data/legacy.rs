@@ -1,4 +1,7 @@
-//! Import-only mapping of IReader local backups. Never install sources or follow URLs.
+//! Import-only mapping of IReader and LNReader local backups. Never install sources or follow URLs.
+mod ireader_json;
+mod lnreader;
+
 use super::backup::LIMIT;
 use super::restore::{RestoreNotice, RestoreNoticeKind};
 use flate2::bufread::GzDecoder;
@@ -9,12 +12,12 @@ use std::io::Read;
 
 const MIB: usize = 1024 * 1024;
 pub const MAX_FILE_BYTES: usize = 128 * MIB;
-const MAX_EXPANDED: usize = 96 * MIB;
-const MAX_BOOKS: usize = 10_000;
-const MAX_CHAPTERS: usize = 100_000;
+pub(super) const MAX_EXPANDED: usize = 96 * MIB;
+pub(super) const MAX_BOOKS: usize = 10_000;
+pub(super) const MAX_CHAPTERS: usize = 100_000;
 const MAX_PAGES: usize = 50_000;
-const MAX_DATE_MS: i64 = 253_402_300_799_999;
-const INVALID: &str = "Invalid IReader backup metadata.";
+pub(super) const MAX_DATE_MS: i64 = 253_402_300_799_999;
+pub(super) const INVALID: &str = "Invalid IReader backup metadata.";
 
 #[derive(Debug, Default)]
 pub struct LegacyBackup {
@@ -420,7 +423,7 @@ fn history(bytes: &[u8]) -> Result<History, String> {
     Ok(record)
 }
 
-fn bounded_read(reader: impl Read, limit: usize) -> Result<Vec<u8>, String> {
+pub(super) fn bounded_read(reader: impl Read, limit: usize) -> Result<Vec<u8>, String> {
     let mut data = Vec::new();
     reader
         .take(limit as u64 + 1)
@@ -529,7 +532,7 @@ fn metadata(data: &[u8]) -> Result<Import, String> {
 }
 
 // Mirrors source-api Page.kt. Unsupported pages remain a warning, never an HTTP request.
-fn page_text(
+pub(super) fn page_text(
     raw: &[u8],
     stable: bool,
     skipped: &mut usize,
@@ -626,22 +629,24 @@ fn page_text(
     Ok((!parts.is_empty()).then(|| parts.join("\n\n")))
 }
 
-fn archive(bytes: &[u8]) -> Result<Import, String> {
+fn archive(bytes: &[u8]) -> Result<Decoded, String> {
     use std::io::Cursor;
     use zip::ZipArchive;
 
     // Counter check before the ZIP decoder allocates the central directory.
+    // LNReader backups may include NovelAndChapters plus unpacked Novels entries.
+    const MAX_ZIP_ENTRIES: usize = MAX_BOOKS + MAX_CHAPTERS + 64;
     let tail = &bytes[bytes.len().saturating_sub(22 + u16::MAX as usize)..];
     let directory = tail
         .windows(22)
         .rev()
         .find(|p| p.starts_with(b"PK\x05\x06"))
         .ok_or("Missing backup ZIP directory.")?;
-    if usize::from(u16::from_le_bytes([directory[10], directory[11]])) > MAX_BOOKS + 1 {
+    if usize::from(u16::from_le_bytes([directory[10], directory[11]])) > MAX_ZIP_ENTRIES {
         return Err(LIMIT.into());
     }
     let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| "Invalid backup ZIP.")?;
-    if zip.len() > MAX_BOOKS + 1 {
+    if zip.len() > MAX_ZIP_ENTRIES {
         return Err(LIMIT.into());
     }
     if zip.has_duplicate_names() {
@@ -652,8 +657,12 @@ fn archive(bytes: &[u8]) -> Result<Import, String> {
         zip.index_for_name("metadata.proto.gz"),
     ) {
         (Some(i), None) | (None, Some(i)) => i,
+        (None, None) if lnreader::is_lnreader_zip(&mut zip) => return lnreader::decode(&mut zip),
         _ => return Err("Expected one IReader metadata file in ZIP.".into()),
     };
+    if zip.len() > MAX_BOOKS + 1 {
+        return Err(LIMIT.into());
+    }
     let entry = zip
         .by_index(index)
         .map_err(|_| "Missing backup metadata.")?;
@@ -738,7 +747,10 @@ fn archive(bytes: &[u8]) -> Result<Import, String> {
             }
         }
     }
-    Ok(import)
+    Ok(Decoded {
+        uncertain_text: import.uncertain_text,
+        backup: import.finish()?,
+    })
 }
 
 pub fn decode(bytes: &[u8]) -> Result<LegacyBackup, String> {
@@ -781,11 +793,18 @@ pub(super) fn decode_for_restore(bytes: &[u8]) -> Result<Decoded, String> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(LIMIT.into());
     }
-    let import = if bytes.starts_with(b"PK\x03\x04") {
-        archive(bytes)?
-    } else {
-        metadata(&unpack(bytes)?)?
-    };
+    if bytes.starts_with(b"PK\x03\x04") {
+        return archive(bytes);
+    }
+    let unpacked = unpack(bytes)?;
+    if unpacked
+        .iter()
+        .find(|b| !b.is_ascii_whitespace())
+        .is_some_and(|&b| b == b'{')
+    {
+        return ireader_json::decode(&unpacked);
+    }
+    let import = metadata(&unpacked)?;
     Ok(Decoded {
         uncertain_text: import.uncertain_text,
         backup: import.finish()?,

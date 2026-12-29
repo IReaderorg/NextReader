@@ -1,10 +1,10 @@
-# Importing an IReader library backup
+# Importing an IReader or LNReader library backup
 
-Keep the original backup and the original app. Choose a copy of the backup made through IReader’s local backup settings. A file ending in `.gz` can contain a ZIP archive. Enable chapter metadata, chapter content and history in IReader, and download any chapters you want available offline before exporting.
+Keep the original backup and the original app. Choose a copy of the backup made through IReader’s local backup settings or LNReader’s local backup export. For IReader, a file ending in `.gz` can contain a ZIP archive; enable chapter metadata, chapter content and history in IReader, and download any chapters you want available offline before exporting. For LNReader, export a `.zip` backup (with `download.zip` enabled if you want offline chapter text).
 
 ## What the decoder returns
 
-`engine/src/data/legacy.rs` reads bytes into a `LegacyBackup` with books and warnings. It preserves source IDs, book and chapter keys, titles, authors, descriptions, cover references, category names, genres, chapter order, numbers, distinct fetch and upload dates, read flags, bookmarks, last page numbers and matching reading positions.
+`engine/src/data/legacy.rs` (with `legacy/lnreader.rs` and `legacy/ireader_json.rs`) reads bytes into a `LegacyBackup` with books and warnings. It preserves source IDs, book and chapter keys, titles, authors, descriptions, cover references, category names, genres, chapter order, numbers, distinct fetch and upload dates, read flags, bookmarks, last page numbers and matching reading positions.
 
 - Match books by source ID **and** book key. Within a book match chapters by key. Source IDs can be negative. Never rely on filenames or ZIP entry order.
 - Missing chapter text stays explicitly absent. An empty library, invalid metadata, conflicting content or a damaged archive fails before any database writes. A metadata-only backup cannot recreate downloaded chapters.
@@ -21,8 +21,10 @@ The reference paths below are relative to the original IReader repository. Backu
 | Metadata protobuf | `v2/BackupModels.kt`, `v2/BackupSerializer.kt` | Accept raw data and up to two gzip wrappers. The current payload version is 4. Kotlin may omit that default. Book, category and history lists use fields 3, 4 and 6. |
 | Stable protobuf | `CreateBackup.kt`, `backup/Backup.kt`, `backup/BookProto.kt`, `backup/ChapterProto.kt` | Books and categories use fields 1 and 2. The stable exporter intentionally empties chapter content. Older string-list chapter content follows `backup/legecy/nineteensep/NineteenSepLegacy.kt`. |
 | Text pages | `source-api/src/commonMain/kotlin/ireader/core/source/model/Page.kt` | Chapter field 10 holds serialized page JSON or the previous delimiter format. Text pages are joined in order. |
+| IReader JSON | `domain-models/.../backup/LibraryBackup.kt`, `BackupModels.kt` | Accepts raw or gzipped JSON exports (`books`/`categories` or Google Drive `novels`/`chapters`/`readingProgress`). Settings, trackers and statistics are excluded with notices. |
+| LNReader ZIP | `domain/.../backup/lnreader/LNReaderBackupParser.kt`, `ImportLNReaderBackup.kt` | Accepts `.zip` archives containing `Version.json`, `Category.json`, `Setting.json`, `NovelAndChapters/*.json`, and optional `download.zip` (or root `Novels/<source>/<novelId>/<chapterId>/index.html`). Derives a deterministic negative `source_id` per LNReader `pluginId`, strips HTML into plain text without fetching images or executing scripts, skips virtual default categories, and reports excluded settings. |
 
-Separate LNReader and cloud JSON formats, old binary polymorphic page payloads and backups requiring checksum verification are outside this decoder’s coverage. Use IReader to re-export in the current local format where possible.
+Old binary polymorphic page payloads and backups requiring checksum verification remain outside this decoder’s coverage. Use IReader to re-export in the current local format where possible.
 
 ## Restoring into Omnira
 

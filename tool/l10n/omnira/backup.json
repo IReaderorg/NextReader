@@ -48,10 +48,10 @@
     "ar": "حجم البيانات كبير جدًا للتحقق من الاستعادة بأمان. جرّب نسخة احتياطية أصغر."
   },
   "backup.restoreFailed": {
-    "en": "Couldn’t restore this backup. Choose an intact IReader or Omnira backup up to 128 MiB.",
-    "es": "No se pudo restaurar esta copia. Elige una copia de IReader o Omnira sin daños de hasta 128 MiB.",
-    "fa": "بازیابی ممکن نشد. نسخهٔ پشتیبان سالمی از IReader یا Omnira با حجم حداکثر ۱۲۸ مگابایت انتخاب کنید.",
-    "ar": "تعذّرت استعادة النسخة الاحتياطية. اختر نسخة سليمة من IReader أو Omnira لا يتجاوز حجمها 128 ميبي بايت."
+    "en": "Couldn’t restore this backup. Choose an intact Omnira, IReader, or LNReader backup up to 128 MiB.",
+    "es": "No se pudo restaurar esta copia. Elige una copia intacta de Omnira, IReader o LNReader de hasta 128 MiB.",
+    "fa": "بازیابی ممکن نشد. نسخهٔ پشتیبان سالمی از Omnira،‏ IReader یا LNReader با حجم حداکثر ۱۲۸ مگابایت انتخاب کنید.",
+    "ar": "تعذّرت استعادة النسخة الاحتياطية. اختر نسخة سليمة من Omnira أو IReader أو LNReader لا يتجاوز حجمها 128 ميبي بايت."
   },
   "backup.writeUnconfirmed": {
     "en": "Couldn’t confirm the backup. Check the destination before trying again.",
@@ -90,10 +90,40 @@
     "ar": "حفظ النسخة الاحتياطية باسم…"
   },
   "backup.select": {
-    "en": "Choose an IReader backup or a .nrb file from Omnira to review.",
-    "es": "Elige una copia de IReader o un archivo .nrb de Omnira para revisarlo.",
-    "fa": "برای بررسی، نسخهٔ پشتیبان IReader یا فایل ‎.nrb از Omnira را انتخاب کنید.",
-    "ar": "اختر نسخة احتياطية من IReader أو ملف ‎.nrb من Omnira لمراجعته."
+    "en": "Choose an Omnira (.nrb), IReader, or LNReader backup to review.",
+    "es": "Elige una copia de Omnira (.nrb), IReader o LNReader para revisarla.",
+    "fa": "برای بررسی، نسخهٔ پشتیبان Omnira‏ (‎.nrb)، IReader یا LNReader را انتخاب کنید.",
+    "ar": "اختر نسخة احتياطية من Omnira‏ (‎.nrb) أو IReader أو LNReader لمراجعتها."
+  },
+  "backup.importApps": {
+    "en": "Import from other apps",
+    "es": "Importar desde otras aplicaciones",
+    "fa": "وارد کردن از برنامه‌های دیگر",
+    "ar": "الاستيراد من تطبيقات أخرى"
+  },
+  "backup.importIReader": {
+    "en": "Import IReader backup",
+    "es": "Importar copia de IReader",
+    "fa": "وارد کردن پشتیبان IReader",
+    "ar": "استيراد نسخة IReader الاحتياطية"
+  },
+  "backup.importIReaderHint": {
+    "en": "Choose an IReader backup (.gz, .zip, .pb, or .json) to review before importing.",
+    "es": "Elige una copia de IReader (.gz, .zip, .pb o .json) para revisarla antes de importar.",
+    "fa": "فایل پشتیبان IReader‏ (‎.gz، ‎.zip، ‎.pb یا ‎.json) را پیش از وارد کردن بررسی کنید.",
+    "ar": "اختر نسخة IReader احتياطية (‎.gz أو ‎.zip أو ‎.pb أو ‎.json) لمراجعتها قبل الاستيراد."
+  },
+  "backup.importLnReader": {
+    "en": "Import LNReader backup",
+    "es": "Importar copia de LNReader",
+    "fa": "وارد کردن پشتیبان LNReader",
+    "ar": "استيراد نسخة LNReader الاحتياطية"
+  },
+  "backup.importLnReaderHint": {
+    "en": "Choose an LNReader backup (.zip) to review books, chapters, categories, and offline text.",
+    "es": "Elige una copia de LNReader (.zip) para revisar libros, capítulos, categorías y texto sin conexión.",
+    "fa": "فایل پشتیبان LNReader‏ (‎.zip) را برای بررسی کتاب‌ها، فصل‌ها، دسته‌ها و متن آفلاین انتخاب کنید.",
+    "ar": "اختر نسخة LNReader احتياطية (‎.zip) لمراجعة الكتب والفصول والفئات والنصوص دون اتصال."
   },
   "backup.recoverText": {
     "en": "Recover missing text",
@@ -102,10 +132,10 @@
     "ar": "استعادة النص المفقود"
   },
   "backup.recoverHint": {
-    "en": "Choose an Omnira backup (.nrb), or an IReader backup (ZIP or Protobuf). Recover only missing text in books already in your library.",
-    "es": "Elige una copia de Omnira (.nrb) o de IReader (ZIP o Protobuf). Solo se recuperará el texto que falte en los libros de tu biblioteca.",
-    "fa": "نسخهٔ پشتیبان Omnira با فرمت ‎.nrb یا IReader با فرمت ZIP یا Protobuf را انتخاب کنید. فقط متن‌های ازدست‌رفتهٔ کتاب‌های موجود در کتابخانه بازیابی می‌شوند.",
-    "ar": "اختر نسخة احتياطية من Omnira بصيغة ‎.nrb أو من IReader بصيغة ZIP أو Protobuf. ستُستعاد النصوص المفقودة فقط في الكتب الموجودة في مكتبتك."
+    "en": "Choose an Omnira (.nrb), IReader (ZIP, Protobuf, or JSON), or LNReader (.zip) backup. Recover only missing text in books already in your library.",
+    "es": "Elige una copia de Omnira (.nrb), IReader (ZIP, Protobuf o JSON) o LNReader (.zip). Solo se recuperará el texto que falte en los libros de tu biblioteca.",
+    "fa": "نسخهٔ پشتیبان Omnira‏ (‎.nrb)، IReader‏ (ZIP، Protobuf یا JSON) یا LNReader‏ (‎.zip) را انتخاب کنید. فقط متن‌های ازدست‌رفتهٔ کتاب‌های موجود در کتابخانه بازیابی می‌شوند.",
+    "ar": "اختر نسخة احتياطية من Omnira‏ (‎.nrb) أو IReader‏ (ZIP أو Protobuf أو JSON) أو LNReader‏ (‎.zip). ستُستعاد النصوص المفقودة فقط في الكتب الموجودة في مكتبتك."
   },
   "backup.recoverTitle": {
     "en": "Recover chapter text?",
@@ -286,6 +316,12 @@
     "es": "Copia antigua de IReader",
     "fa": "نسخهٔ پشتیبان قدیمی IReader",
     "ar": "نسخة IReader الاحتياطية القديمة"
+  },
+  "backup.lnReader": {
+    "en": "LNReader .zip",
+    "es": "LNReader .zip",
+    "fa": "LNReader .zip",
+    "ar": "LNReader .zip"
   },
   "backup.privacy": {
     "en": "Backups contain unencrypted books, reading history, quotes, reviews and translations. Keep them in a private location. Source packages and account credentials are excluded.",

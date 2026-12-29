@@ -367,4 +367,59 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     },
   );
+
+  testWidgets(
+    'Import from other apps exposes IReader and LNReader backup actions in RTL and narrow width',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final library = ReviewLibrary();
+      var changes = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('fa'),
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.4)),
+            child: child!,
+          ),
+          home: BackupPage(library: library, onChanged: () => changes++),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(BackupPage)).l10n;
+      expect(
+        Directionality.of(tester.element(find.byType(BackupPage))),
+        TextDirection.rtl,
+      );
+
+      final ireaderTile = find.text(s.backupImportIReader);
+      await _reveal(tester, BackupPage, ireaderTile);
+      await tester.tap(ireaderTile);
+      await tester.pumpAndSettle();
+      expect(find.text(s.backupPreview), findsOneWidget);
+      await tester.tap(find.text(s.cancel));
+      await tester.pumpAndSettle();
+      expect(library.picks, 1);
+      expect(library.writes, 0);
+
+      final lnReaderTile = find.text(s.backupImportLnReader);
+      await _reveal(tester, BackupPage, lnReaderTile);
+      await tester.tap(lnReaderTile);
+      await tester.pumpAndSettle();
+      expect(find.text(s.backupPreview), findsOneWidget);
+      await tester.tap(find.text(s.restore));
+      await tester.pumpAndSettle();
+      expect(library.picks, 2);
+      expect(library.writes, 1);
+      expect(changes, 1);
+
+      final lnReaderChip = find.text(s.backupLnReader);
+      await _reveal(tester, BackupPage, lnReaderChip);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

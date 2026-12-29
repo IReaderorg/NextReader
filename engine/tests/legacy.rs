@@ -406,3 +406,356 @@ fn a_reused_legacy_file_handle_cannot_silently_drop_leading_books() {
         .expect("preview");
     assert_eq!(preview.report.added, 2);
 }
+
+#[test]
+fn lnreader_zip_restores_novels_categories_download_zip_and_recovers_missing_text() {
+    use omnira_engine::{api, data::restore::PreparedRestore};
+    use std::io::Write;
+
+    let version_json = br#"{"version":"2.0.3"}"#.to_vec();
+    let category_json = br#"[
+        {"id":1,"name":"Default","sort":1,"novelIds":[1,2]},
+        {"id":2,"name":"Fantasy","sort":2,"novelIds":[1,999]},
+        {"id":3,"name":"Completed","sort":3,"novelIds":[1]}
+    ]"#
+    .to_vec();
+    let setting_json = br#"{"THEME":"dark","FONT_SIZE":"16"}"#.to_vec();
+    let novel1 = br#"{
+        "id": 1,
+        "path": "fiction/27781",
+        "pluginId": "royalroad",
+        "name": "Horizon",
+        "cover": "https://example.invalid/cover.jpg",
+        "summary": "A journey across the sky.",
+        "author": "Avery Light",
+        "status": "Completed",
+        "genres": "Reincarnation, Action, Fantasy",
+        "inLibrary": 1,
+        "isLocal": 0,
+        "chapters": [
+            {
+                "id": 101,
+                "novelId": 1,
+                "path": "fiction/27781/chapter/1",
+                "name": "Chapter 1 - In Deep",
+                "releaseTime": "2019-10-20T13:14:13Z",
+                "readTime": "2024-01-15T10:00:00Z",
+                "bookmark": 1,
+                "unread": 0,
+                "isDownloaded": 1,
+                "chapterNumber": 1.0,
+                "position": 0,
+                "progress": 62.5
+            },
+            {
+                "id": 102,
+                "novelId": 1,
+                "path": "fiction/27781/chapter/2",
+                "name": "Chapter 2 - Rising",
+                "releaseTime": "2 days ago",
+                "bookmark": 0,
+                "unread": 1,
+                "isDownloaded": 0,
+                "chapterNumber": 2.0,
+                "position": 1,
+                "progress": 0
+            }
+        ]
+    }"#
+    .to_vec();
+    let novel2 = br#"{
+        "id": 2,
+        "path": "fiction/27781",
+        "pluginId": "scribblehub",
+        "name": "Same Path Different Plugin",
+        "cover": "/Novels/scribblehub/2/cover.png",
+        "status": "On Hiatus",
+        "genres": ["Sci-Fi", "Adventure"],
+        "inLibrary": true,
+        "chapters": [
+            {
+                "id": 201,
+                "novelId": 2,
+                "path": "ch/1",
+                "name": "Opening",
+                "bookmark": false,
+                "unread": true,
+                "position": 0
+            }
+        ]
+    }"#
+    .to_vec();
+
+    // Metadata-only LNReader backup (no download.zip yet).
+    let meta_only = zip(&[
+        ("Version.json", version_json.clone()),
+        ("Category.json", category_json.clone()),
+        ("Setting.json", setting_json.clone()),
+        ("NovelAndChapters/1.json", novel1.clone()),
+        ("NovelAndChapters/2.json", novel2.clone()),
+    ]);
+    let decoded_meta = decode(&meta_only).expect("decode metadata-only LNReader backup");
+    assert_eq!(decoded_meta.books.len(), 2);
+    assert_ne!(
+        decoded_meta.books[0].source_id,
+        decoded_meta.books[1].source_id
+    );
+    assert_eq!(decoded_meta.books[0].title, "Horizon");
+    assert_eq!(decoded_meta.books[0].author, "Avery Light");
+    assert_eq!(decoded_meta.books[0].publication_status, 2);
+    assert_eq!(decoded_meta.books[0].categories, ["Fantasy", "Completed"]);
+    assert_eq!(
+        decoded_meta.books[0].genres,
+        ["Reincarnation", "Action", "Fantasy"]
+    );
+    assert_eq!(decoded_meta.books[1].publication_status, 6);
+    assert!(decoded_meta.books[1].cover.is_empty());
+    assert!(decoded_meta.books[1].categories.is_empty());
+    assert!(
+        decoded_meta
+            .warnings
+            .iter()
+            .any(|w| w.kind == RestoreNoticeKind::MissingOfflineText && w.count == 3)
+    );
+    assert!(
+        decoded_meta
+            .warnings
+            .iter()
+            .any(|w| w.kind == RestoreNoticeKind::ExcludedSettings && w.count == 2)
+    );
+
+    let ch1 = &decoded_meta.books[0].chapters[0];
+    assert!(ch1.read && ch1.bookmark);
+    assert_eq!(ch1.progress, 0.625);
+    assert_eq!(ch1.uploaded_at_ms, Some(1_571_577_253_000));
+    assert_eq!(ch1.last_read, 1_705_312_800_000);
+    assert_eq!(ch1.text, None);
+    assert_eq!(decoded_meta.books[0].chapters[1].uploaded_at_ms, None);
+
+    // Full LNReader backup with nested download.zip HTML content.
+    let download_zip = zip(&[
+        (
+            "Novels/royalroad/1/101/index.html",
+            b"<html><head><style>.x{display:none}</style></head><body><script>bad()</script><p>First <em>paragraph</em>.</p><p>Second<br>line.</p><p hidden>secret</p></body></html>".to_vec(),
+        ),
+        (
+            "Novels/scribblehub/2/201/index.html",
+            b"<div class=\"chapter\"><p>Hello from ScribbleHub.</p></div>".to_vec(),
+        ),
+    ]);
+    let full_backup = zip(&[
+        ("Version.json", version_json),
+        ("Category.json", category_json),
+        ("Setting.json", setting_json),
+        ("NovelAndChapters/1.json", novel1),
+        ("NovelAndChapters/2.json", novel2),
+        ("download.zip", download_zip),
+    ]);
+
+    let temp = tempfile::tempdir().expect("library");
+    let db = temp.path().join("library.db").display().to_string();
+    let to_file = |bytes: &[u8]| {
+        let mut f = tempfile::tempfile().expect("tmp archive");
+        f.write_all(bytes).expect("write");
+        f
+    };
+
+    // Preview & restore metadata-only backup first.
+    let preview = PreparedRestore::read(to_file(&meta_only), true)
+        .expect("prepare meta")
+        .preview(&db)
+        .expect("preview meta");
+    assert_eq!((preview.report.added, preview.report.unavailable), (2, 3));
+    let applied = PreparedRestore::read(to_file(&meta_only), true)
+        .expect("prepare meta apply")
+        .confirm(&db, &preview.preview_id)
+        .expect("confirm meta")
+        .apply()
+        .expect("apply meta");
+    assert_eq!((applied.added, applied.duplicates), (2, 0));
+
+    // Re-importing full backup skips both duplicates without touching shelf.
+    let dup = PreparedRestore::read(to_file(&full_backup), true)
+        .expect("prepare full")
+        .merge(&db, true)
+        .expect("merge dup");
+    assert_eq!((dup.added, dup.duplicates), (0, 2));
+
+    // Recover missing text from the full LNReader backup with download.zip!
+    let recovery = PreparedRestore::read(to_file(&full_backup), true)
+        .expect("prepare recover")
+        .preview_missing(&db)
+        .expect("preview recover");
+    assert_eq!((recovery.books, recovery.chapters), (2, 2));
+    let done = PreparedRestore::read(to_file(&full_backup), true)
+        .expect("prepare recover apply")
+        .confirm_missing(&db, &recovery.preview_id)
+        .expect("confirm recover")
+        .apply()
+        .expect("apply recover");
+    assert_eq!(done, recovery);
+
+    let books = api::list_books(db.clone()).expect("shelf");
+    let horizon = books
+        .iter()
+        .find(|b| b.title == "Horizon")
+        .expect("Horizon");
+    assert_eq!(horizon.progress, 0.625);
+    assert_eq!(
+        api::read_chapter(db.clone(), horizon.id, 0)
+            .expect("read ch1")
+            .text,
+        "First paragraph.\n\nSecond\nline."
+    );
+    let second = books
+        .iter()
+        .find(|b| b.title == "Same Path Different Plugin")
+        .expect("second");
+    assert_eq!(
+        api::read_chapter(db.clone(), second.id, 0)
+            .expect("read second")
+            .text,
+        "Hello from ScribbleHub."
+    );
+    api::release_idle_library(db);
+}
+
+#[test]
+fn lnreader_rejects_empty_and_corrupt_archives() {
+    let empty_ln = zip(&[
+        ("Version.json", br#"{"version":"2.0.3"}"#.to_vec()),
+        ("Category.json", b"[]".to_vec()),
+    ]);
+    assert!(decode(&empty_ln).is_err());
+
+    let bad_novel = zip(&[
+        ("Version.json", br#"{"version":"2.0.3"}"#.to_vec()),
+        ("NovelAndChapters/1.json", b"{not json".to_vec()),
+    ]);
+    assert!(decode(&bad_novel).is_err());
+
+    let bad_download = zip(&[
+        ("Version.json", br#"{"version":"2.0.3"}"#.to_vec()),
+        (
+            "NovelAndChapters/1.json",
+            br#"{"id":1,"path":"a","pluginId":"p","name":"N","chapters":[]}"#.to_vec(),
+        ),
+        ("download.zip", b"not-a-zip".to_vec()),
+    ]);
+    assert!(decode(&bad_download).is_err());
+}
+
+#[test]
+fn ireader_json_library_and_drive_backups_decode_and_restore() {
+    use omnira_engine::{api, data::restore::PreparedRestore};
+    use std::io::Write;
+
+    let library_json = br#"{
+        "version": 2,
+        "books": [
+            {
+                "id": 1,
+                "sourceId": 77,
+                "title": "Iron Sky",
+                "key": "/novels/iron-sky",
+                "author": "R. Vale",
+                "description": "An old legend.",
+                "genres": ["Fantasy", "Drama"],
+                "status": 1,
+                "cover": "https://example.invalid/iron.jpg",
+                "lastUpdate": 1700000000000,
+                "categories": [5],
+                "tracking": [{"siteId": 1, "entryId": 99}],
+                "chapters": [
+                    {
+                        "id": 10,
+                        "bookId": 1,
+                        "key": "/novels/iron-sky/1",
+                        "name": "Prologue",
+                        "read": true,
+                        "bookmark": true,
+                        "lastPageRead": 3,
+                        "chapterNumber": 1.0,
+                        "sourceOrder": 0,
+                        "dateFetch": 1700000000000,
+                        "dateUpload": 1699900000000,
+                        "content": [{"type": "Text", "text": "Wind over steel."}]
+                    }
+                ]
+            }
+        ],
+        "categories": [{"id": 5, "name": "Favorites", "order": 1}],
+        "preferences": {"librarySort": "title"},
+        "statistics": {"chaptersRead": 10}
+    }"#;
+
+    // Supports both raw and gzipped IReader JSON backups.
+    let decoded = decode(&gzip(library_json)).expect("gzipped LibraryBackup JSON");
+    assert_eq!(decoded.books.len(), 1);
+    assert_eq!(decoded.books[0].title, "Iron Sky");
+    assert_eq!(decoded.books[0].categories, ["Favorites"]);
+    assert_eq!(decoded.books[0].genres, ["Fantasy", "Drama"]);
+    assert_eq!(
+        decoded.books[0].chapters[0].text.as_deref(),
+        Some("Wind over steel.")
+    );
+    assert!(
+        decoded
+            .warnings
+            .iter()
+            .any(|w| w.kind == RestoreNoticeKind::ExcludedTrackers && w.count == 1)
+    );
+    assert!(
+        decoded
+            .warnings
+            .iter()
+            .any(|w| w.kind == RestoreNoticeKind::ExcludedSettings && w.count == 1)
+    );
+
+    let drive_json = br#"{
+        "version": 1,
+        "novels": [
+            {
+                "id": 4,
+                "sourceId": 88,
+                "key": "/drive/story",
+                "title": "Cloud Tale",
+                "author": "S. Cloud"
+            }
+        ],
+        "chapters": [
+            {
+                "id": 40,
+                "bookId": 4,
+                "key": "/drive/story/ch1",
+                "name": "Chapter 1",
+                "sourceOrder": 0,
+                "content": "Text##$@@From cloud."
+            }
+        ],
+        "readingProgress": [
+            {"bookId": 4, "chapterId": 40, "lastPageRead": 7, "lastReadTime": 1700001000000}
+        ],
+        "settings": {"font": "serif"}
+    }"#;
+
+    let temp = tempfile::tempdir().expect("library");
+    let db = temp.path().join("library.db").display().to_string();
+    let mut file = tempfile::tempfile().expect("tmp");
+    file.write_all(drive_json).expect("write");
+    let report = PreparedRestore::read(file, true)
+        .expect("prepare drive json")
+        .merge(&db, true)
+        .expect("apply drive json");
+    assert_eq!((report.added, report.unavailable), (1, 0));
+    let books = api::list_books(db.clone()).expect("shelf");
+    assert_eq!(books[0].title, "Cloud Tale");
+    assert_eq!(books[0].last_read, 1_700_001_000.0);
+    assert_eq!(
+        api::read_chapter(db.clone(), books[0].id, 0)
+            .expect("chapter")
+            .text,
+        "From cloud."
+    );
+    api::release_idle_library(db);
+}

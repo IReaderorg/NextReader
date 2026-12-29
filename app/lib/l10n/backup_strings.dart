@@ -27,7 +27,7 @@ extension BackupStrings on AppStrings {
   );
   String get backupRestoreFailed => _text(
     'backup.restoreFailed',
-    'Couldn’t restore this backup. Choose an intact IReader or Omnira backup up to 128 MiB.',
+    'Couldn’t restore this backup. Choose an intact Omnira, IReader, or LNReader backup up to 128 MiB.',
   );
   String get backupWriteUnconfirmed => _text(
     'backup.writeUnconfirmed',
@@ -47,14 +47,28 @@ extension BackupStrings on AppStrings {
   String get backupSaveAs => _text('backup.saveAs', 'Save backup as…');
   String get backupSelect => _text(
     'backup.select',
-    'Choose an IReader backup or a .nrb file from Omnira to review.',
+    'Choose an Omnira (.nrb), IReader, or LNReader backup to review.',
+  );
+  String get backupImportApps =>
+      _text('backup.importApps', 'Import from other apps');
+  String get backupImportIReader =>
+      _text('backup.importIReader', 'Import IReader backup');
+  String get backupImportIReaderHint => _text(
+    'backup.importIReaderHint',
+    'Choose an IReader backup (.gz, .zip, .pb, or .json) to review before importing.',
+  );
+  String get backupImportLnReader =>
+      _text('backup.importLnReader', 'Import LNReader backup');
+  String get backupImportLnReaderHint => _text(
+    'backup.importLnReaderHint',
+    'Choose an LNReader backup (.zip) to review books, chapters, categories, and offline text.',
   );
 
   String get backupRecoverText =>
       _text('backup.recoverText', 'Recover missing text');
   String get backupRecoverHint => _text(
     'backup.recoverHint',
-    'Choose an Omnira backup (.nrb), or an IReader backup (ZIP or Protobuf). Recover only missing text in books already in your library.',
+    'Choose an Omnira (.nrb), IReader (ZIP, Protobuf, or JSON), or LNReader (.zip) backup. Recover only missing text in books already in your library.',
   );
   String get backupRecoverTitle =>
       _text('backup.recoverTitle', 'Recover chapter text?');
@@ -158,6 +172,7 @@ extension BackupStrings on AppStrings {
   String get backupPdf => _text('backup.pdf', 'PDF ≤ 32 MiB');
   String get backupNrb => _text('backup.nrb', 'Omnira .nrb');
   String get backupLegacy => _text('backup.legacy', 'IReader legacy backup');
+  String get backupLnReader => _text('backup.lnReader', 'LNReader .zip');
   String get backupPrivacy => _text(
     'backup.privacy',
     'Backups contain unencrypted books, reading history, quotes, reviews and translations. Keep them in a private location. Source packages and account credentials are excluded.',
