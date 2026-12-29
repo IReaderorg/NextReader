@@ -11,6 +11,7 @@ use omnira_source_host::{
 pub(super) struct Menu<'a> {
     pub root: &'a Grant,
     pub grant: &'a Grant,
+    pub directory: &'a omnira_source_host::repository::ExtractorDirectory,
     pub binding: &'a str,
     pub rights: &'a VideoQuality,
     pub guide: Option<&'a broadcast::Guide>,
@@ -37,13 +38,9 @@ impl Menu<'_> {
         if !broadcast::same(self.guide, guide.as_ref()) {
             return Err(STALE.into());
         }
-        let references = part.segments.iter()
-            .flat_map(|s| &s.tracks)
-            .filter_map(|t| t.deferred_key.as_deref())
-            .collect::<Vec<_>>();
-        // If the optional registry is unavailable, keep independently
-        // playable direct tracks. A stale child ID cannot match those.
-        let registrations = self.grant.extractor_choices(&references).unwrap_or_default();
+        // Keep the direct rendition budget separate. A tie is offered as
+        // a whole group, never silently reduced to a single installation.
+        let mut available = 64usize;
         let mut output = previews.filter(|(index, _)| *index == 0 && selected == self.rights.id);
         let mut choice = None;
         for segment in &part.segments {
@@ -51,55 +48,64 @@ impl Menu<'_> {
                 let Some(handle) = track.deferred_key.as_deref() else {
                     continue;
                 };
-                let Some(install) = registrations.get(handle) else {
-                    continue;
-                };
-                if self.grant.uses_source(&install.id)
-                    || self.root.uses_source(&install.id)
-                    || self.rights.audio_only != (track.kind == "audio")
-                {
+                let (target, _) = extractor_reference(handle)?;
+                let installs = self.directory.candidates(&target);
+                if installs.len() > available || installs.len() > 16 {
                     continue;
                 }
-                // Include the parent route, stable work/part/track identities,
-                // opaque service key and exact destination, never the row index.
-                let binding = broadcast::selection(
-                    &(
-                        "extract/choice/v1",
-                        self.binding,
-                        &self.grant.source_id,
-                        &self.grant.revision,
-                        &page.work.key,
-                        &part.key,
-                        &segment.key,
-                        (&track.key, &track.kind, &track.edition, &track.language, &track.server),
-                        handle,
-                        (&install.id, &install.sha256, &install.approved_origins),
-                    ),
-                    guide.as_ref(),
-                    track,
-                )?;
-                let id = format!("{}{binding}", self.rights.id);
-                let addressed = selected.starts_with(&id);
-                if track.expires_at.is_some_and(super::expired) {
+                available -= installs.len();
+                let multiple = installs.len() > 1;
+                for install in installs {
+                    if self.grant.uses_source(&install.id)
+                        || self.root.uses_source(&install.id)
+                        || self.rights.audio_only != (track.kind == "audio")
+                    {
+                        continue;
+                    }
+                    // Include the parent route, stable work/part/track identities,
+                    // opaque service key and exact destination, never the row index.
+                    let binding = broadcast::selection(
+                        &(
+                            "extract/choice/v1",
+                            self.binding,
+                            &self.grant.source_id,
+                            &self.grant.revision,
+                            &page.work.key,
+                            &part.key,
+                            &segment.key,
+                            (&track.key, &track.kind, &track.edition, &track.language, &track.server),
+                            handle,
+                            (&install.id, &install.sha256, &install.approved_origins),
+                        ),
+                        guide.as_ref(),
+                        track,
+                    )?;
+                    let id = format!("{}{binding}", self.rights.id);
+                    let addressed = selected.starts_with(&id);
+                    if track.expires_at.is_some_and(super::expired) {
+                        if addressed {
+                            return Err(super::super::super::EXPIRED.into());
+                        }
+                        continue;
+                    }
                     if addressed {
-                        return Err(super::super::super::EXPIRED.into());
+                        if choice.is_some() {
+                            return Err(INVALID.into());
+                        }
+                        choice = Some(Branch { id, binding, track, install: install.clone() });
+                    } else if let Some((_, out)) = &mut output {
+                        let mut quality = describe(id, &[], track, None, guide.as_ref())?;
+                        quality.host = match &target {
+                            ExtractorTarget::Origin(origin) => origin.clone(),
+                            ExtractorTarget::Id(_) => install.approved_origins.first()
+                                .ok_or(INVALID)?.clone(),
+                        }.strip_prefix("https://").ok_or(INVALID)?.to_owned();
+                        if multiple {
+                            quality.server = Some(install.id.clone());
+                        }
+                        restrict(&mut quality, self.rights)?;
+                        out.choices.push(quality);
                     }
-                    continue;
-                }
-                if addressed {
-                    if choice.is_some() {
-                        return Err(INVALID.into());
-                    }
-                    choice = Some(Branch { id, binding, track, install: install.clone() });
-                } else if let Some((_, out)) = &mut output {
-                    let mut quality = describe(id, &[], track, None, guide.as_ref())?;
-                    quality.host = match extractor_reference(handle)?.0 {
-                        ExtractorTarget::Origin(origin) => origin,
-                        ExtractorTarget::Id(_) => install.approved_origins.first()
-                            .ok_or(INVALID)?.clone(),
-                    }.strip_prefix("https://").ok_or(INVALID)?.to_owned();
-                    restrict(&mut quality, self.rights)?;
-                    out.choices.push(quality);
                 }
             }
         }

@@ -191,8 +191,9 @@ fn provider_handoff_retains_the_grant_without_inheriting_its_network_scope() {
         wasm: &[],
         handle: "links.v1.builtin.sample.movie.tt1",
         service: Some(provider),
+        choices: false,
     }
-    .follow(&catalog_grant, "extract/test.player/output")
+    .follow(&catalog_grant, "extract/test.player/output", None)
     .expect("handoff");
     let next = step.grant(&catalog_grant);
     assert_eq!(next.policy.approved_origins, [MEDIA]);
@@ -227,13 +228,17 @@ fn a_catalog_choice_cannot_silently_follow_a_replaced_or_disabled_root() {
     install("test.second", MEDIA, "output", OFFLINE, film("two"));
     let menu = || video::catalog(dir, &owner, BOOK).expect("catalog").remove(0).choices;
     let original = menu();
-    assert_eq!(original.len(), 2, "the host-only entry has an unresolved tie");
+    assert_eq!(original.len(), 4);
+    assert_eq!(original[2].server.as_deref(), Some(END));
+    assert_eq!(original[3].server.as_deref(), Some("test.second"));
     let a = &original[0].id;
     let b = &original[1].id;
     assert_ne!(a, b);
     let open = |id: &str| video::options(dir, &owner, BOOK, id, 0);
     assert!(open(a).is_ok());
     assert!(open(b).is_ok());
+    assert!(open(&original[2].id).is_ok());
+    assert!(open(&original[3].id).is_ok());
     fixture_installer(dir, 2)(END, MEDIA, "output", OFFLINE, film("changed"));
     let updated = menu();
     assert_ne!(updated[0].id, *a);
@@ -244,6 +249,32 @@ fn a_catalog_choice_cannot_silently_follow_a_replaced_or_disabled_root() {
     assert!(!remaining.iter().any(|choice| choice.id == updated[0].id));
     assert!(remaining.iter().any(|choice| choice.id == *b));
     assert!(open(b).is_ok());
+}
+
+#[test]
+fn one_hostname_after_a_lookup_requires_a_specific_installation_when_tied() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let owner = catalog(dir, "extract/test.relay/input");
+    let install = fixture_installer(dir, 1);
+    let mut roles = OFFLINE.to_vec();
+    roles.push("host.extractor_choices");
+    install(RELAY, LINK, "input", &roles, route("extract/host/media.example.test/output"));
+    install("test.second", MEDIA, "output", OFFLINE, film("second"));
+    install(END, MEDIA, "output", OFFLINE, film("first"));
+    let id = server(dir, &owner);
+    let choices = video::options(dir, &owner, BOOK, &id, 0).expect("choice").choices;
+    assert_eq!(choices.len(), 2);
+    assert!(video::select(dir, &owner, BOOK, &id).is_err());
+    for (service, path) in [(END, "first"), ("test.second", "second")] {
+        let candidate = choices.iter().find(|item| item.server.as_deref() == Some(service))
+            .expect("installed service");
+        let page = video::options(dir, &owner, BOOK, &candidate.id, 0).expect("service");
+        let asset = video::select(dir, &owner, BOOK, &page.choices[0].id).expect("rendition");
+        assert_eq!(asset.choice.url, format!("{MEDIA}/{path}.mp4"));
+    }
+    set_source_enabled(dir, END, false).expect("revoke one");
+    assert!(video::options(dir, &owner, BOOK, &choices[0].id, 0).is_err());
 }
 
 #[test]

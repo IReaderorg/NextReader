@@ -643,19 +643,27 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                     // Load the registry at most once across all seasons. A tap
                     // after replacement or revocation must not run a different
                     // module, even if its published hostname is unchanged.
-                    let installation = if let Some(destination) = target.as_ref()
+                    let candidates = if let Some(destination) = target.as_ref()
                         && extractor_choices
                     {
-                        let Some(row) = directory.get_or_insert_with(|| grant.extractor_directory())
-                            .as_ref().ok().and_then(|routes| routes.find(destination))
-                        else {
+                        let rows = directory.get_or_insert_with(|| grant.extractor_directory())
+                            .as_ref().map(|routes| routes.candidates(destination)).unwrap_or_default();
+                        if rows.is_empty() || rows.len() > 16 {
                             missing_service = true;
                             continue;
-                        };
-                        Some(row)
+                        }
+                        count += rows.len() - 1;
+                        if count > choice_limit || count - first_choice > MAX_CHOICES {
+                            return Err(LIMIT.into());
+                        }
+                        rows
                     } else {
-                        None
+                        Vec::new()
                     };
+                    // A non-extractor track retains exactly one unbound choice.
+                    let installs = candidates.iter().copied().map(Some)
+                        .chain(candidates.is_empty().then_some(None));
+                    for installation in installs {
                     let id = choice_key(
                         grant, &work, part, segment, track, guide.as_ref(), installation,
                     )?;
@@ -672,12 +680,15 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         .unwrap_or_default();
                     let mut entry =
                         describe(id.clone(), &captions, track, url.as_ref(), guide.as_ref())?;
-                    match target {
+                    match &target {
                         Some(ExtractorTarget::Origin(site)) => {
+                            if let Some(row) = installation && candidates.len() > 1 {
+                                entry.server = Some(row.id.clone());
+                            }
                             if installation.is_none() && selected.is_none() {
                                 let origins = extractor_origins
                                     .get_or_insert_with(|| grant.extractor_origins());
-                                if !origins.as_ref().is_ok_and(|set| set.contains(&site)) {
+                                if !origins.as_ref().is_ok_and(|set| set.contains(site)) {
                                     continue;
                                 }
                             }
@@ -757,11 +768,13 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                     wasm,
                                     handle,
                                     service,
+                                    choices: extractor_choices,
                                 }
                             } else {
                                 extractor::Step::registered(
                                     grant,
                                     track.deferred_key.as_deref().ok_or(INVALID)?,
+                                    installation,
                                 )?
                             };
                             if installation.is_some_and(|row| !step.grant(grant).matches_route(row)) {
@@ -849,6 +862,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         }
                     }
                     choices.push(entry);
+                    }
                 }
             }
             let listing_only = online.is_some()

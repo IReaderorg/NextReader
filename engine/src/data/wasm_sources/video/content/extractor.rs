@@ -6,7 +6,10 @@ use super::{
     Grant, INVALID, LIMIT, OriginalTrack, Picked, Request, Response, STALE, VideoQualityPage,
     broadcast, extract_choice,
 };
-use omnira_source_host::dependencies::{MAX_EXTRACTORS, delegation, extractor_menu};
+use omnira_source_host::{
+    dependencies::{MAX_EXTRACTORS, delegation, extractor_menu, extractor_reference},
+    repository::{ExtractorDirectory, InstalledWasmSource},
+};
 
 mod menu;
 use std::{
@@ -22,13 +25,21 @@ pub(super) enum Step<'a> {
         wasm: &'a [u8],
         handle: &'a str,
         service: Option<Grant>,
+        choices: bool,
     },
     Module(Extraction),
 }
 
 impl Step<'_> {
-    pub(super) fn registered(owner: &Grant, key: &str) -> Result<Self, String> {
-        Extraction::registered(owner, key).map(Self::Module)
+    pub(super) fn registered(
+        owner: &Grant,
+        key: &str,
+        choice: Option<&InstalledWasmSource>,
+    ) -> Result<Self, String> {
+        match choice {
+            Some(row) => Extraction::from_choice(owner, key, Some(row)),
+            None => Extraction::registered(owner, key),
+        }.map(Self::Module)
     }
 
     pub(super) fn grant<'a>(&'a self, owner: &'a Grant) -> &'a Grant {
@@ -38,6 +49,36 @@ impl Step<'_> {
         }
     }
 
+    /// A new guest may return one host with several matching installs.
+    /// Only an explicit choice can break that tie. A single match retains
+    /// the original handoff semantics and permission boundary.
+    fn directory(&self, owner: &Grant, reply: &Response) -> Result<Option<ExtractorDirectory>, String> {
+        let many = extractor_menu(reply, true)?;
+        let supports_choices = match self {
+            Self::Links { choices, .. } => *choices,
+            Self::Module(module) => module.choices,
+        };
+        let grant = self.grant(owner);
+        if !supports_choices || grant.is_playback_service() {
+            return if many { Err(DENIED.into()) } else { Ok(None) };
+        }
+        if many {
+            // An unavailable registry must not discard playable direct siblings.
+            return Ok(Some(grant.extractor_directory().unwrap_or_default()));
+        }
+        if let Some(track) = delegation(reply, true)?
+            && let Some(key) = track.deferred_key.as_deref()
+            && key.starts_with("extract/host/")
+        {
+            let (target, _) = extractor_reference(key)?;
+            let directory = grant.extractor_directory()?;
+            if directory.candidates(&target).len() > 1 {
+                return Ok(Some(directory));
+            }
+        }
+        Ok(None)
+    }
+
     fn online(&self) -> bool {
         match self {
             Self::Links { .. } => true,
@@ -45,14 +86,19 @@ impl Step<'_> {
         }
     }
 
-    fn follow(self, owner: &Grant, key: &str) -> Result<Self, String> {
+    fn follow(
+        self,
+        owner: &Grant,
+        key: &str,
+        selection: Option<&InstalledWasmSource>,
+    ) -> Result<Self, String> {
         match self {
-            Self::Module(module) => module.follow(key, owner).map(Self::Module),
+            Self::Module(module) => module.follow(key, owner, selection).map(Self::Module),
             Self::Links {
                 service: Some(service),
                 ..
-            } => Extraction::delegated(service, key).map(Self::Module),
-            Self::Links { .. } => Self::registered(owner, key),
+            } => Extraction::delegated(service, key, selection).map(Self::Module),
+            Self::Links { .. } => Extraction::from_choice(owner, key, selection).map(Self::Module),
         }
     }
 }
@@ -190,13 +236,9 @@ pub(super) fn resolve(
             Some(page) => page,
             None => load(lookup, owner, &step, &binding, &budget, 0, None)?,
         };
-        let menu = extractor_menu(&first, true)?;
-        let branch = if menu {
-            if matches!(&step, Step::Module(module) if !module.choices)
-                || grant.is_playback_service()
-            {
-                return Err(DENIED.into());
-            }
+        let directory = step.directory(owner, &first)?;
+        let menu = directory.is_some();
+        let branch = if let Some(directory) = directory.as_ref() {
             if selected == rights.id && previews.is_none() && !matches!(lookup, Lookup::Review(_)) {
                 // A menu is never a playable default, even with one
                 // installed child or one direct rendition remaining.
@@ -206,6 +248,7 @@ pub(super) fn resolve(
                 menu::Menu {
                     root: owner,
                     grant,
+                    directory,
                     binding: &binding,
                     rights: &rights,
                     guide: original.guide,
@@ -252,7 +295,7 @@ pub(super) fn resolve(
                 if track.edition.is_some() {
                     rights.edition.clone_from(&track.edition);
                 }
-                step = step.follow(owner, next)?;
+                step = step.follow(owner, next, Some(&choice.install))?;
                 if !step.grant(owner).matches_route(&choice.install) {
                     return Err(STALE.into());
                 }
@@ -284,7 +327,7 @@ pub(super) fn resolve(
                 guide.as_ref(),
                 track,
             )?;
-            step = step.follow(owner, next)?;
+            step = step.follow(owner, next, None)?;
             continue;
         }
         if matches!(lookup, Lookup::Review(_)) {

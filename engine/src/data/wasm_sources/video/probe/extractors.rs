@@ -19,8 +19,17 @@ impl ExtractorTap<'_> {
                 && self.label.is_none_or(|label| item.label == label)
         });
         let first = matching.next().ok_or("source.selection_required")?;
-        if matching.next().is_some() {
-            return Err("source.conflict".into());
+        if let Some(second) = matching.next() {
+            // A negotiated hostname tie exposes the installed module IDs.
+            // The engine still binds the choice to the module and verifies
+            // its identity again before a review or network operation.
+            let mut exact = [first, second].into_iter().chain(matching)
+                .filter(|item| item.server.as_deref() == Some(self.source));
+            let choice = exact.next().ok_or("source.conflict")?;
+            if exact.next().is_some() {
+                return Err("source.conflict".into());
+            }
+            return Ok(&choice.id);
         }
         Ok(&first.id)
     }

@@ -26,6 +26,7 @@ impl Grant {
         self.installer.extractor_directory(&self.source_id)
     }
 
+    #[cfg(feature = "cli-dev")]
     pub fn extractor_choices(
         &self,
         references: &[&str],
@@ -52,13 +53,27 @@ impl Grant {
 
 impl Extraction {
     pub fn registered(owner: &Grant, reference: &str) -> Result<Self, String> {
+        Self::from_choice(owner, reference, None)
+    }
+
+    pub fn from_choice(
+        owner: &Grant,
+        reference: &str,
+        selection: Option<&InstalledWasmSource>,
+    ) -> Result<Self, String> {
         let (target, key) = extractor_reference(reference)?;
         let row = {
             let held = source_guard();
             owner.current_guarded(&held)?;
-            owner
-                .installer
-                .registered_extractor(&owner.source_id, &target)?
+            if let Some(chosen) = selection {
+                // A hostname choice is still a hostname reference. Never
+                // re-encode it as an ID and lose declared origin checks.
+                let routes = owner.installer.extractor_directory(&owner.source_id)?;
+                routes.candidates(&target).into_iter().find(|row| *row == chosen)
+                    .cloned().ok_or(super::STALE)?
+            } else {
+                owner.installer.registered_extractor(&owner.source_id, &target)?
+            }
         };
         if owner.uses_source(&row.id) {
             return Err(DENIED.into());
@@ -71,23 +86,32 @@ impl Extraction {
 
     /// Retain the earlier revision for revocation, but drop its WASM and keep
     /// only the destination's own policy for the next lookup and final ticket.
-    pub fn delegated(parent: Grant, reference: &str) -> Result<Self, String> {
+    pub fn delegated(
+        parent: Grant,
+        reference: &str,
+        selection: Option<&InstalledWasmSource>,
+    ) -> Result<Self, String> {
         // A reader-configured account service must never forward a private key.
         if parent.is_playback_service() {
             return Err(DENIED.into());
         }
-        let mut next = Self::registered(&parent, reference)?;
+        let mut next = Self::from_choice(&parent, reference, selection)?;
         next.grant.playback = Playback::Delegated(Box::new(parent));
         Ok(next)
     }
 
-    pub fn follow(self, reference: &str, root: &Grant) -> Result<Self, String> {
+    pub fn follow(
+        self,
+        reference: &str,
+        root: &Grant,
+        selection: Option<&InstalledWasmSource>,
+    ) -> Result<Self, String> {
         // Mixed-role guests can also serve ordinary catalogs, for which
         // direct ID references predate routing. Check the selected role here.
         if !self.routing {
             return Err(super::INVALID.into());
         }
-        let next = Self::delegated(self.grant, reference)?;
+        let next = Self::delegated(self.grant, reference, selection)?;
         if root.uses_source(&next.grant.source_id) {
             return Err(DENIED.into());
         }

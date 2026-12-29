@@ -8,16 +8,27 @@ const MISSING: &str = "source.unavailable";
 
 /// One menu's non-authorizing view of the currently eligible installations.
 /// The selected module and its grants are opened again at dispatch time.
+#[derive(Default)]
 pub struct ExtractorDirectory {
-    sites: HashMap<String, String>,
+    sites: HashMap<String, Vec<String>>,
     by_id: HashMap<String, InstalledWasmSource>,
 }
 
 impl ExtractorDirectory {
-    pub fn find(&self, target: &ExtractorTarget<'_>) -> Option<&InstalledWasmSource> {
+    /// Only the highest priority group is eligible. The caller must present
+    /// tied installs separately and bind a user choice before dispatch.
+    pub fn candidates(&self, target: &ExtractorTarget<'_>) -> Vec<&InstalledWasmSource> {
         match target {
-            ExtractorTarget::Origin(origin) => self.by_id.get(self.sites.get(origin)?),
-            ExtractorTarget::Id(id) => self.by_id.get(*id),
+            ExtractorTarget::Origin(origin) => self.sites.get(origin).into_iter()
+                .flatten().filter_map(|id| self.by_id.get(id)).collect(),
+            ExtractorTarget::Id(id) => self.by_id.get(*id).into_iter().collect(),
+        }
+    }
+
+    pub fn find(&self, target: &ExtractorTarget<'_>) -> Option<&InstalledWasmSource> {
+        match self.candidates(target).as_slice() {
+            [only] => Some(*only),
+            _ => None,
         }
     }
 }
@@ -67,7 +78,16 @@ impl SourceInstaller {
 struct Route<'a> {
     priority: (bool, bool),
     // No winner on a tie. A later, higher-ranked registration can resolve it.
-    source: Option<&'a InstalledWasmSource>,
+    best: Vec<&'a InstalledWasmSource>,
+}
+
+impl<'a> Route<'a> {
+    fn winner(&self) -> Option<&'a InstalledWasmSource> {
+        match self.best.as_slice() {
+            [only] => Some(*only),
+            _ => None,
+        }
+    }
 }
 
 fn eligible(owner: &str, candidate: &InstalledWasmSource) -> bool {
@@ -81,7 +101,11 @@ impl RegistryFile {
     fn into_directory(self, owner: &str) -> Result<ExtractorDirectory, String> {
         self.extractor_owner(owner)?;
         let sites = self.routes(owner, None).into_iter()
-            .filter_map(|(site, route)| Some((site.to_owned(), route.source?.id.clone())))
+            .map(|(site, route)| {
+                let mut ids = route.best.iter().map(|row| row.id.clone()).collect::<Vec<_>>();
+                ids.sort_unstable();
+                (site.to_owned(), ids)
+            })
             .collect();
         // Preserve exact-ID compatibility for installations predating hints.
         // A known incompatible or obsolete profile cannot advertise a choice.
@@ -121,7 +145,7 @@ impl RegistryFile {
             ExtractorTarget::Origin(origin) => self.routes(owner, Some(origin))
                 .get(origin.as_str())
                 .ok_or(MISSING)?
-                .source
+                .winner()
                 .ok_or_else(|| "source.conflict".into()),
         }
     }
@@ -129,7 +153,7 @@ impl RegistryFile {
     fn extractor_origins(&self, owner: &str) -> Result<HashSet<String>, String> {
         self.extractor_owner(owner)?;
         Ok(self.routes(owner, None).into_iter()
-            .filter(|(_, route)| route.source.is_some())
+            .filter(|(_, route)| route.winner().is_some())
             .map(|(origin, _)| origin.to_owned())
             .collect())
     }
@@ -157,17 +181,18 @@ impl RegistryFile {
                 }
                 // No suffix, cover grant, previous version or install order.
                 let priority = (index == 0, profile.hints.extractor_only);
-                let winner = Route { priority, source: Some(candidate) };
                 match routes.entry(origin.as_str()) {
-                    Entry::Vacant(entry) => { entry.insert(winner); }
+                    Entry::Vacant(entry) => {
+                        entry.insert(Route { priority, best: vec![candidate] });
+                    }
                     Entry::Occupied(mut entry) => {
                         let current = entry.get_mut();
                         if priority > current.priority {
-                            *current = winner;
-                        } else if priority == current.priority
-                            && !current.source.is_some_and(|s| s.id == candidate.id)
-                        {
-                            current.source = None;
+                            current.priority = priority;
+                            current.best.clear();
+                        }
+                        if priority == current.priority {
+                            current.best.push(candidate);
                         }
                     }
                 }

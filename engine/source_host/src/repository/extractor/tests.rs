@@ -52,7 +52,12 @@ fn ambiguous_sites_can_still_offer_independent_explicit_installations() {
     registry.sources[3].enabled = false;
     registry.sources[4].sha256 = "c".repeat(64);
     let directory = registry.into_directory(OWNER).unwrap();
-    assert!(directory.find(&ExtractorTarget::Origin(HOST.into())).is_none());
+    let site = ExtractorTarget::Origin(HOST.into());
+    assert!(directory.find(&site).is_none());
+    assert_eq!(
+        directory.candidates(&site).iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+        ["service.a", "service.b"]
+    );
     for id in ["service.a", "service.b"] {
         assert_eq!(directory.find(&ExtractorTarget::Id(id)).unwrap().id, id);
     }

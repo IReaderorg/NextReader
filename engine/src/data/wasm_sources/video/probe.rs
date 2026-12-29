@@ -153,9 +153,24 @@ pub fn extractor_path(
         install(&SourceInstaller::new(dir))?
     };
     let catalog = WasmSourceSelection::from(&map_installed(row));
+    let mut taps = taps;
+    let mut installed_choice = None;
     let (first, network) = {
         let owner = Grant::authority(dir, &catalog)?;
-        let selected = Extraction::registered(&owner, reference)?;
+        let selected = match Extraction::registered(&owner, reference) {
+            Err(error) if error == "source.conflict" && work_key.is_some() => {
+                let (tap, rest) = taps.split_first().ok_or(error)?;
+                let (target, _) = omnira_source_host::dependencies::extractor_reference(reference)?;
+                let routes = owner.extractor_directory()?;
+                let row = routes.candidates(&target).into_iter()
+                    .find(|row| row.id == tap.source && row.approved_origins == tap.origins)
+                    .ok_or(DENIED)?;
+                taps = rest;
+                installed_choice = Some((row.clone(), tap.label));
+                Extraction::from_choice(&owner, reference, Some(row))?
+            }
+            value => value?,
+        };
         (selected.grant.source_id, selected.network)
     };
     let Some(key) = work_key else {
@@ -168,7 +183,7 @@ pub fn extractor_path(
     if taps.len() >= omnira_source_host::dependencies::MAX_EXTRACTORS {
         return Err(INVALID.into());
     }
-    let mut choice = extractor_choice(dir, &catalog, key, reference)?;
+    let mut choice = extractor_choice(dir, &catalog, key, reference, installed_choice)?;
     for tap in taps {
         let options = video::options(dir, &catalog, &book, &choice, 0)?;
         choice = tap.choose(&options.choices)?.to_owned();
@@ -218,15 +233,19 @@ fn extractor_choice(
     catalog: &WasmSourceSelection,
     key: &str,
     reference: &str,
+    explicit: Option<(omnira_source_host::repository::InstalledWasmSource, Option<&str>)>,
 ) -> Result<String, String> {
     use super::broadcast::Guide;
     use omnira_source_host::{content::Request, runtime::SourceContext};
     let video::book::Snapshot { grant: owner, wasm, features, .. } =
         video::book::inspect(dir, catalog, video::book::Area::Video)?.ok_or(STALE)?;
-    let installation = if features.extractor_choices() {
-        Some(owner.extractor_choices(&[reference])?.remove(reference).ok_or(STALE)?)
-    } else {
-        None
+    let (installation, label) = match explicit {
+        Some((row, label)) if features.extractor_choices() => (Some(row), label),
+        Some(_) => return Err("source.conflict".into()),
+        None if features.extractor_choices() => {
+            (Some(owner.extractor_choices(&[reference])?.remove(reference).ok_or(STALE)?), None)
+        }
+        None => (None, None),
     };
     let reply = video::host().for_source(&owner.source_id)?.content(
         &wasm,
@@ -246,6 +265,7 @@ fn extractor_choice(
         for segment in &part.segments {
             for track in &segment.tracks {
                 if track.deferred_key.as_deref() != Some(reference)
+                    || label.is_some_and(|label| track.label != label)
                     || !matches!(track.kind.as_str(), "audio" | "video")
                 {
                     continue;
