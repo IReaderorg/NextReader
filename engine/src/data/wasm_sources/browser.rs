@@ -201,11 +201,7 @@ pub fn source_cache_webview_checked(
     );
     let response = HostHttpResponse {
         status: 200,
-        final_url: if final_url.trim().is_empty() {
-            url.to_string()
-        } else {
-            final_url.to_string()
-        },
+        final_url: final_url.to_string(),
         headers,
         body,
     };
@@ -215,12 +211,21 @@ pub fn source_cache_webview_checked(
     if response.final_url == url && !is_cacheable_response(&response) {
         return installer.store_verified_page(source_id, url, &response, Vec::new(), verify);
     }
-    let result = checked_legacy_result(
-        &policy,
-        &request,
-        WebViewResult { response, cookies: session::stored(cookies, true)? },
-        omnira_source_host::cache::MAX_CACHED_ENTRY_BYTES,
-    ).map_err(session::catalog_error)?;
+    let result = session::stored(cookies, true).and_then(|cookies| {
+        checked_legacy_result(
+            &policy,
+            &request,
+            WebViewResult { response, cookies },
+            omnira_source_host::cache::MAX_CACHED_ENTRY_BYTES,
+        )
+    });
+    let result = match result {
+        Ok(result) => result,
+        Err(error) => {
+            installer.reject_verified_page(source_id, url, verify)?;
+            return Err(session::catalog_error(error));
+        }
+    };
     let changed = !result.cookies.is_empty();
     installer.store_verified_page(source_id, url, &result.response, result.cookies, verify)?;
     if changed {

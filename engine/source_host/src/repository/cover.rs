@@ -80,8 +80,13 @@ impl SourceInstaller {
             .map_err(|_| DENIED)?;
         // Bind to the exact profile and requested URL, including its query.
         // None of these inputs leaves the engine or enters the receipt store.
+        let interrupted = if session_digest.is_none() {
+            self.cached_context(source_id)?.http_cache.pending_read(url)?
+        } else {
+            None
+        };
         let identity =
-            serde_json::to_vec(&(self.root.as_os_str().as_encoded_bytes(), url, revision))
+            serde_json::to_vec(&(self.root.as_os_str().as_encoded_bytes(), url, revision, interrupted))
                 .map_err(|_| DENIED)?;
         Ok(sha256_hex(&identity))
     }

@@ -893,14 +893,22 @@ impl WasmSourceHost {
                 _ => Err("source.unsupported".into()),
             };
         }
-        let bytes = self.invoke_active(module, digest, request, ctx, MAX_GUEST_PAYLOAD)?;
+        // An interactive return belongs to the exact guest command, including
+        // book, chapter, query, cursor and filters. Never make it a URL-only hit.
+        ctx.http_cache.start_read(request)?;
+        let bytes = self.invoke_active(module, digest, request, ctx, MAX_GUEST_PAYLOAD);
+        ctx.http_cache.end_read();
         let mut response: SourceResponse =
-            serde_json::from_slice(&bytes).map_err(|_| INVALID_RESPONSE)?;
+            serde_json::from_slice(&bytes?).map_err(|_| INVALID_RESPONSE)?;
         if let SourceResponse::Error { message } = response {
             if message == "source.unsupported" && self.source_id.is_none() {
                 return Err(self.bare_error(module, digest, ctx));
             }
-            return Err(guest_error(&message, &ctx.policy));
+            let error = guest_error(&message, &ctx.policy);
+            if let Some(page) = parse_webview_required(&error) {
+                ctx.http_cache.wait_for_page(request, &page.url)?;
+            }
+            return Err(error);
         }
         if optional_covers {
             retain_catalog_covers(&mut response, &ctx.policy);

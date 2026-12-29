@@ -149,6 +149,20 @@ impl SourceInstaller {
         Ok(context)
     }
 
+    /// A rejected page must not leave an older, successful handoff in place.
+    /// Recheck its receipt before changing anything, even on this error path.
+    pub fn reject_verified_page(
+        &self,
+        id: &str,
+        url: &str,
+        verify: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut context = self.cached_context(id)?;
+        context.http_cache.invalidate_page(url, url);
+        verify()?;
+        self.save_http_cache(id, &context.http_cache).map_err(|_| STORAGE.into())
+    }
+
     /// The caller serializes this operation against installation and account
     /// changes. A retry can only consume a rendered page from this installation.
     pub fn store_verified_page(
@@ -165,6 +179,7 @@ impl SourceInstaller {
             .validate_cached_response(url, &response.final_url)
             .map_err(|_| "source.permission")?;
         let cache = &mut context.http_cache;
+        let interrupted = cache.pending_read(url)?;
         cache.invalidate_page(url, &response.final_url);
         if !is_cacheable_response(response) {
             // A failed new handoff must not silently serve an earlier success.
@@ -181,16 +196,22 @@ impl SourceInstaller {
             context.cookies.insert(cookie);
         }
         let changed = cache.bind_cookies(&mut context.cookies)?;
-        cache.put_url(
-            url,
-            response,
-            Duration::from_secs(DEFAULT_HTTP_CACHE_TTL_SECS),
-        );
+        let retained = if let Some(operation) = interrupted {
+            cache.put_rendered(&operation, url, response)
+        } else {
+            // Preserve explicit legacy page imports without an interrupted call.
+            cache.put_url(
+                url,
+                response,
+                Duration::from_secs(DEFAULT_HTTP_CACHE_TTL_SECS),
+            );
+            cache.contains_url(url)
+        };
         // Recheck the selection and time budget after loading and validating
         // the page, immediately before the first persistent change.
         verify()?;
         self.save_http_cache(id, cache).map_err(|_| STORAGE)?;
-        if !cache.contains_url(url) {
+        if !retained {
             return Err("catalog.limit".into());
         }
         // Persist the session last. An interrupted handoff leaves a cache

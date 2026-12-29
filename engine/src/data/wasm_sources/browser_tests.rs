@@ -165,6 +165,31 @@ fn only_successful_replacements_invalidate_verified_responses() {
 }
 
 #[test]
+fn guest_resumes_an_exact_chapter_and_login_rejection_retires_it() {
+    let root = tempfile::tempdir().expect("profile");
+    let dir = root.path().to_str().expect("path");
+    install(dir);
+    let page = format!("{ORIGIN}/chapter/csr-challenge/selection");
+    let installer = SourceInstaller::new(dir);
+    let (mut caller, bytes, mut context) = load_source_runtime(dir, ID).unwrap();
+    context.policy.allow_loopback = true;
+    let err = host().chapter_content(&bytes, &page, &mut context).expect_err("needs browser");
+    assert_eq!(find_webview_required(&err).unwrap().url, page);
+    caller.finish(&installer, &context).expect("bind interrupted command");
+    save(dir, &page, "selected");
+    assert!(installer.load_http_cache(ID).get_url(&page).is_none());
+    assert_eq!(read(dir, &page).unwrap(), "selected");
+    let before = serde_json::to_value(installer.load_cookies(ID)).unwrap();
+    let ticket = source_begin_webview(dir, ID, &page).unwrap();
+    assert!(source_cache_webview_checked(
+        dir, ID, &page, &page, "<form><input type=password></form>".into(),
+        vec![session("no-change")], &ticket,
+    ).is_err());
+    assert_eq!(serde_json::to_value(installer.load_cookies(ID)).unwrap(), before);
+    pending(dir, &page);
+}
+
+#[test]
 fn oversized_verification_cannot_restore_an_old_page_or_publish_new_cookies() {
     let root = tempfile::tempdir().expect("source");
     let dir = root.path().to_str().expect("path");

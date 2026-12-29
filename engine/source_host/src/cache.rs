@@ -1,4 +1,5 @@
 mod pagination;
+mod rendered;
 use crate::cookies::CookieJar;
 use omnira_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
 pub use pagination::Continuations;
@@ -48,6 +49,11 @@ pub struct HttpCache {
     session: String,
     #[serde(default)]
     entries: BTreeMap<String, CachedHttpEntry>,
+    // Only opaque request fingerprints survive the native browser round trip.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pending_pages: BTreeMap<String, rendered::PendingPage>,
+    #[serde(skip)]
+    active_read: Option<String>,
 }
 
 impl HttpCache {
@@ -65,6 +71,7 @@ impl HttpCache {
 
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.pending_pages.clear();
         self.continuations = Continuations::default();
     }
 
@@ -117,6 +124,7 @@ impl HttpCache {
     pub(crate) fn invalidate_page(&mut self, url: &str, final_url: &str) {
         let request = normalize_cache_url(url);
         let target = normalize_cache_url(final_url);
+        self.cancel_rendered(&request);
         let previous = self
             .entries
             .get(&request)
@@ -150,6 +158,9 @@ impl HttpCache {
     pub fn get_url(&mut self, url: &str) -> Option<HostHttpResponse> {
         let key = normalize_cache_url(url);
         let now = now_unix_secs();
+        if let Some(page) = self.rendered_page(&key, now) {
+            return Some(page);
+        }
         if let Some(entry) = self.entries.get(&key) {
             if !entry.is_expired(now) {
                 return Some(entry.response.clone());
