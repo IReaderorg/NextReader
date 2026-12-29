@@ -11,65 +11,64 @@ import 'challenge_session.dart';
 
 export 'challenge_webview_types.dart';
 
-class _InAppChallengeWebView implements ChallengeWebView {
+class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
   _InAppChallengeWebView({
     required this.url,
     required this.userAgent,
     required this.onPageChanged,
-    WebViewEnvironment? environment,
-    this.session,
-  }) : environment = session?.profile.environment ?? environment;
+    required this.approved,
+    required this.profile,
+    required this.render,
+  });
 
   final String url;
   final String userAgent;
   final VoidCallback onPageChanged;
-  final WebViewEnvironment? environment;
+  final IsolatedWebProfile profile;
+  final Uri approved;
+  final bool render;
   InAppWebViewController? _controller;
-  final ({Uri approved, IsolatedWebProfile profile})? session;
   bool _disposed = false;
+  String? _selector;
 
   bool _allowed(WebUri? target) =>
       !_disposed &&
-      sessionLocation(target?.rawValue, approved: session!.approved) != null;
+      sessionLocation(target?.rawValue, approved: approved) != null;
 
   @override
   Widget build(BuildContext context) {
-    final isolated = session != null;
     return InAppWebView(
-      webViewEnvironment: environment,
+      webViewEnvironment: profile.environment,
       initialUrlRequest: URLRequest(url: WebUri(url)),
       initialSettings: InAppWebViewSettings(
-        userAgent: isolated ? null : userAgent,
+        userAgent: render ? userAgent : null,
         javaScriptEnabled: true,
-        javaScriptBridgeEnabled: !isolated,
-        incognito: isolated,
-        generalAutofillEnabled: !isolated,
+        javaScriptBridgeEnabled: false,
+        incognito: true,
+        generalAutofillEnabled: false,
         passwordAutosaveEnabled: false,
         mediaPlaybackRequiresUserGesture: true,
         supportZoom: true,
         isInspectable: false,
         allowsBackForwardNavigationGestures: true,
-        useShouldOverrideUrlLoading: isolated,
+        useShouldOverrideUrlLoading: true,
         transparentBackground: false,
       ),
-      shouldOverrideUrlLoading: isolated
-          ? (_, action) async => _allowed(action.request.url)
-                ? NavigationActionPolicy.ALLOW
-                : NavigationActionPolicy.CANCEL
-          : null,
-      onPermissionRequest: isolated
-          ? (_, request) async => PermissionResponse(
-              resources: request.resources,
-              action: PermissionResponseAction.DENY,
-            )
-          : null,
+      shouldOverrideUrlLoading: (_, action) async => _allowed(action.request.url)
+          ? NavigationActionPolicy.ALLOW
+          : NavigationActionPolicy.CANCEL,
+      onPermissionRequest: (_, request) async => PermissionResponse(
+        resources: request.resources,
+        action: PermissionResponseAction.DENY,
+      ),
+      onCreateWindow: (_, _) async => false,
       onWebViewCreated: (controller) {
         if (!_disposed) _controller = controller;
       },
       onLoadStart: _navigation,
       onLoadStop: _navigation,
-      onProgressChanged: isolated ? null : (controller, progress) => _notify(),
-      onTitleChanged: isolated ? null : (controller, title) => _notify(),
+      onProgressChanged: render ? (controller, progress) => _notify() : null,
+      onTitleChanged: render ? (controller, title) => _notify() : null,
       onUpdateVisitedHistory: (controller, pageUrl, isReload) =>
           _navigation(controller, pageUrl),
       onReceivedError: (controller, request, error) => _notify(),
@@ -82,7 +81,7 @@ class _InAppChallengeWebView implements ChallengeWebView {
 
   void _navigation(InAppWebViewController controller, WebUri? target) {
     if (_disposed) return;
-    if (session != null && !_allowed(target)) {
+    if (!_allowed(target)) {
       unawaited(controller.stopLoading().catchError((Object _) {}));
     }
     _notify();
@@ -98,6 +97,14 @@ class _InAppChallengeWebView implements ChallengeWebView {
   }
 
   @override
+  Future<bool> back() async {
+    final controller = await _ready();
+    if (!await controller.canGoBack() || _disposed) return false;
+    await controller.goBack();
+    return true;
+  }
+
+  @override
   Future<void> reload() async {
     final controller = await _ready();
     await controller.reload();
@@ -107,19 +114,24 @@ class _InAppChallengeWebView implements ChallengeWebView {
   Future<String> currentUrl() async {
     final controller = await _ready();
     final current = await controller.getUrl();
-    if (session != null && !_allowed(current)) throw const FormatException();
-    return current?.toString() ?? url;
+    if (!_allowed(current)) throw const FormatException();
+    return current!.rawValue;
   }
 
   @override
   Future<ChallengePageStatus> status({String? waitSelector}) async {
-    if (session != null) throw UnsupportedError('source.unsupported');
+    if (!render) throw UnsupportedError('source.unsupported');
     final controller = await _ready();
+    _selector = waitSelector;
     final selector = jsonEncode(waitSelector);
     final script =
         '''
 (function () {
   try {
+    if (document.readyState === 'loading' || location.href !== new URL(${jsonEncode(url)}).href ||
+        document.querySelector('input[type="password"],input[autocomplete="one-time-code"],input[autocomplete="current-password"]')) {
+      return JSON.stringify({ ready: false, reason: 'waiting' });
+    }
     var sel = $selector;
     if (sel && !document.querySelector(sel)) {
       return JSON.stringify({ ready: false, reason: 'waiting', title: document.title || '', url: location.href });
@@ -165,7 +177,7 @@ class _InAppChallengeWebView implements ChallengeWebView {
 
   @override
   Future<String> documentHtml() async {
-    if (session != null) throw UnsupportedError('source.unsupported');
+    if (!render) throw UnsupportedError('source.unsupported');
     final controller = await _ready();
     // JSON APIs and plain-text endpoints render inside the browser's viewer;
     // their DOM is a generated <pre> wrapper, so submit the raw rendered text.
@@ -173,6 +185,13 @@ class _InAppChallengeWebView implements ChallengeWebView {
       source: '''
 (function () {
   try {
+    if (location.href !== new URL(${jsonEncode(url)}).href || document.readyState === 'loading' ||
+        document.querySelector('input[type="password"],input[autocomplete="one-time-code"],#challenge-form,.cf-turnstile')) return '';
+    var sel = ${jsonEncode(_selector)};
+    if (sel && !document.querySelector(sel)) return '';
+    function bounded(text) {
+      return text.length <= 2097152 && new TextEncoder().encode(text).length <= 2097152 ? text : '';
+    }
     var ct = (document.contentType || '').toLowerCase();
     var isHtml = ct === '' || ct.indexOf('html') !== -1;
     if (!isHtml) {
@@ -181,9 +200,9 @@ class _InAppChallengeWebView implements ChallengeWebView {
       if (!text && document.documentElement && typeof document.documentElement.textContent === 'string') {
         text = document.documentElement.textContent;
       }
-      if (text) return text;
+      if (text) return bounded(text);
     }
-    return document.documentElement ? document.documentElement.outerHTML : '';
+    return document.documentElement ? bounded(document.documentElement.outerHTML) : '';
   } catch (e) {
     return '';
   }
@@ -197,17 +216,15 @@ class _InAppChallengeWebView implements ChallengeWebView {
   Future<List<HarvestedCookie>> cookies() async {
     final controller = await _ready();
     final current = await currentUrl();
-    if (_disposed || (session != null && environment == null)) {
-      throw const FormatException();
-    }
-    final manager = environment != null
-        ? CookieManager.instance(webViewEnvironment: environment)
-        : CookieManager.instance();
+    if (_disposed) throw const FormatException();
+    final manager = CookieManager.instance(
+      webViewEnvironment: profile.environment,
+    );
     final list = await manager.getCookies(
       url: WebUri(current),
-      webViewController: session == null ? null : controller,
+      webViewController: controller,
     );
-    final fallbackDomain = session == null ? Uri.parse(current).host : '';
+    final fallbackDomain = render ? approved.host : '';
     return [
       for (final cookie in list)
         if (cookie.name.isNotEmpty &&
@@ -230,9 +247,7 @@ class _InAppChallengeWebView implements ChallengeWebView {
     if (_disposed) return;
     _disposed = true;
     _controller = null;
-    if (session case final scope?) {
-      unawaited(scope.profile.dispose());
-    }
+    unawaited(profile.dispose());
   }
 }
 
@@ -277,12 +292,20 @@ Future<ChallengeWebView> openChallengeWebView({
   required String userAgent,
   required VoidCallback onPageChanged,
 }) async {
-  final environment = await ReaderWebProfile.challenge.open();
+  final approved = Uri.tryParse(url);
+  if (approved == null ||
+      sessionLocation(url, approved: approved) == null ||
+      approved.hasFragment) {
+    throw UnsupportedError('source.webviewUnavailable');
+  }
+  final profile = await IsolatedWebProfile.open();
   return _InAppChallengeWebView(
     url: url,
     userAgent: userAgent,
     onPageChanged: onPageChanged,
-    environment: environment,
+    approved: approved,
+    profile: profile,
+    render: true,
   );
 }
 
@@ -300,6 +323,8 @@ Future<ChallengeWebView> openSessionWebView({
     url: url,
     userAgent: userAgent,
     onPageChanged: onPageChanged,
-    session: (approved: approved, profile: profile),
+    approved: approved,
+    profile: profile,
+    render: false,
   );
 }

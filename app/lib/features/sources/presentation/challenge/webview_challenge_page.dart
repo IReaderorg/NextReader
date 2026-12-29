@@ -28,11 +28,27 @@ class WebViewChallengePage extends StatefulWidget {
     required this.request,
     required this.userAgent,
     this.openWebView,
-  });
+    this.current,
+    this.changes,
+  }) : visitOnly = false;
+
+  /// Plain visits are origin-only. They never manufacture a session receipt.
+  WebViewChallengePage.site({
+    super.key,
+    required Uri origin,
+    required this.current,
+    required this.changes,
+    this.openWebView,
+  }) : request = WebViewChallengeRequest(url: origin.origin),
+       userAgent = '',
+       visitOnly = true;
 
   final WebViewChallengeRequest request;
   final String userAgent;
   final ChallengeWebViewOpener? openWebView;
+  final bool visitOnly;
+  final bool Function()? current;
+  final Stream<void>? changes;
 
   @override
   State<WebViewChallengePage> createState() => _WebViewChallengePageState();
@@ -47,8 +63,13 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   int _revision = 0;
   bool _retired = false;
 
+  StreamSubscription<void>? _changes;
+  String? _visit;
+  bool _navigating = false;
+
+  bool get _isolated => widget.visitOnly || widget.request.sessionOnly;
+
   bool get _androidSession =>
-      widget.request.sessionOnly &&
       widget.openWebView == null &&
       !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.android;
@@ -56,6 +77,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   bool get _active =>
       mounted &&
       !_retired &&
+      widget.current?.call() != false &&
       _route?.isCurrent == true &&
       _security?.sealed != true &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -77,6 +99,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   _BrowserIssue? _problem;
   ({bool ready, String reason})? _status;
   Timer? _poll;
+  Timer? _validity;
   bool _checking = false;
   bool _finishing = false;
   bool _timedOut = false;
@@ -89,7 +112,17 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.request.sessionOnly) {
+    _changes = widget.changes?.listen((_) {
+      if (widget.current?.call() == false) _retire();
+    });
+    if (widget.current != null && (_isolated || _androidSession)) {
+      // A cancelled foreground read may expose only a cancellation predicate.
+      // Never poll the site or attempt to interact with a verification control.
+      _validity = Timer.periodic(const Duration(milliseconds: 500), (_) {
+        if (widget.current?.call() == false) _retire();
+      });
+    }
+    if (_isolated || _androidSession) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_active) {
           unawaited(_open());
@@ -105,8 +138,11 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   @override
   void didUpdateWidget(WebViewChallengePage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if ((oldWidget.request.sessionOnly || widget.request.sessionOnly) &&
-        !identical(oldWidget.request, widget.request)) {
+    if (oldWidget.visitOnly != widget.visitOnly ||
+        oldWidget.request.url != widget.request.url ||
+        oldWidget.request.waitSelector != widget.request.waitSelector ||
+        oldWidget.request.sessionOnly != widget.request.sessionOnly ||
+        widget.current?.call() == false) {
       _retire();
     }
   }
@@ -118,7 +154,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     _route = ModalRoute.of(context);
     _security = SecurityScope.maybeOf(context);
     if (!_active) _revision++;
-    if (widget.request.sessionOnly &&
+    if ((_isolated || widget.openWebView == null) &&
         (ReadingScope.maybeOf(context)?.incognito == true ||
             _route?.isCurrent != true ||
             previous != null && !identical(previous, _security) ||
@@ -131,7 +167,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) _revision++;
-    if (widget.request.sessionOnly &&
+    if ((_isolated || widget.openWebView == null) &&
         (state == AppLifecycleState.detached ||
             !_androidSession && state == AppLifecycleState.paused)) {
       _retire();
@@ -142,6 +178,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   void _retire() {
     if (!mounted || _retired) return;
     _retired = true;
+    _closeAndroid();
     final route = _route;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && route != null && route.isActive) {
@@ -149,6 +186,12 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
       }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _closeAndroid() {
+    final visit = _visit;
+    _visit = null;
+    if (visit != null) unawaited(closeAndroidVisit(visit));
   }
 
   void _retryOpen() {
@@ -161,12 +204,15 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   }
 
   Future<void> _open() async {
-    final session = widget.request.sessionOnly;
+    final session = _isolated;
     final current = _guard();
     try {
-      if (session) {
-        final approved = sessionLocation(widget.request.url);
-        if (approved == null) {
+      if (session || _androidSession) {
+        final approved = sessionLocation(
+          widget.request.url,
+          approved: session ? null : Uri.tryParse(widget.request.url),
+        );
+        if (approved == null || approved.hasFragment) {
           throw UnsupportedError('source.webviewUnavailable');
         }
         if (!current()) {
@@ -175,12 +221,30 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
         }
         if (_androidSession) {
           final s = context.l10n;
-          final result = await openAndroidSession(
-            approved,
-            title: s.sourceSessionConsent,
-            confirm: s.continueAction,
-            cancel: s.cancel,
-          );
+          final labels = MaterialLocalizations.of(context);
+          final visit = newAndroidVisit();
+          _visit = visit;
+          final Object? result = widget.visitOnly
+              ? await openAndroidSite(
+                  approved,
+                  title: s.sourceOpenSite,
+                  confirm: s.continueAction,
+                  cancel: labels.closeButtonTooltip,
+                  visit: visit,
+                  back: labels.backButtonTooltip,
+                )
+              : await openAndroidSession(
+                  approved,
+                  title: session ? s.sourceSessionConsent : s.safeVerifyInstructions,
+                  render: !session,
+                  selector: widget.request.waitSelector,
+                  userAgent: session ? null : widget.userAgent,
+                  confirm: s.continueAction,
+                  cancel: s.cancel,
+                  visit: visit,
+                  back: labels.backButtonTooltip,
+                );
+          _visit = null;
           // The isolated Activity can finish just before Flutter resumes.
           if (!mounted || _retired) return;
           if (WidgetsBinding.instance.lifecycleState !=
@@ -191,7 +255,13 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
             _retire();
             return;
           }
-          Navigator.of(context).pop(result);
+          if (widget.visitOnly) {
+            Navigator.of(context).pop<bool>(result == true);
+          } else {
+            Navigator.of(context).pop<WebViewChallengeSolution?>(
+              result as WebViewChallengeSolution?,
+            );
+          }
           return;
         }
       }
@@ -201,11 +271,15 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
       final web = await opener(
         url: widget.request.url,
         userAgent: widget.userAgent,
-        onPageChanged: _scheduleCheck,
+        onPageChanged: () {
+          _revision++;
+          _scheduleCheck();
+        },
       );
-      if (!mounted || _route?.isActive != true || session && !current()) {
+      if (!mounted || _retired || _route?.isActive != true ||
+          widget.current?.call() == false || session && !current()) {
         web.dispose();
-        if (session) _retire();
+        if (mounted) _retire();
         return;
       }
       setState(() => _webView = web);
@@ -226,12 +300,12 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   }
 
   void _scheduleCheck() {
-    if (widget.request.sessionOnly) {
-      _revision++;
+    if (widget.current?.call() == false) {
+      _retire();
       return;
     }
-    if (!_active || _checking || _finishing) return;
-    _check();
+    if (_isolated || !_active || _checking || _finishing) return;
+    unawaited(_check());
   }
 
   Future<void> _check() async {
@@ -250,13 +324,33 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
           _timedOut = true;
         }
       });
-      if (status.ready && !_timedOut && _problem == null) {
+      if (status.ready &&
+          requestedContentPage(widget.request.uri, status.url) &&
+          !_timedOut &&
+          _problem == null) {
         await _finish();
       }
     } catch (_) {
       // Transient script errors while the page navigates are ignored.
     } finally {
       _checking = false;
+    }
+  }
+
+  Future<void> _back() async {
+    if (_navigating || _finishing || !_active) return;
+    final current = _guard();
+    final history = _webView;
+    _navigating = true;
+    try {
+      if (history is ChallengeHistory && await (history as ChallengeHistory).back()) {
+        return;
+      }
+      if (current()) _cancel();
+    } catch (_) {
+      if (current()) _cancel();
+    } finally {
+      _navigating = false;
     }
   }
 
@@ -277,29 +371,46 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   Future<void> _finish() async {
     final web = _webView;
     if (web == null || _finishing || !_active) return;
+    if (!_isolated && _status?.ready != true) {
+      _scheduleCheck();
+      return;
+    }
     final current = _guard();
     setState(() {
       _finishing = true;
       _problem = null;
     });
     try {
+      if (widget.visitOnly) {
+        final location = await web.currentUrl();
+        if (!mounted || !current()) return;
+        if (sessionLocation(location, approved: widget.request.uri) == null) {
+          throw const FormatException();
+        }
+        Navigator.of(context).pop<bool>(true);
+        return;
+      }
       final approved = widget.request.sessionOnly
           ? sessionLocation(widget.request.url)!
           : null;
-      final html = approved == null ? await web.documentHtml() : '';
-      if (!current()) return;
-      if (approved == null && html.trim().isEmpty) {
-        throw StateError('The page has not loaded yet.');
-      }
       final finalUrl = await web.currentUrl();
       if (!current()) return;
-      if (approved != null &&
-          sessionLocation(finalUrl, approved: approved) == null) {
+      if (approved == null
+          ? !requestedContentPage(widget.request.uri, finalUrl)
+          : sessionLocation(finalUrl, approved: approved) == null) {
         throw const FormatException();
       }
-      final cookies = await web.cookies();
+      final html = approved == null ? await web.documentHtml() : '';
       if (!current()) return;
-      if (approved != null && await web.currentUrl() != finalUrl) return;
+      if (approved == null &&
+          (html.length > 2 * 1024 * 1024 ||
+              html.trim().isEmpty ||
+              await web.currentUrl() != finalUrl)) {
+        throw const FormatException();
+      }
+      if (!current()) return;
+      final cookies = await web.cookies();
+      if (!current() || await web.currentUrl() != finalUrl) return;
       if (!mounted || !current()) return;
       Navigator.of(context).pop(
         approved == null
@@ -329,7 +440,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   String _statusText(AppStrings s) {
     if (_problem == _BrowserIssue.reload) return s.safeVerifyReloadFailed;
     if (_problem == _BrowserIssue.capture) return s.safeVerifyCaptureFailed;
-    if (widget.request.sessionOnly) return s.sourceSessionConsent;
+    if (_isolated) return s.sourceSessionConsent;
     if (_timedOut) return s.safeVerifyTimeout;
     return switch (_status?.reason) {
       'challenge' => s.safeVerifyChallenge,
@@ -344,6 +455,9 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_changes?.cancel());
+    _closeAndroid();
+    _validity?.cancel();
     _poll?.cancel();
     _webView?.dispose();
     super.dispose();
@@ -356,17 +470,21 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     final s = context.l10n;
     if (_retired) return const SizedBox.shrink();
     final signingIn = widget.request.sessionOnly;
+    final visiting = widget.visitOnly;
+    final labels = MaterialLocalizations.of(context);
     final unsupported = _problem == _BrowserIssue.unsupported;
-    final busy = _finishing || (_problem == null && _status?.ready == true);
+    final busy = _finishing;
     final proceed = FilledButton.icon(
-      onPressed: web == null || _finishing ? null : _finish,
+      onPressed: web == null || _finishing || (!_isolated && _status?.ready != true)
+          ? null
+          : _finish,
       icon: const Icon(Icons.arrow_forward_rounded),
       label: Text(s.continueAction),
     );
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: signingIn ? s.cancel : s.safeVerifyCancel,
+          tooltip: visiting ? labels.closeButtonTooltip : signingIn ? s.cancel : s.safeVerifyCancel,
           icon: const Icon(Icons.close_rounded),
           onPressed: _cancel,
         ),
@@ -375,16 +493,17 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              signingIn ? s.signIn : s.safeVerifyTitle,
+              visiting ? s.sourceOpenSite : signingIn ? s.signIn : s.safeVerifyTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
-            if (!signingIn && widget.request.host.isNotEmpty)
+            if (visiting || !_isolated && widget.request.host.isNotEmpty)
               Text(
-                widget.request.host,
+                visiting ? widget.request.uri.origin : widget.request.host,
+                textDirection: TextDirection.ltr,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -394,6 +513,12 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
           ],
         ),
         actions: [
+          if (web is ChallengeHistory)
+            IconButton(
+              tooltip: labels.backButtonTooltip,
+              icon: const BackButtonIcon(),
+              onPressed: _finishing ? null : _back,
+            ),
           if (web != null)
             IconButton(
               tooltip: s.safeVerifyReload,
@@ -404,7 +529,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
       ),
       body: Column(
         children: [
-          if (web != null)
+          if (web != null && (!visiting || _problem != null))
             Material(
               color: busy
                   ? theme.colorScheme.primaryContainer
@@ -474,16 +599,17 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                   Space.lg,
                   Space.md,
                 ),
-                child: signingIn && !unsupported
+                child: _isolated && !unsupported
                     ? Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            widget.request.uri.origin,
-                            textDirection: TextDirection.ltr,
-                            textAlign: TextAlign.center,
-                          ),
-                          if (_problem != null)
+                          if (signingIn)
+                            Text(
+                              widget.request.uri.origin,
+                              textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.center,
+                            ),
+                          if (signingIn && _problem != null)
                             Text(
                               s.sourceSessionConsent,
                               style: theme.textTheme.bodySmall,
@@ -510,6 +636,14 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                       ),
               ),
             ),
+    );
+    if (web is! ChallengeHistory) return scaffold;
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) unawaited(_back());
+      },
+      child: scaffold,
     );
   }
 }

@@ -61,6 +61,7 @@ pub struct ServerState {
     pub db_lock: Mutex<()>,
     pub(crate) terminal_update: Mutex<()>,
     pub source_lock: Mutex<()>,
+    site_visits: challenge::SiteVisits,
     pub platform_lock: Mutex<()>,
     // Only accessed while holding platform_lock. A restart rechecks the stores.
     cloud_credentials_migrated: AtomicBool,
@@ -106,6 +107,7 @@ impl ServerState {
             db_lock: Mutex::new(()),
             terminal_update: Mutex::new(()),
             source_lock: Mutex::new(()),
+            site_visits: challenge::SiteVisits::default(),
             platform_lock: Mutex::new(()),
             cloud_credentials_migrated: AtomicBool::new(false),
             tracking_credentials_migrated: AtomicBool::new(false),

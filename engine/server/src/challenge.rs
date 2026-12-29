@@ -13,6 +13,7 @@
 
 use omnira_source_host::webview::find_webview_required;
 use serde_json::Value;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 
 /// The URL, optional wait selector and optional timeout requested by a source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,7 +47,28 @@ pub struct SolvedChallenge {
 /// `Ok(None)` means the user cancelled; `Err` means verification could not run.
 pub trait ChallengeSolver: Send + Sync {
     fn solve(&self, request: &ChallengeRequest) -> Result<Option<SolvedChallenge>, String>;
+
+    /// A lookup can be superseded while its native window is visible.
+    fn solve_current(
+        &self,
+        request: &ChallengeRequest,
+        cancelled: Arc<AtomicBool>,
+    ) -> Result<Option<SolvedChallenge>, String> {
+        if cancelled.load(Ordering::Acquire) {
+            return Ok(None);
+        }
+        self.solve(request)
+    }
+
+    /// User-initiated site visit with a distinct, disposable profile.
+    fn visit(&self, _request: SiteRequest) -> Result<SiteOutcome, String> {
+        Err("source.unsupported".into())
+    }
 }
+
+mod site;
+pub(crate) use site::SiteVisits;
+pub use site::{SiteLabels, SiteOutcome, SiteRequest};
 
 /// Extracts a verification request from an RPC error string, if it carries the
 /// engine's WebView handoff marker (directly or wrapped by a source message).
@@ -67,15 +89,16 @@ pub fn status_script(wait_selector: Option<&str>) -> String {
         r#"(function () {{
   try {{
     var sel = {selector};
-    if (sel && !document.querySelector(sel)) {{
-      return JSON.stringify({{ ready: false, reason: 'waiting', title: document.title || '', url: location.href }});
+    if (document.readyState === 'loading' || (sel && !document.querySelector(sel)) ||
+        document.querySelector('input[type="password"],input[autocomplete="one-time-code"],input[autocomplete="current-password"]')) {{
+      return JSON.stringify({{ ready: false, reason: 'waiting' }});
     }}
     var title = document.title || '';
     var text = (document.body && document.body.innerText ? document.body.innerText : '').slice(0, 4000);
     var interstitial = document.querySelector('#challenge-form, #challenge-running, #challenge-stage, #challenge-error-text, .cf-turnstile, iframe[src*="challenges.cloudflare.com"], #cf-please-wait');
     var pattern = /just a moment|checking your browser|verify you are human|attention required|ddos-guard|enable javascript and cookies/i;
     var challenge = !!interstitial || pattern.test(title) || pattern.test(text);
-    return JSON.stringify({{ ready: !challenge, reason: challenge ? 'challenge' : 'ready', title: title, url: location.href }});
+    return JSON.stringify({{ ready: !challenge, reason: challenge ? 'challenge' : 'ready' }});
   }} catch (e) {{
     return JSON.stringify({{ ready: false, reason: 'error', title: '', url: '' }});
   }}
@@ -89,23 +112,19 @@ pub fn status_script(wait_selector: Option<&str>) -> String {
 /// wrapper for them (see [`captured_body`]).
 pub const CAPTURE_SCRIPT: &str = r#"(function () {
   try {
-    var body = document.body;
-    var text = '';
-    if (body && typeof body.innerText === 'string') {
-      text = body.innerText;
-    }
-    if (!text && document.documentElement && typeof document.documentElement.textContent === 'string') {
-      text = document.documentElement.textContent;
-    }
+    if (document.readyState === 'loading' ||
+        document.querySelector('input[type="password"],input[autocomplete="one-time-code"],#challenge-form,.cf-turnstile')) return '';
+    var type = (document.contentType || '').toLowerCase();
+    var html = !type || type.includes('html');
+    var content = html ? document.documentElement.outerHTML : document.body.innerText;
+    if (!content || content.length > 2097152 || new TextEncoder().encode(content).length > 2097152) return '';
     return JSON.stringify({
       url: location.href,
-      contentType: document.contentType || '',
-      html: document.documentElement ? document.documentElement.outerHTML : '',
-      text: text
+      contentType: type,
+      html: html ? content : '',
+      text: html ? '' : content
     });
-  } catch (e) {
-    return JSON.stringify({ url: location.href, contentType: '', html: '', text: '', error: String(e) });
-  }
+  } catch (_) { return ''; }
 })()"#;
 
 /// Decodes the value passed to a WebView script callback.
@@ -160,12 +179,20 @@ pub struct CapturedPage {
 
 /// Decodes a [`CAPTURE_SCRIPT`] result.
 pub fn parse_captured(raw: &str) -> Option<CapturedPage> {
+    // Bound both the callback envelope and the decoded result.
+    const MAX: usize = omnira_source_host::cache::MAX_CACHED_ENTRY_BYTES;
+    if raw.len() > MAX * 8 + 16_384 {
+        return None;
+    }
     let value = parse_script_json(raw)?;
     let object = value.as_object()?;
     let html = string_field(object, "html")?;
     let url = string_field(object, "url").unwrap_or_default();
     let content_type = string_field(object, "contentType").unwrap_or_default();
     let text = string_field(object, "text").unwrap_or_default();
+    if html.len().saturating_add(text.len()) > MAX || url.len() > 4096 || content_type.len() > 256 {
+        return None;
+    }
     Some(CapturedPage {
         url,
         content_type,

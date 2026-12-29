@@ -29,6 +29,18 @@ Uri? sessionLocation(String? value, {Uri? approved}) {
   return uri;
 }
 
+/// A verification may navigate within one origin, but rendered content
+/// belongs only to the requested document, including its complete query.
+bool requestedContentPage(Uri approved, String location) {
+  final page = sessionLocation(location, approved: approved);
+  return page != null &&
+      !page.hasFragment &&
+      (page.path.isEmpty ? '/' : page.path) ==
+          (approved.path.isEmpty ? '/' : approved.path) &&
+      page.hasQuery == approved.hasQuery &&
+      page.query == approved.query;
+}
+
 WebViewChallengeSolution sessionResult(
   Uri approved,
   String finalUrl,
@@ -65,20 +77,45 @@ WebViewChallengeSolution sessionResult(
 
 const _channel = MethodChannel('dev.omnira/source_session');
 
-Future<WebViewChallengeSolution?> openAndroidSession(
+int _nextVisit = 0;
+String newAndroidVisit() => (++_nextVisit).toString();
+
+Future<void> closeAndroidVisit(String visit) async {
+  try {
+    await _channel.invokeMethod<void>('close', {'visit': visit});
+  } on MissingPluginException {
+    // No native window exists.
+  } on PlatformException {
+    // Activity teardown may already have dismissed the isolated window.
+  }
+}
+
+Future<Map<Object?, Object?>?> _openAndroid(
   Uri approved, {
+  required bool visitOnly,
   required String title,
   required String confirm,
   required String cancel,
+  String? visit,
+  String? back,
+  bool render = false,
+  String? selector,
+  String? userAgent,
 }) async {
-  final Map<Object?, Object?>? result;
   try {
-    result = await _channel.invokeMapMethod<Object?, Object?>('open', {
-      'url': approved.toString(),
-      'title': title,
-      'confirm': confirm,
-      'cancel': cancel,
-    });
+    return await _channel.invokeMapMethod<Object?, Object?>(
+      visitOnly ? 'browse' : render ? 'render' : 'open',
+      {
+        'url': approved.toString(),
+        'title': title,
+        'confirm': confirm,
+        'cancel': cancel,
+        if (visit != null) 'visit': visit,
+        if (back != null) 'back': back,
+        if (render && selector != null) 'selector': selector,
+        if (render && userAgent != null) 'agent': userAgent,
+      },
+    );
   } on MissingPluginException {
     throw UnsupportedError('source.webviewUnavailable');
   } on PlatformException catch (error) {
@@ -87,16 +124,64 @@ Future<WebViewChallengeSolution?> openAndroidSession(
     }
     throw const FormatException();
   }
+}
+
+Future<bool> openAndroidSite(
+  Uri approved, {
+  required String title,
+  required String confirm,
+  required String cancel,
+  required String visit,
+  required String back,
+}) async {
+  final result = await _openAndroid(
+    approved,
+    visitOnly: true,
+    title: title,
+    confirm: confirm,
+    cancel: cancel,
+    visit: visit,
+    back: back,
+  );
+  if (result == null) return false;
+  if (result.length != 1 || result['visited'] != true) {
+    throw const FormatException();
+  }
+  return true;
+}
+
+Future<WebViewChallengeSolution?> openAndroidSession(
+  Uri approved, {
+  required String title,
+  required String confirm,
+  required String cancel,
+  String? visit,
+  String? back,
+  bool render = false,
+  String? selector,
+  String? userAgent,
+}) async {
+  final result = await _openAndroid(
+    approved,
+    visitOnly: false,
+    render: render,
+    selector: selector,
+    userAgent: userAgent,
+    title: title,
+    confirm: confirm,
+    cancel: cancel,
+    visit: visit,
+    back: back,
+  );
   if (result == null) return null;
   final url = result['finalUrl'];
   final rows = result['cookies'];
-  if (result.length != 2 || url is! String || rows is! List<Object?>) {
+  if (result.length != (render ? 3 : 2) ||
+      url is! String ||
+      rows is! List<Object?>) {
     throw const FormatException();
   }
-  return sessionResult(
-    approved,
-    url,
-    rows.map(
+  final cookies = rows.map(
       (row) => switch (row) {
         {
           'name': final String name,
@@ -114,6 +199,14 @@ Future<WebViewChallengeSolution?> openAndroidSession(
           ),
         _ => throw const FormatException(),
       },
-    ),
-  );
+    ).toList(growable: false);
+  if (!render) return sessionResult(approved, url, cookies);
+  final html = result['html'];
+  if (!requestedContentPage(approved, url) ||
+      html is! String ||
+      html.trim().isEmpty ||
+      html.length > 2 * 1024 * 1024) {
+    throw const FormatException();
+  }
+  return WebViewChallengeSolution(finalUrl: url, html: html, cookies: cookies);
 }

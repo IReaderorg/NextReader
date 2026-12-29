@@ -21,6 +21,12 @@ class ChallengePageStatus {
   final String reason;
 }
 
+/// Browser history is optional on platforms with native back handling.
+abstract interface class ChallengeHistory {
+  /// False means the user is on the first page.
+  Future<bool> back();
+}
+
 /// Thin wrapper over a platform WebView (WebView2 on Windows, Android WebView
 /// on Android) used to pass a Cloudflare/WAF or JS-rendered page.
 abstract class ChallengeWebView {

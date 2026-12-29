@@ -41,6 +41,13 @@ internal class SourceSessionPage private constructor(val origin: String, private
     fun permits(url: String?, now: Long): Boolean =
         !revoked && !expired(now) && originOf(url) == origin
 
+    fun sameResource(expected: String, actual: String?): Boolean {
+        if (originOf(expected) != origin || originOf(actual) != origin || actual == null) return false
+        val from = URI(expected)
+        val to = URI(actual)
+        return from.rawPath.ifEmpty { "/" } == to.rawPath.ifEmpty { "/" } && from.rawQuery == to.rawQuery
+    }
+
     fun started(url: String?, now: Long): Long? {
         ready = false
         if (!permits(url, now)) {
@@ -62,12 +69,17 @@ internal class SourceSessionPage private constructor(val origin: String, private
         revoked = true
     }
 
+    /** A plain visit only acknowledges the currently visible page. */
+    fun visited(url: String?, visible: Boolean, now: Long): Boolean {
+        val approved = visible && ready && loading == url && permits(url, now)
+        revoke()
+        return approved
+    }
+
     fun confirm(
         url: String?, visible: Boolean, now: Long, read: () -> List<String>,
     ): Map<String, Any>? {
-        val approved = visible && ready && loading == url && permits(url, now)
-        revoke()
-        if (!approved || url == null) return null
+        if (!visited(url, visible, now) || url == null) return null
         val target = URI(url)
         val host = target.host.lowercase()
         val path = target.rawPath.ifEmpty { "/" }

@@ -1,6 +1,91 @@
+import 'dart:async';
+import 'dart:math' show Random;
+
+import '../../../bridge/http/http_api.dart' show httpApiClient, scopedSourceRead;
+import '../../../bridge/wire.dart' show WasmSourceSelection;
+import '../domain/wasm_backend.dart' show SiteLabels;
 import '../domain/webview_handoff.dart';
 
 /// The server may complete verification before returning. A browser client
 /// has no native WebView for an unresolved handoff.
 WebViewChallengeBridge createChallengeBridge() =>
     const UnsupportedWebViewChallengeBridge();
+
+String _visitKey() {
+  final random = Random.secure();
+  return List.generate(
+    4,
+    (_) => random.nextInt(0x7fffffff).toRadixString(16).padLeft(8, '0'),
+  ).join();
+}
+
+Future<T> serverSourceRead<T>(
+  WasmSourceSelection selection,
+  Future<T> Function() read,
+  bool Function() cancelled,
+) async {
+  final key = _visitKey();
+  final client = httpApiClient;
+  final watch = Timer.periodic(const Duration(milliseconds: 350), (timer) async {
+    if (!cancelled()) return;
+    timer.cancel();
+    try {
+      await client.call('wasm_close_source_site', {'visit': key});
+    } catch (_) {
+      // A lost connection must never repeat the source operation.
+    }
+  });
+  try {
+    return await scopedSourceRead(key, selection, read);
+  } finally {
+    watch.cancel();
+  }
+}
+
+/// Only a local desktop host can present a WebView2 surface. No browser
+/// cookies, sign-in URL, rendered page or form fields cross this RPC.
+Future<String> visitServerSite(
+  WasmSourceSelection selection,
+  Uri site, {
+  required bool recoverSession,
+  required SiteLabels labels,
+  required bool Function() current,
+  required Stream<void> changes,
+}) async {
+  if (!current()) return 'closed';
+  final visit = _visitKey();
+  final client = httpApiClient;
+  var revoked = false;
+  Future<void> cancel() async {
+    if (revoked || current()) return;
+    revoked = true;
+    try {
+      await client.call('wasm_close_source_site', {'visit': visit});
+    } catch (_) {
+      // A disconnected window also has a bounded server deadline.
+    }
+  }
+
+  final watch = changes.listen((_) => unawaited(cancel()));
+  try {
+    final reply = await client.call('wasm_open_source_site', {
+      'selection': selection.toJson(),
+      'origin': site.origin,
+      'recoverSession': recoverSession,
+      'visit': visit,
+      'labels': {
+        'back': labels.back,
+        'reload': labels.reload,
+        'close': labels.close,
+        'confirm': labels.confirm,
+        'consent': labels.consent,
+      },
+    });
+    if (revoked || !current()) return 'closed';
+    if (reply == 'signedIn' && recoverSession) return 'signedIn';
+    if (reply == 'continued' || reply == 'closed') return reply as String;
+    throw const FormatException();
+  } finally {
+    await watch.cancel();
+  }
+}

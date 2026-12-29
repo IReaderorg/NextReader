@@ -41,6 +41,7 @@ import 'source_discovery.dart';
 import 'source_list_filters.dart' show sourceTypesLabel;
 import 'source_recovery.dart';
 import 'source_settings_page.dart';
+import 'source_site.dart';
 
 part 'global_search.dart';
 part 'global_library_results.dart';
@@ -388,10 +389,15 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                             source: widget.sources.single,
                             onSave: widget.onSave,
                           ),
+                        if (!_globalSearch && MediaQuery.sizeOf(context).width >= 600)
+                          SourceSiteButton(
+                            source: widget.sources.single,
+                            registry: _downloads.registry,
+                          ),
                         if (!_globalSearch)
                           IconButton(
                             tooltip: strings.sourceReportSettings,
-                            icon: const Icon(Icons.public_rounded),
+                            icon: const Icon(Icons.settings_outlined),
                             onPressed: () => Navigator.of(context).push<void>(
                               MaterialPageRoute(
                                 builder: (_) => SourceSettingsPage(

@@ -5,6 +5,7 @@ mod cloud;
 mod community;
 mod comparison;
 mod downloads;
+mod site;
 mod sources;
 mod speech;
 mod sync_config;
@@ -2502,6 +2503,9 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 bool_of(params, "enabled")?,
             )?)
         }
+        "wasm_open_source_site" | "wasm_close_source_site" => {
+            site::dispatch(state, method, params)
+        }
         "wasm_source_access" | "wasm_source_set_access" | "wasm_revoke_access"
             if state.lan_tls.is_some() =>
         {
@@ -2523,7 +2527,10 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 approval,
             )?)
         }
-        "wasm_revoke_access" => encode(api::wasm_revoke_access(dir())?),
+        "wasm_revoke_access" => {
+            state.site_visits.revoke(None);
+            encode(api::wasm_revoke_access(dir())?)
+        }
         "wasm_source_recovery_set" => {
             let _guard = lock(&state.source_lock);
             encode(api::wasm_source_recovery_set(
@@ -3175,9 +3182,8 @@ fn run_with_challenge(state: &ServerState, method: &str, params: &Value) -> Resu
     dispatch(state, method, params)
 }
 
-/// The desktop worker shares a persistent profile, polls silently and
-/// captures HTML. It cannot collect isolated, explicitly approved cookies.
-/// This limit can only deny a ticket. The engine still authenticates it.
+/// A rendered-page request can never be a sign-in. The isolated sign-in
+/// surface uses its own explicit confirmation and never captures HTML.
 fn legacy_webview_receipt(receipt: String) -> Result<String, String> {
     if receipt.starts_with("session1.") {
         return Err("source.unsupported".into());
@@ -3255,23 +3261,39 @@ const MAX_CHALLENGE_ATTEMPTS: usize = 3;
 
 fn retry_with_challenge(
     solver: &dyn ChallengeSolver,
+    cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
     mut run: impl FnMut() -> Result<Value, String>,
     mut store: impl FnMut(&ChallengeRequest, SolvedChallenge) -> Result<(), String>,
 ) -> Result<Value, String> {
+    let active = || {
+        if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+            return Err("source.cancelled".to_owned());
+        }
+        Ok(())
+    };
+    let mut seen = std::collections::HashSet::new();
+    active()?;
     let mut result = run();
     for _ in 0..MAX_CHALLENGE_ATTEMPTS {
+        active()?;
         let Err(error) = &result else {
             return result;
         };
         let Some(request) = parse_challenge(error) else {
             return result;
         };
-        let Some(solved) = solver.solve(&request)? else {
-            return Err("Browser verification was cancelled.".into());
+        if !seen.insert(request.url.clone()) {
+            return Err("source.verification".into());
+        }
+        let Some(solved) = solver.solve_current(&request, cancelled.clone())? else {
+            return Err("source.cancelled".into());
         };
+        active()?;
         store(&request, solved)?;
+        active()?;
         result = run();
     }
+    active()?;
     result
 }
 
@@ -3374,6 +3396,7 @@ mod tests {
         let solver = FakeSolver::returning(Ok(Some(solved_page())));
         let error = retry_with_challenge(
             &solver,
+            &Default::default(),
             || {
                 legacy_webview_receipt("session1.synthetic".into())?;
                 Err(marker_error("https://example.org/chapter"))
@@ -3419,6 +3442,7 @@ mod tests {
 
         let result = retry_with_challenge(
             &solver,
+            &Default::default(),
             || {
                 runs += 1;
                 if runs == 1 {
@@ -3457,6 +3481,7 @@ mod tests {
         let mut stores = 0;
         let error = retry_with_challenge(
             &solver,
+            &Default::default(),
             || {
                 runs += 1;
                 Err(marker_error("https://example.org/a"))
@@ -3478,6 +3503,7 @@ mod tests {
         let solver = FakeSolver::returning(Ok(Some(solved_page())));
         let error = retry_with_challenge(
             &solver,
+            &Default::default(),
             || Err("HTTP 404 fetching https://example.org".into()),
             |_, _| Ok(()),
         )
@@ -3487,15 +3513,51 @@ mod tests {
     }
 
     #[test]
-    fn repeated_challenges_stop_after_three_attempts() {
+    fn repeated_document_is_not_opened_or_saved_twice() {
+        let solver = FakeSolver::returning(Ok(Some(solved_page())));
+        let mut writes = 0;
+        let result = retry_with_challenge(
+            &solver,
+            &Default::default(),
+            || Err(marker_error("https://example.org/a")),
+            |_, _| {
+                writes += 1;
+                Ok(())
+            },
+        );
+        assert_eq!(result.unwrap_err(), "source.verification");
+        assert_eq!(solver.calls().len(), 1);
+        assert_eq!(writes, 1);
+    }
+
+    #[test]
+    fn stale_request_never_stores_or_retries() {
+        let solver = FakeSolver::returning(Ok(Some(solved_page())));
+        let closed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let result = retry_with_challenge(
+            &solver,
+            &closed,
+            || {
+                closed.store(true, std::sync::atomic::Ordering::Release);
+                Err(marker_error("https://example.org/a"))
+            },
+            |_, _| panic!("cancelled read cannot store"),
+        );
+        assert_eq!(result.unwrap_err(), "source.cancelled");
+        assert!(solver.calls().is_empty());
+    }
+
+    #[test]
+    fn distinct_challenges_stop_after_three_attempts() {
         let solver = FakeSolver::returning(Ok(Some(solved_page())));
         let mut runs = 0;
         let mut stores = 0;
         let error = retry_with_challenge(
             &solver,
+            &Default::default(),
             || {
                 runs += 1;
-                Err(marker_error("https://example.org/a"))
+                Err(marker_error(&format!("https://example.org/{runs}")))
             },
             |_, _| {
                 stores += 1;
@@ -3514,6 +3576,7 @@ mod tests {
         let failing_solver = FakeSolver::returning(Err("window unavailable".into()));
         let error = retry_with_challenge(
             &failing_solver,
+            &Default::default(),
             || Err(marker_error("https://example.org/a")),
             |_, _| Ok(()),
         )
@@ -3523,6 +3586,7 @@ mod tests {
         let solver = FakeSolver::returning(Ok(Some(solved_page())));
         let error = retry_with_challenge(
             &solver,
+            &Default::default(),
             || Err(marker_error("https://example.org/a")),
             |_, _| Err("disk full".into()),
         )

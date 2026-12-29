@@ -4,11 +4,17 @@
 
 The [cleanup and performance pass](docs/engineering/productivity-roadmap.md#cleanup-and-performance) and initial source repairs are integrated. Keep the prior release snapshots intact. Preserve [device isolation](AGENTS.md) and private opt-in configuration. Never contact production Supabase. No public index, upload, distribution or push.
 
-### Active source integration
+### Current integration and porting pause
+
+Cloudstream, CineStream, extractor and Mihon ports are paused. Preserve the seven handoffs in the source checkout’s [MIGRATIONS.md](../nextreader-sources/MIGRATIONS.md) at `58d93af3`. Do not resume port work or publish sources. The sole publication authorization is for `omnira_source_sdk` 0.1.2 on crates.io after SDK gates, followed by exact pins and locked builds.
+
+The shared app now includes scoped rendered-page and cookie-only handoffs, with host rejection rules (`58cb6f3a`) and per-command recovery (`734bdd0c`). Exercise authenticated and anonymous sessions separately, including a different selection, dismissal, same-URL collision, revocation and duplicate return. Use isolated fixtures. Native WebView and user-completed login still require platform evidence.
+
+### Earlier source integration
 
 The app has local coding checkpoints for same-episode installed extractor choices (`217d36db`), separate extractor request context (`2f693b3c`) and illustrated chapter membership hints (`0730822a`). Source main includes the regional reader (`9496d4e8`), explicit season-zero selection (`a43f9e5e`), the inherited English packages (`bf563c80`, `bfdb5160`) and mixed Arabic and GMR player choices (`a8e130fd`). All are unverified. The public guest SDK pin stays at 0.1.1. See the [compatibility table](docs/engineering/source-compatibility.md) and the external source checkout’s `MIGRATIONS.md`.
 
-Finish merging the Cloudstream and Mihon queues and shared factories before starting checks. Keep unfinished ports inactive. At the combined freeze reconcile locks, then exercise exact compiled guests with the CLI first. Cover an episode with two eligible installations, direct siblings, partial failure, expiry, replacement and revocation. Use fresh isolated Omnira profiles for permitted movie and episode playback, captions and rendered chapter pages. Require advancing playback or visible pages before counting a source as working. Finish every platform and release gate on the final inputs. The v7 preview advanced on two Internet Archive fallback selections. That evidence does not cover VaPlayer, the newer v8 build or newly ported servers.
+Keep unfinished ports inactive, separate from SDK and app verification. The following provider checks remain deferred until the user resumes porting. At the combined freeze reconcile locks, then exercise exact compiled guests with the CLI first. Cover an episode with two eligible installations, direct siblings, partial failure, expiry, replacement and revocation. Use fresh isolated Omnira profiles for permitted movie and episode playback, captions and rendered chapter pages. Require advancing playback or visible pages before counting a source as working. Finish every platform and release gate on the final inputs. The v7 preview advanced on two Internet Archive fallback selections. That evidence does not cover VaPlayer, the newer v8 build or newly ported servers.
 
 ### Earlier shared video work · focused checks only
 

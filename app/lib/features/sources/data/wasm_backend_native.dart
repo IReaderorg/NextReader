@@ -59,6 +59,7 @@ final class NativeWasmBackend
         LegacySourceHints,
         VariantInstaller,
         SourceRequestControls,
+        SourceSiteAccess,
         SourcePreferenceStore,
         SourceRollback,
         SourceRollbackSet,
@@ -343,6 +344,74 @@ final class NativeWasmBackend
     }
   }
 
+  Future<void> _confirmBrowserOwner(Source source) async {
+    final installed = await api.wasmListSources(dir: await _dir());
+    if (!installed.any((entry) =>
+        entry.enabled &&
+        entry.id == source.id &&
+        entry.sha256 == source.sha256 &&
+        listEquals(entry.approvedOrigins, source.effectiveOrigins) &&
+        listEquals(entry.coverOrigins, source.coverOrigins))) {
+      throw const SourceFailure(SourceIssue.changed, operation: SourceOperation.verify);
+    }
+  }
+
+  @override
+  Future<SiteVisit> visitSite(
+    Source source, {
+    required bool recoverSession,
+    required SiteLabels labels,
+    required bool Function() current,
+    required Stream<void> changes,
+  }) async {
+    final site = source.website;
+    final generation = _accessGeneration;
+    bool active() => generation == _accessGeneration && current();
+    if (site == null || !active()) return SiteVisit.cancelled;
+    try {
+      await _confirmBrowserOwner(source);
+      if (!active()) return SiteVisit.cancelled;
+      final cookies = recoverSession &&
+          (await requestAccess(source)).any(
+            (row) => row.origin == site.origin && row.canUseCookies && row.cookies,
+          );
+      if (!active()) return SiteVisit.cancelled;
+      if (kIsWeb) {
+        final result = await visitServerSite(
+          wasmSelection(source),
+          site,
+          recoverSession: cookies,
+          labels: labels,
+          changes: changes,
+          current: active,
+        );
+        if (result == 'closed' || !active()) return SiteVisit.cancelled;
+        if (result == 'signedIn') onSessionChanged?.call(source.id);
+        return SiteVisit.completed;
+      }
+      if (!cookies) return SiteVisit.nativeBrowser;
+      // A cookie grant alone cannot turn a legacy HTML request into a login.
+      final bound = await _beginVerification(
+        source.id,
+        WebViewChallengeRequest(url: site.toString()),
+      );
+      if (!active()) return SiteVisit.cancelled;
+      if (!bound.$1.sessionOnly) return SiteVisit.nativeBrowser;
+      final accepted = await _solveAndCache(
+        source.id,
+        bound.$1,
+        cancelled: () => !active(),
+        bound: bound,
+        changes: changes,
+      );
+      if (!accepted || !active()) return SiteVisit.cancelled;
+      await _confirmBrowserOwner(source);
+      return active() ? SiteVisit.completed : SiteVisit.cancelled;
+    } catch (error, stack) {
+      _fail(SourceOperation.verify, error, stack);
+    }
+  }
+
   /// Resume an explicit handoff from a background operation without
   /// transferring cookies or rendered pages to the caller.
   Future<void> verifyChallenge(
@@ -356,49 +425,82 @@ final class NativeWasmBackend
     await _solveAndCache(sourceId, request, cancelled: cancelled);
   }
 
-  /// Runs a source operation; when the WASM source asks the host for a page that
-  /// needs a native WebView (Cloudflare/WAF or JS-rendered), opens the
-  /// verification screen, submits the solved page to Rust, and retries.
+  /// Only foreground reads can cross a browser handoff. The original closure
+  /// retains the selected key, filters, edition and cursor. No write is retried.
+  @override
   Future<T> _withChallenge<T>(
     SourceOperation operation,
-    String sourceId,
+    Source source,
     Future<T> Function() run, {
     bool Function()? cancelled,
+    bool translate = true,
   }) async {
+    final epoch = _accessGeneration;
+    bool stale() => epoch != _accessGeneration || cancelled?.call() == true;
+    void requireCurrent() {
+      if (stale()) throw const SourceFailure(SourceIssue.cancelled);
+    }
+
+    Future<void> confirmSelection() async {
+      requireCurrent();
+      await _confirmBrowserOwner(source);
+      requireCurrent();
+    }
+
+    final seen = <String>{};
     var usedSession = false;
-    for (var attempt = 0; ; attempt++) {
-      if (cancelled?.call() == true) {
-        throw const SourceFailure(SourceIssue.cancelled);
-      }
+    while (true) {
+      requireCurrent();
       try {
-        return await run();
+        final value = kIsWeb
+            ? await serverSourceRead(wasmSelection(source), run, stale)
+            : await run();
+        // Cancellable lookups own their late results and disposal.
+        if (translate) requireCurrent();
+        return value;
       } catch (error, stack) {
+        requireCurrent();
         final request = WebViewChallengeRequest.tryParse(error);
-        if (request == null) _fail(operation, error, stack);
-        if (usedSession) {
-          throw const SourceFailure(
-            SourceIssue.authentication,
+        if (request == null) {
+          if (!translate) rethrow;
+          _fail(operation, error, stack);
+        }
+        if (usedSession || seen.length >= 3 || !seen.add(request.url)) {
+          throw SourceFailure(
+            usedSession ? SourceIssue.authentication : SourceIssue.verification,
             operation: SourceOperation.verify,
           );
         }
-        if (attempt >= 3) _fail(SourceOperation.verify, error, stack);
-        if (cancelled?.call() == true) {
-          throw const SourceFailure(SourceIssue.cancelled);
+        try {
+          if (!kIsWeb) await confirmSelection();
+          usedSession = await _solveAndCache(
+            source.id,
+            request,
+            cancelled: stale,
+          );
+          await confirmSelection();
+        } catch (failure, trace) {
+          _fail(SourceOperation.verify, failure, trace);
         }
-        usedSession = await _solveAndCache(
-          sourceId,
-          request,
-          cancelled: cancelled,
-        );
       }
     }
   }
+
+  bool _showingBrowser = false;
 
   Future<bool> _solveAndCache(
     String sourceId,
     WebViewChallengeRequest request, {
     bool Function()? cancelled,
+    (WebViewChallengeRequest, SubmitVerification)? bound,
+    Stream<void>? changes,
   }) async {
+    if (_showingBrowser) {
+      throw const SourceFailure(SourceIssue.busy, operation: SourceOperation.verify);
+    }
+    final epoch = _accessGeneration;
+    bool stale() => epoch != _accessGeneration || cancelled?.call() == true;
+    _showingBrowser = true;
     try {
       // A server without a solver cannot delegate to a browser-only client.
       // Let the unsupported bridge report its localized failure immediately.
@@ -407,14 +509,22 @@ final class NativeWasmBackend
         return false;
       }
       final prepare = _prepareVerification;
-      final (prompt, submit) = prepare == null
-          ? await _beginVerification(sourceId, request)
-          : (request, await prepare(sourceId, request.url));
-      if (cancelled?.call() == true) return false;
-      final solution = await challengeBridge.solveChallenge(prompt);
+      final (prompt, submit) = bound ??
+          (prepare == null
+              ? await _beginVerification(sourceId, request)
+              : (request, await prepare(sourceId, request.url)));
+      if (stale()) return false;
+      final bridge = challengeBridge;
+      final solution = bridge is ScopedWebViewChallengeBridge
+          ? await bridge.solveWhileCurrent(
+              prompt,
+              changes: changes ?? const Stream<void>.empty(),
+              current: () => !stale(),
+            )
+          : await bridge.solveChallenge(prompt);
       // A replacement search or installation can make this handoff obsolete
       // while the native verification screen is open.
-      if (cancelled?.call() == true) return false;
+      if (stale()) return false;
       if (solution == null) {
         throw const SourceFailure(
           SourceIssue.cancelled,
@@ -429,10 +539,13 @@ final class NativeWasmBackend
         );
       }
       await submit(solution);
+      if (stale()) return false;
       if (solution.cookies.isNotEmpty) onSessionChanged?.call(sourceId);
       return prompt.sessionOnly;
     } catch (error, stack) {
       _fail(SourceOperation.verify, error, stack);
+    } finally {
+      _showingBrowser = false;
     }
   }
 
@@ -1028,7 +1141,7 @@ final class NativeWasmBackend
     String? started;
     bool cancelled() => stopped || !approved();
     Future<DiscoveryPage> run() =>
-        _withChallenge(SourceOperation.discovery, source.id, () async {
+        _withChallenge(SourceOperation.discovery, source, () async {
           final directory = await _dir();
           if (cancelled()) throw const SourceFailure(SourceIssue.cancelled);
           started = directory;
@@ -1257,6 +1370,7 @@ final class NativeWasmBackend
     },
     stop: api.wasmIllustratedCancelLookup,
     approved: current,
+    interactive: !privateReading && approvedOrigins.isNotEmpty,
     discard: (opened) async {
       if (opened.plan case final plan?) {
         await closeIllustratedPlan(source, book, plan);
@@ -1332,6 +1446,7 @@ final class NativeWasmBackend
     },
     stop: api.wasmIllustratedCancelLookup,
     approved: approved,
+    interactive: true,
     discard: (index) => closeIllustratedIndex(source, book, index),
   );
 
@@ -1366,6 +1481,7 @@ final class NativeWasmBackend
     },
     stop: api.wasmIllustratedCancelLookup,
     approved: approved,
+    interactive: true,
     discard: (plan) => closeIllustratedPlan(source, book, plan),
   );
 
@@ -2057,7 +2173,7 @@ final class NativeWasmBackend
     SourceOrder? order,
     Map<String, String> choices = const {},
     bool Function()? cancelled,
-  }) => _withChallenge(SourceOperation.browse, source.id, () async {
+  }) => _withChallenge(SourceOperation.browse, source, () async {
     final dir = await _dir();
     if (cancelled?.call() == true) {
       throw const SourceFailure(SourceIssue.cancelled);
@@ -2119,7 +2235,7 @@ final class NativeWasmBackend
   Future<BookDetails> details(
     Source source,
     RemoteBook book,
-  ) => _withChallenge(SourceOperation.catalog, source.id, () async {
+  ) => _withChallenge(SourceOperation.catalog, source, () async {
     final result = await api.wasmSourceCatalog(
       dir: await _dir(),
       sourceId: source.id,
@@ -2154,7 +2270,7 @@ final class NativeWasmBackend
   @override
   Future<String> read(Source source, RemoteChapter chapter) => _withChallenge(
     SourceOperation.read,
-    source.id,
+    source,
     () async => _readChapter(await _dir(), source, chapter),
   );
 

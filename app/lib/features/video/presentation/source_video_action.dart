@@ -16,6 +16,7 @@ import '../../sources/domain/source.dart';
 import '../../sources/domain/source_video.dart';
 import '../../sources/domain/use_cases.dart';
 import '../../sources/presentation/source_recovery.dart';
+import '../../sources/presentation/source_site.dart';
 import 'video_player_options.dart'
     show VideoLookupIssue, playbackIssueLabel, canBackUp, videoBackupLimit;
 import 'video_player_page.dart';
@@ -67,6 +68,7 @@ typedef _ServerFailure = ({
   PlaybackEdition server,
   // A different extractor or extra host requires an individual review.
   VideoLookupIssue? issue,
+  InstalledSource? sessionOwner,
   bool reload,
 });
 
@@ -214,6 +216,7 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
       final s = context.l10n;
       if (snapshot.error case final error?) {
         final issue = switch (error) {
+          PlaybackFailure(sourceIssue: final reason?) => reason,
           PlaybackFailure(issue: PlaybackIssue.expired) => SourceIssue.expired,
           PlaybackFailure(issue: PlaybackIssue.permission) =>
             SourceIssue.permissionDenied,
@@ -443,6 +446,7 @@ class _VideoChoicesState extends State<_VideoChoices>
   bool get _searchable => _episodes.length >= 6;
   bool _busy = false;
   PlaybackIssue? _issue;
+  SourceIssue? _catalogAccess;
   final _failedLookups = <(String, String), _ServerFailure>{};
   late PlaybackCatalogReview? _initialReview = widget.selection.review;
   late bool _online = widget.selection.review != null;
@@ -650,6 +654,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     _cancelResolution();
     _groupPages.clear();
     _initialReview = null;
+    _catalogAccess = null;
     _failedLookups.clear();
     _needsPlaybackSetup = false;
     _resolved.clear();
@@ -724,6 +729,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     PlaybackEpisode episode,
     PlaybackEdition server,
     VideoLookupIssue? issue, {
+    InstalledSource? sessionOwner,
     bool reload = false,
   }) {
     if (issue?.playback == PlaybackIssue.expired && !reload) {
@@ -736,7 +742,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     final key = (episode.key, server.id);
     if (issue?.denied == true) _resolved.remove(key);
     _issue = null;
-    _failedLookups[key] = (server: server, issue: issue, reload: reload);
+    _failedLookups[key] = (server: server, issue: issue, sessionOwner: sessionOwner, reload: reload);
   }
 
   // The picker and its player share one episode projection. A partial retry
@@ -748,6 +754,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     PlaybackEdition server,
     bool Function() current, {
     VoidCallback? onDeclined,
+    ValueChanged<InstalledSource?>? reviewedSession,
     bool reviewedOnly = false,
   }) {
     final target = widget.selection;
@@ -780,7 +787,20 @@ class _VideoChoicesState extends State<_VideoChoices>
             declined = true;
             onDeclined?.call();
           }
-          return allowed && current();
+          if (!allowed || !current()) return false;
+          // An extractor can have different grants from its parent source.
+          // Only the last reviewed installation can own an account prompt.
+          if (reviewedSession != null) {
+            final installed = target.registry.find(source);
+            final site = installed?.source.website;
+            reviewedSession(
+              installed != null && installed.enabled && site != null &&
+                      origins.length == 1 && origins.single == site.origin
+                  ? installed
+                  : null,
+            );
+          }
+          return true;
         },
       );
     } catch (error, stack) {
@@ -943,6 +963,7 @@ class _VideoChoicesState extends State<_VideoChoices>
         }
         var received = false;
         var declined = false;
+        InstalledSource? sessionOwner;
         final options = StreamIterator(
           _options(
             context,
@@ -952,6 +973,7 @@ class _VideoChoicesState extends State<_VideoChoices>
             current,
             reviewedOnly: group,
             onDeclined: () => declined = true,
+            reviewedSession: (owner) => sessionOwner = owner,
           ),
         );
         setState(() {
@@ -982,8 +1004,11 @@ class _VideoChoicesState extends State<_VideoChoices>
             setState(_cancelResolution);
             return;
           }
-          if (issue.denied) denied.add(choice.host);
-          _lookupFailed(episode, choice, issue);
+          if (issue.denied || issue.source == SourceIssue.authentication ||
+              issue.source == SourceIssue.verificationRequired) {
+            denied.add(choice.host);
+          }
+          _lookupFailed(episode, choice, issue, sessionOwner: sessionOwner);
         } finally {
           if (mounted && rev == _revision && identical(_pending[key], options)) {
             setState(() {
@@ -1202,6 +1227,7 @@ class _VideoChoicesState extends State<_VideoChoices>
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     setState(() {
       _busy = _loadingCatalog = true;
+      _catalogAccess = null;
       _issue = null;
     });
     var approved = false;
@@ -1260,7 +1286,17 @@ class _VideoChoicesState extends State<_VideoChoices>
       });
       _scheduleBoundary();
     } catch (error) {
-      if (current()) _failed(error);
+      if (current()) {
+        final reason = error is PlaybackFailure
+            ? error.sourceIssue
+            : SourceFailure.reason(error);
+        if (reason == SourceIssue.authentication ||
+            reason == SourceIssue.verificationRequired) {
+          setState(() => _catalogAccess = reason);
+        } else {
+          _failed(error);
+        }
+      }
     } finally {
       if (mounted && request == _revision) setState(_cancelResolution);
     }
@@ -1987,6 +2023,11 @@ class _VideoChoicesState extends State<_VideoChoices>
     final saved = _failedLookups[key];
     final failed = saved?.server == item ? saved : null;
     final issue = failed?.issue;
+    final sessionOwner = failed?.sessionOwner;
+    final canSignIn = sessionOwner != null &&
+        identical(widget.selection.registry.find(sessionOwner.source.id), sessionOwner) &&
+        (issue?.source == SourceIssue.authentication ||
+            issue?.source == SourceIssue.verificationRequired);
     final reloadCatalog =
         _online &&
         failed?.reload == false &&
@@ -2031,7 +2072,16 @@ class _VideoChoicesState extends State<_VideoChoices>
               liveRegion: true,
               child: Text(issue?.label(s) ?? s.videoReviewServer),
             ),
-          if (retry)
+          if (canSignIn && enabled && _authorized)
+            SourceSiteButton(
+              key: ValueKey(key),
+              source: sessionOwner.source,
+              registry: widget.selection.registry,
+              recoverSession: true,
+              showLabel: true,
+              retry: activate,
+            )
+          else if (retry)
             Semantics(
               label: s.readerOptionSemantics(label, item.host),
               child: TextButton(
@@ -2052,11 +2102,11 @@ class _VideoChoicesState extends State<_VideoChoices>
               dimension: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : item.deferred && !retry
+          : item.deferred && !retry && !canSignIn
           ? const Icon(Icons.expand_more_rounded)
           : null,
       enabled: enabled,
-      onTap: enabled && !retry ? activate : null,
+      onTap: enabled && !retry && !canSignIn ? activate : null,
     );
   }
 
@@ -2066,7 +2116,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     final theme = Theme.of(context);
     final issue = _issue;
     final request = _revision;
-    final review = _needsLookup && issue == null;
+    final review = _needsLookup && issue == null && _catalogAccess == null;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.selection.book.title),
@@ -2109,7 +2159,24 @@ class _VideoChoicesState extends State<_VideoChoices>
                       },
                     ),
                   ),
-                if (issue != null && _episodes.isNotEmpty)
+                if (_catalogAccess case final access? when _authorized && !_busy)
+                  Flexible(
+                    fit: FlexFit.loose,
+                    child: SingleChildScrollView(
+                      child: SourceRecovery(
+                        issue: access,
+                        registry: widget.selection.registry,
+                        source: widget.selection.source,
+                        retry: () {
+                          if (mounted && _authorized && _revision == request &&
+                              _catalogAccess == access && _canOpen) {
+                            unawaited(_refresh(fromTap: true));
+                          }
+                        },
+                      ),
+                    ),
+                  )
+                else if (issue != null && _episodes.isNotEmpty)
                   ListTile(
                     leading: const Icon(Icons.info_outline_rounded),
                     title: Text(playbackIssueLabel(s, issue, partial: true)),
@@ -2124,6 +2191,8 @@ class _VideoChoicesState extends State<_VideoChoices>
                   ),
                 if (_episodes.isEmpty && _loadingCatalog)
                   Expanded(child: Center(child: Text(s.loading)))
+                else if (_episodes.isEmpty && _catalogAccess != null && _authorized)
+                  const SizedBox.shrink()
                 else if (_episodes.isEmpty)
                   Expanded(
                     child: Center(

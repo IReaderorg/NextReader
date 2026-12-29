@@ -13,6 +13,28 @@ abstract interface class SourceSessionControls {
   Future<void> clearSession(Source source, {required bool Function() approved});
 }
 
+/// A platform may complete a site visit itself, or request an isolated
+/// native browsing route. Only the host can authorize a session return.
+enum SiteVisit { nativeBrowser, cancelled, completed }
+
+typedef SiteLabels = ({
+  String back,
+  String reload,
+  String close,
+  String confirm,
+  String consent,
+});
+
+abstract interface class SourceSiteAccess {
+  Future<SiteVisit> visitSite(
+    Source source, {
+    required bool recoverSession,
+    required SiteLabels labels,
+    required bool Function() current,
+    required Stream<void> changes,
+  });
+}
+
 /// Readback never carries a cookie, token or replacement credential.
 typedef SourceRequestAccess = ({
   String origin,

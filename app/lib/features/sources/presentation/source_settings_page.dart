@@ -16,6 +16,7 @@ import '../source_services.dart';
 import 'shared.dart';
 import 'source_access.dart' show reviewSourceAccess;
 import 'source_badge.dart';
+import 'source_site.dart';
 
 part 'source_preference_controls.dart';
 
@@ -240,6 +241,11 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
       appBar: AppBar(
         title: Text(s.safeSettingsTitle(source.name)),
         actions: [
+          if (!_saving)
+            SourceSiteButton(
+              registry: widget.registry ?? sourceRegistry,
+              source: source,
+            ),
           if (_ready && _preferences == null)
             IconButton(
               tooltip: s.safeSettingsAdd,

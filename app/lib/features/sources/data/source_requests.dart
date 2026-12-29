@@ -11,6 +11,13 @@ typedef _SourceLoad<T> = Future<T> Function(
 /// has already produced a session. Drop any returned session in the latter case.
 mixin _SourceRequests {
   Future<String> _dir();
+  Future<T> _withChallenge<T>(
+    SourceOperation operation,
+    Source source,
+    Future<T> Function() run, {
+    bool Function()? cancelled,
+    bool translate = true,
+  });
   Never _fail(SourceOperation operation, Object error, StackTrace stack);
 
   static final _session = Random.secure().nextInt(0x7fffffff);
@@ -27,6 +34,7 @@ mixin _SourceRequests {
     })
     stop,
     bool Function()? approved,
+    bool interactive = false,
     Future<void> Function(T)? discard,
     SourceIssue? limit,
   }) {
@@ -44,7 +52,16 @@ mixin _SourceRequests {
         final directory = await _dir();
         current();
         pending = directory;
-        final result = await load(directory, selection, id, current);
+        Future<T> read() => load(directory, selection, id, current);
+        final result = interactive
+            ? await _withChallenge(
+                operation,
+                source,
+                read,
+                cancelled: () => !active(),
+                translate: false,
+              )
+            : await read();
         if (!active()) {
           if (discard != null) {
             try {

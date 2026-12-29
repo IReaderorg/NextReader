@@ -6,10 +6,10 @@ import '../domain/registry.dart';
 import '../domain/source.dart';
 import '../domain/source_preferences.dart';
 import '../domain/wasm_backend.dart';
-import '../source_services.dart' show openExternalBrowser;
 import 'shared.dart';
 import 'source_report_sheet.dart';
 import 'source_settings_page.dart';
+import 'source_site.dart';
 
 /// Never derive an action or a destination from the provider's error text.
 class SourceRecovery extends StatelessWidget {
@@ -59,51 +59,6 @@ class SourceRecovery extends StatelessWidget {
     return item;
   }
 
-  // Only the approved origin may leave the app. No book URL, query, cookie,
-  // challenge marker or credential is shared with the external browser.
-  Uri? _website(Source selected) {
-    try {
-      final page = sourceUrl(selected.base.toString());
-      if (selected.effectiveOrigins.contains(page.origin)) {
-        return Uri.parse(page.origin);
-      }
-    } on FormatException {
-      return null;
-    }
-    return null;
-  }
-
-  Future<void> _open(
-    BuildContext context,
-    InstalledSource item,
-    Uri site,
-  ) async {
-    final security = SecurityScope.maybeOf(context);
-    final session = security?.coverSession;
-    bool current() =>
-        context.mounted &&
-        ModalRoute.of(context)?.isCurrent == true &&
-        identical(_current(), item) &&
-        identical(SecurityScope.maybeOf(context), security) &&
-        security?.sealed != true &&
-        security?.coverSession == session;
-    if (!current()) return;
-    try {
-      if (await openExternalBrowser(site)) return;
-    } catch (_) {
-      // The launcher can include the destination in its exception.
-    }
-    if (context.mounted && current()) {
-      final labels = context.l10n;
-      notify(
-        context,
-        issue == SourceIssue.verificationRequired
-            ? labels.safeVerifyOpenFailed
-            : labels.aboutCannotOpen,
-      );
-    }
-  }
-
   VoidCallback? _retry(BuildContext context) {
     final request = retry;
     if (request == null) return null;
@@ -138,12 +93,13 @@ class SourceRecovery extends StatelessWidget {
       case SourceIssue.authentication:
       case SourceIssue.subscription:
       case SourceIssue.verificationRequired:
-        final site = _website(item.source);
-        if (site == null) return null;
-        return TextButton.icon(
-          icon: const Icon(Icons.open_in_new_rounded),
-          label: Text(s.sourceOpenSite),
-          onPressed: () => _open(context, item, site),
+        if (item.source.website == null) return null;
+        return SourceSiteButton(
+          registry: owner,
+          source: item.source,
+          recoverSession: issue != SourceIssue.subscription,
+          retry: _retry(context),
+          showLabel: true,
         );
       case SourceIssue.contentUnavailable when onPlaybackSettingsClosed != null:
       case SourceIssue.permissionDenied:

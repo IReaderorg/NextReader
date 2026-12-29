@@ -3,6 +3,7 @@
 // both native (FFI) and web (omnira-server HTTP).
 // ignore_for_file: non_constant_identifier_names
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -27,6 +28,19 @@ String defaultServerBaseUrl() {
   if (configured.isNotEmpty) return configured.replaceAll(RegExp(r'/+$'), '');
   return Uri.base.origin;
 }
+
+final _sourceVisit = Object();
+
+/// Keep cancellation with the individual asynchronous read. In particular,
+/// concurrent global search calls cannot overwrite each other's selection.
+Future<T> scopedSourceRead<T>(
+  String visit,
+  WasmSourceSelection selection,
+  Future<T> Function() read,
+) => runZoned(
+  read,
+  zoneValues: {_sourceVisit: (visit, selection)},
+);
 
 final class HttpApiClient {
   HttpApiClient({String? baseUrl, http.Client? client, this.onOperation})
@@ -196,6 +210,19 @@ final class HttpApiClient {
     String method, [
     Map<String, dynamic> params = const {},
   ]) async {
+    if (Zone.current[_sourceVisit] case (final String visit, final WasmSourceSelection selection)) {
+      if (const {
+        'wasm_source_catalog', 'wasm_source_book_list', 'wasm_source_filtered_books',
+        'wasm_source_search', 'wasm_source_book_details', 'wasm_source_chapters',
+        'wasm_source_chapter_content',
+      }.contains(method)) {
+        params = {
+          ...params,
+          'sourceVisit': visit,
+          'visitSelection': selection.toJson(),
+        };
+      }
+    }
     final paper = method.startsWith('reader_paper_');
     final byteLimit = _byteLimits[method];
     if (paper && _paperOrigin == null) {

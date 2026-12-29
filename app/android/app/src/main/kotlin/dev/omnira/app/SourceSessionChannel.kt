@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock.elapsedRealtime
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -32,6 +33,8 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayInputStream
 import java.util.UUID
+import org.json.JSONObject
+import org.json.JSONTokener
 
 /** A user-requested native form, separate from the reader's ordinary WebViews. */
 internal class SourceSessionChannel(
@@ -44,7 +47,16 @@ internal class SourceSessionChannel(
 
     init {
         channel.setMethodCallHandler { call, result ->
-            if (call.method != "open") return@setMethodCallHandler result.notImplemented()
+            val visitId = (call.arguments as? Map<*, *>)?.get("visit") as? String
+            if (call.method == "close") {
+                if (!visitId.isNullOrBlank()) active?.takeIf { it.id == visitId }?.finish()
+                return@setMethodCallHandler result.success(null)
+            }
+            val browsing = call.method == "browse"
+            val rendered = call.method == "render"
+            if (!browsing && !rendered && call.method != "open") {
+                return@setMethodCallHandler result.notImplemented()
+            }
             if (active != null || !resumed() || !activity.hasWindowFocus()) {
                 return@setMethodCallHandler result.success(null)
             }
@@ -58,13 +70,22 @@ internal class SourceSessionChannel(
             if (page == null || url == null || title == null || confirm == null || cancel == null) {
                 return@setMethodCallHandler result.error("invalid", null, null)
             }
-            val visit = Handoff(page, result)
+            val waitFor = args?.get("selector") as? String
+            val userAgent = args?.get("agent") as? String
+            if (visitId != null && visitId.length !in 1..64 ||
+                (browsing || rendered) && visitId == null ||
+                waitFor != null && (!rendered || waitFor.length > 512 || waitFor.any(Char::isISOControl)) ||
+                userAgent != null && (!rendered || userAgent.length !in 1..512 || userAgent.any(Char::isISOControl))
+            ) {
+                return@setMethodCallHandler result.error("invalid", null, null)
+            }
+            val visit = Handoff(page, result, visitId, browsing, if (rendered) url else null, waitFor)
             active = visit
             try {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
                     !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ||
-                    !WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)
-                ) visit.finish(unsupported = true) else visit.show(url, title, confirm, cancel)
+                    !browsing && !WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)
+                ) visit.finish(unsupported = true) else visit.show(url, title, confirm, cancel, label("back"), userAgent)
             } catch (_: RuntimeException) {
                 visit.finish(unsupported = true)
             } catch (_: LinkageError) {
@@ -84,6 +105,8 @@ internal class SourceSessionChannel(
 
     private inner class Handoff(
         val page: SourceSessionPage, val result: MethodChannel.Result,
+        val id: String?, private val browsing: Boolean,
+        private val resource: String?, private val selector: String?,
     ) : WebViewClient() {
         private val main = Handler(Looper.getMainLooper())
         private val name = "omnira-session-" + UUID.randomUUID()
@@ -94,7 +117,18 @@ internal class SourceSessionChannel(
         private var afterDraw: (() -> Unit)? = null
         private val button get() = dialog?.getButton(DialogInterface.BUTTON_POSITIVE)
 
-        fun show(url: String, title: String, confirm: String, cancel: String) {
+        private fun back(): Boolean {
+            val view = web ?: return false
+            if (!resumed() || !view.canGoBack()) return false
+            val history = view.copyBackForwardList()
+            val target = history.getItemAtIndex(history.currentIndex - 1)?.url
+            if (!page.permits(target, elapsedRealtime())) return false
+            button?.isEnabled = false
+            view.goBack()
+            return true
+        }
+
+        fun show(url: String, title: String, confirm: String, cancel: String, backLabel: String?, userAgent: String?) {
             val view = object : WebView(activity) {
                 override fun onDraw(canvas: Canvas) {
                     super.onDraw(canvas)
@@ -116,8 +150,12 @@ internal class SourceSessionChannel(
             if (Build.VERSION.SDK_INT >= 26) view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             if (Build.VERSION.SDK_INT >= 29) view.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
             view.settings.apply {
-                javaScriptEnabled = false
+                // A site visit cannot hand off cookies, HTML or script output.
+                // Keep the existing form-only policy for an approved sign-in.
+                javaScriptEnabled = browsing || resource != null
+                if (resource != null && userAgent != null) userAgentString = userAgent
                 domStorageEnabled = false
+                javaScriptCanOpenWindowsAutomatically = false
                 allowContentAccess = false
                 allowFileAccess = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -141,6 +179,7 @@ internal class SourceSessionChannel(
                 .setTitle(title)
                 .setView(body)
                 .setPositiveButton(confirm, null)
+                .apply { if (backLabel != null) setNeutralButton(backLabel, null) }
                 .setNegativeButton(cancel) { _, _ -> finish() }
                 .setOnCancelListener { finish() }
                 .create()
@@ -148,28 +187,44 @@ internal class SourceSessionChannel(
             val window = checkNotNull(prompt.window)
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             prompt.setOnDismissListener { finish() }
+            prompt.setOnKeyListener { _, key, event ->
+                key == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP &&
+                    !event.isCanceled && back()
+            }
             prompt.show()
+            prompt.getButton(DialogInterface.BUTTON_NEUTRAL)?.apply {
+                isEnabled = false
+                filterTouchesWhenObscured = true
+                setOnClickListener { back() }
+            }
             window.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             checkNotNull(button).apply {
                 isEnabled = false
                 filterTouchesWhenObscured = true
                 setOnClickListener {
-                    val area = Rect()
-                    val layout = origin.layout
-                    val visible = isShown && resumed() && prompt.isShowing && view.hasWindowFocus() &&
-                        view.isShown && view.width > 0 && view.height > 0 &&
-                        layout != null && layout.height <= origin.height - origin.compoundPaddingTop - origin.compoundPaddingBottom &&
-                        origin.getGlobalVisibleRect(area) && area.height() == origin.height &&
-                        area.width() == origin.width && origin.text == page.origin
+                    fun visible(): Boolean {
+                        val area = Rect()
+                        val layout = origin.layout
+                        return isShown && resumed() && prompt.isShowing && view.hasWindowFocus() &&
+                            view.isShown && view.width > 0 && view.height > 0 &&
+                            layout != null && layout.height <= origin.height - origin.compoundPaddingTop - origin.compoundPaddingBottom &&
+                            origin.getGlobalVisibleRect(area) && area.height() == origin.height &&
+                            area.width() == origin.width && origin.text == page.origin
+                    }
                     try {
                         val current = view.url
-                        val reply = page.confirm(current, visible, elapsedRealtime()) {
-                            val isolated = WebViewCompat.getProfile(view)
-                            check(isolated.name == name)
-                            CookieManagerCompat.getCookieInfo(isolated.cookieManager, checkNotNull(current))
+                        if (browsing) {
+                            val done = page.visited(current, visible(), elapsedRealtime())
+                            finish(if (done) mapOf("visited" to true) else null)
+                            return@setOnClickListener
                         }
-                        finish(reply)
+                        if (resource != null) {
+                            if (!visible() || !page.sameResource(resource, current)) return@setOnClickListener
+                            render(view, checkNotNull(current), ::visible)
+                        } else {
+                            finish(confirmed(view, current, visible()))
+                        }
                     } catch (_: RuntimeException) {
                         finish(unsupported = true)
                     } catch (_: LinkageError) {
@@ -181,6 +236,50 @@ internal class SourceSessionChannel(
             view.loadUrl(url)
         }
 
+        private fun confirmed(view: WebView, url: String?, visible: Boolean): Map<String, Any>? =
+            page.confirm(url, visible, elapsedRealtime()) {
+                val isolated = WebViewCompat.getProfile(view)
+                check(isolated.name == name)
+                CookieManagerCompat.getCookieInfo(isolated.cookieManager, checkNotNull(url))
+            }
+
+        // Legacy rendered pages can leave the browser only on a user gesture
+        // at the exact approved resource. Never return an intervening form.
+        private fun render(view: WebView, current: String, visible: () -> Boolean) {
+            val generation = step
+            button?.isEnabled = false
+            val script = """
+                (function () {
+                  try {
+                    const selector = ${JSONObject.quote(selector ?: "")};
+                    if (document.readyState === 'loading' || location.href !== ${JSONObject.quote(current)} ||
+                        (selector && !document.querySelector(selector)) ||
+                        document.querySelector('input[type=password],input[autocomplete="one-time-code"],#challenge-form,.cf-turnstile')) return '';
+                    const html = !document.contentType || document.contentType.includes('html');
+                    const text = html ? document.documentElement.outerHTML : document.body.innerText;
+                    return text.length <= 2097152 && new TextEncoder().encode(text).length <= 2097152 ? text : '';
+                  } catch (_) { return ''; }
+                })()
+            """.trimIndent()
+            view.evaluateJavascript(script) { raw ->
+                if (web !== view || generation != step || view.url != current) return@evaluateJavascript
+                val html = runCatching {
+                    if (raw == null || raw.length > 12_582_914) null else JSONTokener(raw).nextValue() as? String
+                }.getOrNull()
+                if (html.isNullOrBlank() || html.toByteArray().size > 2_097_152) {
+                    button?.isEnabled = true
+                    return@evaluateJavascript
+                }
+                try {
+                    finish(confirmed(view, current, visible())?.plus("html" to html))
+                } catch (_: RuntimeException) {
+                    finish(unsupported = true)
+                } catch (_: LinkageError) {
+                    finish(unsupported = true)
+                }
+            }
+        }
+
         private fun abort() {
             page.revoke()
             main.post { finish() }
@@ -188,7 +287,7 @@ internal class SourceSessionChannel(
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (page.permits(request.url.toString(), elapsedRealtime())) return false
-            if (request.isForMainFrame) abort()
+            if (request.isForMainFrame && !browsing) abort()
             return true
         }
 
@@ -216,7 +315,9 @@ internal class SourceSessionChannel(
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, error: WebResourceResponse) {
-            if (request.isForMainFrame) abort()
+            // Let a human handle an interstitial. The host still rejects a
+            // challenge response or a submission for a different resource.
+            if (request.isForMainFrame && resource == null) abort()
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -239,7 +340,8 @@ internal class SourceSessionChannel(
                         if (web !== view || requestId != step) return
                         afterDraw = {
                             if (web === view && url == view.url && page.painted(requestId, url, elapsedRealtime())) {
-                                button?.isEnabled = true
+                                button?.isEnabled = resource == null || page.sameResource(resource, url)
+                                dialog?.getButton(DialogInterface.BUTTON_NEUTRAL)?.isEnabled = view.canGoBack()
                             }
                         }
                         view.invalidate()

@@ -230,6 +230,21 @@ class Source {
 
   List<String> get effectiveOrigins =>
       origins.isNotEmpty ? origins : [base.origin];
+
+  /// The installed origin is the only entry point for a manual visit. Error
+  /// text, titles, links and the path or query of a book cannot set this URL.
+  Uri? get website {
+    try {
+      final root = sourceUrl(base.toString());
+      if (root.authority.contains('@') ||
+          !effectiveOrigins.contains(root.origin)) {
+        return null;
+      }
+      return Uri.parse(root.origin);
+    } on FormatException {
+      return null;
+    }
+  }
 }
 
 /// A catalog entry from a legacy preview or a reviewed repository.

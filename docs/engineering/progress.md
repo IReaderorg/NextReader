@@ -1,5 +1,7 @@
 # Engineering progress and resume point
 
+**29 December · source WebView integration.** Shared Rust checks reject restricted documents and bind a rendered page to the interrupted command. Android and Windows have isolated source visits and session recovery. These coding checkpoints await verification. Keep all port queues paused per the [release handoff](../../RELEASE_HANDOFF.md).
+
 Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadmap](../engineering-roadmap.md) for engineering goals. Check the current Git status and recent commits before resuming. Keep the two existing Windows Flutter registration changes out of unrelated commits.
 
 ## 2026-12-29 UTC Development disk use

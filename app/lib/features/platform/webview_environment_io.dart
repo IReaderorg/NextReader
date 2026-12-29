@@ -7,7 +7,6 @@ import 'package:path_provider/path_provider.dart';
 /// WebView2 needs a writable profile. Keep the local media renderer separate
 /// from the interactive browser and its site sessions.
 enum ReaderWebProfile {
-  challenge('challenge_webview'),
   media('media_webview');
 
   const ReaderWebProfile(this.folder);
@@ -47,6 +46,9 @@ final class IsolatedWebProfile {
   Future<void>? _closing;
 
   static Future<IsolatedWebProfile> open() async {
+    // WebView debug callbacks include visited URLs. Disable that logging
+    // before any private navigation, including in developer builds.
+    PlatformInAppWebViewController.debugLoggingSettings.enabled = false;
     if (!Platform.isWindows ||
         Platform.environment.containsKey('WEBVIEW2_USER_DATA_FOLDER') ||
         PlatformInAppWebViewController.debugLoggingSettings.enabled) {

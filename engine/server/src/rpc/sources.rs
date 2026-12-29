@@ -48,8 +48,13 @@ pub(super) fn dispatch(
         return invoke(state, method, params, None);
     };
     let review = Review::default();
+    let lease = params.get("sourceVisit")
+        .map(|key| state.site_visits.reading(key.as_str().ok_or(INVALID)?))
+        .transpose()?;
+    let cancelled = lease.as_ref().map(|entry| entry.cancelled.clone()).unwrap_or_default();
     retry_with_challenge(
         solver,
+        &cancelled,
         || invoke(state, method, params, Some(&review)),
         |request, solved| {
             store_verified_page(
@@ -81,6 +86,15 @@ fn invoke(
             params
         };
         let row = active(&dir, &string(selected, "sourceId")?)?;
+        if let Some(guard) = params.get("visitSelection") {
+            let expected = Expected::deserialize(guard).map_err(|_| INVALID)?;
+            if row.id != expected.id || row.sha256 != expected.sha256
+                || row.approved_origins != expected.expected_origins
+                || row.cover_origins != expected.expected_cover_origins
+            {
+                return Err(CONFLICT.into());
+            }
+        }
         if review
             .selected
             .get()
@@ -105,7 +119,12 @@ fn invoke(
         NetworkPolicy::strict(row.approved_origins.clone())
             .validate_cached_response(&request.url, "")
             .map_err(|_| PERMISSION)?;
-        let receipt = begin_legacy_webview(state.sources_dir(), row.id.clone(), request.url)?;
+        let receipt = begin_legacy_webview(state.sources_dir(), row.id.clone(), request.url)
+            .map_err(|error| if error == "source.unsupported" {
+                // The independently granted cookie-only flow must go through
+                // the localized sign-in surface, never a DOM capture.
+                "source.authentication".into()
+            } else { error })?;
         review.receipt.set(Some(receipt));
     }
     result

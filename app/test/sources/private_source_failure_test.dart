@@ -123,8 +123,9 @@ void main() {
       await tester.tap(find.text(s.sourceOpenSite));
       await tester.pumpAndSettle();
       expect(find.textContaining(testSource.base.origin), findsOneWidget);
-      expect(find.textContaining(s.networkBrowser), findsOneWidget);
-      await tester.tap(find.text(s.cancel));
+      expect(find.textContaining(s.networkBrowser), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+      await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
     },

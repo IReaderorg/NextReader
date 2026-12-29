@@ -9,6 +9,28 @@ class SourceSessionPageTest {
     private val sample = "example=a=b; Path=/read; Secure; HttpOnly"
 
     @Test
+    fun aRenderedPageRequiresTheSamePathAndExactQuery() {
+        val page = SourceSessionPage.open(start, 0)!!
+        val expected = "$target?id=1"
+        assertTrue(page.sameResource(expected, "https://BOOKS.example.test:443/read/one?id=1"))
+        assertFalse(page.sameResource(expected, "$target?id=2"))
+        assertFalse(page.sameResource(expected, start))
+        assertFalse(page.sameResource(expected, "$expected#private"))
+        assertFalse(page.sameResource(expected, "https://other.example.test/read/one?id=1"))
+        assertFalse(page.sameResource(expected, null))
+    }
+
+    @Test
+    fun aPlainVisitCannotBeReusedForSessionCapture() {
+        val page = SourceSessionPage.open(start, 0)!!
+        val step = page.started(target, 1)!!
+        assertTrue(page.painted(step, target, 2))
+        assertTrue(page.visited(target, true, 3))
+        assertNull(page.confirm(target, true, 4) { error("No profile read after closing") })
+        assertFalse(page.visited(target, true, 5))
+    }
+
+    @Test
     fun rejectsAmbiguousOriginsAndNeverUsesSiblingOrParentGrants() {
         val page = SourceSessionPage.open(start, 0)!!
         assertEquals("https://books.example.test", page.origin)

@@ -1,5 +1,10 @@
 # Feature migration checklist
 
+## Source browser and recovery · integrated, unverified
+
+- Source settings and wide browse screens open the approved site in an isolated app browser. Normal visits do not export HTML or cookies. External device authorization remains provider-controlled.
+- A foreground rendered-page request reuses the selected guest and exact document after manual verification. Approved session sign-in uses a separate cookie-only return. Test cancellation, switching titles, unsupported WebViews, changed grants and repeated challenges on both transports before sign-off.
+
 ## Video playback · isolated Windows web checks
 
 - C3TV showed seven choices for a public event. The English 1080p MP4 played for 56 seconds with English SRT captions. ARD opened an episode from a 400-entry series, rendered German captions and switched HLS quality. It resumed at 35 seconds after restart and played to 66 seconds. The player header shows HLS while the decoder reports the current resolution.

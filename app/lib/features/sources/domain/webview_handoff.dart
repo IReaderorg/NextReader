@@ -111,6 +111,16 @@ abstract interface class WebViewChallengeBridge {
   );
 }
 
+/// An explicit session review must close when its originating action expires.
+abstract interface class ScopedWebViewChallengeBridge
+    implements WebViewChallengeBridge {
+  Future<WebViewChallengeSolution?> solveWhileCurrent(
+    WebViewChallengeRequest request, {
+    required Stream<void> changes,
+    required bool Function() current,
+  });
+}
+
 class UnsupportedWebViewChallengeBridge implements WebViewChallengeBridge {
   const UnsupportedWebViewChallengeBridge();
 
