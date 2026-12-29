@@ -113,6 +113,7 @@ Future<bool> reviewRepositoryRelease(
     (member) => member.action == 'reuse' || approvals.contains(member.token),
   );
   bool active() =>
+      !entry.cachedOnly &&
       context.mounted &&
       security?.sealed != true &&
       security?.coverSession == session &&

@@ -23,6 +23,8 @@ pub(super) struct Saved {
     pub sequence: Option<i64>,
     pub digest: Option<String>,
     protected: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    protected_groups: Vec<Vec<String>>,
 }
 
 impl Saved {
@@ -39,6 +41,7 @@ impl Saved {
             sequence: None,
             digest: None,
             protected: Vec::new(),
+            protected_groups: Vec::new(),
         }
     }
 
@@ -60,6 +63,12 @@ impl Saved {
             || policy.packages.len() > 500
             || self.protected.len() > 500
             || self.protected.iter().any(|id| !is_valid_source_id(id))
+            || self.protected_groups.len()
+                > omnira_source_host::repository::index_groups::MAX_CHILDREN
+            || self
+                .protected_groups
+                .iter()
+                .any(|group| group.len() > 500 || group.iter().any(|id| !is_valid_source_id(id)))
             || self.sequence.is_some() != self.digest.is_some()
             || self.sequence.is_some_and(|n| n <= 0)
             || self
@@ -91,7 +100,10 @@ impl Saved {
     }
 
     fn covers(&self, id: &str) -> bool {
-        self.protected.iter().any(|s| s.eq_ignore_ascii_case(id))
+        self.protected
+            .iter()
+            .chain(self.protected_groups.iter().flatten())
+            .any(|s| s.eq_ignore_ascii_case(id))
             || self
                 .policy
                 .packages
@@ -248,6 +260,7 @@ pub fn configure(
         key.make_ascii_lowercase();
     } else {
         saved.protected.clear();
+        saved.protected_groups.clear();
     }
     policy.revision = random()?;
     saved.policy = policy.clone();
@@ -291,6 +304,7 @@ pub(super) fn accept(
     sequence: i64,
     digest: &str,
     protected: Vec<String>,
+    protected_groups: Vec<Vec<String>>,
 ) -> Result<(), String> {
     let mut profiles = Profiles::read(dir)?;
     let row = profiles
@@ -305,10 +319,14 @@ pub(super) fn accept(
     {
         return Err(STALE.into());
     }
-    if row.sequence != Some(sequence) || row.protected != protected {
+    if row.sequence != Some(sequence)
+        || row.protected != protected
+        || row.protected_groups != protected_groups
+    {
         row.sequence = Some(sequence);
         row.digest = Some(digest.to_owned());
         row.protected = protected;
+        row.protected_groups = protected_groups;
         profiles.write(dir)?;
     }
     Ok(())

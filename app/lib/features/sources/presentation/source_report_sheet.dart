@@ -398,6 +398,7 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
         return;
       }
       bool available() =>
+          !entry.cachedOnly &&
           identical(registry.find(_id), before) &&
           (entry.installable || entry.release != null) &&
           entry.adult == _item.source.adult &&

@@ -52,6 +52,68 @@ final class _Failure {
 }
 
 void main() {
+  test('repository reviews keep a single parent across legacy and partial responses', () async {
+    const root = 'https://sources.example/index.json';
+    const child = 'https://sources.example/manga-en/index.min.json';
+    final requests = <_Call>[];
+    final row = <String, dynamic>{
+      'id': 'example.reader',
+      'name': 'Reader',
+      'release': 'a' * 64,
+      'lang': 'en',
+      'version': 1,
+      'abi': 1,
+      'nsfw': false,
+      'origins': ['https://reader.example'],
+      'coverOrigins': [],
+      'sha256': 'b' * 64,
+      'description': '',
+      'channel': 'stable',
+      'dependencies': [],
+      'dependencyPlan': [],
+      'maintenance': 'unknown',
+      'replacements': [],
+      'changelog': '',
+      'screenshots': [],
+      'previous': false,
+      'held': false,
+      'compatible': true,
+    };
+    final response = <String, dynamic>{
+      'name': 'Catalog',
+      'channel': 'stable',
+      'signed': false,
+      'unchanged': false,
+      'releases': [row],
+    };
+    api.configureHttpApi(_client((_) => response, log: requests));
+    Future<wire.RepositoryReview> refresh() =>
+        api.wasmRepositoryReview(dir: 'local-only', url: root, consent: true);
+    final legacy = await refresh();
+    expect(legacy.indexCount, 1);
+    expect(legacy.partial, isFalse);
+    expect(legacy.releases.single.cachedOnly, isFalse);
+    expect(legacy.releases.single.childIndexUrl, isNull);
+    response.addAll({'indexCount': 4, 'partial': true});
+    row.addAll({
+      'childIndexUrl': child,
+      'release': '',
+      'cachedOnly': true,
+      'compatible': false,
+    });
+    final grouped = await refresh();
+    expect(grouped.indexCount, 4);
+    expect(grouped.partial, isTrue);
+    expect(grouped.releases.single.cachedOnly, isTrue);
+    expect(grouped.releases.single.childIndexUrl, child);
+    expect(grouped.releases.single.release, isEmpty);
+    expect(requests, hasLength(2));
+    for (final request in requests) {
+      expect(request.method, 'wasm_repository_review');
+      expect(request.params, {'url': root, 'consent': true});
+    }
+  });
+
   test('plugin approvals bind exact bytes and versions without exposing device paths', () async {
     final requests = <_Call>[];
     final info = {

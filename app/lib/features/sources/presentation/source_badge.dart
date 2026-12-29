@@ -69,6 +69,7 @@ class SourceBadge extends StatefulWidget {
   }) {
     final Object owner = backend;
     if (owner is! SourceArtwork ||
+        entry.cachedOnly ||
         repository == null ||
         entry.iconUrl?.isNotEmpty != true ||
         entry.sha256.isEmpty) {
@@ -81,7 +82,7 @@ class SourceBadge extends StatefulWidget {
       () => owner.repositoryIcon(repository, entry),
       () =>
           active?.call() != false &&
-          registry.allows(entry.adult) &&
+          registry.allows(entry.requiresAdultAccess) &&
           registry.find(entry.id)?.enabled != false,
     );
   }

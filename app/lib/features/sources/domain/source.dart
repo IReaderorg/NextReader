@@ -265,6 +265,8 @@ class WasmRepoEntry {
     this.dependencyPlan = const [],
     this.iconUrl,
     this.description = '',
+    this.cachedOnly = false,
+    this.childIndexUrl,
   });
 
   final String id;
@@ -277,11 +279,19 @@ class WasmRepoEntry {
   final List<String> coverOrigins;
   final String wasmUrl;
   final RepositoryRelease? release;
+
+  /// A retained listing is display-only until the host revalidates its index.
+  final bool cachedOnly;
+
+  /// Host-provided contributing index, for exact display deduplication only.
+  /// All actions, including review, remain bound to the user's original pin.
+  final String? childIndexUrl;
   final List<String> supportedTypes;
   final List<RepositoryMember> dependencyPlan;
   bool get requiresAdultAccess =>
       adult || dependencyPlan.any((member) => member.nsfw);
   bool get installable =>
+      !cachedOnly &&
       abi == supportedWasmAbi &&
       release?.compatible != false &&
       release?.held != true &&
@@ -289,6 +299,27 @@ class WasmRepoEntry {
   final String sha256;
   final String? iconUrl;
   final String description;
+
+  WasmRepoEntry _retained() => cachedOnly
+      ? this
+      : WasmRepoEntry(
+          id: id,
+          name: name,
+          language: language,
+          version: version,
+          abi: abi,
+          adult: adult,
+          origins: origins,
+          coverOrigins: coverOrigins,
+          wasmUrl: '',
+          sha256: sha256,
+          release: release,
+          supportedTypes: supportedTypes,
+          dependencyPlan: dependencyPlan,
+          description: description,
+          cachedOnly: true,
+          childIndexUrl: childIndexUrl,
+        );
 }
 
 class WasmRepoIndex {
@@ -297,14 +328,38 @@ class WasmRepoIndex {
     required this.name,
     required this.sources,
     this.review,
+    this.indexCount = 1,
+    this.partial = false,
   });
 
   final int repoVersion;
   final RepositoryReview? review;
+  final int indexCount;
+  final bool partial;
   final String name;
   final List<WasmRepoEntry> sources;
   Iterable<WasmRepoEntry> get current =>
       sources.where((entry) => entry.release?.previous != true);
+
+  WasmRepoIndex withSources(List<WasmRepoEntry> entries) => WasmRepoIndex(
+    repoVersion: repoVersion,
+    name: name,
+    review: review,
+    indexCount: indexCount,
+    partial: partial,
+    sources: entries,
+  );
+
+  /// A failed root refresh invalidates every action, including on a review
+  /// opened later from the repository list. Retain its attribution and labels.
+  WasmRepoIndex retained() => WasmRepoIndex(
+    repoVersion: repoVersion,
+    name: name,
+    review: review,
+    indexCount: indexCount,
+    partial: true,
+    sources: [for (final entry in sources) entry._retained()],
+  );
 }
 
 class LocalWasmPreview {

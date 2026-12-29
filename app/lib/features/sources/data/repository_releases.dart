@@ -98,6 +98,8 @@ WasmRepoIndex _reviewedIndex(Uri url, wire.RepositoryReview review) {
   return WasmRepoIndex(
     repoVersion: 1,
     name: review.name,
+    indexCount: review.indexCount,
+    partial: review.partial,
     review: (
       channel: review.channel,
       signed: review.signed,
@@ -109,6 +111,8 @@ WasmRepoIndex _reviewedIndex(Uri url, wire.RepositoryReview review) {
         WasmRepoEntry(
           id: row.id,
           name: row.name,
+          cachedOnly: row.cachedOnly,
+          childIndexUrl: row.childIndexUrl,
           language: row.lang,
           supportedTypes: List.unmodifiable(row.supportedTypes ?? const []),
           version: row.version,

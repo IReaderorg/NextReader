@@ -15,6 +15,14 @@ exclude = ["source_examples/fixture_novel"]
 [profile.dev]
 debug = 0
 
+# Optimize release libraries and CLIs for size while preserving panic unwinding
+# across JNI/FFI catch_unwind boundaries.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
 [workspace.dependencies]
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "http2", "rustls-tls", "gzip", "brotli", "deflate"] }

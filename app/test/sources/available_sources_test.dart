@@ -8,13 +8,19 @@ import 'package:omnira/features/downloads/data/preview_downloads.dart';
 import 'package:omnira/features/downloads/domain/source_library.dart';
 import 'package:omnira/features/downloads/download_services.dart';
 import 'package:omnira/features/preferences/presentation/reader_controls.dart';
+import 'package:omnira/features/sources/data/repositories/preferences.dart';
 import 'package:omnira/features/sources/data/source_pins_store.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/repositories/directory.dart';
+import 'package:omnira/features/sources/domain/repositories/releases.dart';
+import 'package:omnira/features/sources/domain/repositories/updates.dart';
 import 'package:omnira/features/sources/domain/source.dart';
 import 'package:omnira/features/sources/domain/wasm_backend.dart';
 import 'package:omnira/features/sources/domain/webview_handoff.dart';
+import 'package:omnira/features/sources/presentation/add_source_page.dart';
 import 'package:omnira/features/sources/presentation/available_sources_view.dart';
+import 'package:omnira/features/sources/presentation/repositories/repositories_page.dart';
+import 'package:omnira/features/sources/presentation/source_install_controls.dart';
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -178,6 +184,46 @@ final class _FakeBackend implements WasmSourceBackend, SourceArtwork {
   ) async {}
 }
 
+final class _ManagedBackend extends _FakeBackend
+    implements RepositoryPolicyStore {
+  final policyReads = <Uri>[];
+  final screenshots = <int>[];
+  String? childMirror;
+
+  @override
+  Future<RepositoryPolicy> repositoryPolicy(Uri url) async {
+    policyReads.add(url);
+    return (
+      revision: 'review',
+      channel: 'stable',
+      publicKey: null,
+      mirrorUrl: url.path == '/comics/index.json' ? childMirror : null,
+      packages: const [],
+    );
+  }
+
+  @override
+  Future<void> configureRepository(
+    Uri url,
+    RepositoryPolicy policy, {
+    required bool Function() approved,
+  }) => throw StateError('Unexpected policy change');
+
+  @override
+  Future<void> forgetRepository(Uri url) =>
+      throw StateError('Unexpected repository removal');
+
+  @override
+  Future<Uint8List> repositoryScreenshot(
+    RepositoryRelease release,
+    int index, {
+    required bool Function() approved,
+  }) async {
+    screenshots.add(index);
+    return Uint8List(0);
+  }
+}
+
 Future<void> _approveRefresh(
   WidgetTester tester,
   _FakeBackend backend,
@@ -288,6 +334,530 @@ Future<(_FakeBackend, SourceRegistry, List<WasmRepoEntry>)> _mountUpdates(
 }
 
 void main() {
+  group('split repository reviews', () {
+    final root = Uri.https('catalog.example.org', '/index.json');
+    final child = root.resolve('comics/index.json');
+    final pin = RepositoryPin(name: 'My catalog', url: root.toString());
+
+    WasmRepoEntry row(
+      String id, {
+      bool cached = false,
+      bool previous = false,
+      Uri? publisher,
+      Uri? contributor,
+      bool held = false,
+      bool signed = true,
+      String? digest,
+    }) => WasmRepoEntry(
+      id: 'example.$id',
+      name: id,
+      language: 'en',
+      version: previous ? 1 : 2,
+      abi: supportedWasmAbi,
+      adult: false,
+      origins: const ['https://content.example.org'],
+      coverOrigins: const ['https://images.example.org'],
+      wasmUrl: '',
+      sha256: digest ?? 'b' * 64,
+      iconUrl: 'https://catalog.example.org/icon.png',
+      cachedOnly: cached,
+      childIndexUrl: contributor?.toString(),
+      release: (
+        repository: publisher ?? root,
+        receipt: cached ? '' : 'review-$id',
+        signed: signed,
+        channel: 'stable',
+        size: 128,
+        maintenance: 'active',
+        changelog: '',
+        replacements: const [],
+        dependencies: const [],
+        screenshots: cached ? const [] : const ['preview'],
+        previous: previous,
+        held: held,
+        compatible: !cached,
+      ),
+    );
+
+    WasmRepoIndex review(
+      List<WasmRepoEntry> rows, {
+      bool partial = false,
+      int count = 4,
+    }) => WasmRepoIndex(
+      repoVersion: 1,
+      name: 'Published title',
+      sources: rows,
+      indexCount: count,
+      partial: partial,
+      review: (
+        channel: 'stable',
+        signed: true,
+        unchanged: false,
+        sequence: '9',
+      ),
+    );
+
+    InstalledSource installed(WasmRepoEntry old, Uri owner) => InstalledSource(
+      Source(
+        id: old.id,
+        name: old.name,
+        base: Uri.parse(old.origins.single),
+        language: old.language,
+        version: 1,
+        sha256: 'a' * 64,
+      ),
+      owner,
+      true,
+    );
+
+    test('a legacy pin saves 1683 current entries and reopens as one pin', () async {
+      SharedPreferences.setMockInitialValues({
+        RepositoryPreferences.key:
+            '[{"name":"My catalog","url":"$root","enabled":true,"checked":1,"count":500}]',
+      });
+      const store = RepositoryPreferences();
+      final contributors = [
+        null,
+        root.resolve('novels/index.json'),
+        root.resolve('video/index.json'),
+        child,
+      ];
+      final combined = review([
+        for (var i = 0; i < 1683; i++)
+          row('item$i', cached: i >= 1500, contributor: contributors[i ~/ 500]),
+        row('item0', previous: true),
+      ], partial: true);
+      final backend = _FakeBackend()..index = combined;
+      RepositoryDirectory open() =>
+          RepositoryDirectory(store, fetchIndex: backend.fetchRepositoryIndex);
+      final directory = open();
+      await directory.load();
+      final old = directory.pins.single;
+      expect(old.indexCount, 1);
+      expect(old.partial, isFalse);
+      final report = await directory.refresh(old);
+      expect(report.pin.count, 1683);
+      expect(report.index, same(combined));
+      expect(directory.active(old), isFalse);
+      await directory.setEnabled(report.pin, false);
+      final reopened = open();
+      await reopened.load();
+      final saved = reopened.pins.single;
+      expect(saved.name, pin.name);
+      expect(saved.url, root);
+      expect(saved.enabled, isFalse);
+      expect(saved.indexCount, 4);
+      expect(saved.count, 1683);
+      expect(saved.partial, isTrue);
+      expect(
+        saved.checkedAt!.millisecondsSinceEpoch,
+        report.pin.checkedAt!.millisecondsSinceEpoch,
+      );
+      expect(backend.fetches, [root]);
+      final raw = (await SharedPreferences.getInstance()).getString(
+        RepositoryPreferences.key,
+      )!;
+      for (final contributor in contributors.whereType<Uri>()) {
+        expect(raw, isNot(contains(contributor.toString())));
+      }
+      expect(raw, isNot(contains('review-')));
+
+      await reopened.setEnabled(saved, true);
+      final active = reopened.pins.single;
+      backend.index = review(combined.sources, count: 3);
+      await expectLater(
+        reopened.refresh(active),
+        throwsA(isA<SourceFailure>()),
+      );
+      expect(reopened.pins.single, same(active));
+      expect((await store.load()).single.count, 1683);
+      backend.index = const WasmRepoIndex(
+        repoVersion: 1,
+        name: 'Legacy',
+        sources: [],
+      );
+      final single = await reopened.refresh(active);
+      expect(single.pin.indexCount, 1);
+      expect(single.pin.partial, isFalse);
+      expect(single.pin.count, 0);
+      expect(single.pin.name, pin.name);
+    });
+
+    test('a count needs a checked pin and stays bounded per index', () {
+      expect(
+        () =>
+            RepositoryPin(name: pin.name, url: root.toString(), indexCount: 4),
+        throwsA(isA<SourceFailure>()),
+      );
+      for (final (indexes, count) in [
+        (0, 1),
+        (1, 501),
+        (2, 1001),
+        (4, 2001),
+        (5, 1),
+      ]) {
+        expect(
+          () => RepositoryPin(
+            name: pin.name,
+            url: root.toString(),
+            indexCount: indexes,
+            checkedAt: DateTime.utc(2026),
+            count: count,
+          ),
+          throwsA(isA<SourceFailure>()),
+        );
+      }
+      final cached = row('cached', cached: true);
+      expect(cached.installable, isFalse);
+      expect(
+        const FindRepositoryUpdates()(root, review([cached]), [
+          installed(cached, root),
+        ]),
+        isEmpty,
+      );
+    });
+
+    Widget app(Widget page) => MaterialApp(
+      locale: const Locale('es'),
+      localizationsDelegates: AppStrings.delegates,
+      supportedLocales: AppStrings.supportedLocales,
+      home: page,
+    );
+
+    testWidgets(
+      'manual child and group use one review without hiding another publisher',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(640, 1250));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final other = root.resolve('independent/index.json');
+        final direct = row('Matched', publisher: child);
+        final independent = row('Matched', publisher: other);
+        final refreshed = row('Returned', publisher: child);
+        final grouped = row('New in group', contributor: child);
+        final backend = _FakeBackend()..installed.add(installed(direct, child));
+        final registry = SourceRegistry(backend);
+        final directory = RepositoryDirectory(
+          _MemoryRepoStore([
+            pin,
+            RepositoryPin(name: 'Child', url: child.toString()),
+            RepositoryPin(name: 'Independent', url: other.toString()),
+          ]),
+          fetchIndex: (uri) async {
+            if (uri == root) {
+              return review([
+                row(direct.name, contributor: child),
+                row(refreshed.name, contributor: child, cached: true),
+                grouped,
+              ], partial: true);
+            }
+            if (uri == child) {
+              return review([
+                direct,
+                refreshed,
+                row(grouped.name, publisher: child),
+              ], count: 1);
+            }
+            expect(uri, other);
+            return review([independent], count: 1);
+          },
+        );
+        List<AvailableSourceItem>? catalog;
+        await tester.pumpWidget(
+          app(
+            Scaffold(
+              body: AvailableSourcesView(
+                registry: registry,
+                directory: directory,
+                backend: backend,
+                onCatalogChanged: (items) => catalog = items,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final s = tester.element(find.byType(AvailableSourcesView)).l10n;
+        expect(
+          catalog!.map((item) => item.entry),
+          unorderedEquals([direct, independent, refreshed, grouped]),
+        );
+        for (final item in catalog!) {
+          expect(item.entry.release!.repository, item.repository.url);
+        }
+        expect(find.text(direct.name), findsNWidgets(2));
+        expect(find.text(grouped.name), findsOneWidget);
+        expect(find.text(refreshed.name), findsOneWidget);
+        await tapVisible(tester, find.text(s.update));
+        expect(backend.requests, [direct.id]);
+        expect(registry.find(direct.id)!.repository, child);
+        expect(directory.pins.map((p) => p.url), [root, child, other]);
+      },
+    );
+
+    testWidgets(
+      'different trust, policy or release bytes keep both explicit choices',
+      (tester) async {
+        final grouped = [
+          for (final name in ['Signing', 'Held', 'Digest'])
+            row(name, contributor: child),
+        ];
+        final direct = [
+          row('Signing', publisher: child, signed: false),
+          row('Held', publisher: child, held: true),
+          row('Digest', publisher: child, digest: 'c' * 64),
+        ];
+        final directory = RepositoryDirectory(
+          _MemoryRepoStore([
+            pin,
+            RepositoryPin(name: 'Child', url: child.toString()),
+          ]),
+          fetchIndex: (url) async =>
+              url == child ? review(direct, count: 1) : review(grouped),
+        );
+        final backend = _FakeBackend();
+        List<AvailableSourceItem>? catalog;
+        await tester.pumpWidget(
+          app(
+            Scaffold(
+              body: AvailableSourcesView(
+                registry: SourceRegistry(backend),
+                directory: directory,
+                backend: backend,
+                onCatalogChanged: (items) => catalog = items,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(catalog!.map((item) => item.entry), [...grouped, ...direct]);
+        expect(backend.requests, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'different mirrors keep separate reviews for identical releases',
+      (tester) async {
+        final backend = _ManagedBackend()
+          ..childMirror = 'https://mirror.example.org/comics/index.json';
+        final merged = review([
+          row('One', contributor: child),
+          row('Two', contributor: child),
+        ]);
+        final manual = review([
+          row('One', publisher: child),
+          row('Two', publisher: child),
+        ], count: 1);
+        final directory = RepositoryDirectory(
+          _MemoryRepoStore([
+            pin,
+            RepositoryPin(name: 'Child', url: child.toString()),
+          ]),
+          fetchIndex: (url) async => url == child ? manual : merged,
+        );
+        List<AvailableSourceItem>? catalog;
+        await tester.pumpWidget(
+          app(
+            Scaffold(
+              body: AvailableSourcesView(
+                registry: SourceRegistry(backend),
+                directory: directory,
+                backend: backend,
+                onCatalogChanged: (items) => catalog = items,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(catalog!.map((item) => item.entry), [
+          ...merged.sources,
+          ...manual.sources,
+        ]);
+        expect(backend.policyReads, unorderedEquals([root, child]));
+        backend.childMirror = null;
+        backend.policyReads.clear();
+        final s = tester.element(find.byType(AvailableSourcesView)).l10n;
+        await tapVisible(tester, find.byTooltip(s.sourceInstallRefresh));
+        expect(catalog!.map((item) => item.entry), merged.sources);
+        expect(backend.policyReads, unorderedEquals([root, child]));
+        expect(backend.requests, isEmpty);
+      },
+    );
+
+    testWidgets('Available keeps fresh grants and disables only stale rows', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(640, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final cached = row('Retained', cached: true);
+      final fresh = row('Current');
+      final backend = _FakeBackend()
+        ..index = review([cached, fresh], partial: true)
+        ..installed.add(installed(cached, root));
+      final registry = SourceRegistry(backend);
+      final directory = RepositoryDirectory(
+        _MemoryRepoStore([pin]),
+        fetchIndex: backend.fetchRepositoryIndex,
+      );
+      List<AvailableSourceItem>? catalog;
+      Widget page(int tick) => app(
+        Scaffold(
+          body: AvailableSourcesView(
+            registry: registry,
+            directory: directory,
+            backend: backend,
+            refreshSignal: tick,
+            onCatalogChanged: (value) => catalog = value,
+          ),
+        ),
+      );
+      await tester.pumpWidget(page(0));
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(AvailableSourcesView)).l10n;
+      expect(find.text(s.sourceInstallPartial(pin.name)), findsOneWidget);
+      expect(catalog!.map((item) => item.entry), [cached, fresh]);
+      final retained = find.widgetWithText(ListTile, cached.name);
+      expect(tester.widget<ListTile>(retained).onTap, isNull);
+      expect(find.text(s.update), findsNothing);
+      expect(find.byTooltip(s.repoReleasePackage), findsNothing);
+      expect(backend.icons, [(root, fresh)]);
+      await tapVisible(tester, find.text(s.install));
+      expect(backend.requests, [fresh.id]);
+      final saved = registry.find(fresh.id)!;
+      expect(saved.repository, root);
+      expect(saved.source.origins, fresh.origins);
+      expect(saved.source.coverOrigins, fresh.coverOrigins);
+
+      backend.failRefresh = true;
+      await tester.pumpWidget(page(1));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(s.sourceInstallWarning(pin.name)),
+        findsOneWidget,
+      );
+      expect(find.textContaining('private repository detail'), findsNothing);
+      expect(catalog, isNull);
+      for (final entry in [cached, fresh]) {
+        final tile = find.widgetWithText(ListTile, entry.name);
+        expect(tester.widget<ListTile>(tile).onTap, isNull);
+      }
+      expect(backend.icons, [(root, fresh)]);
+      expect(backend.requests, [fresh.id]);
+      backend
+        ..failRefresh = false
+        ..index = review([row(cached.name), fresh]);
+      await tapVisible(tester, find.byTooltip(s.sourceInstallRefresh));
+      expect(find.text(s.update), findsOneWidget);
+      expect(find.text(s.sourceInstallPartial(pin.name)), findsNothing);
+      expect(backend.fetches, [root, root, root]);
+    });
+
+    testWidgets(
+      'review shows retained releases without fetching their artwork',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(640, 1100));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final cached = row('Retained', cached: true);
+        final fresh = row('New');
+        final backend = _ManagedBackend()
+          ..index = review([cached, fresh], partial: true);
+        final registry = SourceRegistry(backend);
+        final directory = RepositoryDirectory(
+          _MemoryRepoStore([pin]),
+          fetchIndex: backend.fetchRepositoryIndex,
+        );
+        await tester.pumpWidget(
+          app(
+            AddSourcePage(
+              registry: registry,
+              directory: directory,
+              backend: backend,
+              repository: root,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final s = tester.element(find.byType(AddSourcePage)).l10n;
+        final status = find.byType(SourceInstallError);
+        expect(find.text(s.sourceInstallPartial(pin.name)), findsOneWidget);
+        expect(find.text(s.install), findsOneWidget);
+        expect(find.byTooltip(s.repoReleasePackage), findsNothing);
+        expect(backend.icons, [(root, fresh)]);
+        await tapVisible(tester, find.text(cached.name));
+        expect(find.text(s.repoReleaseScreenshot), findsNothing);
+        expect(backend.screenshots, isEmpty);
+        expect(backend.policyReads, isEmpty);
+        expect(backend.requests, isEmpty);
+        backend.failRefresh = true;
+        await tapVisible(
+          tester,
+          find.descendant(of: status, matching: find.text(s.tryAgain)),
+        );
+        expect(find.text(s.install), findsNothing);
+        expect(find.text(cached.name), findsOneWidget);
+        expect(find.text(fresh.name), findsOneWidget);
+        expect(backend.icons, [(root, fresh)]);
+        backend
+          ..failRefresh = false
+          ..index = review([row('Refreshed')]);
+        await tapVisible(
+          tester,
+          find.descendant(of: status, matching: find.byType(TextButton)),
+        );
+        expect(status, findsNothing);
+        expect(find.text('Refreshed'), findsOneWidget);
+        expect(find.text(cached.name), findsNothing);
+        expect(directory.pins.single.url, root);
+        expect(backend.fetches, [root, root, root]);
+        expect(backend.requests, isEmpty);
+      },
+    );
+
+    testWidgets('an incomplete report never claims every package is current', (
+      tester,
+    ) async {
+      final backend = _FakeBackend()..index = review([], partial: true);
+      final opened = <WasmRepoIndex?>[];
+      final directory = RepositoryDirectory(
+        _MemoryRepoStore([pin]),
+        fetchIndex: backend.fetchRepositoryIndex,
+      );
+      await tester.pumpWidget(
+        app(
+          RepositoriesPage(
+            registry: SourceRegistry(backend),
+            directory: directory,
+            review: (_, url, index) async {
+              expect(url, root);
+              opened.add(index);
+              return false;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(RepositoriesPage)).l10n;
+      await tapVisible(tester, find.byTooltip(s.repositoryRefresh(pin.name)));
+      expect(find.text(s.sourceInstallPartial(pin.name)), findsOneWidget);
+      expect(find.text(s.repositoryCurrent), findsNothing);
+      backend.index = review([row('Now visible')]);
+      await tapVisible(tester, find.text(s.tryAgain));
+      expect(find.text(s.repositoryCurrent), findsOneWidget);
+      expect(find.text(s.sourceInstallPartial(pin.name)), findsNothing);
+      expect(backend.fetches, [root, root]);
+
+      backend.failRefresh = true;
+      await tapVisible(tester, find.byTooltip(s.repositoryRefresh(pin.name)));
+      expect(find.text(s.repositoryCurrent), findsNothing);
+      await tapVisible(tester, find.text(s.repositoryReviewAll));
+      final retained = opened.single!;
+      expect(retained.indexCount, 4);
+      expect(retained.current.single.name, 'Now visible');
+      expect(retained.current.single.cachedOnly, isTrue);
+      expect(retained.current.single.installable, isFalse);
+      expect(retained.current.single.release!.repository, root);
+      expect(backend.fetches, [root, root, root]);
+    });
+  });
+
   testWidgets('a multi-repository refresh still reviews every host', (
     tester,
   ) async {

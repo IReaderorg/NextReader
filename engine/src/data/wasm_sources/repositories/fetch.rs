@@ -5,6 +5,7 @@ use super::{
     preferences::{self, Saved},
     random, sha256_hex, source_guard, source_write_guard, validate_public_https_url,
 };
+use groups::Groups;
 use omnira_source_host::http::RawHttpResponse;
 use omnira_source_host::repository::releases::{SignedIndex, verify_signature};
 use std::{
@@ -15,6 +16,10 @@ use std::{
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+
+mod groups;
+#[cfg(test)]
+mod tests;
 
 const TTL: Duration = Duration::from_secs(300);
 const MAX_INDEXES: usize = 6;
@@ -64,11 +69,39 @@ pub(super) struct Index {
     issued: Instant,
     pub nonce: String,
     pub bytes: Arc<[u8]>,
+    groups: Groups,
     digest: String,
     validator: Option<(String, String)>,
     pub unchanged: bool,
     pub sequence: Option<i64>,
     expires: Option<i64>,
+}
+
+pub(super) struct CatalogPage<'a> {
+    pub raw: &'a [u8],
+    pub child_url: Option<&'a str>,
+    pub cached_only: bool,
+}
+
+impl Index {
+    pub fn index_count(&self) -> u32 {
+        1 + self.groups.expected as u32
+    }
+
+    pub fn partial(&self) -> bool {
+        self.groups.partial()
+    }
+
+    /// Only fresh, pinned catalogs participate in an installation. The
+    /// optional old pages are emitted last so current IDs always win.
+    pub fn pages(&self) -> impl Iterator<Item = CatalogPage<'_>> {
+        std::iter::once(CatalogPage {
+            raw: &self.bytes,
+            child_url: None,
+            cached_only: false,
+        })
+        .chain(self.groups.pages())
+    }
 }
 
 fn now() -> Result<i64, String> {
@@ -199,22 +232,31 @@ pub(in crate::data) struct Pending {
 }
 
 pub(in crate::data) fn fetch(dir: &str, url: &str) -> Result<Pending, String> {
-    fetch_with(dir, url, INVALID, request)
+    fetch_with(dir, url, Purpose::Raw, request)
 }
 
 pub(super) fn for_review(dir: &str, url: &str) -> Result<Pending, String> {
     // Profile-scoped reviews have always rejected an unbindable artwork
     // scope before repository admission. Raw index and plugin reads use INVALID.
-    fetch_with(dir, url, icons::CONFLICT, request)
+    fetch_with(dir, url, Purpose::Review, request)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    Review,
+    Raw,
 }
 
 fn fetch_with(
     dir: &str,
     url: &str,
-    invalid_scope: &str,
-    send: impl FnOnce(&str, Option<&(String, String)>) -> Result<RawHttpResponse, String>,
+    purpose: Purpose,
+    mut send: impl FnMut(&str, Option<&(String, String)>) -> Result<RawHttpResponse, String>,
 ) -> Result<Pending, String> {
-    let scope = icons::scope(dir, url).ok_or(invalid_scope)?;
+    let scope = icons::scope(dir, url).ok_or(match purpose {
+        Purpose::Review => icons::CONFLICT,
+        Purpose::Raw => INVALID,
+    })?;
     let url = address(url)?;
     let (saved, previous, flight) = {
         let _guard = source_guard();
@@ -260,12 +302,42 @@ fn fetch_with(
         _ => return Err(NETWORK.into()),
     };
     let digest = sha256_hex(&bytes);
+    if let Some(envelope) = &signature {
+        envelope.check(&saved.url)?;
+        if saved.sequence.is_some_and(|floor| {
+            envelope.sequence < floor
+                || (envelope.sequence == floor && saved.digest.as_ref() != Some(&digest))
+        }) {
+            return Err(STALE.into());
+        }
+    }
+    let same_parent = previous.as_ref().filter(|old| old.digest == digest);
+    let groups = if purpose == Purpose::Review || signature.is_some() {
+        // The signed ownership floor can advance only as a complete set.
+        Groups::load(&saved, &bytes, previous.as_deref(), &flight, |child| {
+            let fresh = if saved.managed() {
+                None
+            } else {
+                super::branch_request(child)
+            };
+            send(fresh.as_deref().unwrap_or(child), None)
+        })?
+    } else {
+        // An unrelated plugin read must neither contact source sub-indexes
+        // nor evict their validated cache when the parent hasn't changed.
+        same_parent
+            .map(|old| old.groups.clone())
+            .unwrap_or_default()
+    };
     let index = Arc::new(Index {
         scope,
         policy: saved,
         issued: Instant::now(),
         nonce: random()?,
-        unchanged: previous.as_ref().is_some_and(|old| old.digest == digest),
+        unchanged: !groups.partial()
+            && same_parent
+                .is_some_and(|old| !old.partial() && old.groups.expected == groups.expected),
+        groups,
         digest,
         bytes,
         validator,
@@ -287,7 +359,7 @@ impl Pending {
     pub(super) fn review(
         &self,
         dir: &str,
-        project: impl FnOnce(&Index) -> Result<Vec<u8>, String>,
+        project: impl FnOnce(&Index) -> Result<Vec<Vec<u8>>, String>,
     ) -> Result<super::WasmRepoIndex, String> {
         icons::review(
             dir,
@@ -312,7 +384,14 @@ impl Pending {
         let mut cache = CACHE.lock().map_err(|_| STORAGE)?;
         if let Some(envelope) = &self.signature {
             let protected = envelope.check(&saved.url)?;
-            preferences::accept(dir, saved, envelope.sequence, &index.digest, protected)?;
+            preferences::accept(
+                dir,
+                saved,
+                envelope.sequence,
+                &index.digest,
+                protected,
+                index.groups.protected()?,
+            )?;
         } else if saved.policy.public_key.is_some() {
             return Err(SIGNATURE.into());
         }
@@ -336,6 +415,7 @@ pub fn index_bytes(dir: &str, url: &str) -> Result<Vec<u8>, String> {
 fn failed_refresh_keeps_the_receipt_and_revoked_responses_cannot_restore_it() {
     use crate::data::wasm_sources::{add_repository, remove_repository};
 
+    let _slot = tests::REFRESH.lock().expect("refresh test slot");
     let root = tempfile::tempdir().expect("profile");
     let dir = root.path().to_str().expect("path");
     let url = "https://8.8.8.8/index.json";
@@ -348,35 +428,35 @@ fn failed_refresh_keeps_the_receipt_and_revoked_responses_cannot_restore_it() {
     }]})
     .to_string();
     let stage = |raw: &str| {
-        fetch_with(dir, url, icons::CONFLICT, |_, _| {
+        fetch_with(dir, url, Purpose::Review, |_, _| {
             Ok(RawHttpResponse {
                 status: 200,
                 headers: vec![],
                 body: raw.as_bytes().to_vec(),
             })
         })
-        .expect("offline response")
     };
-    let publish = |pending: Pending| pending.review(dir, |index| Ok(index.bytes.to_vec()));
+    let publish = |pending: Pending| pending.review(dir, |index| Ok(vec![index.bytes.to_vec()]));
     let active = || {
         let _guard = source_guard();
         current(dir, url)
     };
 
-    publish(stage(&body)).expect("valid review");
+    stage(&body).and_then(publish).expect("valid review");
     let first = active().expect("receipt");
     assert_eq!(
-        fetch_with(dir, url, icons::CONFLICT, |_, _| Err(NETWORK.into()))
+        fetch_with(dir, url, Purpose::Review, |_, _| Err(NETWORK.into()))
             .err()
             .as_deref(),
         Some(NETWORK)
     );
-    assert!(publish(stage("{")).is_err());
+    assert!(stage("{").and_then(publish).is_err());
+    assert!(stage("{}").and_then(publish).is_err());
     assert!(Arc::ptr_eq(&first, &active().expect("retained receipt")));
 
-    let pending = stage(&body);
+    let pending = stage(&body).expect("offline response");
     assert_eq!(
-        fetch_with(dir, url, icons::CONFLICT, |_, _| panic!(
+        fetch_with(dir, url, Purpose::Review, |_, _| panic!(
             "overlapping request"
         ))
         .err()
@@ -388,9 +468,9 @@ fn failed_refresh_keeps_the_receipt_and_revoked_responses_cannot_restore_it() {
     assert_eq!(publish(pending).err().as_deref(), Some(STALE));
     assert_eq!(active().err().as_deref(), Some(STALE));
 
-    publish(stage(&body)).expect("fresh review");
+    stage(&body).and_then(publish).expect("fresh review");
     assert_ne!(first.nonce, active().expect("replacement").nonce);
-    let pending = stage(&body);
+    let pending = stage(&body).expect("offline response");
     {
         let _guard = source_write_guard();
         clear_reviews(dir);
@@ -408,6 +488,7 @@ pub(super) fn offline_index(dir: &str, url: &str, bytes: Vec<u8>) -> Index {
         nonce: "review".into(),
         digest: sha256_hex(&bytes),
         bytes: bytes.into(),
+        groups: Groups::default(),
         validator: None,
         unchanged: false,
         sequence: None,

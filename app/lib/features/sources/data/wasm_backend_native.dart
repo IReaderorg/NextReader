@@ -375,13 +375,20 @@ final class NativeWasmBackend
     required Stream<void> changes,
   }) async {
     final url = target.bookUrl;
-    if (source.id != target.sourceId || url.scheme != 'https' ||
-        url.host.isEmpty || url.userInfo.isNotEmpty || url.hasFragment ||
-        url.path.isEmpty || url.path == '/' ||
+    if (source.id != target.sourceId ||
+        url.scheme != 'https' ||
+        url.host.isEmpty ||
+        url.userInfo.isNotEmpty ||
+        url.hasFragment ||
+        url.path.isEmpty ||
+        url.path == '/' ||
         !source.effectiveOrigins.contains(url.origin) ||
         (url.hasQuery &&
             !RegExp(r'^lang=[a-z]{2,3}(-[a-z]{2})?$').hasMatch(url.query))) {
-      throw const SourceFailure(SourceIssue.permissionDenied, operation: SourceOperation.verify);
+      throw const SourceFailure(
+        SourceIssue.permissionDenied,
+        operation: SourceOperation.verify,
+      );
     }
     final generation = _accessGeneration;
     bool active() => current() && generation == _accessGeneration;
@@ -391,20 +398,32 @@ final class NativeWasmBackend
       if (!active()) return SiteVisit.cancelled;
       if (kIsWeb) {
         final reply = await visitServerSite(
-          wasmSelection(source), url,
-          recoverSession: false, book: target, labels: labels, current: active, changes: changes,
+          wasmSelection(source),
+          url,
+          recoverSession: false,
+          book: target,
+          labels: labels,
+          current: active,
+          changes: changes,
         );
-        return active() && reply == 'continued' ? SiteVisit.completed : SiteVisit.cancelled;
+        return active() && reply == 'continued'
+            ? SiteVisit.completed
+            : SiteVisit.cancelled;
       }
       final links = await api.refreshTargets(
-        db: await EngineDatabase().path, bookIds: [target.bookId],
+        db: await EngineDatabase().path,
+        bookIds: [target.bookId],
       );
       if (!active()) return SiteVisit.cancelled;
-      if (links.length != 1 || links.single.bookId != target.bookId ||
+      if (links.length != 1 ||
+          links.single.bookId != target.bookId ||
           links.single.revision != target.revision ||
           links.single.sourceId != target.sourceId ||
           links.single.bookUrl != url.toString()) {
-        throw const SourceFailure(SourceIssue.changed, operation: SourceOperation.verify);
+        throw const SourceFailure(
+          SourceIssue.changed,
+          operation: SourceOperation.verify,
+        );
       }
       await _confirmBrowserOwner(source);
       return active() ? SiteVisit.nativeBrowser : SiteVisit.cancelled;
@@ -513,7 +532,12 @@ final class NativeWasmBackend
       requireCurrent();
       try {
         final value = kIsWeb
-            ? await serverSourceRead(wasmSelection(source), run, stale, labels: siteLabels?.call())
+            ? await serverSourceRead(
+                wasmSelection(source),
+                run,
+                stale,
+                labels: siteLabels?.call(),
+              )
             : await run();
         // Cancellable lookups own their late results and disposal.
         if (translate) requireCurrent();
@@ -905,7 +929,7 @@ final class NativeWasmBackend
   @override
   Future<Uint8List?> repositoryIcon(Uri repository, WasmRepoEntry entry) async {
     final iconUrl = entry.iconUrl;
-    if (iconUrl == null || iconUrl.isEmpty) return null;
+    if (entry.cachedOnly || iconUrl == null || iconUrl.isEmpty) return null;
     try {
       return await api.wasmRepositoryIcon(
         dir: await _dir(),
@@ -1044,6 +1068,9 @@ final class NativeWasmBackend
     required List<String> coverOrigins,
     Uri? repository,
   }) async {
+    if (entry.cachedOnly) {
+      throw const SourceFailure(SourceIssue.releaseExpired);
+    }
     try {
       if (entry.release case final release?) {
         if (release.repository != repository ||

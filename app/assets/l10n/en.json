@@ -4496,6 +4496,7 @@
   "sourceInstall.approveLocal": "Approve & install .wasm",
   "sourceInstall.available": "Available sources ({0})",
   "sourceInstall.namedCount": "{0} ({1})",
+  "sourceInstall.partial": "Some sources in {0} could not be refreshed. Try again to update the list.",
   "sourceInstall.hidden": {
     "one": "{0} 18+ source is hidden in Security & privacy.",
     "other": "{0} 18+ sources are hidden in Security & privacy."

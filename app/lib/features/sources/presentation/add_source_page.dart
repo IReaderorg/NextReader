@@ -331,6 +331,8 @@ class _AddSourcePageState extends State<AddSourcePage> {
     final generation = _generation;
     final session = _reviewSession();
     bool active() => session() && _visible;
+    final previous = _index;
+    Uri? requested;
     setState(() {
       _busy = true;
       _error = null;
@@ -341,6 +343,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
     });
     try {
       final uri = _address();
+      requested = uri;
       await _registry.load();
       if (!active()) return;
       await _directory.load();
@@ -349,14 +352,15 @@ class _AddSourcePageState extends State<AddSourcePage> {
       if (pin?.enabled == false) {
         throw const SourceFailure(SourceIssue.repoUnavailable);
       }
-      final idx = await _backend.fetchRepositoryIndex(uri);
+      final report = pin == null ? null : await _directory.refresh(pin);
+      final idx = report?.index ?? await _backend.fetchRepositoryIndex(uri);
       if (!active()) return;
-      if (!_currentPin(uri, pin)) {
+      if (!_currentPin(uri, report?.pin)) {
         throw const SourceFailure(SourceIssue.repoChanged);
       }
       setState(() {
         _origin = uri;
-        _pin = pin;
+        _pin = report?.pin;
         _index = idx;
       });
     } on FormatException {
@@ -365,6 +369,11 @@ class _AddSourcePageState extends State<AddSourcePage> {
       if (active()) {
         final issue = SourceFailure.reason(error);
         setState(() {
+          if (requested != null &&
+              requested == _origin &&
+              _currentPin(_origin, _pin)) {
+            _index = previous?.retained();
+          }
           _error = switch (issue) {
             SourceIssue.invalidLink => (s) => s.sourceInstallAddress,
             SourceIssue.unavailable => (s) => s.sourceInstallRepositoryFailed,
@@ -517,6 +526,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
     required bool canInstall,
   }) async {
     if (_busy ||
+        entry.cachedOnly ||
         _installed != null ||
         !_canStart() ||
         !_registry.allows(entry.requiresAdultAccess)) {
@@ -768,12 +778,15 @@ class _AddSourcePageState extends State<AddSourcePage> {
         listEquals(existing.source.coverOrigins, entry.coverOrigins);
     final reviewOnly =
         release != null && (!entry.installable || conflict || same);
-    final VoidCallback? review = _busy || (!reviewOnly && (same || conflict))
+    final VoidCallback? review =
+        _busy || entry.cachedOnly || (!reviewOnly && (same || conflict))
         ? null
         : () =>
               _installEntry(entry, expected: existing, canInstall: !reviewOnly);
     final Widget? action;
-    if (reviewOnly) {
+    if (entry.cachedOnly) {
+      action = null;
+    } else if (reviewOnly) {
       action = IconButton(
         tooltip: s.repoReleasePackage,
         icon: const Icon(Icons.info_outline_rounded),
@@ -810,6 +823,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
           if (conflict) s.safeSourceOriginReplacement,
           if (same) s.installed,
           if (same && !existing.enabled) s.disabled,
+          if (entry.cachedOnly) s.sourceHealthUnavailable,
         ].join('\n'),
       ),
       onTap: review,
@@ -865,6 +879,11 @@ class _AddSourcePageState extends State<AddSourcePage> {
       );
     }
     final index = _index;
+    final message =
+        error ??
+        (index != null && index.partial
+            ? s.sourceInstallPartial(_pin?.name ?? _origin?.host ?? index.name)
+            : null);
     final visible = index == null
         ? const <WasmRepoEntry>[]
         : index.sources
@@ -876,14 +895,14 @@ class _AddSourcePageState extends State<AddSourcePage> {
 
     return Scaffold(
       appBar: title,
-      bottomNavigationBar: _busy || error != null
+      bottomNavigationBar: _busy || message != null
           ? SafeArea(
               top: false,
               child: _busy
                   ? SourceInstallProgress(_progress?.call(s) ?? s.loading)
                   : SourceInstallError(
-                      error!,
-                      retry: _retry,
+                      message!,
+                      retry: error == null ? _loadRepository : _retry,
                       action: _retry == _loadRepository && _origin != null
                           ? s.sourceInstallReview
                           : null,

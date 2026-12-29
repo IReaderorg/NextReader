@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/controls.dart' hide notify;
 import 'package:omnira/design/motion.dart' show LoadingSpinner;
@@ -34,6 +35,70 @@ final class AvailableSourceItem {
   final WasmRepoEntry entry;
   final RepositoryPin repository;
   final WasmRepoIndex index;
+
+  // Only a host-identified child can stand in for a separately saved pin.
+  // Keep the selected row whole. Receipts and grants never move between pins.
+  bool _matchesChild(AvailableSourceItem child) {
+    final other = child.entry;
+    final a = entry.release;
+    final b = other.release;
+    if (a == null ||
+        b == null ||
+        a.repository != repository.url ||
+        b.repository != child.repository.url ||
+        index.review?.channel != child.index.review?.channel ||
+        a.signed != b.signed ||
+        a.channel != b.channel ||
+        a.held != b.held ||
+        a.size != b.size ||
+        a.maintenance != b.maintenance ||
+        a.changelog != b.changelog ||
+        !listEquals(a.dependencies, b.dependencies) ||
+        !listEquals(a.replacements, b.replacements) ||
+        entry.sha256.isEmpty ||
+        entry.sha256 != other.sha256 ||
+        entry.version != other.version ||
+        entry.abi != other.abi ||
+        entry.name != other.name ||
+        entry.language != other.language ||
+        entry.description != other.description ||
+        entry.adult != other.adult ||
+        !listEquals(entry.supportedTypes, other.supportedTypes) ||
+        !listEquals(entry.origins, other.origins) ||
+        !listEquals(entry.coverOrigins, other.coverOrigins)) {
+      return false;
+    }
+    // Retained metadata has no artwork, eligibility or authorization plan.
+    if (entry.cachedOnly || other.cachedOnly) return true;
+    if (a.compatible != b.compatible ||
+        !listEquals(a.screenshots, b.screenshots) ||
+        entry.iconUrl != other.iconUrl ||
+        entry.dependencyPlan.length != other.dependencyPlan.length) {
+      return false;
+    }
+    for (final (i, member) in entry.dependencyPlan.indexed) {
+      final match = other.dependencyPlan[i];
+      if (member.id != match.id ||
+          member.name != match.name ||
+          member.lang != match.lang ||
+          member.channel != match.channel ||
+          member.sha256 != match.sha256 ||
+          member.version != match.version ||
+          member.abi != match.abi ||
+          member.minVersion != match.minVersion ||
+          member.maxVersion != match.maxVersion ||
+          member.installedVersion != match.installedVersion ||
+          member.size != match.size ||
+          member.action != match.action ||
+          member.nsfw != match.nsfw ||
+          !listEquals(member.requiredBy, match.requiredBy) ||
+          !listEquals(member.origins, match.origins) ||
+          !listEquals(member.coverOrigins, match.coverOrigins)) {
+        return false;
+      }
+    }
+    return true;
+  }
 }
 
 /// IReader-style "Available" tab listing remote `.wasm` sources aggregated from
@@ -108,6 +173,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         !identical(oldWidget.backend, widget.backend)) {
       _installing = null;
       _removing = null;
+      _items = const [];
       _filters = const SourceListFilters();
       _load();
     } else if (oldWidget.refreshSignal != widget.refreshSignal) {
@@ -152,9 +218,96 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       issue == SourceInstallIssue.package;
 
   bool _canUse(AvailableSourceItem item, {bool reviewOnly = false}) =>
+      !item.entry.cachedOnly &&
       (reviewOnly || !_rejected.containsKey(item)) &&
       _directory.active(item.repository) &&
       !_warnings.any((warning) => identical(warning.pin, item.repository));
+
+  Future<List<AvailableSourceItem>> _distinct(
+    List<AvailableSourceItem> rows,
+    Set<RepositoryPin> failed,
+    bool Function() active,
+  ) async {
+    if (_directory.pins.length < 2) return rows;
+    final enabled = {
+      for (final pin in _directory.pins)
+        if (pin.enabled) pin.url.toString(): pin,
+    };
+    final groups = <(RepositoryPin, String), AvailableSourceItem>{};
+    final overlapping = <RepositoryPin>{};
+    for (final item in rows) {
+      final url = item.entry.childIndexUrl;
+      if (url == null) continue;
+      final child = enabled[url];
+      if (child == null ||
+          identical(child, item.repository) ||
+          !identical(
+            enabled[item.repository.url.toString()],
+            item.repository,
+          )) {
+        continue;
+      }
+      groups[(child, item.entry.id)] = item;
+      overlapping
+        ..add(item.repository)
+        ..add(child);
+    }
+    if (groups.isEmpty) return rows;
+    // Compare local configuration once per overlapping approved pin. A failed
+    // policy read must never hide an explicit choice or prompt a remote retry.
+    final Object store = _backend;
+    final policies = <RepositoryPin, RepositoryPolicy>{};
+    if (store is RepositoryPolicyStore) {
+      for (final pin in overlapping) {
+        if (!active()) return rows;
+        if (!_directory.active(pin)) continue;
+        try {
+          policies[pin] = await store.repositoryPolicy(pin.url);
+        } catch (_) {
+          // No policy proof. Leave this pin's rows separate.
+        }
+      }
+    }
+    if (!active()) return rows;
+    bool samePolicy(RepositoryPin a, RepositoryPin b) {
+      if (store is! RepositoryPolicyStore) return true;
+      final left = policies[a];
+      final right = policies[b];
+      return left != null &&
+          right != null &&
+          left.publicKey == right.publicKey &&
+          left.channel == right.channel &&
+          left.mirrorUrl == right.mirrorUrl &&
+          listEquals(left.packages, right.packages);
+    }
+
+    bool unavailable(AvailableSourceItem item) =>
+        item.entry.cachedOnly || failed.contains(item.repository);
+    final priority = {for (final (i, pin) in _directory.pins.indexed) pin: i};
+    final hidden = <AvailableSourceItem>{};
+    for (final child in rows) {
+      if (child.entry.childIndexUrl != null) continue;
+      final url = child.repository.url;
+      final group = groups[(child.repository, child.entry.id)];
+      if (group == null ||
+          !priority.containsKey(group.repository) ||
+          !priority.containsKey(child.repository) ||
+          !samePolicy(group.repository, child.repository) ||
+          !group._matchesChild(child)) {
+        continue;
+      }
+      final owner = _registry.find(child.entry.id)?.repository;
+      final preferChild = unavailable(group) != unavailable(child)
+          ? unavailable(group)
+          : priority[child.repository]! < priority[group.repository]!;
+      final useChild =
+          owner == url || (owner != group.repository.url && preferChild);
+      hidden.add(useChild ? group : child);
+    }
+    return hidden.isEmpty
+        ? rows
+        : rows.where((item) => !hidden.contains(item)).toList(growable: false);
+  }
 
   void _publishCatalog() {
     if (!_reviewed ||
@@ -175,7 +328,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     );
   }
 
-  Future<void> _refresh({RepositoryPin? reviewedPin}) async {
+  Future<void> _refresh({
+    RepositoryPin? reviewedPin,
+    List<AvailableSourceItem>? fallback,
+  }) async {
     if (_busy || _updateIssue == SourceInstallIssue.reload) return;
     final pins = _directory.pins.where((pin) => pin.enabled).toList();
     if (pins.isEmpty) return;
@@ -185,7 +341,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     if (reviewedPin != null && !identical(pins.singleOrNull, reviewedPin)) {
       return;
     }
-    final previous = _items;
+    final previous = fallback ?? _items;
     widget.onCatalogChanged?.call(null);
     setState(() {
       _loading = true;
@@ -219,10 +375,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         }
       }
       if (!active()) return;
-      if (warnings.isNotEmpty) {
+      final failed = {for (final warning in warnings) warning.pin};
+      if (failed.isNotEmpty) {
         // Keep previously reviewed names useful during an outage. Only a
         // fresh index may offer installs, artwork or updates for that pin.
-        final failed = {for (final warning in warnings) warning.pin};
         collected.addAll(
           previous.where(
             (item) =>
@@ -232,8 +388,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           ),
         );
       }
+      final items = await _distinct(collected, failed, active);
+      if (!active()) return;
       setState(() {
-        _items = collected;
+        _items = items;
         _warnings = warnings;
         // Retained names from failed pins are still read-only via _warnings.
         _rejected.clear();
@@ -252,6 +410,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
 
   Future<void> _load({bool restore = false}) async {
     final generation = ++_generation;
+    final previous = _items;
     if (mounted) {
       setState(() {
         _loading = true;
@@ -293,7 +452,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         _loading = false;
       });
       if (!restored && _directory.pins.any((pin) => pin.enabled)) {
-        await _refresh();
+        await _refresh(fallback: previous);
       }
     } catch (_) {
       if (!mounted || generation != _generation) return;
@@ -308,7 +467,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     final Object store = _backend;
     if (store is! RepositoryPolicyStore ||
         !_items.contains(item) ||
-        !_directory.active(item.repository)) {
+        !_canUse(item, reviewOnly: true)) {
       return;
     }
     final active = _currentReview();
@@ -578,7 +737,11 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
   }
 
   Future<void> _remove(AvailableSourceItem row, InstalledSource item) async {
-    if (_busy || item.repository != row.repository.url) return;
+    if (_busy ||
+        item.repository != row.repository.url ||
+        !_canUse(row, reviewOnly: true)) {
+      return;
+    }
     final current = _currentReview();
     setState(() => _removing = row);
     try {
@@ -590,7 +753,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         active: () =>
             current() &&
             identical(_removing, row) &&
-            _directory.active(row.repository) &&
+            _canUse(row, reviewOnly: true) &&
             _registry.allows(row.entry.requiresAdultAccess),
       );
     } finally {
@@ -628,6 +791,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             if (pin.enabled) pin,
         };
         final stalePins = {for (final warning in _warnings) warning.pin};
+        final partialPins = {
+          for (final pin in enabledPins)
+            if (_reviewed && pin.partial && !stalePins.contains(pin)) pin,
+        };
         final languages = <String>{};
         var hidden = 0;
         final updates = <AvailableSourceItem>[];
@@ -685,7 +852,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         Widget row(AvailableSourceItem item) {
           final entry = item.entry;
           final current = _registry.find(entry.id);
-          final stale = stalePins.contains(item.repository);
+          final stale = entry.cachedOnly || stalePins.contains(item.repository);
           final hasUpdate =
               !stale &&
               FindRepositoryUpdates.eligible(
@@ -804,6 +971,11 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(item.repository.name, style: theme.textTheme.labelSmall),
+                if (stale)
+                  Text(
+                    s.sourceHealthUnavailable,
+                    style: theme.textTheme.labelSmall,
+                  ),
                 if (isInstalled)
                   Text(
                     s.installed,
@@ -840,7 +1012,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 ...sourcePackageLabels(context, entry.language, entry.version),
               ],
             ),
-            action: current != null && !otherRepository && !busy
+            action: current != null && !otherRepository && !busy && !stale
                 ? Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
@@ -940,15 +1112,14 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: Space.sm),
-              child: Card(
-                color: colors.errorContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    warning,
-                    style: TextStyle(color: colors.onErrorContainer),
-                  ),
-                ),
+              child: SourceInstallError(warning),
+            ),
+          for (final pin in partialPins)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.sm),
+              child: SourceInstallError(
+                s.sourceInstallPartial(pin.name),
+                retry: _busy ? null : _refresh,
               ),
             ),
           if (updates.isNotEmpty) ...[
@@ -1008,6 +1179,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               !_loading &&
               !_directoryFailed &&
               (_warnings.isEmpty || _filters.active) &&
+              (partialPins.isEmpty || _filters.active || query.isNotEmpty) &&
               (hidden == 0 || languages.isNotEmpty || _filters.active)) ...[
             SourceListEmpty(
               _filters.active

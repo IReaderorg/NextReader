@@ -12,6 +12,8 @@ final class RepositoryPin {
     this.enabled = true,
     this.checkedAt,
     this.count,
+    this.indexCount = 1,
+    this.partial = false,
   }) : name = name.trim(),
        url = indexUrl(url.trim()) {
     if (this.name.isEmpty ||
@@ -21,7 +23,10 @@ final class RepositoryPin {
       throw const SourceFailure(SourceIssue.repoName);
     }
     if ((checkedAt == null) != (count == null) ||
-        count != null && (count! < 0 || count! > 500)) {
+        indexCount < 1 ||
+        indexCount > 4 ||
+        checkedAt == null && (indexCount != 1 || partial) ||
+        count != null && (count! < 0 || count! > 500 * indexCount)) {
       throw const SourceFailure(SourceIssue.repoRead);
     }
   }
@@ -31,6 +36,8 @@ final class RepositoryPin {
   final bool enabled;
   final DateTime? checkedAt;
   final int? count;
+  final int indexCount;
+  final bool partial;
 
   static Uri indexUrl(String input) {
     const problem = SourceFailure(SourceIssue.invalidLink);
@@ -50,13 +57,15 @@ final class RepositoryPin {
     }
   }
 
-  RepositoryPin _change({bool? enabled, String? name, int? count}) =>
+  RepositoryPin _change({bool? enabled, String? name, WasmRepoIndex? index}) =>
       RepositoryPin(
         name: name ?? this.name,
         url: url.toString(),
         enabled: enabled ?? this.enabled,
-        checkedAt: count == null ? checkedAt : DateTime.now().toUtc(),
-        count: count ?? this.count,
+        checkedAt: index == null ? checkedAt : DateTime.now().toUtc(),
+        count: index?.current.length ?? count,
+        indexCount: index?.indexCount ?? indexCount,
+        partial: index?.partial ?? partial,
       );
 }
 
@@ -172,7 +181,7 @@ final class RepositoryDirectory {
       if (!active(pin)) {
         throw const SourceFailure(SourceIssue.repoChanged);
       }
-      final updated = pin._change(count: index.current.length);
+      final updated = pin._change(index: index);
       await _replace(pin, updated);
       return (pin: updated, index: index);
     } finally {

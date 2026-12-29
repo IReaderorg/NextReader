@@ -35,6 +35,8 @@ final class RepositoryPreferences implements RepositoryStore {
               url: row['url'] as String,
               enabled: row['enabled'] as bool,
               count: row['count'] as int?,
+              indexCount: row['indexCount'] as int? ?? 1,
+              partial: row['partial'] as bool? ?? false,
               checkedAt: checked == null
                   ? null
                   : DateTime.fromMillisecondsSinceEpoch(checked, isUtc: true),
@@ -66,6 +68,8 @@ final class RepositoryPreferences implements RepositoryStore {
             if (pin.checkedAt != null)
               'checked': pin.checkedAt!.millisecondsSinceEpoch,
             if (pin.count != null) 'count': pin.count,
+            if (pin.indexCount != 1) 'indexCount': pin.indexCount,
+            if (pin.partial) 'partial': true,
           },
       ]);
       if (await preferences.setString(key, raw)) return;

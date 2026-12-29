@@ -235,6 +235,8 @@ RESPONSE_DEFAULTS = {
         "level": "1", "levelTitle": "''", "xp": "0", "xpToNextLevel": "0", "tier": "''",
     },
     "ReadingPreferences": {"savedModels": "const <SavedTranslationModel>[]"},
+    "RepositoryReview": {"indexCount": "1", "partial": "false"},
+    "RepositoryRelease": {"cachedOnly": "false"},
 }
 
 

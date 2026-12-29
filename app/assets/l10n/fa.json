@@ -4444,6 +4444,7 @@
   "sourceInstall.approveLocal": "تأیید و نصب ‎.wasm",
   "sourceInstall.available": "منابع موجود ({0})",
   "sourceInstall.namedCount": "{0} ({1})",
+  "sourceInstall.partial": "برخی از منابع {0} به‌روز نشدند. برای به‌روزرسانی فهرست دوباره تلاش کنید.",
   "sourceInstall.hidden": {
     "one": "در بخش امنیت و حریم خصوصی، {0} منبع ویژهٔ بزرگسالان پنهان شده است.",
     "other": "در بخش امنیت و حریم خصوصی، {0} منبع ویژهٔ بزرگسالان پنهان شده‌اند."

@@ -59,6 +59,12 @@
     "fa": "{0} ({1})",
     "ar": "{0} ({1})"
   },
+  "sourceInstall.partial": {
+    "en": "Some sources in {0} could not be refreshed. Try again to update the list.",
+    "es": "No se pudieron actualizar todas las fuentes de {0}. Vuelve a intentarlo para actualizar la lista.",
+    "fa": "برخی از منابع {0} به‌روز نشدند. برای به‌روزرسانی فهرست دوباره تلاش کنید.",
+    "ar": "تعذّر تحديث بعض المصادر في {0}. حاول مجددًا لتحديث القائمة."
+  },
   "sourceInstall.hidden": {
     "en": {
       "one": "{0} 18+ source is hidden in Security & privacy.",

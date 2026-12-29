@@ -32,10 +32,12 @@ struct Offer<'a> {
 }
 
 impl Offer<'_> {
-    fn view(&self) -> RepositoryRelease {
+    fn view(&self, child_url: Option<&str>) -> RepositoryRelease {
         let entry = &self.row.entry;
         RepositoryRelease {
             release: self.token.clone(),
+            cached_only: false,
+            child_index_url: child_url.map(str::to_owned),
             id: entry.id.clone(),
             name: entry.name.clone(),
             lang: entry.lang.clone(),
@@ -158,7 +160,7 @@ fn offers<'a>(
         // The random index nonce scopes the exact reviewed row, policy and
         // browser session. Bind installation and dependency state as well.
         let token = sha256_hex(
-            &serde_json::to_vec(&(&index.nonce, number, current, rollback, &dependencies))
+            &serde_json::to_vec(&(&index.nonce, id, number, current, rollback, &dependencies))
                 .map_err(|_| INVALID)?,
         );
         let plan = if legacy || held || older {
@@ -198,7 +200,7 @@ fn preview(
     dir: &str,
     index: &fetch::Index,
     legacy: bool,
-) -> Result<(RepositoryReview, Vec<u8>), String> {
+) -> Result<(RepositoryReview, Vec<Vec<u8>>), String> {
     if !index.policy.managed() {
         let primary = super::validate_public_https_url(&index.policy.url).map_err(|_| INVALID)?;
         let v1 = parse_repository_index(&index.bytes, false).map_err(|_| INVALID)?;
@@ -213,33 +215,72 @@ fn preview(
             return Err("repository.legacy".into());
         }
     }
-    let catalog = releases::parse(&index.bytes, &index.policy.url)?;
     let registry = SourceInstaller::new(dir)
         .dependency_snapshot()
         .map_err(|_| STORAGE)?;
-    let offers = offers(index, &catalog.rows, &registry)?;
-    let mut sources = Vec::new();
-    for offer in &offers {
-        if !offer.previous
-            && offer.row.entry.abi == ABI_VERSION
-            && (!legacy || (offer.compatible && !offer.held && offer.plan.is_empty()))
-        {
-            sources.push(offer.row.preview_entry()?);
-        }
-    }
-    let projection = serde_json::to_vec(&serde_json::json!({
-        "repo_version": 1, "name": catalog.name, "sources": sources,
-    }))
-    .map_err(|_| INVALID)?;
-    let review = RepositoryReview {
-        name: catalog.name,
+    let mut review = RepositoryReview {
+        name: String::new(),
         channel: index.policy.policy.channel.clone(),
         signed: index.sequence.is_some(),
         unchanged: index.unchanged,
+        index_count: index.index_count(),
+        partial: index.partial(),
         sequence: index.sequence,
-        releases: offers.iter().map(Offer::view).collect(),
+        releases: Vec::new(),
     };
-    Ok((review, projection))
+    let mut projections = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for page in index.pages() {
+        let catalog = releases::parse(page.raw, &index.policy.url)?;
+        if projections.is_empty() {
+            review.name.clone_from(&catalog.name);
+        }
+        let choices = offers(index, &catalog.rows, &registry)?;
+        if page.cached_only {
+            // A moved identity may already have arrived from another page.
+            // Never issue a receipt, dependency plan or artwork grant for a
+            // stale row, even if an old package happens to be installed.
+            for offer in choices {
+                if offer.previous || !seen.insert(offer.row.entry.id.to_ascii_lowercase()) {
+                    continue;
+                }
+                let mut row = offer.view(page.child_url);
+                row.release.clear();
+                // Removing a stale plan must not remove its age restriction.
+                row.nsfw |= row.dependency_plan.iter().any(|member| member.nsfw);
+                row.dependency_plan.clear();
+                row.screenshots.clear();
+                row.icon_url = None;
+                row.compatible = false;
+                row.cached_only = true;
+                review.releases.push(row);
+            }
+            continue;
+        }
+        seen.extend(
+            catalog
+                .rows
+                .iter()
+                .map(|row| row.entry.id.to_ascii_lowercase()),
+        );
+        let mut sources = Vec::new();
+        for offer in choices {
+            if !offer.previous
+                && offer.row.entry.abi == ABI_VERSION
+                && (!legacy || (offer.compatible && !offer.held && offer.plan.is_empty()))
+            {
+                sources.push(offer.row.preview_entry()?);
+            }
+            review.releases.push(offer.view(page.child_url));
+        }
+        projections.push(
+            serde_json::to_vec(&serde_json::json!({
+                "repo_version": 1, "name": catalog.name, "sources": sources,
+            }))
+            .map_err(|_| INVALID)?,
+        );
+    }
+    Ok((review, projections))
 }
 
 /// Existing v1 clients keep their original index rules unless the user has
@@ -247,7 +288,11 @@ fn preview(
 pub fn catalog(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
     fetch::for_review(dir, url)?.review(dir, |index| {
         if !index.policy.managed() {
-            return Ok(index.bytes.to_vec());
+            return Ok(index
+                .pages()
+                .filter(|page| !page.cached_only)
+                .map(|page| page.raw.to_vec())
+                .collect());
         }
         let _guard = source_guard();
         preview(dir, index, true).map(|(_, bytes)| bytes)
@@ -255,8 +300,15 @@ pub fn catalog(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
 }
 
 pub fn review(dir: &str, url: &str) -> Result<RepositoryReview, String> {
+    review_pending(dir, fetch::for_review(dir, url)?)
+}
+
+pub(super) fn review_pending(
+    dir: &str,
+    pending: fetch::Pending,
+) -> Result<RepositoryReview, String> {
     let mut result = None;
-    fetch::for_review(dir, url)?.review(dir, |index| {
+    pending.review(dir, |index| {
         let _guard = source_guard();
         let (review, projection) = preview(dir, index, false)?;
         result = Some(review);
@@ -277,13 +329,27 @@ fn selected<T>(
         return Err(STALE.into());
     }
     let index = fetch::current(dir, url)?;
-    let catalog = releases::parse(&index.bytes, &index.policy.url)?;
     let registry = SourceInstaller::new(dir)
         .dependency_snapshot()
         .map_err(|_| STORAGE)?;
-    let offers = offers(&index, &catalog.rows, &registry)?;
-    let offer = offers.iter().find(|o| o.token == release).ok_or(STALE)?;
-    apply(offer, &index.policy.url)
+    for page in index.pages() {
+        if page.cached_only {
+            continue;
+        }
+        let catalog = releases::parse(page.raw, &index.policy.url)?;
+        let choices = offers(&index, &catalog.rows, &registry)?;
+        if let Some(offer) = choices.iter().find(|o| o.token == release) {
+            return apply(offer, &index.policy.url);
+        }
+    }
+    Err(STALE.into())
+}
+
+#[cfg(test)]
+pub(super) fn selected_id(dir: &str, url: &str, token: &str) -> Result<(String, String), String> {
+    selected(dir, url, token, |offer, primary| {
+        Ok((offer.row.entry.id.clone(), primary.to_owned()))
+    })
 }
 
 pub fn screenshot(dir: &str, url: &str, release: &str, index: u32) -> Result<Vec<u8>, String> {
@@ -580,8 +646,8 @@ fn root_slashes_preserve_dependency_updates_and_exact_rollback_grants() {
     let offers_for = |rows: &[Release]| {
         let choices = offers(&index, rows, &snapshot).expect("review");
         assert_eq!(choices.len(), 2);
-        let update = choices[0].view();
-        let rollback = choices[1].view();
+        let update = choices[0].view(None);
+        let rollback = choices[1].view(None);
         assert_eq!((update.version, update.previous), (3, false));
         assert_eq!((rollback.version, rollback.previous), (1, true));
         assert_eq!(

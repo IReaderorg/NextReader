@@ -27,14 +27,29 @@ pub struct RepositoryReview {
     pub channel: String,
     pub signed: bool,
     pub unchanged: bool,
+    #[serde(default = "single_index")]
+    pub index_count: u32,
+    #[serde(default)]
+    pub partial: bool,
     pub sequence: Option<i64>,
     pub releases: Vec<RepositoryRelease>,
+}
+
+fn single_index() -> u32 {
+    1
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepositoryRelease {
     pub release: String,
+    /// Old metadata retained for display after a child refresh failed.
+    /// It never carries an installation or artwork receipt.
+    #[serde(default)]
+    pub cached_only: bool,
+    /// Contributing index for matching a separately pinned copy. Installation
+    /// authority remains with the parent that issued this release handle.
+    pub child_index_url: Option<String>,
     pub id: String,
     pub name: String,
     pub lang: String,

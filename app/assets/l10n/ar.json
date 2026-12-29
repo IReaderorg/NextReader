@@ -4574,6 +4574,7 @@
   "sourceInstall.approveLocal": "موافقة وتثبيت ملف ‎.wasm",
   "sourceInstall.available": "المصادر المتاحة ({0})",
   "sourceInstall.namedCount": "{0} ({1})",
+  "sourceInstall.partial": "تعذّر تحديث بعض المصادر في {0}. حاول مجددًا لتحديث القائمة.",
   "sourceInstall.hidden": {
     "one": "يخفي قسم الأمان والخصوصية مصدرًا واحدًا للبالغين.",
     "two": "يخفي قسم الأمان والخصوصية مصدرين للبالغين.",

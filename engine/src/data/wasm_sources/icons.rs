@@ -97,7 +97,7 @@ pub(super) fn clear_reviews(dir: &str) {
 pub(super) fn review(
     dir: &str,
     url: &str,
-    project: impl FnOnce() -> Result<Vec<u8>, String>,
+    project: impl FnOnce() -> Result<Vec<Vec<u8>>, String>,
     publish: impl FnOnce() -> Result<(), String>,
 ) -> Result<super::WasmRepoIndex, String> {
     let key = scope(dir, url).ok_or(CONFLICT)?;
@@ -108,9 +108,20 @@ pub(super) fn review(
         .iter()
         .find(|row| row.scope == key)
         .cloned();
-    let raw = project()?;
-    let (index, icons) = parse_repository_with_icons(&raw, url)?;
-    let index = super::map_index(index, &raw)?;
+    let pages = project()?;
+    if pages.len() > 1 + omnira_source_host::repository::index_groups::MAX_CHILDREN {
+        return Err(CONFLICT.into());
+    }
+    let mut pages = pages.into_iter().map(|raw| {
+        let (parsed, icons) = parse_repository_with_icons(&raw, url)?;
+        super::map_index(parsed, &raw).map(|mapped| (mapped, icons))
+    });
+    let (mut index, mut icons) = pages.next().ok_or(CONFLICT)??;
+    for next in pages {
+        let (part, artwork) = next?;
+        index.sources.extend(part.sources);
+        icons.extend(artwork);
+    }
 
     // Keep the last good review usable until both projections have passed.
     let _guard = super::source_write_guard();

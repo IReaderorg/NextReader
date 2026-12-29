@@ -29,6 +29,11 @@ extension SourceInstallStrings on AppStrings {
     '{0} ({1})',
     [name, formatNumber(count)],
   );
+  String sourceInstallPartial(String name) => _text(
+    'sourceInstall.partial',
+    'Some sources in {0} could not be refreshed. Try again to update the list.',
+    [name],
+  );
   String sourceInstallHidden(int count) =>
       _plural('sourceInstall.hidden', count, const {
         'one': '{0} 18+ source is hidden in Security & privacy.',

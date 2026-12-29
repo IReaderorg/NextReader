@@ -12,6 +12,7 @@ import '../../domain/repositories/releases.dart';
 import '../../domain/repositories/updates.dart';
 import '../../domain/source.dart';
 import '../shared.dart';
+import '../source_install_controls.dart';
 import 'actions.dart';
 import 'editor.dart';
 import 'release_policy.dart';
@@ -63,6 +64,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
 
   Future<void> _refresh(RepositoryPin pin) async {
     if (_checking != null) return;
+    final previous = _report;
     setState(() {
       _checking = pin;
       _report = null;
@@ -74,6 +76,9 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     } catch (error) {
       if (mounted && directory.active(pin)) {
         _failure = (pin: pin, issue: SourceFailure.reason(error));
+        if (previous != null && identical(previous.pin, pin)) {
+          _report = (pin: pin, index: previous.index.retained());
+        }
       }
     } finally {
       if (mounted) setState(() => _checking = null);
@@ -83,8 +88,13 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   Future<void> _open(RepositoryPin pin, [WasmRepoIndex? index]) async {
     if (!directory.active(pin)) return;
     final result = await widget.review(context, pin.url, index);
-    if (mounted && _report?.pin == pin && _report?.index.review != null) {
-      setState(() => _report = null);
+    if (mounted) {
+      setState(() {
+        _forgetRemoved();
+        if (_report?.pin == pin && _report?.index.review != null) {
+          _report = null;
+        }
+      });
     }
     if (result == true && mounted) {
       notify(context, context.l10n.repositoryInstalled);
@@ -239,9 +249,16 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
           ),
           if (_checking == pin) const LinearProgressIndicator(),
           if (_failure?.pin == pin)
-            Text(
+            SourceInstallError(
               _failure!.issue.label(s),
-              style: TextStyle(color: theme.colorScheme.error),
+              retry: _checking == null && _failure!.issue.canRetry
+                  ? () => _refresh(pin)
+                  : null,
+            )
+          else if (pin.enabled && pin.partial && _checking != pin)
+            SourceInstallError(
+              s.sourceInstallPartial(pin.name),
+              retry: _checking == null ? () => _refresh(pin) : null,
             ),
           if (report != null && report.pin == pin) ..._results(report),
         ],
@@ -262,11 +279,8 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
 
   List<Widget> _results(RepositoryReport report) {
     final s = context.l10n;
-    final visible = WasmRepoIndex(
-      repoVersion: report.index.repoVersion,
-      review: report.index.review,
-      name: report.index.name,
-      sources: report.index.sources
+    final visible = report.index.withSources(
+      report.index.sources
           .where((entry) => widget.registry.allows(entry.requiresAdultAccess))
           .toList(growable: false),
     );
@@ -278,12 +292,13 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     return [
       const SizedBox(height: Space.sm),
       if (report.index.review case final review?) Text(indexSummary(s, review)),
-      Text(
-        updates.isEmpty
-            ? s.repositoryCurrent
-            : s.repositoryReview(updates.length),
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
+      if (updates.isNotEmpty || !report.index.partial)
+        Text(
+          updates.isEmpty
+              ? s.repositoryCurrent
+              : s.repositoryReview(updates.length),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
       for (final update in updates)
         ActionTile(
           icon: Icons.upgrade_rounded,
@@ -295,15 +310,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
           onTap: () {
             final current = widget.registry.find(update.installed.source.id);
             if (identical(current, update.installed)) {
-              _open(
-                report.pin,
-                WasmRepoIndex(
-                  repoVersion: report.index.repoVersion,
-                  review: report.index.review,
-                  name: report.index.name,
-                  sources: [update.entry],
-                ),
-              );
+              _open(report.pin, report.index.withSources([update.entry]));
             } else {
               notify(context, context.l10n.repositoryChanged);
             }

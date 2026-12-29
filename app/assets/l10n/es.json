@@ -4496,6 +4496,7 @@
   "sourceInstall.approveLocal": "Aprobar e instalar .wasm",
   "sourceInstall.available": "Fuentes disponibles ({0})",
   "sourceInstall.namedCount": "{0} ({1})",
+  "sourceInstall.partial": "No se pudieron actualizar todas las fuentes de {0}. Vuelve a intentarlo para actualizar la lista.",
   "sourceInstall.hidden": {
     "one": "Seguridad y privacidad oculta {0} fuente para mayores de 18 años.",
     "other": "Seguridad y privacidad oculta {0} fuentes para mayores de 18 años."
