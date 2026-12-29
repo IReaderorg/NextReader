@@ -41,6 +41,24 @@
     "fa": "فهرست پخش",
     "ar": "قائمة التشغيل"
   },
+  "video.autoCaptions": {
+    "en": "Automatic subtitles for new videos",
+    "es": "Subtítulos automáticos para vídeos nuevos",
+    "fa": "زیرنویس خودکار برای ویدیوهای جدید",
+    "ar": "ترجمة تلقائية للفيديوهات الجديدة"
+  },
+  "video.searchProvider": {
+    "en": "Search {0}",
+    "es": "Buscar en {0}",
+    "fa": "جست‌وجو در {0}",
+    "ar": "البحث في {0}"
+  },
+  "video.searchConsent": {
+    "en": "Search for subtitles and load a matching preferred language? The service receives the title ID and episode number. These sites may receive your IP address.\n\n{0}",
+    "es": "¿Buscar subtítulos y cargar los que coincidan con tu idioma preferido? El servicio recibirá el identificador del título y el número de episodio. Estos sitios podrían recibir tu dirección IP.\n\n{0}",
+    "fa": "زیرنویس‌ها جست‌وجو و در صورت وجود به زبان دلخواهتان بارگیری شوند؟ سرویس، شناسهٔ عنوان و شمارهٔ قسمت را دریافت می‌کند. این سایت‌ها ممکن است نشانی IP شما را دریافت کنند.\n\n{0}",
+    "ar": "هل تريد البحث عن ترجمة وتحميلها إذا توفرت بلغتك المفضلة؟ ستتلقى الخدمة معرّف العنوان ورقم الحلقة. قد تتلقى هذه المواقع عنوان IP الخاص بك.\n\n{0}"
+  },
   "video.captions": {
     "en": "Subtitles",
     "es": "Subtítulos",

@@ -105,21 +105,41 @@ class EngineSubtitles implements SubtitleReader {
           ticket: ticket,
           operationId: id,
         );
-        return (
-          truncated: page.truncated,
-          tracks: List<SubtitleOption>.unmodifiable([
-            for (final item in page.items)
-              (
-                id: item.id,
-                title: item.title,
-                language: item.language,
-                extractor: item.extractor,
-                origins: List<String>.unmodifiable(item.origins),
-              ),
-          ]),
-        );
+        return _options(page);
       });
 
+  @override
+  AttachmentRequest<SubtitleOptions> discover(
+    String ticket,
+    SubtitleOption provider, {
+    required bool Function() approved,
+  }) => _request(ticket, (id) async {
+    if (!provider.provider || !approved()) throw StateError('video.permission');
+    final page = await api.videoDiscoverCaptions(
+      ticket: ticket,
+      operationId: id,
+      providerId: provider.id,
+      approvedOrigins: provider.origins,
+      consent: true,
+    );
+    if (!approved()) throw StateError('video.stale');
+    return _options(page);
+  });
+
+  static SubtitleOptions _options(wire.AttachmentCatalog page) => (
+    truncated: page.truncated,
+    tracks: List<SubtitleOption>.unmodifiable([
+      for (final item in page.items)
+        (
+          provider: item.kind == 'subtitle_provider',
+          id: item.id,
+          title: item.title,
+          language: item.language,
+          extractor: item.extractor,
+          origins: List<String>.unmodifiable(item.origins),
+        ),
+    ]),
+  );
   @override
   AttachmentRequest<List<SubtitleCue>> loadAlternative(
     String ticket,

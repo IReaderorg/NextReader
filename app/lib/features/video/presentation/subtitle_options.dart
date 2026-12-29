@@ -470,7 +470,12 @@ class _SubtitlePanelState extends State<SubtitlePanel>
       final choices = await request.result;
       if (_current(generation)) setState(() => _choices = choices);
     } catch (_) {
-      if (_current(generation)) setState(() => _failed = true);
+      if (_current(generation)) {
+        setState(() {
+          _choices = null;
+          _failed = true;
+        });
+      }
     } finally {
       if (_current(generation)) {
         _cancel = null;
@@ -514,8 +519,12 @@ class _SubtitlePanelState extends State<SubtitlePanel>
           final item = choices.tracks[index - 1];
           final detail = [?item.language, ?item.extractor].join(' · ');
           return ListTile(
-            leading: const Icon(Icons.subtitles_outlined),
-            title: Text(item.title),
+            leading: Icon(
+              item.provider ? Icons.search : Icons.subtitles_outlined,
+            ),
+            title: Text(
+              item.provider ? s.videoSearchProvider(item.title) : item.title,
+            ),
             subtitle: detail.isEmpty ? null : Text(detail),
             onTap: () => Navigator.pop(context, item),
           );
@@ -523,6 +532,59 @@ class _SubtitlePanelState extends State<SubtitlePanel>
       ),
     );
     if (!mounted || choice == null || !canChoose()) return;
+    if (choice.provider) {
+      final approved = await confirmReaderAction(
+        context,
+        s.videoSearchProvider(choice.title),
+        s.videoSearchConsent(choice.origins.join('\n')),
+        action: s.search,
+        onRoute: (dialog) => _review = dialog,
+      );
+      if (!mounted || generation != _generation) return;
+      _review = null;
+      if (!approved || !canChoose()) return;
+      setState(() => _loading = true);
+      SubtitleOptions? found;
+      try {
+        final request = controls._reader.discover(
+          ticket,
+          choice,
+          approved: canChoose,
+        );
+        _cancel = request.cancel;
+        found = await request.result;
+      } catch (_) {
+        if (mounted && canChoose()) notify(context, s.videoLoadTrackFailure);
+      } finally {
+        if (mounted && _generation == generation) {
+          _cancel = null;
+          setState(() => _loading = false);
+        }
+      }
+      if (!mounted || !canChoose() || found == null) return;
+      final preferred = controls.preferredTrack(context, [
+        for (final row in found.tracks) row.language ?? row.title,
+      ]);
+      // Refresh the combined list from the ticket, including earlier searches.
+      setState(() => _loading = true);
+      await _readOptions(generation, ticket);
+      if (!mounted || !active() || controls._loadId != track) return;
+      if (preferred == null || controls.cues.isNotEmpty) {
+        if (_choices case final combined?) await _choose(combined);
+        return;
+      }
+      await _loadOption(ticket, found.tracks[preferred], generation, active);
+      return;
+    }
+    await _loadOption(ticket, choice, generation, active);
+  }
+
+  Future<void> _loadOption(
+    String ticket,
+    SubtitleOption choice,
+    int generation,
+    bool Function() active,
+  ) async {
     await widget.controls._load(
       lease: widget.lease,
       index: -1,

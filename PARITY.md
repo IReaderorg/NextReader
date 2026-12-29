@@ -42,6 +42,8 @@ The approved [Glacier mark](branding/omnira.svg) uses royal blue and sky blue on
 
 ## Reader and media changes · unverified
 
+- The video player tries English on new videos by default. The subtitle panel can remember a different language or Off. Independent CineStream lookups require a configured service and a separate search approval. The reader keeps the current track when a search fails. Automatic selection skips private playback. Live provider coverage, Wyzie credentials and physical rendering remain open.
+
 - A slow [chapter lookup](app/lib/features/reader/presentation/chapter_opening.dart) offers Cancel, Back and Escape. Cancellation ignores late results even when the read cannot stop. The [reader](app/lib/features/reader/presentation/reader_page.dart) (R2, 22) hides its bars during loading and preserves their previous visibility on success or failure. Back remains reachable alongside Retry. Recheck rapid chapter changes and Back during loading.
 - Book details omit the redundant Online label and refresh offline availability after reading. Opening a stored chapter uses SQLite before the provider. Unsaved previews stay temporary.
 - The Library adds optional media layouts and local resume information. [Installed](app/lib/features/sources/presentation/sources_page.dart) and [Available](app/lib/features/sources/presentation/available_sources_view.dart) (S1–S2, 11–12) filter by declared type, language and status. Installed also uses recorded health. [Source Report](app/lib/features/sources/presentation/source_report_sheet.dart) shows WASM identity and version in place of legacy package fields. Report as broken opens the issue tracker without posting. End-to-end and accessibility checks remain open.

@@ -83,6 +83,14 @@ Omnira ships without built-in sources or repositories. Skip this section if you 
 
 Publisher-marked 18+ entries are hidden by default. [Security & Privacy](docs/privacy.md) explains **Show NSFW Content** and **Adult Content Lock**. Hiding a source leaves previously saved books on the device.
 
+### Choose video subtitles
+
+Open **Subtitles → Automatic subtitles for new videos** to choose a language or **Off**. English is the initial preference. Omnira checks the video's supplied tracks and embedded text tracks. A manual choice takes priority for the current video.
+
+To search separately with CineStream v11 and a compatible Omnira build, open **Source settings → Playback service 1** or **Playback service 2**. Enter a trusted public HTTPS Stremio manifest ending in `/manifest.json` that advertises subtitles. If it serves files from another site, review that HTTPS origin under **Media and subtitle sites**. Leave credentials and tokens out.
+
+Start the movie or episode, open **Subtitles → Other subtitles**, choose the service and review the search. The service receives the title ID and episode coordinates. With no active track, a matching language loads automatically. You can also choose a returned track or a local subtitle file.
+
 ### Keep chapters offline
 
 **Add to library** saves a linked book’s table of contents. Choose **Download all** or select individual chapters to save the text. Check for **Offline** beside a chapter before disconnecting.

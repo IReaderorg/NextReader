@@ -187,6 +187,7 @@ class ReadingPreferences extends ChangeNotifier {
     bilingualLayout = parent.bilingualLayout;
     _imageReadingMode = parent.imageReadingDefault;
     _captionDefaults = parent._captionDefaults;
+    _captionLanguage = parent.captionLanguage;
     showHistoryTab = parent.showHistoryTab;
     maxPerformanceMode = parent.maxPerformanceMode;
     thumbnailQuality = parent.thumbnailQuality;
@@ -596,6 +597,36 @@ class ReadingPreferences extends ChangeNotifier {
   String get captionSize => _captionDefaults.$1;
   String get captionContrast => _captionDefaults.$2;
   bool _savingCaptionDefaults = false;
+
+  // Save only the language, never the provider, title or track identity.
+  static const _captionLanguageKey = 'captionLanguage.v1';
+  late String _captionLanguage = switch (_store?.get(_captionLanguageKey)) {
+    '' => '',
+    String tag => AppStrings.localeFor(tag)?.toLanguageTag() ?? 'en',
+    _ => 'en',
+  };
+  String get captionLanguage => _captionLanguage;
+  bool _savingCaptionLanguage = false;
+
+  Future<void> saveCaptionLanguage(String tag) async {
+    if (incognito || _savingCaptionLanguage) {
+      throw StateError('Cannot save the subtitle language right now.');
+    }
+    if (tag.isNotEmpty && AppStrings.localeFor(tag)?.toLanguageTag() != tag) {
+      throw ArgumentError('Invalid subtitle language.');
+    }
+    if (tag == _captionLanguage) return;
+    _savingCaptionLanguage = true;
+    try {
+      if (await _store?.setString(_captionLanguageKey, tag) == false) {
+        throw StateError('Could not save subtitle language.');
+      }
+      _captionLanguage = tag;
+      notifyListeners();
+    } finally {
+      _savingCaptionLanguage = false;
+    }
+  }
 
   Future<void> saveCaptionDefaults({
     required String size,

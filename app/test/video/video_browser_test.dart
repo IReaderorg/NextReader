@@ -146,6 +146,29 @@ void main() {
     },
   );
 
+  testWidgets(
+    'automatic subtitle selection uses embedded language before the display label',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+      final html = playerDocument(tester.element(find.byType(Scaffold)), null)
+          .replaceFirst('</body>', '''<script>
+          document.getElementById('video').addTextTrack('subtitles', 'SDH', 'es-MX');
+        </script></body>''');
+      Future<List<String>?> names(int slot) => tester.runAsync(
+        () => _probe(
+          html,
+          'omnira.text:1:',
+          request: jsonEncode({
+            'action': 'embedded',
+            'value': {'id': 1, 'slot': slot, 'item': 0, 'sequence': 0},
+          }),
+        ),
+      );
+      expect(await names(-1), ['omnira.text:1:["SDH"]']);
+      expect(await names(-3), ['omnira.text:1:["es-MX"]']);
+    },
+  );
+
   testWidgets('sandboxed personal player answers a timing request', (
     tester,
   ) async {

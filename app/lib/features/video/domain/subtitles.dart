@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../../sources/domain/source_attachments.dart' show AttachmentRequest;
 
 typedef SubtitleOption = ({
+  bool provider,
   String id,
   String title,
   String? language,
@@ -28,6 +29,11 @@ abstract interface class SubtitleReader {
   Future<List<SubtitleCue>?> pick();
   Future<List<SubtitleCue>> source(String ticket, int index);
   AttachmentRequest<SubtitleOptions> alternatives(String ticket);
+  AttachmentRequest<SubtitleOptions> discover(
+    String ticket,
+    SubtitleOption provider, {
+    required bool Function() approved,
+  });
   AttachmentRequest<List<SubtitleCue>> loadAlternative(
     String ticket,
     SubtitleOption choice, {

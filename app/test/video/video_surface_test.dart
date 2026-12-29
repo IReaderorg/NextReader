@@ -1767,6 +1767,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
+    await tap(s.videoAutoCaptions);
+    await tap(s.languageName('es'));
+    expect(reading.captionLanguage, 'es');
+    expect(
+      captions.preferredTrack(tester.element(find.byType(SubtitlePanel)), [
+        'en',
+        'es-MX',
+      ]),
+      1,
+    );
     await tap(s.appearance);
     await tap(s.listeningCaptionLarge);
     await tap(s.listeningCaptionYellow);
@@ -1788,6 +1798,7 @@ void main() {
     await store.reload();
     final reopened = ReadingPreferences(store, restoreFont: false);
     addTearDown(reopened.dispose);
+    expect(reopened.captionLanguage, 'es');
     expect(
       (reopened.captionSize, reopened.captionContrast),
       ('large', 'yellow'),
@@ -1799,9 +1810,22 @@ void main() {
         child: const MaterialApp(home: VideoPlayerPage.local()),
       ),
     );
-    decoder().onReady(send);
+    final slots = <int>[];
+    final player = decoder();
+    player.onReady((raw) async {
+      await send(raw);
+      final message = jsonDecode(raw) as Map<String, dynamic>;
+      if (message['action'] != 'embedded') return;
+      final value = message['value'] as Map<String, dynamic>;
+      final slot = value['slot'] as int;
+      slots.add(slot);
+      if (slot == -3) player.onText('${value['id']}:["en","es-MX"]');
+      player.onText('${value['id']}:end');
+    });
+    player.onItem();
     await tester.pump();
     expect(styles, [chosen]);
+    expect(slots, [-3, 1]);
   });
 
   testWidgets(

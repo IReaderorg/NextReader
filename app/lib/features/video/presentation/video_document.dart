@@ -1580,8 +1580,9 @@ const _mediaScript = r'''
       return;
     }
     const list = textTracks();
-    if (slot === -1) {
-      publish(JSON.stringify(list.map(t => (t.label || t.language || '').slice(0, 128))));
+    if (slot === -1 || slot === -3) {
+      const name = t => slot === -3 ? t.language || t.label : t.label || t.language;
+      publish(JSON.stringify(list.map(t => (name(t) || '').slice(0, 128))));
       publish('end');
       return;
     }

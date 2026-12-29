@@ -4,16 +4,23 @@ Future<void> showLanguagePicker(
   BuildContext context, {
   required String selected,
   required FutureOr<void> Function(String tag) onSelected,
+  String? title,
+  String? emptyLabel,
 }) async {
   final current = AppStrings.localeFor(selected)?.toLanguageTag() ?? '';
-  final next = await sheet<String>(context, _LanguagePicker(selected: current));
+  final next = await sheet<String>(
+    context,
+    _LanguagePicker(selected: current, title: title, emptyLabel: emptyLabel),
+  );
   if (next == null || next == current || !context.mounted) return;
   await onSelected(next);
 }
 
 class _LanguagePicker extends StatefulWidget {
-  const _LanguagePicker({required this.selected});
+  const _LanguagePicker({required this.selected, this.title, this.emptyLabel});
   final String selected;
+  final String? title;
+  final String? emptyLabel;
 
   @override
   State<_LanguagePicker> createState() => _LanguagePickerState();
@@ -25,12 +32,15 @@ class _LanguagePickerState extends State<_LanguagePicker> {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
+    String label(String tag) => tag.isEmpty
+        ? widget.emptyLabel ?? strings.system
+        : strings.languageName(tag);
     final languages = ['', ...AppStrings._names.keys]
         .where(
           (tag) =>
               query.isEmpty ||
               tag.toLowerCase().contains(query) ||
-              strings.languageName(tag).toLowerCase().contains(query),
+              label(tag).toLowerCase().contains(query),
         )
         .toList();
     return ListView.builder(
@@ -43,7 +53,7 @@ class _LanguagePickerState extends State<_LanguagePicker> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                strings.appLanguage,
+                widget.title ?? strings.appLanguage,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: Space.md),
@@ -67,7 +77,7 @@ class _LanguagePickerState extends State<_LanguagePicker> {
         final locale = AppStrings.localeFor(tag);
         return ListTile(
           title: Text(
-            strings.languageName(tag),
+            label(tag),
             locale: locale,
             style: locale == null
                 ? null

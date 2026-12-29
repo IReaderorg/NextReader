@@ -198,9 +198,158 @@ class SubtitleControls extends ChangeNotifier {
   bool get visible => _visible && _cues.isNotEmpty;
   bool get _hasTranslation => _completed == _cues.length && _target != null;
 
+  bool _manual = false;
+  int _automatic = 0;
+  bool _loadingAutomatic = false;
+
+  /// Called only after a separate provider lookup has been approved.
+  int? preferredTrack(BuildContext context, List<String> languages) => _match(
+    ReadingScope.maybeOf(context)?.captionLanguage ?? 'en',
+    context.l10n,
+    languages,
+  );
+
+  // Media track labels may use either of the ISO 639-2 codes for a
+  // language in the picker. Keep the original labels for display.
+  static const _trackLanguages = {
+    'ara': 'ar',
+    'ben': 'bn',
+    'chi': 'zh',
+    'deu': 'de',
+    'eng': 'en',
+    'fas': 'fa',
+    'fin': 'fi',
+    'fra': 'fr',
+    'fre': 'fr',
+    'ger': 'de',
+    'hin': 'hi',
+    'hrv': 'hr',
+    'hun': 'hu',
+    'ind': 'id',
+    'ita': 'it',
+    'jpn': 'ja',
+    'kor': 'ko',
+    'mal': 'ml',
+    'may': 'ms',
+    'msa': 'ms',
+    'per': 'fa',
+    'pol': 'pl',
+    'por': 'pt',
+    'ron': 'ro',
+    'rum': 'ro',
+    'rus': 'ru',
+    'sin': 'si',
+    'slk': 'sk',
+    'slo': 'sk',
+    'spa': 'es',
+    'tha': 'th',
+    'tur': 'tr',
+    'ukr': 'uk',
+    'uzb': 'uz',
+    'vie': 'vi',
+    'zho': 'zh',
+  };
+
+  static int? _match(
+    String preferred,
+    AppStrings strings,
+    List<String> labels,
+  ) {
+    if (preferred.isEmpty) return null;
+    final tag = preferred.toLowerCase().replaceAll('_', '-');
+    final language = tag.split('-').first;
+    final name = strings.languageName(preferred).toLowerCase();
+    int? fallback;
+    for (final (index, label) in labels.indexed) {
+      final value = label.trim().toLowerCase().replaceAll('_', '-');
+      if (value == tag) return index;
+      final code = value.split(' (').first;
+      final primary = code.split('-').first;
+      final sameLanguage = (_trackLanguages[primary] ?? primary) == language;
+      // Keep simplified and traditional script choices distinct.
+      final compatible =
+          language != 'zh' ||
+          !code.contains('-') ||
+          AppStrings.localeFor(code.replaceFirst(primary, language)) ==
+              AppStrings.localeFor(tag);
+      if (value == name ||
+          value.startsWith('$name (') ||
+          sameLanguage && compatible) {
+        fallback ??= index;
+      }
+    }
+    return fallback;
+  }
+
+  /// Give the open picker exclusive access to the decoder. An already
+  /// submitted final chunk has to finish before another track can replace it.
+  void manualSelection() {
+    _manual = true;
+    ++_automatic;
+    if (_loadingAutomatic && _working && !_sending) {
+      ++_loadId;
+      _working = _loadingAutomatic = false;
+      _view.cancelText();
+      notifyListeners();
+    }
+  }
+
+  /// Only the existing playback lease and the decoder are eligible here.
+  /// Alternative providers always require their own explicit consent.
+  Future<void> autoSelect({
+    required String preferred,
+    required AppStrings strings,
+    required PlaybackLease? lease,
+    required List<String> languages,
+    required bool Function() current,
+  }) async {
+    if (preferred.isEmpty ||
+        _disposed ||
+        _manual ||
+        _working ||
+        _cues.isNotEmpty ||
+        !_view.ready ||
+        !current()) {
+      return;
+    }
+    final attempt = ++_automatic;
+    final tracks = _view.trackChanges.value;
+    bool valid() =>
+        !_disposed &&
+        !_manual &&
+        attempt == _automatic &&
+        lease?.closing != true &&
+        current();
+    if (!valid()) return;
+    final source = lease == null || _failedSourceTrack != null
+        ? null
+        : _match(preferred, strings, languages);
+    final embedded = source == null
+        ? await _view.trackNames(preferLanguage: true)
+        : const <String>[];
+    bool eligible() =>
+        valid() && (source != null || tracks == _view.trackChanges.value);
+    if (!eligible()) return;
+    final index = source ?? _match(preferred, strings, embedded);
+    if (index == null) return;
+    _loadingAutomatic = true;
+    try {
+      await _load(
+        selecting: eligible,
+        lease: lease,
+        index: source ?? -3 - index,
+        alternativeName: source == null ? embedded[index] : languages[index],
+      );
+    } finally {
+      if (attempt == _automatic) _loadingAutomatic = false;
+    }
+  }
+
   // The downloaded track remains usable across quality switches. Its old
   // index must never be treated as an index in a different rendition.
   void qualityChanged() {
+    ++_automatic;
+    _loadingAutomatic = false;
     ++_editionRevision;
     _forgetFailure();
     pauseTranslation();
@@ -255,6 +404,7 @@ class SubtitleControls extends ChangeNotifier {
   }
 
   void privacyChanged() {
+    manualSelection();
     ++_privacyRevision;
     _forgetFailure();
     _lastPicked = null;
@@ -263,6 +413,8 @@ class SubtitleControls extends ChangeNotifier {
   }
 
   void reset({bool clear = true}) {
+    ++_automatic;
+    _manual = _loadingAutomatic = false;
     ++_revision;
     ++_loadId;
     _stop();
@@ -974,6 +1126,7 @@ class SubtitlePanel extends StatefulWidget {
     final s = context.l10n;
     final theme = Theme.of(context);
     final state = controls;
+    final reading = ReadingScope.maybeOf(context);
     final trackId = state.timingTrack;
     final displayId = state._displayId;
     final busy = state._working || state._applyingTranslation || changingFile;
@@ -1179,6 +1332,44 @@ class SubtitlePanel extends StatefulWidget {
                           },
                   ),
                   ?alternatives,
+                  if (reading != null && canSaveAppearance != null)
+                    ListTile(
+                      leading: const Icon(Icons.language_rounded),
+                      title: Text(s.videoAutoCaptions),
+                      subtitle: Text(
+                        reading.captionLanguage.isEmpty
+                            ? s.off
+                            : s.languageName(reading.captionLanguage),
+                      ),
+                      enabled: !busy,
+                      onTap: busy
+                          ? null
+                          : () => showLanguagePicker(
+                              context,
+                              selected: reading.captionLanguage,
+                              title: s.videoAutoCaptions,
+                              emptyLabel: s.off,
+                              onSelected: (tag) async {
+                                if (!context.mounted ||
+                                    !current() ||
+                                    canSaveAppearance!(context) != true) {
+                                  return;
+                                }
+                                try {
+                                  await reading.saveCaptionLanguage(tag);
+                                } catch (_) {
+                                  if (context.mounted && current()) {
+                                    notify(
+                                      context,
+                                      context
+                                          .l10n
+                                          .listeningCaptionDefaultsFailed,
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                    ),
                 ],
               ),
               const SizedBox(height: Space.md),

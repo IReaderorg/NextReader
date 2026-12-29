@@ -364,9 +364,9 @@ class VideoControls {
 
   Future<int> positionMs() async => (await playbackWindow()).positionMs;
 
-  Future<List<String>> trackNames() async {
+  Future<List<String>> trackNames({bool preferLanguage = false}) async {
     try {
-      final result = await embedded(-1);
+      final result = await embedded(preferLanguage ? -3 : -1);
       if (result.length != 1 || result.single.length > 32768) return const [];
       final tracks = _decodePayload(result.single) as List;
       return tracks.whereType<String>().take(32).toList(growable: false);

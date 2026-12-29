@@ -12,6 +12,8 @@ extension VideoStrings on AppStrings {
   String get videoNext => _text('video.next', 'Next video');
   String get videoPlaylist => _text('video.playlist', 'Playlist');
   String get videoCaptions => _text('video.captions', 'Subtitles');
+  String get videoAutoCaptions =>
+      _text('video.autoCaptions', 'Automatic subtitles for new videos');
   String get videoCaptionFile =>
       _text('video.captionFile', 'Choose subtitle file');
   String get videoCaptionError => _text(
@@ -321,6 +323,13 @@ extension VideoStrings on AppStrings {
       _text('video.historyCleared', 'Playback positions cleared.');
   String get videoHistoryIssue =>
       _text('video.historyIssue', 'Playback positions are unavailable.');
+  String videoSearchProvider(String domain) =>
+      _text('video.searchProvider', 'Search {0}', [domain]);
+  String videoSearchConsent(String sites) => _text(
+    'video.searchConsent',
+    'Search for subtitles and load a matching preferred language? The service receives the title ID and episode number. These sites may receive your IP address.\n\n{0}',
+    [sites],
+  );
   String get videoOtherCaptions =>
       _text('video.otherCaptions', 'Other subtitles');
   String videoCaptionConsent(String v0, String v1) => _text(

@@ -55,6 +55,8 @@ At each milestone, report only changes since the previous revision, updated coun
 
 ## Active product work
 
+Independent video subtitles have focused offline evidence in the [progress log](progress.md). Keep live provider and device acceptance open until a permitted movie and episode advance with synchronized text on the matching build. Verify denial, language changes, service replacement and recovery with an existing track.
+
 Begin phases 22–29 alongside the core CLI. Follow [track B](productivity-roadmap.md#b-product-readiness) and the [capability matrix](capability-matrix.md). The first release journey covers acquisition or import, library and categories, online and offline reading, resilient downloads, speech playback, migration, backup and recovery. Preserve secondary features and audit their visible actions. Optional expansion can wait. An unsupported operation needs a localized explanation, and every setting needs a tested effect or a clear capability limit.
 
 Use an isolated application ID and synthetic profile when profiling the authorized physical Samsung. Never run raw Flutter device tests against the phone. Record ABI and OS, build mode, fixture scale, startup definition, cold and warm repeats, first visible shelf, chapter opening, frame timings and memory. Record power state, battery sampling duration and uncertainty. Keep charging runs separate from discharge evidence. Do not equate time in ADB launch with time to a usable reader. Test sleep, background, process restart, offline reading and audio controls on the disposable package only. Keep other applications and device-wide settings untouched.

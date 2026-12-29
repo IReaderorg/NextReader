@@ -10,6 +10,8 @@ import 'package:omnira/features/video/presentation/subtitle_controls.dart';
 import 'package:omnira/features/video/presentation/video_redirect.dart';
 import 'package:omnira/features/video/presentation/video_surface.dart';
 import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _mirror = 'https://captions.example.test';
 const _track = 'English (CC)';
@@ -20,6 +22,18 @@ class _Decoder extends VideoControls {
   @override
   bool get ready => true;
   final installed = <List<SubtitleCue>>[];
+  List<String> languages = const [];
+  final slots = <int>[];
+
+  @override
+  Future<List<String>> trackNames({bool preferLanguage = false}) async =>
+      preferLanguage ? languages : const [];
+
+  @override
+  Future<List<String>> embedded(int slot) async {
+    slots.add(slot);
+    return ['text'];
+  }
 
   @override
   Future<void> append(
@@ -35,10 +49,34 @@ class _Reader implements SubtitleReader {
   final attempts = <int>[];
   List<SubtitleCue>? result;
   int picks = 0;
+  Completer<List<SubtitleCue>>? pending;
+  bool providers = false;
+  int searches = 0;
+  final loaded = <String>[];
+  static const _provider = (
+    provider: true,
+    id: 'service',
+    title: 'subs.example.test',
+    language: null,
+    extractor: null,
+    origins: ['https://subs.example.test'],
+  );
+  final _matches = <SubtitleOption>[
+    for (final tag in ['es', 'en'])
+      (
+        provider: false,
+        id: 'track-$tag',
+        title: tag,
+        language: tag,
+        extractor: null,
+        origins: _provider.origins,
+      ),
+  ];
 
   @override
   Future<List<SubtitleCue>> source(String ticket, int index) async {
     attempts.add(index);
+    if (pending case final request?) return request.future;
     final rows = result;
     if (rows == null) throw StateError('private failure');
     return rows;
@@ -51,17 +89,46 @@ class _Reader implements SubtitleReader {
   }
 
   @override
-  AttachmentRequest<SubtitleOptions> alternatives(String ticket) =>
-      fail('Unexpected provider search');
+  AttachmentRequest<SubtitleOptions> alternatives(String ticket) {
+    if (!providers) fail('Unexpected provider search');
+    return (
+      result: Future.value((
+        tracks: <SubtitleOption>[_provider, if (searches > 0) ..._matches],
+        truncated: false,
+      )),
+      cancel: () async {},
+    );
+  }
+
+  @override
+  AttachmentRequest<SubtitleOptions> discover(
+    String ticket,
+    SubtitleOption provider, {
+    required bool Function() approved,
+  }) {
+    expect(approved(), isTrue);
+    expect(provider, _provider);
+    searches++;
+    return (
+      result: Future.value((tracks: _matches, truncated: false)),
+      cancel: () async {},
+    );
+  }
+
   @override
   AttachmentRequest<List<SubtitleCue>> loadAlternative(
     String ticket,
     SubtitleOption choice, {
     required bool Function() approved,
-  }) => fail('A retry cannot choose an alternative');
+  }) {
+    expect(approved(), isTrue);
+    expect(searches, 1);
+    loaded.add(choice.id);
+    return (result: Future.value(_remote), cancel: () async {});
+  }
+
   @override
-  Future<List<SubtitleCue>> embedded(List<String> chunks) =>
-      fail('Unexpected embedded track');
+  Future<List<SubtitleCue>> embedded(List<String> chunks) async => _local;
   @override
   Future<Uint8List> storyboardFrame(String ticket, int positionMs) =>
       fail('Unexpected storyboard');
@@ -112,6 +179,7 @@ class _Session {
           body: SubtitlePanel(
             controls: controls,
             lease: lease,
+            showAlternatives: reader.providers,
             languages: const ['French', _track],
             transcript: const [],
             sourceExpiresAt: expiry,
@@ -152,6 +220,148 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('media language codes and regional variants match the picker', (
+    tester,
+  ) async {
+    final session = _Session();
+    final s = await session.show(tester);
+    session.reader.result = _remote;
+    for (final (tag, label) in [
+      ('es', 'spa'),
+      ('fa', 'per'),
+      ('fa', 'fas'),
+      ('ar', 'ara'),
+      ('pt', 'por'),
+      ('pt', 'pt-BR'),
+      ('pt-BR', 'pt'),
+      ('en', 'eng'),
+      ('zh-TW', 'zho-Hant'),
+    ]) {
+      session.controls.reset(clear: false);
+      await session.controls.autoSelect(
+        preferred: tag,
+        strings: s,
+        lease: session.lease,
+        languages: ['zh-CN', label],
+        current: () => true,
+      );
+      expect(session.controls.visible, isTrue, reason: tag);
+    }
+    expect(session.reader.attempts, everyElement(1));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'provider search requires consent and loads the preferred result',
+    (tester) async {
+      final session = _Session();
+      session.reader.providers = true;
+      final s = await session.show(tester);
+      Future<void> choose() async {
+        await _tap(tester, s.videoOtherCaptions);
+        await _tap(tester, s.videoSearchProvider('subs.example.test'));
+        expect(
+          find.text(s.videoSearchConsent('https://subs.example.test')),
+          findsOneWidget,
+        );
+      }
+
+      await choose();
+      await _tap(tester, s.cancel);
+      expect(session.reader.searches, 0);
+      expect(session.reader.loaded, isEmpty);
+      await choose();
+      await _tap(tester, s.search);
+      expect(session.reader.searches, 1);
+      expect(session.reader.loaded, ['track-en']);
+      expect(session.controls.visible, isTrue);
+      expect(session.view.installed, [_remote]);
+    },
+  );
+
+  test('caption preference defaults to English, remembers Off and protects private mode', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    final reading = ReadingPreferences(store, restoreFont: false);
+    expect(reading.captionLanguage, 'en');
+    await reading.saveCaptionLanguage('es');
+    expect(ReadingPreferences(store, restoreFont: false).captionLanguage, 'es');
+    await reading.saveCaptionLanguage('');
+    reading.incognito = true;
+    await expectLater(reading.saveCaptionLanguage('en'), throwsStateError);
+    expect(ReadingPreferences(store, restoreFont: false).captionLanguage, '');
+  });
+
+  testWidgets(
+    'auto selection prefers the exact language and respects manual Off',
+    (tester) async {
+      final session = _Session();
+      final s = await session.show(tester);
+      session.reader.result = _remote;
+      Future<void> select() => session.controls.autoSelect(
+        preferred: 'en',
+        strings: s,
+        lease: session.lease,
+        languages: const ['en-US', 'en'],
+        current: () => true,
+      );
+      await select();
+      await tester.pumpAndSettle();
+      expect(session.reader.attempts, [1]);
+      expect(session.controls.visible, isTrue);
+      await _tap(tester, s.off);
+      await select();
+      expect(session.controls.visible, isFalse);
+      expect(session.reader.attempts, [1]);
+    },
+  );
+
+  testWidgets(
+    'late embedded tracks match language, never an unrelated or disabled track',
+    (tester) async {
+      final session = _Session();
+      final s = await session.show(tester);
+      Future<void> select(String preferred) => session.controls.autoSelect(
+        preferred: preferred,
+        strings: s,
+        lease: session.lease,
+        languages: const ['en', 'de'],
+        current: () => true,
+      );
+      await select('es');
+      session.view.languages = ['pt', 'es-MX'];
+      await select('');
+      expect(session.view.slots, isEmpty);
+      await select('es');
+      expect(session.view.slots, [1]);
+      expect(session.reader.attempts, isEmpty);
+      expect(session.controls.cues, _local);
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('manual choice supersedes an automatic read in flight', (
+    tester,
+  ) async {
+    final session = _Session();
+    final s = await session.show(tester);
+    session.reader.pending = Completer<List<SubtitleCue>>();
+    final read = session.controls.autoSelect(
+      preferred: 'en',
+      strings: s,
+      lease: session.lease,
+      languages: const ['French', _track],
+      current: () => true,
+    );
+    expect(session.reader.attempts, [1]);
+    session.controls.manualSelection();
+    await tester.pumpAndSettle();
+    await _tap(tester, s.videoCaptionFile);
+    session.reader.pending!.complete(_remote);
+    await read;
+    expect(session.view.installed, [_local]);
+  });
+
   testWidgets(
     'approved redirect followed by a caption failure offers only same-track retry',
     (tester) async {

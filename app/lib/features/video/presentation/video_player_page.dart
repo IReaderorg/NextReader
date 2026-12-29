@@ -279,6 +279,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       }
     }
     _captions.addListener(_captionState);
+    _controls.trackChanges.addListener(_autoCaptions);
     _controls.sleep.addListener(_sleepChanged);
     _redirectChanges = widget.redirectAccess?.changes.listen((_) {
       if (!mounted || _leaving || _retired || _authorized) return;
@@ -639,7 +640,37 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     if (_selected) _retireActions();
     _captions.reset(clear: false);
     if (!_selected) setState(() => _selected = true);
+    _autoCaptions();
     unawaited(_loadTimeline());
+  }
+
+  void _autoCaptions() {
+    final lease = _lease;
+    final edition = _edition;
+    bool current() =>
+        _foreground &&
+        _selected &&
+        !_incognito &&
+        !_adjustingCaptions &&
+        _authorized &&
+        identical(lease, _lease) &&
+        identical(edition, _edition) &&
+        edition?.expiresAt?.isAfter(DateTime.now()) != false;
+    if (!current()) return;
+    final reading = ReadingScope.maybeOf(context);
+    if (reading == null) return;
+    unawaited(
+      _captions.autoSelect(
+        preferred: reading.captionLanguage,
+        strings: context.l10n,
+        lease: lease,
+        languages:
+            edition?.subtitles ??
+            widget.offlineTracks ??
+            [?widget.offlineSubtitle],
+        current: current,
+      ),
+    );
   }
 
   Future<void> _loadTimeline() async {
@@ -818,6 +849,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
 
   Future<void> _subtitles() async {
     if (!_foreground || _adjustingCaptions) return;
+    _captions.manualSelection();
     final reading = ReadingScope.maybeOf(context);
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
@@ -1938,6 +1970,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       _backups.removeWhere((row) => !canBackUp(row, selected));
       _scheduleRenewal();
       _captions.qualityChanged();
+      _autoCaptions();
       _timelineState.value = const (
         markers: [],
         transcript: [],
@@ -2194,6 +2227,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     unawaited(_redirectChanges?.cancel());
     _retireActions();
     _renewal?.cancel();
+    _controls.trackChanges.removeListener(_autoCaptions);
     _controls.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _captions.removeListener(_captionState);
