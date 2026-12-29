@@ -132,21 +132,20 @@ pub fn checked_result(
     }
     scoped_cookies(&target, &mut result.cookies)?;
     let response = &mut result.response;
-    let mut content_type = false;
+    let mut content_type = None;
     for (name, value) in &response.headers {
         if name.eq_ignore_ascii_case("content-type") {
-            let mime = value.split(';').next().unwrap_or_default().trim();
-            if content_type || value.len() > 256 || value.contains(char::is_control)
-                || !(mime.eq_ignore_ascii_case("text/html") || mime.eq_ignore_ascii_case("application/xhtml+xml"))
-            {
+            if content_type.is_some() {
                 return Err(DENIED.into());
             }
-            content_type = true;
+            content_type = Some(super::document::media_type(value)?);
         }
     }
     if crate::cache::is_challenge_interstitial(response) || response.body.trim().is_empty() {
         return Err("source.verification".into());
     }
+    let mime = content_type.as_deref().unwrap_or("text/html");
+    super::document::validate(response, mime, &result.cookies)?;
     // Never turn a provider's explicit no-store directive into a cacheable
     // page by stripping private browser headers.
     let cacheable = crate::cache::is_cacheable_response(response);
@@ -154,15 +153,7 @@ pub fn checked_result(
     if !cacheable {
         response.headers.insert("cache-control".into(), "no-store".into());
     }
-    response.headers.insert("content-type".into(), "text/html; charset=utf-8".into());
-    if result.cookies.iter().any(|cookie| {
-        let secret = &cookie.value;
-        response.body.contains(&format!("{}={secret}", cookie.name))
-            || (secret.len() >= 4 && response.body.contains(secret))
-            || response.body == *secret
-    }) {
-        return Err(AUTH.into());
-    }
+    response.headers.insert("content-type".into(), format!("{mime}; charset=utf-8"));
     Ok(result)
 }
 

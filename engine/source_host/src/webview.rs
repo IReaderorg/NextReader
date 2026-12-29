@@ -1,3 +1,4 @@
+mod document;
 mod handoff;
 pub use handoff::{checked_legacy_result, checked_request, checked_result, session_cookies};
 use crate::cookies::StoredCookie;
