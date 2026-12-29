@@ -7,6 +7,21 @@ pub const INVALID: &str = "source.capabilities";
 pub const INCOMPATIBLE: &str = "source.incompatible";
 /// Map a reviewed legacy language choice to the illustrated edition path.
 pub const ILLUSTRATED_LANGUAGE: &str = "source.illustrated.language";
+pub const ILLUSTRATED_INDEX_HINT: &str = "host.illustrated_index_hint";
+pub const ILLUSTRATED_CURSOR: &str = "omnira.illustrated.index_cursor.v1";
+
+/// Only public page numbers and optional item offsets are suitable hints.
+/// Never reflect a signed continuation URL, service key or opaque cursor.
+pub fn illustrated_index_hint(raw: &str) -> bool {
+    let valid = |v: &str| {
+        !v.is_empty() && v.len() <= 10 && v.bytes().all(|c| c.is_ascii_digit())
+            && v.parse::<u32>().is_ok()
+    };
+    match raw.split_once('.') {
+        Some((page, offset)) => valid(page) && valid(offset),
+        None => valid(raw),
+    }
+}
 /// A reader can review an HTTPS service for one selected playback lookup.
 /// Declaring this feature never grants a catalog or extractor network access.
 pub const PLAYBACK_SERVICES: &str = "source.playback_services";
@@ -58,6 +73,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     (crate::content::RESOLVE_ID, crate::content::VERSION),
     (crate::content::ILLUSTRATED_ID, crate::content::VERSION),
     (ILLUSTRATED_LANGUAGE, 1),
+    (ILLUSTRATED_INDEX_HINT, 1),
     (crate::content::PLAYBACK_INDEX_ID, crate::content::VERSION),
     (crate::content::PLAYBACK_LINKS_ID, crate::content::VERSION),
     (PLAYBACK_SERVICES, 1),
@@ -121,7 +137,7 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
             | crate::content::PLAYBACK_LINKS_ID,
             1,
         ) => &[(crate::content::RESOLVE_ID, 1)],
-        (ILLUSTRATED_LANGUAGE, 1) => &[(crate::content::ILLUSTRATED_ID, 1)],
+        (ILLUSTRATED_LANGUAGE | ILLUSTRATED_INDEX_HINT, 1) => &[(crate::content::ILLUSTRATED_ID, 1)],
         (INDEX_CONTINUATIONS, 1) => &[
             ("host.pagination", 1),
             (crate::content::PLAYBACK_INDEX_ID, 1),
@@ -303,5 +319,43 @@ pub(crate) fn probe(input: &[u8]) -> Result<bool, String> {
         ("contract", 1, None, None) => Ok(true),
         ("contract", 1, Some(id), Some(revision)) => Ok(SUPPORTED.contains(&(id, revision))),
         _ => Err(INVALID.into()),
+    }
+}
+
+#[cfg(test)]
+mod illustrated_tests {
+    use super::*;
+
+    #[test]
+    fn only_numeric_illustrated_cursors_are_supported() {
+        for cursor in ["2", "1.256", "8.0", "4294967295.0"] {
+            assert!(illustrated_index_hint(cursor));
+        }
+        for cursor in [
+            "", "a", "1.2.3", "12345678901", "https://pages.test/1", "3?key=value",
+            "4294967296", "1..", ".1", "1.", "0.-1", " 2",
+        ] {
+            assert!(!illustrated_index_hint(cursor));
+        }
+    }
+
+    #[test]
+    fn page_hint_needs_the_illustrated_resolution_chain() {
+        let opt = |id: &str| Capability {
+            id: id.into(),
+            version: 1,
+            required: false,
+        };
+        let hint = opt(ILLUSTRATED_INDEX_HINT);
+        let standalone = negotiate([hint.clone()]).unwrap();
+        assert_eq!(standalone.skipped, [hint.clone()]);
+        let illustrated = negotiate([
+            hint.clone(),
+            opt(crate::content::ILLUSTRATED_ID),
+            opt(crate::content::RESOLVE_ID),
+            opt(crate::content::ID),
+        ])
+        .unwrap();
+        assert!(illustrated.enabled.contains(&hint));
     }
 }

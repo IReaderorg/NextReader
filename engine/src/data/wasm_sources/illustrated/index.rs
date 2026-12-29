@@ -24,6 +24,14 @@ const IDLE: Duration = Duration::from_secs(30 * 60);
 const TIMEOUT: &str = "source.timeout";
 const MAX_REFERENCES: usize = 1024 * 1024;
 
+/// This is the page on which the approved index actually returned this
+/// chapter. The source must still find it in the current public listing.
+struct ChapterRef {
+    key: String,
+    part: Part,
+    page: Option<Arc<str>>,
+}
+
 struct Catalog {
     token: String,
     owner: String,
@@ -32,7 +40,7 @@ struct Catalog {
     revision: String,
     kind: String,
     title: String,
-    parts: Vec<(String, Part)>,
+    parts: Vec<ChapterRef>,
     last_used: Instant,
     pending: Vec<Weak<AtomicBool>>,
 }
@@ -111,6 +119,7 @@ pub(super) struct Lookup<'a> {
     kind: &'a str,
     started: Instant,
     count: Cell<u8>,
+    pub(super) index_hint: Option<Arc<str>>,
 }
 
 impl<'a> Lookup<'a> {
@@ -120,6 +129,7 @@ impl<'a> Lookup<'a> {
             kind,
             started: Instant::now(),
             count: Cell::new(0),
+            index_hint: None,
         }
     }
 
@@ -145,10 +155,9 @@ impl<'a> Lookup<'a> {
             return Err(TIMEOUT.into());
         }
         self.count.set(self.count.get() + 1);
-        let response =
-            source
-                .grant
-                .selected_page(&source.wasm, request, Arc::clone(&self.job.0))?;
+        let response = source.grant.selected_illustrated_page(
+            &source.wasm, request, Arc::clone(&self.job.0), self.index_hint.as_deref(),
+        )?;
         self.current()?;
         if response.work.kind != self.kind || response.work.key != source.work {
             return Err(STALE.into());
@@ -230,6 +239,9 @@ impl Approval<'_> {
             }
             title = Some(work.title);
             language = work.language;
+            let page = query.cursor.as_deref()
+                .filter(|v| omnira_source_host::capabilities::illustrated_index_hint(v))
+                .map(Arc::<str>::from);
             for mut part in work.parts {
                 if !matches!(
                     part.kind.as_str(),
@@ -256,7 +268,7 @@ impl Approval<'_> {
                 if !keys.insert(chapter.key.clone()) {
                     return Err(INVALID.into());
                 }
-                parts.push((chapter.key.clone(), part));
+                parts.push(ChapterRef { key: chapter.key.clone(), part, page: page.clone() });
                 chapters.push(chapter);
             }
             let Some(cursor) = response.next_cursor else {
@@ -299,7 +311,7 @@ impl Approval<'_> {
     pub fn plan(&self, chapter: &str) -> Result<IllustratedPlan, String> {
         let binding = binding(self.dir, self.selection, self.book, chapter)?;
         let (job, source, owner, request) = self.begin()?;
-        let (kind, title, part, next) = {
+        let (kind, title, part, next, page) = {
             let mut open = OPEN.lock().map_err(|_| STALE)?;
             open.retain(|c| c.last_used.elapsed() < IDLE);
             let session = open
@@ -312,20 +324,22 @@ impl Approval<'_> {
             let index = session
                 .parts
                 .iter()
-                .position(|(key, _)| key == chapter)
+                .position(|item| item.key == chapter)
                 .ok_or(STALE)?;
-            let part = session.parts[index].1.clone();
+            let part = session.parts[index].part.clone();
+            let page = session.parts[index].page.clone();
             let next = session
                 .parts
                 .get(index + 1)
-                .map(|(_, part)| part.title.clone());
+                .map(|item| item.part.title.clone());
             session.pending.retain(|weak| weak.strong_count() > 0);
             session.pending.push(Arc::downgrade(&job.0));
             session.last_used = Instant::now();
-            (session.kind.clone(), session.title.clone(), part, next)
+            (session.kind.clone(), session.title.clone(), part, next, page)
         };
         let selected = (title, source.chapter(&part)?, part, next);
-        let lookup = Lookup::new(&job, &kind);
+        let mut lookup = Lookup::new(&job, &kind);
+        lookup.index_hint = page;
         let plan = describe(
             self.dir,
             self.book,

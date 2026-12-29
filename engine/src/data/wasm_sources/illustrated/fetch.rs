@@ -122,7 +122,7 @@ fn resolve(
     if fresh.revision != grant.revision {
         return Err(STALE.into());
     }
-    let response = fresh.selected_page(
+    let response = fresh.selected_illustrated_page(
         &wasm,
         &Request {
             work_key: session.work.clone(),
@@ -131,6 +131,7 @@ fn resolve(
             cursor: None,
         },
         Arc::clone(cancelled),
+        session.index_hint.as_deref(),
     )?;
     if saving {
         let [resolved] = response.work.parts.as_slice() else {

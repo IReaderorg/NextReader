@@ -257,6 +257,7 @@ pub(super) fn reopen(
             grant: source.grant,
             work: source.work,
             part: String::new(),
+            index_hint: None,
             pages: descriptors,
             download: None,
             origins: origins.clone(),

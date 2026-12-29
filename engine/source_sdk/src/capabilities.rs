@@ -64,6 +64,10 @@ pub const UPDATES: Feature = Feature::new(crate::updates::ID, crate::updates::VE
 pub const RESOLVE: Feature = Feature::new(crate::content::RESOLVE_ID, crate::content::VERSION);
 pub const ILLUSTRATED: Feature =
     Feature::new(crate::content::ILLUSTRATED_ID, crate::content::VERSION);
+/// An in-memory page hint for rechecking membership of a selected chapter.
+/// Read `omnira.illustrated.index_cursor.v1` via `host::settings::get`.
+/// Treat it as a starting page only. It never proves membership or access.
+pub const ILLUSTRATED_INDEX_HINT: Feature = Feature::new("host.illustrated_index_hint", 1);
 /// An optional callback returning one page of terminal links for a selected server.
 pub const PLAYBACK_LINKS: Feature =
     Feature::new(crate::content::PLAYBACK_LINKS_ID, crate::content::VERSION);

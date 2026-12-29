@@ -1331,7 +1331,24 @@ impl WasmSourceHost {
         } else {
             None
         };
-        let bytes = if provider || extractor_session.is_some() {
+        // Only pass a hint back to its own illustrated selection. This is
+        // invocation state, never a persisted preference or another resolver's
+        // input. Project schema defaults before adding the ephemeral hint.
+        let cursor_key = crate::capabilities::ILLUSTRATED_CURSOR;
+        let cursor = index_settings.get(cursor_key).filter(|raw| {
+            !provider && !playback && !features.extractor_only()
+                && !enabled("source.extractor")
+                && request.part_key.is_some()
+                && enabled(crate::capabilities::ILLUSTRATED_INDEX_HINT)
+                && crate::capabilities::illustrated_index_hint(raw)
+        });
+        if let Some(value) = cursor {
+            if let Some(schema) = self.schema(&module, &digest, &ctx)? {
+                ctx.settings = schema.project(&ctx.settings)?;
+            }
+            ctx.settings.insert(cursor_key.to_owned(), value.clone());
+        }
+        let bytes = if provider || extractor_session.is_some() || cursor.is_some() {
             // Schema defaults and aliases must not replace a reviewed title
             // or introduce unreviewed settings into this isolated invocation.
             resolver.invoke(

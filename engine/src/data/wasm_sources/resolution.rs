@@ -363,7 +363,17 @@ impl Grant {
         request: &content::Request,
         cancelled: Arc<AtomicBool>,
     ) -> Result<content::Response, String> {
-        self.resolve_page(wasm, request, cancelled, None, None)
+        self.resolve_page(wasm, request, cancelled, None, None, None)
+    }
+
+    pub fn selected_illustrated_page(
+        &self,
+        wasm: &[u8],
+        request: &content::Request,
+        cancelled: Arc<AtomicBool>,
+        index_hint: Option<&str>,
+    ) -> Result<content::Response, String> {
+        self.resolve_page(wasm, request, cancelled, None, None, index_hint)
     }
 
     pub(super) fn selected_page_until(
@@ -373,7 +383,7 @@ impl Grant {
         cancelled: Arc<AtomicBool>,
         deadline: Instant,
     ) -> Result<content::Response, String> {
-        self.resolve_page(wasm, request, cancelled, None, Some(deadline))
+        self.resolve_page(wasm, request, cancelled, None, Some(deadline), None)
     }
 
     pub fn playback_index_page(
@@ -384,7 +394,7 @@ impl Grant {
         snapshot: &mut PlaybackIndexSnapshot,
         deadline: Instant,
     ) -> Result<content::Response, String> {
-        self.resolve_page(wasm, request, cancelled, Some(snapshot), Some(deadline))
+        self.resolve_page(wasm, request, cancelled, Some(snapshot), Some(deadline), None)
     }
 
     fn resolve_page(
@@ -394,6 +404,7 @@ impl Grant {
         cancelled: Arc<AtomicBool>,
         playback_index: Option<&mut PlaybackIndexSnapshot>,
         deadline: Option<Instant>,
+        index_hint: Option<&str>,
     ) -> Result<content::Response, String> {
         self.current()?;
         let runtime = host().for_source(&self.source_id)?;
@@ -408,6 +419,14 @@ impl Grant {
             .enabled
             .iter()
             .any(|entry| entry.id == content::RESOLVE_ID && entry.version == content::VERSION);
+        if let Some(cursor) = index_hint
+            && request.part_key.is_some()
+            && omnira_source_host::capabilities::illustrated_index_hint(cursor)
+        {
+            ctx.settings.insert(
+                omnira_source_host::capabilities::ILLUSTRATED_CURSOR.to_owned(), cursor.to_owned(),
+            );
+        }
         let started = Instant::now();
         cap_resolution(&mut ctx, deadline, started)?;
         let result = match (&self.playback, playback_index) {
