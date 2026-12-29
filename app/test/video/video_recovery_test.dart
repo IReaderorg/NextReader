@@ -247,7 +247,13 @@ void main() {
       }
 
       await choose();
-      await _tap(tester, find.text(s.cancel));
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(TextButton, s.cancel),
+        ),
+      );
       expect(opened, isEmpty);
       await choose();
       await _tap(tester, find.widgetWithText(FilledButton, s.play));

@@ -706,10 +706,10 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
-    expect(find.text('Chapter 600'), findsNothing);
+    expect(find.widgetWithText(ExpansionTile, 'Chapter 600'), findsNothing);
     await tester.enterText(find.byType(TextField), 'Chapter 600');
     await tester.pumpAndSettle();
-    expect(find.text('Chapter 600'), findsOneWidget);
+    expect(find.widgetWithText(ExpansionTile, 'Chapter 600'), findsOneWidget);
     await tester.tap(find.byTooltip(s.listeningNextGroup));
     await tester.pumpAndSettle();
     await tester.tap(find.text(s.videoTryServers));
@@ -723,7 +723,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Chapter 599');
     await tester.pumpAndSettle();
     expect(find.text('Provider 600-6 HD'), findsNothing);
-    expect(find.text('Chapter 599'), findsOneWidget);
+    expect(find.widgetWithText(ExpansionTile, 'Chapter 599'), findsOneWidget);
     expect(media.planned, ['600-6', '600-7']);
     expect(media.attempts, isEmpty);
     expect(tester.takeException(), isNull);
