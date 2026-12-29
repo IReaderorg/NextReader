@@ -46,30 +46,40 @@ pub struct Mapping<'a> {
 }
 
 fn stable(value: &str) -> bool {
-    !matches!(value, "" | "." | "..") && value.len() <= 128 && value.trim() == value
+    !matches!(value, "" | "." | "..")
+        && value.len() <= 128
+        && value.trim() == value
         && !value.contains(char::is_control)
         && !value.contains(['/', '\\', ':', '?', '#', '@', '%'])
 }
 
 fn namespace(key: &str) -> bool {
     (1..=64).contains(&key.len())
-        && key.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
         && key.as_bytes()[0].is_ascii_lowercase()
 }
 
 fn valid_ids(ids: &ExternalIds) -> bool {
     (1..=32).contains(&ids.len())
-        && ids.iter().all(|(key, value)| namespace(key) && stable(value))
+        && ids
+            .iter()
+            .all(|(key, value)| namespace(key) && stable(value))
 }
 
 /// One shared namespace must agree and all other shared namespaces must
 /// agree as well. An episode ID must use a different namespace to a work ID.
 pub fn agrees(left: &ExternalIds, right: &ExternalIds) -> bool {
-    if !valid_ids(left) || !valid_ids(right) { return false; }
+    if !valid_ids(left) || !valid_ids(right) {
+        return false;
+    }
     let mut common = false;
     for (name, value) in left {
         if let Some(candidate) = right.get(name) {
-            if candidate != value { return false; }
+            if candidate != value {
+                return false;
+            }
             common = true;
         }
     }
@@ -81,9 +91,12 @@ impl Target<'_> {
         if !valid_ids(self.ids)
             || self.edition.is_some_and(|s| !stable(s))
             || self.language.is_some_and(|tag| {
-                tag.len() > 32 || tag.split('-').any(|piece| {
-                    piece.is_empty() || piece.len() > 8 || !piece.bytes().all(|c| c.is_ascii_alphanumeric())
-                })
+                tag.len() > 32
+                    || tag.split('-').any(|piece| {
+                        piece.is_empty()
+                            || piece.len() > 8
+                            || !piece.bytes().all(|c| c.is_ascii_alphanumeric())
+                    })
             })
         {
             return Err(INVALID);
@@ -103,9 +116,12 @@ impl Target<'_> {
     }
 
     pub fn matches(&self, other: &Target<'_>) -> bool {
-        self.validate().is_ok() && other.validate().is_ok()
-            && self.kind == other.kind && self.part == other.part
-            && self.edition == other.edition && self.language == other.language
+        self.validate().is_ok()
+            && other.validate().is_ok()
+            && self.kind == other.kind
+            && self.part == other.part
+            && self.edition == other.edition
+            && self.language == other.language
             && agrees(self.ids, other.ids)
     }
 
@@ -134,16 +150,20 @@ impl Target<'_> {
                 continue;
             }
             if !agrees(row.source.ids, target.ids)
-                || self.ids.iter().any(|(key, value)| {
-                    target.ids.get(key).is_some_and(|other| other != value)
-                })
+                || self
+                    .ids
+                    .iter()
+                    .any(|(key, value)| target.ids.get(key).is_some_and(|other| other != value))
             {
                 return Err(Failure::Stale);
             }
             match (self.part, target.part) {
                 (Part::Film, Part::Film)
                 | (Part::Chapter { .. }, Part::Chapter { .. })
-                | (Part::Absolute(_) | Part::Season { .. }, Part::Absolute(_) | Part::Season { .. }) => {}
+                | (
+                    Part::Absolute(_) | Part::Season { .. },
+                    Part::Absolute(_) | Part::Season { .. },
+                ) => {}
                 _ => return Err(Failure::Stale),
             }
             if found.replace(target).is_some() {
@@ -161,7 +181,9 @@ impl Target<'_> {
         identify: impl Fn(&'a T) -> Target<'a>,
     ) -> Result<&'a T, Failure> {
         self.validate()?;
-        if candidates.len() > MAX_ROWS { return Err(INVALID); }
+        if candidates.len() > MAX_ROWS {
+            return Err(INVALID);
+        }
         let mut found = None;
         for row in candidates {
             if self.matches(&identify(row)) && found.replace(row).is_some() {
@@ -178,8 +200,11 @@ mod tests {
 
     fn target(ids: &ExternalIds) -> Target<'_> {
         Target {
-            kind: Kind::Anime, ids, part: Part::Absolute(14),
-            edition: Some("original"), language: Some("ja"),
+            kind: Kind::Anime,
+            ids,
+            part: Part::Absolute(14),
+            edition: Some("original"),
+            language: Some("ja"),
         }
     }
 
@@ -187,28 +212,41 @@ mod tests {
     fn explicitly_mapped_special_does_not_leak_to_a_regular_episode() {
         let original = ExternalIds::from([("kitsu".into(), "17".into())]);
         let crosswalk = ExternalIds::from([
-            ("kitsu".into(), "17".into()), ("imdb".into(), "tt071".into()),
+            ("kitsu".into(), "17".into()),
+            ("imdb".into(), "tt071".into()),
         ]);
         let foreign = ExternalIds::from([("imdb".into(), "tt071".into())]);
         let row = Mapping {
             source: target(&crosswalk),
             destination: Target {
-                part: Part::Season { season: 0, episode: 2 },
-                kind: Kind::Series, ..target(&foreign)
+                part: Part::Season {
+                    season: 0,
+                    episode: 2,
+                },
+                kind: Kind::Series,
+                ..target(&foreign)
             },
         };
         let wanted = target(&original);
         let mapped = wanted.translate(&[row], "imdb").expect("explicit bridge");
         assert!(mapped.matches(&row.destination));
         assert!(!mapped.matches(&Target {
-            part: Part::Season { season: 1, episode: 2 }, ..row.destination
+            part: Part::Season {
+                season: 1,
+                episode: 2
+            },
+            ..row.destination
         }));
         assert!(wanted.translate(&[row, row], "imdb").is_err());
         assert!(wanted.translate(&[], "imdb").is_err());
         let changed = ExternalIds::from([
-            ("kitsu".into(), "17".into()), ("imdb".into(), "tt072".into()),
+            ("kitsu".into(), "17".into()),
+            ("imdb".into(), "tt072".into()),
         ]);
-        let conflict = Mapping { source: target(&changed), ..row };
+        let conflict = Mapping {
+            source: target(&changed),
+            ..row
+        };
         assert!(wanted.translate(&[conflict], "imdb").is_err());
     }
 
@@ -217,17 +255,41 @@ mod tests {
         let ids = ExternalIds::from([("series".into(), "rain".into())]);
         let wanted = Target {
             kind: Kind::Illustrated,
-            part: Part::Chapter { volume: Some(0), key: "2.50" }, ..target(&ids)
+            part: Part::Chapter {
+                volume: Some(0),
+                key: "2.50",
+            },
+            ..target(&ids)
         };
         let rows = [
-            Target { part: Part::Chapter { volume: None, key: "2.50" }, ..wanted },
-            Target { part: Part::Chapter { volume: Some(0), key: "2.5" }, ..wanted },
-            Target { language: None, ..wanted },
-            Target { edition: Some("second"), ..wanted },
+            Target {
+                part: Part::Chapter {
+                    volume: None,
+                    key: "2.50",
+                },
+                ..wanted
+            },
+            Target {
+                part: Part::Chapter {
+                    volume: Some(0),
+                    key: "2.5",
+                },
+                ..wanted
+            },
+            Target {
+                language: None,
+                ..wanted
+            },
+            Target {
+                edition: Some("second"),
+                ..wanted
+            },
             wanted,
         ];
         assert!(wanted.unique(&rows[..4], |item| *item).is_err());
-        let selected = wanted.unique(&rows, |item| *item).expect("one exact chapter");
+        let selected = wanted
+            .unique(&rows, |item| *item)
+            .expect("one exact chapter");
         assert!(std::ptr::eq(selected, &rows[4]));
         assert!(wanted.unique(&[wanted, wanted], |item| *item).is_err());
     }

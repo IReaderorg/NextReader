@@ -146,8 +146,15 @@ fn a_provider_preserves_the_selected_edition_and_cannot_forward_more_rights() {
     unsafe_track.download = true;
     assert!(handoff(&req, Edition::movie(), unsafe_track).is_err());
     assert!(handoff(&req, Edition::television(), track.clone()).is_err());
-    for key in ["links.v1.svc.1.movie.work", "links.v1.builtin..work", "asset_3"] {
-        let other = Request { work_key: key.into(), ..Request::default() };
+    for key in [
+        "links.v1.svc.1.movie.work",
+        "links.v1.builtin..work",
+        "asset_3",
+    ] {
+        let other = Request {
+            work_key: key.into(),
+            ..Request::default()
+        };
         assert!(handoff(&other, Edition::movie(), track.clone()).is_err());
     }
     let mut paged = req;
@@ -163,8 +170,18 @@ fn one_selection_can_keep_direct_and_two_independent_mirrors() {
     };
     let edition = Edition::series();
     let a = Track::deferred("a", "video", "Mirror", "extract/first/ch_2".into());
-    let b = Track::deferred("b", "video", "Mirror", "extract/host/media.example.org/ch_2".into());
-    let mut direct = Track::file("sd", "video", "SD", "https://public.example.org/sd.mp4".into());
+    let b = Track::deferred(
+        "b",
+        "video",
+        "Mirror",
+        "extract/host/media.example.org/ch_2".into(),
+    );
+    let mut direct = Track::file(
+        "sd",
+        "video",
+        "SD",
+        "https://public.example.org/sd.mp4".into(),
+    );
     direct.cast = false;
     direct.download = false;
     let rows = vec![a.clone(), b.clone(), direct];

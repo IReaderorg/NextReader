@@ -12,7 +12,9 @@ pub fn by_host(origin: &str, key: &str) -> Result<String, Failure> {
         || !host.contains('.')
         || host.rsplit('.').next().is_some_and(|last| {
             last.bytes().all(|b| b.is_ascii_digit())
-                || last.strip_prefix("0x").is_some_and(|s| s.bytes().all(|b| b.is_ascii_hexdigit()))
+                || last
+                    .strip_prefix("0x")
+                    .is_some_and(|s| s.bytes().all(|b| b.is_ascii_hexdigit()))
         })
         || [
             ".local",
@@ -175,14 +177,17 @@ fn validate_groups(
     let mut count = 0;
     let mut deferred = 0;
     for (group, tracks) in groups {
-        if !field(group, 256) || !ids.insert(*group) || tracks.len() > 64 - count
+        if !field(group, 256)
+            || !ids.insert(*group)
+            || tracks.len() > 64 - count
             || !tracks.iter().any(|t| t.kind == edition.primary)
         {
             return Err(Failure::InvalidResponse);
         }
         count += tracks.len();
         for track in tracks {
-            if !field(&track.key, 256) || !field(&track.label, 256)
+            if !field(&track.key, 256)
+                || !field(&track.label, 256)
                 || !ids.insert(track.key.as_str())
             {
                 return Err(Failure::InvalidResponse);
@@ -198,8 +203,10 @@ fn validate_groups(
                 deferred += 1;
             } else if (track.kind != edition.primary && track.kind != "subtitle")
                 || track.url.as_deref().is_none_or(|url| {
-                    !url.starts_with("https://") || url.len() > 4096
-                        || url.contains(['#', '\\']) || url.contains(char::is_whitespace)
+                    !url.starts_with("https://")
+                        || url.len() > 4096
+                        || url.contains(['#', '\\'])
+                        || url.contains(char::is_whitespace)
                         || url.contains(char::is_control)
                 })
             {
@@ -216,7 +223,10 @@ fn render(
     title: &str,
     groups: Vec<(&str, Vec<Track>)>,
 ) -> Page {
-    let segments = groups.into_iter().map(|(key, tracks)| edition.segment(key, tracks)).collect();
+    let segments = groups
+        .into_iter()
+        .map(|(key, tracks)| edition.segment(key, tracks))
+        .collect();
     let part = edition.part("selection", title, segments);
     edition.work(&request.work_key, title, vec![part]).into()
 }

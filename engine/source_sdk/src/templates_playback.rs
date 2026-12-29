@@ -61,11 +61,7 @@ impl Links {
 /// Return one registered extractor after an approved built-in lookup.
 /// Negotiate EXTRACTOR_ROUTING first. The next module gets only the
 /// opaque key and uses its own grant. Direct media still uses load_links.
-pub fn handoff(
-    request: &Request,
-    edition: Edition<'_>,
-    track: Track,
-) -> Result<Page, Failure> {
+pub fn handoff(request: &Request, edition: Edition<'_>, track: Track) -> Result<Page, Failure> {
     provider_selection(request, edition)?;
     if track.kind != edition.primary || track.cast || track.download {
         return Err(Failure::Permission);
@@ -73,10 +69,7 @@ pub fn handoff(
     extractor::handoff(request, edition, track)
 }
 
-pub(super) fn provider_selection(
-    request: &Request,
-    edition: Edition<'_>,
-) -> Result<(), Failure> {
+pub(super) fn provider_selection(request: &Request, edition: Edition<'_>) -> Result<(), Failure> {
     let Some((provider, opaque)) = request
         .playback_links()?
         .and_then(|handle| handle.strip_prefix("builtin."))
@@ -85,7 +78,9 @@ pub(super) fn provider_selection(
         return Err(Failure::Permission);
     };
     if !(1..=32).contains(&provider.len())
-        || !provider.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+        || !provider
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
         || matches!(opaque, "" | "." | "..")
         || !matches!(
             (edition.work_kind, edition.part_kind),

@@ -86,8 +86,10 @@ impl<'de> Visitor<'de> for Read<'_> {
         while let Some(name) = obj.next_key::<String>()? {
             // Compare decoded keys. Escaping a character cannot disambiguate
             // a repeated ID, expiry, access flag or other security decision.
-            if map.len() >= MAX_PROPERTIES || name.len() > 256
-                || name.contains(char::is_control) || map.contains_key(&name)
+            if map.len() >= MAX_PROPERTIES
+                || name.len() > 256
+                || name.contains(char::is_control)
+                || map.contains_key(&name)
             {
                 return Err(A::Error::custom("invalid or repeated property"));
             }
@@ -113,8 +115,12 @@ fn bounded(input: &str) -> Result<&str, Failure> {
 pub fn document(input: &str) -> Result<Value, Failure> {
     let mut decoder = serde_json::Deserializer::from_str(bounded(input)?);
     let mut remaining = MAX_ITEMS;
-    let value = Read { remaining: &mut remaining, depth: 0 }
-        .deserialize(&mut decoder).map_err(|_| INVALID)?;
+    let value = Read {
+        remaining: &mut remaining,
+        depth: 0,
+    }
+    .deserialize(&mut decoder)
+    .map_err(|_| INVALID)?;
     decoder.end().map_err(|_| INVALID)?;
     if !value.is_array() && !value.is_object() {
         return Err(INVALID);
@@ -124,7 +130,9 @@ pub fn document(input: &str) -> Result<Value, Failure> {
 
 fn identifier(name: &str) -> bool {
     let mut bytes = name.bytes();
-    bytes.next().is_some_and(|b| b.is_ascii_alphabetic() || b == b'_' || b == b'$')
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_' || b == b'$')
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'$')
 }
 
@@ -140,17 +148,27 @@ pub fn assigned(input: &str, binding: &str) -> Result<Value, Failure> {
         if let Some(rest) = text.strip_prefix(keyword)
             && rest.starts_with(char::is_whitespace)
         {
-            if binding.contains('.') { return Err(INVALID); }
+            if binding.contains('.') {
+                return Err(INVALID);
+            }
             text = rest.trim_start();
             break;
         }
     }
-    let rhs = text.strip_prefix(binding).ok_or(INVALID)?.trim_start()
-        .strip_prefix('=').ok_or(INVALID)?.trim();
+    let rhs = text
+        .strip_prefix(binding)
+        .ok_or(INVALID)?
+        .trim_start()
+        .strip_prefix('=')
+        .ok_or(INVALID)?
+        .trim();
     let rhs = rhs.strip_suffix(';').unwrap_or(rhs).trim_end();
     if let Some(args) = rhs.strip_prefix("JSON.parse") {
-        let quoted = args.trim_start().strip_prefix('(')
-            .and_then(|v| v.strip_suffix(')')).ok_or(INVALID)?;
+        let quoted = args
+            .trim_start()
+            .strip_prefix('(')
+            .and_then(|v| v.strip_suffix(')'))
+            .ok_or(INVALID)?;
         let literal: String = serde_json::from_str(quoted).map_err(|_| INVALID)?;
         return document(&literal);
     }
@@ -161,7 +179,9 @@ pub fn assigned(input: &str, binding: &str) -> Result<Value, Failure> {
 /// No recursive key search or fallback to a sibling episode. A present null
 /// remains distinct from an absent field.
 pub fn at<'a>(root: &'a Value, path: &[&str]) -> Result<&'a Value, Failure> {
-    if path.len() > MAX_DEPTH { return Err(INVALID); }
+    if path.len() > MAX_DEPTH {
+        return Err(INVALID);
+    }
     let mut value = root;
     for &key in path {
         if key.len() > 256 || key.contains(char::is_control) {
@@ -170,7 +190,8 @@ pub fn at<'a>(root: &'a Value, path: &[&str]) -> Result<&'a Value, Failure> {
         value = match value {
             Value::Object(map) => map.get(key),
             Value::Array(items) => {
-                if key.len() > 4 || key.len() > 1 && key.starts_with('0')
+                if key.len() > 4
+                    || key.len() > 1 && key.starts_with('0')
                     || !key.bytes().all(|b| b.is_ascii_digit())
                 {
                     return Err(INVALID);
@@ -178,7 +199,8 @@ pub fn at<'a>(root: &'a Value, path: &[&str]) -> Result<&'a Value, Failure> {
                 items.get(key.parse::<usize>().map_err(|_| INVALID)?)
             }
             _ => return Err(INVALID),
-        }.ok_or(Failure::Unavailable)?;
+        }
+        .ok_or(Failure::Unavailable)?;
     }
     Ok(value)
 }
@@ -192,7 +214,8 @@ mod tests {
         let value = assigned(
             r#"window.state = JSON.parse("{\"parts\":[{\"id\":\"a}b\"},null]}");"#,
             "window.state",
-        ).expect("JSON string");
+        )
+        .expect("JSON string");
         assert_eq!(at(&value, &["parts", "0", "id"]), Ok(&Value::from("a}b")));
         assert_eq!(at(&value, &["parts", "1"]), Ok(&Value::Null));
         assert_eq!(at(&value, &["parts", "2"]), Err(Failure::Unavailable));
