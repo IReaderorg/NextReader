@@ -7,12 +7,16 @@
 pub mod api;
 #[path = "templates_catalog.rs"]
 pub mod catalog;
+#[path = "templates_embedded.rs"]
+pub mod embedded;
 #[path = "templates_extractor.rs"]
 pub mod extractor;
 #[path = "templates_feed.rs"]
 pub mod feed;
 #[path = "templates_html.rs"]
 pub mod html;
+#[path = "templates_identity.rs"]
+pub mod identity;
 #[path = "templates_media.rs"]
 pub mod media;
 #[path = "templates_playback.rs"]
