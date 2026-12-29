@@ -171,21 +171,39 @@ fn guest_resumes_an_exact_chapter_and_login_rejection_retires_it() {
     install(dir);
     let page = format!("{ORIGIN}/chapter/csr-challenge/selection");
     let installer = SourceInstaller::new(dir);
-    let (mut caller, bytes, mut context) = load_source_runtime(dir, ID).unwrap();
+    let (mut caller, bytes, mut context) = load_source_runtime(dir, ID).expect("fixture selection");
     context.policy.allow_loopback = true;
-    let err = host().chapter_content(&bytes, &page, &mut context).expect_err("needs browser");
-    assert_eq!(find_webview_required(&err).unwrap().url, page);
-    caller.finish(&installer, &context).expect("bind interrupted command");
+    let err = host()
+        .chapter_content(&bytes, &page, &mut context)
+        .expect_err("needs browser");
+    assert_eq!(
+        find_webview_required(&err).expect("browser request").url,
+        page
+    );
+    caller
+        .finish(&installer, &context)
+        .expect("bind interrupted command");
     save(dir, &page, "selected");
     assert!(installer.load_http_cache(ID).get_url(&page).is_none());
-    assert_eq!(read(dir, &page).unwrap(), "selected");
-    let before = serde_json::to_value(installer.load_cookies(ID)).unwrap();
-    let ticket = source_begin_webview(dir, ID, &page).unwrap();
-    assert!(source_cache_webview_checked(
-        dir, ID, &page, &page, "<form><input type=password></form>".into(),
-        vec![session("no-change")], &ticket,
-    ).is_err());
-    assert_eq!(serde_json::to_value(installer.load_cookies(ID)).unwrap(), before);
+    assert_eq!(read(dir, &page).expect("selected body"), "selected");
+    let before = serde_json::to_value(installer.load_cookies(ID)).expect("original cookie state");
+    let ticket = source_begin_webview(dir, ID, &page).expect("next receipt");
+    assert!(
+        source_cache_webview_checked(
+            dir,
+            ID,
+            &page,
+            &page,
+            "<form><input type=password></form>".into(),
+            vec![session("no-change")],
+            &ticket,
+        )
+        .is_err()
+    );
+    assert_eq!(
+        serde_json::to_value(installer.load_cookies(ID)).expect("unchanged cookie state"),
+        before
+    );
     pending(dir, &page);
 }
 
@@ -229,6 +247,86 @@ fn complete(dir: &str, url: &str, receipt: &str) -> Result<(), String> {
         vec![session("obsolete")],
         receipt,
     )
+}
+
+fn interrupt(dir: &str, url: &str) -> String {
+    let (mut caller, bytes, mut context) = load_source_runtime(dir, ID).expect("fixture");
+    context.policy.allow_loopback = true;
+    let raw = host()
+        .chapter_content(&bytes, url, &mut context)
+        .expect_err("needs WebView");
+    let marker = verified_marker(&raw, [ORIGIN]).expect("approved origin");
+    caller
+        .finish(&SourceInstaller::new(dir), &context)
+        .expect("save pending read");
+    marker
+}
+
+#[test]
+fn a_new_read_at_the_same_url_invalidates_both_the_marker_and_open_browser() {
+    let root = tempfile::tempdir().expect("profile");
+    let dir = root.path().to_str().expect("path");
+    install(dir);
+    let page = format!("{ORIGIN}/chapter/csr-challenge/same");
+    let first = interrupt(dir, &page);
+    let ticket = source_begin_webview_read(dir, ID, &first).expect("first browser");
+    let duplicate = interrupt(dir, &page);
+    assert_ne!(webview_read_scope(&first), webview_read_scope(&duplicate));
+    assert_eq!(
+        source_begin_webview_read(dir, ID, &first).expect_err("replaced read marker"),
+        "source.conflict"
+    );
+    assert_eq!(
+        complete(dir, &page, &ticket).expect_err("replaced browser ticket"),
+        "source.conflict"
+    );
+    let unbound = omnira_source_host::webview::webview_required_error(
+        &find_webview_required(&duplicate).expect("request"),
+    );
+    assert_eq!(
+        source_begin_webview_read(dir, ID, &unbound).expect_err("unbound marker"),
+        "source.conflict"
+    );
+    assert!(SourceInstaller::new(dir).load_cookies(ID).is_empty());
+    let latest = source_begin_webview_read(dir, ID, &duplicate).expect("fresh window");
+    assert!(latest.starts_with(&format!(
+        "read1.{}.",
+        webview_read_scope(&duplicate).expect("scope")
+    )));
+    complete(dir, &page, &latest).expect("one delivery");
+    assert!(source_begin_webview_read(dir, ID, &duplicate).is_err());
+    assert!(complete(dir, &page, &latest).is_err());
+    assert_eq!(read(dir, &page).expect("selected body"), "attempt");
+}
+
+#[test]
+fn cancellation_before_final_publication_keeps_page_and_jar_unchanged() {
+    let root = tempfile::tempdir().expect("profile");
+    let dir = root.path().to_str().expect("path");
+    install(dir);
+    let page = format!("{ORIGIN}/chapter/csr-challenge/cancel");
+    let marker = interrupt(dir, &page);
+    let ticket = source_begin_webview_read(dir, ID, &marker).expect("browser");
+    let calls = std::cell::Cell::new(0);
+    let result = source_cache_webview_if_current(
+        dir,
+        ID,
+        &page,
+        VerifiedSourcePage {
+            final_url: page.clone(),
+            body: "<div id='chapter-body'><p>cancelled</p></div>".into(),
+            cookies: vec![session("retired")],
+        },
+        &ticket,
+        &|| {
+            calls.set(calls.get() + 1);
+            calls.get() < 3
+        },
+    );
+    assert_eq!(result.expect_err("cancelled read"), "source.cancelled");
+    assert!(SourceInstaller::new(dir).load_cookies(ID).is_empty());
+    pending(dir, &page);
+    assert!(complete(dir, &page, &ticket).is_err());
 }
 
 #[test]

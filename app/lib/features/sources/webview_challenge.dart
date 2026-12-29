@@ -28,12 +28,19 @@ class NativeWebViewChallengeBridge implements ScopedWebViewChallengeBridge {
     WebViewChallengeRequest request, {
     required Stream<void> changes,
     required bool Function() current,
-  }) => _present(request, changes: changes, current: current);
+    bool Function()? whilePresented,
+  }) => _present(
+    request,
+    changes: changes,
+    current: current,
+    whilePresented: whilePresented,
+  );
 
   Future<WebViewChallengeSolution?> _present(
     WebViewChallengeRequest request, {
     Stream<void>? changes,
     bool Function()? current,
+    bool Function()? whilePresented,
   }) async {
     final navigator = challengeNavigatorKey.currentState;
     if (navigator == null) {
@@ -65,7 +72,9 @@ class NativeWebViewChallengeBridge implements ScopedWebViewChallengeBridge {
         builder: (_) => WebViewChallengePage(
           request: request,
           userAgent: userAgent,
-          current: current,
+          // This page now covers its caller. It checks its own foreground
+          // status and the original selection must still own the operation.
+          current: whilePresented ?? current,
           changes: changes,
         ),
       ),

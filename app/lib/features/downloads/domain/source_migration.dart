@@ -91,7 +91,11 @@ extension SourceMigration on SourceLibrary {
     await registry.load();
     if (active?.call() == false) throw const SourceFailure(SourceIssue.changed);
     final entry = _installation(match.source, match.book.url);
-    final details = await catalog.details(match.source, match.book);
+    final details = await _details(
+      entry,
+      match.book,
+      active == null ? null : (current: active, whilePresented: active),
+    );
     if (active?.call() == false) throw const SourceFailure(SourceIssue.changed);
     _recheck(entry, match.book.url);
     if (details.book.url != match.book.url ||

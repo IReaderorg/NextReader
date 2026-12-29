@@ -12,8 +12,12 @@ fn index_fixtures_accept_only_declared_opt_in_switches() {
     use super::super::access::Preferences;
     use omnira_source_host::preferences::{Field, Schema};
     for invalid in [
-        json!([]), json!(["catalog.a", "catalog.a"]), json!(["playback.provider"]),
-        json!(["catalog."]), json!(["catalog.key=value"]), json!({"catalog.a": true}),
+        json!([]),
+        json!(["catalog.a", "catalog.a"]),
+        json!(["playback.provider"]),
+        json!(["catalog."]),
+        json!(["catalog.key=value"]),
+        json!({"catalog.a": true}),
     ] {
         assert!(Preferences::index(&invalid).is_err());
     }
@@ -31,7 +35,9 @@ fn index_fixtures_accept_only_declared_opt_in_switches() {
     assert!(index.apply_index(false, Some(&schema), &mut saved).is_err());
     assert!(index.apply_index(true, None, &mut saved).is_err());
     assert!(saved.is_empty());
-    index.apply_index(true, Some(&schema), &mut saved).expect("declared");
+    index
+        .apply_index(true, Some(&schema), &mut saved)
+        .expect("declared");
     assert_eq!(saved.len(), 1);
     schema.items[0].kind = "text".into();
     saved.clear();

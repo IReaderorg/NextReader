@@ -260,10 +260,10 @@ pub(crate) fn checked_response(
     if reply.kind == "error" {
         let message = reply.message.as_deref().ok_or(INVALID)?;
         return Err(match message {
-            "source.network" => "source.network",
-            _ => crate::runtime::guest_code(message),
-        }
-        .into());
+            "source.network" => "source.network".into(),
+            _ if request.operation == "query" => crate::runtime::guest_error(message, policy),
+            _ => crate::runtime::guest_code(message).into(),
+        });
     }
     if reply.kind != "discovery" || reply.version != Some(VERSION) || reply.message.is_some() {
         return Err(INVALID.into());

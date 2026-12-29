@@ -375,19 +375,38 @@ fn one_episode_exposes_a_menu_and_follows_only_the_named_mirror() {
         {"key":"file","kind":"video","label":"Direct","url":format!("{SITE}/private.mp4")}
     ]);
     f.module("relay", &[SITE], &features, json!([]), Some(tracks));
-    let modules = [end, json!({"id":"fixture.relay","origins":[SITE],"file":"relay.wasm"})];
+    let modules = [
+        end,
+        json!({"id":"fixture.relay","origins":[SITE],"file":"relay.wasm"}),
+    ];
     let menu = f.invoke(HOST, &modules, None, true);
     assert_eq!(menu["stage"], "extractorChoices");
     assert_eq!(menu["extractorChoices"], 2);
     assert_eq!(menu["qualities"], 1);
-    f.invoke_path(HOST, &modules, Some("source.conflict"), true, Some(json!([{"module":0}])));
-    let row = f.invoke_path(HOST, &modules, None, true,
-        Some(json!([{"module":0,"label":"Private label"}])));
+    f.invoke_path(
+        HOST,
+        &modules,
+        Some("source.conflict"),
+        true,
+        Some(json!([{"module":0}])),
+    );
+    let row = f.invoke_path(
+        HOST,
+        &modules,
+        None,
+        true,
+        Some(json!([{"module":0,"label":"Private label"}])),
+    );
     assert_eq!(row["stage"], "terminal");
     assert_eq!(row["captions"], 1);
     assert_eq!(row["moduleIndex"], 0);
-    f.invoke_path(HOST, &modules, Some("source.selection_required"), true,
-        Some(json!([{"module":0,"label":"Absent"}])));
+    f.invoke_path(
+        HOST,
+        &modules,
+        Some("source.selection_required"),
+        true,
+        Some(json!([{"module":0,"label":"Absent"}])),
+    );
 }
 
 #[test]

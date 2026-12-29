@@ -179,7 +179,10 @@ fn modules(
     Ok((host, modules))
 }
 
-fn taps<'a>(plan: &'a Value, modules: &'a [Module]) -> Result<Vec<probe::ExtractorTap<'a>>, String> {
+fn taps<'a>(
+    plan: &'a Value,
+    modules: &'a [Module],
+) -> Result<Vec<probe::ExtractorTap<'a>>, String> {
     let Some(route) = plan.get("route") else {
         return Ok(Vec::new());
     };
@@ -188,19 +191,37 @@ fn taps<'a>(plan: &'a Value, modules: &'a [Module]) -> Result<Vec<probe::Extract
         return Err(LIMIT.into());
     }
     let mut used = std::collections::HashSet::new();
-    route.iter().map(|step| {
-        let row = step.as_object().ok_or(INVALID)?;
-        let index = step["module"].as_u64().and_then(|n| usize::try_from(n).ok()).ok_or(INVALID)?;
-        let module = &modules.get(index).ok_or(INVALID)?.entry;
-        let label = row.get("label").map(|name| {
-            name.as_str().filter(|s| !s.trim().is_empty() && s.len() <= 256
-                && !s.chars().any(char::is_control)).ok_or(INVALID)
-        }).transpose()?;
-        if !used.insert(index) || row.len() != 1 + usize::from(label.is_some()) {
-            return Err(INVALID.into());
-        }
-        Ok(probe::ExtractorTap { source: &module.id, origins: &module.origins, label })
-    }).collect()
+    route
+        .iter()
+        .map(|step| {
+            let row = step.as_object().ok_or(INVALID)?;
+            let index = step["module"]
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or(INVALID)?;
+            let module = &modules.get(index).ok_or(INVALID)?.entry;
+            let label = row
+                .get("label")
+                .map(|name| {
+                    name.as_str()
+                        .filter(|s| {
+                            !s.trim().is_empty()
+                                && s.len() <= 256
+                                && !s.chars().any(char::is_control)
+                        })
+                        .ok_or(INVALID)
+                })
+                .transpose()?;
+            if !used.insert(index) || row.len() != 1 + usize::from(label.is_some()) {
+                return Err(INVALID.into());
+            }
+            Ok(probe::ExtractorTap {
+                source: &module.id,
+                origins: &module.origins,
+                label,
+            })
+        })
+        .collect()
 }
 
 /// The plan describes local files. Only the separate command-line list
@@ -217,34 +238,54 @@ pub(super) fn live(
         return Err("source.permission".into());
     }
     let path = Path::new(options.get("--modules").ok_or(INVALID)?);
-    let approved = options.get("--extractor-origins").ok_or("source.permission")?
-        .split(',').collect::<Vec<_>>();
-    if approved.len() > 32 || approved.iter().enumerate()
-        .any(|(index, origin)| origin.is_empty() || approved[..index].contains(origin))
+    let approved = options
+        .get("--extractor-origins")
+        .ok_or("source.permission")?
+        .split(',')
+        .collect::<Vec<_>>();
+    if approved.len() > 32
+        || approved
+            .iter()
+            .enumerate()
+            .any(|(index, origin)| origin.is_empty() || approved[..index].contains(origin))
     {
         return Err(INVALID.into());
     }
     let bytes = read(path, 64 * 1024).map_err(|_| INVALID)?;
     let plan: Value = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
     if plan["version"].as_u64() != Some(1)
-        || plan.as_object().is_none_or(|o| o.len() != 3 + usize::from(o.contains_key("route")))
+        || plan
+            .as_object()
+            .is_none_or(|o| o.len() != 3 + usize::from(o.contains_key("route")))
         || plan["catalogOrigins"] != json!(target.catalog.origins)
     {
         return Err(INVALID.into());
     }
     let catalog = Path::new(options.single().map_err(|_| INVALID)?);
     let (host, set) = modules(catalog, Some(target.catalog.source), path, &plan, out)?;
-    if set.len() <= 1 || set[0].bytes != wasm
-        || set[1..].iter().flat_map(|m| &m.entry.origins)
+    if set.len() <= 1
+        || set[0].bytes != wasm
+        || set[1..]
+            .iter()
+            .flat_map(|m| &m.entry.origins)
             .any(|origin| !approved.contains(&origin.as_str()))
-        || approved.iter().any(|origin| !set[1..].iter().any(|m| m.entry.origins.iter().any(|o| o.as_str() == *origin)))
+        || approved.iter().any(|origin| {
+            !set[1..]
+                .iter()
+                .any(|m| m.entry.origins.iter().any(|o| o.as_str() == *origin))
+        })
     {
         return Err("source.permission".into());
     }
     let route = taps(&plan, &set[1..])?;
     out["moduleSha256"] = json!(set[1..].iter().map(|m| &m.entry.sha256).collect::<Vec<_>>());
-    target.run_registered(out, options.get("--part-key"), caption, &route,
-        |installer| install(installer, &host, &set))
+    target.run_registered(
+        out,
+        options.get("--part-key"),
+        caption,
+        &route,
+        |installer| install(installer, &host, &set),
+    )
 }
 
 fn select(
@@ -257,10 +298,9 @@ fn select(
     let bytes = read(path, 64 * 1024).map_err(|_| INVALID)?;
     let plan: Value = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
     if plan["version"].as_u64() != Some(1)
-        || plan
-            .as_object()
-            .is_none_or(|o| o.len() != 4 + usize::from(chain)
-                + usize::from(chain && o.contains_key("route")))
+        || plan.as_object().is_none_or(|o| {
+            o.len() != 4 + usize::from(chain) + usize::from(chain && o.contains_key("route"))
+        })
     {
         return Err(INVALID.into());
     }

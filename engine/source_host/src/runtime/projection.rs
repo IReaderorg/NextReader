@@ -140,7 +140,8 @@ mod tests {
     #[test]
     fn wider_catalog_masks_require_the_version_two_contract() {
         let selection = |count| {
-            serde_json::to_vec(&json!({"input":{"paths":vec!["episodes.name"; count]}})).unwrap()
+            serde_json::to_vec(&json!({"input":{"paths":vec!["episodes.name"; count]}}))
+                .expect("synthetic projection paths")
         };
         assert!(Fields::parse(&selection(17), 1).is_err());
         assert!(Fields::parse(&selection(32), 2).is_ok());

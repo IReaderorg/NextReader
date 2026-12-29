@@ -15,7 +15,10 @@ impl ExtractorTap<'_> {
     pub(super) fn choose<'a>(&self, choices: &'a [VideoQuality]) -> Result<&'a str, String> {
         let mut matching = choices.iter().filter(|item| {
             item.deferred
-                && self.origins.iter().any(|origin| origin.strip_prefix("https://") == Some(item.host.as_str()))
+                && self
+                    .origins
+                    .iter()
+                    .any(|origin| origin.strip_prefix("https://") == Some(item.host.as_str()))
                 && self.label.is_none_or(|label| item.label == label)
         });
         let first = matching.next().ok_or("source.selection_required")?;
@@ -23,7 +26,9 @@ impl ExtractorTap<'_> {
             // A negotiated hostname tie exposes the installed module IDs.
             // The engine still binds the choice to the module and verifies
             // its identity again before a review or network operation.
-            let mut exact = [first, second].into_iter().chain(matching)
+            let mut exact = [first, second]
+                .into_iter()
+                .chain(matching)
                 .filter(|item| item.server.as_deref() == Some(self.source));
             let choice = exact.next().ok_or("source.conflict")?;
             if exact.next().is_some() {
@@ -71,13 +76,18 @@ impl PlaybackRoute<'_> {
                 }
                 out["stage"] = json!("extractorLookup");
                 let (result, statuses) = observe_http_statuses(|| {
-                    resolver::fetch(self.dir, self.catalog, VideoResolutionRequest {
-                        book_url: self.book.into(),
-                        choice_id: selected.clone(),
-                        page: 0,
-                        token: plan.token,
-                        operation_id: format!("probe.extractor.{index}"),
-                    }, true)
+                    resolver::fetch(
+                        self.dir,
+                        self.catalog,
+                        VideoResolutionRequest {
+                            book_url: self.book.into(),
+                            choice_id: selected.clone(),
+                            page: 0,
+                            token: plan.token,
+                            operation_id: format!("probe.extractor.{index}"),
+                        },
+                        true,
+                    )
                 });
                 out["extractorHttp"] = json!(statuses);
                 page = result;

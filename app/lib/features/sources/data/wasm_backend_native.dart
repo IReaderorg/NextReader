@@ -73,6 +73,7 @@ final class NativeWasmBackend
         PlaybackCatalogSource,
         VideoOptionSource,
         CatalogFilterFields,
+        ScopedCatalog,
         QuietChapterCatalog,
         SourceArtwork {
   NativeWasmBackend({
@@ -346,13 +347,18 @@ final class NativeWasmBackend
 
   Future<void> _confirmBrowserOwner(Source source) async {
     final installed = await api.wasmListSources(dir: await _dir());
-    if (!installed.any((entry) =>
-        entry.enabled &&
-        entry.id == source.id &&
-        entry.sha256 == source.sha256 &&
-        listEquals(entry.approvedOrigins, source.effectiveOrigins) &&
-        listEquals(entry.coverOrigins, source.coverOrigins))) {
-      throw const SourceFailure(SourceIssue.changed, operation: SourceOperation.verify);
+    if (!installed.any(
+      (entry) =>
+          entry.enabled &&
+          entry.id == source.id &&
+          entry.sha256 == source.sha256 &&
+          listEquals(entry.approvedOrigins, source.effectiveOrigins) &&
+          listEquals(entry.coverOrigins, source.coverOrigins),
+    )) {
+      throw const SourceFailure(
+        SourceIssue.changed,
+        operation: SourceOperation.verify,
+      );
     }
   }
 
@@ -371,9 +377,11 @@ final class NativeWasmBackend
     try {
       await _confirmBrowserOwner(source);
       if (!active()) return SiteVisit.cancelled;
-      final cookies = recoverSession &&
+      final cookies =
+          recoverSession &&
           (await requestAccess(source)).any(
-            (row) => row.origin == site.origin && row.canUseCookies && row.cookies,
+            (row) =>
+                row.origin == site.origin && row.canUseCookies && row.cookies,
           );
       if (!active()) return SiteVisit.cancelled;
       if (kIsWeb) {
@@ -433,6 +441,7 @@ final class NativeWasmBackend
     Source source,
     Future<T> Function() run, {
     bool Function()? cancelled,
+    bool Function()? whilePresented,
     bool translate = true,
   }) async {
     final epoch = _accessGeneration;
@@ -477,9 +486,11 @@ final class NativeWasmBackend
             source.id,
             request,
             cancelled: stale,
+            whilePresented: whilePresented,
           );
           await confirmSelection();
         } catch (failure, trace) {
+          requireCurrent();
           _fail(SourceOperation.verify, failure, trace);
         }
       }
@@ -492,11 +503,16 @@ final class NativeWasmBackend
     String sourceId,
     WebViewChallengeRequest request, {
     bool Function()? cancelled,
+    bool Function()? whilePresented,
     (WebViewChallengeRequest, SubmitVerification)? bound,
     Stream<void>? changes,
   }) async {
+    if (cancelled?.call() == true) return false;
     if (_showingBrowser) {
-      throw const SourceFailure(SourceIssue.busy, operation: SourceOperation.verify);
+      throw const SourceFailure(
+        SourceIssue.busy,
+        operation: SourceOperation.verify,
+      );
     }
     final epoch = _accessGeneration;
     bool stale() => epoch != _accessGeneration || cancelled?.call() == true;
@@ -509,9 +525,10 @@ final class NativeWasmBackend
         return false;
       }
       final prepare = _prepareVerification;
-      final (prompt, submit) = bound ??
+      final (prompt, submit) =
+          bound ??
           (prepare == null
-              ? await _beginVerification(sourceId, request)
+              ? await _beginVerification(sourceId, request, interrupted: true)
               : (request, await prepare(sourceId, request.url)));
       if (stale()) return false;
       final bridge = challengeBridge;
@@ -520,6 +537,9 @@ final class NativeWasmBackend
               prompt,
               changes: changes ?? const Stream<void>.empty(),
               current: () => !stale(),
+              whilePresented: whilePresented == null
+                  ? null
+                  : () => epoch == _accessGeneration && whilePresented(),
             )
           : await bridge.solveChallenge(prompt);
       // A replacement search or installation can make this handoff obsolete
@@ -551,8 +571,9 @@ final class NativeWasmBackend
 
   Future<(WebViewChallengeRequest, SubmitVerification)> _beginVerification(
     String sourceId,
-    WebViewChallengeRequest request,
-  ) async {
+    WebViewChallengeRequest request, {
+    bool interrupted = false,
+  }) async {
     final url = request.url;
     final dir = await _dir();
     final receipt = await api.wasmSourceBeginWebview(
@@ -560,6 +581,13 @@ final class NativeWasmBackend
       sourceId: sourceId,
       url: url,
     );
+    final prompt = request.forReceipt(receipt);
+    if (interrupted && !prompt.sessionOnly && !request.matchesRead(receipt)) {
+      throw const SourceFailure(
+        SourceIssue.changed,
+        operation: SourceOperation.verify,
+      );
+    }
     Future<void> submit(WebViewChallengeSolution solution) =>
         api.wasmSourceCacheWebviewChecked(
           dir: dir,
@@ -579,7 +607,7 @@ final class NativeWasmBackend
           ],
           receipt: receipt,
         );
-    return (request.forReceipt(receipt), submit);
+    return (prompt, submit);
   }
 
   @override
@@ -2234,44 +2262,71 @@ final class NativeWasmBackend
   @override
   Future<BookDetails> details(
     Source source,
-    RemoteBook book,
-  ) => _withChallenge(SourceOperation.catalog, source, () async {
-    final result = await api.wasmSourceCatalog(
-      dir: await _dir(),
-      sourceId: source.id,
-      expectedSha256: source.sha256,
-      bookKey: book.url.toString(),
-    );
-    final info = result.info;
-    if (info.coverUrl case final cover?) {
-      final image = Uri.tryParse(cover);
-      if (image != null) onCover?.call(source, book.url, image);
-    }
-    return (
-      book: (
-        title: info.title.isEmpty ? book.title : info.title,
-        author: info.author ?? book.author,
-        url: book.url,
-      ),
-      summary: info.description ?? '',
-      genres: info.genres.isEmpty ? null : info.genres,
-      publicationStatus: result.publicationStatus,
-      chapters: <RemoteChapter>[
-        for (final chapter in result.chapters)
-          (
-            title: chapter.title,
-            uploadedAtMs: chapter.uploadedAtMs?.toInt(),
-            url: Uri.tryParse(chapter.url) ?? source.base.resolve(chapter.url),
-          ),
-      ],
-    );
-  });
+    RemoteBook book, {
+    CatalogSelection? selection,
+  }) => _withChallenge(
+    SourceOperation.catalog,
+    source,
+    () async {
+      final dir = await _dir();
+      if (selection?.current() == false) {
+        throw const SourceFailure(SourceIssue.cancelled);
+      }
+      final result = await api.wasmSourceCatalog(
+        dir: dir,
+        sourceId: source.id,
+        expectedSha256: source.sha256,
+        bookKey: book.url.toString(),
+      );
+      if (selection?.current() == false) {
+        throw const SourceFailure(SourceIssue.cancelled);
+      }
+      final info = result.info;
+      if (info.coverUrl case final cover?) {
+        final image = Uri.tryParse(cover);
+        if (image != null) onCover?.call(source, book.url, image);
+      }
+      return (
+        book: (
+          title: info.title.isEmpty ? book.title : info.title,
+          author: info.author ?? book.author,
+          url: book.url,
+        ),
+        summary: info.description ?? '',
+        genres: info.genres.isEmpty ? null : info.genres,
+        publicationStatus: result.publicationStatus,
+        chapters: <RemoteChapter>[
+          for (final chapter in result.chapters)
+            (
+              title: chapter.title,
+              uploadedAtMs: chapter.uploadedAtMs?.toInt(),
+              url:
+                  Uri.tryParse(chapter.url) ?? source.base.resolve(chapter.url),
+            ),
+        ],
+      );
+    },
+    cancelled: selection == null ? null : () => !selection.current(),
+    whilePresented: selection?.whilePresented,
+  );
 
   @override
-  Future<String> read(Source source, RemoteChapter chapter) => _withChallenge(
+  Future<String> read(
+    Source source,
+    RemoteChapter chapter, {
+    CatalogSelection? selection,
+  }) => _withChallenge(
     SourceOperation.read,
     source,
-    () async => _readChapter(await _dir(), source, chapter),
+    () async {
+      final dir = await _dir();
+      if (selection?.current() == false) {
+        throw const SourceFailure(SourceIssue.cancelled);
+      }
+      return _readChapter(dir, source, chapter);
+    },
+    cancelled: selection == null ? null : () => !selection.current(),
+    whilePresented: selection?.whilePresented,
   );
 
   Future<String> _readChapter(

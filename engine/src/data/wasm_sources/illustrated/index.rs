@@ -156,7 +156,10 @@ impl<'a> Lookup<'a> {
         }
         self.count.set(self.count.get() + 1);
         let response = source.grant.selected_illustrated_page(
-            &source.wasm, request, Arc::clone(&self.job.0), self.index_hint.as_deref(),
+            &source.wasm,
+            request,
+            Arc::clone(&self.job.0),
+            self.index_hint.as_deref(),
         )?;
         self.current()?;
         if response.work.kind != self.kind || response.work.key != source.work {
@@ -239,7 +242,9 @@ impl Approval<'_> {
             }
             title = Some(work.title);
             language = work.language;
-            let page = query.cursor.as_deref()
+            let page = query
+                .cursor
+                .as_deref()
                 .filter(|v| omnira_source_host::capabilities::illustrated_index_hint(v))
                 .map(Arc::<str>::from);
             for mut part in work.parts {
@@ -268,7 +273,11 @@ impl Approval<'_> {
                 if !keys.insert(chapter.key.clone()) {
                     return Err(INVALID.into());
                 }
-                parts.push(ChapterRef { key: chapter.key.clone(), part, page: page.clone() });
+                parts.push(ChapterRef {
+                    key: chapter.key.clone(),
+                    part,
+                    page: page.clone(),
+                });
                 chapters.push(chapter);
             }
             let Some(cursor) = response.next_cursor else {
@@ -335,7 +344,13 @@ impl Approval<'_> {
             session.pending.retain(|weak| weak.strong_count() > 0);
             session.pending.push(Arc::downgrade(&job.0));
             session.last_used = Instant::now();
-            (session.kind.clone(), session.title.clone(), part, next, page)
+            (
+                session.kind.clone(),
+                session.title.clone(),
+                part,
+                next,
+                page,
+            )
         };
         let selected = (title, source.chapter(&part)?, part, next);
         let mut lookup = Lookup::new(&job, &kind);

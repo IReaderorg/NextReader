@@ -27,6 +27,14 @@ fn revision(path: &Path, limit: u64) -> Result<(SystemTime, u64), String> {
     Ok((info.modified().map_err(|_| UNAVAILABLE)?, info.len()))
 }
 
+struct RequestSession {
+    context: SourceContext,
+    // The complete registry revision fences in-flight operations. Picker
+    // identities use only the selected installation and its own session.
+    revision: String,
+    selection: String,
+}
+
 impl SourceInstaller {
     /// Returns an opaque fingerprint of the currently approved request and a
     /// short-lived context. Recheck the binary content before network access.
@@ -38,12 +46,37 @@ impl SourceInstaller {
         verify_binary: bool,
     ) -> Result<(String, SourceContext), String> {
         self.request_session(source_id, expected_sha256, image, verify_binary, true)
+            .map(|request| (request.revision, request.context))
             .map_err(|_| UNAVAILABLE.into())
+    }
+
+    /// Return a strict execution guard and a source-scoped picker identity.
+    /// Neither is permission to fetch media. Recheck the grant on selection.
+    pub fn media_revisions(
+        &self,
+        source_id: &str,
+        url: &str,
+        digest: &str,
+    ) -> Result<(String, String), String> {
+        let request = self.request_session(source_id, Some(digest), url, true, true)?;
+        request.context.policy.validate_cached_response(url, "")?;
+        Ok((request.revision, request.selection))
     }
 
     /// The browser can receive only a website origin. A cover-only grant
     /// does not authorize loading a page or merging its cookies.
     pub fn webview_revision(&self, source_id: &str, url: &str) -> Result<String, String> {
+        self.webview_binding(source_id, url)
+            .map(|(revision, _)| revision)
+    }
+
+    /// Read the revision and any pending challenge together. A subsequent
+    /// challenge at the same URL must invalidate a previously issued receipt.
+    pub fn webview_binding(
+        &self,
+        source_id: &str,
+        url: &str,
+    ) -> Result<(String, Option<String>), String> {
         self.browser_revision(source_id, url, None)
     }
 
@@ -56,6 +89,7 @@ impl SourceInstaller {
         expected_sha256: &str,
     ) -> Result<String, String> {
         self.browser_revision(source_id, url, Some(expected_sha256))
+            .map(|(revision, _)| revision)
     }
 
     fn browser_revision(
@@ -63,9 +97,11 @@ impl SourceInstaller {
         source_id: &str,
         url: &str,
         session_digest: Option<&str>,
-    ) -> Result<String, String> {
+    ) -> Result<(String, Option<String>), String> {
         const DENIED: &str = "source.permission";
-        let (revision, context) = self
+        let RequestSession {
+            revision, context, ..
+        } = self
             .request_session(
                 source_id,
                 session_digest,
@@ -81,14 +117,23 @@ impl SourceInstaller {
         // Bind to the exact profile and requested URL, including its query.
         // None of these inputs leaves the engine or enters the receipt store.
         let interrupted = if session_digest.is_none() {
-            self.cached_context(source_id)?.http_cache.pending_read(url)?
+            self.cached_context(source_id)?
+                .http_cache
+                .pending_binding(url)?
         } else {
             None
         };
-        let identity =
-            serde_json::to_vec(&(self.root.as_os_str().as_encoded_bytes(), url, revision, interrupted))
-                .map_err(|_| DENIED)?;
-        Ok(sha256_hex(&identity))
+        let identity = serde_json::to_vec(&(
+            self.root.as_os_str().as_encoded_bytes(),
+            url,
+            revision,
+            &interrupted,
+        ))
+        .map_err(|_| DENIED)?;
+        let scope = interrupted
+            .map(|(_, scope)| scope)
+            .filter(|scope| !scope.is_empty());
+        Ok((sha256_hex(&identity), scope))
     }
 
     fn request_session(
@@ -98,7 +143,7 @@ impl SourceInstaller {
         url: &str,
         verify_binary: bool,
         legacy_cookies: bool,
-    ) -> Result<(String, SourceContext), String> {
+    ) -> Result<RequestSession, String> {
         if !is_valid_source_id(source_id) {
             return Err(UNAVAILABLE.into());
         }
@@ -134,7 +179,7 @@ impl SourceInstaller {
         cookies.prune_expired();
         let settings = state(&self.settings_path(source_id))?.map(|bytes| sha256_hex(&bytes));
         let identity = serde_json::to_vec(&(
-            registry,
+            self.root.as_os_str().as_encoded_bytes(),
             module,
             self.session_generation(source_id)?,
             &source,
@@ -145,6 +190,12 @@ impl SourceInstaller {
         .map_err(|_| UNAVAILABLE)?;
         let mut context = SourceContext::new(policy);
         context.cookies = cookies;
-        Ok((sha256_hex(&identity), context))
+        let selection = sha256_hex(&identity);
+        let guarded = serde_json::to_vec(&(registry, &selection)).map_err(|_| UNAVAILABLE)?;
+        Ok(RequestSession {
+            context,
+            revision: sha256_hex(&guarded),
+            selection,
+        })
     }
 }

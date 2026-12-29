@@ -14,7 +14,9 @@ pub const ILLUSTRATED_CURSOR: &str = "omnira.illustrated.index_cursor.v1";
 /// Never reflect a signed continuation URL, service key or opaque cursor.
 pub fn illustrated_index_hint(raw: &str) -> bool {
     let valid = |v: &str| {
-        !v.is_empty() && v.len() <= 10 && v.bytes().all(|c| c.is_ascii_digit())
+        !v.is_empty()
+            && v.len() <= 10
+            && v.bytes().all(|c| c.is_ascii_digit())
             && v.parse::<u32>().is_ok()
     };
     match raw.split_once('.') {
@@ -137,7 +139,9 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
             | crate::content::PLAYBACK_LINKS_ID,
             1,
         ) => &[(crate::content::RESOLVE_ID, 1)],
-        (ILLUSTRATED_LANGUAGE | ILLUSTRATED_INDEX_HINT, 1) => &[(crate::content::ILLUSTRATED_ID, 1)],
+        (ILLUSTRATED_LANGUAGE | ILLUSTRATED_INDEX_HINT, 1) => {
+            &[(crate::content::ILLUSTRATED_ID, 1)]
+        }
         (INDEX_CONTINUATIONS, 1) => &[
             ("host.pagination", 1),
             (crate::content::PLAYBACK_INDEX_ID, 1),
@@ -177,7 +181,9 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
 impl Negotiation {
     pub fn extractor_choices(&self) -> bool {
         [EXTRACTOR_ROUTING, EXTRACTOR_CHOICES].iter().all(|id| {
-            self.enabled.iter().any(|entry| entry.id == *id && entry.version == 1)
+            self.enabled
+                .iter()
+                .any(|entry| entry.id == *id && entry.version == 1)
         })
     }
 
@@ -332,8 +338,18 @@ mod illustrated_tests {
             assert!(illustrated_index_hint(cursor));
         }
         for cursor in [
-            "", "a", "1.2.3", "12345678901", "https://pages.test/1", "3?key=value",
-            "4294967296", "1..", ".1", "1.", "0.-1", " 2",
+            "",
+            "a",
+            "1.2.3",
+            "12345678901",
+            "https://pages.test/1",
+            "3?key=value",
+            "4294967296",
+            "1..",
+            ".1",
+            "1.",
+            "0.-1",
+            " 2",
         ] {
             assert!(!illustrated_index_hint(cursor));
         }
@@ -347,15 +363,15 @@ mod illustrated_tests {
             required: false,
         };
         let hint = opt(ILLUSTRATED_INDEX_HINT);
-        let standalone = negotiate([hint.clone()]).unwrap();
-        assert_eq!(standalone.skipped, [hint.clone()]);
+        let standalone = negotiate([hint.clone()]).expect("independent hint");
+        assert_eq!(standalone.skipped.as_slice(), std::slice::from_ref(&hint));
         let illustrated = negotiate([
             hint.clone(),
             opt(crate::content::ILLUSTRATED_ID),
             opt(crate::content::RESOLVE_ID),
             opt(crate::content::ID),
         ])
-        .unwrap();
+        .expect("illustrated selection");
         assert!(illustrated.enabled.contains(&hint));
     }
 }

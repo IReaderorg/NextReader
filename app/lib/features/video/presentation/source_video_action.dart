@@ -16,7 +16,6 @@ import '../../sources/domain/source.dart';
 import '../../sources/domain/source_video.dart';
 import '../../sources/domain/use_cases.dart';
 import '../../sources/presentation/source_recovery.dart';
-import '../../sources/presentation/source_site.dart';
 import 'video_player_options.dart'
     show VideoLookupIssue, playbackIssueLabel, canBackUp, videoBackupLimit;
 import 'video_player_page.dart';
@@ -742,7 +741,12 @@ class _VideoChoicesState extends State<_VideoChoices>
     final key = (episode.key, server.id);
     if (issue?.denied == true) _resolved.remove(key);
     _issue = null;
-    _failedLookups[key] = (server: server, issue: issue, sessionOwner: sessionOwner, reload: reload);
+    _failedLookups[key] = (
+      server: server,
+      issue: issue,
+      sessionOwner: sessionOwner,
+      reload: reload,
+    );
   }
 
   // The picker and its player share one episode projection. A partial retry
@@ -794,8 +798,11 @@ class _VideoChoicesState extends State<_VideoChoices>
             final installed = target.registry.find(source);
             final site = installed?.source.website;
             reviewedSession(
-              installed != null && installed.enabled && site != null &&
-                      origins.length == 1 && origins.single == site.origin
+              installed != null &&
+                      installed.enabled &&
+                      site != null &&
+                      origins.length == 1 &&
+                      origins.single == site.origin
                   ? installed
                   : null,
             );
@@ -1004,18 +1011,24 @@ class _VideoChoicesState extends State<_VideoChoices>
             setState(_cancelResolution);
             return;
           }
-          if (issue.denied || issue.source == SourceIssue.authentication ||
+          if (issue.denied ||
+              issue.source == SourceIssue.authentication ||
               issue.source == SourceIssue.verificationRequired) {
             denied.add(choice.host);
           }
           _lookupFailed(episode, choice, issue, sessionOwner: sessionOwner);
         } finally {
-          if (mounted && rev == _revision && identical(_pending[key], options)) {
+          if (mounted &&
+              rev == _revision &&
+              identical(_pending[key], options)) {
             setState(() {
               _pending.remove(key);
               finished++;
               if (group && finished < servers.length) {
-                _serverProgress = (current: finished + 1, total: servers.length);
+                _serverProgress = (
+                  current: finished + 1,
+                  total: servers.length,
+                );
               }
             });
           }
@@ -2024,8 +2037,12 @@ class _VideoChoicesState extends State<_VideoChoices>
     final failed = saved?.server == item ? saved : null;
     final issue = failed?.issue;
     final sessionOwner = failed?.sessionOwner;
-    final canSignIn = sessionOwner != null &&
-        identical(widget.selection.registry.find(sessionOwner.source.id), sessionOwner) &&
+    final canSignIn =
+        sessionOwner != null &&
+        identical(
+          widget.selection.registry.find(sessionOwner.source.id),
+          sessionOwner,
+        ) &&
         (issue?.source == SourceIssue.authentication ||
             issue?.source == SourceIssue.verificationRequired);
     final reloadCatalog =
@@ -2067,21 +2084,20 @@ class _VideoChoicesState extends State<_VideoChoices>
           EditionInfo(item, title: title),
           if (item.subtitles.isNotEmpty)
             Text(s.videoSubtitleList(item.subtitles.join(', '))),
-          if (failed != null)
+          if (canSignIn && enabled && _authorized)
+            SourceRecovery(
+              key: ValueKey(key),
+              source: sessionOwner.source,
+              registry: widget.selection.registry,
+              issue: issue!.source!,
+              retry: activate,
+            )
+          else if (failed != null)
             Semantics(
               liveRegion: true,
               child: Text(issue?.label(s) ?? s.videoReviewServer),
             ),
-          if (canSignIn && enabled && _authorized)
-            SourceSiteButton(
-              key: ValueKey(key),
-              source: sessionOwner.source,
-              registry: widget.selection.registry,
-              recoverSession: true,
-              showLabel: true,
-              retry: activate,
-            )
-          else if (retry)
+          if (retry && !canSignIn)
             Semantics(
               label: s.readerOptionSemantics(label, item.host),
               child: TextButton(
@@ -2159,7 +2175,8 @@ class _VideoChoicesState extends State<_VideoChoices>
                       },
                     ),
                   ),
-                if (_catalogAccess case final access? when _authorized && !_busy)
+                if (_catalogAccess case final access?
+                    when _authorized && !_busy)
                   Flexible(
                     fit: FlexFit.loose,
                     child: SingleChildScrollView(
@@ -2168,8 +2185,11 @@ class _VideoChoicesState extends State<_VideoChoices>
                         registry: widget.selection.registry,
                         source: widget.selection.source,
                         retry: () {
-                          if (mounted && _authorized && _revision == request &&
-                              _catalogAccess == access && _canOpen) {
+                          if (mounted &&
+                              _authorized &&
+                              _revision == request &&
+                              _catalogAccess == access &&
+                              _canOpen) {
                             unawaited(_refresh(fromTap: true));
                           }
                         },
@@ -2191,7 +2211,9 @@ class _VideoChoicesState extends State<_VideoChoices>
                   ),
                 if (_episodes.isEmpty && _loadingCatalog)
                   Expanded(child: Center(child: Text(s.loading)))
-                else if (_episodes.isEmpty && _catalogAccess != null && _authorized)
+                else if (_episodes.isEmpty &&
+                    _catalogAccess != null &&
+                    _authorized)
                   const SizedBox.shrink()
                 else if (_episodes.isEmpty)
                   Expanded(

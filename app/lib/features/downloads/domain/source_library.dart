@@ -114,6 +114,49 @@ class SourceLibrary {
     }
   }
 
+  CatalogSelection _bindSelection(
+    InstalledSource entry,
+    CatalogSelection? selection,
+  ) {
+    final generation = _libraryGeneration;
+    bool installed() =>
+        !_disposed &&
+        generation == _libraryGeneration &&
+        identical(registry.find(entry.source.id), entry);
+    return (
+      current: () => installed() && selection?.current() != false,
+      whilePresented: () => installed() && selection?.whilePresented() != false,
+    );
+  }
+
+  Future<String> _read(
+    InstalledSource entry,
+    RemoteChapter chapter,
+    CatalogSelection? selection,
+  ) {
+    final reader = catalog;
+    if (reader is! ScopedCatalog) return reader.read(entry.source, chapter);
+    return reader.read(
+      entry.source,
+      chapter,
+      selection: _bindSelection(entry, selection),
+    );
+  }
+
+  Future<BookDetails> _details(
+    InstalledSource entry,
+    RemoteBook book,
+    CatalogSelection? selection,
+  ) {
+    final reader = catalog;
+    if (reader is! ScopedCatalog) return reader.details(entry.source, book);
+    return reader.details(
+      entry.source,
+      book,
+      selection: _bindSelection(entry, selection),
+    );
+  }
+
   Future<LinkedBook> _linked(int id) async {
     if (_cachedId == id && _cached != null) return _cached!;
     final generation = _libraryGeneration;
@@ -337,6 +380,7 @@ class SourceLibrary {
     int id,
     int index,
     bool Function() active, {
+    bool Function()? whilePresented,
     SourceIssue? missing,
     String? expectedSourceId,
     String? expectedTitle,
@@ -359,6 +403,7 @@ class SourceLibrary {
     }
     if (heading.available) return;
     final link = await _chapterLinks(id, [index]);
+    if (!active()) return;
     if (link == null) throw SourceFailure(missing ?? SourceIssue.noLink);
     if (expectedSourceId != null && link.sourceId != expectedSourceId) {
       throw const SourceFailure(SourceIssue.changed);
@@ -408,13 +453,20 @@ class SourceLibrary {
     }
     final String text;
     try {
-      text = await catalog.read(entry.source, chapter);
-    } on SourceFailure catch (error) {
+      text = await _read(entry, chapter, (
+        current: active,
+        whilePresented: whilePresented ?? active,
+      ));
+    } catch (error) {
+      if (!active()) return;
+      if (_disposed || generation != _libraryGeneration) throw _missingSource;
+      _recheck(entry, chapter.url);
       // Legacy and mixed catalogs may disclose images only on chapter access.
-      if (prose != null || error.issue != SourceIssue.illustratedChapter) {
+      if (prose != null ||
+          error is! SourceFailure ||
+          error.issue != SourceIssue.illustratedChapter) {
         rethrow;
       }
-      if (!active()) return;
       return showPages();
     }
     if (!active()) return;
@@ -604,7 +656,17 @@ class SourceLibrary {
     if (stopped()) return 0;
     final book = target.book;
     final entry = _authorized(target.sourceId, book.url);
-    final latest = await catalog.details(entry.source, book);
+    bool current() => !stopped();
+    final BookDetails latest;
+    try {
+      latest = await _details(entry, book, (
+        current: current,
+        whilePresented: current,
+      ));
+    } catch (_) {
+      if (stopped()) return 0;
+      rethrow;
+    }
     if (stopped()) return 0;
     _recheck(entry, book.url);
     if (book.url != latest.book.url) {

@@ -389,7 +389,8 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                             source: widget.sources.single,
                             onSave: widget.onSave,
                           ),
-                        if (!_globalSearch && MediaQuery.sizeOf(context).width >= 600)
+                        if (!_globalSearch &&
+                            MediaQuery.sizeOf(context).width >= 600)
                           SourceSiteButton(
                             source: widget.sources.single,
                             registry: _downloads.registry,
@@ -657,11 +658,13 @@ abstract class _CatalogState<T extends _CatalogPage> extends State<T> {
       return;
     }
     final review = _review;
-    bool current() =>
-        mounted &&
-        identical(review, _review) &&
-        !_expired &&
-        _allowed(match.source);
+    final selection = catalogSelection(
+      context,
+      match.source,
+      owns: () =>
+          identical(review, _review) && !_expired && _allowed(match.source),
+    );
+    final current = selection.current;
     setState(() => _saving.add(key));
     try {
       final visit = await _downloads.visitCatalog(match);
@@ -677,7 +680,7 @@ abstract class _CatalogState<T extends _CatalogPage> extends State<T> {
       final media = !match.source.adult && match.source.mayHaveContent;
       final BookDetails details;
       try {
-        details = await visit.details;
+        details = await visit.loadDetails(selection: selection);
       } catch (error) {
         if (!media ||
             !const {

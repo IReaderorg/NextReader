@@ -53,11 +53,20 @@ impl Menu<'_> {
         let context = choices::Scope {
             parent_binding: self.binding,
             emitter: &self.grant.source_id,
-            revision: &self.grant.revision,
+            revision: &self.grant.selection_revision,
             request_key: self.request_key,
-            primary: if self.rights.audio_only { "audio" } else { "video" },
+            primary: if self.rights.audio_only {
+                "audio"
+            } else {
+                "video"
+            },
             trail: &trail,
-            expires_at: self.rights.expires_at.map(u64::try_from).transpose().map_err(|_| EXPIRED)?,
+            expires_at: self
+                .rights
+                .expires_at
+                .map(u64::try_from)
+                .transpose()
+                .map_err(|_| EXPIRED)?,
             selecting: selected != self.rights.id,
         };
         let Some(menu) = choices::discover(page, self.directory, context, super::unix_seconds()?)
@@ -114,7 +123,9 @@ impl Menu<'_> {
                 }));
             } else if let Some((_, out)) = &mut output {
                 let mut quality = describe(id, &[], track, None, guide.as_ref())?;
-                let origin = branch.requested_origin.as_deref()
+                let origin = branch
+                    .requested_origin
+                    .as_deref()
                     .or_else(|| install.approved_origins.first().map(String::as_str))
                     .ok_or(INVALID)?;
                 quality.host = origin.strip_prefix("https://").ok_or(INVALID)?.to_owned();

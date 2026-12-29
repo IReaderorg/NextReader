@@ -261,13 +261,19 @@ fn independently_updated_relay_cannot_orphan_or_redirect_its_dependent() {
     set_source_enabled(dir, RELAY, true).expect("reactivate relay");
     set_source_enabled(dir, &owner.source_id, true).expect("revalidate dependency");
     let enabled = active();
+    let selected_server = server(dir, &owner);
     assert!(enabled.uses_source(dir, Some(RELAY)));
     // Same approved host, ID and version as the former v2. The new bytes
     // no longer advertise extraction. Never substitute the unrelated service.
     let replacement = install_relay(dir, 2, &["source.content"]).expect("catalog only");
     assert_ne!(replacement.sha256, second.sha256);
     assert!(!enabled.still_allowed());
-    assert!(matches!(select(&server(dir, &owner)), Err(code) if code == "source.unavailable"));
+    assert!(
+        video::catalog(dir, &owner, BOOK)
+            .expect("catalog")
+            .is_empty()
+    );
+    assert!(matches!(select(&selected_server), Err(code) if code == "source.unavailable"));
     assert_eq!(
         rollback_source(dir, &current, first.clone(), true).expect_err("stale review"),
         "source.conflict"

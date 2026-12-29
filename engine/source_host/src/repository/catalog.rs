@@ -160,7 +160,8 @@ impl SourceInstaller {
         let mut context = self.cached_context(id)?;
         context.http_cache.invalidate_page(url, url);
         verify()?;
-        self.save_http_cache(id, &context.http_cache).map_err(|_| STORAGE.into())
+        self.save_http_cache(id, &context.http_cache)
+            .map_err(|_| STORAGE.into())
     }
 
     /// The caller serializes this operation against installation and account
@@ -370,6 +371,10 @@ impl CatalogSession {
         }
         let id = &self.source.id;
         let cookies = context.cookies.identity()?;
+        let save_cache = revision(&installer.http_cache_path(id), CACHE_LIMIT)? == self.cache;
+        if !save_cache && context.http_cache.issued_page {
+            return Err(STALE.into());
+        }
         if context.settings != self.settings {
             if serde_json::to_vec(&context.settings)
                 .map_err(|_| STORAGE)?
@@ -389,10 +394,12 @@ impl CatalogSession {
                 .map_err(|_| STORAGE)?;
             self.cookies = cookies;
         }
-        if revision(&installer.http_cache_path(id), CACHE_LIMIT)? == self.cache
-            && installer.save_http_cache(id, &context.http_cache).is_ok()
-        {
-            self.cache = revision(&installer.http_cache_path(id), CACHE_LIMIT)?;
+        if save_cache {
+            match installer.save_http_cache(id, &context.http_cache) {
+                Ok(()) => self.cache = revision(&installer.http_cache_path(id), CACHE_LIMIT)?,
+                Err(_) if context.http_cache.issued_page => return Err(STORAGE.into()),
+                Err(_) => {} // An ordinary HTTP cache write remains best-effort.
+            }
         }
         Ok(())
     }

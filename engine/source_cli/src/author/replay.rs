@@ -372,7 +372,11 @@ impl Session<'_> {
             let supported = self.features.enabled.iter().any(|c| {
                 c.id == omnira_source_host::capabilities::PLAYBACK_SWITCHES && c.version == 1
             });
-            case.preferences.apply_index(supported, self.preferences.as_deref(), &mut ctx.settings)?;
+            case.preferences.apply_index(
+                supported,
+                self.preferences.as_deref(),
+                &mut ctx.settings,
+            )?;
         }
         let host = if matches!(&case.request, operations::Command::ReaderFilters(_)) {
             self.host.clone()

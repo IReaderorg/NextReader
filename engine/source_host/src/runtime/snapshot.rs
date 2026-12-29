@@ -101,7 +101,8 @@ impl Page {
             &ctx.policy.cover_origins,
             ctx.policy.allow_loopback,
             &ctx.settings,
-        )).map_err(|_| DENIED)?;
+        ))
+        .map_err(|_| DENIED)?;
         let scope = sha256_hex(&identity);
         let previous = std::mem::take(&mut *self.hints.lock().map_err(|_| DENIED)?);
         if previous.scope == scope {
@@ -422,23 +423,34 @@ mod tests {
     #[test]
     fn guest_cursors_stay_inside_the_selected_walk_and_authority() {
         let page = page();
-        let save = br#"{"op":"pagination","version":1,"path":"catalog","page":2,"cursor":"episode-2"}"#;
+        let save =
+            br#"{"op":"pagination","version":1,"path":"catalog","page":2,"cursor":"episode-2"}"#;
         let fetch = br#"{"op":"pagination","version":1,"path":"catalog","page":2}"#;
         for variant in 0..5 {
             let mut first = context("owner", "digest");
             let key = page.take_hints(&mut first).expect("first page");
-            first.http_cache.continuations.exchange("owner", "digest", save).expect("hint");
+            first
+                .http_cache
+                .continuations
+                .exchange("owner", "digest", save)
+                .expect("hint");
             page.keep_hints(key, &mut first).expect("carry");
             let mut next = context("owner", if variant == 1 { "other" } else { "digest" });
             let mut cursor = page.clone();
             match variant {
                 2 => cursor.work = "another-work".into(),
                 3 => next.policy.approved_origins.clear(),
-                4 => { next.settings.insert("catalog.option".into(), "true".into()); }
+                4 => {
+                    next.settings.insert("catalog.option".into(), "true".into());
+                }
                 _ => {}
             }
             cursor.take_hints(&mut next).expect("fresh page");
-            let hint = next.http_cache.continuations.exchange("owner", "digest", fetch).expect("read");
+            let hint = next
+                .http_cache
+                .continuations
+                .exchange("owner", "digest", fetch)
+                .expect("read");
             assert_eq!(hint.as_deref(), (variant == 0).then_some("episode-2"));
             assert!(first.http_cache.continuations.is_empty());
             let mut other = context("owner", "digest");

@@ -19,8 +19,13 @@ impl ExtractorDirectory {
     /// tied installs separately and bind a user choice before dispatch.
     pub fn candidates(&self, target: &ExtractorTarget<'_>) -> Vec<&InstalledWasmSource> {
         match target {
-            ExtractorTarget::Origin(origin) => self.sites.get(origin).into_iter()
-                .flatten().filter_map(|id| self.by_id.get(id)).collect(),
+            ExtractorTarget::Origin(origin) => self
+                .sites
+                .get(origin)
+                .into_iter()
+                .flatten()
+                .filter_map(|id| self.by_id.get(id))
+                .collect(),
             ExtractorTarget::Id(id) => self.by_id.get(*id).into_iter().collect(),
         }
     }
@@ -100,22 +105,31 @@ fn eligible(owner: &str, candidate: &InstalledWasmSource) -> bool {
 impl RegistryFile {
     fn into_directory(self, owner: &str) -> Result<ExtractorDirectory, String> {
         self.extractor_owner(owner)?;
-        let sites = self.routes(owner, None).into_iter()
+        let sites = self
+            .routes(owner, None)
+            .into_iter()
             .map(|(site, route)| {
-                let mut ids = route.best.iter().map(|row| row.id.clone()).collect::<Vec<_>>();
+                let mut ids = route
+                    .best
+                    .iter()
+                    .map(|row| row.id.clone())
+                    .collect::<Vec<_>>();
                 ids.sort_unstable();
                 (site.to_owned(), ids)
             })
             .collect();
         // Preserve exact-ID compatibility for installations predating hints.
         // A known incompatible or obsolete profile cannot advertise a choice.
-        let by_id = self.sources.into_iter()
+        let by_id = self
+            .sources
+            .into_iter()
             .filter(|source| {
                 eligible(owner, source)
                     && !source.approved_origins.is_empty()
                     && self.profiles.get(&source.id).is_none_or(|profile| {
                         profile.digest == source.sha256
-                            && profile.hints.content && profile.hints.extractor
+                            && profile.hints.content
+                            && profile.hints.extractor
                     })
             })
             .map(|source| (source.id.clone(), source))
@@ -125,7 +139,11 @@ impl RegistryFile {
 
     fn extractor_owner(&self, owner: &str) -> Result<(), String> {
         self.validate_dependencies()?;
-        if !self.sources.iter().any(|s| s.id == owner && s.enabled && s.abi == ABI_VERSION) {
+        if !self
+            .sources
+            .iter()
+            .any(|s| s.id == owner && s.enabled && s.abi == ABI_VERSION)
+        {
             return Err(MISSING.into());
         }
         Ok(())
@@ -139,10 +157,13 @@ impl RegistryFile {
         self.extractor_owner(owner)?;
         match target {
             // Mixed-role and pre-hint packages remain addressable by exact ID.
-            ExtractorTarget::Id(id) => self.sources.iter()
+            ExtractorTarget::Id(id) => self
+                .sources
+                .iter()
                 .find(|s| s.id == *id && eligible(owner, s))
                 .ok_or_else(|| MISSING.into()),
-            ExtractorTarget::Origin(origin) => self.routes(owner, Some(origin))
+            ExtractorTarget::Origin(origin) => self
+                .routes(owner, Some(origin))
                 .get(origin.as_str())
                 .ok_or(MISSING)?
                 .winner()
@@ -152,7 +173,9 @@ impl RegistryFile {
 
     fn extractor_origins(&self, owner: &str) -> Result<HashSet<String>, String> {
         self.extractor_owner(owner)?;
-        Ok(self.routes(owner, None).into_iter()
+        Ok(self
+            .routes(owner, None)
+            .into_iter()
             .filter(|(_, route)| route.winner().is_some())
             .map(|(origin, _)| origin.to_owned())
             .collect())
@@ -183,7 +206,10 @@ impl RegistryFile {
                 let priority = (index == 0, profile.hints.extractor_only);
                 match routes.entry(origin.as_str()) {
                     Entry::Vacant(entry) => {
-                        entry.insert(Route { priority, best: vec![candidate] });
+                        entry.insert(Route {
+                            priority,
+                            best: vec![candidate],
+                        });
                     }
                     Entry::Occupied(mut entry) => {
                         let current = entry.get_mut();

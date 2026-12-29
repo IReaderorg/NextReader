@@ -4,8 +4,8 @@ use super::{
     DENIED, Extraction, Grant, Playback, SourceContext, WasmSourceSelection, content, host,
     map_installed, source_guard,
 };
-use omnira_source_host::{dependencies::extractor_reference, repository::InstalledWasmSource};
 use omnira_source_host::runtime::PlaybackSession;
+use omnira_source_host::{dependencies::extractor_reference, repository::InstalledWasmSource};
 use std::sync::{Arc, OnceLock, atomic::AtomicBool};
 use std::time::Instant;
 
@@ -47,22 +47,32 @@ impl Scope {
         }
         if self.session.get().is_none() {
             let consent = if self.cookies {
-                Some(playback_approval(
-                    &grant.profile,
-                    &grant.source_id,
-                    &grant.digest,
-                    &self.site,
-                    PlaybackPermission::TemporaryCookies,
-                ).ok_or(DENIED)?)
+                Some(
+                    playback_approval(
+                        &grant.profile,
+                        &grant.source_id,
+                        &grant.digest,
+                        &self.site,
+                        PlaybackPermission::TemporaryCookies,
+                    )
+                    .ok_or(DENIED)?,
+                )
             } else {
                 None
             };
             let fresh = PlaybackSession::extractor(
-                &grant.source_id, &grant.digest, key, &self.site, consent,
+                &grant.source_id,
+                &grant.digest,
+                key,
+                &self.site,
+                consent,
             )?;
             self.session.set(fresh).map_err(|_| super::STALE)?;
         }
-        self.session.get().filter(|s| s.active()).ok_or_else(|| "video.expired".to_owned())
+        self.session
+            .get()
+            .filter(|s| s.active())
+            .ok_or_else(|| "video.expired".to_owned())
     }
 }
 
@@ -94,7 +104,8 @@ impl Grant {
         }
         let held = source_guard();
         self.current_guarded(&held)?;
-        self.installer.registered_extractor_choices(&self.source_id, references)
+        self.installer
+            .registered_extractor_choices(&self.source_id, references)
     }
 
     pub fn matches_route(&self, row: &InstalledWasmSource) -> bool {
@@ -127,10 +138,16 @@ impl Extraction {
                 // A hostname choice is still a hostname reference. Never
                 // re-encode it as an ID and lose declared origin checks.
                 let routes = owner.installer.extractor_directory(&owner.source_id)?;
-                routes.candidates(&target).into_iter().find(|row| *row == chosen)
-                    .cloned().ok_or(super::STALE)?
+                routes
+                    .candidates(&target)
+                    .into_iter()
+                    .find(|row| *row == chosen)
+                    .cloned()
+                    .ok_or(super::STALE)?
             } else {
-                owner.installer.registered_extractor(&owner.source_id, &target)?
+                owner
+                    .installer
+                    .registered_extractor(&owner.source_id, &target)?
             }
         };
         if owner.uses_source(&row.id) {

@@ -31,12 +31,21 @@ class WebViewChallengeRequest {
     required this.url,
     this.waitSelector,
     this.timeoutMs,
+    this.readScope,
     this.sessionOnly = false,
   });
 
   final String url;
   final String? waitSelector;
   final int? timeoutMs;
+  final String? readScope;
+
+  /// Only a matching Rust-issued receipt can authorize automatic HTML delivery.
+  /// Explicit site visits never use this path to deliver content.
+  bool matchesRead(String receipt) =>
+      readScope != null &&
+      receipt.startsWith('read1.$readScope.') &&
+      receipt.length == 'read1.$readScope.'.length + 32;
 
   /// Set only by the trusted receipt returned after the host checks approval.
   /// A guest cannot select a cookie handoff using its own challenge payload.
@@ -64,12 +73,20 @@ class WebViewChallengeRequest {
       if (url is! String || url.trim().isEmpty) return null;
       final selector = decoded['wait_selector'];
       final timeout = decoded['timeout_ms'];
+      final scope = decoded['read_scope'];
+      if (scope != null &&
+          (scope is! String ||
+              scope.length != 32 ||
+              !RegExp(r'^[0-9a-f]+$').hasMatch(scope))) {
+        return null;
+      }
       return WebViewChallengeRequest(
         url: url.trim(),
         waitSelector: selector is String && selector.trim().isNotEmpty
             ? selector
             : null,
         timeoutMs: timeout is num ? timeout.toInt() : null,
+        readScope: scope as String?,
       );
     } on FormatException {
       return null;
@@ -118,6 +135,7 @@ abstract interface class ScopedWebViewChallengeBridge
     WebViewChallengeRequest request, {
     required Stream<void> changes,
     required bool Function() current,
+    bool Function()? whilePresented,
   });
 }
 

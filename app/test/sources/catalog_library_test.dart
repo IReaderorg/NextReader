@@ -13,6 +13,7 @@ import 'package:omnira/features/library/presentation/book_header.dart';
 import 'package:omnira/features/library/presentation/book_page.dart';
 import 'package:omnira/features/reader/presentation/reader_page.dart';
 import 'package:omnira/features/sources/data/chapter_preview.dart';
+import 'package:omnira/features/sources/data/wasm_backend_native.dart';
 import 'package:omnira/features/security/domain/app_lock.dart';
 import 'package:omnira/features/security/security_controller.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
@@ -100,6 +101,35 @@ class _Pictures extends _Catalog {
   }
 }
 
+class _DelayedCatalog extends _Catalog implements ScopedCatalog {
+  final pending = Completer<String>();
+  Future<void>? waitForDetails;
+  CatalogSelection? opening;
+  CatalogSelection? reading;
+
+  @override
+  Future<BookDetails> details(
+    Source source,
+    RemoteBook book, {
+    CatalogSelection? selection,
+  }) async {
+    opening = selection;
+    if (waitForDetails case final delay?) await delay;
+    return super.details(source, book);
+  }
+
+  @override
+  Future<String> read(
+    Source source,
+    RemoteChapter chapter, {
+    CatalogSelection? selection,
+  }) {
+    reading = selection;
+    calls.add(chapter.title);
+    return pending.future;
+  }
+}
+
 class _PageQueue extends QueueProbe implements PendingDownloadIndex {
   Set<int> pending = {};
 
@@ -113,6 +143,20 @@ class _Local extends PreviewLibrary {
   int checks = 0, revision = 0;
   bool failLookup = false;
   Future<void>? pendingLookup;
+  final writes = <(int, int, Uri)>[];
+
+  @override
+  Future<void> storeLinked(
+    int id,
+    int revision,
+    int index,
+    Uri url,
+    String text,
+  ) {
+    writes.add((id, index, url));
+    return super.storeLinked(id, revision, index, url, text);
+  }
+
   @override
   Future<CatalogLink?> linkedCatalog(
     String sourceId,
@@ -228,6 +272,145 @@ Future<SourceLibrary> _show(
 }
 
 void main() {
+  test('retired reads reject before opening the native engine', () async {
+    final backend = NativeWasmBackend();
+    final catalog = _Catalog();
+    final scope = (current: () => false, whilePresented: () => false);
+    final cancelled = throwsA(
+      isA<SourceFailure>().having(
+        (failure) => failure.issue,
+        'issue',
+        SourceIssue.cancelled,
+      ),
+    );
+    await expectLater(
+      backend.details(testSource, catalog.book, selection: scope),
+      cancelled,
+    );
+    await expectLater(
+      backend.read(testSource, catalog.chapters.first, selection: scope),
+      cancelled,
+    );
+  });
+
+  test(
+    'a delayed details request belongs to one visit and installation',
+    () async {
+      final gate = Completer<void>();
+      final catalog = _DelayedCatalog()..waitForDetails = gate.future;
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final service = SourceLibrary(_Local(), registry, catalog, QueueProbe());
+      addTearDown(service.dispose);
+      final visit = await service.visitCatalog((
+        source: testSource,
+        book: catalog.book,
+      ));
+      final first = visit.loadDetails(
+        selection: (current: () => true, whilePresented: () => true),
+      );
+      expect(visit.details, same(first));
+      final owner = catalog.opening!;
+      expect(owner.current(), isTrue);
+      await registry.enable(testSource.id, false);
+      await registry.enable(testSource.id, true);
+      expect(owner.current(), isFalse);
+      expect(owner.whilePresented(), isFalse);
+      gate.complete();
+      await expectLater(first, throwsA(isA<SourceFailure>()));
+      expect(catalog.visits, 1);
+    },
+  );
+
+  testWidgets('Back retires a delayed chapter preview before its failure', (
+    tester,
+  ) async {
+    final catalog = _DelayedCatalog();
+    final library = _Local();
+    await _show(tester, library, catalog);
+    final chapter = find.text('Summer').first;
+    await tester.ensureVisible(chapter);
+    await tester.pumpAndSettle();
+    await tester.tap(chapter);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final owner = catalog.reading!;
+    expect(owner.current(), isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(owner.current(), isFalse);
+    expect(owner.whilePresented(), isFalse);
+    catalog.pending.completeError(
+      const SourceFailure(SourceIssue.illustratedChapter),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailsPage), findsOneWidget);
+    expect(catalog.calls, ['Summer']);
+    expect(library.writes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final leave in [false, true]) {
+    testWidgets(
+      leave
+          ? 'Back cancels a linked chapter before a late response can save'
+          : 'a verification overlay preserves one linked read and one write',
+      (tester) async {
+        final catalog = _DelayedCatalog();
+        final library = _Local();
+        final saved = await _seed(library, catalog);
+        library.writes.clear();
+        await _show(tester, library, catalog);
+        final chapter = find.text('Spring');
+        await tester.scrollUntilVisible(
+          chapter,
+          180,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(chapter);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
+        final owner = catalog.reading!;
+        expect(find.byType(ReaderPage), findsOneWidget);
+        expect(owner.current(), isTrue);
+        if (leave) {
+          await tester.binding.handlePopRoute();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(owner.current(), isFalse);
+          expect(owner.whilePresented(), isFalse);
+        } else {
+          final navigator = tester.state<NavigatorState>(
+            find.byType(Navigator),
+          );
+          final verification = navigator.push<void>(
+            MaterialPageRoute(builder: (_) => const Scaffold()),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(owner.current(), isFalse);
+          expect(owner.whilePresented(), isTrue);
+          navigator.pop();
+          await verification;
+          expect(owner.current(), isTrue);
+        }
+        catalog.pending.complete('Spring text.');
+        await tester.pumpAndSettle();
+        expect(catalog.calls, ['Spring']);
+        expect(library.writes, [
+          if (!leave) (saved.id, 0, catalog.chapters.first.url),
+        ]);
+        expect((await library.contents(saved.id)).first.available, !leave);
+        if (leave) {
+          final book = (await library.books()).single;
+          expect((book.chapter, book.progress), (2, .61));
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final (code, label, icon) in const [
     (null, 'Desconocido', Icons.info_rounded),
     (0, 'Desconocido', Icons.info_rounded),

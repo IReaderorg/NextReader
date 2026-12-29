@@ -61,10 +61,13 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   ModalRoute<dynamic>? _route;
   SecurityController? _security;
   int _revision = 0;
+  int _document = 0;
+  bool _retriedDocument = false;
   bool _retired = false;
 
   StreamSubscription<void>? _changes;
   String? _visit;
+  Completer<void>? _androidFocus;
   bool _navigating = false;
 
   bool get _isolated => widget.visitOnly || widget.request.sessionOnly;
@@ -84,13 +87,17 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
 
   // Back leaves a route mounted during its outgoing animation. Never let
   // its late browser callbacks read cookies or pop the route underneath.
-  bool Function() _guard() {
+  bool Function() _guard({bool sameDocument = true}) {
     final revision = _revision;
+    final document = _document;
+    final route = _route;
     final security = _security;
     final session = security?.coverSession;
     return () =>
         _active &&
         _revision == revision &&
+        (!sameDocument || document == _document) &&
+        identical(_route, route) &&
         identical(_security, security) &&
         security?.coverSession == session;
   }
@@ -140,8 +147,12 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.visitOnly != widget.visitOnly ||
         oldWidget.request.url != widget.request.url ||
+        oldWidget.request.readScope != widget.request.readScope ||
         oldWidget.request.waitSelector != widget.request.waitSelector ||
         oldWidget.request.sessionOnly != widget.request.sessionOnly ||
+        oldWidget.request.timeoutMs != widget.request.timeoutMs ||
+        oldWidget.current != widget.current ||
+        oldWidget.changes != widget.changes ||
         widget.current?.call() == false) {
       _retire();
     }
@@ -153,7 +164,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     final previous = _security;
     _route = ModalRoute.of(context);
     _security = SecurityScope.maybeOf(context);
-    if (!_active) _revision++;
+    if (!_active && !_androidSession) _revision++;
     if ((_isolated || widget.openWebView == null) &&
         (ReadingScope.maybeOf(context)?.incognito == true ||
             _route?.isCurrent != true ||
@@ -166,10 +177,15 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _revision++;
+    if (state == AppLifecycleState.resumed) {
+      _wakeAndroid();
+    } else if (!_androidSession) {
+      _revision++;
+    }
     if ((_isolated || widget.openWebView == null) &&
         (state == AppLifecycleState.detached ||
-            !_androidSession && state == AppLifecycleState.paused)) {
+            state == AppLifecycleState.paused ||
+            _androidSession && state == AppLifecycleState.hidden)) {
       _retire();
     }
   }
@@ -188,7 +204,14 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  void _wakeAndroid() {
+    final focus = _androidFocus;
+    _androidFocus = null;
+    focus?.complete();
+  }
+
   void _closeAndroid() {
+    _wakeAndroid();
     final visit = _visit;
     _visit = null;
     if (visit != null) unawaited(closeAndroidVisit(visit));
@@ -235,7 +258,9 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                 )
               : await openAndroidSession(
                   approved,
-                  title: session ? s.sourceSessionConsent : s.safeVerifyInstructions,
+                  title: session
+                      ? s.sourceSessionConsent
+                      : s.safeVerifyInstructions,
                   render: !session,
                   selector: widget.request.waitSelector,
                   userAgent: session ? null : widget.userAgent,
@@ -245,13 +270,22 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                   back: labels.backButtonTooltip,
                 );
           _visit = null;
-          // The isolated Activity can finish just before Flutter resumes.
           if (!mounted || _retired) return;
-          if (WidgetsBinding.instance.lifecycleState !=
-              AppLifecycleState.resumed) {
-            await WidgetsBinding.instance.endOfFrame;
+          if (result == null || result == false) {
+            _retire();
+            return;
           }
-          if (!mounted || !_active) {
+          // The native dialog temporarily takes focus. Its reply can arrive
+          // several frames before Flutter regains it. A real pause cancels it.
+          if (WidgetsBinding.instance.lifecycleState ==
+              AppLifecycleState.inactive) {
+            final focus = _androidFocus = Completer<void>();
+            final remaining =
+                const Duration(minutes: 3) -
+                DateTime.now().difference(_startedAt);
+            await focus.future.timeout(remaining, onTimeout: _retire);
+          }
+          if (!mounted || !current()) {
             _retire();
             return;
           }
@@ -272,12 +306,15 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
         url: widget.request.url,
         userAgent: widget.userAgent,
         onPageChanged: () {
-          _revision++;
+          _document++;
           _scheduleCheck();
         },
       );
-      if (!mounted || _retired || _route?.isActive != true ||
-          widget.current?.call() == false || session && !current()) {
+      if (!mounted ||
+          _retired ||
+          _route?.isActive != true ||
+          widget.current?.call() == false ||
+          session && !current()) {
         web.dispose();
         if (mounted) _retire();
         return;
@@ -343,7 +380,8 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     final history = _webView;
     _navigating = true;
     try {
-      if (history is ChallengeHistory && await (history as ChallengeHistory).back()) {
+      if (history is ChallengeHistory &&
+          await (history as ChallengeHistory).back()) {
         return;
       }
       if (current()) _cancel();
@@ -357,6 +395,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   Future<void> _reload() async {
     setState(() {
       _timedOut = false;
+      _retriedDocument = false;
       _status = null;
       _problem = null;
       _startedAt = DateTime.now();
@@ -375,7 +414,9 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
       _scheduleCheck();
       return;
     }
-    final current = _guard();
+    final document = _document;
+    final sameOperation = _guard(sameDocument: false);
+    bool current() => document == _document && sameOperation();
     setState(() {
       _finishing = true;
       _problem = null;
@@ -425,9 +466,22 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
       // Leave the existing manual retry available for failed captures.
     } finally {
       if (mounted && _route?.isActive == true) {
+        // Never submit the previous document. Allow one fresh status poll
+        // after navigation, but leave failures and interruptions to the user.
+        final retry =
+            !_isolated &&
+            !_retriedDocument &&
+            document != _document &&
+            sameOperation() &&
+            DateTime.now().difference(_startedAt) < _timeout;
         setState(() {
           _finishing = false;
-          _problem = _BrowserIssue.capture;
+          if (retry) {
+            _retriedDocument = true;
+            _status = null;
+          } else {
+            _problem = _BrowserIssue.capture;
+          }
         });
       }
     }
@@ -475,7 +529,8 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     final unsupported = _problem == _BrowserIssue.unsupported;
     final busy = _finishing;
     final proceed = FilledButton.icon(
-      onPressed: web == null || _finishing || (!_isolated && _status?.ready != true)
+      onPressed:
+          web == null || _finishing || (!_isolated && _status?.ready != true)
           ? null
           : _finish,
       icon: const Icon(Icons.arrow_forward_rounded),
@@ -484,7 +539,11 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     final scaffold = Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: visiting ? labels.closeButtonTooltip : signingIn ? s.cancel : s.safeVerifyCancel,
+          tooltip: visiting
+              ? labels.closeButtonTooltip
+              : signingIn
+              ? s.cancel
+              : s.safeVerifyCancel,
           icon: const Icon(Icons.close_rounded),
           onPressed: _cancel,
         ),
@@ -493,7 +552,11 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              visiting ? s.sourceOpenSite : signingIn ? s.signIn : s.safeVerifyTitle,
+              visiting
+                  ? s.sourceOpenSite
+                  : signingIn
+                  ? s.signIn
+                  : s.safeVerifyTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.copyWith(

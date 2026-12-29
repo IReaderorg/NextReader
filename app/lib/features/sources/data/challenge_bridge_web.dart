@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:math' show Random;
 
-import '../../../bridge/http/http_api.dart' show httpApiClient, scopedSourceRead;
-import '../../../bridge/wire.dart' show WasmSourceSelection;
+import '../../../bridge/http/http_api.dart'
+    show httpApiClient, scopedSourceRead;
+import '../../../bridge/wire_web.dart' show WasmSourceSelection;
 import '../domain/wasm_backend.dart' show SiteLabels;
 import '../domain/webview_handoff.dart';
 
@@ -26,7 +27,9 @@ Future<T> serverSourceRead<T>(
 ) async {
   final key = _visitKey();
   final client = httpApiClient;
-  final watch = Timer.periodic(const Duration(milliseconds: 350), (timer) async {
+  final watch = Timer.periodic(const Duration(milliseconds: 350), (
+    timer,
+  ) async {
     if (!cancelled()) return;
     timer.cancel();
     try {

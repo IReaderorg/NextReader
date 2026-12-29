@@ -104,14 +104,18 @@ Future<Map<Object?, Object?>?> _openAndroid(
 }) async {
   try {
     return await _channel.invokeMapMethod<Object?, Object?>(
-      visitOnly ? 'browse' : render ? 'render' : 'open',
+      visitOnly
+          ? 'browse'
+          : render
+          ? 'render'
+          : 'open',
       {
         'url': approved.toString(),
         'title': title,
         'confirm': confirm,
         'cancel': cancel,
-        if (visit != null) 'visit': visit,
-        if (back != null) 'back': back,
+        'visit': ?visit,
+        'back': ?back,
         if (render && selector != null) 'selector': selector,
         if (render && userAgent != null) 'agent': userAgent,
       },
@@ -181,25 +185,27 @@ Future<WebViewChallengeSolution?> openAndroidSession(
       rows is! List<Object?>) {
     throw const FormatException();
   }
-  final cookies = rows.map(
-      (row) => switch (row) {
-        {
-          'name': final String name,
-          'value': final String value,
-          'domain': final String domain,
-          'path': final String path,
-          'secure': final bool secure,
-        } =>
-          HarvestedCookie(
-            name: name,
-            value: value,
-            domain: domain,
-            path: path,
-            secure: secure,
-          ),
-        _ => throw const FormatException(),
-      },
-    ).toList(growable: false);
+  final cookies = rows
+      .map(
+        (row) => switch (row) {
+          {
+            'name': final String name,
+            'value': final String value,
+            'domain': final String domain,
+            'path': final String path,
+            'secure': final bool secure,
+          } =>
+            HarvestedCookie(
+              name: name,
+              value: value,
+              domain: domain,
+              path: path,
+              secure: secure,
+            ),
+          _ => throw const FormatException(),
+        },
+      )
+      .toList(growable: false);
   if (!render) return sessionResult(approved, url, cookies);
   final html = result['html'];
   if (!requestedContentPage(approved, url) ||

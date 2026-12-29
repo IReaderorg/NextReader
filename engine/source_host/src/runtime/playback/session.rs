@@ -42,7 +42,15 @@ impl PlaybackSession {
         if playback_provider_key(handle).is_none() {
             return Err(DENIED.into());
         }
-        Self::open(source, digest, handle, origin, options, cookie_consent, false)
+        Self::open(
+            source,
+            digest,
+            handle,
+            origin,
+            options,
+            cookie_consent,
+            false,
+        )
     }
 
     /// Start a new empty jar, never a view of the caller's or account's jar.
@@ -61,7 +69,15 @@ impl PlaybackSession {
             same_origin_referrer: true,
             ..Default::default()
         };
-        Self::open(source, digest, handle, origin, options, cookie_consent, true)
+        Self::open(
+            source,
+            digest,
+            handle,
+            origin,
+            options,
+            cookie_consent,
+            true,
+        )
     }
 
     fn open(
@@ -125,13 +141,7 @@ impl PlaybackSession {
     }
 
     /// Recheck the exact selection before restoring cached transport state.
-    pub fn authorizes(
-        &self,
-        source: &str,
-        digest: &str,
-        handle: &str,
-        origin: &str,
-    ) -> bool {
+    pub fn authorizes(&self, source: &str, digest: &str, handle: &str, origin: &str) -> bool {
         !self.0.extractor && self.matches(source, digest, handle, origin)
     }
 
@@ -300,9 +310,13 @@ mod tests {
         let new_session = || {
             let allowed = Arc::clone(&active);
             PlaybackSession::extractor(
-                "example", "fixture", "episode-7", SITE,
+                "example",
+                "fixture",
+                "episode-7",
+                SITE,
                 Some(Arc::new(move || allowed.load(Ordering::Acquire))),
-            ).expect("explicit service consent")
+            )
+            .expect("explicit service consent")
         };
         let first = new_session();
         let other = new_session();
@@ -315,13 +329,30 @@ mod tests {
         assert!(!first.authorizes("example", "fixture", "episode-7", SITE));
         assert!(first.same_session(&first.clone()));
         assert!(!first.same_session(&other));
-        assert!(first.lookup_headers(&site, &[]).unwrap().is_empty());
-        first.received(&site, ["lease=fixture; Secure; Path=/video"]).unwrap();
-        let headers = first.media_headers(&media).unwrap();
+        assert!(
+            first
+                .lookup_headers(&site, &[])
+                .expect("initial request")
+                .is_empty()
+        );
+        first
+            .received(&site, ["lease=fixture; Secure; Path=/video"])
+            .expect("accept checked headers");
+        let headers = first.media_headers(&media).expect("media request");
         assert!(headers.contains(&("Referer".into(), format!("{SITE}/"))));
         assert!(headers.contains(&("Cookie".into(), "lease=fixture".into())));
-        assert!(other.media_headers(&media).unwrap().is_empty());
-        assert!(first.media_headers(&foreign).unwrap().is_empty());
+        assert!(
+            other
+                .media_headers(&media)
+                .expect("separate session")
+                .is_empty()
+        );
+        assert!(
+            first
+                .media_headers(&foreign)
+                .expect("unrelated origin")
+                .is_empty()
+        );
         assert!(first.lookup_headers(&foreign, &[]).is_err());
         active.store(false, Ordering::Release);
         assert!(!first.authorizes_extractor("example", "fixture", "episode-7", SITE));

@@ -98,7 +98,23 @@ pub(crate) fn guest_code_or(message: &str, fallback: &'static str) -> &'static s
     }
 }
 
-fn guest_error(message: &str, policy: &NetworkPolicy) -> String {
+fn interrupted_read(
+    command: &impl serde::Serialize,
+    ctx: &mut SourceContext,
+    error: String,
+) -> String {
+    let Some(page) = parse_webview_required(&error) else {
+        return error;
+    };
+    // Never copy a correlation ID supplied by a guest. Bind this invocation,
+    // including the exact page/filters/episode, to a fresh marker.
+    match ctx.http_cache.wait_for_page(command, &page.url) {
+        Ok(scope) => crate::webview::webview_read_error(&page, Some(&scope)),
+        Err(error) => error,
+    }
+}
+
+pub(crate) fn guest_error(message: &str, policy: &NetworkPolicy) -> String {
     // Keep only the structured, origin-checked request for interactive handoff.
     if message.len() <= 16 * 1024
         && let Some(mut request) = parse_webview_required(message)
@@ -805,9 +821,17 @@ impl WasmSourceHost {
                 return Err("source.permission".to_owned());
             }
             ctx.http_cache.bind_owner(id, &digest)?;
-            self.invoke_active(&module, Some(&digest), &command, ctx, MAX_REPLY_BYTES)?
+            ctx.http_cache.start_read(&command)?;
+            let result = self.invoke_active(&module, Some(&digest), &command, ctx, MAX_REPLY_BYTES);
+            ctx.http_cache.end_read();
+            result?
         };
-        discovery::checked_response(&bytes, request, &ctx.policy, features.optional_covers())
+        let response =
+            discovery::checked_response(&bytes, request, &ctx.policy, features.optional_covers());
+        if request.operation == "query" {
+            return response.map_err(|error| interrupted_read(&command, ctx, error));
+        }
+        response
     }
 
     /// One explicitly selected delta. The caller commits the resulting cursor
@@ -905,10 +929,7 @@ impl WasmSourceHost {
                 return Err(self.bare_error(module, digest, ctx));
             }
             let error = guest_error(&message, &ctx.policy);
-            if let Some(page) = parse_webview_required(&error) {
-                ctx.http_cache.wait_for_page(request, &page.url)?;
-            }
-            return Err(error);
+            return Err(interrupted_read(request, ctx, error));
         }
         if optional_covers {
             retain_catalog_covers(&mut response, &ctx.policy);
@@ -1137,7 +1158,8 @@ impl WasmSourceHost {
             return Err("source.unsupported".into());
         }
         let provider = matches!(&access, Some(PlaybackAccess::Provider { .. }));
-        let steps = provider && enabled(crate::capabilities::PLAYBACK_STEPS)
+        let steps = provider
+            && enabled(crate::capabilities::PLAYBACK_STEPS)
             && playback::step_handle(&request.work_key);
         let lookup = if provider {
             if !enabled(crate::capabilities::PLAYBACK_PROVIDERS) {
@@ -1197,9 +1219,11 @@ impl WasmSourceHost {
         }
         let response_policy = ctx.policy.clone();
         let extractor_session = session.filter(|_| access.is_none());
-        if extractor_session.is_none() && features.enabled.iter().any(|feature| {
-            feature.id == crate::capabilities::EXTRACTOR_CONTEXT && feature.required
-        }) {
+        if extractor_session.is_none()
+            && features.enabled.iter().any(|feature| {
+                feature.id == crate::capabilities::EXTRACTOR_CONTEXT && feature.required
+            })
+        {
             // An older direct caller cannot substitute anonymous content for
             // an extractor which requires an active scoped invocation.
             return Err("source.permission".into());
@@ -1214,9 +1238,13 @@ impl WasmSourceHost {
             {
                 return Err("source.permission".into());
             }
-            let origin = ctx.policy.approved_origins.iter().find(|site| {
-                scoped.authorizes_extractor(id, &digest, &request.work_key, site)
-            }).cloned().ok_or("source.permission")?;
+            let origin = ctx
+                .policy
+                .approved_origins
+                .iter()
+                .find(|site| scoped.authorizes_extractor(id, &digest, &request.work_key, site))
+                .cloned()
+                .ok_or("source.permission")?;
             // A reviewed CDN may occur in the response, but cannot receive
             // the selected service key, cookie or private request headers.
             ctx.policy = NetworkPolicy::strict(vec![origin]);
@@ -1333,7 +1361,8 @@ impl WasmSourceHost {
         }
         ctx.http_cache.bind_owner(id, &digest)?;
         let hints = if playback && enabled(crate::capabilities::INDEX_CONTINUATIONS) {
-            self.index_page.as_ref()
+            self.index_page
+                .as_ref()
                 .map(|page| page.take_hints(&mut ctx).map(|scope| (page, scope)))
                 .transpose()?
         } else {
@@ -1344,7 +1373,9 @@ impl WasmSourceHost {
         // input. Project schema defaults before adding the ephemeral hint.
         let cursor_key = crate::capabilities::ILLUSTRATED_CURSOR;
         let cursor = index_settings.get(cursor_key).filter(|raw| {
-            !provider && !playback && !features.extractor_only()
+            !provider
+                && !playback
+                && !features.extractor_only()
                 && !enabled("source.extractor")
                 && request.part_key.is_some()
                 && enabled(crate::capabilities::ILLUSTRATED_INDEX_HINT)
@@ -1395,7 +1426,9 @@ impl WasmSourceHost {
             enabled(crate::storyboard::ID),
             &response_policy,
         );
-        if response.next_cursor.is_some() && let Some((page, scope)) = hints {
+        if response.next_cursor.is_some()
+            && let Some((page, scope)) = hints
+        {
             page.keep_hints(scope, &mut ctx)?;
         }
         Ok(response)
@@ -2024,7 +2057,10 @@ fn register_host_imports(
                             let page = crate::webview::checked_legacy_result(
                                 &state.ctx.policy,
                                 &req,
-                                crate::webview::WebViewResult { response: cached, cookies: Vec::new() },
+                                crate::webview::WebViewResult {
+                                    response: cached,
+                                    cookies: Vec::new(),
+                                },
                                 state.ctx.limits.max_response_bytes,
                             )?;
                             return Ok(page.response);

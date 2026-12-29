@@ -115,9 +115,23 @@ class SaveOffline {
     if (chapters.isEmpty) throw const SourceFailure(SourceIssue.noSelection);
     final copy = <SavedChapter>[];
     var bytes = 0;
+    final reader = catalog;
+    bool current() => !cancelled();
     for (final chapter in chapters) {
       if (cancelled()) return;
-      final text = await catalog.read(match.source, chapter);
+      final String text;
+      try {
+        text = reader is ScopedCatalog
+            ? await reader.read(
+                match.source,
+                chapter,
+                selection: (current: current, whilePresented: current),
+              )
+            : await reader.read(match.source, chapter);
+      } catch (_) {
+        if (cancelled()) return;
+        rethrow;
+      }
       if (cancelled()) return;
       bytes += utf8.encode(text).length;
       if (bytes > 12 * 1024 * 1024) {

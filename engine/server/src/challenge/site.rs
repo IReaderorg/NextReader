@@ -25,9 +25,7 @@ impl SiteLabels {
         ]
         .iter()
         .all(|text| {
-            !text.trim().is_empty()
-                && text.len() <= 1024
-                && !text.chars().any(char::is_control)
+            !text.trim().is_empty() && text.len() <= 1024 && !text.chars().any(char::is_control)
         })
     }
 }
@@ -90,13 +88,23 @@ impl SiteVisits {
             return Err("source.conflict".into());
         }
         let cancelled = Arc::new(AtomicBool::new(false));
-        entries.push(Visit { key, manual, cancelled: cancelled.clone() });
-        Ok(Lease { visits: self, cancelled })
+        entries.push(Visit {
+            key,
+            manual,
+            cancelled: cancelled.clone(),
+        });
+        Ok(Lease {
+            visits: self,
+            cancelled,
+        })
     }
 
     pub fn revoke(&self, key: Option<&str>) {
         if let Ok(guard) = self.active.lock() {
-            for active in guard.iter().filter(|v| key.is_none_or(|value| v.key == value)) {
+            for active in guard
+                .iter()
+                .filter(|v| key.is_none_or(|value| v.key == value))
+            {
                 active.cancelled.store(true, Ordering::Release);
             }
         }
@@ -119,8 +127,8 @@ mod tests {
     #[test]
     fn cancellation_is_local_to_the_interrupted_operation() {
         let visits = SiteVisits::default();
-        let first = visits.reading(&"a".repeat(32)).unwrap();
-        let second = visits.reading(&"b".repeat(32)).unwrap();
+        let first = visits.reading(&"a".repeat(32)).expect("first read");
+        let second = visits.reading(&"b".repeat(32)).expect("second read");
         assert!(visits.reading(&"b".repeat(32)).is_err());
         assert!(visits.reading("").is_err());
         visits.revoke(Some(&"a".repeat(32)));
@@ -134,14 +142,14 @@ mod tests {
     #[test]
     fn close_never_targets_a_different_visit() {
         let visits = SiteVisits::default();
-        let first = visits.begin("old".into()).unwrap();
+        let first = visits.begin("old".into()).expect("manual visit");
         assert!(visits.begin("second".into()).is_err());
         visits.revoke(Some("other"));
         assert!(!first.cancelled.load(Ordering::Acquire));
         visits.revoke(Some("old"));
         assert!(first.cancelled.load(Ordering::Acquire));
         drop(first);
-        let next = visits.begin("new".into()).unwrap();
+        let next = visits.begin("new".into()).expect("successor visit");
         visits.revoke(Some("old"));
         assert!(!next.cancelled.load(Ordering::Acquire));
         visits.revoke(None);

@@ -1,7 +1,9 @@
 //! Non-authorizing projection of a validated extractor result. The caller
 //! supplies the original episode binding and the current, owner-scoped
 //! directory. Dispatch still reopens the installation and its grants.
-use super::{ExtractorTarget, INVALID, MAX_EXTRACTORS, delegation, extractor_menu, extractor_reference};
+use super::{
+    ExtractorTarget, INVALID, MAX_EXTRACTORS, delegation, extractor_menu, extractor_reference,
+};
 use crate::{
     content::{Response, Segment, Track},
     repository::{ExtractorDirectory, InstalledWasmSource, is_valid_source_id},
@@ -56,7 +58,13 @@ struct Binding<'a>(
     &'a str,
     &'a str,
     &'a str,
-    (&'a str, &'a str, &'a Option<String>, &'a Option<String>, &'a Option<String>),
+    (
+        &'a str,
+        &'a str,
+        &'a Option<String>,
+        &'a Option<String>,
+        &'a Option<String>,
+    ),
     &'a str,
     (&'a str, &'a str, &'a [String]),
 );
@@ -128,9 +136,17 @@ impl Selection {
         scope: Scope<'a>,
         now: u64,
     ) -> Result<Selected<'a>, String> {
-        discover(reply, directory, Scope { selecting: true, ..scope }, now)?
-            .ok_or(STALE)?
-            .reselect(self, now)
+        discover(
+            reply,
+            directory,
+            Scope {
+                selecting: true,
+                ..scope
+            },
+            now,
+        )?
+        .ok_or(STALE)?
+        .reselect(self, now)
     }
 }
 
@@ -196,10 +212,14 @@ fn project<'a>(
         || !matches!(scope.primary, "audio" | "video")
         || scope.trail.iter().enumerate().any(|(index, id)| {
             !is_valid_source_id(id)
-                || scope.trail[..index].iter().any(|old| old.eq_ignore_ascii_case(id))
+                || scope.trail[..index]
+                    .iter()
+                    .any(|old| old.eq_ignore_ascii_case(id))
         })
-        || scope.parent_binding.is_empty() || scope.parent_binding.len() > 1024
-        || scope.revision.is_empty() || scope.revision.len() > 256
+        || scope.parent_binding.is_empty()
+        || scope.parent_binding.len() > 1024
+        || scope.revision.is_empty()
+        || scope.revision.len() > 256
         || scope.request_key.starts_with("links.v1.svc.")
     {
         return Err(DENIED.into());
@@ -216,54 +236,103 @@ fn project<'a>(
     let many = extractor_menu(reply, true)?;
     let mut tie = None;
     if !many {
-        let Some(single) = delegation(reply, true)? else { return Ok(None) };
-        if single.expires_at.is_some_and(|t| t <= now) { return Err(EXPIRED.into()); }
-        if single.kind != scope.primary { return Err(DENIED.into()); }
+        let Some(single) = delegation(reply, true)? else {
+            return Ok(None);
+        };
+        if single.expires_at.is_some_and(|t| t <= now) {
+            return Err(EXPIRED.into());
+        }
+        if single.kind != scope.primary {
+            return Err(DENIED.into());
+        }
         let (target, _) = extractor_reference(single.deferred_key.as_deref().ok_or(INVALID)?)?;
         let installs = candidates(&target);
         if installs.len() < 2 {
-            if scope.trail.len() == MAX_EXTRACTORS { return Err(LIMIT.into()); }
-            if installs.iter().any(|row| scope.trail.iter().any(|id| id.eq_ignore_ascii_case(&row.id))) {
+            if scope.trail.len() == MAX_EXTRACTORS {
+                return Err(LIMIT.into());
+            }
+            if installs.iter().any(|row| {
+                scope
+                    .trail
+                    .iter()
+                    .any(|id| id.eq_ignore_ascii_case(&row.id))
+            }) {
                 return Err(DENIED.into());
             }
             return Ok(None);
         }
         tie = Some(installs);
     }
-    let [part] = reply.work.parts.as_slice() else { return Err(INVALID.into()) };
+    let [part] = reply.work.parts.as_slice() else {
+        return Err(INVALID.into());
+    };
     let mut remaining = 64usize;
     let mut groups = Vec::new();
     let mut expired = Vec::new();
     for segment in &part.segments {
-        if segment.kind != scope.primary { continue; }
-        let mut group = Group { segment, direct: Vec::new(), alternatives: Vec::new() };
+        if segment.kind != scope.primary {
+            continue;
+        }
+        let mut group = Group {
+            segment,
+            direct: Vec::new(),
+            alternatives: Vec::new(),
+        };
         for track in &segment.tracks {
             let elapsed = track.expires_at.is_some_and(|t| t <= now);
-            if elapsed && !scope.selecting { continue; }
+            if elapsed && !scope.selecting {
+                continue;
+            }
             let Some(handle) = track.deferred_key.as_deref() else {
-                if !elapsed { group.direct.push(track); }
+                if !elapsed {
+                    group.direct.push(track);
+                }
                 continue;
             };
-            if scope.trail.len() == MAX_EXTRACTORS { continue; }
+            if scope.trail.len() == MAX_EXTRACTORS {
+                continue;
+            }
             let (target, _) = extractor_reference(handle)?;
             let installs = tie.take().unwrap_or_else(|| candidates(&target));
             let tied = installs.len() > 1;
             // No partial tie. Ineligible or expired groups cannot starve
             // usable siblings and direct tracks spend no extractor budget.
-            if installs.len() > 16 { continue; }
-            let usable = installs.into_iter().filter(|row| {
-                !scope.trail.iter().any(|id| id.eq_ignore_ascii_case(&row.id))
-            }).collect::<Vec<_>>();
+            if installs.len() > 16 {
+                continue;
+            }
+            let usable = installs
+                .into_iter()
+                .filter(|row| {
+                    !scope
+                        .trail
+                        .iter()
+                        .any(|id| id.eq_ignore_ascii_case(&row.id))
+                })
+                .collect::<Vec<_>>();
             if !elapsed {
-                if usable.len() > remaining { continue; }
+                if usable.len() > remaining {
+                    continue;
+                }
                 remaining -= usable.len();
             }
             for row in usable {
                 let binding = Binding(
-                    "extract/choice/v1", scope.parent_binding, scope.emitter, scope.revision,
-                    &reply.work.key, &part.key, &segment.key,
-                    (&track.key, &track.kind, &track.edition, &track.language, &track.server),
-                    handle, (&row.id, &row.sha256, &row.approved_origins),
+                    "extract/choice/v1",
+                    scope.parent_binding,
+                    scope.emitter,
+                    scope.revision,
+                    &reply.work.key,
+                    &part.key,
+                    &segment.key,
+                    (
+                        &track.key,
+                        &track.kind,
+                        &track.edition,
+                        &track.language,
+                        &track.server,
+                    ),
+                    handle,
+                    (&row.id, &row.sha256, &row.approved_origins),
                 );
                 if elapsed {
                     // At most 16 handles with 16 eligible installations each.
@@ -272,7 +341,10 @@ fn project<'a>(
                     continue;
                 }
                 group.alternatives.push(Alternative {
-                    track, installation: row, tied, binding,
+                    track,
+                    installation: row,
+                    tied,
+                    binding,
                     requested_origin: match &target {
                         ExtractorTarget::Origin(origin) => Some(origin.clone()),
                         ExtractorTarget::Id(_) => None,
@@ -294,46 +366,74 @@ fn project<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{content::{Part, Work}, repository::InstalledWasmSource};
+    use crate::{
+        content::{Part, Work},
+        repository::InstalledWasmSource,
+    };
 
     fn install(id: &str) -> InstalledWasmSource {
         InstalledWasmSource {
-            id: id.into(), name: "Mirror".into(), lang: "en".into(),
-            version: 1, abi: 1, nsfw: false, enabled: true,
-            sha256: "a".repeat(64), approved_origins: vec!["https://media.example.test".into()],
-            cover_origins: vec![], repository_url: None, wasm_filename: "demo.wasm".into(),
+            id: id.into(),
+            name: "Mirror".into(),
+            lang: "en".into(),
+            version: 1,
+            abi: 1,
+            nsfw: false,
+            enabled: true,
+            sha256: "a".repeat(64),
+            approved_origins: vec!["https://media.example.test".into()],
+            cover_origins: vec![],
+            repository_url: None,
+            wasm_filename: "demo.wasm".into(),
             description: String::new(),
         }
     }
 
     fn scope() -> Scope<'static> {
         Scope {
-            parent_binding: "episode-2", emitter: "demo.source", revision: "rev-1",
-            request_key: "part_2", primary: "video", trail: &["demo.source"],
-            expires_at: Some(300), selecting: false,
+            parent_binding: "episode-2",
+            emitter: "demo.source",
+            revision: "rev-1",
+            request_key: "part_2",
+            primary: "video",
+            trail: &["demo.source"],
+            expires_at: Some(300),
+            selecting: false,
         }
     }
 
     fn reply() -> Response {
         let branch = Track {
-            key: "mirror".into(), label: "Server".into(), kind: "video".into(),
+            key: "mirror".into(),
+            label: "Server".into(),
+            kind: "video".into(),
             deferred_key: Some("extract/host/media.example.test/asset2".into()),
-            expires_at: Some(200), ..Track::default()
+            expires_at: Some(200),
+            ..Track::default()
         };
         let fallback = Track {
-            key: "local".into(), label: "Original".into(), kind: "video".into(),
-            url: Some("https://media.example.test/clip.mp4".into()), ..Track::default()
+            key: "local".into(),
+            label: "Original".into(),
+            kind: "video".into(),
+            url: Some("https://media.example.test/clip.mp4".into()),
+            ..Track::default()
         };
         let segment = Segment {
-            key: "language".into(), kind: "video".into(), tracks: vec![branch, fallback],
+            key: "language".into(),
+            kind: "video".into(),
+            tracks: vec![branch, fallback],
             ..Segment::default()
         };
         Response {
-            kind: "content".into(), version: 1,
+            kind: "content".into(),
+            version: 1,
             work: Work {
-                key: "part_2".into(), kind: "series".into(),
+                key: "part_2".into(),
+                kind: "series".into(),
                 parts: vec![Part {
-                    key: "selected".into(), kind: "episode".into(), segments: vec![segment],
+                    key: "selected".into(),
+                    kind: "episode".into(),
+                    segments: vec![segment],
                     ..Part::default()
                 }],
                 ..Work::default()
@@ -349,7 +449,8 @@ mod tests {
         let mut page = reply();
         let saved = {
             let menu = project(&page, scope(), 100, |_| vec![&a, &b])
-                .expect("valid menu").expect("mixed results");
+                .expect("valid menu")
+                .expect("mixed results");
             assert_eq!(menu.groups[0].direct[0].key, "local");
             let branch = &menu.groups[0].alternatives[1];
             assert!(branch.tied);
@@ -357,26 +458,41 @@ mod tests {
         };
         page.work.parts[0].segments[0].tracks.reverse();
         let fresh = project(&page, scope(), 110, |_| vec![&b, &a])
-            .expect("valid").expect("menu");
+            .expect("valid")
+            .expect("menu");
         let chosen = fresh.reselect(&saved, 110).expect("same installation");
         assert_eq!(chosen.installation.id, "demo.b");
         assert!(!chosen.cast && !chosen.download);
         assert_eq!(chosen.expires_at, Some(200));
         assert_eq!(fresh.reselect(&saved, 200).err().as_deref(), Some(EXPIRED));
         for invalid in [
-            Scope { parent_binding: "episode-3", ..scope() },
-            Scope { revision: "rev-2", ..scope() },
+            Scope {
+                parent_binding: "episode-3",
+                ..scope()
+            },
+            Scope {
+                revision: "rev-2",
+                ..scope()
+            },
         ] {
-            let changed = project(&page, invalid, 110, |_| vec![&b]).expect("valid").expect("menu");
+            let changed = project(&page, invalid, 110, |_| vec![&b])
+                .expect("valid")
+                .expect("menu");
             assert_eq!(changed.reselect(&saved, 110).err().as_deref(), Some(STALE));
         }
         let mut replaced = install("demo.b");
         replaced.sha256 = "b".repeat(64);
-        let changed = project(&page, scope(), 110, |_| vec![&a, &replaced]).expect("valid").expect("menu");
+        let changed = project(&page, scope(), 110, |_| vec![&a, &replaced])
+            .expect("valid")
+            .expect("menu");
         assert_eq!(changed.reselect(&saved, 110).err().as_deref(), Some(STALE));
         let mut changed = install("demo.b");
-        changed.approved_origins.push("https://other.example.test".into());
-        let revised = project(&page, scope(), 110, |_| vec![&changed]).expect("valid").expect("menu");
+        changed
+            .approved_origins
+            .push("https://other.example.test".into());
+        let revised = project(&page, scope(), 110, |_| vec![&changed])
+            .expect("valid")
+            .expect("menu");
         assert_eq!(revised.reselect(&saved, 110).err().as_deref(), Some(STALE));
     }
 
@@ -384,22 +500,37 @@ mod tests {
     fn unavailable_or_looping_routes_never_displace_a_direct_sibling() {
         let page = reply();
         let closed = ExtractorDirectory::default();
-        let fallback = discover(&page, &closed, scope(), 100).expect("valid").expect("menu");
+        let fallback = discover(&page, &closed, scope(), 100)
+            .expect("valid")
+            .expect("menu");
         assert!(fallback.groups[0].alternatives.is_empty());
         assert_eq!(fallback.groups[0].direct.len(), 1);
         let visited = install("demo.source");
-        let menu = project(&page, scope(), 100, |_| vec![&visited]).expect("valid").expect("menu");
+        let menu = project(&page, scope(), 100, |_| vec![&visited])
+            .expect("valid")
+            .expect("menu");
         assert!(menu.groups[0].alternatives.is_empty());
-        let full = Scope { trail: &["a", "b", "c", "demo.source"], ..scope() };
+        let full = Scope {
+            trail: &["a", "b", "c", "demo.source"],
+            ..scope()
+        };
         let menu = project(&page, full, 100, |_| panic!("no further lookup"))
-            .expect("valid").expect("direct group");
+            .expect("valid")
+            .expect("direct group");
         assert_eq!(menu.groups[0].direct.len(), 1);
-        let repeat = Scope { trail: &["Demo.Source", "demo.source"], ..scope() };
+        let repeat = Scope {
+            trail: &["Demo.Source", "demo.source"],
+            ..scope()
+        };
         assert!(discover(&page, &closed, repeat, 100).is_err());
         let expired = project(&page, scope(), 200, |_| panic!("no expired lookup"))
-            .expect("valid").expect("direct group");
+            .expect("valid")
+            .expect("direct group");
         assert!(expired.groups[0].alternatives.is_empty());
-        assert_eq!(discover(&page, &closed, scope(), 300).err().as_deref(), Some(EXPIRED));
+        assert_eq!(
+            discover(&page, &closed, scope(), 300).err().as_deref(),
+            Some(EXPIRED)
+        );
     }
 
     #[test]
@@ -409,11 +540,22 @@ mod tests {
         let first = install("one");
         let second = install("two");
         let menu = project(&page, scope(), 50, |_| vec![&first, &second])
-            .expect("valid").expect("explicit tie");
+            .expect("valid")
+            .expect("explicit tie");
         let choice = menu.groups[0].alternatives[1].select().expect("selected");
         let closed = ExtractorDirectory::default();
-        assert_eq!(choice.reselect(&page, &closed, scope(), 75).err().as_deref(), Some(STALE));
-        assert!(project(&page, scope(), 50, |_| vec![&first]).expect("legacy").is_none());
+        assert_eq!(
+            choice
+                .reselect(&page, &closed, scope(), 75)
+                .err()
+                .as_deref(),
+            Some(STALE)
+        );
+        assert!(
+            project(&page, scope(), 50, |_| vec![&first])
+                .expect("legacy")
+                .is_none()
+        );
     }
 
     #[test]
@@ -422,23 +564,33 @@ mod tests {
         let mut page = reply();
         let proof = {
             let menu = project(&page, scope(), 100, |_| vec![&row])
-                .expect("projection").expect("menu");
+                .expect("projection")
+                .expect("menu");
             menu.groups[0].alternatives[0].select().expect("selection")
         };
         page.work.parts[0].segments[0].tracks[0].expires_at = Some(110);
-        let selecting = Scope { selecting: true, ..scope() };
+        let selecting = Scope {
+            selecting: true,
+            ..scope()
+        };
         let expired = project(&page, selecting, 110, |_| vec![&row])
-            .expect("projection").expect("menu");
+            .expect("projection")
+            .expect("menu");
         assert_eq!(expired.expired.len(), 1);
         assert!(expired.groups[0].alternatives.is_empty());
         assert_eq!(expired.groups[0].direct[0].key, "local");
-        assert_eq!(expired.reselect(&proof, 110).err().as_deref(), Some(EXPIRED));
+        assert_eq!(
+            expired.reselect(&proof, 110).err().as_deref(),
+            Some(EXPIRED)
+        );
         let other = install("demo.other");
         let replaced = project(&page, selecting, 110, |_| vec![&other])
-            .expect("projection").expect("menu");
+            .expect("projection")
+            .expect("menu");
         assert_eq!(replaced.reselect(&proof, 110).err().as_deref(), Some(STALE));
         let preview = project(&page, scope(), 110, |_| panic!("expired preview"))
-            .expect("projection").expect("direct fallback");
+            .expect("projection")
+            .expect("direct fallback");
         assert!(preview.expired.is_empty());
     }
 
@@ -452,14 +604,27 @@ mod tests {
         let menu = project(&page, scope(), 90, |_| {
             reads.set(reads.get() + 1);
             vec![&first, &second]
-        }).expect("projection").expect("tie");
+        })
+        .expect("projection")
+        .expect("tie");
         assert_eq!(reads.get(), 1);
         let branch = &menu.groups[0].alternatives[1];
         let track = branch.track;
         let legacy = (
-            "extract/choice/v1", "episode-2", "demo.source", "rev-1", "part_2",
-            "selected", "language",
-            (&track.key, &track.kind, &track.edition, &track.language, &track.server),
+            "extract/choice/v1",
+            "episode-2",
+            "demo.source",
+            "rev-1",
+            "part_2",
+            "selected",
+            "language",
+            (
+                &track.key,
+                &track.kind,
+                &track.edition,
+                &track.language,
+                &track.server,
+            ),
             "extract/host/media.example.test/asset2",
             (&second.id, &second.sha256, &second.approved_origins),
         );

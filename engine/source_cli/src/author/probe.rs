@@ -108,17 +108,28 @@ pub(super) fn run(options: &Options<'_>) -> Result<()> {
         }
         match (options.get("--modules"), options.get("--extractor-origins")) {
             (None, None) => probe.run_selected(&wasm, &mut report, part_key, caption),
-            (Some(_), Some(_)) => super::extractor::live(options, &probe, &wasm, &mut report, caption),
+            (Some(_), Some(_)) => {
+                super::extractor::live(options, &probe, &wasm, &mut report, caption)
+            }
             _ => return Err("supply --modules with explicit --extractor-origins"),
         }
     };
     report["ok"] = result.is_ok().into();
     if let Err(error) = &result {
         report["error"] = match error.as_str() {
-            "video.permission" | "video.expired" | "video.network" | "video.invalid"
-            | "video.range" | "video.stale" | "video.unsupported" | "video.limit"
-            | "video.caption" | "source.storage" | "source.conflict"
-            | "source.selection_required" | "source.dependency_conflict" => error.as_str(),
+            "video.permission"
+            | "video.expired"
+            | "video.network"
+            | "video.invalid"
+            | "video.range"
+            | "video.stale"
+            | "video.unsupported"
+            | "video.limit"
+            | "video.caption"
+            | "source.storage"
+            | "source.conflict"
+            | "source.selection_required"
+            | "source.dependency_conflict" => error.as_str(),
             _ => replay::public_error(error),
         }
         .into();

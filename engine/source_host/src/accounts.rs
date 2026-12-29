@@ -57,7 +57,10 @@ fn endpoint(raw: &str, origin: &str) -> Result<url::Url, String> {
     if raw.len() > 1024
         || raw.contains('\\')
         || raw.split_once("://").is_none_or(|(_, suffix)| {
-            suffix.split('/').next().is_none_or(|authority| authority.contains('@'))
+            suffix
+                .split('/')
+                .next()
+                .is_none_or(|authority| authority.contains('@'))
         })
         || url.host_str().is_none_or(|host| host.ends_with('.'))
         || url.as_str() != raw
@@ -87,7 +90,12 @@ impl DeviceAccount {
         let uri = endpoint(raw, &self.origin)?;
         let path = uri.path().trim_end_matches('/');
         for endpoint in [&self.device_endpoint, &self.token_endpoint] {
-            if self.checked_endpoint(endpoint)?.path().trim_end_matches('/') == path {
+            if self
+                .checked_endpoint(endpoint)?
+                .path()
+                .trim_end_matches('/')
+                == path
+            {
                 return Err(DENIED.into());
             }
         }
@@ -153,8 +161,16 @@ mod authorization_cases {
             token_endpoint: "https://publisher.test/token".into(),
             scopes: vec![],
         };
-        assert!(account.verification_uri("https://publisher.test/start").is_ok());
-        assert!(account.checked_endpoint("https://publisher.test/start").is_err());
+        assert!(
+            account
+                .verification_uri("https://publisher.test/start")
+                .is_ok()
+        );
+        assert!(
+            account
+                .checked_endpoint("https://publisher.test/start")
+                .is_err()
+        );
         for uri in [
             "https://publisher.test/token/",
             "https://publisher.test/device",

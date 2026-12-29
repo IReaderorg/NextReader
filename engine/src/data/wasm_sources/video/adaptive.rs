@@ -354,8 +354,8 @@ fn playlist_reference(base: &Url, reference: &str) -> Result<Url, String> {
 fn an_explicit_service_cdn_can_host_media_without_inheriting_signed_queries() {
     let base = Url::parse("https://media.example.org/index.m3u8?opaque=synthetic").expect("base");
     let cdn = ["https://cdn.example.org".to_owned()];
-    let variant = scoped_reference(&base, "https://cdn.example.org/a.m3u8", &cdn)
-        .expect("reviewed playlist");
+    let variant =
+        scoped_reference(&base, "https://cdn.example.org/a.m3u8", &cdn).expect("reviewed playlist");
     assert_eq!(variant.host_str(), Some("cdn.example.org"));
     for path in [
         "https://cdn.example.org/stream?opaque=synthetic",
@@ -457,7 +457,11 @@ impl<'a> Build<'a> {
     }
 
     fn load(&mut self, url: &Url) -> Result<(Url, String), String> {
-        let kind = if self.session.hls { stream::Document::Hls } else { stream::Document::Dash };
+        let kind = if self.session.hls {
+            stream::Document::Hls
+        } else {
+            stream::Document::Dash
+        };
         self.document(url, kind)
     }
 
@@ -505,7 +509,10 @@ impl<'a> Build<'a> {
         }
         // The document was approved at load. Recheck grants when opening
         // each resource, without re-parsing the original URL per segment.
-        let destinations = self.asset.extractor.as_ref()
+        let destinations = self
+            .asset
+            .extractor
+            .as_ref()
             .map_or(&[][..], |service| service.reviewed_media_sites());
         scoped_reference(base, reference, destinations)
     }

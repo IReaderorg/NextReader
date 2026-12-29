@@ -51,15 +51,25 @@ fn ambiguous_sites_can_still_offer_independent_explicit_installations() {
     add(&mut registry, "service.old", true);
     registry.sources[3].enabled = false;
     registry.sources[4].sha256 = "c".repeat(64);
-    let directory = registry.into_directory(OWNER).unwrap();
+    let directory = registry.into_directory(OWNER).expect("extractor directory");
     let site = ExtractorTarget::Origin(HOST.into());
     assert!(directory.find(&site).is_none());
     assert_eq!(
-        directory.candidates(&site).iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+        directory
+            .candidates(&site)
+            .iter()
+            .map(|s| s.id.as_str())
+            .collect::<Vec<_>>(),
         ["service.a", "service.b"]
     );
     for id in ["service.a", "service.b"] {
-        assert_eq!(directory.find(&ExtractorTarget::Id(id)).unwrap().id, id);
+        assert_eq!(
+            directory
+                .find(&ExtractorTarget::Id(id))
+                .expect("installed extractor")
+                .id,
+            id
+        );
     }
     for id in [OWNER, "service.off", "service.old", "service.absent"] {
         assert!(directory.find(&ExtractorTarget::Id(id)).is_none());
@@ -70,16 +80,41 @@ fn ambiguous_sites_can_still_offer_independent_explicit_installations() {
 fn offered_origins_match_dispatch_after_install_disable_and_revoke() {
     let mut registry = RegistryFile::default();
     add(&mut registry, OWNER, false);
-    assert!(registry.extractor_origins(OWNER).unwrap().is_empty());
+    assert!(
+        registry
+            .extractor_origins(OWNER)
+            .expect("applicable grants")
+            .is_empty()
+    );
     add(&mut registry, "service.a", true);
-    assert!(registry.extractor_origins(OWNER).unwrap().contains(HOST));
+    assert!(
+        registry
+            .extractor_origins(OWNER)
+            .expect("applicable grants")
+            .contains(HOST)
+    );
     add(&mut registry, "service.b", true);
-    assert!(registry.extractor_origins(OWNER).unwrap().is_empty());
+    assert!(
+        registry
+            .extractor_origins(OWNER)
+            .expect("applicable grants")
+            .is_empty()
+    );
     registry.sources[2].enabled = false;
-    assert!(registry.extractor_origins(OWNER).unwrap().contains(HOST));
+    assert!(
+        registry
+            .extractor_origins(OWNER)
+            .expect("applicable grants")
+            .contains(HOST)
+    );
     registry.sources[1].approved_origins.clear();
     registry.sources[1].cover_origins.push(HOST.into());
-    assert!(registry.extractor_origins(OWNER).unwrap().is_empty());
+    assert!(
+        registry
+            .extractor_origins(OWNER)
+            .expect("applicable grants")
+            .is_empty()
+    );
     registry.sources[0].enabled = false;
     assert!(registry.extractor_origins(OWNER).is_err());
 }

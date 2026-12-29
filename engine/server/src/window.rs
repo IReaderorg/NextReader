@@ -62,11 +62,11 @@ mod site;
 #[cfg(all(target_os = "windows", feature = "desktop"))]
 mod imp {
     use super::{DesktopOptions, ServerConfig, site};
-    use crate::challenge::{SiteOutcome, SiteRequest};
     use crate::challenge::{
         CAPTURE_SCRIPT, ChallengeCookie, ChallengeRequest, ChallengeSolver, SolvedChallenge,
         captured_body, host_of, normalize_cookie, parse_captured, parse_status, status_script,
     };
+    use crate::challenge::{SiteOutcome, SiteRequest};
     use crate::{RunningServer, start_with_challenge};
     use std::collections::VecDeque;
     use std::sync::Arc;
@@ -116,7 +116,11 @@ mod imp {
             self.solve_current(request, Arc::new(AtomicBool::new(false)))
         }
 
-        fn solve_current(&self, request: &ChallengeRequest, cancelled: Arc<AtomicBool>) -> Result<Option<SolvedChallenge>, String> {
+        fn solve_current(
+            &self,
+            request: &ChallengeRequest,
+            cancelled: Arc<AtomicBool>,
+        ) -> Result<Option<SolvedChallenge>, String> {
             let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
             let (respond, receiver) = mpsc::channel();
             let job = ChallengeJob {
@@ -178,9 +182,12 @@ mod imp {
             let script = status_script(self.job.request.wait_selector.as_deref());
             let id = self.id;
             let proxy = proxy.clone();
-            let _ = self.browser.page.evaluate_script_with_callback(&script, move |raw| {
-                let _ = proxy.send_event(UserEvent::Status { id, raw });
-            });
+            let _ = self
+                .browser
+                .page
+                .evaluate_script_with_callback(&script, move |raw| {
+                    let _ = proxy.send_event(UserEvent::Status { id, raw });
+                });
         }
 
         fn capture(&mut self, proxy: &EventLoopProxy<UserEvent>) {
@@ -193,9 +200,14 @@ mod imp {
             self.phase = Phase::Capturing;
             let id = self.id;
             let proxy = proxy.clone();
-            if self.browser.page.evaluate_script_with_callback(CAPTURE_SCRIPT, move |raw| {
-                let _ = proxy.send_event(UserEvent::Captured { id, raw });
-            }).is_err() {
+            if self
+                .browser
+                .page
+                .evaluate_script_with_callback(CAPTURE_SCRIPT, move |raw| {
+                    let _ = proxy.send_event(UserEvent::Captured { id, raw });
+                })
+                .is_err()
+            {
                 self.phase = Phase::Polling;
             }
         }
@@ -330,7 +342,9 @@ mod imp {
                     event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. },
                     ..
                 } => {
-                    let browser = visit.as_ref().map(|v| &v.browser)
+                    let browser = visit
+                        .as_ref()
+                        .map(|v| &v.browser)
                         .or_else(|| active.as_ref().map(|job| &job.browser));
                     if let Some(host) = browser.filter(|v| v.window.id() == window_id) {
                         host.resize();
@@ -342,12 +356,19 @@ mod imp {
                     ..
                 } => {
                     let closing = main_id == Some(window_id);
-                    if (closing || visit.as_ref().is_some_and(|v| v.browser.window.id() == window_id))
+                    if (closing
+                        || visit
+                            .as_ref()
+                            .is_some_and(|v| v.browser.window.id() == window_id))
                         && let Some(window) = visit.take()
                     {
                         window.finish(Ok(SiteOutcome::Closed));
                     }
-                    if closing || active.as_ref().is_some_and(|job| job.browser.window.id() == window_id) {
+                    if closing
+                        || active
+                            .as_ref()
+                            .is_some_and(|job| job.browser.window.id() == window_id)
+                    {
                         cancel(&mut active);
                     }
                     if closing {
@@ -365,7 +386,9 @@ mod imp {
                     {
                         window.finish(Ok(SiteOutcome::Closed));
                     }
-                    if active.as_ref().is_some_and(|job| now >= job.job.deadline || job.job.cancelled.load(Ordering::Acquire)) {
+                    if active.as_ref().is_some_and(|job| {
+                        now >= job.job.deadline || job.job.cancelled.load(Ordering::Acquire)
+                    }) {
                         cancel(&mut active);
                     }
                     if let Some(window) = &visit {
@@ -469,11 +492,14 @@ mod imp {
             return Err("the verification page was empty".into());
         }
         let final_url = page.url;
-        if !challenge.browser.showing(&final_url) || !challenge.browser.showing(&challenge.job.request.url) {
+        if !challenge.browser.showing(&final_url)
+            || !challenge.browser.showing(&challenge.job.request.url)
+        {
             return Err("source.permission".into());
         }
         let cookies = harvest_cookies(&challenge.browser.page, &final_url);
-        if !challenge.browser.showing(&final_url) || challenge.job.cancelled.load(Ordering::Acquire) {
+        if !challenge.browser.showing(&final_url) || challenge.job.cancelled.load(Ordering::Acquire)
+        {
             return Err("source.cancelled".into());
         }
         Ok(Some(SolvedChallenge {

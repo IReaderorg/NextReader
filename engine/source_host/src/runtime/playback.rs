@@ -7,8 +7,8 @@ use crate::http::{
     ControlledRequest, DEFAULT_HEADERS, EventConsumer, HttpTransport, RawHttpResponse, Url,
 };
 use crate::policy::NetworkPolicy;
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const DENIED: &str = "source.permission";
@@ -200,9 +200,7 @@ impl Playback {
             Resources::Provider(_) => {
                 // Validate only the path as API segments. An encoded query
                 // may contain a localized title, punctuation or episode ID.
-                url.as_str().len() <= 4096
-                    && url.fragment().is_none()
-                    && provider_path(url.path())
+                url.as_str().len() <= 4096 && url.fragment().is_none() && provider_path(url.path())
             }
         }
     }
@@ -219,7 +217,11 @@ fn public_clock(headers: &[(String, String)]) -> Option<(String, u64)> {
             if date.is_some() || raw.len() > 64 || raw.contains(char::is_control) {
                 return None;
             }
-            date = Some(OffsetDateTime::parse(raw.trim(), &Rfc2822).ok()?.to_offset(time::UtcOffset::UTC));
+            date = Some(
+                OffsetDateTime::parse(raw.trim(), &Rfc2822)
+                    .ok()?
+                    .to_offset(time::UtcOffset::UTC),
+            );
         } else if key.eq_ignore_ascii_case("age") {
             if age.is_some() || raw.len() > 20 || !raw.bytes().all(|v| v.is_ascii_digit()) {
                 return None;
@@ -230,7 +232,12 @@ fn public_clock(headers: &[(String, String)]) -> Option<(String, u64)> {
     let when = date?;
     let stamp = format!(
         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-        when.year(), u8::from(when.month()), when.day(), when.hour(), when.minute(), when.second()
+        when.year(),
+        u8::from(when.month()),
+        when.day(),
+        when.hour(),
+        when.minute(),
+        when.second()
     );
     Some((stamp, age.unwrap_or(0)))
 }
@@ -345,7 +352,9 @@ impl HttpTransport for Playback {
         } else {
             None
         };
-        reply.headers.retain(|(name, _)| name.eq_ignore_ascii_case("content-type"));
+        reply
+            .headers
+            .retain(|(name, _)| name.eq_ignore_ascii_case("content-type"));
         if let Some((date, age)) = clock {
             reply.headers.push(("date".into(), date));
             reply.headers.push(("age".into(), age.to_string()));
@@ -397,7 +406,10 @@ mod tests {
             ("Age".into(), "17".into()),
             ("Set-Cookie".into(), "fixture=private".into()),
         ];
-        assert_eq!(super::public_clock(&headers), Some(("1994-11-06T08:49:37Z".into(), 17)));
+        assert_eq!(
+            super::public_clock(&headers),
+            Some(("1994-11-06T08:49:37Z".into(), 17))
+        );
         headers.push(("date".into(), "Sun, 06 Nov 1994 09:49:37 GMT".into()));
         assert_eq!(super::public_clock(&headers), None);
         headers.pop();
@@ -525,17 +537,18 @@ mod tests {
     #[test]
     fn provider_accepts_encoded_queries_without_credentials_or_hops() {
         let origin = "https://resolver.test";
-        let send = |status, raw, method, headers: &[(String, String)], body: Option<&[u8]>| {
-            let transport = provider(
-                Arc::new(Reply(status, None)),
-                &NetworkPolicy::strict(vec![origin.into()]),
-                Arc::new(AtomicBool::new(false)),
-                None,
-                false,
-            )?;
-            let url = Url::parse(raw).expect("syntactically valid URL");
-            transport.send_once(&url, method, headers, body, Duration::from_secs(2), 128)
-        };
+        let send =
+            |status, raw: &str, method: &str, headers: &[(String, String)], body: Option<&[u8]>| {
+                let transport = provider(
+                    Arc::new(Reply(status, None)),
+                    &NetworkPolicy::strict(vec![origin.into()]),
+                    Arc::new(AtomicBool::new(false)),
+                    None,
+                    false,
+                )?;
+                let url = Url::parse(raw).expect("syntactically valid URL");
+                transport.send_once(&url, method, headers, body, Duration::from_secs(2), 128)
+            };
         let api = "https://resolver.test/api-v1/stream/ab:12.json?title=%C3%A9+%26+x%2Fy&part=3";
         assert!(
             send(200, api, "GET", &[], None)

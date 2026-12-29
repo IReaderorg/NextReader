@@ -837,7 +837,7 @@ mod catalog_tests {
                 "seekable":true, "castAllowed":false, "downloadAllowed":false
             }]
         }))
-        .unwrap()
+        .expect("deferred test episode")
     }
 
     #[test]
@@ -850,23 +850,36 @@ mod catalog_tests {
             at += 128;
             Ok(page(start, 128, (at < 4096).then(|| format!("part-{at}"))))
         })
-        .unwrap();
+        .expect("index long catalog");
         assert_eq!(at, 4096);
         assert!(catalog.pages.iter().map(|p| p.length).sum::<usize>() > CATALOG_BYTES);
         let (first, last, next) = ("a".repeat(64), "b".repeat(64), "c".repeat(64));
         catalog
             .record(29, &[episode(&first), episode(&last)])
-            .unwrap();
-        catalog.record(30, &[]).unwrap();
-        catalog.record(31, &[episode(&next)]).unwrap();
-        catalog.finish().unwrap();
+            .expect("record selected page");
+        catalog.record(30, &[]).expect("record hidden page");
+        catalog
+            .record(31, &[episode(&next)])
+            .expect("record next visible page");
+        catalog.finish().expect("complete catalog");
         assert!(catalog.bytes() <= CATALOG_BYTES);
-        let mut selected = catalog.open(Some(&first)).unwrap();
-        assert_eq!(selected.next().unwrap().work.parts[0].key, "e3712");
+        let mut selected = catalog.open(Some(&first)).expect("open selected page");
+        assert_eq!(
+            selected.next().expect("read first episode").work.parts[0].key,
+            "e3712"
+        );
         assert!(selected.done());
-        let mut selected = catalog.open(Some(&format!("{last}{first}"))).unwrap();
-        assert_eq!(selected.next().unwrap().work.parts[0].key, "e3712");
-        assert_eq!(selected.next().unwrap().work.parts[127].key, "e4095");
+        let mut selected = catalog
+            .open(Some(&format!("{last}{first}")))
+            .expect("open boundary selection");
+        assert_eq!(
+            selected.next().expect("read selected page").work.parts[0].key,
+            "e3712"
+        );
+        assert_eq!(
+            selected.next().expect("read next visible page").work.parts[127].key,
+            "e4095"
+        );
         assert!(selected.done());
         assert!(matches!(catalog.open(Some(&"d".repeat(64))), Err(err) if err == STALE));
     }
@@ -880,14 +893,18 @@ mod catalog_tests {
             &AtomicBool::new(false),
             |r| Ok(pages[usize::from(r.cursor.is_some())].clone()),
         )
-        .unwrap();
+        .expect("index two pages");
         assert_eq!(
             catalog.fingerprint,
-            sha256_hex(&serde_json::to_vec(&pages).unwrap())
+            sha256_hex(&serde_json::to_vec(&pages).expect("encode original pages"))
         );
         let id = "a".repeat(64);
-        catalog.record(0, &[episode(&id)]).unwrap();
-        catalog.record(1, &[episode(&id)]).unwrap();
+        catalog
+            .record(0, &[episode(&id)])
+            .expect("record original id");
+        catalog
+            .record(1, &[episode(&id)])
+            .expect("record duplicate id before validation");
         assert_eq!(catalog.finish(), Err(INVALID.into()));
     }
 
@@ -921,8 +938,8 @@ mod catalog_tests {
 
     #[test]
     fn packed_pages_reject_overexpansion_and_trailing_data() {
-        let raw = serde_json::to_vec(&page(0, 1, None)).unwrap();
-        let mut packed = PackedPage::encode(&raw).unwrap();
+        let raw = serde_json::to_vec(&page(0, 1, None)).expect("encode test page");
+        let mut packed = PackedPage::encode(&raw).expect("compress test page");
         packed.length = CATALOG_BYTES + 1;
         assert!(matches!(packed.decode(), Err(err) if err == LIMIT));
         packed.length = raw.len() - 1;
@@ -934,8 +951,8 @@ mod catalog_tests {
 
     #[test]
     fn catalog_and_rendition_tokens_never_replace_explicit_consent() {
-        let root = tempfile::tempdir().unwrap();
-        let dir = root.path().to_str().unwrap();
+        let root = tempfile::tempdir().expect("temporary profile");
+        let dir = root.path().to_str().expect("UTF-8 test profile path");
         let selection = WasmSourceSelection {
             source_id: "synthetic".into(),
             expected_sha256: "a".repeat(64),

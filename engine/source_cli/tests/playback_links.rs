@@ -234,8 +234,20 @@ fn live_probe_requires_distinct_explicit_scopes_and_keeps_failed_selections_priv
     for extra in [
         vec!["--provider-origin", PROVIDER],
         vec!["--live", "--provider-origin", "https://127.0.0.1"],
-        vec!["--live", "--provider-origin", PROVIDER, "--modules", "private-plan.json"],
-        vec!["--live", "--provider-origin", PROVIDER, "--extractor-origins", PROVIDER],
+        vec![
+            "--live",
+            "--provider-origin",
+            PROVIDER,
+            "--modules",
+            "private-plan.json",
+        ],
+        vec![
+            "--live",
+            "--provider-origin",
+            PROVIDER,
+            "--extractor-origins",
+            PROVIDER,
+        ],
         vec![
             "--live",
             "--provider-origin",

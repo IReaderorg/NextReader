@@ -54,7 +54,8 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
         useShouldOverrideUrlLoading: true,
         transparentBackground: false,
       ),
-      shouldOverrideUrlLoading: (_, action) async => _allowed(action.request.url)
+      shouldOverrideUrlLoading: (_, action) async =>
+          _allowed(action.request.url)
           ? NavigationActionPolicy.ALLOW
           : NavigationActionPolicy.CANCEL,
       onPermissionRequest: (_, request) async => PermissionResponse(
@@ -67,11 +68,13 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
       },
       onLoadStart: _navigation,
       onLoadStop: _navigation,
-      onProgressChanged: render ? (controller, progress) => _notify() : null,
-      onTitleChanged: render ? (controller, title) => _notify() : null,
+      // Progress and title changes are common during a capture. The page
+      // already polls for readiness, so only invalidate a replaced document.
       onUpdateVisitedHistory: (controller, pageUrl, isReload) =>
           _navigation(controller, pageUrl),
-      onReceivedError: (controller, request, error) => _notify(),
+      onReceivedError: (controller, request, error) {
+        if (request.isForMainFrame == true) _notify();
+      },
     );
   }
 
@@ -182,7 +185,8 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
     // JSON APIs and plain-text endpoints render inside the browser's viewer;
     // their DOM is a generated <pre> wrapper, so submit the raw rendered text.
     final result = await controller.evaluateJavascript(
-      source: '''
+      source:
+          '''
 (function () {
   try {
     if (location.href !== new URL(${jsonEncode(url)}).href || document.readyState === 'loading' ||

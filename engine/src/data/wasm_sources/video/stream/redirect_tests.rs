@@ -11,9 +11,21 @@ fn caption_documents_accept_direct_webvtt_without_widening_the_video_parser() {
     }
     assert!(Document::Hls.limit("text/vtt").is_err());
     assert!(Document::Captions.limit("text/html").is_err());
-    assert!(Document::Captions.validate("text/vtt", "WEBVTTx\n").is_err());
-    assert!(Document::Captions.validate("text/vtt", "#EXTM3U\n").is_err());
-    assert!(Document::Captions.validate("application/x-mpegurl", "#EXTM3U\n").is_ok());
+    assert!(
+        Document::Captions
+            .validate("text/vtt", "WEBVTTx\n")
+            .is_err()
+    );
+    assert!(
+        Document::Captions
+            .validate("text/vtt", "#EXTM3U\n")
+            .is_err()
+    );
+    assert!(
+        Document::Captions
+            .validate("application/x-mpegurl", "#EXTM3U\n")
+            .is_ok()
+    );
 }
 
 fn start() -> Url {
@@ -161,20 +173,30 @@ fn revoked_provider_stops_a_redirect_even_when_its_headers_are_already_detached(
     let allowed = Arc::new(AtomicBool::new(true));
     let consent = allowed.clone();
     let session = PlaybackSession::new(
-        "example", "digest", "links.v1.builtin.example.movie.synthetic",
+        "example",
+        "digest",
+        "links.v1.builtin.example.movie.synthetic",
         "https://catalog.example.org",
         omnira_source_sdk::content::PlaybackContext {
             temporary_cookies: true,
             ..Default::default()
         },
         Some(Arc::new(move || consent.load(Ordering::Acquire))),
-    ).expect("approved");
-    let http = Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none())
-        .build().expect("client");
+    )
+    .expect("approved");
+    let http = Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("client");
     let transport = MediaClient::new(http.clone(), Some(&session));
     let mut calls = 0;
     let opened = request_chain(
-        &transport, start(), "video/webm", None, None,
+        &transport,
+        start(),
+        "video/webm",
+        None,
+        None,
         &|_| {
             allowed.store(false, Ordering::Release);
             Ok(())
@@ -189,7 +211,10 @@ fn revoked_provider_stops_a_redirect_even_when_its_headers_are_already_detached(
             response
         },
     );
-    assert_eq!(opened.expect_err("expired before a second GET"), super::super::EXPIRED);
+    assert_eq!(
+        opened.expect_err("expired before a second GET"),
+        super::super::EXPIRED
+    );
     assert_eq!(calls, 1);
 }
 

@@ -69,6 +69,8 @@ void main() {
   testWidgets(
     'verification never assumes a browser handoff or replays search',
     (tester) async {
+      // A site visit is only valid while its originating screen is foreground.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final registry = SourceRegistry(Store());
       final restricted = Source(
         id: 'restricted',
@@ -121,12 +123,16 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text(s.tryAgain), findsNothing);
       await tester.tap(find.text(s.sourceOpenSite));
-      await tester.pumpAndSettle();
+      // The native browser can stay open indefinitely while the user acts.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.textContaining(testSource.base.origin), findsOneWidget);
       expect(find.textContaining(s.networkBrowser), findsNothing);
       expect(find.byType(AlertDialog), findsNothing);
       await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
+      expect(find.textContaining(testSource.base.origin), findsNothing);
+      expect(find.byType(SourceRecovery), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
     },
   );

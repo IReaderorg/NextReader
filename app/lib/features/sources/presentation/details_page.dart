@@ -142,21 +142,33 @@ class _DetailsPageState extends State<DetailsPage> {
 
   Future<_Snapshot> _load() async {
     final request = _catalog ??= _fetch();
+    final selected = widget.chapterUrl;
+    final selection = catalogSelection(
+      context,
+      widget.match.source,
+      owns: () => identical(request, _catalog) && selected == widget.chapterUrl,
+    );
+    void requireCurrent() {
+      if (!selection.current()) {
+        throw const SourceFailure(SourceIssue.cancelled);
+      }
+    }
+
     final visit = await request;
+    requireCurrent();
     BookDetails? details;
     Object? failure;
     try {
-      details = await visit.details;
+      details = await visit.loadDetails(selection: selection);
     } catch (error) {
       // A catalog failure must not block opening a previously saved book.
       failure = error;
     }
+    requireCurrent();
     final link = await visit.lookup();
-    if (mounted && identical(request, _catalog)) {
-      widget.onMembership?.call(link != null);
-      if (details != null) unawaited(_translate(request, details));
-    }
-    final selected = widget.chapterUrl;
+    requireCurrent();
+    widget.onMembership?.call(link != null);
+    if (details != null) unawaited(_translate(request, details));
     final chapter = selected == null
         ? null
         : details?.chapters.indexed
@@ -176,7 +188,10 @@ class _DetailsPageState extends State<DetailsPage> {
   void didUpdateWidget(DetailsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.match == oldWidget.match) {
-      if (widget.chapterUrl != oldWidget.chapterUrl) _snapshot = null;
+      if (widget.chapterUrl != oldWidget.chapterUrl) {
+        _catalog = null;
+        _snapshot = null;
+      }
       return;
     }
     _selected.clear();
@@ -214,7 +229,7 @@ class _DetailsPageState extends State<DetailsPage> {
     if (_busy) return;
     final snapshot = _snapshot;
     final visit = view.visit;
-    final active = _chapterAction(context, visit);
+    final active = catalogSelection(context, visit.source).current;
     if (!active()) return;
     setState(() => _busy = true);
     try {
@@ -676,23 +691,32 @@ class _DetailsPageState extends State<DetailsPage> {
 
 // A catalog confirmation can finish after Back, a profile lock or a switch
 // of library. The catalog visit itself revalidates the exact installation.
-bool Function() _chapterAction(BuildContext context, CatalogVisit visit) {
+CatalogSelection catalogSelection(
+  BuildContext context,
+  Source source, {
+  bool Function()? owns,
+}) {
   final route = ModalRoute.of(context);
   final downloads = DownloadScope.of(context);
   final gate = SecurityScope.maybeOf(context);
   final session = gate?.coverSession;
   final settings = ReadingScope.maybeOf(context);
   final private = settings?.incognito;
-  return () =>
+  bool active() =>
       context.mounted &&
-      route?.isCurrent == true &&
+      route?.isActive == true &&
+      owns?.call() != false &&
       identical(downloads, DownloadScope.of(context)) &&
       identical(gate, SecurityScope.maybeOf(context)) &&
       gate?.sealed != true &&
       gate?.coverSession == session &&
       identical(settings, ReadingScope.maybeOf(context)) &&
       settings?.incognito == private &&
-      downloads.registry.allows(visit.source.adult);
+      downloads.registry.allows(source.adult);
+  return (
+    current: () => route?.isCurrent == true && active(),
+    whilePresented: active,
+  );
 }
 
 class _LiveChapter extends StatefulWidget {
@@ -724,7 +748,7 @@ class _LiveChapterState extends State<_LiveChapter> {
   Widget? _illustrated(BuildContext context) {
     final turn = _turn;
     final index = _index;
-    final active = _chapterAction(context, widget.visit);
+    final active = catalogSelection(context, widget.visit.source).current;
     void select(int target, {bool download = false, bool textOnly = false}) {
       if (!mounted || turn != _turn || !active()) return;
       unawaited(_jump(target, download: download, textOnly: textOnly));
@@ -751,7 +775,7 @@ class _LiveChapterState extends State<_LiveChapter> {
     if (!mounted || _checking || index < 0 || index >= widget.chapters.length) {
       return;
     }
-    final active = _chapterAction(context, widget.visit);
+    final active = catalogSelection(context, widget.visit.source).current;
     if (!active()) return;
     setState(() => _checking = true);
     try {
@@ -790,15 +814,27 @@ class _LiveChapterState extends State<_LiveChapter> {
     _content,
   );
 
+  Future<String> _preview(BuildContext context) {
+    final turn = _turn;
+    final chapter = widget.chapters[_index];
+    return widget.visit.preview(
+      chapter,
+      selection: catalogSelection(
+        context,
+        widget.visit.source,
+        owns: () =>
+            mounted && turn == _turn && chapter == widget.chapters[_index],
+      ),
+    );
+  }
+
   Widget _content(BuildContext context) {
     final pagesFirst = widget.visit.source.illustratedOnly && !_textOnly;
     return FutureBuilder<String>(
       key: ValueKey(_turn),
       // A declared comic goes directly to selected-page review. Only an
       // explicit text fallback can start a prose request for that chapter.
-      future: pagesFirst
-          ? null
-          : (_text ??= widget.visit.preview(widget.chapters[_index])),
+      future: pagesFirst ? null : (_text ??= _preview(context)),
       builder: (context, snapshot) {
         final ready = snapshot.connectionState == ConnectionState.done;
         final illustrated =

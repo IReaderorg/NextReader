@@ -399,6 +399,31 @@ abstract interface class Catalog {
   Future<String> read(Source source, RemoteChapter chapter);
 }
 
+/// The requesting route must be in front to start or resume a read. Its own
+/// verification page may cover it while the same selection remains active.
+typedef CatalogSelection = ({
+  bool Function() current,
+  bool Function() whilePresented,
+});
+
+/// Catalogs that can interrupt a foreground read for user verification.
+/// Simple and offline catalogs keep the original [Catalog] contract.
+abstract interface class ScopedCatalog implements Catalog {
+  @override
+  Future<BookDetails> details(
+    Source source,
+    RemoteBook book, {
+    CatalogSelection? selection,
+  });
+
+  @override
+  Future<String> read(
+    Source source,
+    RemoteChapter chapter, {
+    CatalogSelection? selection,
+  });
+}
+
 /// One attempt only. Never opens a challenge or requests new permissions.
 abstract interface class QuietChapterCatalog {
   Future<String?> readQuietly(

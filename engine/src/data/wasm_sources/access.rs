@@ -399,7 +399,10 @@ impl Access for Profile {
         let entry = grants.get_mut(&website(&self.0, id, sha, origin))?;
         // The comparison and the one-shot replacement must be atomic. A
         // late 401 must never consume a more recent approval's replacement.
-        if generation.as_ref().is_some_and(|prior| !Arc::ptr_eq(prior, &entry.bearer_generation)) {
+        if generation
+            .as_ref()
+            .is_some_and(|prior| !Arc::ptr_eq(prior, &entry.bearer_generation))
+        {
             return None;
         }
         let value = if let Some(account) = &entry.account {
@@ -424,6 +427,12 @@ impl Access for Profile {
         *generation = Some(entry.bearer_generation.clone());
         Some(value)
     }
+}
+
+/// Session access is never attached to inspection, background indexing,
+/// external CLI runs, supplied page parsing, previews or backup restoration.
+pub(super) fn foreground(dir: &str) -> WasmSourceHost {
+    host().scoped_http_access(Arc::new(Profile(dir.to_owned())))
 }
 
 #[cfg(test)]
@@ -473,10 +482,4 @@ mod bearer_generation_cases {
         grants().remove(&site);
         assert!(read(false, &mut current).is_none());
     }
-}
-
-/// Session access is never attached to inspection, background indexing,
-/// external CLI runs, supplied page parsing, previews or backup restoration.
-pub(super) fn foreground(dir: &str) -> WasmSourceHost {
-    host().scoped_http_access(Arc::new(Profile(dir.to_owned())))
 }

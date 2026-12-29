@@ -59,6 +59,7 @@ pub(super) struct Grant {
     pub source_id: String,
     pub policy: NetworkPolicy,
     pub revision: String,
+    pub selection_revision: String,
     adult: bool,
     digest: String,
     primary: String,
@@ -133,8 +134,8 @@ impl Grant {
         let primary = row.approved_origins.first().ok_or(DENIED)?;
         // Reuse the read-only request fingerprint. It binds profile, grants,
         // binary digest and session generation without making a network call.
-        let revision = installer
-            .webview_revision(&row.id, primary)
+        let (revision, selection_revision) = installer
+            .media_revisions(&row.id, primary, &row.sha256)
             .map_err(|_| STALE)?;
         Ok(Self {
             installer,
@@ -147,6 +148,7 @@ impl Grant {
             extractor: None,
             policy: NetworkPolicy::strict(row.approved_origins),
             revision,
+            selection_revision,
         })
     }
 
@@ -170,7 +172,9 @@ impl Grant {
             .map_err(|_| STALE)?;
         self.playback = Playback::Index {
             services: playback_services::configured(&data, &self.profile, selection),
-            switches: schema.map(|s| s.playback_switches(&data)).unwrap_or_default(),
+            switches: schema
+                .map(|s| s.playback_switches(&data))
+                .unwrap_or_default(),
             providers,
             context,
             exchange,
@@ -250,7 +254,10 @@ impl Grant {
                 Some(previous),
             ) if self.policy.approved_origins.first().is_some_and(|site| {
                 previous.authorizes(&self.source_id, &self.digest, handle, site)
-            }) => session.set(previous).map_err(|_| STALE.to_string()),
+            }) =>
+            {
+                session.set(previous).map_err(|_| STALE.to_string())
+            }
             (
                 Playback::Provider {
                     options: Some(_), ..
@@ -346,6 +353,7 @@ impl Grant {
             source_id: self.source_id.clone(),
             policy: NetworkPolicy::strict(origins),
             revision: self.revision.clone(),
+            selection_revision: self.selection_revision.clone(),
             adult: self.adult,
             digest: self.digest.clone(),
             primary: self.primary.clone(),
@@ -394,7 +402,14 @@ impl Grant {
         snapshot: &mut PlaybackIndexSnapshot,
         deadline: Instant,
     ) -> Result<content::Response, String> {
-        self.resolve_page(wasm, request, cancelled, Some(snapshot), Some(deadline), None)
+        self.resolve_page(
+            wasm,
+            request,
+            cancelled,
+            Some(snapshot),
+            Some(deadline),
+            None,
+        )
     }
 
     fn resolve_page(
@@ -424,7 +439,8 @@ impl Grant {
             && omnira_source_host::capabilities::illustrated_index_hint(cursor)
         {
             ctx.settings.insert(
-                omnira_source_host::capabilities::ILLUSTRATED_CURSOR.to_owned(), cursor.to_owned(),
+                omnira_source_host::capabilities::ILLUSTRATED_CURSOR.to_owned(),
+                cursor.to_owned(),
             );
         }
         let started = Instant::now();
@@ -436,7 +452,12 @@ impl Grant {
                 cap_resolution(&mut ctx, deadline, Instant::now())?;
                 runtime.resolve_playback_extractor(wasm, request, &ctx, session)
             }
-            (Playback::Index { services, switches, .. }, Some(snapshot)) => {
+            (
+                Playback::Index {
+                    services, switches, ..
+                },
+                Some(snapshot),
+            ) => {
                 ctx.settings.clone_from(switches);
                 let names: Vec<_> = services
                     .iter()
@@ -566,9 +587,9 @@ impl Grant {
         if let Playback::Delegated(parent) = &self.playback {
             parent.current_guarded(_held)?;
         }
-        let now = self
+        let (now, _) = self
             .installer
-            .webview_revision(&self.source_id, &self.primary)
+            .media_revisions(&self.source_id, &self.primary, &self.digest)
             .map_err(|_| STALE)?;
         if self.playback_session().is_some_and(|scope| !scope.active()) {
             return Err("video.expired".into());
@@ -655,18 +676,33 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
             values: [("accept".into(), "json".into())].into(),
         },
     );
-    let scoped = owner.playback_service(handle, Some(&work))
-        .expect("scoped provider").expect("scoped approval");
-    let session = |key: &str| PlaybackSession::new(
-        &owner.source_id, &owner.digest, key, resolver,
-        PlaybackContext {
-            accept: omnira_source_sdk::content::LookupFormat::Json,
-            ..Default::default()
-        }, None,
-    ).expect("scoped context");
-    assert!(scoped.restore_playback(Some(session("links.v1.builtin.example.movie.tt8"))).is_err());
+    let scoped = owner
+        .playback_service(handle, Some(&work))
+        .expect("scoped provider")
+        .expect("scoped approval");
+    let session = |key: &str| {
+        PlaybackSession::new(
+            &owner.source_id,
+            &owner.digest,
+            key,
+            resolver,
+            PlaybackContext {
+                accept: omnira_source_sdk::content::LookupFormat::Json,
+                ..Default::default()
+            },
+            None,
+        )
+        .expect("scoped context")
+    };
+    assert!(
+        scoped
+            .restore_playback(Some(session("links.v1.builtin.example.movie.tt8")))
+            .is_err()
+    );
     assert!(scoped.playback_session().is_none());
-    scoped.restore_playback(Some(session(handle))).expect("exact cached selection");
+    scoped
+        .restore_playback(Some(session(handle)))
+        .expect("exact cached selection");
     assert!(scoped.playback_session().is_some());
     work.metadata.remove(&PlaybackContext::key("example"));
     let mut chosen = owner
@@ -797,8 +833,11 @@ impl Extraction {
             }
             let origin = match target {
                 omnira_source_host::dependencies::ExtractorTarget::Origin(site) => {
-                    approve_manifest_origins(&review.manifest.base_urls, std::slice::from_ref(&site))
-                        .map_err(|_| DENIED)?;
+                    approve_manifest_origins(
+                        &review.manifest.base_urls,
+                        std::slice::from_ref(&site),
+                    )
+                    .map_err(|_| DENIED)?;
                     site
                 }
                 omnira_source_host::dependencies::ExtractorTarget::Id(_) => grant.primary.clone(),
@@ -807,7 +846,9 @@ impl Extraction {
                 feature.id == omnira_source_host::capabilities::EXTRACTOR_CONTEXT
                     && feature.version == 1
             }) {
-                let cookies = features.enabled.iter()
+                let cookies = features
+                    .enabled
+                    .iter()
                     .any(|entry| entry.id == "host.http.cookies" && entry.version == 1);
                 grant.extractor = Some(Box::new(extractor::Scope::new(&key, origin, cookies)));
             }

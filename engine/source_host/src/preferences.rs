@@ -379,10 +379,19 @@ fn index_switches_require_explicit_versioned_boolean_opt_in() {
         items: vec![
             switch("catalog.identities"),
             switch("playback.provider"),
-            Field { kind: "text".into(), ..switch("catalog.note") },
-            Field { defaults: vec!["true".into()], ..switch("catalog.automatic") },
             Field {
-                when: Some(Condition { key: "catalog.identities".into(), equals: "true".into() }),
+                kind: "text".into(),
+                ..switch("catalog.note")
+            },
+            Field {
+                defaults: vec!["true".into()],
+                ..switch("catalog.automatic")
+            },
+            Field {
+                when: Some(Condition {
+                    key: "catalog.identities".into(),
+                    equals: "true".into(),
+                }),
                 ..switch("catalog.hidden")
             },
         ],
@@ -395,12 +404,25 @@ fn index_switches_require_explicit_versioned_boolean_opt_in() {
         ("@reader.2.catalog.automatic", "true"),
         ("@reader.2.playback.provider", "true"),
         ("@reader.2.catalog.identities", "invalid"),
-    ].into_iter().map(|(k,v)| (k.to_owned(), v.to_owned())).collect();
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect();
     assert!(schema.playback_switches(&saved).is_empty());
-    schema.edit(&mut saved, "catalog.identities", &["true".into()]).expect("opt in");
+    schema
+        .edit(&mut saved, "catalog.identities", &["true".into()])
+        .expect("opt in");
     let filtered = schema.playback_switches(&saved);
-    assert_eq!(filtered, Settings::from([("@reader.2.catalog.identities".into(), "true".into())]));
-    assert_eq!(schema.project(&filtered).expect("project")["catalog.identities"], "true");
-    schema.edit(&mut saved, "catalog.identities", &["false".into()]).expect("opt out");
+    assert_eq!(
+        filtered,
+        Settings::from([("@reader.2.catalog.identities".into(), "true".into())])
+    );
+    assert_eq!(
+        schema.project(&filtered).expect("project")["catalog.identities"],
+        "true"
+    );
+    schema
+        .edit(&mut saved, "catalog.identities", &["false".into()])
+        .expect("opt out");
     assert!(schema.playback_switches(&saved).is_empty());
 }

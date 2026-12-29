@@ -60,11 +60,18 @@ fn same_origin(origin: &str, url: &str) -> bool {
 }
 
 fn escape(label: &str) -> String {
-    label.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    label
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn controls(origin: &str, labels: &SiteLabels, sign_in: bool) -> String {
-    let notice = if sign_in { escape(&labels.consent) } else { String::new() };
+    let notice = if sign_in {
+        escape(&labels.consent)
+    } else {
+        String::new()
+    };
     format!(
         r#"<!doctype html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
@@ -87,8 +94,12 @@ for (const button of document.querySelectorAll('button')) {{
   }});
 }}
 </script>"#,
-        escape(&labels.back), escape(&labels.reload), escape(origin),
-        escape(&labels.close), escape(&labels.confirm), notice,
+        escape(&labels.back),
+        escape(&labels.reload),
+        escape(origin),
+        escape(&labels.close),
+        escape(&labels.confirm),
+        notice,
     )
 }
 
@@ -119,7 +130,13 @@ impl Surface {
             let _ = reply.send(Ok(SiteOutcome::Closed));
             return None;
         }
-        match Browser::build(target, proxy, job.id, &job.request.origin, Some(&job.request)) {
+        match Browser::build(
+            target,
+            proxy,
+            job.id,
+            &job.request.origin,
+            Some(&job.request),
+        ) {
             Ok(browser) => Some(Self { browser, job }),
             Err(()) => {
                 let _ = reply.send(Err(UNAVAILABLE.into()));
@@ -127,7 +144,6 @@ impl Surface {
             }
         }
     }
-
 }
 
 impl Browser {
@@ -145,8 +161,11 @@ impl Browser {
         let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| ())?;
         let sign_in = visit.is_some_and(|request| request.sign_in);
         let verification = SiteLabels {
-            back: "←".into(), reload: "↻".into(), close: "×".into(),
-            confirm: "✓".into(), consent: String::new(),
+            back: "←".into(),
+            reload: "↻".into(),
+            close: "×".into(),
+            confirm: "✓".into(),
+            consent: String::new(),
         };
         let labels = visit.map_or(&verification, |request| &request.labels);
         let window = WindowBuilder::new()
@@ -156,7 +175,10 @@ impl Browser {
             .with_visible(false)
             .build(target)
             .map_err(|_| ())?;
-        let profile = tempfile::Builder::new().prefix("omnira-visit-").tempdir().map_err(|_| ())?;
+        let profile = tempfile::Builder::new()
+            .prefix("omnira-visit-")
+            .tempdir()
+            .map_err(|_| ())?;
         let mut toolbar_context = WebContext::new(Some(profile.path().join("controls")));
         let mut page_context = WebContext::new(Some(profile.path().join("site")));
         let (top, body) = bounds(&window, sign_in);
@@ -213,9 +235,9 @@ impl Browser {
                 true
             })
             .with_on_page_load_handler(move |event, url| {
-                *loaded.borrow_mut() =
-                    (matches!(event, PageLoadEvent::Finished) && same_origin(&origin, &url))
-                        .then_some(url);
+                *loaded.borrow_mut() = (matches!(event, PageLoadEvent::Finished)
+                    && same_origin(&origin, &url))
+                .then_some(url);
             })
             .with_url(address)
             .build_as_child(&window)
@@ -223,8 +245,14 @@ impl Browser {
         window.set_visible(true);
         window.set_focus();
         Ok(Self {
-            toolbar, page, _toolbar_context: toolbar_context, _page_context: page_context,
-            _profile: profile, window, ready, sign_in,
+            toolbar,
+            page,
+            _toolbar_context: toolbar_context,
+            _page_context: page_context,
+            _profile: profile,
+            window,
+            ready,
+            sign_in,
         })
     }
 
@@ -248,7 +276,9 @@ impl Browser {
     }
 
     pub fn showing(&self, address: &str) -> bool {
-        let Some(url) = self.page.url().ok() else { return false };
+        let Some(url) = self.page.url().ok() else {
+            return false;
+        };
         self.ready.borrow().as_ref() == Some(&url)
             && validate_public_https_url(address).is_ok_and(|expected| {
                 validate_public_https_url(&url).is_ok_and(|actual| actual == expected)
@@ -321,15 +351,17 @@ impl Surface {
     }
 }
 
-pub(super) fn run(
-    proxy: &EventLoopProxy<UserEvent>,
-    request: SiteRequest,
-    id: u64,
-) -> Response {
+pub(super) fn run(proxy: &EventLoopProxy<UserEvent>, request: SiteRequest, id: u64) -> Response {
     let (respond, receiver) = std::sync::mpsc::channel();
-    proxy.send_event(UserEvent::Visit(Job {
-        id, request, respond, deadline: Instant::now() + CHALLENGE_TIMEOUT,
-    })).map_err(|_| UNAVAILABLE.to_string())?;
-    receiver.recv_timeout(CHALLENGE_TIMEOUT + Duration::from_secs(5))
+    proxy
+        .send_event(UserEvent::Visit(Job {
+            id,
+            request,
+            respond,
+            deadline: Instant::now() + CHALLENGE_TIMEOUT,
+        }))
+        .map_err(|_| UNAVAILABLE.to_string())?;
+    receiver
+        .recv_timeout(CHALLENGE_TIMEOUT + Duration::from_secs(5))
         .map_err(|_| UNAVAILABLE.to_string())?
 }

@@ -37,7 +37,9 @@ const MAX_MATCHES: usize = 16;
 /// Keep the common short, single-page menu flat. Above this threshold
 /// projecting all eligible installations inline could exceed the host limit.
 pub(super) fn group_extractor_hosts(work: &Work) -> bool {
-    work.parts.iter().flat_map(|part| &part.segments)
+    work.parts
+        .iter()
+        .flat_map(|part| &part.segments)
         .flat_map(|segment| &segment.tracks)
         .filter(|track| matches!(track.kind.as_str(), "audio" | "video"))
         .nth(MAX_CHOICES / MAX_MATCHES)
@@ -55,7 +57,7 @@ pub(super) fn choice_key(
     installation: Option<&InstalledWasmSource>,
 ) -> Result<String, String> {
     let binding = (
-        &grant.revision,
+        &grant.selection_revision,
         &work.key,
         &part.key,
         &segment.key,
@@ -69,7 +71,13 @@ pub(super) fn choice_key(
     );
     if let Some(row) = installation {
         return broadcast::selection(
-            &("extract/root/v1", binding, &row.id, &row.sha256, &row.approved_origins),
+            &(
+                "extract/root/v1",
+                binding,
+                &row.id,
+                &row.sha256,
+                &row.approved_origins,
+            ),
             guide,
             track,
         );
@@ -324,7 +332,8 @@ fn caption_variants_have_safe_display_titles_and_stable_languages_and_indices() 
             ..Default::default()
         });
     }
-    let selected = playable("choice".into(), &segment, &video, None, None, None).unwrap();
+    let selected =
+        playable("choice".into(), &segment, &video, None, None, None).expect("playable fixture");
     assert_eq!(
         selected.quality.subtitles,
         ["English [CC]", "English - Full [CR]", "es-419", "en", "en"]
@@ -596,10 +605,11 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
             },
         };
         let work = response.work;
-        let group_hosts = extractor_choices && (query.cursor.is_some()
-            || response.next_cursor.is_some()
-            || online.as_ref().is_some_and(|index| index.paged())
-            || group_extractor_hosts(&work));
+        let group_hosts = extractor_choices
+            && (query.cursor.is_some()
+                || response.next_cursor.is_some()
+                || online.as_ref().is_some_and(|index| index.paged())
+                || group_extractor_hosts(&work));
         // Validate each proposed resolver once per catalog page. The server
         // row shows its exact domain before a tap can approve that lookup.
         let mut sites = HashMap::new();
@@ -661,8 +671,11 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                     let candidates = if let Some(destination) = target.as_ref()
                         && extractor_choices
                     {
-                        let rows = directory.get_or_insert_with(|| grant.extractor_directory())
-                            .as_ref().map(|routes| routes.candidates(destination)).unwrap_or_default();
+                        let rows = directory
+                            .get_or_insert_with(|| grant.extractor_directory())
+                            .as_ref()
+                            .map(|routes| routes.candidates(destination))
+                            .unwrap_or_default();
                         if rows.is_empty() || rows.len() > MAX_MATCHES {
                             missing_service = true;
                             continue;
@@ -672,28 +685,46 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         Vec::new()
                     };
                     let key = |installation: Option<&InstalledWasmSource>| {
-                        choice_key(grant, &work, part, segment, track, guide.as_ref(), installation)
+                        choice_key(
+                            grant,
+                            &work,
+                            part,
+                            segment,
+                            track,
+                            guide.as_ref(),
+                            installation,
+                        )
                     };
                     // A crowded index must still have room for every direct
                     // sibling. One deferred row can expose a complete set of
                     // approved installations on demand, without executing one.
                     let scope = |id: String| match &online {
-                        Some(index) => super::sha256_hex(format!("{}{id}", index.fingerprint).as_bytes()),
+                        Some(index) => {
+                            super::sha256_hex(format!("{}{id}", index.fingerprint).as_bytes())
+                        }
                         None => id,
                     };
                     let mut group = None;
-                    if group_hosts && matches!(&target, Some(ExtractorTarget::Origin(_)))
+                    if group_hosts
+                        && matches!(&target, Some(ExtractorTarget::Origin(_)))
                         && !candidates.is_empty()
                     {
                         let parent = scope(key(None)?);
                         // A prior child remains addressable after a sibling
                         // disappears. Its own digest and grant must still match.
-                        if candidates.len() > 1 || selected.is_some_and(|s| s.starts_with(&parent)) {
+                        if candidates.len() > 1 || selected.is_some_and(|s| s.starts_with(&parent))
+                        {
                             group = Some(parent);
                         }
                     }
                     let rows = match &group {
-                        Some(parent) if !selected.is_some_and(|s| s.len() > parent.len() && s.starts_with(parent)) => &[][..],
+                        Some(parent)
+                            if !selected.is_some_and(|s| {
+                                s.len() > parent.len() && s.starts_with(parent)
+                            }) =>
+                        {
+                            &[][..]
+                        }
                         Some(_) => candidates.as_slice(),
                         None => {
                             count += candidates.len().saturating_sub(1);
@@ -703,218 +734,228 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                             candidates.as_slice()
                         }
                     };
-                    let installs = rows.iter().copied().map(Some)
+                    let installs = rows
+                        .iter()
+                        .copied()
+                        .map(Some)
                         .chain(rows.is_empty().then_some(None));
                     for installation in installs {
-                    let id = match (&group, installation) {
-                        (Some(parent), Some(row)) => format!("{parent}{}", key(Some(row))?),
-                        (Some(parent), None) => parent.clone(),
-                        (None, row) => scope(key(row)?),
-                    };
-                    let captions = url
-                        .as_ref()
-                        .map(|u| subtitles(segment, u, None, None))
-                        .unwrap_or_default();
-                    let mut entry =
-                        describe(id.clone(), &captions, track, url.as_ref(), guide.as_ref())?;
-                    match &target {
-                        Some(ExtractorTarget::Origin(site)) => {
-                            if let Some(row) = installation && candidates.len() > 1 {
-                                entry.server = Some(row.id.clone());
+                        let id = match (&group, installation) {
+                            (Some(parent), Some(row)) => format!("{parent}{}", key(Some(row))?),
+                            (Some(parent), None) => parent.clone(),
+                            (None, row) => scope(key(row)?),
+                        };
+                        let captions = url
+                            .as_ref()
+                            .map(|u| subtitles(segment, u, None, None))
+                            .unwrap_or_default();
+                        let mut entry =
+                            describe(id.clone(), &captions, track, url.as_ref(), guide.as_ref())?;
+                        match &target {
+                            Some(ExtractorTarget::Origin(site)) => {
+                                if let Some(row) = installation
+                                    && candidates.len() > 1
+                                {
+                                    entry.server = Some(row.id.clone());
+                                }
+                                if group.is_none() && installation.is_none() && selected.is_none() {
+                                    let origins = extractor_origins
+                                        .get_or_insert_with(|| grant.extractor_origins());
+                                    if !origins.as_ref().is_ok_and(|set| set.contains(site)) {
+                                        continue;
+                                    }
+                                }
+                                entry.host =
+                                    site.strip_prefix("https://").ok_or(INVALID)?.to_owned();
                             }
-                            if group.is_none() && installation.is_none() && selected.is_none() {
-                                let origins = extractor_origins
-                                    .get_or_insert_with(|| grant.extractor_origins());
-                                if !origins.as_ref().is_ok_and(|set| set.contains(site)) {
-                                    continue;
+                            Some(ExtractorTarget::Id(_)) => {
+                                if let Some(row) = installation {
+                                    entry.host = row
+                                        .approved_origins
+                                        .first()
+                                        .and_then(|site| site.strip_prefix("https://"))
+                                        .ok_or(INVALID)?
+                                        .to_owned();
                                 }
                             }
-                            entry.host = site.strip_prefix("https://").ok_or(INVALID)?.to_owned();
+                            None => {}
                         }
-                        Some(ExtractorTarget::Id(_)) => {
-                            if let Some(row) = installation {
-                                entry.host = row.approved_origins.first()
-                                    .and_then(|site| site.strip_prefix("https://"))
-                                    .ok_or(INVALID)?.to_owned();
-                            }
-                        }
-                        None => {}
-                    }
-                    if online.is_some()
-                        && grant.allows_playback_providers()
-                        && let Some(handle) = links
-                        && let Some(key) =
-                            omnira_source_host::content::playback_provider_key(handle)
-                    {
-                        let site =
-                            sites.entry(key).or_insert_with(|| {
+                        if online.is_some()
+                            && grant.allows_playback_providers()
+                            && let Some(handle) = links
+                            && let Some(key) =
+                                omnira_source_host::content::playback_provider_key(handle)
+                        {
+                            let site = sites.entry(key).or_insert_with(|| {
                                 playback_services::provider(&work, handle).ok().and_then(
                                     |(site, _)| site.strip_prefix("https://").map(str::to_owned),
                                 )
                             });
-                        let Some(domain) = site else {
-                            // Ignore an unusable option without losing other servers.
-                            continue;
-                        };
-                        entry.host.clone_from(domain);
-                    }
-                    if let Some(target) = selected.filter(|s| s.starts_with(&id)) {
-                        if progress.is_some() {
-                            return Err(INVALID.into());
-                        }
-                        progress = Some(Episode {
-                            progress: super::position_key(
-                                &grant.source_id,
-                                &work.key,
-                                &part.key,
-                                &segment.key,
-                                &track.kind,
-                            )?,
-                            part_key: part.key.clone(),
-                            segment_key: segment.key.clone(),
-                        });
-                        if group.as_deref() == Some(target) {
-                            if !lookup.inspect(grant, grant, &id, false)? {
-                                let Some((0, out)) = previews.take() else {
-                                    return Err(STALE.into());
-                                };
-                                broadcast::valid(&entry)?;
-                                for row in &candidates {
-                                    let mut child = entry.clone();
-                                    child.id = format!("{id}{}", key(Some(row))?);
-                                    child.server = Some(row.id.clone());
-                                    out.choices.push(child);
-                                }
-                            }
-                            choices.push(entry);
-                            continue;
-                        }
-                        // A deferred locator cannot be handed off. Retain the
-                        // original source's upper bound for a reviewed direct
-                        // result, separately from the visible placeholder.
-                        let mut rights = entry.clone();
-                        rights.cast_allowed = track.cast && !track.adaptive;
-                        if url.is_some() {
-                            if target != id {
-                                return Err(STALE.into());
-                            }
-                            let selected =
-                                playable(id, segment, track, guide.as_ref(), None, None)?;
-                            picked = Some((selected, None));
-                        } else if links.is_some()
-                            || track
-                                .deferred_key
-                                .as_deref()
-                                .is_some_and(|k| k.starts_with("extract/"))
-                        {
-                            let step = if let Some(handle) = links {
-                                if !network {
-                                    return Err(super::DENIED.into());
-                                }
-                                let service = grant
-                                    .playback_service(handle, online.as_ref().map(|_| &work))?;
-                                if service.is_some() {
-                                    rights.download_allowed = false;
-                                    rights.cast_allowed = false;
-                                }
-                                extractor::Step::Links {
-                                    wasm,
-                                    handle,
-                                    service,
-                                    choices: extractor_choices,
-                                }
-                            } else {
-                                extractor::Step::registered(
-                                    grant,
-                                    track.deferred_key.as_deref().ok_or(INVALID)?,
-                                    installation,
-                                )?
+                            let Some(domain) = site else {
+                                // Ignore an unusable option without losing other servers.
+                                continue;
                             };
-                            if installation.is_some_and(|row| !step.grant(grant).matches_route(row)) {
-                                return Err(STALE.into());
+                            entry.host.clone_from(domain);
+                        }
+                        if let Some(target) = selected.filter(|s| s.starts_with(&id)) {
+                            if progress.is_some() {
+                                return Err(INVALID.into());
                             }
-                            picked = extractor::resolve(
-                                grant,
-                                step,
-                                OriginalTrack {
-                                    rights: &rights,
-                                    segment,
-                                    guide: guide.as_ref(),
-                                    service: None,
-                                    forwarded: false,
-                                },
-                                target,
-                                previews.take(),
-                                lookup,
-                            )?;
-                        } else {
-                            if target != id {
-                                return Err(STALE.into());
-                            }
-                            if lookup.inspect(grant, grant, &id, network)? {
+                            progress = Some(Episode {
+                                progress: super::position_key(
+                                    &grant.source_id,
+                                    &work.key,
+                                    &part.key,
+                                    &segment.key,
+                                    &track.kind,
+                                )?,
+                                part_key: part.key.clone(),
+                                segment_key: segment.key.clone(),
+                            });
+                            if group.as_deref() == Some(target) {
+                                if !lookup.inspect(grant, grant, &id, false)? {
+                                    let Some((0, out)) = previews.take() else {
+                                        return Err(STALE.into());
+                                    };
+                                    broadcast::valid(&entry)?;
+                                    for row in &candidates {
+                                        let mut child = entry.clone();
+                                        child.id = format!("{id}{}", key(Some(row))?);
+                                        child.server = Some(row.id.clone());
+                                        out.choices.push(child);
+                                    }
+                                }
                                 choices.push(entry);
                                 continue;
                             }
-                            let request = Request {
-                                work_key: work.key.clone(),
-                                part_key: Some(part.key.clone()),
-                                asset_key: Some(track.key.clone()),
-                                cursor: None,
-                            };
-                            let resolved = if network {
-                                lookup.load(grant, grant, &id, 0, None, |cancelled| {
-                                    grant.selected_page(wasm, &request, cancelled)
-                                })?
-                            } else {
-                                runtime.content(wasm, &request, ctx)?
-                            };
-                            if resolved.work.kind != work.kind
-                                || resolved.work.language != work.language
+                            // A deferred locator cannot be handed off. Retain the
+                            // original source's upper bound for a reviewed direct
+                            // result, separately from the visible placeholder.
+                            let mut rights = entry.clone();
+                            rights.cast_allowed = track.cast && !track.adaptive;
+                            if url.is_some() {
+                                if target != id {
+                                    return Err(STALE.into());
+                                }
+                                let selected =
+                                    playable(id, segment, track, guide.as_ref(), None, None)?;
+                                picked = Some((selected, None));
+                            } else if links.is_some()
+                                || track
+                                    .deferred_key
+                                    .as_deref()
+                                    .is_some_and(|k| k.starts_with("extract/"))
                             {
-                                return Err(STALE.into());
+                                let step = if let Some(handle) = links {
+                                    if !network {
+                                        return Err(super::DENIED.into());
+                                    }
+                                    let service = grant
+                                        .playback_service(handle, online.as_ref().map(|_| &work))?;
+                                    if service.is_some() {
+                                        rights.download_allowed = false;
+                                        rights.cast_allowed = false;
+                                    }
+                                    extractor::Step::Links {
+                                        wasm,
+                                        handle,
+                                        service,
+                                        choices: extractor_choices,
+                                    }
+                                } else {
+                                    extractor::Step::registered(
+                                        grant,
+                                        track.deferred_key.as_deref().ok_or(INVALID)?,
+                                        installation,
+                                    )?
+                                };
+                                if installation
+                                    .is_some_and(|row| !step.grant(grant).matches_route(row))
+                                {
+                                    return Err(STALE.into());
+                                }
+                                picked = extractor::resolve(
+                                    grant,
+                                    step,
+                                    OriginalTrack {
+                                        rights: &rights,
+                                        segment,
+                                        guide: guide.as_ref(),
+                                        service: None,
+                                        forwarded: false,
+                                    },
+                                    target,
+                                    previews.take(),
+                                    lookup,
+                                )?;
+                            } else {
+                                if target != id {
+                                    return Err(STALE.into());
+                                }
+                                if lookup.inspect(grant, grant, &id, network)? {
+                                    choices.push(entry);
+                                    continue;
+                                }
+                                let request = Request {
+                                    work_key: work.key.clone(),
+                                    part_key: Some(part.key.clone()),
+                                    asset_key: Some(track.key.clone()),
+                                    cursor: None,
+                                };
+                                let resolved = if network {
+                                    lookup.load(grant, grant, &id, 0, None, |cancelled| {
+                                        grant.selected_page(wasm, &request, cancelled)
+                                    })?
+                                } else {
+                                    runtime.content(wasm, &request, ctx)?
+                                };
+                                if resolved.work.kind != work.kind
+                                    || resolved.work.language != work.language
+                                {
+                                    return Err(STALE.into());
+                                }
+                                let resolved_part = resolved
+                                    .work
+                                    .parts
+                                    .iter()
+                                    .find(|it| it.key == part.key)
+                                    .ok_or(STALE)?;
+                                let resolved_guide = Guide::read(&resolved.work, resolved_part)?;
+                                if !broadcast::same(guide.as_ref(), resolved_guide.as_ref()) {
+                                    return Err(STALE.into());
+                                }
+                                let resolved_segment = resolved_part
+                                    .segments
+                                    .iter()
+                                    .find(|it| it.key == segment.key && it.kind == segment.kind)
+                                    .ok_or(STALE)?;
+                                let actual = resolved_segment
+                                    .tracks
+                                    .iter()
+                                    .find(|it| {
+                                        it.key == track.key
+                                            && it.kind == track.kind
+                                            && it.language == track.language
+                                            && it.edition == track.edition
+                                            && it.server == track.server
+                                            && it.label == track.label
+                                    })
+                                    .ok_or(STALE)?;
+                                let mut value = playable(
+                                    id,
+                                    resolved_segment,
+                                    actual,
+                                    resolved_guide.as_ref(),
+                                    Some(segment),
+                                    None,
+                                )?;
+                                // A successful resolve cannot add playback destinations.
+                                restrict(&mut value.quality, &rights)?;
+                                broadcast::apply(&mut value.choice, &value.quality)?;
+                                picked = Some((value, None));
                             }
-                            let resolved_part = resolved
-                                .work
-                                .parts
-                                .iter()
-                                .find(|it| it.key == part.key)
-                                .ok_or(STALE)?;
-                            let resolved_guide = Guide::read(&resolved.work, resolved_part)?;
-                            if !broadcast::same(guide.as_ref(), resolved_guide.as_ref()) {
-                                return Err(STALE.into());
-                            }
-                            let resolved_segment = resolved_part
-                                .segments
-                                .iter()
-                                .find(|it| it.key == segment.key && it.kind == segment.kind)
-                                .ok_or(STALE)?;
-                            let actual = resolved_segment
-                                .tracks
-                                .iter()
-                                .find(|it| {
-                                    it.key == track.key
-                                        && it.kind == track.kind
-                                        && it.language == track.language
-                                        && it.edition == track.edition
-                                        && it.server == track.server
-                                        && it.label == track.label
-                                })
-                                .ok_or(STALE)?;
-                            let mut value = playable(
-                                id,
-                                resolved_segment,
-                                actual,
-                                resolved_guide.as_ref(),
-                                Some(segment),
-                                None,
-                            )?;
-                            // A successful resolve cannot add playback destinations.
-                            restrict(&mut value.quality, &rights)?;
-                            broadcast::apply(&mut value.choice, &value.quality)?;
-                            picked = Some((value, None));
                         }
-                    }
-                    choices.push(entry);
+                        choices.push(entry);
                     }
                 }
             }
@@ -1066,11 +1107,20 @@ fn fixture_module(
             "manifest":{"id":id,"name":"Fixture","lang":"en","version":version,"base_urls":[origin]},
             "extensions":{"capabilities":capabilities}
         });
-        let segments = tracks.as_array().expect("track fixture")
-            .chunks(64).enumerate().map(|(index, chunk)| {
-                let key = if index == 0 { "media".to_owned() } else { format!("media{index}") };
+        let segments = tracks
+            .as_array()
+            .expect("track fixture")
+            .chunks(64)
+            .enumerate()
+            .map(|(index, chunk)| {
+                let key = if index == 0 {
+                    "media".to_owned()
+                } else {
+                    format!("media{index}")
+                };
                 json!({"key":key,"kind":"video","tracks":chunk})
-            }).collect::<Vec<_>>();
+            })
+            .collect::<Vec<_>>();
         let content = json!({
             "kind":"content","version":1,
             "work":{"key":work,"kind":"mixed","title":"Edition","parts":[{
@@ -1398,17 +1448,20 @@ fn selecting_a_server_edition_keeps_its_video_and_own_captions_after_reordering(
                 "work":{"key":"opaque","kind":"anime","title":"Show","parts":[{
                     "key":"selection","kind":"episode","title":"Episode","segments":groups
                 }]}
-            })).expect("edition page"))
+            }))
+            .expect("edition page"))
         }
     };
     let mut out = VideoQualityPage::default();
     extract_choice("r", original(), &entry.id, Some((0, &mut out)), page(false))
-        .expect("preview").expect("sub");
+        .expect("preview")
+        .expect("sub");
     assert_eq!(out.choices.len(), 2);
     assert_eq!(out.choices[0].subtitles, ["en"]);
     assert_eq!(out.choices[1].subtitles, ["fr"]);
     let selected = extract_choice("r", original(), &out.choices[1].id, None, page(true))
-        .expect("resolve").expect("selected dub");
+        .expect("resolve")
+        .expect("selected dub");
     assert_eq!(selected.choice.url, "https://media.test/b.mp4");
     assert_eq!(selected.choice.subtitles.len(), 1);
     assert_eq!(selected.choice.subtitles[0].url, "https://media.test/b.vtt");

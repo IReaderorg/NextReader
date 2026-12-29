@@ -8,7 +8,7 @@ use omnira_source_host::repository::{
     SourceInstaller, WasmVerification, is_valid_source_id, parse_repository_with_icons,
 };
 use omnira_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
-use omnira_source_host::webview::{parse_webview_required, webview_required_error};
+use omnira_source_host::webview::{parse_webview_required, webview_read_error, webview_read_scope};
 use omnira_source_sdk::protocol::ChapterPageContent;
 use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
@@ -40,7 +40,10 @@ pub mod saved;
 mod update_tests;
 pub mod video;
 
-pub use browser::{source_begin_webview, source_cache_webview_checked};
+pub use browser::{
+    VerifiedSourcePage, source_begin_webview, source_begin_webview_read,
+    source_cache_webview_checked, source_cache_webview_if_current,
+};
 pub(super) use catalog::{check_linked_origin, refresh_target_checked};
 pub use catalog::{refresh_target, source_catalog_checked, source_catalog_reviewed};
 pub use filters::{
@@ -568,7 +571,10 @@ pub(super) fn verified_marker<'a>(
         return None;
     }
     request.timeout_ms = request.timeout_ms.map(|n| n.clamp(1000, 90_000));
-    Some(webview_required_error(&request))
+    Some(webview_read_error(
+        &request,
+        webview_read_scope(message).as_deref(),
+    ))
 }
 
 pub fn list_repositories(dir: &str) -> Result<Vec<String>, String> {

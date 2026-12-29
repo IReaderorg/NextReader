@@ -294,10 +294,15 @@ pub(super) fn response(
     let work = &reply.work;
     let provider = lookup.provider();
     use super::Lookup;
-    let editions = matches!(lookup, Lookup::Editions | Lookup::ProviderChoices { editions: true });
+    let editions = matches!(
+        lookup,
+        Lookup::Editions | Lookup::ProviderChoices { editions: true }
+    );
     let first = req.cursor.is_none() && !req.work_key.starts_with("links.v1.svc.");
-    let menu = matches!(lookup, Lookup::ExtractorChoices | Lookup::ProviderChoices { .. })
-        && crate::dependencies::extractor_menu(reply, first)?;
+    let menu = matches!(
+        lookup,
+        Lookup::ExtractorChoices | Lookup::ProviderChoices { .. }
+    ) && crate::dependencies::extractor_menu(reply, first)?;
     if provider {
         provider_selection(req, reply, editions, menu)?;
     }
@@ -479,9 +484,17 @@ pub(super) fn response(
     // each expired choice before display and again before use. Collapsing
     // the reply here could turn a sibling into an implicit single redirect.
     if expired_mirrors && menu {
-        if !reply.work.parts.iter().flat_map(|part| &part.segments).any(|s| {
-            s.tracks.iter().any(|t| t.kind == s.kind && t.expires_at.is_none_or(|n| n > now))
-        }) {
+        if !reply
+            .work
+            .parts
+            .iter()
+            .flat_map(|part| &part.segments)
+            .any(|s| {
+                s.tracks
+                    .iter()
+                    .any(|t| t.kind == s.kind && t.expires_at.is_none_or(|n| n > now))
+            })
+        {
             return Err(EXPIRED.into());
         }
     } else if expired_mirrors {

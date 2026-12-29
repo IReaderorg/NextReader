@@ -1,9 +1,9 @@
 //! Server-owned installation selection. Ordinary GUI and guarded CLI reads
 //! share the same engine operations. Only the GUI may request a WebView.
 use super::{
-    ChallengeSolver, ServerState, api, begin_legacy_webview, bool_of, bytes, encode, lock,
-    opt_string, opt_u32, parse_challenge, retry_with_challenge, store_verified_page, string,
-    string_list, typed, u32_of,
+    ChallengeSolver, PageOwner, ServerState, api, begin_legacy_webview, bool_of, bytes,
+    check_visit, encode, lock, opt_string, opt_u32, parse_challenge, retry_with_challenge,
+    store_verified_page, string, string_list, typed, u32_of,
 };
 use omnira_engine::data::{
     source_comparison,
@@ -17,6 +17,7 @@ use omnira_source_host::{
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::cell::{Cell, OnceCell};
+use std::sync::{Arc, atomic::AtomicBool};
 
 const INVALID: &str = "source.invalid";
 const CONFLICT: &str = "source.conflict";
@@ -32,10 +33,31 @@ pub(super) fn active(dir: &str, id: &str) -> Result<WasmInstalledSource, String>
         .ok_or_else(|| "source.disabled".into())
 }
 
-#[derive(Default)]
 struct Review {
     selected: OnceCell<WasmInstalledSource>,
     receipt: Cell<Option<String>>,
+    cancelled: Arc<AtomicBool>,
+}
+
+pub(super) fn interactive_read(method: &str, params: &Map<String, Value>) -> bool {
+    match method {
+        // Only a consented, cancellable foreground query may open a window.
+        // Schema reads and cancellation never enter the solver.
+        "wasm_discovery_query" => {
+            params.contains_key("sourceVisit")
+                && params.contains_key("visitSelection")
+                && params.get("consent").and_then(Value::as_bool) == Some(true)
+        }
+        "wasm_source_listings"
+        | "wasm_source_filtered_books"
+        | "wasm_source_book_list"
+        | "wasm_source_search"
+        | "wasm_source_book_details"
+        | "wasm_source_catalog"
+        | "wasm_source_chapters"
+        | "wasm_source_chapter_content" => true,
+        _ => false,
+    }
 }
 
 pub(super) fn dispatch(
@@ -47,14 +69,21 @@ pub(super) fn dispatch(
     let Some(solver) = solver else {
         return invoke(state, method, params, None);
     };
-    let review = Review::default();
-    let lease = params.get("sourceVisit")
+    let lease = params
+        .get("sourceVisit")
         .map(|key| state.site_visits.reading(key.as_str().ok_or(INVALID)?))
         .transpose()?;
-    let cancelled = lease.as_ref().map(|entry| entry.cancelled.clone()).unwrap_or_default();
+    let review = Review {
+        selected: OnceCell::new(),
+        receipt: Cell::new(None),
+        cancelled: lease
+            .as_ref()
+            .map(|entry| entry.cancelled.clone())
+            .unwrap_or_default(),
+    };
     retry_with_challenge(
         solver,
-        &cancelled,
+        &review.cancelled,
         || invoke(state, method, params, Some(&review)),
         |request, solved| {
             store_verified_page(
@@ -63,6 +92,7 @@ pub(super) fn dispatch(
                 request,
                 solved,
                 review.receipt.take().ok_or(CONFLICT)?,
+                PageOwner::Visit(&review.cancelled),
             )
         },
     )
@@ -77,7 +107,12 @@ fn invoke(
     let dir = state.sources_dir();
     let guard = lock(&state.source_lock);
     let checked = if let Some(review) = review {
-        let selected = if method == "wasm_source_filtered_books" {
+        // A close can arrive while another source operation holds the lock.
+        check_visit(&review.cancelled)?;
+        let selected = if matches!(
+            method,
+            "wasm_source_filtered_books" | "wasm_discovery_query"
+        ) {
             params
                 .get("selection")
                 .and_then(Value::as_object)
@@ -88,7 +123,8 @@ fn invoke(
         let row = active(&dir, &string(selected, "sourceId")?)?;
         if let Some(guard) = params.get("visitSelection") {
             let expected = Expected::deserialize(guard).map_err(|_| INVALID)?;
-            if row.id != expected.id || row.sha256 != expected.sha256
+            if row.id != expected.id
+                || row.sha256 != expected.sha256
                 || row.approved_origins != expected.expected_origins
                 || row.cover_origins != expected.expected_cover_origins
             {
@@ -106,25 +142,36 @@ fn invoke(
     } else {
         None
     };
-    if matches!(method, "wasm_source_catalog" | "wasm_source_filtered_books") {
+    if matches!(
+        method,
+        "wasm_source_catalog" | "wasm_source_filtered_books" | "wasm_discovery_query"
+    ) {
         // Several guest calls can run here. The engine guards each snapshot,
         // revalidation and final publication without a server mutex over I/O.
         drop(guard);
+    }
+    if let Some(review) = review {
+        check_visit(&review.cancelled)?;
     }
     let result = query(dir, method, params, checked);
     if let (Some(row), Some(review), Err(error)) = (checked, review, &result)
         && let Some(request) = parse_challenge(error)
     {
+        check_visit(&review.cancelled)?;
         // Only a challenge within the same grants may reach the solver.
         NetworkPolicy::strict(row.approved_origins.clone())
             .validate_cached_response(&request.url, "")
             .map_err(|_| PERMISSION)?;
-        let receipt = begin_legacy_webview(state.sources_dir(), row.id.clone(), request.url)
-            .map_err(|error| if error == "source.unsupported" {
-                // The independently granted cookie-only flow must go through
-                // the localized sign-in surface, never a DOM capture.
-                "source.authentication".into()
-            } else { error })?;
+        let receipt =
+            begin_legacy_webview(&state.sources_dir(), &row.id, error).map_err(|error| {
+                if error == "source.unsupported" {
+                    // The independently granted cookie-only flow must go through
+                    // the localized sign-in surface, never a DOM capture.
+                    "source.authentication".into()
+                } else {
+                    error
+                }
+            })?;
         review.receipt.set(Some(receipt));
     }
     result
@@ -138,6 +185,13 @@ fn query(
 ) -> Result<Value, String> {
     let id = || string(params, "sourceId");
     match method {
+        "wasm_discovery_query" => encode(api::wasm_discovery_query(
+            dir,
+            typed(params, "selection")?,
+            typed(params, "request")?,
+            string(params, "operationId")?,
+            bool_of(params, "consent")?,
+        )?),
         "wasm_source_catalog" => {
             let digest = string(params, "expectedSha256")?;
             let key = string(params, "bookKey")?;
@@ -374,5 +428,38 @@ pub(super) fn terminal(state: &ServerState, method: &str, params: &Value) -> Res
             query(dir, method, args, None).map_err(query_error)
         }
         _ => Err(PERMISSION.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn close_after_the_retry_decision_stops_before_source_selection() {
+        let dir = tempfile::tempdir().expect("private fixture");
+        let state = ServerState::new(crate::ServerConfig::new(dir.path())).expect("server");
+        let key = "c".repeat(32);
+        let lease = state.site_visits.reading(&key).expect("read");
+        let held = lock(&state.source_lock);
+        let (ready, waiting) = std::sync::mpsc::sync_channel(0);
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(|| {
+                let review = Review {
+                    selected: OnceCell::new(),
+                    receipt: Cell::new(None),
+                    cancelled: lease.cancelled.clone(),
+                };
+                check_visit(&review.cancelled).expect("retry allowed");
+                ready.send(()).expect("ready");
+                invoke(&state, "wasm_source_search", &Map::new(), Some(&review))
+            });
+            waiting.recv().expect("retry queued");
+            state.site_visits.revoke(Some(&key));
+            drop(held);
+            // An empty argument map would fail selection if the retry ran.
+            let result = worker.join().expect("retry");
+            assert_eq!(result.unwrap_err(), "source.cancelled");
+        });
     }
 }

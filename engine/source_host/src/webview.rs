@@ -1,7 +1,7 @@
 mod document;
 mod handoff;
-pub use handoff::{checked_legacy_result, checked_request, checked_result, session_cookies};
 use crate::cookies::StoredCookie;
+pub use handoff::{checked_legacy_result, checked_request, checked_result, session_cookies};
 use omnira_source_sdk::protocol::{HostHttpResponse, HostWebViewRequest};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -52,17 +52,42 @@ impl WebViewFetcher for UnavailableWebView {
 /// Builds the structured error returned to a WASM source when it requests a page
 /// that must be rendered or verified in a native WebView first.
 pub fn webview_required_error(request: &HostWebViewRequest) -> String {
+    webview_read_error(request, None)
+}
+
+pub(crate) fn valid_read_scope(value: &str) -> bool {
+    value.len() == 32
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+}
+
+/// Only the host supplies the correlation ID. Never include an operation,
+/// request parameters or a browser credential in this field.
+pub fn webview_read_error(request: &HostWebViewRequest, scope: Option<&str>) -> String {
     let Ok(request) = checked_request(request) else {
         return "source.permission".into();
     };
-    match serde_json::to_string(&request) {
+    #[derive(serde::Serialize)]
+    struct Marker<'a> {
+        #[serde(flatten)]
+        request: HostWebViewRequest,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        read_scope: Option<&'a str>,
+    }
+    if scope.is_some_and(|value| !valid_read_scope(value)) {
+        return "source.conflict".into();
+    }
+    match serde_json::to_string(&Marker {
+        request,
+        read_scope: scope,
+    }) {
         Ok(json) => format!("{WEBVIEW_REQUIRED_MARKER}{json}"),
         Err(_) => "source.invalid_response".into(),
     }
 }
 
-/// Extracts the challenge request embedded in a host error string, if any.
-pub fn parse_webview_required(error: &str) -> Option<HostWebViewRequest> {
+fn marker_json(error: &str) -> Option<&str> {
     if error.len() > 16 * 1024 {
         return None;
     }
@@ -72,8 +97,23 @@ pub fn parse_webview_required(error: &str) -> Option<HostWebViewRequest> {
     }
     let rest = tail.trim();
     let end = rest.rfind('}')?;
-    let request = serde_json::from_str::<HostWebViewRequest>(&rest[..=end]).ok()?;
+    Some(&rest[..=end])
+}
+
+/// Extracts the challenge request embedded in a host error string, if any.
+pub fn parse_webview_required(error: &str) -> Option<HostWebViewRequest> {
+    let request = serde_json::from_str::<HostWebViewRequest>(marker_json(error)?).ok()?;
     checked_request(&request).ok()
+}
+
+/// A marker can correlate a pending read, never grant access on its own.
+pub fn webview_read_scope(error: &str) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Scope {
+        read_scope: String,
+    }
+    let parsed: Scope = serde_json::from_str(marker_json(error)?).ok()?;
+    valid_read_scope(&parsed.read_scope).then_some(parsed.read_scope)
 }
 
 /// Parses the challenge request from any error text (including errors wrapped by a
@@ -95,8 +135,9 @@ struct CachedPage {
 /// 2. After the user passes verification, the UI submits the rendered HTML and
 ///    harvested cookies via `store`; the source operation is retried and the
 ///    cached page is served.
-/// One instance per installed source and profile. A reviewed account session
-/// must use the app's one-use ticket and session_cookies, never this cache.
+///
+/// Use one instance per installed source and profile. Reviewed account
+/// sessions use the app's one-use ticket and `session_cookies`.
 pub struct WebViewChallengeCache {
     pages: Mutex<HashMap<String, CachedPage>>,
     ttl: Duration,
@@ -129,7 +170,10 @@ impl WebViewChallengeCache {
         let Ok(mut pages) = self.pages.lock() else {
             return;
         };
-        let Some(result) = validated.ok().filter(|page| crate::cache::is_cacheable_response(&page.response)) else {
+        let Some(result) = validated
+            .ok()
+            .filter(|page| crate::cache::is_cacheable_response(&page.response))
+        else {
             pages.remove(url);
             return;
         };
@@ -245,9 +289,7 @@ mod tests {
         let mut exact = response("<html>ok</html>");
         exact.response.final_url = request.url.clone();
         cache.store(&request.url, exact);
-        let fetched = cache
-            .fetch(&request)
-            .expect("exact request hit");
+        let fetched = cache.fetch(&request).expect("exact request hit");
         assert_eq!(fetched.response.body, "<html>ok</html>");
         assert_eq!(fetched.cookies[0].name, "cf_clearance");
         assert_eq!(cache.len(), 2);
@@ -290,7 +332,10 @@ mod tests {
             timeout_ms: None,
         };
         let mut result = response("synthetic");
-        result.response.headers.insert("set-cookie".into(), "private".into());
+        result
+            .response
+            .headers
+            .insert("set-cookie".into(), "private".into());
         let safe = checked_result(&request, result.clone(), 100).expect("bounded");
         assert!(!safe.response.headers.contains_key("set-cookie"));
         assert!(!format!("{safe:?}").contains("synthetic"));

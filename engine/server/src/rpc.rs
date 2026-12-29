@@ -22,7 +22,7 @@ use crate::platform;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use omnira_engine::api;
-use omnira_engine::data::wasm_sources::WasmCookie;
+use omnira_engine::data::wasm_sources::{self, WasmCookie};
 use omnira_engine::domain::Chapter;
 use omnira_engine::domain::activity::ActivityQuery;
 use omnira_engine::domain::annotations::AnnotationDraft;
@@ -38,6 +38,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 fn missing(key: &str) -> String {
     format!("missing parameter '{key}'")
@@ -2234,13 +2235,6 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             dir(),
             typed(params, "selection")?,
         )?),
-        "wasm_discovery_query" => encode(api::wasm_discovery_query(
-            dir(),
-            typed(params, "selection")?,
-            typed(params, "request")?,
-            string(params, "operationId")?,
-            bool_of(params, "consent")?,
-        )?),
         "wasm_discovery_cancel" => encode(api::wasm_discovery_cancel(
             dir(),
             typed(params, "selection")?,
@@ -2503,9 +2497,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 bool_of(params, "enabled")?,
             )?)
         }
-        "wasm_open_source_site" | "wasm_close_source_site" => {
-            site::dispatch(state, method, params)
-        }
+        "wasm_open_source_site" | "wasm_close_source_site" => site::dispatch(state, method, params),
         "wasm_source_access" | "wasm_source_set_access" | "wasm_revoke_access"
             if state.lan_tls.is_some() =>
         {
@@ -2570,7 +2562,8 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "sourceId")?,
             )?)
         }
-        "wasm_source_listings"
+        "wasm_discovery_query"
+        | "wasm_source_listings"
         | "wasm_source_filter_fields"
         | "wasm_source_filters"
         | "wasm_source_filtered_books"
@@ -3164,18 +3157,9 @@ pub fn envelope(state: &ServerState, method: &str, params: &Value) -> Value {
 
 fn run_with_challenge(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
     if let Some(solver) = state.challenge_solver.as_deref()
+        && site::is_local(state)
         && let Some(map) = params.as_object()
-        && matches!(
-            method,
-            "wasm_source_listings"
-                | "wasm_source_filtered_books"
-                | "wasm_source_book_list"
-                | "wasm_source_search"
-                | "wasm_source_book_details"
-                | "wasm_source_catalog"
-                | "wasm_source_chapters"
-                | "wasm_source_chapter_content"
-        )
+        && sources::interactive_read(method, map)
     {
         return sources::dispatch(state, method, map, Some(solver));
     }
@@ -3191,8 +3175,8 @@ fn legacy_webview_receipt(receipt: String) -> Result<String, String> {
     Ok(receipt)
 }
 
-fn begin_legacy_webview(dir: String, source_id: String, url: String) -> Result<String, String> {
-    api::wasm_source_begin_webview(dir, source_id, url).and_then(legacy_webview_receipt)
+fn begin_legacy_webview(dir: &str, source_id: &str, marker: &str) -> Result<String, String> {
+    wasm_sources::source_begin_webview_read(dir, source_id, marker).and_then(legacy_webview_receipt)
 }
 
 /// No source or collection mutex may be held while the user is in the
@@ -3201,7 +3185,7 @@ fn verify_challenge(
     state: &ServerState,
     source_id: &str,
     marker: &str,
-    still_current: impl FnOnce() -> Result<(), String>,
+    still_current: impl Fn() -> Result<(), String>,
 ) -> Result<bool, String> {
     let Some(request) = parse_challenge(marker) else {
         return Ok(false);
@@ -3212,25 +3196,44 @@ fn verify_challenge(
     let (selected, receipt) = {
         let _guard = lock(&state.source_lock);
         let selected = sources::active(&state.sources_dir(), source_id)?;
-        let receipt =
-            begin_legacy_webview(state.sources_dir(), source_id.into(), request.url.clone())?;
+        let receipt = begin_legacy_webview(&state.sources_dir(), source_id, marker)?;
         (selected, receipt)
     };
     let Some(solved) = solver.solve(&request).ok().flatten() else {
         return Ok(false);
     };
-    still_current()?;
-    Ok(store_verified_page(state, &selected, &request, solved, receipt).is_ok())
+    match store_verified_page(
+        state,
+        &selected,
+        &request,
+        solved,
+        receipt,
+        PageOwner::Job(&still_current),
+    ) {
+        Ok(()) => Ok(true),
+        // Preserve the owning job's stale error on cancellation. Other
+        // storage failures remain an unsuccessful verification.
+        Err(_) => still_current().map(|()| false),
+    }
+}
+
+enum PageOwner<'a> {
+    Visit(&'a AtomicBool),
+    Job(&'a dyn Fn() -> Result<(), String>),
 }
 
 fn store_verified_page(
     state: &ServerState,
-    selected: &omnira_engine::data::wasm_sources::WasmInstalledSource,
+    selected: &wasm_sources::WasmInstalledSource,
     request: &ChallengeRequest,
     solved: SolvedChallenge,
     receipt: String,
+    owner: PageOwner<'_>,
 ) -> Result<(), String> {
     let _guard = lock(&state.source_lock);
+    if let PageOwner::Visit(cancelled) = owner {
+        check_visit(cancelled)?;
+    }
     if sources::active(&state.sources_dir(), &selected.id)? != *selected {
         return Err("source.conflict".into());
     }
@@ -3245,19 +3248,41 @@ fn store_verified_page(
             secure: cookie.secure,
         })
         .collect();
-    api::wasm_source_cache_webview_checked(
-        state.sources_dir(),
-        selected.id.clone(),
-        request.url.clone(),
-        solved.final_url,
-        solved.html,
-        cookies,
-        receipt,
+    // A job check can call back into the engine. Only the cheap visit flag
+    // may be read inside the engine's final publication guard.
+    let cancelled = match owner {
+        PageOwner::Visit(flag) => {
+            check_visit(flag)?;
+            Some(flag)
+        }
+        PageOwner::Job(current) => {
+            current()?;
+            None
+        }
+    };
+    wasm_sources::source_cache_webview_if_current(
+        &state.sources_dir(),
+        &selected.id,
+        &request.url,
+        wasm_sources::VerifiedSourcePage {
+            final_url: solved.final_url,
+            body: solved.html,
+            cookies,
+        },
+        &receipt,
+        &|| cancelled.is_none_or(|flag| !flag.load(Ordering::Acquire)),
     )
 }
 
 /// Number of verification rounds allowed for one RPC call before giving up.
 const MAX_CHALLENGE_ATTEMPTS: usize = 3;
+
+fn check_visit(cancelled: &AtomicBool) -> Result<(), String> {
+    if cancelled.load(Ordering::Acquire) {
+        return Err("source.cancelled".into());
+    }
+    Ok(())
+}
 
 fn retry_with_challenge(
     solver: &dyn ChallengeSolver,
@@ -3265,12 +3290,7 @@ fn retry_with_challenge(
     mut run: impl FnMut() -> Result<Value, String>,
     mut store: impl FnMut(&ChallengeRequest, SolvedChallenge) -> Result<(), String>,
 ) -> Result<Value, String> {
-    let active = || {
-        if cancelled.load(std::sync::atomic::Ordering::Acquire) {
-            return Err("source.cancelled".to_owned());
-        }
-        Ok(())
-    };
+    let active = || check_visit(cancelled);
     let mut seen = std::collections::HashSet::new();
     active()?;
     let mut result = run();
@@ -3544,6 +3564,76 @@ mod tests {
             |_, _| panic!("cancelled read cannot store"),
         );
         assert_eq!(result.unwrap_err(), "source.cancelled");
+        assert!(solver.calls().is_empty());
+    }
+
+    #[test]
+    fn close_while_waiting_for_the_source_lock_discards_the_return() {
+        let dir = tempfile::tempdir().expect("private fixture");
+        let state = ServerState::new(crate::ServerConfig::new(dir.path())).expect("server");
+        let key = "a".repeat(32);
+        let visit = state.site_visits.begin(key.clone()).expect("manual visit");
+        let selected = serde_json::from_value(json!({
+            "id": "example", "name": "Example", "lang": "en", "version": 1,
+            "abi": 1, "nsfw": false, "enabled": true, "sha256": "a".repeat(64),
+            "approvedOrigins": ["https://example.org"], "coverOrigins": [], "description": ""
+        }))
+        .expect("selection");
+        let request = parse_challenge(&marker_error("https://example.org/sort/most-popular"))
+            .expect("challenge");
+        let held = lock(&state.source_lock);
+        let (ready, waiting) = std::sync::mpsc::sync_channel(0);
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(|| {
+                check_visit(&visit.cancelled).expect("current when the window returned");
+                ready.send(()).expect("ready");
+                store_verified_page(
+                    &state,
+                    &selected,
+                    &request,
+                    solved_page(),
+                    "unused".into(),
+                    PageOwner::Visit(&visit.cancelled),
+                )
+            });
+            waiting.recv().expect("window returned");
+            dispatch(&state, "wasm_close_source_site", &json!({"visit": key})).expect("close");
+            drop(held);
+            let result = worker.join().expect("return");
+            // Cancellation wins even over the now-missing installation.
+            assert_eq!(result.unwrap_err(), "source.cancelled");
+        });
+    }
+
+    #[test]
+    fn only_scoped_consented_discovery_queries_reserve_a_visit() {
+        let dir = tempfile::tempdir().expect("private fixture");
+        let solver = std::sync::Arc::new(FakeSolver::returning(Ok(None)));
+        let state =
+            ServerState::with_challenge(crate::ServerConfig::new(dir.path()), Some(solver.clone()))
+                .expect("server");
+        let key = "b".repeat(32);
+        let busy = state.site_visits.reading(&key).expect("another read");
+        let mut params = json!({
+            "sourceVisit": key,
+            "visitSelection": {"sourceId": "fixture"},
+            "selection": {"sourceId": "fixture"},
+            "consent": true
+        });
+        let call = |method, params: &Value| run_with_challenge(&state, method, params).unwrap_err();
+        assert_eq!(call("wasm_discovery_query", &params), "source.conflict");
+        assert_ne!(call("wasm_discovery_cancel", &params), "source.conflict");
+        drop(busy);
+        // The source must come from the nested selection, just like a filtered read.
+        assert_eq!(call("wasm_discovery_query", &params), "source.disabled");
+        params["consent"] = false.into();
+        assert_ne!(call("wasm_discovery_query", &params), "source.disabled");
+        params["consent"] = true.into();
+        params
+            .as_object_mut()
+            .expect("request")
+            .remove("visitSelection");
+        assert_ne!(call("wasm_discovery_query", &params), "source.disabled");
         assert!(solver.calls().is_empty());
     }
 

@@ -220,7 +220,9 @@ impl Execution<'_> {
         }
         if req.bearer {
             let token = zeroize::Zeroizing::new(
-                access.request_bearer(source, digest, origin, refresh, generation).ok_or(AUTH)?
+                access
+                    .request_bearer(source, digest, origin, refresh, generation)
+                    .ok_or(AUTH)?,
             );
             if token.is_empty()
                 || token.len() > 4096
@@ -319,11 +321,21 @@ impl Execution<'_> {
             }
             remaining(deadline, self.cancelled)?;
             let mut approved = self.approve(
-                &req, &url, &origin, refresh, &mut generation, session.as_deref(),
+                &req,
+                &url,
+                &origin,
+                refresh,
+                &mut generation,
+                session.as_deref(),
             )?;
             // A session_get already has its own transaction spanning both calls.
             let update = if session.is_none() {
-                approved.jar.as_ref().cloned().map(session::JarUpdate::begin).transpose()?
+                approved
+                    .jar
+                    .as_ref()
+                    .cloned()
+                    .map(session::JarUpdate::begin)
+                    .transpose()?
             } else {
                 None
             };
@@ -431,7 +443,9 @@ impl Execution<'_> {
             }
             // Decode and process Set-Cookie in private. Never publish a new
             // response if sign-out, expiry or a replacement login won the race.
-            let live = update.as_ref().and_then(|step| approved.jar.replace(step.pending.clone()));
+            let live = update
+                .as_ref()
+                .and_then(|step| approved.jar.replace(step.pending.clone()));
             let reply = reply::finish(&req, &approved, url.clone(), response, max_bytes)?;
             if let Some(live) = live {
                 approved.jar = Some(live);
@@ -501,8 +515,13 @@ mod credential_return_cases {
         }
 
         fn send_once(
-            &self, _: &Url, _: &str, _: &[(String, String)], _: Option<&[u8]>,
-            _: Duration, _: usize,
+            &self,
+            _: &Url,
+            _: &str,
+            _: &[(String, String)],
+            _: Option<&[u8]>,
+            _: Duration,
+            _: usize,
         ) -> Result<RawHttpResponse, String> {
             self.logged_out.store(true, Ordering::Release);
             Ok(RawHttpResponse {
@@ -515,9 +534,20 @@ mod credential_return_cases {
 
     #[test]
     fn revoke_during_network_wait_discards_response_and_update() {
-        let features = negotiate([("host.http", 2), ("host.http.cookies", 1), ("host.http.bearer", 1)]
-            .into_iter().map(|(id, version)| Capability { id: id.into(), version, required: false })
-            .collect()).expect("features");
+        let features = negotiate(
+            [
+                ("host.http", 2),
+                ("host.http.cookies", 1),
+                ("host.http.bearer", 1),
+            ]
+            .into_iter()
+            .map(|(id, version)| Capability {
+                id: id.into(),
+                version,
+                required: false,
+            }),
+        )
+        .expect("features");
         for cookies in [true, false] {
             let window = Window::default();
             let mut requests = 0;
@@ -536,8 +566,13 @@ mod credential_return_cases {
                 "op": "request", "version": 2,
                 "request": { "url": format!("{SITE}/book"), "use_cookies": cookies, "bearer": !cookies }
             });
-            assert_eq!(execution.dispatch(wire.to_string().as_bytes()).err().as_deref(),
-                Some(if cookies { PERMISSION } else { AUTH }));
+            assert_eq!(
+                execution
+                    .dispatch(wire.to_string().as_bytes())
+                    .err()
+                    .as_deref(),
+                Some(if cookies { PERMISSION } else { AUTH })
+            );
             assert!(window.logged_out.load(Ordering::Acquire));
             assert!(window.cookies.lock().expect("jar").is_empty());
         }
@@ -548,7 +583,7 @@ mod credential_return_cases {
         DuringRead,
         BeforeRefresh,
         DuringRefreshedRead,
-        NoChange,
+        Unchanged,
     }
 
     struct Reissued {
@@ -564,7 +599,11 @@ mod credential_return_cases {
         }
 
         fn request_bearer(
-            &self, id: &str, digest: &str, origin: &str, refresh: bool,
+            &self,
+            id: &str,
+            digest: &str,
+            origin: &str,
+            refresh: bool,
             pin: &mut Option<Arc<()>>,
         ) -> Option<String> {
             let mut live = self.generation.lock().ok()?;
@@ -572,7 +611,10 @@ mod credential_return_cases {
                 // A different approval won while the scheduler waited.
                 *live = Arc::new(());
             }
-            if pin.as_ref().is_some_and(|previous| !Arc::ptr_eq(previous, &live)) {
+            if pin
+                .as_ref()
+                .is_some_and(|previous| !Arc::ptr_eq(previous, &live))
+            {
                 return None;
             }
             if refresh {
@@ -591,12 +633,17 @@ mod credential_return_cases {
         }
 
         fn send_once(
-            &self, _: &Url, _: &str, _: &[(String, String)], _: Option<&[u8]>,
-            _: Duration, _: usize,
+            &self,
+            _: &Url,
+            _: &str,
+            _: &[(String, String)],
+            _: Option<&[u8]>,
+            _: Duration,
+            _: usize,
         ) -> Result<RawHttpResponse, String> {
             let first = self.sent.fetch_add(1, Ordering::AcqRel) == 0;
             let challenge = first && self.when != Change::DuringRead;
-            if !challenge && self.when != Change::NoChange {
+            if !challenge && self.when != Change::Unchanged {
                 *self.generation.lock().expect("generation") = Arc::new(());
             }
             Ok(RawHttpResponse {
@@ -609,18 +656,24 @@ mod credential_return_cases {
 
     #[test]
     fn identical_bearers_do_not_transfer_a_request_to_a_new_grant() {
-        let features = negotiate([("host.http", 2), ("host.http.bearer", 1)]
-            .into_iter().map(|(id, version)| Capability { id: id.into(), version, required: false })
-            .collect()).expect("features");
+        let features = negotiate([("host.http", 2), ("host.http.bearer", 1)].into_iter().map(
+            |(id, version)| Capability {
+                id: id.into(),
+                version,
+                required: false,
+            },
+        ))
+        .expect("features");
         let wire = serde_json::json!({
             "op": "request", "version": 2,
             "request": { "url": format!("{SITE}/book"), "bearer": true }
-        }).to_string();
+        })
+        .to_string();
         for (when, sends, replaced) in [
             (Change::DuringRead, 1, false),
             (Change::BeforeRefresh, 1, false),
             (Change::DuringRefreshedRead, 2, true),
-            (Change::NoChange, 2, true),
+            (Change::Unchanged, 2, true),
         ] {
             let window = Reissued {
                 when,
@@ -641,7 +694,7 @@ mod credential_return_cases {
                 requests: &mut requests,
             };
             let result = execution.dispatch(wire.as_bytes());
-            if when == Change::NoChange {
+            if when == Change::Unchanged {
                 assert!(result.is_ok());
             } else {
                 assert_eq!(result.err().as_deref(), Some(AUTH));
@@ -656,9 +709,23 @@ mod credential_return_cases {
         let grant = Arc::new(Mutex::new(CookieJar::new()));
         let request = Url::parse(SITE).expect("fixture");
         let update = session::JarUpdate::begin(grant.clone()).expect("begin");
-        update.pending.lock().expect("pending").store_set_cookie("page=old", &request);
-        grant.lock().expect("live").store_set_cookie("page=new", &request);
+        update
+            .pending
+            .lock()
+            .expect("pending")
+            .store_set_cookie("page=old", &request);
+        grant
+            .lock()
+            .expect("live")
+            .store_set_cookie("page=new", &request);
         assert_eq!(update.commit(&grant).err().as_deref(), Some(AUTH));
-        assert_eq!(grant.lock().expect("live").cookie_header(&request).as_deref(), Some("page=new"));
+        assert_eq!(
+            grant
+                .lock()
+                .expect("live")
+                .cookie_header(&request)
+                .as_deref(),
+            Some("page=new")
+        );
     }
 }

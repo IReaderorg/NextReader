@@ -54,6 +54,9 @@ pub struct HttpCache {
     pending_pages: BTreeMap<String, rendered::PendingPage>,
     #[serde(skip)]
     active_read: Option<String>,
+    // A newly issued handoff must be durable before returning it to the UI.
+    #[serde(skip)]
+    pub(crate) issued_page: bool,
 }
 
 impl HttpCache {
@@ -72,6 +75,7 @@ impl HttpCache {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.pending_pages.clear();
+        self.issued_page = false;
         self.continuations = Continuations::default();
     }
 

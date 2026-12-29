@@ -127,113 +127,328 @@ Future<(_FakeChallengeWebView, Future<WebViewChallengeSolution?>)> _signIn(
 }
 
 void main() {
-  testWidgets('a plain visit confirms only the visible origin and closes on revocation', (tester) async {
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    final signal = StreamController<void>.broadcast(sync: true);
-    addTearDown(signal.close);
-    var allowed = true;
-    final results = <bool?>[];
-    late _FakeChallengeWebView web;
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(builder: (context) => Scaffold(
-        body: FilledButton(
-          onPressed: () async {
-            results.add(await Navigator.of(context).push<bool>(
-              MaterialPageRoute(builder: (_) => WebViewChallengePage.site(
-                origin: Uri.parse('https://example.org'),
-                current: () => allowed,
-                changes: signal.stream,
-                openWebView: ({required url, required userAgent, required onPageChanged}) async {
+  testWidgets(
+    'a plain visit confirms only the visible origin and closes on revocation',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final signal = StreamController<void>.broadcast(sync: true);
+      addTearDown(signal.close);
+      var allowed = true;
+      final results = <bool?>[];
+      late _FakeChallengeWebView web;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () async {
+                  results.add(
+                    await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => WebViewChallengePage.site(
+                          origin: Uri.parse('https://example.org'),
+                          current: () => allowed,
+                          changes: signal.stream,
+                          openWebView:
+                              ({
+                                required url,
+                                required userAgent,
+                                required onPageChanged,
+                              }) async {
+                                return web = _FakeChallengeWebView(
+                                  url: url,
+                                  onPageChanged: onPageChanged,
+                                  currentStatus: ChallengePageStatus(
+                                    url: url,
+                                    title: '',
+                                    ready: true,
+                                    reason: 'ready',
+                                  ),
+                                );
+                              },
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Visit'),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (final revoke in [false, true]) {
+        await tester.tap(find.text('Visit'));
+        await tester.pumpAndSettle();
+        expect(find.text('https://example.org'), findsOneWidget);
+        web.location = 'https://example.org/account?state=private';
+        web.onPageChanged();
+        await tester.pump(const Duration(seconds: 3));
+        if (revoke) {
+          allowed = false;
+          signal.add(null);
+        } else {
+          await tester.tap(
+            find.text(
+              tester
+                  .element(find.byType(WebViewChallengePage))
+                  .l10n
+                  .continueAction,
+            ),
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(web.statusChecks, 0);
+        expect(web.captures, 0);
+        expect(web.cookieReads, 0);
+        expect(web.disposed, isTrue);
+      }
+      expect(results, [true, null]);
+    },
+  );
+
+  testWidgets(
+    'navigation during a rendered return never reads cookies or forwards a different chapter',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      late _FakeChallengeWebView web;
+      const target = 'https://example.org/chapter?id=7';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WebViewChallengePage(
+            request: const WebViewChallengeRequest(url: target),
+            userAgent: 'Omnira-Test/1.0',
+            openWebView:
+                ({
+                  required url,
+                  required userAgent,
+                  required onPageChanged,
+                }) async {
                   return web = _FakeChallengeWebView(
                     url: url,
                     onPageChanged: onPageChanged,
-                    currentStatus: ChallengePageStatus(url: url, title: '', ready: true, reason: 'ready'),
-                  );
+                    currentStatus: const ChallengePageStatus(
+                      url: target,
+                      title: '',
+                      ready: true,
+                      reason: 'ready',
+                    ),
+                  )..capture = Completer<String>();
                 },
-              )),
-            ));
-          },
-          child: const Text('Visit'),
+          ),
         ),
-      )),
-    ));
-    for (final revoke in [false, true]) {
-      await tester.tap(find.text('Visit'));
-      await tester.pumpAndSettle();
-      expect(find.text('https://example.org'), findsOneWidget);
-      web.location = 'https://example.org/account?state=private';
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(web.captures, 1);
+      web.location = 'https://example.org/chapter?id=8';
       web.onPageChanged();
-      await tester.pump(const Duration(seconds: 3));
-      if (revoke) {
-        allowed = false;
-        signal.add(null);
-      } else {
-        await tester.tap(find.text(tester.element(find.byType(WebViewChallengePage)).l10n.continueAction));
-      }
+      web.capture!.complete(web.html);
       await tester.pumpAndSettle();
-      expect(web.statusChecks, 0);
-      expect(web.captures, 0);
       expect(web.cookieReads, 0);
-      expect(web.disposed, isTrue);
-    }
-    expect(results, [true, null]);
-  });
+      expect(web.captures, 1);
+      expect(find.byType(WebViewChallengePage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
-  testWidgets('navigation during a rendered return never reads cookies or forwards a different chapter', (tester) async {
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    late _FakeChallengeWebView web;
-    const target = 'https://example.org/chapter?id=7';
-    await tester.pumpWidget(MaterialApp(
-      home: WebViewChallengePage(
-        request: const WebViewChallengeRequest(url: target),
-        userAgent: 'Omnira-Test/1.0',
-        openWebView: ({required url, required userAgent, required onPageChanged}) async {
-          return web = _FakeChallengeWebView(
-            url: url,
-            onPageChanged: onPageChanged,
-            currentStatus: const ChallengePageStatus(url: target, title: '', ready: true, reason: 'ready'),
-          )..capture = Completer<String>();
-        },
-      ),
-    ));
-    await tester.pump();
-    await tester.pump();
-    expect(web.captures, 1);
-    web.location = 'https://example.org/chapter?id=8';
-    web.onPageChanged();
-    web.capture!.complete(web.html);
-    await tester.pumpAndSettle();
-    expect(web.cookieReads, 0);
-    expect(web.captures, 1);
-    expect(find.byType(WebViewChallengePage), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+  for (final interruptedAgain in [false, true]) {
+    testWidgets(
+      'rendered handoff retries one replaced document, repeated navigation: $interruptedAgain',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final navigator = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          MaterialApp(navigatorKey: navigator, home: const Text('Reader')),
+        );
+        final first = Completer<String>();
+        final second = Completer<String>();
+        late _FakeChallengeWebView web;
+        final result = navigator.currentState!.push<WebViewChallengeSolution?>(
+          MaterialPageRoute(
+            builder: (_) => WebViewChallengePage(
+              request: const WebViewChallengeRequest(url: '$_origin/chapter/7'),
+              userAgent: 'Omnira-Test/1.0',
+              openWebView:
+                  ({
+                    required url,
+                    required userAgent,
+                    required onPageChanged,
+                  }) async {
+                    return web = _FakeChallengeWebView(
+                      url: url,
+                      onPageChanged: onPageChanged,
+                      currentStatus: ChallengePageStatus(
+                        url: url,
+                        title: '',
+                        ready: true,
+                        reason: 'ready',
+                      ),
+                    )..capture = first;
+                  },
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(web.captures, 1);
+        web.capture = second;
+        web.onPageChanged();
+        web.onPageChanged();
+        first.complete('<p>obsolete</p>');
+        await tester.pump();
+        expect(web.cookieReads, 0);
+        await tester.pump(const Duration(seconds: 1));
+        expect(web.captures, 2);
+        if (interruptedAgain) web.onPageChanged();
+        second.complete(web.html);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+        expect(web.captures, 2);
+        if (interruptedAgain) {
+          expect(web.cookieReads, 0);
+          navigator.currentState!.pop();
+        } else {
+          expect(web.cookieReads, 1);
+        }
+        await tester.pumpAndSettle();
+        expect((await result)?.html, interruptedAgain ? isNull : web.html);
+      },
+    );
+  }
+
+  for (final outcome in ['render', 'login', 'back', 'revoke', 'suspend']) {
+    testWidgets(
+      'Android handoff waits for Flutter focus and respects $outcome',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        const channel = MethodChannel('dev.omnira/source_session');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final reply = Completer<Map<String, Object>>();
+        final login = outcome == 'login';
+        var opens = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'close') return null;
+          expect(call.method, login ? 'open' : 'render');
+          opens++;
+          return reply.future;
+        });
+        final navigator = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          MaterialApp(navigatorKey: navigator, home: const Text('Reader')),
+        );
+        final returns = <WebViewChallengeSolution?>[];
+        var current = true;
+        bool selected() => current;
+        const url = '$_origin/chapter/7';
+        final pending = navigator.currentState!.push<WebViewChallengeSolution?>(
+          MaterialPageRoute(
+            builder: (_) => WebViewChallengePage(
+              request: WebViewChallengeRequest(url: url, sessionOnly: login),
+              userAgent: 'Omnira-Test/1.0',
+              current: selected,
+            ),
+          ),
+        );
+        unawaited(pending.then(returns.add));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(opens, 1);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        reply.complete({
+          'finalUrl': url,
+          if (!login) 'html': '<p>chapter</p>',
+          'cookies': [
+            {
+              'name': 'session',
+              'value': 'synthetic',
+              'domain': 'example.org',
+              'path': '/',
+              'secure': true,
+            },
+          ],
+        });
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(returns, isEmpty);
+        if (outcome == 'back') navigator.currentState!.pop();
+        if (outcome == 'revoke') current = false;
+        if (outcome == 'suspend') {
+          for (final state in [
+            AppLifecycleState.hidden,
+            AppLifecycleState.paused,
+            AppLifecycleState.hidden,
+            AppLifecycleState.inactive,
+          ]) {
+            tester.binding.handleAppLifecycleStateChanged(state);
+          }
+        }
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(opens, 1);
+        expect(returns, hasLength(1));
+        if (login || outcome == 'render') {
+          expect(returns.single?.html, login ? '' : '<p>chapter</p>');
+          expect(returns.single?.cookies.single.name, 'session');
+        } else {
+          expect(returns.single, isNull);
+        }
+        expect(find.text('Reader'), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
 
   test('Android only accepts the requested content page and never imports data from a visit', () async {
     const channel = MethodChannel('dev.omnira/source_session');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final target = Uri.parse('https://example.org/book?a=1');
     var url = target.toString();
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'browse') return {'visited': true, 'html': 'private'};
       expect(call.method, 'render');
-      return {'finalUrl': url, 'html': '<p>one</p>', 'cookies': []};
+      return {'finalUrl': url, 'html': '<p>one</p>', 'cookies': <Object>[]};
     });
     Future<WebViewChallengeSolution?> capture() => openAndroidSession(
-      target, title: 'Page', confirm: 'Done', cancel: 'Cancel', render: true,
+      target,
+      title: 'Page',
+      confirm: 'Done',
+      cancel: 'Cancel',
+      render: true,
     );
     expect((await capture())!.html, '<p>one</p>');
     for (final variant in [
-      'https://example.org/book?a=2', 'https://example.org/login',
-      'https://other.example.org/book?a=1', 'https://example.org/book?a=1#other',
+      'https://example.org/book?a=2',
+      'https://example.org/login',
+      'https://other.example.org/book?a=1',
+      'https://example.org/book?a=1#other',
     ]) {
       url = variant;
       await expectLater(capture(), throwsFormatException);
     }
-    await expectLater(openAndroidSite(
-      target, title: 'Site', confirm: 'Done', cancel: 'Cancel', back: 'Back', visit: 'one',
-    ), throwsFormatException);
+    await expectLater(
+      openAndroidSite(
+        target,
+        title: 'Site',
+        confirm: 'Done',
+        cancel: 'Cancel',
+        back: 'Back',
+        visit: 'one',
+      ),
+      throwsFormatException,
+    );
   });
 
   testWidgets('session handoff is explicit, origin scoped and HTML free', (
@@ -524,6 +739,28 @@ void main() {
       expect(result?.cookies.single.name, 'cf_clearance');
     },
   );
+
+  test('an interrupted read requires the matching request at the same URL', () {
+    const id = '0123456789abcdef0123456789abcdef';
+    const other = '1123456789abcdef0123456789abcdef';
+    WebViewChallengeRequest? request(
+      String scope,
+    ) => WebViewChallengeRequest.tryParse(
+      '$webViewRequiredMarker{"url":"https://example.org/page","read_scope":"$scope"}',
+    );
+    expect(request('bad'), isNull);
+    expect(request('$id$other'), isNull);
+    expect(request(id)!.matchesRead('read1.$id.$other'), isTrue);
+    expect(request(id)!.matchesRead('read1.$id.'), isFalse);
+    expect(request(other)!.matchesRead('read1.$id.$other'), isFalse);
+    expect(request(id)!.matchesRead(other), isFalse);
+    expect(request(id)!.matchesRead('session1.$id'), isFalse);
+    expect(
+      const WebViewChallengeRequest(url: 'https://example.org/page')
+          .matchesRead('read1.$id.$other'),
+      isFalse,
+    );
+  });
 
   test('WebViewChallengeRequest.tryParse extracts embedded Rust host marker', () {
     final parsed = WebViewChallengeRequest.tryParse(

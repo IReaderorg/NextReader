@@ -675,9 +675,13 @@ pub(super) enum Document {
 impl Document {
     fn accepted(self) -> &'static str {
         match self {
-            Self::Hls => "application/vnd.apple.mpegurl, application/x-mpegURL, audio/mpegurl, text/plain",
+            Self::Hls => {
+                "application/vnd.apple.mpegurl, application/x-mpegURL, audio/mpegurl, text/plain"
+            }
             Self::Dash => "application/dash+xml, application/xml, text/xml",
-            Self::Captions => "application/vnd.apple.mpegurl, application/x-mpegURL, audio/mpegurl, text/vtt, text/plain",
+            Self::Captions => {
+                "application/vnd.apple.mpegurl, application/x-mpegURL, audio/mpegurl, text/vtt, text/plain"
+            }
         }
     }
 
@@ -694,17 +698,26 @@ impl Document {
             "text/plain" | "application/octet-stream" => true,
             _ => false,
         };
-        supported.then_some(MANIFEST_BYTES).ok_or_else(|| UNSUPPORTED.into())
+        supported
+            .then_some(MANIFEST_BYTES)
+            .ok_or_else(|| UNSUPPORTED.into())
     }
 
     fn validate(self, mime: &str, text: &str) -> Result<(), String> {
-        let line = text.trim_start_matches('\u{feff}').lines().next().unwrap_or_default().trim();
+        let line = text
+            .trim_start_matches('\u{feff}')
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .trim();
         if self == Self::Dash || (line == "#EXTM3U" && mime != "text/vtt") {
             return Ok(());
         }
         if self == Self::Captions
             && matches!(mime, "text/vtt" | "text/plain" | "application/octet-stream")
-            && line.strip_prefix("WEBVTT").is_some_and(|s| s.is_empty() || s.starts_with([' ', '\t']))
+            && line
+                .strip_prefix("WEBVTT")
+                .is_some_and(|s| s.is_empty() || s.starts_with([' ', '\t']))
         {
             return Ok(());
         }

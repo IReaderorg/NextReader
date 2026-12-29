@@ -152,9 +152,10 @@ pub(super) fn begin(client: &DeviceAccount, cancelled: &AtomicBool) -> Result<Pr
         return Err(CANCELLED.into());
     }
     let interval = data.interval.unwrap_or(5).max(5);
-    let lifetime = data.expires_in.min(900).saturating_sub(
-        started.elapsed().as_secs().min(u64::from(u32::MAX)) as u32
-    );
+    let lifetime = data
+        .expires_in
+        .min(900)
+        .saturating_sub(started.elapsed().as_secs().min(u64::from(u32::MAX)) as u32);
     if lifetime <= interval {
         return Err(EXPIRED.into());
     }

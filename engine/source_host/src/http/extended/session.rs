@@ -105,7 +105,12 @@ impl Session {
     pub(super) fn jar(&self, live: &Jar) -> Result<Jar, String> {
         drop(self.update.checked(live)?);
         if !self.bootstrap {
-            let current = self.update.pending.lock().map_err(|_| AUTH)?.cookie_header(&self.target)
+            let current = self
+                .update
+                .pending
+                .lock()
+                .map_err(|_| AUTH)?
+                .cookie_header(&self.target)
                 .map(zeroize::Zeroizing::new);
             if current.as_ref().map(|value| value.as_str())
                 != self.sent.as_ref().map(|value| value.as_str())
@@ -123,7 +128,9 @@ impl Session {
                 return Err(AUTH.into());
             }
             if matches!(self.protection, Csrf::Cookie) {
-                let mut matches = cookie.split("; ").filter_map(|part| part.strip_prefix("csrftoken="));
+                let mut matches = cookie
+                    .split("; ")
+                    .filter_map(|part| part.strip_prefix("csrftoken="));
                 if matches.next().is_none_or(str::is_empty) || matches.next().is_some() {
                     return Err(AUTH.into());
                 }
@@ -143,12 +150,21 @@ impl Session {
         // Reject cookie scope changes rather than silently reinterpreting
         // a parent-domain or unrelated Set-Cookie as a new login.
         let mut updates = std::collections::BTreeSet::new();
-        for (_, value) in response.headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case("set-cookie")) {
+        for (_, value) in response
+            .headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("set-cookie"))
+        {
             let mut parts = value.split(';');
-            let (name, _) = parts.next().and_then(|pair| pair.split_once('=')).ok_or(AUTH)?;
+            let (name, _) = parts
+                .next()
+                .and_then(|pair| pair.split_once('='))
+                .ok_or(AUTH)?;
             let name = name.trim();
             if !(1..=256).contains(&name.len())
-                || !name.bytes().all(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_|\x60~".contains(&c))
+                || !name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_|\x60~".contains(&c))
             {
                 return Err(AUTH.into());
             }
@@ -163,12 +179,17 @@ impl Session {
                     if key.trim().eq_ignore_ascii_case("domain") {
                         let host = self.target.host_str().ok_or(PERMISSION)?;
                         if domain.replace(value).is_some()
-                            || !value.strip_prefix('.').unwrap_or(value).eq_ignore_ascii_case(host)
+                            || !value
+                                .strip_prefix('.')
+                                .unwrap_or(value)
+                                .eq_ignore_ascii_case(host)
                         {
                             return Err(PERMISSION.into());
                         }
                     } else if key.trim().eq_ignore_ascii_case("path")
-                        && (path.replace(value).is_some() || !value.starts_with('/') || value.len() > 1024)
+                        && (path.replace(value).is_some()
+                            || !value.starts_with('/')
+                            || value.len() > 1024)
                     {
                         return Err(AUTH.into());
                     }
@@ -182,7 +203,12 @@ impl Session {
             }
         }
         if !self.bootstrap {
-            let current = self.update.pending.lock().map_err(|_| AUTH)?.cookie_header(&self.target)
+            let current = self
+                .update
+                .pending
+                .lock()
+                .map_err(|_| AUTH)?
+                .cookie_header(&self.target)
                 .map(zeroize::Zeroizing::new);
             self.before_send(current.as_ref().map(|value| value.as_str()))?;
         }
@@ -206,7 +232,6 @@ impl Session {
         }
         Ok(())
     }
-
 }
 
 // A fixed public CSRF field, never a guest-specified selector, header or
@@ -231,8 +256,12 @@ fn read(url: Url, page: Option<&Url>) -> Result<Request, String> {
         ("cache-control".into(), "no-store".into()),
     ];
     if let Some(page) = page {
-        if url.scheme() != "https" || page.origin() != url.origin() || page.query().is_some()
-            || page.fragment().is_some() || !page.username().is_empty() || page.password().is_some()
+        if url.scheme() != "https"
+            || page.origin() != url.origin()
+            || page.query().is_some()
+            || page.fragment().is_some()
+            || !page.username().is_empty()
+            || page.password().is_some()
         {
             return Err(PERMISSION.into());
         }
@@ -275,15 +304,26 @@ impl Execution<'_> {
         if req.write() && !access.allow_write(source, digest, origin, &req.method) {
             return Err(PERMISSION.into());
         }
-        let sent = |key: &str| approved.headers.iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(key))
-            .map(|(_, value)| value.as_str());
+        let sent = |key: &str| {
+            approved
+                .headers
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(key))
+                .map(|(_, value)| value.as_str())
+        };
         if req.cookies {
             let live = access.cookies(source, digest, origin).ok_or(PERMISSION)?;
-            if !approved.jar.as_ref().is_some_and(|jar| Arc::ptr_eq(jar, &live)) {
+            if !approved
+                .jar
+                .as_ref()
+                .is_some_and(|jar| Arc::ptr_eq(jar, &live))
+            {
                 return Err(PERMISSION.into());
             }
-            let current = live.lock().map_err(|_| AUTH)?.cookie_header(url)
+            let current = live
+                .lock()
+                .map_err(|_| AUTH)?
+                .cookie_header(url)
                 .map(zeroize::Zeroizing::new);
             if sent("cookie") != current.as_ref().map(|value| value.as_str()) {
                 return Err(AUTH.into());
@@ -295,8 +335,9 @@ impl Execution<'_> {
             // its bearer text is identical to the previous login's.
             let mut current_generation = generation.clone();
             let current = zeroize::Zeroizing::new(
-                access.request_bearer(source, digest, origin, false, &mut current_generation)
-                    .ok_or(AUTH)?
+                access
+                    .request_bearer(source, digest, origin, false, &mut current_generation)
+                    .ok_or(AUTH)?,
             );
             match (generation, &current_generation) {
                 (None, None) => {}
@@ -360,23 +401,40 @@ impl Execution<'_> {
         let page = self.destination(&req.page)?;
         let mut target = self.destination(&req.url)?;
         if page.scheme() != "https"
-            || page.as_str() != req.page || target.as_str() != req.url
-            || !page.username().is_empty() || page.password().is_some()
-            || !target.username().is_empty() || target.password().is_some()
+            || page.as_str() != req.page
+            || target.as_str() != req.url
+            || !page.username().is_empty()
+            || page.password().is_some()
+            || !target.username().is_empty()
+            || target.password().is_some()
             || page.origin() != target.origin()
             || page.query().is_some()
-            || target
-                .query_pairs()
-                .any(|(name, _)| matches!(name.to_ascii_lowercase().as_str(),
-                    "csrfmiddlewaretoken" | "authorization" | "access_token" | "refresh_token" |
-                    "id_token" | "device_code" | "client_secret" | "password" | "cookie"))
+            || target.query_pairs().any(|(name, _)| {
+                matches!(
+                    name.to_ascii_lowercase().as_str(),
+                    "csrfmiddlewaretoken"
+                        | "authorization"
+                        | "access_token"
+                        | "refresh_token"
+                        | "id_token"
+                        | "device_code"
+                        | "client_secret"
+                        | "password"
+                        | "cookie"
+                )
+            })
         {
             return Err(PERMISSION.into());
         }
         let origin = NetworkPolicy::canonical_origin(&page).map_err(|_| PERMISSION)?;
         let mut session = Session::begin(self.reviewed_jar(&origin)?, req.csrf, &page, &target)?;
         self.perform(read(page.clone(), None)?, Some(&mut session))?;
-        session.sent = session.update.pending.lock().map_err(|_| AUTH)?.cookie_header(&target)
+        session.sent = session
+            .update
+            .pending
+            .lock()
+            .map_err(|_| AUTH)?
+            .cookie_header(&target)
             .map(zeroize::Zeroizing::new);
         session.bootstrap = false;
         if let Some(token) = &session.token {
@@ -404,7 +462,11 @@ mod scoped_cases {
     #[test]
     fn session_headers_are_bound_to_a_public_same_origin_page() {
         let target = Url::parse("https://publisher.test/read").expect("target");
-        for page in ["https://other.test/", "https://publisher.test:444/", "https://publisher.test/?a=b"] {
+        for page in [
+            "https://other.test/",
+            "https://publisher.test:444/",
+            "https://publisher.test/?a=b",
+        ] {
             let url = Url::parse(page).expect("page");
             assert!(read(target.clone(), Some(&url)).is_err());
         }
@@ -415,7 +477,11 @@ mod scoped_cases {
         let page = Url::parse("https://books.publisher.test/").expect("page");
         let grant = Arc::new(Mutex::new(CookieJar::new()));
         let mut step = Session::begin(grant, Csrf::Cookie, &page, &page).expect("session");
-        for cookie in ["a=1; Domain=publisher.test", "__Host-a=1; Path=/", "a=1; Path=/; Path=/books"] {
+        for cookie in [
+            "a=1; Domain=publisher.test",
+            "__Host-a=1; Path=/",
+            "a=1; Path=/; Path=/books",
+        ] {
             let mut response = RawHttpResponse {
                 status: 200,
                 headers: vec![

@@ -2516,22 +2516,37 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (closing) await waitForExit();
       if (!mounted || revision != generation) return;
       if (!requireLocal && !_currentHeading.available) {
-        bool active() => current() && _acceptsInput && positionSession();
         // A direct turn already read this exact row. Only a deferred
         // replacement crossed another frame since its heading was approved.
         final latest = nextHeading != null && !replacing
             ? nextHeading
             : await widget.library.headingAt(widget.book.id, target);
         if (closing) await waitForExit();
-        if (!current()) return;
+        if (!mounted || !current()) return;
         if (latest == null || latest.title != _currentHeading.title) {
           throw const SourceFailure(SourceIssue.changed);
         }
         if (!latest.available) {
-          if (!mounted || !active()) {
-            throw const SourceFailure(SourceIssue.cancelled);
-          }
+          // Initial opens start in initState. Bind the route after the local
+          // heading lookup, once didChangeDependencies has supplied it.
+          final route = _readerRoute;
           final downloads = DownloadScope.of(context);
+          bool ownsChapter() =>
+              current() &&
+              !closing &&
+              !_drawerOpen &&
+              identical(route, _readerRoute) &&
+              route?.isActive == true &&
+              positionSession() &&
+              identical(downloads, DownloadScope.of(context));
+          // The verification page pops before the inherited visibility
+          // update arrives. Consult the route itself on resume.
+          bool active() =>
+              ownsChapter() &&
+              route?.isCurrent == true &&
+              WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed;
+          if (!active()) throw const SourceFailure(SourceIssue.cancelled);
           if (!identical(downloads.library, widget.library)) {
             throw const SourceFailure(SourceIssue.changed);
           }
@@ -2540,6 +2555,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             widget.book.id,
             target,
             active,
+            whilePresented: ownsChapter,
             missing: SourceIssue.backupMissing,
             expectedSourceId: widget.book.sourceId,
             checkedHeading: latest,
@@ -2736,7 +2752,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
     } catch (e) {
       if (closing) await waitForExit();
-      if (mounted && revision == generation) {
+      if (mounted &&
+          revision == generation &&
+          _readerRoute?.isActive != false) {
         final sameSession = positionSession();
         setState(() {
           _failedTurn = (

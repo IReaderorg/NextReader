@@ -11,11 +11,21 @@ final class CatalogVisit {
 
   // Long-press can check an existing link before any network request.
   // Keep the reviewed catalog (or failure) until the user chooses retry.
-  late final Future<BookDetails> details = _fetch();
+  Future<BookDetails>? _details;
+  Future<BookDetails> get details => loadDetails();
 
-  Future<BookDetails> _fetch() async {
+  Future<BookDetails> loadDetails({CatalogSelection? selection}) =>
+      _details ??= _fetch(selection);
+
+  Future<BookDetails> _fetch(CatalogSelection? selection) async {
+    if (selection?.current() == false) {
+      throw const SourceFailure(SourceIssue.cancelled);
+    }
     _service._recheck(_entry, source.base);
-    final details = await _service.catalog.details(source, _book);
+    final details = await _service._details(_entry, _book, selection);
+    if (selection?.current() == false) {
+      throw const SourceFailure(SourceIssue.cancelled);
+    }
     _service._recheck(_entry, source.base);
     if (details.book.url != _book.url) {
       throw const SourceFailure(
@@ -55,9 +65,18 @@ final class CatalogVisit {
     return current;
   }
 
-  Future<String> preview(RemoteChapter chapter) async {
+  Future<String> preview(
+    RemoteChapter chapter, {
+    CatalogSelection? selection,
+  }) async {
+    if (selection?.current() == false) {
+      throw const SourceFailure(SourceIssue.cancelled);
+    }
     _service._recheck(_entry, source.base);
-    final text = await _service.catalog.read(source, chapter);
+    final text = await _service._read(_entry, chapter, selection);
+    if (selection?.current() == false) {
+      throw const SourceFailure(SourceIssue.cancelled);
+    }
     _service._recheck(_entry, source.base);
     return text;
   }

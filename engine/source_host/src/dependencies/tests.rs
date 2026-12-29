@@ -83,12 +83,20 @@ fn choices_keep_direct_tracks_and_only_the_requested_extractor_on_one_part() {
         let partial = check(&partial, negotiated).expect("second candidate remains");
         assert!(super::extractor_menu(&partial, true).expect("never silently delegate"));
         let mut over = reply.clone();
-        *over.pointer_mut(tracks).expect("tracks") = json!((0..17).map(|n| json!({
-            "key":format!("item{n}"),"kind":"video","label":"Choice",
-            "deferred_key":format!("extract/first/item{n}")
-        })).collect::<Vec<_>>());
+        *over.pointer_mut(tracks).expect("tracks") = json!(
+            (0..17)
+                .map(|n| json!({
+                    "key":format!("item{n}"),"kind":"video","label":"Choice",
+                    "deferred_key":format!("extract/first/item{n}")
+                }))
+                .collect::<Vec<_>>()
+        );
         assert!(check(&over, negotiated).is_err());
-        for handle in ["extract/host/localhost/private", "extract/first/a?token", "links.v1.other"] {
+        for handle in [
+            "extract/host/localhost/private",
+            "extract/first/a?token",
+            "links.v1.other",
+        ] {
             let mut bad = reply.clone();
             bad.pointer_mut(tracks).expect("tracks")[0]["deferred_key"] = json!(handle);
             assert!(check(&bad, negotiated).is_err());

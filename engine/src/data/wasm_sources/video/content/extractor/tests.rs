@@ -135,7 +135,10 @@ fn host_routing_keeps_all_grants_and_intersects_rights_through_upgrades() {
     let end = install(END, MEDIA, "output", OFFLINE, film("first"));
     let listings = video::catalog(dir, &owner, BOOK).expect("host selector");
     assert_eq!(listings[0].choices[0].host, "relay.example.test");
-    let options = || video::options(dir, &owner, BOOK, &server(dir, &owner), 0);
+    // Keep the original selection across changes. An unavailable resolver
+    // disappears from discovery, but an open picker can still hold its ID.
+    let selected_server = &listings[0].choices[0].id;
+    let options = || video::options(dir, &owner, BOOK, selected_server, 0);
     let selected = |id: &str| video::select(dir, &owner, BOOK, id);
     let first = options()
         .expect("two independent installations")
@@ -176,6 +179,11 @@ fn host_routing_keeps_all_grants_and_intersects_rights_through_upgrades() {
     set_source_enabled(dir, END, true).expect("fresh activation");
     assert!(options().is_ok());
     uninstall_source(dir, RELAY).expect("remove independent service");
+    assert!(
+        video::catalog(dir, &owner, BOOK)
+            .expect("catalog")
+            .is_empty()
+    );
     assert!(options().is_err());
 }
 
@@ -216,7 +224,12 @@ fn a_catalog_choice_cannot_silently_follow_a_replaced_or_disabled_root() {
         "test.catalog",
         CATALOG,
         "title",
-        &["source.content", "source.metadata", "host.extractor_routing", "host.extractor_choices"],
+        &[
+            "source.content",
+            "source.metadata",
+            "host.extractor_routing",
+            "host.extractor_choices",
+        ],
         json!([
             {"key":"a","kind":"video","label":"Watch","deferred_key":"extract/test.player/output"},
             {"key":"b","kind":"video","label":"Watch","deferred_key":"extract/test.second/output"},
@@ -226,7 +239,12 @@ fn a_catalog_choice_cannot_silently_follow_a_replaced_or_disabled_root() {
     let owner = WasmSourceSelection::from(&row);
     install(END, MEDIA, "output", OFFLINE, film("one"));
     install("test.second", MEDIA, "output", OFFLINE, film("two"));
-    let menu = || video::catalog(dir, &owner, BOOK).expect("catalog").remove(0).choices;
+    let menu = || {
+        video::catalog(dir, &owner, BOOK)
+            .expect("catalog")
+            .remove(0)
+            .choices
+    };
     let original = menu();
     assert_eq!(original.len(), 4);
     assert_eq!(original[2].server.as_deref(), Some(END));
@@ -256,16 +274,28 @@ fn a_large_catalog_keeps_direct_siblings_and_expands_ties_only_on_selection() {
     let (root, _reset) = offline_profile();
     let dir = root.path().to_str().expect("profile");
     let install = fixture_installer(dir, 1);
-    let mut tracks: Vec<_> = (0..64).map(|i| json!({
-        "key":format!("s{i}"),"kind":"video","label":"A",
-        "deferred_key":"extract/host/media.example.test/output"
-    })).collect();
+    let mut tracks: Vec<_> = (0..64)
+        .map(|i| {
+            json!({
+                "key":format!("s{i}"),"kind":"video","label":"A",
+                "deferred_key":"extract/host/media.example.test/output"
+            })
+        })
+        .collect();
     tracks.push(json!({
         "key":"direct","kind":"video","label":"Direct","url":format!("{CATALOG}/local.mp4")
     }));
-    let source = install("test.catalog", CATALOG, "title",
-        &["source.content", "host.extractor_routing", "host.extractor_choices"],
-        Value::Array(tracks));
+    let source = install(
+        "test.catalog",
+        CATALOG,
+        "title",
+        &[
+            "source.content",
+            "host.extractor_routing",
+            "host.extractor_choices",
+        ],
+        Value::Array(tracks),
+    );
     let owner = WasmSourceSelection::from(&source);
     install(END, MEDIA, "output", OFFLINE, film("one"));
     install("test.second", MEDIA, "output", OFFLINE, film("two"));
@@ -278,7 +308,11 @@ fn a_large_catalog_keeps_direct_siblings_and_expands_ties_only_on_selection() {
     assert!(video::select(dir, &owner, BOOK, &rows[0].id).is_err());
     let choices = open(&rows[0].id).expect("installed choices").choices;
     assert_eq!(choices.len(), 2);
-    assert!(choices.iter().all(|v| v.deferred && v.id.starts_with(&rows[0].id)));
+    assert!(
+        choices
+            .iter()
+            .all(|v| v.deferred && v.id.starts_with(&rows[0].id))
+    );
     assert_ne!(choices[0].id, choices[1].id);
     assert!(open(&choices[0].id).is_ok());
     assert!(open(&choices[1].id).is_ok());
@@ -297,15 +331,25 @@ fn one_hostname_after_a_lookup_requires_a_specific_installation_when_tied() {
     let install = fixture_installer(dir, 1);
     let mut roles = OFFLINE.to_vec();
     roles.push("host.extractor_choices");
-    install(RELAY, LINK, "input", &roles, route("extract/host/media.example.test/output"));
+    install(
+        RELAY,
+        LINK,
+        "input",
+        &roles,
+        route("extract/host/media.example.test/output"),
+    );
     install("test.second", MEDIA, "output", OFFLINE, film("second"));
     install(END, MEDIA, "output", OFFLINE, film("first"));
     let id = server(dir, &owner);
-    let choices = video::options(dir, &owner, BOOK, &id, 0).expect("choice").choices;
+    let choices = video::options(dir, &owner, BOOK, &id, 0)
+        .expect("choice")
+        .choices;
     assert_eq!(choices.len(), 2);
     assert!(video::select(dir, &owner, BOOK, &id).is_err());
     for (service, path) in [(END, "first"), ("test.second", "second")] {
-        let candidate = choices.iter().find(|item| item.server.as_deref() == Some(service))
+        let candidate = choices
+            .iter()
+            .find(|item| item.server.as_deref() == Some(service))
             .expect("installed service");
         let page = video::options(dir, &owner, BOOK, &candidate.id, 0).expect("service");
         let asset = video::select(dir, &owner, BOOK, &page.choices[0].id).expect("rendition");
@@ -324,18 +368,32 @@ fn one_part_keeps_direct_and_independent_online_mirrors_without_sharing_approval
     let other = "https://other.example.test";
     let mut roles = ONLINE.to_vec();
     roles.push("host.extractor_choices");
-    install(RELAY, LINK, "input", &roles, json!([
-        {"key":"a","kind":"video","label":"Mirror","deferred_key":"extract/test.player/output"},
-        {"key":"b","kind":"video","label":"Mirror","deferred_key":"extract/host/other.example.test/e2"},
-        {"key":"sd","kind":"video","label":"SD","url":format!("{LINK}/direct.mp4")}
-    ]));
+    install(
+        RELAY,
+        LINK,
+        "input",
+        &roles,
+        json!([
+            {"key":"a","kind":"video","label":"Mirror","deferred_key":"extract/test.player/output"},
+            {"key":"b","kind":"video","label":"Mirror","deferred_key":"extract/host/other.example.test/e2"},
+            {"key":"sd","kind":"video","label":"SD","url":format!("{LINK}/direct.mp4")}
+        ]),
+    );
     install(END, MEDIA, "output", ONLINE, film("one"));
-    install("test.second", other, "e2", ONLINE, json!([
-        {"key":"high","kind":"video","label":"HD","url":format!("{other}/two.mp4")}
-    ]));
+    install(
+        "test.second",
+        other,
+        "e2",
+        ONLINE,
+        json!([
+            {"key":"high","kind":"video","label":"HD","url":format!("{other}/two.mp4")}
+        ]),
+    );
     let id = server(dir, &owner);
     let plan = |id: &str| {
-        video::resolver::review(dir, &owner, BOOK, id).expect("plan").expect("review")
+        video::resolver::review(dir, &owner, BOOK, id)
+            .expect("plan")
+            .expect("review")
     };
     let fetch = |id: &str, token: &str, op: &str| {
         video::resolver::fetch(
@@ -352,11 +410,19 @@ fn one_part_keeps_direct_and_independent_online_mirrors_without_sharing_approval
         )
     };
     let parent = plan(&id);
-    let options = fetch(&id, &parent.token, "menu.parent").expect("parent").choices;
+    let options = fetch(&id, &parent.token, "menu.parent")
+        .expect("parent")
+        .choices;
     assert_eq!(options.len(), 3);
     assert!(video::select(dir, &owner, BOOK, &id).is_err());
-    let left = options.iter().find(|c| c.host == "media.example.test").expect("first");
-    let right = options.iter().find(|c| c.host == "other.example.test").expect("second");
+    let left = options
+        .iter()
+        .find(|c| c.host == "media.example.test")
+        .expect("first");
+    let right = options
+        .iter()
+        .find(|c| c.host == "other.example.test")
+        .expect("second");
     let direct = options.iter().find(|c| !c.deferred).expect("direct");
     assert_ne!(left.id, right.id);
     let left_plan = plan(&left.id);
@@ -370,7 +436,10 @@ fn one_part_keeps_direct_and_independent_online_mirrors_without_sharing_approval
     let open = |choice: &str| video::select(dir, &owner, BOOK, choice);
     let one = open(&a.choices[0].id).expect("first rendition");
     assert_eq!(one.choice.url, format!("{MEDIA}/one.mp4"));
-    assert_eq!(open(&b.choices[0].id).expect("second").choice.url, format!("{other}/two.mp4"));
+    assert_eq!(
+        open(&b.choices[0].id).expect("second").choice.url,
+        format!("{other}/two.mp4")
+    );
     set_source_enabled(dir, END, false).expect("one extractor removed");
     assert!(!one.still_allowed());
     assert!(open(&a.choices[0].id).is_err());
@@ -537,16 +606,23 @@ fn expanded_installation_choices_leave_the_direct_rendition_selectable() {
     let mut roles = OFFLINE.to_vec();
     roles.push("host.extractor_choices");
     let mut tracks = (0..16)
-        .map(|index| json!({
-            "key": format!("branch{index}"), "kind":"video", "label":"Mirror",
-            "deferred_key":"extract/host/media.example.test/output"
-        }))
+        .map(|index| {
+            json!({
+                "key": format!("branch{index}"), "kind":"video", "label":"Mirror",
+                "deferred_key":"extract/host/media.example.test/output"
+            })
+        })
         .collect::<Vec<_>>();
     tracks.push(json!({
         "key":"direct", "kind":"video", "label":"SD", "url":format!("{LINK}/direct.mp4")
     }));
     install(RELAY, LINK, "input", &roles, Value::Array(tracks));
-    for (id, path) in [(END, "first"), ("test.b", "b"), ("test.c", "c"), ("test.d", "d")] {
+    for (id, path) in [
+        (END, "first"),
+        ("test.b", "b"),
+        ("test.c", "c"),
+        ("test.d", "d"),
+    ] {
         install(id, MEDIA, "output", OFFLINE, film(path));
     }
     let root = server(dir, &owner);
@@ -554,13 +630,25 @@ fn expanded_installation_choices_leave_the_direct_rendition_selectable() {
     let rows = open(&root).expect("complete menu").choices;
     assert_eq!(rows.len(), 65);
     assert_eq!(rows.iter().filter(|row| row.deferred).count(), 64);
-    let unique = rows.iter().map(|row| &row.id).collect::<std::collections::HashSet<_>>();
+    let unique = rows
+        .iter()
+        .map(|row| &row.id)
+        .collect::<std::collections::HashSet<_>>();
     assert_eq!(unique.len(), 65);
-    let direct = rows.iter().find(|row| !row.deferred).expect("direct sibling");
+    let direct = rows
+        .iter()
+        .find(|row| !row.deferred)
+        .expect("direct sibling");
     let asset = video::select(dir, &owner, BOOK, &direct.id).expect("direct");
     assert_eq!(asset.choice.url, format!("{LINK}/direct.mp4"));
-    let child = rows.iter().rfind(|row| row.server.as_deref() == Some(END)).expect("mirror");
-    let rendition = open(&child.id).expect("chosen installation").choices.remove(0);
+    let child = rows
+        .iter()
+        .rfind(|row| row.server.as_deref() == Some(END))
+        .expect("mirror");
+    let rendition = open(&child.id)
+        .expect("chosen installation")
+        .choices
+        .remove(0);
     assert!(rendition.id.starts_with(&child.id));
     let asset = video::select(dir, &owner, BOOK, &rendition.id).expect("child");
     assert_eq!(asset.choice.url, format!("{MEDIA}/first.mp4"));
@@ -578,17 +666,31 @@ fn a_menu_after_a_legacy_handoff_keeps_its_direct_track_but_not_a_return_route()
     let dir = profile.path().to_str().expect("profile");
     let owner = catalog(dir, "extract/test.relay/input");
     let install = fixture_installer(dir, 1);
-    install(RELAY, LINK, "input", OFFLINE, route("extract/test.player/output"));
+    install(
+        RELAY,
+        LINK,
+        "input",
+        OFFLINE,
+        route("extract/test.player/output"),
+    );
     let mut roles = OFFLINE.to_vec();
     roles.push("host.extractor_choices");
-    install(END, MEDIA, "output", &roles, json!([
-        {"key":"back","kind":"video","label":"Loop","deferred_key":"extract/test.relay/other"},
-        {"key":"missing","kind":"video","label":"Missing","deferred_key":"extract/test.other/a"},
-        {"key":"local","kind":"video","label":"Direct","url":format!("{MEDIA}/local.mp4"),
-         "cast":true,"download":true}
-    ]));
+    install(
+        END,
+        MEDIA,
+        "output",
+        &roles,
+        json!([
+            {"key":"back","kind":"video","label":"Loop","deferred_key":"extract/test.relay/other"},
+            {"key":"missing","kind":"video","label":"Missing","deferred_key":"extract/test.other/a"},
+            {"key":"local","kind":"video","label":"Direct","url":format!("{MEDIA}/local.mp4"),
+             "cast":true,"download":true}
+        ]),
+    );
     let root = server(dir, &owner);
-    let rows = video::options(dir, &owner, BOOK, &root, 0).expect("direct fallback").choices;
+    let rows = video::options(dir, &owner, BOOK, &root, 0)
+        .expect("direct fallback")
+        .choices;
     assert_eq!(rows.len(), 1);
     let only = &rows[0];
     assert!(!only.deferred && !only.cast_allowed && !only.download_allowed);

@@ -195,7 +195,10 @@ pub(super) fn parse(
                     if let Some(id) = group_id(&fields, "GROUP-ID") {
                         let primary = fields.get("DEFAULT") == Some(&"YES");
                         let lane = Embedded {
-                            language: fields.get("LANGUAGE").filter(|v| token(v)).map(|s| (*s).to_owned()),
+                            language: fields
+                                .get("LANGUAGE")
+                                .filter(|v| token(v))
+                                .map(|s| (*s).to_owned()),
                             primary,
                             automatic: primary || fields.get("AUTOSELECT") == Some(&"YES"),
                         };

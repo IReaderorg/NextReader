@@ -1,13 +1,19 @@
 use super::*;
-use crate::protocol::HostWebViewRequest;
 use crate::policy::NetworkPolicy;
-use crate::webview::{WebViewChallengeCache, WebViewResult, checked_legacy_result, session_cookies};
+use crate::protocol::HostWebViewRequest;
+use crate::webview::{
+    WebViewChallengeCache, WebViewResult, checked_legacy_result, session_cookies,
+};
 
 const ORIGIN: &str = "https://publisher.test";
 const WORK: &str = "https://publisher.test/series/7";
 
 fn request() -> HostWebViewRequest {
-    HostWebViewRequest { url: WORK.into(), wait_selector: None, timeout_ms: None }
+    HostWebViewRequest {
+        url: WORK.into(),
+        wait_selector: None,
+        timeout_ms: None,
+    }
 }
 
 fn page(mime: &str, body: &str) -> WebViewResult {
@@ -19,30 +25,57 @@ fn page(mime: &str, body: &str) -> WebViewResult {
             body: body.into(),
         },
         cookies: vec![StoredCookie {
-            name: "fixture".into(), value: "synthetic-value".into(), domain: "publisher.test".into(),
-            secure: true, path: "/".into(), expires_at_unix: None,
+            name: "fixture".into(),
+            value: "synthetic-value".into(),
+            domain: "publisher.test".into(),
+            secure: true,
+            path: "/".into(),
+            expires_at_unix: None,
         }],
     }
 }
 
 fn checked(page: WebViewResult) -> Result<WebViewResult, String> {
-    checked_legacy_result(&NetworkPolicy::strict(vec![ORIGIN.into()]), &request(), page, 8192)
+    checked_legacy_result(
+        &NetworkPolicy::strict(vec![ORIGIN.into()]),
+        &request(),
+        page,
+        8192,
+    )
 }
 
 #[test]
 fn public_navigation_and_readable_formats_keep_their_content() {
     for (mime, body) in [
-        ("text/html", r#"<nav><a href="/login">Sign in</a></nav>
+        (
+            "text/html",
+            r#"<nav><a href="/login">Sign in</a></nav>
             <form action="/search"><input name=q type=search></form>
-            <article><h1>An ordinary chapter</h1>He forgot his password.</article>"#),
-        ("application/xhtml+xml", "<html><body><a href='/register'>Join</a></body></html>"),
-        ("text/plain", "A chapter about login links, cookies and bookmarks."),
-        ("application/xml", "<feed><title>Available chapters</title></feed>"),
-        ("application/json", r#"{"title":"Login links","chapters":[1,2],"login_required":false}"#),
+            <article><h1>An ordinary chapter</h1>He forgot his password.</article>"#,
+        ),
+        (
+            "application/xhtml+xml",
+            "<html><body><a href='/register'>Join</a></body></html>",
+        ),
+        (
+            "text/plain",
+            "A chapter about login links, cookies and bookmarks.",
+        ),
+        (
+            "application/xml",
+            "<feed><title>Available chapters</title></feed>",
+        ),
+        (
+            "application/json",
+            r#"{"title":"Login links","chapters":[1,2],"login_required":false}"#,
+        ),
     ] {
         let result = checked(page(mime, body)).expect("public response");
         assert_eq!(result.response.body, body);
-        assert_eq!(result.response.headers["content-type"], format!("{mime}; charset=utf-8"));
+        assert_eq!(
+            result.response.headers["content-type"],
+            format!("{mime}; charset=utf-8")
+        );
     }
 }
 
@@ -83,11 +116,23 @@ fn controls_and_embedded_secrets_never_enter_the_guest_or_cache() {
 fn other_document_types_cannot_hide_private_fields() {
     for (mime, body) in [
         ("text/plain", "Authorization: Bearer synthetic"),
-        ("application/json", r#"{"error":"unauthorized","status":401}"#),
-        ("application/json", r#"{"user":{"access\u005ftoken":"synthetic"}}"#),
-        ("application/xml", "<reply><password>synthetic</password></reply>"),
+        (
+            "application/json",
+            r#"{"error":"unauthorized","status":401}"#,
+        ),
+        (
+            "application/json",
+            r#"{"user":{"access\u005ftoken":"synthetic"}}"#,
+        ),
+        (
+            "application/xml",
+            "<reply><password>synthetic</password></reply>",
+        ),
         ("text/plain", "<form><input type=password></form>"),
-        ("text/html", "<pre>{&quot;cookie&quot;:&quot;synthetic&quot;}</pre>"),
+        (
+            "text/html",
+            "<pre>{&quot;cookie&quot;:&quot;synthetic&quot;}</pre>",
+        ),
     ] {
         assert!(checked(page(mime, body)).is_err());
     }
@@ -100,9 +145,15 @@ fn a_cookie_only_ticket_never_requires_a_rendered_login_document() {
     let mut result = page("text/html", "<div>Account</div>");
     result.response.final_url = req.url.clone();
     let cookies = result.cookies.clone();
-    assert!(checked_legacy_result(
-        &NetworkPolicy::strict(vec![ORIGIN.into()]), &req, result, 8192
-    ).is_err());
+    assert!(
+        checked_legacy_result(
+            &NetworkPolicy::strict(vec![ORIGIN.into()]),
+            &req,
+            result,
+            8192
+        )
+        .is_err()
+    );
     let (site, jar) = session_cookies(WORK, &req.url, cookies).expect("origin-bound ticket");
     assert_eq!(site, ORIGIN);
     assert!(!jar.is_empty());

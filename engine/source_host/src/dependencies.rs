@@ -126,7 +126,9 @@ pub fn extractor_menu(reply: &Response, first: bool) -> Result<bool, String> {
         || part.segments.iter().any(|s| {
             !matches!(s.kind.as_str(), "audio" | "video")
                 || !s.tracks.iter().any(|t| t.kind == s.kind)
-                || s.tracks.iter().any(|t| t.kind != s.kind && t.kind != "subtitle")
+                || s.tracks
+                    .iter()
+                    .any(|t| t.kind != s.kind && t.kind != "subtitle")
         })
     {
         return Err(INVALID.into());
@@ -136,7 +138,10 @@ pub fn extractor_menu(reply: &Response, first: bool) -> Result<bool, String> {
     let mut keys = HashSet::from([part.key.as_str()]);
     for segment in &part.segments {
         if !keys.insert(&segment.key)
-            || segment.tracks.iter().any(|t| t.key.is_empty() || !keys.insert(&t.key))
+            || segment
+                .tracks
+                .iter()
+                .any(|t| t.key.is_empty() || !keys.insert(&t.key))
         {
             return Err(INVALID.into());
         }

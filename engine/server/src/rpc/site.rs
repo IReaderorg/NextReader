@@ -1,6 +1,8 @@
 //! Local desktop companion to a user gesture in the web presentation.
 //! The client receives only the outcome. There is no general browser RPC.
-use super::{ServerState, api, bool_of, lock, sources, store_verified_page, string, typed};
+use super::{
+    PageOwner, ServerState, api, bool_of, lock, sources, store_verified_page, string, typed,
+};
 use crate::challenge::{ChallengeRequest, SiteLabels, SiteOutcome, SiteRequest, SolvedChallenge};
 use omnira_engine::data::wasm_sources::WasmSourceSelection;
 use omnira_source_host::policy::{NetworkPolicy, validate_public_https_url};
@@ -19,14 +21,21 @@ fn approved_root(selection: &WasmSourceSelection, raw: &str) -> Result<String, S
     Ok(origin)
 }
 
+pub(super) fn is_local(state: &ServerState) -> bool {
+    state.lan_tls.is_none()
+        && state
+            .config
+            .bind
+            .parse::<SocketAddr>()
+            .is_ok_and(|a| a.ip().is_loopback())
+}
+
 pub(super) fn dispatch(
     state: &ServerState,
     method: &str,
     params: &Map<String, Value>,
 ) -> Result<Value, String> {
-    if state.lan_tls.is_some()
-        || !state.config.bind.parse::<SocketAddr>().is_ok_and(|a| a.ip().is_loopback())
-    {
+    if !is_local(state) {
         return Err(DENIED.into());
     }
     let key = string(params, "visit")?;
@@ -37,7 +46,10 @@ pub(super) fn dispatch(
         state.site_visits.revoke(Some(&key));
         return Ok(Value::Null);
     }
-    let solver = state.challenge_solver.as_deref().ok_or("source.unsupported")?;
+    let solver = state
+        .challenge_solver
+        .as_deref()
+        .ok_or("source.unsupported")?;
     let lease = state.site_visits.begin(key)?;
     let labels: SiteLabels = typed(params, "labels")?;
     if !labels.valid() {
@@ -47,8 +59,13 @@ pub(super) fn dispatch(
     let origin = approved_root(&selection, &string(params, "origin")?)?;
     let recover = bool_of(params, "recoverSession")?;
     let dir = state.sources_dir();
+    let closed = || Value::String("closed".into());
+    let cancelled = || lease.cancelled.load(Ordering::Acquire);
     let (installed, url, receipt) = {
         let _guard = lock(&state.source_lock);
+        if cancelled() {
+            return Ok(closed());
+        }
         let row = sources::active(&dir, &selection.source_id)?;
         // Mature visibility is a client preference. This local server has no
         // trusted way to grant it for a separate native window.
@@ -72,8 +89,7 @@ pub(super) fn dispatch(
         };
         (row, url, receipt)
     };
-    let closed = || Value::String("closed".into());
-    if lease.cancelled.load(Ordering::Acquire) {
+    if cancelled() {
         return Ok(closed());
     }
     let outcome = solver.visit(SiteRequest {
@@ -82,27 +98,46 @@ pub(super) fn dispatch(
         sign_in: receipt.is_some(),
         cancelled: lease.cancelled.clone(),
     })?;
-    if lease.cancelled.load(Ordering::Acquire) {
+    if cancelled() {
         return Ok(closed());
     }
     match (outcome, receipt) {
         (SiteOutcome::Closed, _) => Ok(closed()),
         (SiteOutcome::Continued, None) => {
             let _guard = lock(&state.source_lock);
+            if cancelled() {
+                return Ok(closed());
+            }
             if sources::active(&dir, &selection.source_id)? != installed {
                 return Err("source.conflict".into());
             }
             selection.source_site_visit(&dir, &url, false)?;
+            if cancelled() {
+                return Ok(closed());
+            }
             Ok(Value::String("continued".into()))
         }
         (SiteOutcome::SignedIn { final_url, cookies }, Some(receipt)) if !cookies.is_empty() => {
-            store_verified_page(
+            let result = store_verified_page(
                 state,
                 &installed,
-                &ChallengeRequest { url, wait_selector: None, timeout_ms: None },
-                SolvedChallenge { final_url, cookies, html: String::new() },
+                &ChallengeRequest {
+                    url,
+                    wait_selector: None,
+                    timeout_ms: None,
+                },
+                SolvedChallenge {
+                    final_url,
+                    cookies,
+                    html: String::new(),
+                },
                 receipt,
-            )?;
+                PageOwner::Visit(&lease.cancelled),
+            );
+            if cancelled() {
+                return Ok(closed());
+            }
+            result?;
             Ok(Value::String("signedIn".into()))
         }
         _ => Err(DENIED.into()),
@@ -121,7 +156,10 @@ mod tests {
             expected_origins: vec!["https://example.org".into()],
             expected_cover_origins: vec!["https://img.example.org".into()],
         };
-        assert_eq!(approved_root(&selected, "https://example.org").unwrap(), "https://example.org");
+        assert_eq!(
+            approved_root(&selected, "https://example.org").expect("approved public root"),
+            "https://example.org"
+        );
         for value in [
             "http://example.org",
             "https://img.example.org",

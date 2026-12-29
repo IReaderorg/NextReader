@@ -48,6 +48,7 @@ impl Receipts {
         &mut self,
         revision: String,
         session: Option<Ticket>,
+        scope: Option<&str>,
         now: Instant,
     ) -> Result<String, String> {
         self.0.retain(|(_, pending)| pending.valid(now));
@@ -55,8 +56,12 @@ impl Receipts {
         getrandom::fill(&mut bytes).map_err(|_| "catalog.verification")?;
         // A host-issued prefix selects the isolated, manual consent screen.
         // Keep all 128 random bits. Registry membership alone grants delivery.
-        let kind = if session.is_some() { "session1." } else { "" };
-        let key = format!("{kind}{:032x}", u128::from_be_bytes(bytes));
+        let token = u128::from_be_bytes(bytes);
+        let key = match (session.is_some(), scope) {
+            (true, _) => format!("session1.{token:032x}"),
+            (false, Some(id)) => format!("read1.{id}.{token:032x}"),
+            (false, None) => format!("{token:032x}"),
+        };
         if self.0.iter().any(|(token, _)| token == &key) {
             return Err(CONFLICT.into());
         }
@@ -131,18 +136,45 @@ impl super::WasmSourceSelection {
 }
 
 pub fn source_begin_webview(dir: &str, source_id: &str, url: &str) -> Result<String, String> {
+    begin_webview(dir, source_id, url, None)
+}
+
+/// Server reads carry the marker returned by the actual interrupted command.
+/// Do not fall back to a URL-only receipt when that command was replaced.
+pub fn source_begin_webview_read(
+    dir: &str,
+    source_id: &str,
+    marker: &str,
+) -> Result<String, String> {
+    let request = super::parse_webview_required(marker).ok_or(CONFLICT)?;
+    let scope = super::webview_read_scope(marker).ok_or(CONFLICT)?;
+    begin_webview(dir, source_id, &request.url, Some(&scope))
+}
+
+fn begin_webview(
+    dir: &str,
+    source_id: &str,
+    url: &str,
+    expected: Option<&str>,
+) -> Result<String, String> {
     session::request(url)?;
     let _guard = source_guard();
     let installer = SourceInstaller::new(dir);
-    let (revision, ticket) = match session_digest(&installer, source_id)? {
+    let (revision, ticket, scope) = match session_digest(&installer, source_id)? {
         Some(digest) => {
             let revision = installer.session_webview_revision(source_id, url, &digest)?;
             let ticket = Ticket::begin(dir, source_id, digest, &session::origin(url)?)?;
-            (revision, Some(ticket))
+            (revision, Some(ticket), None)
         }
-        None => (installer.webview_revision(source_id, url)?, None),
+        None => {
+            let (revision, scope) = installer.webview_binding(source_id, url)?;
+            if expected.is_some() && expected != scope.as_deref() {
+                return Err(CONFLICT.into());
+            }
+            (revision, None, scope)
+        }
     };
-    registry()?.issue(revision, ticket, Instant::now())
+    registry()?.issue(revision, ticket, scope.as_deref(), Instant::now())
 }
 
 /// A reviewed session receives only checked cookies in RAM. A legacy
@@ -152,13 +184,52 @@ pub fn source_cache_webview_checked(
     source_id: &str,
     url: &str,
     final_url: &str,
-    mut body: String,
+    body: String,
     cookies: Vec<WasmCookie>,
     receipt: &str,
+) -> Result<(), String> {
+    source_cache_webview_if_current(
+        dir,
+        source_id,
+        url,
+        VerifiedSourcePage {
+            final_url: final_url.to_owned(),
+            body,
+            cookies,
+        },
+        receipt,
+        &|| true,
+    )
+}
+
+/// A platform return is untrusted until the original receipt and page are checked.
+pub struct VerifiedSourcePage {
+    pub final_url: String,
+    pub body: String,
+    pub cookies: Vec<WasmCookie>,
+}
+
+/// The liveness callback runs under the source write guard. It must only
+/// read cancellation state, never enter another engine operation.
+pub fn source_cache_webview_if_current(
+    dir: &str,
+    source_id: &str,
+    url: &str,
+    page: VerifiedSourcePage,
+    receipt: &str,
+    active: &dyn Fn() -> bool,
 ) -> Result<(), String> {
     // Consume on the first attempt, even if a caller swaps the source or URL.
     let pending = registry()?.take(receipt, Instant::now())?;
     let _guard = source_write_guard();
+    if !active() {
+        return Err("source.cancelled".into());
+    }
+    let VerifiedSourcePage {
+        final_url,
+        mut body,
+        cookies,
+    } = page;
     let installer = SourceInstaller::new(dir);
     if let Some(ticket) = &pending.session {
         let bytes = body.len();
@@ -172,16 +243,18 @@ pub fn source_cache_webview_checked(
         if bytes > omnira_source_host::cache::MAX_CACHED_ENTRY_BYTES {
             return Err("catalog.limit".into());
         }
-        let (origin, replacement) = session::capture(url, final_url, cookies)?;
+        let (origin, replacement) = session::capture(url, &final_url, cookies)?;
         return ticket.deliver(dir, source_id, &origin, replacement, || {
-            pending.valid(Instant::now())
+            active() && pending.valid(Instant::now())
         });
     }
     let verify = || {
         let current = installer
             .webview_revision(source_id, url)
             .map_err(|_| CONFLICT)?;
-        if pending.matches(&current, Instant::now()) {
+        if !active() {
+            Err("source.cancelled".into())
+        } else if pending.matches(&current, Instant::now()) {
             Ok(())
         } else {
             Err(CONFLICT.to_owned())
@@ -190,7 +263,8 @@ pub fn source_cache_webview_checked(
     verify()?;
     require_legacy_merge(&installer, source_id).map_err(|_| CONFLICT)?;
     let request = session::request(url)?;
-    let row = installer.installed_source_bounded(source_id, 8 * 1024 * 1024)?
+    let row = installer
+        .installed_source_bounded(source_id, 8 * 1024 * 1024)?
         .filter(|row| row.enabled && row.abi == 1 && row.id == source_id)
         .ok_or(CONFLICT)?;
     let policy = NetworkPolicy::strict(row.approved_origins).with_cover_origins(row.cover_origins);
@@ -201,7 +275,7 @@ pub fn source_cache_webview_checked(
     );
     let response = HostHttpResponse {
         status: 200,
-        final_url: final_url.to_string(),
+        final_url,
         headers,
         body,
     };
@@ -237,7 +311,9 @@ pub fn source_cache_webview_checked(
 #[cfg(test)]
 mod site_cases {
     use super::*;
-    use crate::data::wasm_sources::{WasmSourceSelection, browser_tests::fixture, install_from_bytes};
+    use crate::data::wasm_sources::{
+        WasmSourceSelection, browser_tests::fixture, install_from_bytes,
+    };
 
     #[test]
     fn visits_are_installation_bound_and_do_not_issue_or_capture() {
@@ -250,11 +326,20 @@ mod site_cases {
         let selected = WasmSourceSelection::from(&row);
         let url = format!("{site}/work");
         let installer = SourceInstaller::new(dir);
-        assert_eq!(selected.source_site_visit(dir, &url, true).expect("site"), url);
+        assert_eq!(
+            selected.source_site_visit(dir, &url, true).expect("site"),
+            url
+        );
         assert!(selected.source_site_visit(dir, covers, true).is_err());
-        assert!(selected.source_site_visit(dir, &format!("{url}?access_token=example"), true).is_err());
-        assert!(source_cache_webview_checked(dir, &row.id, &url, &url,
-            "example".into(), vec![], &url).is_err());
+        assert!(
+            selected
+                .source_site_visit(dir, &format!("{url}?access_token=example"), true)
+                .is_err()
+        );
+        assert!(
+            source_cache_webview_checked(dir, &row.id, &url, &url, "example".into(), vec![], &url)
+                .is_err()
+        );
         assert!(installer.load_http_cache(&row.id).is_empty());
         assert!(installer.load_cookies(&row.id).is_empty());
         install_from_bytes(dir, &fixture(), vec![site.into()], vec![]).expect("changed grants");

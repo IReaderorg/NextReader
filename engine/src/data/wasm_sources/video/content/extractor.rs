@@ -41,7 +41,8 @@ impl Step<'_> {
         match choice {
             Some(row) => Extraction::from_choice(owner, key, Some(row)),
             None => Extraction::registered(owner, key),
-        }.map(|module| Self::Module(module, request.to_owned()))
+        }
+        .map(|module| Self::Module(module, request.to_owned()))
     }
 
     fn request_key(&self) -> &str {
@@ -61,7 +62,11 @@ impl Step<'_> {
     /// A new guest may return one host with several matching installs.
     /// Only an explicit choice can break that tie. A single match retains
     /// the original handoff semantics and permission boundary.
-    fn directory(&self, owner: &Grant, reply: &Response) -> Result<Option<ExtractorDirectory>, String> {
+    fn directory(
+        &self,
+        owner: &Grant,
+        reply: &Response,
+    ) -> Result<Option<ExtractorDirectory>, String> {
         let many = extractor_menu(reply, true)?;
         let supports_choices = match self {
             Self::Links { choices, .. } => *choices,
@@ -105,9 +110,10 @@ impl Step<'_> {
         let (_, request) = extractor_reference(key)?;
         let next = match self {
             Self::Module(module, _) => module.follow(key, owner, selection),
-            Self::Links { service: Some(service), .. } => {
-                Extraction::delegated(service, key, selection)
-            }
+            Self::Links {
+                service: Some(service),
+                ..
+            } => Extraction::delegated(service, key, selection),
             Self::Links { .. } => Extraction::from_choice(owner, key, selection),
         }?;
         Ok(Self::Module(next, request.to_owned()))
@@ -266,7 +272,11 @@ pub(super) fn resolve(
             menu::Projection::Single
         };
         let menu = matches!(&projected, menu::Projection::Explicit(_));
-        if menu && selected == rights.id && previews.is_none() && !matches!(lookup, Lookup::Review(_)) {
+        if menu
+            && selected == rights.id
+            && previews.is_none()
+            && !matches!(lookup, Lookup::Review(_))
+        {
             return Err(STALE.into());
         }
         let branch = match &projected {
@@ -324,7 +334,7 @@ pub(super) fn resolve(
                     "extract/v1",
                     &binding,
                     &grant.source_id,
-                    &grant.revision,
+                    &grant.selection_revision,
                     &first.work.parts[0].key,
                     &first.work.parts[0].segments[0].key,
                     (
@@ -353,9 +363,9 @@ pub(super) fn resolve(
             return Err(STALE.into());
         }
         let revision = if depth == 0 {
-            grant.revision.clone()
+            grant.selection_revision.clone()
         } else {
-            sha256_hex(format!("{binding}{}", grant.revision).as_bytes())
+            sha256_hex(format!("{binding}{}", grant.selection_revision).as_bytes())
         };
         let service = match &step {
             Step::Links { service, .. } => service.as_ref(),

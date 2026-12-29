@@ -198,8 +198,9 @@ fn a_later_default_in_band_language_wins_without_an_extra_player() {
         "#EXTM3U\n\
         #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"dub\",NAME=\"French\",LANGUAGE=\"fr\"\n\
         #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"dub\",NAME=\"English\",LANGUAGE=\"en\",DEFAULT=YES\n\
-        #EXT-X-STREAM-INF:BANDWIDTH=600,AUDIO=\"dub\"\nvideo\n"
-    ).expect("in-band track");
+        #EXT-X-STREAM-INF:BANDWIDTH=600,AUDIO=\"dub\"\nvideo\n",
+    )
+    .expect("in-band track");
     assert_eq!(rows.len(), 1);
     let chosen = rows[0].embedded.as_ref().expect("default");
     assert!(chosen.primary);

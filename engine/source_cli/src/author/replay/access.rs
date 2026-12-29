@@ -180,14 +180,19 @@ impl Preferences {
     /// Resolve fixtures never receive arbitrary preferences or values. Only
     /// explicitly named catalog switches are turned on, in this one case.
     pub fn index(value: &Value) -> Result<Self> {
-        let names = value.as_array().filter(|v| (1..=64).contains(&v.len())).ok_or(SETTING)?;
+        let names = value
+            .as_array()
+            .filter(|v| (1..=64).contains(&v.len()))
+            .ok_or(SETTING)?;
         let mut seen = BTreeSet::new();
         let mut edits = Vec::with_capacity(names.len());
         for name in names {
             let key = name.as_str().filter(|s| s.len() <= 64).ok_or(SETTING)?;
             let suffix = key.strip_prefix("catalog.").ok_or(SETTING)?;
             if suffix.is_empty()
-                || !suffix.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                || !suffix
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
                 || !seen.insert(key)
             {
                 return Err(SETTING);

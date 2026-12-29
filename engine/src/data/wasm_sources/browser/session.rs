@@ -28,20 +28,31 @@ pub(super) fn stored(cookies: Vec<WasmCookie>, legacy: bool) -> Result<Vec<Store
     if cookies.len() > 128 {
         return Err("catalog.limit".into());
     }
-    Ok(cookies.into_iter().map(|cookie| StoredCookie {
-        name: cookie.name,
-        value: cookie.value,
-        domain: cookie.domain,
-        path: if legacy && cookie.path.is_empty() { "/".into() } else { cookie.path },
-        secure: cookie.secure,
-        // The current native cookie message has no expiry. Reviewed cookies
-        // stay in the expiring RAM grant and never enter the legacy cache.
-        expires_at_unix: None,
-    }).collect())
+    Ok(cookies
+        .into_iter()
+        .map(|cookie| StoredCookie {
+            name: cookie.name,
+            value: cookie.value,
+            domain: cookie.domain,
+            path: if legacy && cookie.path.is_empty() {
+                "/".into()
+            } else {
+                cookie.path
+            },
+            secure: cookie.secure,
+            // The current native cookie message has no expiry. Reviewed cookies
+            // stay in the expiring RAM grant and never enter the legacy cache.
+            expires_at_unix: None,
+        })
+        .collect())
 }
 
 pub(super) fn catalog_error(error: String) -> String {
-    if error == "source.limit" { "catalog.limit".into() } else { error }
+    if error == "source.limit" {
+        "catalog.limit".into()
+    } else {
+        error
+    }
 }
 
 pub(super) fn capture(

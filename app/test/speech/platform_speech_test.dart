@@ -150,13 +150,30 @@ void main() {
     await service.play(private);
     expect(
       sent.first.keys,
-      unorderedEquals(['title', 'text', 'id', 'book', 'slot']),
+      unorderedEquals([
+        'title',
+        'text',
+        'id',
+        'bookTitle',
+        'chapterTitle',
+        'book',
+        'slot',
+      ]),
     );
     expect(sent.first['slot'], matches(RegExp(r'^[0-9a-f]{64}$')));
     expect(sent[1]['slot'], isNot(sent.first['slot']));
     expect(
       sent[1].keys,
-      unorderedEquals(['title', 'text', 'id', 'book', 'slot', 'afterId']),
+      unorderedEquals([
+        'title',
+        'text',
+        'id',
+        'bookTitle',
+        'chapterTitle',
+        'book',
+        'slot',
+        'afterId',
+      ]),
     );
     expect(
       sent.last.keys,

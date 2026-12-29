@@ -13,7 +13,10 @@
 
 use omnira_source_host::webview::find_webview_required;
 use serde_json::Value;
-use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 /// The URL, optional wait selector and optional timeout requested by a source.
 #[derive(Debug, Clone, PartialEq, Eq)]

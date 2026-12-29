@@ -38,7 +38,9 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
 
   InstalledSource? get _selection {
     final entry = widget.registry.find(widget.source.id);
-    return entry != null && entry.enabled && identical(entry.source, widget.source)
+    return entry != null &&
+            entry.enabled &&
+            identical(entry.source, widget.source)
         ? entry
         : null;
   }
@@ -135,10 +137,14 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
       }
     } catch (error) {
       if (!mounted || !current() || route?.isCurrent != true) return;
-      if (error is SourceFailure && error.issue == SourceIssue.cancelled) return;
+      if (error is SourceFailure && error.issue == SourceIssue.cancelled) {
+        return;
+      }
       notify(
         context,
-        error is SourceFailure ? sourceMessage(s, error) : s.safeVerifyOpenFailed,
+        error is SourceFailure
+            ? sourceMessage(s, error)
+            : s.safeVerifyOpenFailed,
       );
     } finally {
       security?.removeListener(changed);

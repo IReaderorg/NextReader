@@ -291,7 +291,10 @@ pub fn playback_provider_key(handle: &str) -> Option<&str> {
 
 impl Lookup {
     pub(crate) fn provider(self) -> bool {
-        matches!(self, Self::Provider | Self::Editions | Self::ProviderChoices { .. })
+        matches!(
+            self,
+            Self::Provider | Self::Editions | Self::ProviderChoices { .. }
+        )
     }
 
     pub(crate) fn selected_extractor(self) -> bool {
@@ -388,12 +391,14 @@ fn grouped_renditions_require_negotiation_and_keep_the_original_track_budget() {
         });
         checked_response(page.to_string().as_bytes(), &req, &policy, lookup)
     };
-    let named = |prefix: &str| json!({
-        "key":prefix, "kind":"video","tracks":[
-            {"key":format!("{prefix}.video"),"kind":"video","label":"HD","url":"https://cdn.test/v.m3u8"},
-            {"key":format!("{prefix}.caption"),"kind":"subtitle","label":"EN","url":"https://cc.test/v.vtt"}
-        ]
-    });
+    let named = |prefix: &str| {
+        json!({
+            "key":prefix, "kind":"video","tracks":[
+                {"key":format!("{prefix}.video"),"kind":"video","label":"HD","url":"https://cdn.test/v.m3u8"},
+                {"key":format!("{prefix}.caption"),"kind":"subtitle","label":"EN","url":"https://cc.test/v.vtt"}
+            ]
+        })
+    };
     let groups = || vec![named("sub"), named("dub")];
     assert!(check(groups(), Lookup::Provider).is_err());
     assert!(check(groups(), Lookup::Editions).is_ok());
@@ -401,7 +406,7 @@ fn grouped_renditions_require_negotiation_and_keep_the_original_track_budget() {
     four.extend([named("east"), named("west")]);
     assert!(check(four, Lookup::Editions).is_err());
     let mut too_many = groups();
-    let tracks = too_many[1]["tracks"].as_array_mut().unwrap();
+    let tracks = too_many[1]["tracks"].as_array_mut().expect("track array");
     for n in 0..61 {
         tracks.push(json!({"key":format!("m{n}"),"kind":"video","label":"HD","url":"https://cdn.test/v.mp4"}));
     }

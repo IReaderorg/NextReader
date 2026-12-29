@@ -12,7 +12,9 @@ const LIMIT: &str = "source.limit";
 const AUTH: &str = "source.authentication";
 
 pub(crate) fn destination(raw: &str) -> Result<Url, String> {
-    if raw.len() > 4096 || raw.contains('\\') || raw.contains(char::is_whitespace)
+    if raw.len() > 4096
+        || raw.contains('\\')
+        || raw.contains(char::is_whitespace)
         || raw.contains(char::is_control)
     {
         return Err(DENIED.into());
@@ -24,11 +26,28 @@ pub(crate) fn destination(raw: &str) -> Result<Url, String> {
             authority.is_empty() || authority.contains(['@', '%'])
         })
         || url.query_pairs().any(|(key, _)| {
-            matches!(key.to_ascii_lowercase().as_str(),
-                "code" | "state" | "access_token" | "refresh_token" | "id_token" |
-                "authorization" | "password" | "cookie" | "session" | "sessionid" |
-                "client_secret" | "csrfmiddlewaretoken" | "csrf_token" | "device_code" |
-                "token" | "api_key" | "x-api-key" | "signature" | "x-amz-signature")
+            matches!(
+                key.to_ascii_lowercase().as_str(),
+                "code"
+                    | "state"
+                    | "access_token"
+                    | "refresh_token"
+                    | "id_token"
+                    | "authorization"
+                    | "password"
+                    | "cookie"
+                    | "session"
+                    | "sessionid"
+                    | "client_secret"
+                    | "csrfmiddlewaretoken"
+                    | "csrf_token"
+                    | "device_code"
+                    | "token"
+                    | "api_key"
+                    | "x-api-key"
+                    | "signature"
+                    | "x-amz-signature"
+            )
         })
     {
         return Err(DENIED.into());
@@ -40,9 +59,11 @@ pub(crate) fn destination(raw: &str) -> Result<Url, String> {
 /// never sufficient to establish that the user approved a source or origin.
 pub fn checked_request(request: &HostWebViewRequest) -> Result<HostWebViewRequest, String> {
     destination(&request.url)?;
-    if request.wait_selector.as_deref().is_some_and(|selector| {
-        selector.len() > 512 || selector.chars().any(char::is_control)
-    }) {
+    if request
+        .wait_selector
+        .as_deref()
+        .is_some_and(|selector| selector.len() > 512 || selector.chars().any(char::is_control))
+    {
         return Err(DENIED.into());
     }
     let mut safe = request.clone();
@@ -55,21 +76,35 @@ fn scoped_cookies(target: &Url, cookies: &mut [StoredCookie]) -> Result<(), Stri
         return Err(LIMIT.into());
     }
     let host = target.host_str().ok_or(DENIED)?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| AUTH)?.as_secs() as i64;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| AUTH)?
+        .as_secs() as i64;
     let mut keys = BTreeSet::new();
     let mut bytes = 0;
     for cookie in cookies {
         let domain = cookie.domain.strip_prefix('.').unwrap_or(&cookie.domain);
         if !host.eq_ignore_ascii_case(domain)
             || !(1..=256).contains(&cookie.name.len())
-            || !cookie.name.bytes().all(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_|\x60~".contains(&c))
+            || !cookie
+                .name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_|\x60~".contains(&c))
             || !(1..=4096).contains(&cookie.value.len())
-            || !cookie.value.bytes().all(|c| c.is_ascii_graphic() && !matches!(c, b';' | b',' | b'"' | b'\\'))
-            || cookie.path.len() > 1024 || !cookie.path.starts_with('/')
-            || cookie.path.contains([';', '\\', '?', '#']) || cookie.path.contains(char::is_control)
-            || !target.path().strip_prefix(&cookie.path).is_some_and(|tail| {
-                tail.is_empty() || cookie.path.ends_with('/') || tail.starts_with('/')
-            })
+            || !cookie
+                .value
+                .bytes()
+                .all(|c| c.is_ascii_graphic() && !matches!(c, b';' | b',' | b'"' | b'\\'))
+            || cookie.path.len() > 1024
+            || !cookie.path.starts_with('/')
+            || cookie.path.contains([';', '\\', '?', '#'])
+            || cookie.path.contains(char::is_control)
+            || !target
+                .path()
+                .strip_prefix(&cookie.path)
+                .is_some_and(|tail| {
+                    tail.is_empty() || cookie.path.ends_with('/') || tail.starts_with('/')
+                })
             || (cookie.name.starts_with("__Secure-") && !cookie.secure)
             || (cookie.name.starts_with("__Host-")
                 && (!cookie.secure || cookie.path != "/" || cookie.domain.starts_with('.')))
@@ -110,7 +145,10 @@ pub fn session_cookies(
     for cookie in cookies {
         jar.insert(cookie);
     }
-    Ok((NetworkPolicy::canonical_origin(&initial).map_err(|_| DENIED)?, jar))
+    Ok((
+        NetworkPolicy::canonical_origin(&initial).map_err(|_| DENIED)?,
+        jar,
+    ))
 }
 
 /// An HTML handoff must finish on the requested resource. Account sign-in
@@ -151,9 +189,13 @@ pub fn checked_result(
     let cacheable = crate::cache::is_cacheable_response(response);
     response.headers.clear();
     if !cacheable {
-        response.headers.insert("cache-control".into(), "no-store".into());
+        response
+            .headers
+            .insert("cache-control".into(), "no-store".into());
     }
-    response.headers.insert("content-type".into(), format!("{mime}; charset=utf-8"));
+    response
+        .headers
+        .insert("content-type".into(), format!("{mime}; charset=utf-8"));
     Ok(result)
 }
 
@@ -165,7 +207,8 @@ pub fn checked_legacy_result(
     result: WebViewResult,
     max_bytes: usize,
 ) -> Result<WebViewResult, String> {
-    policy.validate_cached_response(&request.url, &result.response.final_url)
+    policy
+        .validate_cached_response(&request.url, &result.response.final_url)
         .map_err(|_| DENIED)?;
     let result = checked_result(request, result, max_bytes)?;
     if !result.cookies.is_empty() {
@@ -177,7 +220,11 @@ pub fn checked_legacy_result(
                 continue;
             }
             let candidate = other.host_str().ok_or(DENIED)?;
-            if candidate == host || candidate.strip_suffix(host).is_some_and(|p| p.ends_with('.')) {
+            if candidate == host
+                || candidate
+                    .strip_suffix(host)
+                    .is_some_and(|p| p.ends_with('.'))
+            {
                 return Err(DENIED.into());
             }
         }
@@ -205,19 +252,29 @@ mod integration {
                 body: "synthetic document".into(),
             },
             cookies: vec![StoredCookie {
-                name: "fixture".into(), value: "synthetic-value".into(),
-                domain: "publisher.test".into(), secure: true, path: "/".into(),
+                name: "fixture".into(),
+                value: "synthetic-value".into(),
+                domain: "publisher.test".into(),
+                secure: true,
+                path: "/".into(),
                 expires_at_unix: None,
             }],
         };
         let policy = NetworkPolicy::strict(vec!["https://publisher.test".into()]);
-        let page = checked_legacy_result(&policy, &request, result.clone(), 256).expect("one origin");
+        let page =
+            checked_legacy_result(&policy, &request, result.clone(), 256).expect("one origin");
         assert!(!crate::cache::is_cacheable_response(&page.response));
-        for other in ["https://publisher.test:8443", "https://covers.publisher.test"] {
+        for other in [
+            "https://publisher.test:8443",
+            "https://covers.publisher.test",
+        ] {
             let expanded = policy.clone().with_cover_origins(vec![other.into()]);
             assert!(checked_legacy_result(&expanded, &request, result.clone(), 256).is_err());
         }
-        result.response.headers.insert("cf-mitigated".into(), "challenge".into());
+        result
+            .response
+            .headers
+            .insert("cf-mitigated".into(), "challenge".into());
         assert!(checked_legacy_result(&policy, &request, result, 256).is_err());
     }
 }
