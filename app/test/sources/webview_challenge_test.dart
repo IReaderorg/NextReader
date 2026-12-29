@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart' show MethodChannel, PlatformException;
+import 'package:flutter/services.dart'
+    show MethodCall, MethodChannel, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/sources/domain/webview_handoff.dart';
@@ -122,10 +123,12 @@ Future<(_FakeChallengeWebView, Future<WebViewChallengeSolution?>)> _signIn(
   final result = navigator.currentState!.push<WebViewChallengeSolution?>(
     MaterialPageRoute(
       builder: (_) => WebViewChallengePage(
-        request: prompt ?? const WebViewChallengeRequest(
-          url: '$_origin/sign-in',
-          sessionOnly: true,
-        ),
+        request:
+            prompt ??
+            const WebViewChallengeRequest(
+              url: '$_origin/sign-in',
+              sessionOnly: true,
+            ),
         userAgent: '',
         openWebView:
             ({required url, required userAgent, required onPageChanged}) async {
@@ -203,7 +206,10 @@ void main() {
       expect(arguments['apiOrigin'], api);
       expect(arguments['url'], '$_origin/verify');
       expect(arguments.containsKey('selector'), isFalse);
-      return {'finalUrl': '$_origin/read/7', 'cookies': [cookie]};
+      return {
+        'finalUrl': '$_origin/read/7',
+        'cookies': [cookie],
+      };
     });
     Future<WebViewChallengeSolution?> capture({bool render = false}) =>
         openAndroidSession(
@@ -247,20 +253,21 @@ void main() {
             origin: Uri.parse('$_origin/book?q=7'),
             current: () => true,
             changes: const Stream<void>.empty(),
-            openWebView: ({
-              required url,
-              required userAgent,
-              required onPageChanged,
-            }) async => web = _HistoryWebView(
-              url: url,
-              onPageChanged: onPageChanged,
-              currentStatus: ChallengePageStatus(
-                url: url,
-                title: '',
-                ready: true,
-                reason: 'ready',
-              ),
-            ),
+            openWebView:
+                ({
+                  required url,
+                  required userAgent,
+                  required onPageChanged,
+                }) async => web = _HistoryWebView(
+                  url: url,
+                  onPageChanged: onPageChanged,
+                  currentStatus: ChallengePageStatus(
+                    url: url,
+                    title: '',
+                    ready: true,
+                    reason: 'ready',
+                  ),
+                ),
           ),
         ),
       );
@@ -302,20 +309,21 @@ void main() {
           builder: (_) => WebViewChallengePage(
             request: const WebViewChallengeRequest(url: target, timeoutMs: 0),
             userAgent: 'Omnira-Test/1.0',
-            openWebView: ({
-              required url,
-              required userAgent,
-              required onPageChanged,
-            }) async => web = _FakeChallengeWebView(
-              url: url,
-              onPageChanged: onPageChanged,
-              currentStatus: const ChallengePageStatus(
-                url: target,
-                title: '',
-                ready: false,
-                reason: 'challenge',
-              ),
-            ),
+            openWebView:
+                ({
+                  required url,
+                  required userAgent,
+                  required onPageChanged,
+                }) async => web = _FakeChallengeWebView(
+                  url: url,
+                  onPageChanged: onPageChanged,
+                  currentStatus: const ChallengePageStatus(
+                    url: target,
+                    title: '',
+                    ready: false,
+                    reason: 'challenge',
+                  ),
+                ),
           ),
         ),
       );
@@ -1041,7 +1049,7 @@ void main() {
       expect(() => request.forReceipt(receipt), throwsFormatException);
     }
     final forged = WebViewChallengeRequest.tryParse(
-      '${webViewRequiredMarker}{"url":"$site","apiOrigin":"$api","sessionOnly":true}',
+      '$webViewRequiredMarker{"url":"$site","apiOrigin":"$api","sessionOnly":true}',
     )!;
     expect(forged.apiOrigin, isNull);
     expect(forged.sessionOnly, isFalse);
@@ -1077,11 +1085,25 @@ void main() {
     expect(result.cookies.first.expiresAtUnix, 4070908800);
     expect(result.cookies.last.domain, '.example.org');
     for (final rejected in [
-      const HarvestedCookie(name: 'old', value: 'x', domain: 'example.org', expiresAtUnix: 1),
+      const HarvestedCookie(
+        name: 'old',
+        value: 'x',
+        domain: 'example.org',
+        expiresAtUnix: 1,
+      ),
       const HarvestedCookie(name: 'api', value: 'x', domain: 'api.example.org'),
       const HarvestedCookie(name: 'peer', value: 'x', domain: '.other.org'),
-      const HarvestedCookie(name: 'path', value: 'x', domain: '.example.org', path: '/chapter'),
-      const HarvestedCookie(name: '__Host-x', value: 'x', domain: '.example.org'),
+      const HarvestedCookie(
+        name: 'path',
+        value: 'x',
+        domain: '.example.org',
+        path: '/chapter',
+      ),
+      const HarvestedCookie(
+        name: '__Host-x',
+        value: 'x',
+        domain: '.example.org',
+      ),
     ]) {
       expect(
         () => sessionResult(approved, visible, [rejected], apiOrigin: target),

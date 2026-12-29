@@ -365,7 +365,9 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
     final title = _globalSearch
         ? strings.sourceHubSearchAll
         : widget.sources.single.name;
-    final refresh = SourceRefreshButton(onPressed: _canRefresh ? _refresh : null);
+    final refresh = SourceRefreshButton(
+      onPressed: _canRefresh ? _refresh : null,
+    );
     return PopScope(
       canPop: !_searching || !_feed.canBrowse || _expired,
       onPopInvokedWithResult: (didPop, _) {
@@ -390,69 +392,72 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                 children: [
                   Expanded(
                     child: HomeToolbar(
-                title,
-                leading: const BackButton(),
-                hint: strings.search,
-                controller: _input,
-                onClose: _searching && !_expired ? _close : null,
-                onSubmit: _submit,
-                onClear: () {
-                  _input.clear();
-                  _load(query: '');
-                },
-                actions: _expired
-                    ? const []
-                    : [
-                        if (!_searching) refresh,
-                        if (_globalSearch || widget.sources.single.canSearch)
-                          IconButton(
-                            tooltip: strings.search,
-                            icon: const Icon(Icons.search_rounded),
-                            onPressed: () => setState(() => _searching = true),
-                          ),
-                        if (!_globalSearch)
-                          SourceDiscoveryEntry(
-                            source: widget.sources.single,
-                            onSave: widget.onSave,
-                          ),
-                        if (!_globalSearch &&
-                            MediaQuery.sizeOf(context).width >= 600)
-                          SourceSiteButton(
-                            source: widget.sources.single,
-                            registry: _downloads.registry,
-                          ),
-                        if (!_globalSearch)
-                          IconButton(
-                            tooltip: strings.sourceReportSettings,
-                            icon: const Icon(Icons.settings_outlined),
-                            onPressed: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute(
-                                builder: (_) => SourceSettingsPage(
+                      title,
+                      leading: const BackButton(),
+                      hint: strings.search,
+                      controller: _input,
+                      onClose: _searching && !_expired ? _close : null,
+                      onSubmit: _submit,
+                      onClear: () {
+                        _input.clear();
+                        _load(query: '');
+                      },
+                      actions: _expired
+                          ? const []
+                          : [
+                              if (!_searching) refresh,
+                              if (_globalSearch ||
+                                  widget.sources.single.canSearch)
+                                IconButton(
+                                  tooltip: strings.search,
+                                  icon: const Icon(Icons.search_rounded),
+                                  onPressed: () =>
+                                      setState(() => _searching = true),
+                                ),
+                              if (!_globalSearch)
+                                SourceDiscoveryEntry(
+                                  source: widget.sources.single,
+                                  onSave: widget.onSave,
+                                ),
+                              if (!_globalSearch &&
+                                  MediaQuery.sizeOf(context).width >= 600)
+                                SourceSiteButton(
                                   source: widget.sources.single,
                                   registry: _downloads.registry,
                                 ),
+                              if (!_globalSearch)
+                                IconButton(
+                                  tooltip: strings.sourceReportSettings,
+                                  icon: const Icon(Icons.settings_outlined),
+                                  onPressed: () =>
+                                      Navigator.of(context).push<void>(
+                                        MaterialPageRoute(
+                                          builder: (_) => SourceSettingsPage(
+                                            source: widget.sources.single,
+                                            registry: _downloads.registry,
+                                          ),
+                                        ),
+                                      ),
+                                ),
+                              PopupMenuButton<ShelfLayout>(
+                                tooltip: strings.layout,
+                                icon: Icon(
+                                  layout == ShelfLayout.list
+                                      ? Icons.view_list_rounded
+                                      : Icons.grid_view_rounded,
+                                ),
+                                initialValue: layout,
+                                onSelected: _layout,
+                                itemBuilder: (_) => [
+                                  for (final style in ShelfLayout.values)
+                                    CheckedPopupMenuItem(
+                                      value: style,
+                                      checked: style == layout,
+                                      child: Text(style.title(strings)),
+                                    ),
+                                ],
                               ),
-                            ),
-                          ),
-                        PopupMenuButton<ShelfLayout>(
-                          tooltip: strings.layout,
-                          icon: Icon(
-                            layout == ShelfLayout.list
-                                ? Icons.view_list_rounded
-                                : Icons.grid_view_rounded,
-                          ),
-                          initialValue: layout,
-                          onSelected: _layout,
-                          itemBuilder: (_) => [
-                            for (final style in ShelfLayout.values)
-                              CheckedPopupMenuItem(
-                                value: style,
-                                checked: style == layout,
-                                child: Text(style.title(strings)),
-                              ),
-                          ],
-                        ),
-                      ],
+                            ],
                     ),
                   ),
                   // HomeToolbar replaces all normal actions with the query.

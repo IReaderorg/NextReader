@@ -321,25 +321,26 @@ Future<void> _menu(WidgetTester tester) =>
     press(tester, find.byTooltip('Fetch Actions'));
 
 void main() {
-  testWidgets('the live website keeps the exact book and never applies a preview', (
-    tester,
-  ) async {
-    final sites = _Sites();
-    final preview = _StaticPage();
-    final state = await _launch(tester, preview, sites: sites);
-    expect(find.byType(BookPage), findsOneWidget);
-    expect(preview.prepared, isEmpty);
-    expect(preview.applied, isEmpty);
-    expect(state.books.edits, isEmpty);
-    expect(state.books.requested, isEmpty);
-    final labels = tester.element(find.byType(BookPage)).l10n;
-    await _websiteAction(tester);
-    final fetch = find.widgetWithText(ListTile, labels.bookWebLoadPreview);
-    await tester.ensureVisible(fetch);
-    await press(tester, fetch);
-    expect(preview.opened.single, sites.visits.single.$2);
-    expect(preview.applied, isEmpty);
-  });
+  testWidgets(
+    'the live website keeps the exact book and never applies a preview',
+    (tester) async {
+      final sites = _Sites();
+      final preview = _StaticPage();
+      final state = await _launch(tester, preview, sites: sites);
+      expect(find.byType(BookPage), findsOneWidget);
+      expect(preview.prepared, isEmpty);
+      expect(preview.applied, isEmpty);
+      expect(state.books.edits, isEmpty);
+      expect(state.books.requested, isEmpty);
+      final labels = tester.element(find.byType(BookPage)).l10n;
+      await _websiteAction(tester);
+      final fetch = find.widgetWithText(ListTile, labels.bookWebLoadPreview);
+      await tester.ensureVisible(fetch);
+      await press(tester, fetch);
+      expect(preview.opened.single, sites.visits.single.$2);
+      expect(preview.applied, isEmpty);
+    },
+  );
 
   testWidgets('a disabled source cannot silently substitute its preview', (
     tester,

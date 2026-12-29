@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart' show kDoubleTapMinTime;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -739,43 +740,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('two approved destinations stream separately and cancel together', (
-    tester,
-  ) async {
-    final media = _FilmServers([
-      for (final id in ['first', 'second', 'third', 'fourth'])
-        _option(id, id, deferred: true, host: '$id.example.test'),
-    ]);
-    for (final id in ['first', 'second', 'third']) {
-      media.paused[id] = Completer<void>();
-    }
-    await _mountCatalog(tester, media);
-    final s = tester.element(find.byType(SourceVideoAction)).l10n;
-    await tester.tap(find.text(s.videoServers));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(s.videoTryServers));
-    await tester.pumpAndSettle();
-    expect(media.planned, isEmpty);
-    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
-    expect(media.requestedServers, ['first', 'second']);
-    media.paused['second']!.complete();
-    await tester.pump();
-    await tester.pump();
-    expect(find.text('second HD'), findsOneWidget);
-    expect(media.requestedServers, ['first', 'second', 'third']);
-    await tester.tap(find.byTooltip(s.cancel));
-    media.paused['first']!.complete();
-    media.paused['third']!.complete();
-    await tester.pumpAndSettle();
-    expect(find.text('first HD'), findsNothing);
-    expect(find.text('third HD'), findsNothing);
-    expect(find.text('second HD'), findsOneWidget);
-    expect(media.planned, ['first', 'second', 'third']);
-    expect(media.attempts, isEmpty);
-  });
+  testWidgets(
+    'two approved destinations stream separately and cancel together',
+    (tester) async {
+      final media = _FilmServers([
+        for (final id in ['first', 'second', 'third', 'fourth'])
+          _option(id, id, deferred: true, host: '$id.example.test'),
+      ]);
+      for (final id in ['first', 'second', 'third']) {
+        media.paused[id] = Completer<void>();
+      }
+      await _mountCatalog(tester, media);
+      final s = tester.element(find.byType(SourceVideoAction)).l10n;
+      await tester.tap(find.text(s.videoServers));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.videoTryServers));
+      await tester.pumpAndSettle();
+      expect(media.planned, isEmpty);
+      await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(media.requestedServers, ['first', 'second']);
+      media.paused['second']!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('second HD'), findsOneWidget);
+      expect(media.requestedServers, ['first', 'second', 'third']);
+      await tester.tap(find.byTooltip(s.cancel));
+      media.paused['first']!.complete();
+      media.paused['third']!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('first HD'), findsNothing);
+      expect(find.text('third HD'), findsNothing);
+      expect(find.text('second HD'), findsOneWidget);
+      expect(media.planned, ['first', 'second', 'third']);
+      expect(media.attempts, isEmpty);
+    },
+  );
 
   testWidgets('denied origin is skipped without blocking another server', (
     tester,
@@ -2168,7 +2170,8 @@ void main() {
       await tester.pump();
       expect(find.text(s.unlockApp), findsOneWidget);
       await tester.tap(find.text(s.unlockApp));
-      await tester.pump();
+      // Let the volume drag's double-tap tracker close its minimum interval.
+      await tester.pump(kDoubleTapMinTime);
 
       // Confirm flutterUi HTML document hides HTML controls cleanly.
       final html = playerDocument(

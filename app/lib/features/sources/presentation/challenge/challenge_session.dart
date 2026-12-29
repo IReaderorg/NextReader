@@ -125,7 +125,8 @@ Future<Map<Object?, Object?>?> _openAndroid(
   String? userAgent,
 }) async {
   if (apiOrigin != null &&
-      (render || visitOnly ||
+      (render ||
+          visitOnly ||
           !WebViewChallengeRequest.validApiOrigin(approved, apiOrigin))) {
     throw const FormatException();
   }

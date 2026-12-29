@@ -198,7 +198,7 @@ final class _ManagedBackend extends _FakeBackend
       channel: 'stable',
       publicKey: null,
       mirrorUrl: url.path == '/comics/index.json' ? childMirror : null,
-      packages: const [],
+      packages: const <PackagePreference>[],
     );
   }
 

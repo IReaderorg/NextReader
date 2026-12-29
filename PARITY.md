@@ -2,6 +2,9 @@
 
 ## Source browser and recovery · integrated, unverified
 
+- A single saved repository can advertise up to three pinned child indexes. Refresh keeps one parent entry, hides duplicate listings and disables stale installation actions. Verify partial recovery and installation in an isolated app before release.
+- Source results offer an explicit refresh action. Book Details opens the canonical public page when available, with the saved preview separate. Check the Windows toolbar, dismissal and a single retry of an interrupted foreground request after user verification.
+
 - Source settings and wide browse screens open the approved site in an isolated app browser. Normal visits do not export HTML or cookies. External device authorization remains provider-controlled.
 - A foreground rendered-page request reuses the selected guest and exact document after manual verification. Approved session sign-in uses a separate cookie-only return. Test cancellation, switching titles, unsupported WebViews, changed grants and repeated challenges on both transports before sign-off.
 

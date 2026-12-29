@@ -12,7 +12,11 @@ WasmSourceBackend createWasmBackend({
   void Function(Source source, Uri book, Uri image)? onCover,
   void Function(String sourceId)? onSessionChanged,
   SiteLabels? Function()? siteLabels,
-}) => NativeWasmBackend(onCover: onCover, onSessionChanged: onSessionChanged, siteLabels: siteLabels);
+}) => NativeWasmBackend(
+  onCover: onCover,
+  onSessionChanged: onSessionChanged,
+  siteLabels: siteLabels,
+);
 
 WasmSourceBackend createPreviewWasmBackend() => _WebPreviewWasmBackend();
 

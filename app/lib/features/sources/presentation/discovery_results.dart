@@ -280,7 +280,9 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
         actions: [
           if (authorized)
             SourceRefreshButton(
-              onPressed: _query == null && _history.isNotEmpty ? _refresh : null,
+              onPressed: _query == null && _history.isNotEmpty
+                  ? _refresh
+                  : null,
             ),
           if (authorized && _host.filtered)
             IconButton(

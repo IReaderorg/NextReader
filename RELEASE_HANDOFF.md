@@ -2,11 +2,13 @@
 
 **29 December 2026 · implementation and integration underway · release approval pending**
 
-The [cleanup and performance pass](docs/engineering/productivity-roadmap.md#cleanup-and-performance) and initial source repairs are integrated. Keep the prior release snapshots intact. Preserve [device isolation](AGENTS.md) and private opt-in configuration. Never contact production Supabase. No public index, upload, distribution or push.
+The [cleanup and performance pass](docs/engineering/productivity-roadmap.md#cleanup-and-performance) and initial source repairs are integrated. Keep the prior release snapshots intact. Preserve [device isolation](AGENTS.md) and private opt-in configuration. Never contact production Supabase. Keep app commits and installers local. Only the requested source repairs, catalog split, discovery and incremental publication were authorized for GitHub.
 
 ### Current integration and porting pause
 
-Cloudstream, CineStream, extractor and Mihon ports are paused. Preserve the seven handoffs in the source checkout’s [MIGRATIONS.md](../nextreader-sources/MIGRATIONS.md) at `58d93af3`. Do not resume port work or publish sources. [SDK 0.1.2](https://crates.io/crates/omnira_source_sdk/0.1.2) is published from `47c7b064`. Source commit `6fbd4fc4` pins it across the workspace and standalone locks. All 367 locked graphs and the two reference guest comparisons passed. The full port workspace and local catalog still have [open checks](docs/engineering/source-compatibility.md#sdk-012). Keep the separate provider visibility changes in `95922035` out of publication.
+Cloudstream, CineStream, extractor and Mihon porting is paused. Preserve the seven handoffs in the source checkout’s [MIGRATIONS.md](../nextreader-sources/MIGRATIONS.md). The separate iOS worktree on `fix/ios-unsigned-device` remains paused at `20fe0e83`. No iOS build was made.
+
+[SDK 0.1.2](https://crates.io/crates/omnira_source_sdk/0.1.2) is published from `47c7b064`. Source commit `6fbd4fc4` pins it across the workspace and standalone locks. All 367 locked graphs and the two reference guest comparisons passed. See the [source release evidence](docs/engineering/source-compatibility.md#sdk-012) for the repairs, catalog counts, version caveat and follow-up. Reconciled private source changes must stay local.
 
 The shared app now includes scoped rendered-page and cookie-only handoffs, with host rejection rules (`58cb6f3a`) and per-command recovery (`734bdd0c`). Exercise authenticated and anonymous sessions separately, including a different selection, dismissal, same-URL collision, revocation and duplicate return. Use isolated fixtures. Native WebView and user-completed login still require platform evidence.
 

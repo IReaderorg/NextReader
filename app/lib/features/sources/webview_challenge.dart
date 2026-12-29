@@ -5,7 +5,8 @@ import 'domain/source.dart';
 import 'domain/webview_handoff.dart';
 import 'presentation/challenge/webview_challenge_page.dart';
 
-export 'presentation/challenge/webview_challenge_page.dart' show sourceSiteLabels;
+export 'presentation/challenge/webview_challenge_page.dart'
+    show sourceSiteLabels;
 
 /// Navigator key owned by the root [MaterialApp] so the source backend can present
 /// the verification screen above whatever route is currently visible.

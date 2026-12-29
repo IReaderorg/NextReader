@@ -147,7 +147,10 @@ void main() {
         final s = tester.element(find.byType(BrowsePage)).l10n;
         final refresh = find.byTooltip(s.refresh);
         expect(find.text(s.noResultsFound), findsOneWidget);
-        for (final issue in [SourceIssue.timeout, SourceIssue.verificationRequired]) {
+        for (final issue in [
+          SourceIssue.timeout,
+          SourceIssue.verificationRequired,
+        ]) {
           catalog.browseFailure = issue;
           await tester.tap(refresh);
           await tester.pumpAndSettle();

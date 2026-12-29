@@ -395,8 +395,8 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
         waitSelector: widget.request.waitSelector,
       );
       if (!current()) return;
-      final ready = status.ready &&
-          requestedContentPage(widget.request.uri, status.url);
+      final ready =
+          status.ready && requestedContentPage(widget.request.uri, status.url);
       setState(() {
         _status = (
           ready: ready,
@@ -725,13 +725,13 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                               textDirection: TextDirection.ltr,
                               textAlign: TextAlign.center,
                             ),
-                           if (widget.request.apiOrigin case final api?)
-                             if (api != widget.request.uri.origin)
-                               Text(
-                                 api,
-                                 textDirection: TextDirection.ltr,
-                                 textAlign: TextAlign.center,
-                               ),
+                          if (widget.request.apiOrigin case final api?)
+                            if (api != widget.request.uri.origin)
+                              Text(
+                                api,
+                                textDirection: TextDirection.ltr,
+                                textAlign: TextAlign.center,
+                              ),
                           if (signingIn && _problem != null)
                             Text(
                               s.sourceSessionConsent,

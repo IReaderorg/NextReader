@@ -10,4 +10,8 @@ WasmSourceBackend createWasmBackend({
   SiteLabels? Function()? siteLabels,
 }) => useTestStores
     ? createPreviewWasmBackend()
-    : NativeWasmBackend(onCover: onCover, onSessionChanged: onSessionChanged, siteLabels: siteLabels);
+    : NativeWasmBackend(
+        onCover: onCover,
+        onSessionChanged: onSessionChanged,
+        siteLabels: siteLabels,
+      );

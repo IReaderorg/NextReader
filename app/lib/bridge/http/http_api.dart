@@ -227,7 +227,7 @@ final class HttpApiClient {
           ...params,
           'sourceVisit': visit,
           'visitSelection': selection.toJson(),
-          if (labels != null) 'visitLabels': labels,
+          'visitLabels': ?labels,
         };
       }
     }

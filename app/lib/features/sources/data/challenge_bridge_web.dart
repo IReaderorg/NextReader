@@ -41,7 +41,12 @@ Future<T> serverSourceRead<T>(
     }
   });
   try {
-    return await scopedSourceRead(key, selection, read, labels: labels == null ? null : _strings(labels));
+    return await scopedSourceRead(
+      key,
+      selection,
+      read,
+      labels: labels == null ? null : _strings(labels),
+    );
   } finally {
     watch.cancel();
   }
@@ -88,11 +93,12 @@ Future<String> visitServerSite(
       'recoverSession': recoverSession,
       'visit': visit,
       'labels': _strings(labels),
-      if (book != null) 'book': {
-        'bookId': book.bookId,
-        'revision': book.revision,
-        'bookUrl': book.bookUrl.toString(),
-      },
+      if (book != null)
+        'book': {
+          'bookId': book.bookId,
+          'revision': book.revision,
+          'bookUrl': book.bookUrl.toString(),
+        },
     });
     if (revoked || !current()) return 'closed';
     if (reply == 'signedIn' && recoverSession) return 'signedIn';

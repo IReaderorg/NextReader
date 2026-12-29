@@ -236,9 +236,11 @@ void main() {
       expect(catalog.requests, hasLength(2));
       final buttons = find.byTooltip(s.refresh);
       expect(buttons, findsNWidgets(2));
-      final repeat = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.refresh_rounded).last,
-      ).onPressed!;
+      final repeat = tester
+          .widget<IconButton>(
+            find.widgetWithIcon(IconButton, Icons.refresh_rounded).last,
+          )
+          .onPressed!;
       catalog.blocked.add('second');
       await _press(tester, buttons.last);
       repeat();

@@ -49,6 +49,7 @@ class WebViewChallengeRequest {
   final String? waitSelector;
   final int? timeoutMs;
   final String? readScope;
+
   /// Set only by a scoped host receipt. Never taken from a guest marker.
   final String? apiOrigin;
 

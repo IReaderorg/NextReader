@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1254 1254">
+  <title>Omnira Glacier</title>
+  <rect width="1254" height="1254" fill="#FFFFFF"/>
+  <defs><clipPath id="ring"><path clip-rule="evenodd" d="M494,205H768Q784,205 801,222L1015,439Q1034,458 1034,485V767Q1034,798 1012,820L815,1017Q796,1037 766,1037H484Q461,1037 443,1019L240,816Q219,795 219,765V483Q219,457 239,437L450,225Q469,205 494,205Z M526,450L441,535V802H708L813,696V450Z"/></clipPath></defs>
+  <g clip-path="url(#ring)">
+    <rect width="1254" height="1254" fill="#67C9FF"/>
+    <path fill="#005BFF" d="M0 0H976L0 976Z M813 450H1254V1254H255L813 696Z"/>
+  </g>
+</svg>

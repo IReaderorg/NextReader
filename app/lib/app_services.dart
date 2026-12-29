@@ -77,9 +77,11 @@ final class AppServices {
   final PersonalSyncStore? personalSync;
   final PlatformSettingsStore platformSettings;
   final MultiWindowOpener bookWindows;
+
   /// An optional live platform adapter. Otherwise the source host opens the
   /// selected book in its approved, isolated browser.
   final OpenBookWebView? openBookWebView;
+
   /// A separately requested, fixed public capture for reviewed fetch actions.
   final OpenBookWebView? openBookPreview;
   final CommunityRepository community;

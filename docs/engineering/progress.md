@@ -1,6 +1,8 @@
 # Engineering progress and resume point
 
-**29 December · published SDK.** [0.1.2](https://crates.io/crates/omnira_source_sdk/0.1.2) matches the archive reviewed at `47c7b064`. Source main `6fbd4fc4` uses the exact registry pin. See [compatibility evidence and outstanding checks](source-compatibility.md#sdk-012). No Git push or catalog publication.
+**29 December · source builds and catalog split.** [Repair and discovery evidence](source-compatibility.md#sdk-012) covers the authorized sources pushes through `46d507a7`. The app revision `20fe0e83` includes the discovery contract and generated bindings. Keep unrelated app and local-only source patches out of publication. See the [release handoff](../../RELEASE_HANDOFF.md) for pending checks.
+
+**29 December · published SDK.** [0.1.2](https://crates.io/crates/omnira_source_sdk/0.1.2) matches the archive reviewed at `47c7b064`. Source main `6fbd4fc4` uses the exact registry pin.
 
 **29 December · source WebView integration.** Shared Rust checks reject restricted documents and bind a rendered page to the interrupted command. Android and Windows have isolated source visits and session recovery. These coding checkpoints await verification. Keep all port queues paused per the [release handoff](../../RELEASE_HANDOFF.md).
 

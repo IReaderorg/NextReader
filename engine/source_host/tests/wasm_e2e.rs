@@ -595,14 +595,22 @@ fn handle_route(path: &str, has_session_cookie: bool) -> Vec<u8> {
     }
 }
 
+const BROWSER_ORIGIN: &str = "https://publisher.test";
+
+fn browser_context() -> SourceContext {
+    // Never resolve the reserved .test domain. The WebView still validates
+    // HTTPS, the exact origin grant and the returned document independently.
+    let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![BROWSER_ORIGIN.into()]));
+    ctx.settings
+        .insert("base_url".into(), BROWSER_ORIGIN.into());
+    ctx
+}
+
 struct MockWebView;
 
 impl WebViewFetcher for MockWebView {
     fn fetch(&self, request: &HostWebViewRequest) -> Result<WebViewResult, String> {
-        let host = url::Url::parse(&request.url)
-            .ok()
-            .and_then(|u| u.host_str().map(ToString::to_string))
-            .unwrap_or_else(|| "127.0.0.1".into());
+        let url = url::Url::parse(&request.url).expect("valid fixture URL");
         Ok(WebViewResult {
             response: HostHttpResponse {
                 status: 200,
@@ -614,9 +622,9 @@ impl WebViewFetcher for MockWebView {
             cookies: vec![StoredCookie {
                 name: "cf_clearance".into(),
                 value: "passed_token".into(),
-                domain: host,
+                domain: url.host_str().expect("fixture host").into(),
                 path: "/".into(),
-                secure: false,
+                secure: true,
                 expires_at_unix: None,
             }],
         })
@@ -709,15 +717,22 @@ fn executes_real_compiled_wasm_against_live_http_server() {
         matches!(&gated[0], ChapterPageContent::Text { text } if text == "Unlocked by session cookie.")
     );
 
-    // 8. Native WebView fallback + harvested `cf_clearance` cookie merged into Rust cookie jar
-    let csr = host
+    // 8. A loopback HTTP grant for the transport cannot authorize a browser.
+    let denied = host
         .chapter_content(&wasm, "/chapter/csr-challenge", &mut ctx)
+        .expect_err("insecure WebView handoff");
+    assert_eq!(denied, "source.permission");
+    assert!(omnira_source_host::webview::find_webview_required(&denied).is_none());
+    let mut browser = browser_context();
+    let csr = host
+        .chapter_content(&wasm, "/chapter/csr-challenge", &mut browser)
         .expect("webview chapter");
     assert!(
         matches!(&csr[0], ChapterPageContent::Text { text } if text == "Rendered via native WebView.")
     );
-    let target_url = url::Url::parse(&format!("{}/chapter/1", server.base_url)).expect("url");
-    let cookie_hdr = ctx
+    let target_url = url::Url::parse(&format!("{BROWSER_ORIGIN}/chapter/1")).expect("url");
+    assert!(ctx.cookies.cookie_header(&target_url).is_none());
+    let cookie_hdr = browser
         .cookies
         .cookie_header(&target_url)
         .expect("cookie header");
@@ -1187,10 +1202,7 @@ fn webview_challenge_cache_round_trip_serves_solved_page() {
     let wasm = load_fixture_wasm();
     let cache = Arc::new(WebViewChallengeCache::default());
     let host = WasmSourceHost::new(Arc::new(UreqTransport::new()), cache.clone());
-    let server = LocalTestServer::start();
-    let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![server.base_url.clone()]));
-    ctx.settings
-        .insert("base_url".into(), server.base_url.clone());
+    let mut ctx = browser_context();
 
     // 1. First attempt fails with the structured challenge marker naming the URL.
     let error = host
@@ -1198,8 +1210,9 @@ fn webview_challenge_cache_round_trip_serves_solved_page() {
         .expect_err("challenge required before WebView solve");
     let request = omnira_source_host::webview::find_webview_required(&error)
         .expect("structured WebView request in host error");
-    let url = format!("{}/chapter/csr-challenge", server.base_url);
+    let url = format!("{BROWSER_ORIGIN}/chapter/csr-challenge");
     assert_eq!(request.url, url);
+    assert!(omnira_source_host::webview::webview_read_scope(&error).is_some());
 
     // 2. UI solves the challenge and stores the rendered HTML + harvested cookies.
     cache.store(
@@ -1215,9 +1228,9 @@ fn webview_challenge_cache_round_trip_serves_solved_page() {
             cookies: vec![StoredCookie {
                 name: "cf_clearance".into(),
                 value: "solved_token".into(),
-                domain: "127.0.0.1".into(),
+                domain: "publisher.test".into(),
                 path: "/".into(),
-                secure: false,
+                secure: true,
                 expires_at_unix: None,
             }],
         },
@@ -1230,7 +1243,7 @@ fn webview_challenge_cache_round_trip_serves_solved_page() {
     assert!(
         matches!(&content[0], ChapterPageContent::Text { text } if text == "Solved in native WebView.")
     );
-    let target = url::Url::parse(&format!("{}/chapter/1", server.base_url)).expect("url");
+    let target = url::Url::parse(&format!("{BROWSER_ORIGIN}/chapter/1")).expect("url");
     let cookie_hdr = ctx
         .cookies
         .cookie_header(&target)

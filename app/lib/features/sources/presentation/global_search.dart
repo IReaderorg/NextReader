@@ -339,12 +339,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
         key: ObjectKey(feed),
         layout: ShelfLayout.list,
         columns: 0,
-        header: Column(
-          children: [
-            controls,
-            _sourceHeader(selected, feed),
-          ],
-        ),
+        header: Column(children: [controls, _sourceHeader(selected, feed)]),
         itemCount: feed.matches.length,
         itemBuilder: (_, i, layout) => _tile(feed.matches[i], layout),
         footer: _footer(selected, feed),
