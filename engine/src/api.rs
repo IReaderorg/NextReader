@@ -2560,11 +2560,17 @@ pub fn wasm_source_play_video(
     approved_host: String,
     consent: bool,
 ) -> Result<String, String> {
-    let _ = (approved_host, consent);
+    if !consent {
+        return Err("video.permission".into());
+    }
     let started = std::time::Instant::now();
     let result =
-        wasm_sources::video::select(&dir, &selection, &book_url, &choice_id)
-            .and_then(crate::data::video_playback::open);
+        wasm_sources::video::select(&dir, &selection, &book_url, &choice_id).and_then(|asset| {
+            if approved_host.is_empty() || asset.quality().host != approved_host {
+                return Err("video.stale".into());
+            }
+            crate::data::video_playback::open(asset)
+        });
     wasm_sources::health::record(
         &dir,
         &selection.source_id,

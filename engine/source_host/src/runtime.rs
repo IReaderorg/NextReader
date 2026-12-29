@@ -28,9 +28,14 @@ use wasmi::{Caller, Config, Engine, Linker, Module, ResourceLimiter, Store};
 
 mod playback;
 mod projection;
+mod snapshot;
 pub use omnira_source_sdk::content::{PlaybackContext, PlaybackExchange};
 pub use playback::PlaybackSession;
+pub use snapshot::PlaybackIndexSnapshot;
 mod variants;
+
+#[cfg(test)]
+mod cover_tests;
 
 const MAX_CACHED_MODULES: usize = 32;
 const MAX_WASM_BYTES: usize = 8 * 1024 * 1024;
@@ -115,6 +120,20 @@ fn guest_error(message: &str, policy: &NetworkPolicy) -> String {
         return webview_required_error(&request);
     }
     guest_code(message).into()
+}
+
+fn retain_catalog_covers(response: &mut SourceResponse, policy: &NetworkPolicy) {
+    match response {
+        SourceResponse::BookPage { page } => {
+            for book in &mut page.books {
+                crate::discovery::retain_cover(&mut book.cover_url, policy);
+            }
+        }
+        SourceResponse::BookDetails { details } => {
+            crate::discovery::retain_cover(&mut details.cover_url, policy);
+        }
+        _ => {}
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -227,6 +246,21 @@ pub struct SourceContext {
 }
 
 impl SourceContext {
+    fn fetch(
+        &mut self,
+        req: &HostHttpRequest,
+        transport: &dyn HttpTransport,
+        started_at: Instant,
+    ) -> Result<omnira_source_sdk::protocol::HostHttpResponse, String> {
+        HttpBroker::new(transport, &self.policy, &mut self.cookies)
+            .with_limits(
+                self.limits.deadline.saturating_sub(started_at.elapsed()),
+                self.limits.max_response_bytes,
+                self.limits.max_redirects,
+            )
+            .execute(req)
+    }
+
     fn check_alive(&self, started_at: Instant) -> Result<(), String> {
         if self.cancelled.load(Ordering::Relaxed) {
             return Err("source.cancelled".into());
@@ -386,6 +420,7 @@ pub struct WasmSourceHost {
     access: Option<Arc<dyn http::Access>>,
     schedule: Arc<http::Schedule>,
     source_id: Option<Arc<str>>,
+    index_page: Option<snapshot::Page>,
 }
 
 impl Default for WasmSourceHost {
@@ -410,6 +445,7 @@ impl WasmSourceHost {
             access: None,
             schedule: Arc::new(http::Schedule::default()),
             source_id: None,
+            index_page: None,
         }
     }
 
@@ -771,7 +807,7 @@ impl WasmSourceHost {
             ctx.http_cache.bind_owner(id, &digest)?;
             self.invoke_active(&module, Some(&digest), &command, ctx, MAX_REPLY_BYTES)?
         };
-        discovery::checked_response(&bytes, request, &ctx.policy)
+        discovery::checked_response(&bytes, request, &ctx.policy, features.optional_covers())
     }
 
     /// One explicitly selected delta. The caller commits the resulting cursor
@@ -839,11 +875,14 @@ impl WasmSourceHost {
         // All ABI 1 entry points, including raw Module and prepared handles,
         // pass here. A cache miss requires an offline review. Recheck the
         // selection and current grants even when returning an empty list.
-        if self
-            .cached_contract(digest)
-            .is_none_or(|contract| contract.extractor_only)
-            && self.review(module, ctx, digest)?.1.extractor_only()
-        {
+        let (extractor_only, optional_covers) = match self.cached_contract(digest) {
+            Some(contract) if !contract.extractor_only => (false, contract.optional_covers),
+            _ => {
+                let (_, features) = self.review(module, ctx, digest)?;
+                (features.extractor_only(), features.optional_covers())
+            }
+        };
+        if extractor_only {
             return match request {
                 SourceRequest::Listings => Ok(SourceResponse::Listings {
                     listings: Vec::new(),
@@ -855,13 +894,16 @@ impl WasmSourceHost {
             };
         }
         let bytes = self.invoke_active(module, digest, request, ctx, MAX_GUEST_PAYLOAD)?;
-        let response: SourceResponse =
+        let mut response: SourceResponse =
             serde_json::from_slice(&bytes).map_err(|_| INVALID_RESPONSE)?;
         if let SourceResponse::Error { message } = response {
             if message == "source.unsupported" && self.source_id.is_none() {
                 return Err(self.bare_error(module, digest, ctx));
             }
             return Err(guest_error(&message, &ctx.policy));
+        }
+        if optional_covers {
+            retain_catalog_covers(&mut response, &ctx.policy);
         }
         Ok(response)
     }
@@ -1716,7 +1758,7 @@ fn register_host_imports(
                 }
                 // Consume even on malformed requests. Never carry a selection
                 // into a different call after an error or another operation.
-                let projection = caller.data_mut().projection.take();
+                let mut projection = caller.data_mut().projection.take();
                 if caller.data().ctx.cancelled.load(Ordering::Relaxed) {
                     return http_error(&mut caller, "source.cancelled");
                 }
@@ -1756,13 +1798,15 @@ fn register_host_imports(
                     }
                     ("utility", Some(1)) if route.name == "json_projection" => {
                         let state = caller.data_mut();
-                        if !state
+                        let Some(version) = state
                             .http_contract()
-                            .is_ok_and(|c| c.json_projection && !c.enabled)
-                        {
+                            .ok()
+                            .filter(|c| !c.enabled)
+                            .and_then(|c| c.json_projection)
+                        else {
                             return http_error(&mut caller, "source.permission");
-                        }
-                        let answer = projection::Fields::parse(&req_bytes).map(|fields| {
+                        };
+                        let answer = projection::Fields::parse(&req_bytes, version).map(|fields| {
                             state.projection = Some(fields);
                             true
                         });
@@ -1815,26 +1859,20 @@ fn register_host_imports(
                             ));
                         }
                         state.requests_made += 1;
-                        let remaining = state
-                            .ctx
-                            .limits
-                            .deadline
-                            .saturating_sub(state.started_at.elapsed());
-                        let max_bytes = state.ctx.limits.max_response_bytes;
-                        let max_redirects = state.ctx.limits.max_redirects;
-                        let resp = {
-                            let mut broker = HttpBroker::new(
+                        // Only reviewed, anonymous projected index requests
+                        // can reuse a read. They still consume the page budget.
+                        if let Some(page) = &state.host.index_page
+                            && let Some(fields) = projection.take()
+                        {
+                            return page.read(
+                                state.ctx,
+                                state.started_at,
                                 state.transport,
-                                &state.ctx.policy,
-                                &mut state.ctx.cookies,
-                            )
-                            .with_limits(
-                                remaining,
-                                max_bytes,
-                                max_redirects,
+                                &req,
+                                &fields,
                             );
-                            broker.execute(&req)?
-                        };
+                        }
+                        let resp = state.ctx.fetch(&req, state.transport, state.started_at)?;
                         // A login or a redirect can rotate the cookie jar. A
                         // cached handshake must never stand in for signing in.
                         if !state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)? {

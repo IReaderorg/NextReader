@@ -133,6 +133,17 @@ fn public(raw: &str, policy: &NetworkPolicy, cover: bool) -> Result<(), String> 
     Ok(())
 }
 
+/// A public cover is only a suggestion. Check the *current* grant without
+/// DNS or HTTP and never turn a denied image into a catalog request.
+pub(crate) fn retain_cover(cover: &mut Option<String>, policy: &NetworkPolicy) {
+    if cover
+        .as_deref()
+        .is_some_and(|url| public(url, policy, true).is_err())
+    {
+        *cover = None;
+    }
+}
+
 fn declared(key: &str, values: &[Choice]) -> bool {
     values.iter().any(|choice| choice.key == key)
 }
@@ -204,10 +215,11 @@ pub(super) fn query(s: &Schema, q: &Query, policy: &NetworkPolicy) -> Result<(),
 }
 
 pub(super) fn page(
-    page: &Page,
+    page: &mut Page,
     schema: &Schema,
     query: &Query,
     policy: &NetworkPolicy,
+    optional_covers: bool,
 ) -> Result<(), String> {
     let kind = section(schema, &query.section).ok_or(INPUT)?;
     if page.suggestions.len() > 16 {
@@ -231,7 +243,7 @@ pub(super) fn page(
         }
     }
     let mut keys = HashSet::new();
-    for item in &page.items {
+    for item in &mut page.items {
         if !opaque(&item.key, 256)
             || !keys.insert(&item.key)
             || !WORKS.contains(&item.kind.as_str())
@@ -260,7 +272,9 @@ pub(super) fn page(
             }
             public(url, policy, false)?;
         }
-        if let Some(url) = &item.cover_url {
+        if optional_covers {
+            retain_cover(&mut item.cover_url, policy);
+        } else if let Some(url) = &item.cover_url {
             public(url, policy, true)?;
         }
     }

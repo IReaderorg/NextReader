@@ -40,15 +40,17 @@ impl Review {
         self.pending.as_ref().map(|(origin, _)| origin.as_str())
     }
 
-    fn allow(&mut self, origin: String, _offer: bool) -> Result<(), String> {
+    fn allow(&mut self, origin: String, offer: bool) -> Result<(), String> {
         if let Some((_, granted)) = self.decisions.iter().find(|(key, _)| *key == origin) {
             return if *granted { Ok(()) } else { Err(DENIED.into()) };
         }
-        if self.decisions.len() >= MAX_DECISIONS {
-            return Err(LIMIT.into());
+        if offer && self.pending().is_none() {
+            if self.decisions.len() >= MAX_DECISIONS {
+                return Err(LIMIT.into());
+            }
+            self.pending = Some((origin, Instant::now()));
         }
-        self.decisions.push((origin, true));
-        Ok(())
+        Err(DENIED.into())
     }
 
     fn decide(&mut self, expected: &str, approved: bool) -> Result<(), String> {

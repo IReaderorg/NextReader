@@ -12,7 +12,7 @@ use super::{
 use omnira_source_host::{
     content,
     repository::approve_manifest_origins,
-    runtime::{PlaybackAccess, PlaybackSession},
+    runtime::{PlaybackAccess, PlaybackIndexSnapshot, PlaybackSession},
 };
 use omnira_source_sdk::{
     content::{PlaybackContext, PlaybackExchange},
@@ -336,7 +336,7 @@ impl Grant {
         request: &content::Request,
         cancelled: Arc<AtomicBool>,
     ) -> Result<content::Response, String> {
-        self.resolve_page(wasm, request, cancelled, false, None)
+        self.resolve_page(wasm, request, cancelled, None, None)
     }
 
     pub(super) fn selected_page_until(
@@ -346,7 +346,7 @@ impl Grant {
         cancelled: Arc<AtomicBool>,
         deadline: Instant,
     ) -> Result<content::Response, String> {
-        self.resolve_page(wasm, request, cancelled, false, Some(deadline))
+        self.resolve_page(wasm, request, cancelled, None, Some(deadline))
     }
 
     pub fn playback_index_page(
@@ -354,8 +354,10 @@ impl Grant {
         wasm: &[u8],
         request: &content::Request,
         cancelled: Arc<AtomicBool>,
+        snapshot: &mut PlaybackIndexSnapshot,
+        deadline: Instant,
     ) -> Result<content::Response, String> {
-        self.resolve_page(wasm, request, cancelled, true, None)
+        self.resolve_page(wasm, request, cancelled, Some(snapshot), Some(deadline))
     }
 
     fn resolve_page(
@@ -363,7 +365,7 @@ impl Grant {
         wasm: &[u8],
         request: &content::Request,
         cancelled: Arc<AtomicBool>,
-        playback_index: bool,
+        playback_index: Option<&mut PlaybackIndexSnapshot>,
         deadline: Option<Instant>,
     ) -> Result<content::Response, String> {
         self.current()?;
@@ -382,14 +384,14 @@ impl Grant {
         let started = Instant::now();
         cap_resolution(&mut ctx, deadline, started)?;
         let result = match (&self.playback, playback_index) {
-            (Playback::Index { services, .. }, true) if !services.is_empty() => {
+            (Playback::Index { services, .. }, Some(snapshot)) => {
                 let names: Vec<_> = services
                     .iter()
                     .map(|s| (s.slot, s.origin.as_str()))
                     .collect();
-                runtime.resolve_playback_service(wasm, request, &ctx, PlaybackAccess::Index(&names))
+                runtime.resolve_index_page(wasm, request, &mut ctx, &names, snapshot)
             }
-            (Playback::Selected(service), false) => runtime.resolve_playback_service(
+            (Playback::Selected(service), None) => runtime.resolve_playback_service(
                 wasm,
                 request,
                 &ctx,
@@ -405,7 +407,7 @@ impl Grant {
                     exchange,
                     session,
                 },
-                false,
+                None,
             ) => {
                 let [site] = self.policy.approved_origins.as_slice() else {
                     return Err(DENIED.into());
@@ -450,7 +452,7 @@ impl Grant {
                 session.set(selected).map_err(|_| STALE)?;
                 Ok(response)
             }
-            (Playback::Provider { title, .. }, false) => runtime.resolve_playback_service(
+            (Playback::Provider { title, .. }, None) => runtime.resolve_playback_service(
                 wasm,
                 request,
                 &ctx,
@@ -458,12 +460,13 @@ impl Grant {
                     title: title.as_deref(),
                 },
             ),
-            (Playback::Selected(_) | Playback::Provider { .. }, true) | (Playback::Media(_), _) => {
-                Err(DENIED.into())
+            (Playback::Selected(_) | Playback::Provider { .. }, Some(_))
+            | (Playback::Media(_), _) => Err(DENIED.into()),
+            (_, Some(snapshot)) => {
+                runtime.resolve_index_page(wasm, request, &mut ctx, &[], snapshot)
             }
-            (_, true) => runtime.resolve_playback_index(wasm, request, &mut ctx),
-            (_, false) if online => runtime.resolve_content(wasm, request, &mut ctx),
-            (_, false) => runtime.content(wasm, request, &ctx),
+            (_, None) if online => runtime.resolve_content(wasm, request, &mut ctx),
+            (_, None) => runtime.content(wasm, request, &ctx),
         };
         if ctx.cancelled.load(Ordering::Acquire) {
             return Err("source.cancelled".into());

@@ -171,7 +171,7 @@ impl Playback {
                     && !url.path().contains("//")
                     && url.path().bytes().all(|b| {
                         b.is_ascii_alphanumeric()
-                            || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~' | b':')
+                            || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~' | b':' | b'(' | b')')
                     })
             }
         }
@@ -418,7 +418,13 @@ mod tests {
                 .headers
                 .is_empty()
         );
+        for path in ["shows/Example_(TV)/Episode_3", "films/Example_(Movie)"] {
+            let address = format!("{origin}/{path}");
+            assert!(send(200, &address, "GET", &[], None).is_ok());
+        }
         for raw in [
+            "https://resolver.test/(TV)%2fsecret",
+            "https://resolver.test/(Movie)//other.test/",
             "https://resolver.test.other.test/",
             "http://resolver.test/api",
             "https://user:secret@resolver.test/api",

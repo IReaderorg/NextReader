@@ -15,6 +15,9 @@ pub const PLAYBACK_PROVIDERS: &str = "source.playback_providers";
 pub const EXTRACTOR_ROUTING: &str = "host.extractor_routing";
 pub const PLAYBACK_CONTEXT: &str = "host.playback_context";
 pub const PLAYBACK_EXCHANGE: &str = "host.playback_exchange";
+/// Public poster suggestions may be omitted independently of a work.
+/// Negotiation does not declare, disclose or grant any origins.
+pub const COVER_ORIGINS: &str = "host.cover_origins";
 
 /// Exact contracts implemented by this host. A later version can coexist
 /// with the same operation at version 1 while older guests still use it.
@@ -34,7 +37,9 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     ("host.chapter_html", 1),
     ("host.html_rows", 1),
     ("host.json_projection", 1),
+    ("host.json_projection", 2),
     ("host.pagination", 1),
+    (COVER_ORIGINS, 1),
     ("host.dates", 1),
     ("host.html", 1),
     ("host.settings", 1),
@@ -128,6 +133,12 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
 }
 
 impl Negotiation {
+    pub(crate) fn optional_covers(&self) -> bool {
+        self.enabled
+            .iter()
+            .any(|entry| entry.id == COVER_ORIGINS && entry.version == 1)
+    }
+
     /// An explicit restriction on catalog operations. This role grants no
     /// authority to resolve a reference, open a connection or reuse a session.
     pub fn extractor_only(&self) -> bool {

@@ -1,6 +1,7 @@
 //! Optional source.discovery v1. The schema is always read without a session.
 //! A query uses identifiers declared by the same guest and an approved context.
 mod validation;
+pub(crate) use validation::retain_cover;
 
 use crate::{
     content::{rows, strings},
@@ -248,6 +249,7 @@ pub(crate) fn checked_response(
     bytes: &[u8],
     request: &Request,
     policy: &NetworkPolicy,
+    optional_covers: bool,
 ) -> Result<Response, String> {
     if bytes.len() > MAX_REPLY_BYTES {
         return Err(LIMIT.into());
@@ -271,9 +273,9 @@ pub(crate) fn checked_response(
             validation::schema(&schema)?;
             Ok(Response::Schema(schema))
         }
-        (None, Some(page), Some(schema), Some(query)) => {
+        (None, Some(mut page), Some(schema), Some(query)) => {
             validation::query(schema, query, policy)?;
-            validation::page(&page, schema, query, policy)?;
+            validation::page(&mut page, schema, query, policy, optional_covers)?;
             Ok(Response::Page(page))
         }
         _ => Err(INVALID.into()),

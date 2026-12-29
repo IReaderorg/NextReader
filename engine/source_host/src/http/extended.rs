@@ -94,7 +94,8 @@ pub(crate) struct Contract {
     pub extractor_only: bool,
     pub isolated_browser: bool,
     pagination: bool,
-    pub json_projection: bool,
+    pub json_projection: Option<u32>,
+    pub optional_covers: bool,
     writes: bool,
     cookies: bool,
     csrf: bool,
@@ -123,7 +124,10 @@ impl Contract {
         Self {
             enabled: supports("host.http", 2),
             pagination: supports("host.pagination", 1),
-            json_projection: supports("host.json_projection", 1),
+            json_projection: [1, 2]
+                .into_iter()
+                .find(|v| supports("host.json_projection", *v)),
+            optional_covers: features.optional_covers(),
             extractor_only: features.extractor_only(),
             isolated_browser: features
                 .enabled

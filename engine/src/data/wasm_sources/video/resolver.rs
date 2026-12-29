@@ -7,10 +7,16 @@ use super::{
 use crate::domain::video::{
     VideoCatalog, VideoEpisode, VideoQualityPage, VideoResolutionRequest, VideoResolutionReview,
 };
+use flate2::{Compression, Decompress, FlushDecompress, Status, write::ZlibEncoder};
 use omnira_source_host::content::{Request, Work};
-use omnira_source_host::{content::Response, runtime::PlaybackSession};
+use omnira_source_host::{
+    content::Response,
+    runtime::{PlaybackIndexSnapshot, PlaybackSession},
+};
+use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,
+    io::{self, Write},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -20,13 +26,29 @@ use std::{
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const TTL: Duration = Duration::from_secs(10 * 60);
+const INDEX_TIMEOUT: Duration = Duration::from_secs(12);
+
+#[derive(Clone)]
+enum Payload {
+    Resolution(Arc<[u8]>),
+    Catalog(Arc<Catalog>),
+}
+
+impl Payload {
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Resolution(bytes) => bytes.len(),
+            Self::Catalog(index) => index.bytes(),
+        }
+    }
+}
 
 #[derive(Clone)]
 struct Cached {
     binding: String,
     key: String,
     when: Instant,
-    bytes: Arc<[u8]>,
+    payload: Payload,
     session: Option<PlaybackSession>,
 }
 
@@ -48,7 +70,10 @@ fn cached(key: &str, provider: &Grant) -> Result<Option<Response>, String> {
     let Some(page) = cached_page(key)? else {
         return Ok(None);
     };
-    let response: Response = serde_json::from_slice(&page.bytes).map_err(|_| INVALID)?;
+    let Payload::Resolution(bytes) = page.payload else {
+        return Err(INVALID.into());
+    };
+    let response: Response = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
     // A page can outlive a short-lived URL. A valid sibling remains
     // selectable, while a fully expired page needs a new approved lookup.
     let now = std::time::SystemTime::now()
@@ -71,14 +96,15 @@ fn cached(key: &str, provider: &Grant) -> Result<Option<Response>, String> {
     Ok(Some(response))
 }
 
-fn remember_bytes(
+fn remember(
     binding: &str,
     key: String,
-    bytes: Arc<[u8]>,
+    payload: Payload,
     session: Option<PlaybackSession>,
     cancelled: &AtomicBool,
 ) -> Result<(), String> {
-    if bytes.len() > MAX_BYTES {
+    let size = payload.bytes();
+    if size > MAX_BYTES || matches!(&payload, Payload::Catalog(_)) && size > CATALOG_BYTES {
         return Err(LIMIT.into());
     }
     let mut pages = PAGES.lock().map_err(|_| STALE)?;
@@ -88,15 +114,15 @@ fn remember_bytes(
         return Err("source.cancelled".into());
     }
     pages.retain(|entry| entry.when.elapsed() < TTL && entry.key != key);
-    let mut bytes_used = bytes.len() + pages.iter().map(|p| p.bytes.len()).sum::<usize>();
+    let mut bytes_used = size + pages.iter().map(|p| p.payload.bytes()).sum::<usize>();
     while pages.len() >= 24 || bytes_used > MAX_BYTES {
-        bytes_used -= pages.pop_front().ok_or(LIMIT)?.bytes.len();
+        bytes_used -= pages.pop_front().ok_or(LIMIT)?.payload.bytes();
     }
     pages.push_back(Cached {
         binding: binding.into(),
         key,
         when: Instant::now(),
-        bytes,
+        payload,
         session,
     });
     Ok(())
@@ -118,7 +144,7 @@ pub(super) enum Lookup {
         token: String,
         started: Instant,
         cancelled: Arc<AtomicBool>,
-        pending: Option<Arc<[u8]>>,
+        pending: Option<Box<Catalog>>,
     },
     Review(Option<VideoResolutionReview>),
     Approved {
@@ -129,40 +155,243 @@ pub(super) enum Lookup {
     },
 }
 
-/// Cache an index as a single unit. A cancelled request never exposes a
-/// partial set of episodes or mixes pages from two server revisions.
-pub(super) struct CatalogPages {
-    pub fingerprint: String,
-    pub pages: std::vec::IntoIter<Response>,
+// Only an explicitly reviewed online catalog gets this larger projection.
+// Each independent extractor and the legacy offline projection stay small.
+pub(super) const INDEX_PAGES: usize = 32;
+pub(super) const INDEX_EPISODES: usize = 4096;
+pub(super) const INDEX_CHOICES: usize = INDEX_EPISODES * 6;
+const CATALOG_BYTES: usize = MAX_BYTES / 2;
+const EXPANDED_BYTES: usize = 32 * 1024 * 1024;
+
+// Bound generated JSON while serializing. This also limits expansion when
+// several quality choices duplicate subtitle labels in the UI projection.
+struct Bounded<W> {
+    inner: W,
+    remaining: usize,
 }
 
-const CATALOG_BYTES: usize = MAX_BYTES / 2;
+impl<W: Write> Write for Bounded<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.len() > self.remaining {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+        let written = self.inner.write(buf)?;
+        self.remaining -= written;
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+// Only host-generated, already validated pages enter this in-memory format.
+// A selection never expands the entire catalog or a guest-provided archive.
+struct PackedPage {
+    data: Box<[u8]>,
+    length: usize,
+}
+
+impl PackedPage {
+    fn encode(raw: &[u8]) -> Result<Self, String> {
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+        encoder.write_all(raw).map_err(|_| LIMIT)?;
+        let data = encoder.finish().map_err(|_| LIMIT)?;
+        Ok(Self {
+            data: data.into_boxed_slice(),
+            length: raw.len(),
+        })
+    }
+
+    fn decode(&self) -> Result<Response, String> {
+        if self.length > CATALOG_BYTES || self.data.len() > CATALOG_BYTES {
+            return Err(LIMIT.into());
+        }
+        // Leave a single spare byte so the decoder can consume the trailer.
+        let mut raw = vec![0; self.length + 1];
+        let mut decoder = Decompress::new(true);
+        let status = decoder
+            .decompress(&self.data, &mut raw, FlushDecompress::Finish)
+            .map_err(|_| INVALID)?;
+        if status != Status::StreamEnd
+            || decoder.total_in() != self.data.len() as u64
+            || decoder.total_out() != self.length as u64
+        {
+            return Err(INVALID.into());
+        }
+        serde_json::from_slice(&raw[..self.length]).map_err(|_| INVALID.into())
+    }
+}
+
+struct Locator {
+    id: [u8; 32],
+    page: u8,
+    last_episode: bool,
+}
+
+// Store the entire generated identifier without allocating a String for
+// every server. The public selection and its equality checks stay unchanged.
+fn choice_bytes(id: &str) -> Result<[u8; 32], String> {
+    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(INVALID.into());
+    }
+    let mut bytes = [0; 32];
+    for (at, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&id[2 * at..2 * at + 2], 16).map_err(|_| INVALID)?;
+    }
+    Ok(bytes)
+}
+
+/// Published atomically after the complete cursor chain, projection and
+/// duplicate checks succeed. Only visible choices are addressable.
+pub(super) struct Catalog {
+    fingerprint: String,
+    pages: Arc<[PackedPage]>,
+    locations: Vec<Locator>,
+    visible: Vec<u8>,
+    output_remaining: usize,
+}
+
+impl Catalog {
+    fn bytes(&self) -> usize {
+        size_of::<Self>()
+            + self.fingerprint.capacity()
+            + self.locations.capacity() * size_of::<Locator>()
+            + self.visible.capacity()
+            + self
+                .pages
+                .iter()
+                .map(|p| size_of::<PackedPage>() + p.data.len())
+                .sum::<usize>()
+    }
+
+    fn record(&mut self, page: usize, episodes: &[VideoEpisode]) -> Result<(), String> {
+        if episodes.is_empty() {
+            return Ok(());
+        }
+        let mut output = Bounded {
+            inner: io::sink(),
+            remaining: self.output_remaining,
+        };
+        serde_json::to_writer(&mut output, episodes).map_err(|_| LIMIT)?;
+        self.output_remaining = output.remaining;
+        let page = u8::try_from(page).map_err(|_| LIMIT)?;
+        self.visible.push(page);
+        for (i, episode) in episodes.iter().enumerate() {
+            for choice in &episode.choices {
+                if self.locations.len() >= INDEX_CHOICES {
+                    return Err(LIMIT.into());
+                }
+                self.locations.push(Locator {
+                    id: choice_bytes(&choice.id)?,
+                    page,
+                    last_episode: i + 1 == episodes.len(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(&mut self) -> Result<(), String> {
+        self.locations.sort_unstable_by_key(|entry| entry.id);
+        if self
+            .locations
+            .windows(2)
+            .any(|pair| pair[0].id == pair[1].id)
+        {
+            return Err(INVALID.into());
+        }
+        self.locations.shrink_to_fit();
+        if self.bytes() > CATALOG_BYTES {
+            return Err(LIMIT.into());
+        }
+        Ok(())
+    }
+
+    fn open(&self, selected: Option<&str>) -> Result<CatalogPages, String> {
+        let order = if let Some(id) = selected {
+            // A resolved choice appends its own 64-byte rendition key.
+            if !matches!(id.len(), 64 | 128) || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(INVALID.into());
+            }
+            let parent = choice_bytes(&id[..64])?;
+            let at = self
+                .locations
+                .binary_search_by_key(&parent, |entry| entry.id)
+                .map_err(|_| STALE)?;
+            let row = &self.locations[at];
+            let mut order = vec![usize::from(row.page)];
+            // The shelf displays the following visible episode, even when
+            // a page boundary separates it from the selected rendition.
+            if row.last_episode
+                && let Some(next) = self.visible.iter().find(|&&p| p > row.page)
+            {
+                order.push(usize::from(*next));
+            }
+            order
+        } else {
+            (0..self.pages.len()).collect()
+        };
+        Ok(CatalogPages {
+            fingerprint: self.fingerprint.clone(),
+            pages: Arc::clone(&self.pages),
+            order: order.into_iter(),
+        })
+    }
+}
+
+pub(super) struct CatalogPages {
+    pub fingerprint: String,
+    pages: Arc<[PackedPage]>,
+    order: std::vec::IntoIter<usize>,
+}
+
+impl CatalogPages {
+    pub(super) fn next(&mut self) -> Result<Response, String> {
+        let at = self.order.next().ok_or(INVALID)?;
+        self.pages.get(at).ok_or(INVALID)?.decode()
+    }
+
+    pub(super) fn done(&self) -> bool {
+        self.order.as_slice().is_empty()
+    }
+}
 
 fn index_pages(
-    grant: &Grant,
-    wasm: &[u8],
     work: &Work,
     started: Instant,
-    cancelled: &Arc<AtomicBool>,
-) -> Result<(Vec<Response>, Arc<[u8]>), String> {
+    cancelled: &AtomicBool,
+    mut load: impl FnMut(&Request) -> Result<Response, String>,
+) -> Result<Catalog, String> {
     let mut pages = Vec::new();
-    let mut body = vec![b'['];
+    // Keep the original fingerprint over the exact JSON array. Cache storage
+    // and compression levels never change existing choice IDs.
+    let mut digest = Sha256::new();
+    digest.update(b"[");
+    let mut expanded = EXPANDED_BYTES;
+    let mut packed = CATALOG_BYTES;
+    let mut parts = std::collections::HashSet::new();
     let mut request = Request {
         work_key: work.key.clone(),
         ..Default::default()
     };
     let audio = matches!(work.kind.as_str(), "audiobook" | "podcast");
     let mut seen = std::collections::HashSet::new();
-    for _ in 0..4 {
+    for _ in 0..INDEX_PAGES {
         if cancelled.load(Ordering::Acquire) {
             return Err("source.cancelled".into());
         }
-        // Each anonymous invocation is capped at twelve seconds. Keep room
-        // for its whole deadline inside the twenty-four second operation.
-        if started.elapsed() > Duration::from_secs(12) {
+        // Keep the original invocation and total deadlines.
+        if started.elapsed() >= INDEX_TIMEOUT {
             return Err("source.timeout".into());
         }
-        let page = grant.playback_index_page(wasm, &request, Arc::clone(cancelled))?;
+        let page = load(&request)?;
+        if cancelled.load(Ordering::Acquire) {
+            return Err("source.cancelled".into());
+        }
+        if started.elapsed() >= INDEX_TIMEOUT {
+            return Err("source.timeout".into());
+        }
         if page.work.key != work.key
             || page.work.kind != work.kind
             || page.work.title != work.title
@@ -180,18 +409,40 @@ fn index_pages(
         {
             return Err(INVALID.into());
         }
-        if !pages.is_empty() {
-            body.push(b',');
-        }
-        serde_json::to_writer(&mut body, &page).map_err(|_| INVALID)?;
-        if body.len() >= CATALOG_BYTES {
+        if parts.len() + page.work.parts.len() > INDEX_EPISODES {
             return Err(LIMIT.into());
         }
-        request.cursor.clone_from(&page.next_cursor);
-        pages.push(page);
+        if page
+            .work
+            .parts
+            .iter()
+            .any(|part| !parts.insert(part.key.clone()))
+        {
+            return Err(INVALID.into());
+        }
+        let mut raw = Bounded {
+            inner: Vec::new(),
+            remaining: CATALOG_BYTES.min(expanded),
+        };
+        serde_json::to_writer(&mut raw, &page).map_err(|_| LIMIT)?;
+        expanded -= raw.inner.len();
+        if !pages.is_empty() {
+            digest.update(b",");
+        }
+        digest.update(&raw.inner);
+        let encoded = PackedPage::encode(&raw.inner)?;
+        packed = packed.checked_sub(encoded.data.len()).ok_or(LIMIT)?;
+        request.cursor = page.next_cursor;
+        pages.push(encoded);
         let Some(cursor) = &request.cursor else {
-            body.push(b']');
-            return Ok((pages, body.into()));
+            digest.update(b"]");
+            return Ok(Catalog {
+                fingerprint: crate::domain::hex_digest(&digest.finalize()),
+                pages: pages.into(),
+                locations: Vec::new(),
+                visible: Vec::new(),
+                output_remaining: EXPANDED_BYTES,
+            });
         };
         if !seen.insert(cursor.clone()) {
             return Err(INVALID.into());
@@ -206,6 +457,7 @@ impl Lookup {
         grant: &Grant,
         wasm: &[u8],
         work: &Work,
+        selected: Option<&str>,
     ) -> Result<Option<CatalogPages>, String> {
         let scope = digest(&(
             "playback-index/v1",
@@ -215,7 +467,7 @@ impl Lookup {
             &work.language,
         ))?;
         let key = authority(grant, grant, &scope)?;
-        let (pages, body) = match self {
+        let pages = match self {
             Self::CatalogPlan(review) => {
                 *review = Some((
                     VideoResolutionReview {
@@ -233,24 +485,54 @@ impl Lookup {
                 cancelled,
                 pending,
             } => {
-                if token.as_str() != key {
+                if token.as_str() != key || selected.is_some() {
                     return Err(STALE.into());
                 }
-                let (pages, body) = index_pages(grant, wasm, work, *started, cancelled)?;
-                *pending = Some(Arc::clone(&body));
-                (pages, body)
+                // One approved enumeration owns this read. Drop it before
+                // opening the catalog or retaining any resolver choices.
+                let index = {
+                    let mut snapshot = PlaybackIndexSnapshot::default();
+                    let deadline = *started + INDEX_TIMEOUT;
+                    index_pages(work, *started, cancelled, |request| {
+                        grant.playback_index_page(
+                            wasm,
+                            request,
+                            Arc::clone(cancelled),
+                            &mut snapshot,
+                            deadline,
+                        )
+                    })?
+                };
+                let pages = index.open(None)?;
+                *pending = Some(Box::new(index));
+                pages
             }
             _ => {
                 // A playback or quality selection cannot initiate a catalog request.
-                let body = cached_page(&key)?.ok_or(EXPIRED)?.bytes;
-                let pages = serde_json::from_slice::<Vec<Response>>(&body).map_err(|_| INVALID)?;
-                (pages, body)
+                let Payload::Catalog(index) = cached_page(&key)?.ok_or(EXPIRED)?.payload else {
+                    return Err(INVALID.into());
+                };
+                index.open(Some(selected.ok_or(STALE)?))?
             }
         };
-        Ok(Some(CatalogPages {
-            fingerprint: sha256_hex(&body),
-            pages: pages.into_iter(),
-        }))
+        Ok(Some(pages))
+    }
+
+    pub(super) fn record_episodes(
+        &mut self,
+        page: usize,
+        episodes: &[VideoEpisode],
+    ) -> Result<(), String> {
+        if let Self::CatalogFetch {
+            pending, cancelled, ..
+        } = self
+        {
+            if cancelled.load(Ordering::Acquire) {
+                return Err("source.cancelled".into());
+            }
+            pending.as_mut().ok_or(STALE)?.record(page, episodes)?;
+        }
+        Ok(())
     }
 
     /// Returns true if this call is only collecting the user's review.
@@ -332,10 +614,10 @@ impl Lookup {
         if cancelled.load(Ordering::Acquire) {
             return Err("source.cancelled".into());
         }
-        remember_bytes(
+        remember(
             &sha256_hex(owner.profile.as_bytes()),
             key,
-            serde_json::to_vec(&result).map_err(|_| INVALID)?.into(),
+            Payload::Resolution(serde_json::to_vec(&result).map_err(|_| INVALID)?.into()),
             provider.playback_session().cloned(),
             cancelled,
         )?;
@@ -389,9 +671,9 @@ pub fn fetch_catalog(
     book: &str,
     token: &str,
     operation: &str,
-    _consent: bool,
+    consent: bool,
 ) -> Result<Vec<VideoEpisode>, String> {
-    if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !consent || token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(DENIED.into());
     }
     let job = jobs::Job::start(dir, selection, operation)?;
@@ -404,7 +686,7 @@ pub fn fetch_catalog(
     };
     let (episodes, _) = resolve(dir, selection, book, None, None, &mut lookup)?;
     let Lookup::CatalogFetch {
-        pending: Some(body),
+        pending: Some(mut body),
         ..
     } = lookup
     else {
@@ -413,14 +695,15 @@ pub fn fetch_catalog(
     if episodes.is_empty() {
         return Err(super::UNSUPPORTED.into());
     }
+    body.finish()?;
     if started.elapsed() > Duration::from_secs(24) {
         return Err("source.timeout".into());
     }
     job.current()?;
-    remember_bytes(
+    remember(
         &sha256_hex(dir.as_bytes()),
         token.to_owned(),
-        body,
+        Payload::Catalog(body.into()),
         None,
         &job.0,
     )?;
@@ -449,7 +732,7 @@ pub fn fetch(
     dir: &str,
     selection: &WasmSourceSelection,
     request: VideoResolutionRequest,
-    _consent: bool,
+    consent: bool,
 ) -> Result<VideoQualityPage, String> {
     let VideoResolutionRequest {
         book_url,
@@ -458,7 +741,7 @@ pub fn fetch(
         token,
         operation_id,
     } = request;
-    if token.len() != 64 {
+    if !consent || token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(DENIED.into());
     }
     if !matches!(choice_id.len(), 64 | 128)
@@ -501,6 +784,177 @@ pub fn fetch(
 
 pub fn cancel(dir: &str, selection: &WasmSourceSelection, operation: &str) -> Result<(), String> {
     jobs::cancel(dir, selection, operation)
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+    use omnira_source_host::content::{Part, Segment, Track};
+
+    fn page(start: usize, count: usize, next_cursor: Option<String>) -> Response {
+        let mut work = Work {
+            key: "show".into(),
+            kind: "series".into(),
+            title: "Series".into(),
+            ..Default::default()
+        };
+        for episode in start..start + count {
+            let tracks = ["first", "second"].map(|server| Track {
+                key: server.into(),
+                label: server.into(),
+                kind: "video".into(),
+                deferred_key: Some(format!("links.v1.{server}.{episode}")),
+                ..Default::default()
+            });
+            work.parts.push(Part {
+                key: format!("e{episode}"),
+                title: format!("Episode {episode}"),
+                kind: "episode".into(),
+                segments: vec![Segment {
+                    key: "main".into(),
+                    kind: "video".into(),
+                    tracks: tracks.into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+        }
+        Response {
+            kind: "content".into(),
+            version: 1,
+            work,
+            next_cursor,
+        }
+    }
+
+    fn episode(id: &str) -> VideoEpisode {
+        serde_json::from_value(serde_json::json!({
+            "key":"e1", "title":"Episode 1", "choices":[{
+                "id":id, "label":"HD", "host":"video.test", "subtitles":[],
+                "audioOnly":false, "deferred":true, "adaptive":false,
+                "seekable":true, "castAllowed":false, "downloadAllowed":false
+            }]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn long_index_follows_all_cursors_and_reads_only_the_selected_and_next_visible_page() {
+        let work = page(0, 0, None).work;
+        let mut at = 0;
+        let mut catalog = index_pages(&work, Instant::now(), &AtomicBool::new(false), |request| {
+            assert_eq!(request.cursor, (at != 0).then(|| format!("part-{at}")));
+            let start = at;
+            at += 128;
+            Ok(page(start, 128, (at < 4096).then(|| format!("part-{at}"))))
+        })
+        .unwrap();
+        assert_eq!(at, 4096);
+        assert!(catalog.pages.iter().map(|p| p.length).sum::<usize>() > CATALOG_BYTES);
+        let (first, last, next) = ("a".repeat(64), "b".repeat(64), "c".repeat(64));
+        catalog
+            .record(29, &[episode(&first), episode(&last)])
+            .unwrap();
+        catalog.record(30, &[]).unwrap();
+        catalog.record(31, &[episode(&next)]).unwrap();
+        catalog.finish().unwrap();
+        assert!(catalog.bytes() <= CATALOG_BYTES);
+        let mut selected = catalog.open(Some(&first)).unwrap();
+        assert_eq!(selected.next().unwrap().work.parts[0].key, "e3712");
+        assert!(selected.done());
+        let mut selected = catalog.open(Some(&format!("{last}{first}"))).unwrap();
+        assert_eq!(selected.next().unwrap().work.parts[0].key, "e3712");
+        assert_eq!(selected.next().unwrap().work.parts[127].key, "e4095");
+        assert!(selected.done());
+        assert!(matches!(catalog.open(Some(&"d".repeat(64))), Err(err) if err == STALE));
+    }
+
+    #[test]
+    fn original_choice_fingerprint_survives_packing_and_duplicate_ids_are_rejected() {
+        let pages = [page(0, 2, Some("next".into())), page(2, 1, None)];
+        let mut catalog = index_pages(
+            &pages[0].work,
+            Instant::now(),
+            &AtomicBool::new(false),
+            |r| Ok(pages[usize::from(r.cursor.is_some())].clone()),
+        )
+        .unwrap();
+        assert_eq!(
+            catalog.fingerprint,
+            sha256_hex(&serde_json::to_vec(&pages).unwrap())
+        );
+        let id = "a".repeat(64);
+        catalog.record(0, &[episode(&id)]).unwrap();
+        catalog.record(1, &[episode(&id)]).unwrap();
+        assert_eq!(catalog.finish(), Err(INVALID.into()));
+    }
+
+    #[test]
+    fn repeated_cursors_excess_parts_and_cancellation_do_not_return_partial_catalogs() {
+        let work = page(0, 0, None).work;
+        let cancelled = AtomicBool::new(false);
+        let duplicate = index_pages(&work, Instant::now(), &cancelled, |req| {
+            Ok(page(
+                usize::from(req.cursor.is_some()),
+                1,
+                Some("again".into()),
+            ))
+        });
+        assert!(matches!(duplicate, Err(err) if err == INVALID));
+        let repeated_part = index_pages(&work, Instant::now(), &cancelled, |req| {
+            Ok(page(1, 1, req.cursor.is_none().then(|| "next".into())))
+        });
+        assert!(matches!(repeated_part, Err(err) if err == INVALID));
+        let mut count = 0;
+        let oversized = index_pages(&work, Instant::now(), &cancelled, |_| {
+            let start = count;
+            count += 256;
+            Ok(page(start, 256, Some(format!("part-{count}"))))
+        });
+        assert!(matches!(oversized, Err(err) if err == LIMIT));
+        cancelled.store(true, Ordering::Release);
+        let stopped = index_pages(&work, Instant::now(), &cancelled, |_| panic!("cancelled"));
+        assert!(matches!(stopped, Err(err) if err == "source.cancelled"));
+    }
+
+    #[test]
+    fn packed_pages_reject_overexpansion_and_trailing_data() {
+        let raw = serde_json::to_vec(&page(0, 1, None)).unwrap();
+        let mut packed = PackedPage::encode(&raw).unwrap();
+        packed.length = CATALOG_BYTES + 1;
+        assert!(matches!(packed.decode(), Err(err) if err == LIMIT));
+        packed.length = raw.len() - 1;
+        assert!(matches!(packed.decode(), Err(err) if err == INVALID));
+        packed.length = raw.len();
+        packed.data = [packed.data.as_ref(), &[0]].concat().into_boxed_slice();
+        assert!(matches!(packed.decode(), Err(err) if err == INVALID));
+    }
+
+    #[test]
+    fn catalog_and_rendition_tokens_never_replace_explicit_consent() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().to_str().unwrap();
+        let selection = WasmSourceSelection {
+            source_id: "synthetic".into(),
+            expected_sha256: "a".repeat(64),
+            expected_origins: vec!["https://source.test".into()],
+            expected_cover_origins: vec![],
+        };
+        let request = VideoResolutionRequest {
+            book_url: "https://source.test/show".into(),
+            choice_id: "b".repeat(64),
+            page: 0,
+            token: "c".repeat(64),
+            operation_id: "test".into(),
+        };
+        assert!(matches!(
+            fetch_catalog(dir, &selection, &request.book_url, &request.token, "test", false),
+            Err(err) if err == DENIED
+        ));
+        assert!(matches!(
+            fetch(dir, &selection, request, false), Err(err) if err == DENIED
+        ));
+    }
 }
 
 #[test]

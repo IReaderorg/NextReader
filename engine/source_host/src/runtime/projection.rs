@@ -10,14 +10,14 @@ const LIMIT: &str = "source.limit";
 const DENIED: &str = "source.permission";
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Fields {
     paths: Vec<String>,
 }
 
 impl Fields {
-    pub(super) fn parse(bytes: &[u8]) -> Result<Self, String> {
+    pub(super) fn parse(bytes: &[u8], version: u32) -> Result<Self, String> {
         #[derive(Deserialize)]
         struct Envelope {
             input: Fields,
@@ -28,7 +28,12 @@ impl Fields {
         let Self { paths } = serde_json::from_slice::<Envelope>(bytes)
             .map_err(|_| INVALID_RESPONSE)?
             .input;
-        if !(1..=16).contains(&paths.len()) {
+        let max_paths = match version {
+            1 => 16,
+            2 => 32,
+            _ => return Err(DENIED.into()),
+        };
+        if !(1..=max_paths).contains(&paths.len()) {
             return Err(LIMIT.into());
         }
         for path in &paths {
@@ -128,7 +133,20 @@ mod tests {
         Fields::parse(
             &serde_json::to_vec(&json!({"input":{"paths":paths}}))
                 .expect("serialize projection fixture"),
+            1,
         )
+    }
+
+    #[test]
+    fn wider_catalog_masks_require_the_version_two_contract() {
+        let selection = |count| {
+            serde_json::to_vec(&json!({"input":{"paths":vec!["episodes.name"; count]}})).unwrap()
+        };
+        assert!(Fields::parse(&selection(17), 1).is_err());
+        assert!(Fields::parse(&selection(32), 2).is_ok());
+        assert!(Fields::parse(&selection(33), 2).is_err());
+        assert!(Fields::parse(&selection(1), 0).is_err());
+        assert!(Fields::parse(&selection(1), 3).is_err());
     }
 
     fn response(body: &str) -> HostHttpResponse {

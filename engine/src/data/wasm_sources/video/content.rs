@@ -5,6 +5,7 @@ use super::{
     CaptionAccess, Grant, INVALID, LIMIT, STALE, UNSUPPORTED,
     broadcast::{self, Guide},
     caption_format, host,
+    resolver::{INDEX_CHOICES, INDEX_EPISODES, INDEX_PAGES},
 };
 use crate::domain::video::{
     VideoCue, VideoEpisode, VideoMarker, VideoQuality, VideoQualityPage, VideoTimeline,
@@ -86,18 +87,49 @@ fn timeline(segment: &Segment) -> Result<VideoTimeline, String> {
     Ok(result)
 }
 
-struct Caption {
+struct Caption<'a> {
     track: Subtitle,
+    title: Option<&'a str>,
     access: CaptionAccess,
     downloadable: bool,
 }
 
-fn subtitles(
-    segment: &Segment,
+fn caption_title(value: &str) -> Option<&str> {
+    ((1..=64).contains(&value.len())
+        && value == value.trim()
+        && value.chars().any(char::is_alphanumeric)
+        && value
+            .chars()
+            .all(|c| c.is_alphanumeric() || " -_()[]".contains(c)))
+    .then_some(value)
+}
+
+// Keep ordinary language labels exactly as before. Disambiguate only
+// same-language siblings, without exposing a URL, a filename or a track key.
+fn caption_labels(captions: &[Caption<'_>]) -> Vec<String> {
+    captions
+        .iter()
+        .map(|caption| {
+            let language = &caption.track.language;
+            if let Some(title) = caption.title
+                && captions.iter().any(|other| {
+                    other.title != Some(title)
+                        && other.track.language.eq_ignore_ascii_case(language)
+                })
+            {
+                return title.to_owned();
+            }
+            language.clone()
+        })
+        .collect()
+}
+
+fn subtitles<'a>(
+    segment: &'a Segment,
     origin: &Url,
     owner: Option<&Segment>,
     service: Option<&Grant>,
-) -> Vec<Caption> {
+) -> Vec<Caption<'a>> {
     segment
         .tracks
         .iter()
@@ -135,12 +167,16 @@ fn subtitles(
             }) {
                 return None;
             }
+            let title = caption_title(&track.label);
             Some(Caption {
+                title,
                 track: Subtitle {
                     language: track
                         .language
-                        .clone()
-                        .unwrap_or_else(|| track.label.clone()),
+                        .as_deref()
+                        .or(title)
+                        .unwrap_or("und")
+                        .to_owned(),
                     url: value.clone(),
                 },
                 access: CaptionAccess {
@@ -158,7 +194,7 @@ fn subtitles(
 
 fn describe(
     id: String,
-    captions: &[Caption],
+    captions: &[Caption<'_>],
     track: &Track,
     url: Option<&Url>,
     guide: Option<&Guide>,
@@ -173,7 +209,7 @@ fn describe(
         host: url
             .map(|u| u[Position::BeforeHost..Position::AfterPort].to_owned())
             .unwrap_or_default(),
-        subtitles: captions.iter().map(|c| c.track.language.clone()).collect(),
+        subtitles: caption_labels(captions),
         subtitle_downloads: captions
             .iter()
             .enumerate()
@@ -232,6 +268,54 @@ fn playable(
         captions: access,
         storyboard: super::storyboard::select(segment, track),
     })
+}
+
+#[test]
+fn caption_variants_have_safe_display_titles_and_stable_languages_and_indices() {
+    let video = Track {
+        key: "hd".into(),
+        kind: "video".into(),
+        url: Some("https://media.test/film.mp4".into()),
+        label: "HD".into(),
+        download: true,
+        ..Default::default()
+    };
+    let mut segment = Segment {
+        key: "main".into(),
+        kind: "video".into(),
+        tracks: vec![video.clone()],
+        ..Default::default()
+    };
+    for (key, language, label) in [
+        ("cc", "en", "English [CC]"),
+        ("full", "en", "English - Full [CR]"),
+        ("lat", "es-419", "Español"),
+        ("unsafe", "en", "https://private.test/c.vtt?key=private"),
+        ("bidi", "en", "English\u{202e}spoof"),
+    ] {
+        segment.tracks.push(Track {
+            key: key.into(),
+            kind: "subtitle".into(),
+            url: Some(format!("https://media.test/{key}.vtt")),
+            label: label.into(),
+            language: Some(language.into()),
+            download: key == "full",
+            ..Default::default()
+        });
+    }
+    let selected = playable("choice".into(), &segment, &video, None, None, None).unwrap();
+    assert_eq!(
+        selected.quality.subtitles,
+        ["English [CC]", "English - Full [CR]", "es-419", "en", "en"]
+    );
+    assert_eq!(selected.quality.subtitle_downloads, [1]);
+    assert_eq!(selected.choice.subtitles[1].language, "en");
+    assert_eq!(
+        selected.choice.subtitles[1].url,
+        "https://media.test/full.vtt"
+    );
+    assert_eq!(selected.choice.subtitles[2].language, "es-419");
+    assert!(caption_title(&"x".repeat(65)).is_none());
 }
 
 pub(super) struct Query<'a> {
@@ -446,7 +530,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
             // The old videos operation cannot approve a catalog request.
             return Ok((episodes, None));
         }
-        let Some(pages) = lookup.catalog_pages(grant, wasm, &first.work)? else {
+        let Some(pages) = lookup.catalog_pages(grant, wasm, &first.work, selected)? else {
             return Ok((episodes, None));
         };
         (None, Some(pages))
@@ -456,9 +540,16 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
         }
         (Some(first), None)
     };
-    for _ in 0..4 {
+    let (page_limit, episode_limit, choice_limit) = if online.is_some() {
+        (INDEX_PAGES, INDEX_EPISODES, INDEX_CHOICES)
+    } else {
+        (4, MAX_EPISODES, MAX_CHOICES)
+    };
+    for page in 0..page_limit {
+        let first_episode = episodes.len();
+        let first_choice = count;
         let response = match &mut online {
-            Some(index) => index.pages.next().ok_or(INVALID)?,
+            Some(index) => index.next()?,
             None => match local.take() {
                 Some(first) => first,
                 None => runtime.content(wasm, &query, ctx)?,
@@ -507,7 +598,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         return Err(INVALID.into());
                     }
                     count += 1;
-                    if count > MAX_CHOICES {
+                    if count > choice_limit || count - first_choice > MAX_CHOICES {
                         return Err(LIMIT.into());
                     }
                     let id = choice_key(grant, &work, part, segment, track, guide.as_ref())?;
@@ -700,7 +791,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
             if choices.is_empty() && guide.is_none() && !listing_only {
                 continue;
             }
-            if episodes.len() == MAX_EPISODES {
+            if episodes.len() == episode_limit {
                 return Err(LIMIT.into());
             }
             let season = part
@@ -727,6 +818,17 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                 broadcast,
                 choices,
             });
+        }
+        if let Some(index) = &online {
+            lookup.record_episodes(page, &episodes[first_episode..])?;
+            if index.done() {
+                // The locator only narrows the search. The full, freshly
+                // computed choice identity and current grants still decide.
+                if selected.is_some() && progress.is_none() {
+                    return Err(STALE.into());
+                }
+                return Ok((episodes, picked.zip(progress)));
+            }
         }
         let Some(next) = response.next_cursor else {
             return Ok((episodes, picked.zip(progress)));
