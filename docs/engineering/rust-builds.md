@@ -16,10 +16,18 @@ python -B -m unittest discover -s tool -p test_build_metrics.py
 
 - `rust` times `cargo build --lib --locked --offline` in `engine`. The default is two jobs. Use `--package` to choose another library and `--repeat` for one to ten consecutive calls. Each sample includes process startup and Cargo's checks. It reports elapsed milliseconds, counts of compiled and fresh Cargo artifacts, and the final library outputs in bytes.
 - `--cold` uses one unique target below the ignored `.local/` directory. Only the first sample starts with an empty target. The utility releases this temporary directory after the sequence, including on build failure or interruption. It leaves the dependency registry, operating system file cache and any external compiler cache alone. Without this option Cargo uses the current target configuration. A cold engine run needs appreciable free disk space.
-- `--no-debug-info` sets `CARGO_PROFILE_DEV_DEBUG=0` for this invocation. Omit it for normal debugging. `--release` measures the release profile separately. Keep the profile, features, toolchain, flags and jobs fixed when comparing runs.
+- `--no-debug-info` explicitly sets `CARGO_PROFILE_DEV_DEBUG=0` for this invocation, matching the workspace default even if the environment requests full symbols. `--release` measures the release profile separately. Keep the profile, features, toolchain, flags and jobs fixed when comparing runs.
 - `dependencies` counts distinct package name and version pairs in the selected host tree, including its root and normal and build edges. Repeated edges count once. Inspect individual versions with `cargo tree --locked --offline -p omnira_engine -i NAME@VERSION` in `engine/`.
 - `sizes` reports regular files in argument order, without their paths. `--gzip` additionally counts a level-9 gzip stream per file in memory-bounded chunks. Use original bytes for already-compressed packages. Web transfer measurements still need the actual server response and the assets used on first load.
 - The version 1 JSON report stays on stdout. Errors use stable codes. For `cargo.failed`, rerun the matching Cargo command locally to inspect compiler diagnostics. The report intentionally omits raw compiler logs. Interruption exits with status 130.
+
+## Development disk use
+
+The [engine workspace](../../engine/Cargo.toml) defaults to `debug = 0` for development and tests. Incremental compilation, debug assertions and overflow checks stay enabled. For a source-level debugging session, set `CARGO_PROFILE_DEV_DEBUG=2` in that shell or run `cargo --config profile.dev.debug=2 test --locked -p omnira_source_sdk` from `engine/`. Switching profiles can leave both sets of artifacts on disk.
+
+On Windows MSVC, two fresh targets for `cargo test --lib --locked --offline -p omnira_source_sdk` used 144,610,793 logical bytes with full symbols and 104,110,023 with the new default. Both runs passed 23 tests. Windows still produced smaller PDB files. These totals include hard-linked entries and do not predict the size of a full workspace build.
+
+Changing the default leaves old artifacts in place. If space runs low, stop builds and running debug binaries, confirm the Cargo target directory is disposable, then run `cargo clean --profile dev` from `engine/` to remove development and test outputs. The next build recompiles them. Keep `.local/` separate because it can contain profiles, emulator state and work in progress.
 
 ## Measured baseline
 

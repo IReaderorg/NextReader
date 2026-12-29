@@ -10,6 +10,11 @@ members = [
 ]
 exclude = ["source_examples/fixture_novel"]
 
+# Avoid a full symbol database for every dev and test executable.
+# For source-level debugging, set CARGO_PROFILE_DEV_DEBUG=2.
+[profile.dev]
+debug = 0
+
 [workspace.dependencies]
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "http2", "rustls-tls", "gzip", "brotli", "deflate"] }

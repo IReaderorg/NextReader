@@ -2,6 +2,12 @@
 
 Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadmap](../engineering-roadmap.md) for engineering goals. Check the current Git status and recent commits before resuming. Keep the two existing Windows Flutter registration changes out of unrelated commits.
 
+## 2026-12-29 UTC Development disk use
+
+Local change `Reduce Rust development and test build disk usage` on top of `2f7d25f1` makes full debug symbols opt-in. The [Rust build guide](rust-builds.md#development-disk-use) records the Windows comparison and override. Inactive Cargo intermediates and older Flutter build intermediates accounted for about 85 GiB reclaimed locally. Existing executables and local profiles were retained. There is no automatic eviction.
+
+The clean SDK unit test target shrank by 28%. The full-symbol override restored the original debug level and passed the same 23 tests. All 30 SDK tests including integration cases and doctests, SDK formatting, strict SDK Clippy and seven build measurement tests passed. Workspace formatting still flags eight unchanged files in the source CLI, host and engine. Full workspace, app and device checks remain unverified.
+
 ## 2026-12-28 UTC Playback and extractor integration
 
 Engine `f74d4b4f` adds scoped extractor routing and playback sessions. Player `2a1688ca` keeps server failures local and preserves the active video during subtitle recovery. Omnira-sources `b92cd429` keeps 22 drafts out of release packages and retains CineStream v6 as a preview. All 23 optimized identities, versions, grants, media labels, sizes and digests matched. The same 255 offline cases passed on raw and optimized modules. Test Source and FreeWebNovel added 24 passing cases on each build form. Native source tests (92), packaging/tool tests (74), strict Clippy on native and WASM, release WASM and formatting passed. Four more dense ARD replays and four temporary-cookie cases passed. The cookie denial made zero requests. The existing user CLI is unchanged. Use a locally reviewed build with `probe` and `extractor` for these checks. The public SDK pin remains 0.1.1.
