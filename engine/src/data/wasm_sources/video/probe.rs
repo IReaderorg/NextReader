@@ -10,6 +10,9 @@ use omnira_source_host::{
 use serde_json::{Value, json};
 use std::io::Read;
 
+mod extractors;
+pub use extractors::ExtractorTap;
+
 pub struct Catalog<'a> {
     pub source: &'a str,
     pub origins: Vec<String>,
@@ -110,6 +113,7 @@ fn public_site(origin: &str) -> bool {
 pub enum ExtractorStage {
     Selection(bool),
     NetworkReview(String),
+    Choices { deferred: usize, direct: usize },
     Terminal(String, usize),
 }
 
@@ -118,6 +122,19 @@ pub enum ExtractorStage {
 pub fn extractor(
     reference: &str,
     work_key: Option<&str>,
+    install: impl FnOnce(
+        &omnira_source_host::repository::SourceInstaller,
+    ) -> Result<omnira_source_host::repository::InstalledWasmSource, String>,
+) -> Result<(String, ExtractorStage), String> {
+    extractor_path(reference, work_key, &[], install)
+}
+
+/// Follow only the author's explicit episode choices. The offline path can
+/// name a required review but can never submit its token or start playback.
+pub fn extractor_path(
+    reference: &str,
+    work_key: Option<&str>,
+    taps: &[ExtractorTap<'_>],
     install: impl FnOnce(
         &omnira_source_host::repository::SourceInstaller,
     ) -> Result<omnira_source_host::repository::InstalledWasmSource, String>,
@@ -148,7 +165,14 @@ pub fn extractor(
     if video::work_key(&book, &catalog.expected_origins)? != key {
         return Err(INVALID.into());
     }
-    let choice = extractor_choice(dir, &catalog, key, reference)?;
+    if taps.len() >= omnira_source_host::dependencies::MAX_EXTRACTORS {
+        return Err(INVALID.into());
+    }
+    let mut choice = extractor_choice(dir, &catalog, key, reference)?;
+    for tap in taps {
+        let options = video::options(dir, &catalog, &book, &choice, 0)?;
+        choice = tap.choose(&options.choices)?.to_owned();
+    }
     // A passive lookup in a fresh profile has no cached pages. If it hits
     // that boundary, distinguish a real review from an expired descriptor
     // with the same read-only planner that the player uses.
@@ -160,11 +184,27 @@ pub fn extractor(
                 .as_ref()
                 .filter(|g| g.uses_source(&first))
                 .ok_or(STALE)?;
+            if taps.iter().any(|tap| !end.uses_source(tap.source)) {
+                return Err(STALE.into());
+            }
             ExtractorStage::Terminal(end.source_id.clone(), asset.subtitles())
         }
         Err(error) if error == video::EXPIRED => {
             let plan = resolver::review(dir, &catalog, &book, &choice)?.ok_or(error)?;
+            if taps.last().is_some_and(|tap| {
+                plan.source_id != tap.source || plan.origins != tap.origins
+            }) {
+                return Err(STALE.into());
+            }
             ExtractorStage::NetworkReview(plan.source_id)
+        }
+        Err(error) if error == STALE => {
+            let menu = video::options(dir, &catalog, &book, &choice, 0)?;
+            let deferred = menu.choices.iter().filter(|c| c.deferred).count();
+            if deferred == 0 {
+                return Err(error);
+            }
+            ExtractorStage::Choices { deferred, direct: menu.choices.len() - deferred }
         }
         Err(error) => return Err(error),
     };
@@ -297,8 +337,47 @@ impl Probe<'_> {
                 out,
                 part,
                 caption.map(|number| number.get() - 1),
+                &[],
             )
         })
+    }
+
+    /// Use the real dependency installer in a new profile. Origins for every
+    /// selected extractor must be supplied separately from the catalog.
+    pub fn run_registered(
+        &self,
+        report: &mut Value,
+        part: Option<&str>,
+        caption: Option<std::num::NonZeroUsize>,
+        taps: &[ExtractorTap<'_>],
+        install: impl FnOnce(
+            &omnira_source_host::repository::SourceInstaller,
+        ) -> Result<omnira_source_host::repository::InstalledWasmSource, String>,
+    ) -> Result<(), String> {
+        use super::super::{map_installed, source_write_guard};
+        if !self.valid() || !self.valid_selection(part)
+            || (caption.is_some() && self.media.is_none())
+            || taps.len() >= omnira_source_host::dependencies::MAX_EXTRACTORS
+            || taps.iter().any(|t| t.origins.is_empty() || t.origins.iter().any(|o| !public_site(o)))
+        {
+            return Err(DENIED.into());
+        }
+        let root = tempfile::tempdir().map_err(|_| "source.storage")?;
+        let dir = root.path().to_str().ok_or("source.storage")?;
+        report["stage"] = json!("install");
+        let row = {
+            let _guard = source_write_guard();
+            install(&omnira_source_host::repository::SourceInstaller::new(dir))?
+        };
+        if row.id != self.catalog.source || row.approved_origins != self.catalog.origins
+            || row.nsfw || !row.enabled
+        {
+            return Err(DENIED.into());
+        }
+        let selection = WasmSourceSelection::from(&map_installed(row));
+        let result = self.inspect(dir, &selection, report, part, caption.map(|n| n.get() - 1), taps);
+        resolver::clear(dir);
+        result
     }
 
     fn inspect(
@@ -308,6 +387,7 @@ impl Probe<'_> {
         out: &mut Value,
         part: Option<&str>,
         caption: Option<usize>,
+        taps: &[ExtractorTap<'_>],
     ) -> Result<(), String> {
         out["stage"] = json!("catalog");
         let (episodes, statuses) = observe_http_statuses(|| {
@@ -376,13 +456,17 @@ impl Probe<'_> {
                 .into();
             }
         }
-        let options = result?;
+        let options = extractors::PlaybackRoute {
+            dir, catalog: selection, book: self.work, taps,
+        }.follow(&selected.id, result, out)?;
         out["stage"] = json!("descriptors");
-        out["qualities"] = options.choices.len().into();
+        let deferred = options.choices.iter().filter(|c| c.deferred).count();
+        out["extractorChoices"] = deferred.into();
+        out["qualities"] = (options.choices.len() - deferred).into();
         out["adaptive"] = options
             .choices
             .iter()
-            .filter(|row| row.adaptive)
+            .filter(|row| !row.deferred && row.adaptive)
             .count()
             .into();
         out["captions"] = options
@@ -400,9 +484,12 @@ impl Probe<'_> {
         let choice = options
             .choices
             .iter()
-            .find(|row| format!("https://{}", row.host) == media)
+            .find(|row| !row.deferred && format!("https://{}", row.host) == media)
             .ok_or(DENIED)?;
         let asset = video::select(dir, selection, self.work, &choice.id)?;
+        if taps.iter().any(|tap| !asset.uses_source(dir, Some(tap.source))) {
+            return Err(STALE.into());
+        }
         let url = validate_public_https_url(&asset.choice.url).map_err(|_| DENIED)?;
         if NetworkPolicy::reviewable_origin(&url).as_deref() != Ok(media) {
             return Err(DENIED.into());

@@ -31,6 +31,8 @@ fn browse<'a>(options: &Options<'a>) -> Result<Option<Browse<'a>>> {
         "--part-key",
         "--caption",
         "--redirect-origins",
+        "--modules",
+        "--extractor-origins",
     ]
     .iter()
     .any(|flag| options.get(flag).is_some())
@@ -104,14 +106,19 @@ pub(super) fn run(options: &Options<'_>) -> Result<()> {
         if caption.is_some() && probe.media.is_none() {
             return Err("caption probes require a reviewed --media-origin");
         }
-        probe.run_selected(&wasm, &mut report, part_key, caption)
+        match (options.get("--modules"), options.get("--extractor-origins")) {
+            (None, None) => probe.run_selected(&wasm, &mut report, part_key, caption),
+            (Some(_), Some(_)) => super::extractor::live(options, &probe, &wasm, &mut report, caption),
+            _ => return Err("supply --modules with explicit --extractor-origins"),
+        }
     };
     report["ok"] = result.is_ok().into();
     if let Err(error) = &result {
         report["error"] = match error.as_str() {
             "video.permission" | "video.expired" | "video.network" | "video.invalid"
             | "video.range" | "video.stale" | "video.unsupported" | "video.limit"
-            | "video.caption" | "source.storage" => error.as_str(),
+            | "video.caption" | "source.storage" | "source.conflict"
+            | "source.selection_required" | "source.dependency_conflict" => error.as_str(),
             _ => replay::public_error(error),
         }
         .into();

@@ -145,6 +145,8 @@ fn execute(command: &str, rest: &[String]) -> Result<()> {
             "--part-key",
             "--caption",
             "--redirect-origins",
+            "--modules",
+            "--extractor-origins",
             "--live",
         ],
         "inspect" => &["--source", "--target-host"],

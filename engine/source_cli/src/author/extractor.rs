@@ -123,33 +123,13 @@ fn install(
         .ok_or_else(|| "source.unavailable".into())
 }
 
-fn select(
+fn modules(
     catalog: &Path,
     id: Option<&str>,
     path: &Path,
-    chain: bool,
+    plan: &Value,
     out: &mut Value,
-) -> Result<(), String> {
-    let bytes = read(path, 64 * 1024).map_err(|_| INVALID)?;
-    let plan: Value = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
-    if plan["version"].as_u64() != Some(1)
-        || plan
-            .as_object()
-            .is_none_or(|o| o.len() != 4 + usize::from(chain))
-    {
-        return Err(INVALID.into());
-    }
-    let work = if chain {
-        Some(
-            plan["workKey"]
-                .as_str()
-                .filter(|k| (1..=256).contains(&k.len()))
-                .ok_or(INVALID)?,
-        )
-    } else {
-        None
-    };
-    let reference = plan["reference"].as_str().ok_or(INVALID)?;
+) -> Result<(WasmSourceHost, Vec<Module>), String> {
     let rows = plan["modules"].as_array().ok_or(INVALID)?;
     if rows.len() > 16 {
         return Err(LIMIT.into());
@@ -196,7 +176,108 @@ fn select(
     }
     out["moduleIndex"] = Value::Null;
     out["stage"] = "install".into();
-    let (selected, stage) = probe::extractor(reference, work, |installer| {
+    Ok((host, modules))
+}
+
+fn taps<'a>(plan: &'a Value, modules: &'a [Module]) -> Result<Vec<probe::ExtractorTap<'a>>, String> {
+    let Some(route) = plan.get("route") else {
+        return Ok(Vec::new());
+    };
+    let route = route.as_array().ok_or(INVALID)?;
+    if route.len() >= omnira_source_host::dependencies::MAX_EXTRACTORS {
+        return Err(LIMIT.into());
+    }
+    let mut used = std::collections::HashSet::new();
+    route.iter().map(|step| {
+        let row = step.as_object().ok_or(INVALID)?;
+        let index = step["module"].as_u64().and_then(|n| usize::try_from(n).ok()).ok_or(INVALID)?;
+        let module = &modules.get(index).ok_or(INVALID)?.entry;
+        let label = row.get("label").map(|name| {
+            name.as_str().filter(|s| !s.trim().is_empty() && s.len() <= 256
+                && !s.chars().any(char::is_control)).ok_or(INVALID)
+        }).transpose()?;
+        if !used.insert(index) || row.len() != 1 + usize::from(label.is_some()) {
+            return Err(INVALID.into());
+        }
+        Ok(probe::ExtractorTap { source: &module.id, origins: &module.origins, label })
+    }).collect()
+}
+
+/// The plan describes local files. Only the separate command-line list
+/// authorizes public origins for this isolated live operation.
+pub(super) fn live(
+    options: &Options<'_>,
+    target: &probe::Probe<'_>,
+    wasm: &[u8],
+    out: &mut Value,
+    caption: Option<std::num::NonZeroUsize>,
+) -> Result<(), String> {
+    out["stage"] = "extractorPlan".into();
+    if options.get("--live").is_none() {
+        return Err("source.permission".into());
+    }
+    let path = Path::new(options.get("--modules").ok_or(INVALID)?);
+    let approved = options.get("--extractor-origins").ok_or("source.permission")?
+        .split(',').collect::<Vec<_>>();
+    if approved.len() > 32 || approved.iter().enumerate()
+        .any(|(index, origin)| origin.is_empty() || approved[..index].contains(origin))
+    {
+        return Err(INVALID.into());
+    }
+    let bytes = read(path, 64 * 1024).map_err(|_| INVALID)?;
+    let plan: Value = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if plan["version"].as_u64() != Some(1)
+        || plan.as_object().is_none_or(|o| o.len() != 3 + usize::from(o.contains_key("route")))
+        || plan["catalogOrigins"] != json!(target.catalog.origins)
+    {
+        return Err(INVALID.into());
+    }
+    let catalog = Path::new(options.single().map_err(|_| INVALID)?);
+    let (host, set) = modules(catalog, Some(target.catalog.source), path, &plan, out)?;
+    if set.len() <= 1 || set[0].bytes != wasm
+        || set[1..].iter().flat_map(|m| &m.entry.origins)
+            .any(|origin| !approved.contains(&origin.as_str()))
+        || approved.iter().any(|origin| !set[1..].iter().any(|m| m.entry.origins.iter().any(|o| o.as_str() == *origin)))
+    {
+        return Err("source.permission".into());
+    }
+    let route = taps(&plan, &set[1..])?;
+    out["moduleSha256"] = json!(set[1..].iter().map(|m| &m.entry.sha256).collect::<Vec<_>>());
+    target.run_registered(out, options.get("--part-key"), caption, &route,
+        |installer| install(installer, &host, &set))
+}
+
+fn select(
+    catalog: &Path,
+    id: Option<&str>,
+    path: &Path,
+    chain: bool,
+    out: &mut Value,
+) -> Result<(), String> {
+    let bytes = read(path, 64 * 1024).map_err(|_| INVALID)?;
+    let plan: Value = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if plan["version"].as_u64() != Some(1)
+        || plan
+            .as_object()
+            .is_none_or(|o| o.len() != 4 + usize::from(chain)
+                + usize::from(chain && o.contains_key("route")))
+    {
+        return Err(INVALID.into());
+    }
+    let work = if chain {
+        Some(
+            plan["workKey"]
+                .as_str()
+                .filter(|k| (1..=256).contains(&k.len()))
+                .ok_or(INVALID)?,
+        )
+    } else {
+        None
+    };
+    let reference = plan["reference"].as_str().ok_or(INVALID)?;
+    let (host, modules) = modules(catalog, id, path, &plan, out)?;
+    let route = taps(&plan, &modules[1..])?;
+    let (selected, stage) = probe::extractor_path(reference, work, &route, |installer| {
         let installed = install(installer, &host, &modules)?;
         out["stage"] = if chain { "chain" } else { "selection" }.into();
         Ok(installed)
@@ -216,6 +297,13 @@ fn select(
         probe::ExtractorStage::NetworkReview(id) => {
             out["stage"] = "networkReview".into();
             (index_of(&id)?, true)
+        }
+        probe::ExtractorStage::Choices { deferred, direct } => {
+            out["selectedIndex"] = index.into();
+            out["stage"] = "extractorChoices".into();
+            out["extractorChoices"] = deferred.into();
+            out["qualities"] = direct.into();
+            return Ok(());
         }
         probe::ExtractorStage::Terminal(id, captions) => {
             out["stage"] = "terminal".into();

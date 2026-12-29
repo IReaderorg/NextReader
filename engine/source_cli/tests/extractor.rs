@@ -146,8 +146,22 @@ impl Fixture {
         error: Option<&str>,
         chain: bool,
     ) -> Value {
+        self.invoke_path(reference, modules, error, chain, None)
+    }
+
+    fn invoke_path(
+        &self,
+        reference: &str,
+        modules: &[Value],
+        error: Option<&str>,
+        chain: bool,
+        route: Option<Value>,
+    ) -> Value {
         let mut plan =
             json!({"version":1,"catalogOrigins":[CATALOG],"reference":reference,"modules":modules});
+        if let Some(steps) = route {
+            plan["route"] = steps;
+        }
         if chain {
             plan["workKey"] = "private_title".into();
         }
@@ -346,6 +360,34 @@ fn chain_binds_the_catalog_reference_and_the_terminal_grant() {
     );
     let missing = f.invoke(HOST, &pair[1..], Some("source.dependency_conflict"), true);
     assert_eq!(missing["stage"], "install");
+}
+
+#[test]
+fn one_episode_exposes_a_menu_and_follows_only_the_named_mirror() {
+    let f = Fixture::new("choices");
+    f.work(HOST);
+    let end = f.offline("end", film());
+    let mut features = ROUTING.to_vec();
+    features.push("host.extractor_choices");
+    let tracks = json!([
+        {"key":"one","kind":"video","label":"Private label","deferred_key":END},
+        {"key":"two","kind":"video","label":"Alternative","deferred_key":END},
+        {"key":"file","kind":"video","label":"Direct","url":format!("{SITE}/private.mp4")}
+    ]);
+    f.module("relay", &[SITE], &features, json!([]), Some(tracks));
+    let modules = [end, json!({"id":"fixture.relay","origins":[SITE],"file":"relay.wasm"})];
+    let menu = f.invoke(HOST, &modules, None, true);
+    assert_eq!(menu["stage"], "extractorChoices");
+    assert_eq!(menu["extractorChoices"], 2);
+    assert_eq!(menu["qualities"], 1);
+    f.invoke_path(HOST, &modules, Some("source.conflict"), true, Some(json!([{"module":0}])));
+    let row = f.invoke_path(HOST, &modules, None, true,
+        Some(json!([{"module":0,"label":"Private label"}])));
+    assert_eq!(row["stage"], "terminal");
+    assert_eq!(row["captions"], 1);
+    assert_eq!(row["moduleIndex"], 0);
+    f.invoke_path(HOST, &modules, Some("source.selection_required"), true,
+        Some(json!([{"module":0,"label":"Absent"}])));
 }
 
 #[test]

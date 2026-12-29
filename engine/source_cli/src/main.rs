@@ -53,7 +53,10 @@ Test and run are offline. Without cases they exercise the manifest, listings and
       (--listing ID | --query PUBLIC_TERM) [--page N]
   omnira-source probe <file.wasm> --live --source ID --catalog-origins HTTPS_ORIGIN[,ORIGIN]
       --work PUBLIC_HTTPS_URL --provider-origin HTTPS_ORIGIN [--season N --episode N | --part-key PUBLIC_ID]
+      [--modules plan.json --extractor-origins HTTPS_ORIGIN[,ORIGIN]]
       [--media-origin HTTPS_ORIGIN [--caption N] [--redirect-origins HTTPS_ORIGIN[,ORIGIN]]]
+  With --chain or an approved live module plan, route names each selected extractor
+  by zero-based module index and an optional exact label. Ambiguous choices stop.
   Probe uses a temporary installation. Add a media origin only for authorized media checks.
   --caption N checks one authorized sidecar, starting at 1. It prints a cue count only.
   The player and its decoder must still be tested in Omnira.
