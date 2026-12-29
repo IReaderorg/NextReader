@@ -368,6 +368,7 @@ type Picked = (Selected, Option<Grant>);
 /// The original work owns progress and any separately declared subtitle
 /// tracks, including when a different provider resolves the video bytes.
 pub(super) struct Episode {
+    pub subtitle_handles: Vec<String>,
     pub progress: String,
     pub part_key: String,
     pub segment_key: String,
@@ -802,6 +803,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                 return Err(INVALID.into());
                             }
                             progress = Some(Episode {
+                                subtitle_handles: super::super::attachments::subtitle_handles(part),
                                 progress: super::position_key(
                                     &grant.source_id,
                                     &work.key,
@@ -1027,16 +1029,25 @@ fn offline_profile() -> (tempfile::TempDir, impl Drop) {
 
     struct Offline;
     impl HttpTransport for Offline {
+        fn offline_replay(&self) -> bool {
+            true
+        }
+
         fn send_once(
             &self,
-            _: &Url,
+            url: &Url,
             _: &str,
             _: &[(String, String)],
             _: Option<&[u8]>,
             _: std::time::Duration,
             _: usize,
         ) -> Result<RawHttpResponse, String> {
-            panic!("offline handoff attempted HTTP")
+            assert_eq!(url.as_str(), "https://captions.example.test/en.vtt");
+            Ok(RawHttpResponse {
+                status: 200,
+                headers: vec![("content-type".into(), "text/vtt".into())],
+                body: b"WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFirst line\n".to_vec(),
+            })
         }
     }
 
@@ -1121,12 +1132,18 @@ fn fixture_module(
                 json!({"key":key,"kind":"video","tracks":chunk})
             })
             .collect::<Vec<_>>();
-        let content = json!({
+        let mut content = json!({
             "kind":"content","version":1,
             "work":{"key":work,"kind":"mixed","title":"Edition","parts":[{
                 "key":"episode","kind":"episode","title":"First","segments":segments
             }]}
         });
+        let subtitles = roles.contains(&"source.subtitle_providers");
+        if subtitles {
+            content["work"]["parts"][0]["metadata"] = json!({
+                "omnira.subtitles":{"version":1,"values":{"slot1":"series.tt123.1.4","slot2":"series.tt123.1.4"}}
+            });
+        }
         let mut data = [0u8; 8191];
         let mut offset = 1024;
         let mut commands = vec![
@@ -1142,7 +1159,38 @@ fn fixture_module(
                 }),
             ));
         }
-        if roles.contains(&"source.playback_links") {
+        if subtitles {
+            commands.push((
+                b'p',
+                json!({"kind":"preferences","version":1,"schema":{"version":1,"items":[]}}),
+            ));
+            let key = "links.v1.svc.1.subtitles.series.tt123.1.4";
+            let tracks = ["en", "duplicate"]
+                .into_iter()
+                .map(|key| {
+                    let mut track = omnira_source_sdk::content::Track::file(
+                        key,
+                        "subtitle",
+                        "English",
+                        "https://captions.example.test/en.vtt".into(),
+                    );
+                    track.language = Some("en".into());
+                    track
+                })
+                .collect();
+            let reply = omnira_source_sdk::content::subtitles::respond(
+                &omnira_source_sdk::content::Request {
+                    work_key: key.into(),
+                    ..Default::default()
+                },
+                tracks,
+            )
+            .expect("direct tracks");
+            commands.push((
+                b'r',
+                json!({"kind":"content","version":1,"work":reply.work}),
+            ));
+        } else if roles.contains(&"source.playback_links") {
             commands.push((b'r', json!({
                     "kind":"content","version":1,
                     "work":{"key":"links.v1.episode.a","kind":"series","title":"Series","parts":[{
@@ -1173,6 +1221,94 @@ fn fixture_module(
         }
         [MODULE, &data].concat()
     }
+}
+
+#[test]
+fn independent_subtitles_use_only_the_selected_ticket_service_and_return_timed_cues() {
+    use crate::data::{
+        video_playback,
+        wasm_sources::{WasmSourceSelection, preferences},
+    };
+    use video_playback::captions;
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let installed = fixture_installer(dir, 1)(
+        "test.fixture.captions",
+        "https://subtitle-catalog.example.test",
+        "show",
+        &[
+            "source.content",
+            "source.resolve",
+            "source.preferences",
+            "source.playback_index",
+            "source.playback_links",
+            "source.playback_services",
+            "source.subtitle_providers",
+        ],
+        serde_json::json!([{"key":"main","kind":"video","label":"720p","url":"https://subtitle-catalog.example.test/movie.mp4"}]),
+    );
+    let selection = WasmSourceSelection::from(&installed);
+    let settings = preferences::read(dir, &selection)
+        .expect("read")
+        .expect("schema");
+    let field = "@reader.playback.1.manifest";
+    let settings = preferences::edit(
+        dir,
+        &selection,
+        &settings.revision,
+        field,
+        vec!["https://captions.example.test/manifest.json".into()],
+    )
+    .expect("approve");
+    let book = "https://subtitle-catalog.example.test/show";
+    let rows = super::catalog(dir, &selection, book).expect("catalog");
+    let asset = super::select(dir, &selection, book, &rows[0].choices[0].id).expect("select");
+    let ticket = video_playback::open(asset).expect("ticket");
+    let options = captions::catalog(&ticket, "catalog").expect("services");
+    assert_eq!(options.items.len(), 1);
+    let provider = &options.items[0];
+    assert_eq!(provider.kind, "subtitle_provider");
+    let discover = |op, approved| {
+        captions::discover(
+            &ticket,
+            op,
+            &provider.id,
+            provider.origins.clone(),
+            approved,
+        )
+    };
+    assert!(discover("denied", false).is_err());
+    assert!(captions::discover(&ticket, "changed", &provider.id, vec![], true).is_err());
+    captions::cancel(&ticket, "cancelled").expect("cancel");
+    assert!(discover("cancelled", true).is_err());
+    let result = discover("search", true).expect("search");
+    assert_eq!(result.items.len(), 1);
+    let track = &result.items[0];
+    assert_eq!(track.language.as_deref(), Some("en"));
+    assert_eq!(
+        captions::catalog(&ticket, "reopen").expect("catalog").items[1],
+        *track
+    );
+    assert!(
+        captions::read(
+            &ticket,
+            "denied-read",
+            &track.id,
+            track.origins.clone(),
+            false
+        )
+        .is_err()
+    );
+    let read = |op| captions::read(&ticket, op, &track.id, track.origins.clone(), true);
+    let cues = read("read").expect("decoded");
+    assert_eq!(
+        (cues[0].start_ms, cues[0].end_ms, cues[0].text.as_str()),
+        (1000, 3000, "First line")
+    );
+    preferences::edit(dir, &selection, &settings.revision, field, vec![]).expect("revoke");
+    assert!(read("revoked").is_err());
+    video_playback::close(&ticket).expect("close");
+    assert!(discover("closed", true).is_err());
 }
 
 #[test]

@@ -6,6 +6,8 @@ pub(in crate::data) use library::illustrated_copy;
 pub(super) use library::revoke;
 pub use library::{finish_import, prepare_import};
 mod player;
+mod providers;
+pub(super) use providers::subtitle_handles;
 mod render;
 pub(in crate::data) use render::paragraph;
 

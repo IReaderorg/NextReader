@@ -1666,6 +1666,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "offline_media_suspend"
         | "offline_media_remove"
         | "video_caption_tracks"
+        | "video_discover_captions"
         | "video_read_caption"
         | "video_cancel_caption"
         | "video_position"
@@ -2182,11 +2183,18 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             bool_of(params, "incognito")?,
         )?),
         "video_caption_tracks" => encode(api::video_caption_tracks(
-            string(params, "ticket")?,
+            omnira_engine::data::check_caption_ticket(&dir(), string(params, "ticket")?)?,
             string(params, "operationId")?,
         )?),
+        "video_discover_captions" => encode(api::video_discover_captions(
+            omnira_engine::data::check_caption_ticket(&dir(), string(params, "ticket")?)?,
+            string(params, "operationId")?,
+            string(params, "providerId")?,
+            typed(params, "approvedOrigins")?,
+            bool_of(params, "consent")?,
+        )?),
         "video_read_caption" => encode(api::video_read_caption(
-            string(params, "ticket")?,
+            omnira_engine::data::check_caption_ticket(&dir(), string(params, "ticket")?)?,
             string(params, "operationId")?,
             string(params, "trackId")?,
             typed(params, "approvedOrigins")?,

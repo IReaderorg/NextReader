@@ -60,6 +60,7 @@ pub mod translation_service;
 pub mod translations;
 pub mod update_policy;
 pub(crate) mod video_playback;
+pub use video_playback::captions::check_caption_ticket;
 pub mod wasm_sources;
 pub mod webdav;
 mod xml_text;

@@ -4199,6 +4199,23 @@ Future<AttachmentCatalog> videoCaptionTracks({
   AttachmentCatalog.fromJson,
 );
 
+Future<AttachmentCatalog> videoDiscoverCaptions({
+  required String ticket,
+  required String operationId,
+  required String providerId,
+  required List<String> approvedOrigins,
+  required bool consent,
+}) async => _one(
+  await httpApiClient.call('video_discover_captions', {
+    'ticket': ticket,
+    'operationId': operationId,
+    'providerId': providerId,
+    'approvedOrigins': approvedOrigins,
+    'consent': consent,
+  }),
+  AttachmentCatalog.fromJson,
+);
+
 Future<List<VideoCue>> videoReadCaption({
   required String ticket,
   required String operationId,

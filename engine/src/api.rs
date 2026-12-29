@@ -1970,6 +1970,22 @@ pub fn video_caption_tracks(
     crate::data::video_playback::captions::catalog(&ticket, &operation_id)
 }
 
+pub fn video_discover_captions(
+    ticket: String,
+    operation_id: String,
+    provider_id: String,
+    approved_origins: Vec<String>,
+    consent: bool,
+) -> Result<AttachmentCatalog, String> {
+    crate::data::video_playback::captions::discover(
+        &ticket,
+        &operation_id,
+        &provider_id,
+        approved_origins,
+        consent,
+    )
+}
+
 pub fn video_read_caption(
     ticket: String,
     operation_id: String,

@@ -3,7 +3,7 @@ use super::{
     MAX_PAGES, MAX_PUBLICATION, NetworkPolicy, Part, Purpose, Request, STALE, Segment, Source,
     Track, UNSUPPORTED, origin, player, render, validate_public_https_url,
 };
-use omnira_source_host::http::{ControlledRequest, HttpTransport};
+use omnira_source_host::http::ControlledRequest;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -481,13 +481,19 @@ impl Access<'_> {
         }
         current(self.source, self.grant, self.job, expires)?;
         let policy = NetworkPolicy::strict(vec![destination]);
-        let url = policy
-            .validate_request_url(raw, false)
-            .map_err(|_| DENIED)?;
+        let transport = super::super::host().transport();
+        // Offline fixture URLs have already passed origin checks. They must
+        // never reach the system resolver, even for a DNS preflight.
+        let url = if transport.offline_replay() {
+            validate_public_https_url(raw)
+        } else {
+            policy.validate_request_url(raw, false)
+        }
+        .map_err(|_| DENIED)?;
         current(self.source, self.grant, self.job, expires)?;
         // One checked GET, no redirects, stored cookies, credentials or
         // external application handoff. Never forward a signed path.
-        let response = super::super::transport()
+        let response = transport
             .send_controlled(&ControlledRequest {
                 url: &url,
                 method: "GET",

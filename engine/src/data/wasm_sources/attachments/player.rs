@@ -9,6 +9,7 @@ use crate::domain::video::VideoCue;
 
 #[derive(Clone)]
 pub(crate) struct CaptionScope {
+    pub(super) providers: Vec<super::providers::Provider>,
     selection: WasmSourceSelection,
     book_url: String,
     part_key: String,
@@ -32,6 +33,7 @@ impl CaptionScope {
             .and_then(|url| NetworkPolicy::canonical_origin(&url).ok())
             .unwrap_or_default();
         Self {
+            providers: Vec::new(),
             selection,
             book_url,
             part_key,
@@ -40,7 +42,7 @@ impl CaptionScope {
         }
     }
 
-    fn source(&self, dir: &str) -> Result<Source, String> {
+    pub(super) fn source(&self, dir: &str) -> Result<Source, String> {
         if self.playback_origin.is_empty()
             || self.part_key.is_empty()
             || self.segment_key.is_empty()
@@ -134,9 +136,10 @@ pub(in crate::data) fn captions(
     scope: &CaptionScope,
     job: &Job,
 ) -> Result<AttachmentCatalog, String> {
-    scope
+    let result = scope
         .source(dir)?
-        .attachments(job, Purpose::Playback(scope))
+        .attachments(job, Purpose::Playback(scope));
+    scope.with_providers(result, job)
 }
 
 pub(in crate::data) fn caption_cues(
@@ -152,6 +155,9 @@ pub(in crate::data) fn caption_cues(
         || approved_origins.iter().any(|s| s.len() > 4096)
     {
         return Err(DENIED.into());
+    }
+    if id.starts_with("sub.") {
+        return scope.read_provider(dir, id, &approved_origins, job);
     }
     if id.len() != 64 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err(INVALID.into());

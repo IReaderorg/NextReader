@@ -2,6 +2,18 @@
 
 Rust owns the public operation signatures in `engine/src/api.rs` and the serializable application types they reference. The reader chooses how to expose each capability. Server routes, the terminal allowlist, and the web adapter are explicit. The checks never generate or authorize an endpoint.
 
+### Subtitle services
+
+`video_caption_tracks` returns local track metadata and service choices for
+the current playback ticket. Only `video_discover_captions` sends the approved
+identifier and episode coordinates to a selected service. Native and loopback
+clients pass a ticket, operation ID, opaque provider ID, exact reviewed origins
+and consent. The response uses the existing attachment catalog. Only the
+engine retains file URLs. `video_read_caption` returns timed cues and
+`video_cancel_caption` cancels pending work. LAN clients cannot use these
+operations. The source CLI replays the guest protocol offline. Player tickets
+are process-local and have no terminal route.
+
 ### Native preferences at launch
 
 `kv_native_initial` returns the default Flutter preferences and the native migration decision in one SQLite read transaction. A null reply means the OS import is pending. An empty list means it already ran and the settings are empty. The native app still acquires the Windows profile first. Subsequent reads use `kv_get_all`. Keep this operation off HTTP and the CLI. Existing native clients can continue using `kv_native_imported`. Ship new clients with their matching native library.

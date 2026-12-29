@@ -78,6 +78,36 @@ fn open_fixture_player(state: &ServerState) -> String {
 }
 
 #[test]
+fn subtitle_search_requires_consent_and_a_provider_on_the_active_profile() {
+    let temp = tempfile::tempdir().expect("profiles");
+    let state = ServerState::new(ServerConfig::new(temp.path().join("owner"))).expect("owner");
+    let other = ServerState::new(ServerConfig::new(temp.path().join("other"))).expect("other");
+    let ticket = open_fixture_player(&state);
+    let method = "video_discover_captions";
+    let mut params = json!({"ticket":ticket,"operationId":"lookup","providerId":"provider.forged",
+        "approvedOrigins":[VIDEO_ORIGIN],"consent":false});
+    let fail = |code: &str| json!({"ok":false,"error":code});
+    assert_eq!(
+        rpc::envelope(&state, method, &params),
+        fail("video.permission")
+    );
+    params["consent"] = json!(true);
+    assert_eq!(
+        rpc::envelope(&other, method, &params),
+        fail("video.permission")
+    );
+    assert_eq!(
+        rpc::envelope(&state, method, &params),
+        fail("source.permission")
+    );
+    rpc::dispatch(&state, "close_video", &params).expect("close");
+    assert_eq!(
+        rpc::envelope(&state, method, &params),
+        fail("video.expired")
+    );
+}
+
+#[test]
 fn redirect_review_is_scoped_to_the_server_profile_and_live_player() {
     let temp = tempfile::tempdir().expect("isolated profiles");
     let state = ServerState::new(ServerConfig::new(temp.path().join("owner"))).expect("owner");

@@ -114,13 +114,41 @@ pub fn catalog(ticket: &str, operation: &str) -> Result<AttachmentCatalog, Strin
     .unwrap_or_else(empty))
 }
 
+/// HTTP clients share the process registry. A ticket from another server
+/// profile cannot authorize a search or retrieve a selected track.
+pub fn check_caption_ticket(dir: &str, ticket: String) -> Result<String, String> {
+    let player = current(&ticket)?;
+    super::review_asset(dir, &player)?;
+    Ok(ticket)
+}
+
+pub fn discover(
+    ticket: &str,
+    operation: &str,
+    provider: &str,
+    origins: Vec<String>,
+    consent: bool,
+) -> Result<AttachmentCatalog, String> {
+    if !consent {
+        return Err("video.permission".into());
+    }
+    scoped(ticket, operation, |_, asset, job| {
+        let (dir, scope) = asset.caption_scope().ok_or(STALE)?;
+        scope.discover(dir, provider, &origins, job)
+    })?
+    .ok_or_else(|| "video.unsupported".into())
+}
+
 pub fn read(
     ticket: &str,
     operation: &str,
     track: &str,
     origins: Vec<String>,
-    _consent: bool,
+    consent: bool,
 ) -> Result<Vec<VideoCue>, String> {
+    if !consent {
+        return Err("video.permission".into());
+    }
     scoped(ticket, operation, |player, asset, job| {
         if track.starts_with("hls.") {
             let session = player.adaptive.get().ok_or(STALE)?;
@@ -129,7 +157,7 @@ pub fn read(
             });
         }
         let (dir, scope) = asset.caption_scope().ok_or(STALE)?;
-        attachments::caption_cues(dir, scope, track, origins, job, true)
+        attachments::caption_cues(dir, scope, track, origins, job, consent)
     })?
     .ok_or_else(|| "video.unsupported".into())
 }

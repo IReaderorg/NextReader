@@ -497,19 +497,27 @@ fn resolve(
                             captions,
                         } = track;
                         let content::Episode {
+                            subtitle_handles,
                             progress,
                             part_key,
                             segment_key,
                         } = episode;
                         let caption_scope = (!quality.live && !quality.replay).then(|| {
                             let clean = book_url.split(['?', '#']).next().unwrap_or_default();
-                            CaptionScope::new(
+                            let mut scope = CaptionScope::new(
                                 selected.clone(),
                                 clean.to_owned(),
                                 part_key,
                                 segment_key,
                                 format!("https://{}", quality.host),
-                            )
+                            );
+                            if features.enabled.iter().any(|e| {
+                                e.id == omnira_source_host::capabilities::SUBTITLE_PROVIDERS
+                                    && e.version == 1
+                            }) {
+                                scope.attach_providers(&grant, subtitle_handles);
+                            }
+                            scope
                         });
                         VideoAsset {
                             grant,

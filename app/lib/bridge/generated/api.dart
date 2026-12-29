@@ -2078,6 +2078,20 @@ Future<AttachmentCatalog> videoCaptionTracks({
   operationId: operationId,
 );
 
+Future<AttachmentCatalog> videoDiscoverCaptions({
+  required String ticket,
+  required String operationId,
+  required String providerId,
+  required List<String> approvedOrigins,
+  required bool consent,
+}) => RustLib.instance.api.crateApiVideoDiscoverCaptions(
+  ticket: ticket,
+  operationId: operationId,
+  providerId: providerId,
+  approvedOrigins: approvedOrigins,
+  consent: consent,
+);
+
 Future<List<VideoCue>> videoReadCaption({
   required String ticket,
   required String operationId,
