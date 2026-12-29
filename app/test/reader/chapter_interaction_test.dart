@@ -5,6 +5,7 @@ import 'package:omnira/design/chapter_body.dart';
 import 'package:omnira/features/library/domain/notebook.dart';
 import 'package:omnira/features/reader/domain/reader_options.dart';
 import 'package:omnira/features/reader/presentation/notebook/notebook.dart';
+import 'package:omnira/features/reader/presentation/reader_chapter.dart';
 import 'package:omnira/features/reader/presentation/reader_navigation.dart';
 import 'package:omnira/settings.dart';
 
@@ -108,4 +109,59 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('reader chapter title uses the selected prose font family', (
+    tester,
+  ) async {
+    final settings = ReadingPreferences(null);
+    addTearDown(settings.dispose);
+    await settings.update(serif: true);
+    final serifFamily = settings.prose.fontFamily;
+    expect(serifFamily, isNotNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ReaderChapter(
+              title: 'Chapter One',
+              index: 0,
+              count: 2,
+              active: true,
+              settings: settings,
+              onAction: (_) {},
+              child: const Text('Body'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final titleWidget = tester.widget<Text>(find.text('Chapter One'));
+    expect(titleWidget.style?.fontFamily, serifFamily);
+    expect(
+      titleWidget.style?.fontFamilyFallback,
+      settings.prose.fontFamilyFallback,
+    );
+
+    await settings.update(serif: false);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ReaderChapterEnd(
+            complete: false,
+            title: 'Chapter One',
+            fontFamily: serifFamily,
+            onPressed: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.text('Chapter One')).style?.fontFamily,
+      serifFamily,
+    );
+  });
 }

@@ -3583,8 +3583,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             backgroundColor: _viewingImages
                 ? Theme.of(context).colorScheme.surfaceContainerLowest
                 : null,
-            drawerEnableOpenDragGesture:
-                !loading && _find == null && !_paged && !_viewingImages,
+            drawerEnableOpenDragGesture: !loading && _find == null,
+            drawerEdgeDragWidth: 44,
             onDrawerChanged: _drawerChanged,
             drawer: _chapterDrawer(),
             // Keep transient notices above chapter controls without changing
@@ -4655,9 +4655,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             (settings.readerOptions.bottomMargin?.toDouble() ??
                 settings.verticalMargin),
       );
+      final prose = settings.prose;
       final end = ReaderChapterEnd(
         complete: last,
         title: part.title,
+        fontFamily: prose.fontFamily,
+        fontFamilyFallback: prose.fontFamilyFallback,
         pullHint: true,
         comments: () => _readerAction('comments'),
         onPressed: advance,

@@ -100,10 +100,20 @@ Future<void> showListeningPlayer(
     }
   }
   catalog?.pin(index);
+  Uint8List? cover;
+  if (!private && book.hasCover) {
+    try {
+      cover = await library.cover(book.id);
+    } catch (_) {
+      cover = null;
+    }
+    if (!context.mounted || !opening()) return;
+  }
   final sessions = StatisticsScope.of(context);
   final source = ListeningBook(
     catalog: catalog,
     book: book,
+    cover: cover,
     index: index,
     chapters: chapters,
     original: original,

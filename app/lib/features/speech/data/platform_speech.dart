@@ -80,18 +80,29 @@ final class PlatformSpeech
   String _scope(String value) =>
       sha256.convert(utf8.encode('omnira:speech:$value')).toString();
 
-  Map<String, Object> _chapter(Narration chapter) => {
-    'id': chapter.id,
-    'title': chapter.title,
-    'text': chapter.text,
-    if (!chapter.remember)
-      'remember': false
-    else if (chapter.bookId case final id?) ...{
-      'book': _scope('v1:$id'),
-      if (chapter.chapterIndex case final index?)
-        'slot': _scope('v3:$id:$index:${chapter.title}'),
-    },
-  };
+  Map<String, Object> _chapter(Narration chapter, {bool includeMedia = true}) =>
+      {
+        'id': chapter.id,
+        'title': chapter.title,
+        'text': chapter.text,
+        if (!chapter.remember)
+          'remember': false
+        else ...{
+          if (includeMedia) ...{
+            if (chapter.bookTitle case final name? when name.isNotEmpty)
+              'bookTitle': name,
+            if (chapter.chapterTitle case final name? when name.isNotEmpty)
+              'chapterTitle': name,
+            if (chapter.cover case final bytes? when bytes.isNotEmpty)
+              'cover': bytes,
+          },
+          if (chapter.bookId case final id?) ...{
+            'book': _scope('v1:$id'),
+            if (chapter.chapterIndex case final index?)
+              'slot': _scope('v3:$id:$index:${chapter.title}'),
+          },
+        },
+      };
 
   @override
   Future<bool> hasBookPosition(Narration chapter) async {
@@ -124,7 +135,7 @@ final class PlatformSpeech
     if (!chapter.scoped) return null;
     final offset = await _channel.invokeMethod<int>(
       'previousPosition',
-      _chapter(chapter),
+      _chapter(chapter, includeMedia: false),
     );
     if (offset == null || offset <= 0 || offset >= chapter.text.length) {
       return null;

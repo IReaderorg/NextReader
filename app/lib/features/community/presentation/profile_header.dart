@@ -614,99 +614,129 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                   ),
                 ),
                 const SizedBox(height: Space.md),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color.alphaBlend(
-                          colors.primaryContainer.withValues(
-                            alpha: dark ? .22 : .35,
-                          ),
-                          colors.surfaceContainerLow,
-                        ),
-                        colors.surfaceContainerLow,
-                      ],
-                    ),
-                    border: Border.all(
-                      color: colors.primary.withValues(alpha: .35),
-                    ),
-                  ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final compact =
-                          constraints.maxWidth <
-                          MediaQuery.textScalerOf(context).scale(390);
-                      final checkIn = FilledButton(
-                        onPressed: widget.claim,
-                        child: Text(
-                          s.communityCheckIn,
-                          textAlign: TextAlign.center,
-                        ),
-                      );
-                      final streak = s.communityStreak(profile.checkinStreak);
-                      final date = profile.lastCheckinDate;
-                      final iconBadge = Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: colors.primaryContainer.withValues(
-                            alpha: dark ? .55 : .85,
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.local_fire_department_rounded,
-                          color: colors.onPrimaryContainer,
-                        ),
-                      );
-                      final tile = ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: Space.md,
-                          vertical: Space.xs,
-                        ),
-                        leading: iconBadge,
-                        title: Text(
-                          s.communityDailyReward,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        subtitle: Text(
-                          date.isEmpty
-                              ? streak
-                              : s.communityPair(
-                                  streak,
-                                  s.communityLastClaim(
-                                    _calendarDate(context, date),
+                Builder(
+                  builder: (context) {
+                    final checkedIn = profile.checkedInToday();
+                    return DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        color: checkedIn ? colors.surfaceContainerLow : null,
+                        gradient: checkedIn
+                            ? null
+                            : LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  Color.alphaBlend(
+                                    colors.primaryContainer.withValues(
+                                      alpha: dark ? .22 : .35,
+                                    ),
+                                    colors.surfaceContainerLow,
                                   ),
-                                ),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
+                                  colors.surfaceContainerLow,
+                                ],
+                              ),
+                        border: Border.all(
+                          color: checkedIn
+                              ? colors.outlineVariant.withValues(alpha: .45)
+                              : colors.primary.withValues(alpha: .35),
                         ),
-                        trailing: compact ? null : checkIn,
-                      );
-                      if (!compact) return tile;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          tile,
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              Space.md,
-                              0,
-                              Space.md,
-                              Space.md,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final compact =
+                              constraints.maxWidth <
+                              MediaQuery.textScalerOf(context).scale(390);
+                          final checkIn = FilledButton(
+                            onPressed: widget.claim,
+                            child: Text(
+                              s.communityCheckIn,
+                              textAlign: TextAlign.center,
                             ),
-                            child: checkIn,
-                          ),
-                        ],
-                      );
-                    },
-                  ),
+                          );
+                          final streak = s.communityStreak(
+                            profile.checkinStreak,
+                          );
+                          final date = profile.lastCheckinDate;
+                          final iconBadge = Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: colors.primaryContainer.withValues(
+                                alpha: checkedIn
+                                    ? (dark ? .35 : .6)
+                                    : (dark ? .55 : .85),
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              checkedIn
+                                  ? Icons.check_circle_rounded
+                                  : Icons.local_fire_department_rounded,
+                              color: checkedIn
+                                  ? colors.primary
+                                  : colors.onPrimaryContainer,
+                            ),
+                          );
+                          final tile = ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: Space.md,
+                              vertical: Space.xs,
+                            ),
+                            leading: iconBadge,
+                            title: Text(
+                              checkedIn ? streak : s.communityDailyReward,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              checkedIn
+                                  ? (date.isEmpty
+                                        ? s.communityCheckedIn(
+                                            profile.checkinStreak,
+                                          )
+                                        : s.communityLastClaim(
+                                            _calendarDate(context, date),
+                                          ))
+                                  : (date.isEmpty
+                                        ? streak
+                                        : s.communityPair(
+                                            streak,
+                                            s.communityLastClaim(
+                                              _calendarDate(context, date),
+                                            ),
+                                          )),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            trailing: compact
+                                ? null
+                                : (checkedIn
+                                      ? const CheckedInBadge()
+                                      : checkIn),
+                          );
+                          if (!compact || checkedIn) return tile;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              tile,
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  Space.md,
+                                  0,
+                                  Space.md,
+                                  Space.md,
+                                ),
+                                child: checkIn,
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: Space.md),
               ],

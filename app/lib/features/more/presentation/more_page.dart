@@ -8,6 +8,7 @@ import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../community/presentation/community_hub_page.dart';
 import '../../community/presentation/leaderboard_profile_page.dart';
+import '../../community/project_links.dart';
 import '../../downloads/download_actions.dart';
 import '../../plugins/plugin_scope.dart';
 import '../../video/presentation/video_player_page.dart';
@@ -285,12 +286,100 @@ class MorePage extends StatelessWidget {
                       ),
                     ],
                   ),
+                  const SizedBox(height: Space.lg),
+                  _GitHubStarFooter(
+                    title: strings.aboutStarProject,
+                    subtitle: strings.aboutStarHint,
+                    onTap: () =>
+                        showProjectLink(context, ProjectLink.repository),
+                  ),
                 ],
               ),
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _GitHubStarFooter extends StatelessWidget {
+  const _GitHubStarFooter({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Material(
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: Space.card,
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .45)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.md,
+            vertical: Space.md,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer.withValues(
+                    alpha: dark ? .4 : .7,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.star_outline_rounded,
+                  color: colors.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: Space.xs),
+              Icon(
+                Icons.open_in_new_rounded,
+                size: 18,
+                color: colors.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

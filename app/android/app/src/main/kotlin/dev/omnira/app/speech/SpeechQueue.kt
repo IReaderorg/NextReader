@@ -9,9 +9,17 @@ internal class SpeechQueue(
     private val mergeLimit: Int = 0,
 ) {
     data class Utterance(val id: String, val text: String, val start: Int)
-    data class ParagraphWindow(val starts: List<Int>, val index: Int)
+    data class ParagraphWindow(
+        val starts: List<Int>,
+        val index: Int,
+        val currentParagraph: Int = 0,
+        val totalParagraphs: Int = 0,
+    )
     lateinit var window: ParagraphWindow
         private set
+
+    private val paragraphStarts: IntArray = indexParagraphs(text)
+    val totalParagraphs: Int get() = paragraphStarts.size
 
     private var active: Utterance? = null
     var mergedEnd = 0
@@ -37,6 +45,27 @@ internal class SpeechQueue(
 
     private fun Char.endsParagraph() = this == '\r' || this == '\n' || this == '\u2028' || this == '\u2029'
 
+    private fun indexParagraphs(source: String): IntArray {
+        val starts = ArrayList<Int>()
+        var fresh = true
+        for (i in source.indices) {
+            val ch = source[i]
+            if (ch.endsParagraph()) {
+                fresh = true
+            } else if (fresh && !ch.isWhitespace()) {
+                starts.add(i)
+                fresh = false
+            }
+        }
+        return starts.toIntArray()
+    }
+
+    private fun paragraphNumberAt(start: Int): Int {
+        if (paragraphStarts.isEmpty()) return 0
+        val found = paragraphStarts.binarySearch(start)
+        return if (found >= 0) found + 1 else (-found - 1).coerceIn(1, paragraphStarts.size)
+    }
+
     // Cache neighbors per paragraph. Word callbacks must never rescan an entire chapter.
     private fun locateParagraph() {
         fun startOfParagraph(at: Int): Int {
@@ -55,12 +84,14 @@ internal class SpeechQueue(
         // Media3 checks timeline neighbors before it dispatches a seek.
         // Reuse the cursor's boundaries without sending prose to the session.
         window = ParagraphWindow(
-            buildList(3) {
+            starts = buildList(3) {
                 if (canPrevious) add(previous)
                 add(start)
                 if (canNext) add(next)
             },
-            if (canPrevious) 1 else 0,
+            index = if (canPrevious) 1 else 0,
+            currentParagraph = paragraphNumberAt(start),
+            totalParagraphs = paragraphStarts.size,
         )
     }
 

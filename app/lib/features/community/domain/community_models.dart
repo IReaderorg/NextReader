@@ -154,6 +154,34 @@ final class CloudProfile {
   final String createdAt;
   final String effectiveName;
   final bool hasDeveloperAccess;
+
+  static final _isoDatePattern = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
+
+  /// Matches Supabase `public.checkin_daily()`, which compares `last_checkin_date`
+  /// against Postgres UTC `CURRENT_DATE`.
+  bool checkedInToday({DateTime? now}) {
+    final raw = lastCheckinDate.trim();
+    if (raw.isEmpty) return false;
+    final current = (now ?? DateTime.now()).toUtc();
+    final today = DateTime.utc(current.year, current.month, current.day);
+    final DateTime claimDay;
+    final dateOnly = _isoDatePattern.firstMatch(raw);
+    if (dateOnly != null) {
+      final year = int.parse(dateOnly.group(1)!);
+      final month = int.parse(dateOnly.group(2)!);
+      final day = int.parse(dateOnly.group(3)!);
+      final parsed = DateTime.utc(year, month, day);
+      if (parsed.year != year || parsed.month != month || parsed.day != day) {
+        return false;
+      }
+      claimDay = parsed;
+    } else {
+      final parsed = DateTime.tryParse(raw)?.toUtc();
+      if (parsed == null) return false;
+      claimDay = DateTime.utc(parsed.year, parsed.month, parsed.day);
+    }
+    return !claimDay.isBefore(today);
+  }
 }
 
 typedef ProfileComment = ({

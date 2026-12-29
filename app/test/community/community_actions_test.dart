@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/community/community_services.dart';
+import 'package:omnira/features/community/presentation/community_hub_page.dart';
 import 'package:omnira/features/community/presentation/developer_admin_page.dart';
 import 'package:omnira/features/community/presentation/feature_store_page.dart';
 import 'package:omnira/features/community/presentation/leaderboard_profile_page.dart';
@@ -587,4 +588,122 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('checkedInToday matches Supabase UTC date boundaries', () {
+    final now = DateTime.utc(2026, 12, 29, 4, 15);
+    CloudProfile withDate(String date) => CloudProfile(
+      id: reader.id,
+      email: reader.email,
+      username: reader.username,
+      lastCheckinDate: date,
+    );
+
+    expect(withDate('').checkedInToday(now: now), isFalse);
+    expect(withDate('2026-12-28').checkedInToday(now: now), isFalse);
+    expect(withDate('2026-12-29').checkedInToday(now: now), isTrue);
+    expect(withDate('2026-12-29T00:01:00Z').checkedInToday(now: now), isTrue);
+    expect(
+      withDate('2026-12-29T03:45:00+03:30').checkedInToday(now: now),
+      isTrue,
+    );
+    expect(withDate('2026-12-28T23:59:59Z').checkedInToday(now: now), isFalse);
+    expect(
+      withDate('2026-12-29')
+          .checkedInToday(now: DateTime.utc(2026, 12, 28, 23, 59, 30)),
+      isTrue,
+    );
+    expect(withDate('2026-02-31').checkedInToday(now: now), isFalse);
+  });
+
+  testWidgets('already checked-in users do not see the check-in button', (
+    tester,
+  ) async {
+    final todayUtc = DateTime.now().toUtc();
+    String isoDate(DateTime date) =>
+        '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+
+    final claimedProfile = CloudProfile(
+      id: reader.id,
+      email: reader.email,
+      username: reader.username,
+      effectiveName: reader.effectiveName,
+      spiritStones: 20,
+      checkinStreak: 3,
+      lastCheckinDate: isoDate(todayUtc),
+    );
+    final yesterdayProfile = CloudProfile(
+      id: reader.id,
+      email: reader.email,
+      username: reader.username,
+      effectiveName: reader.effectiveName,
+      spiritStones: 10,
+      checkinStreak: 2,
+      lastCheckinDate: isoDate(todayUtc.subtract(const Duration(days: 1))),
+    );
+
+    final fixture = CommunityFixture()
+      ..profile = claimedProfile
+      ..hub = CommunityHubSnapshot(
+        supabaseConfigured: true,
+        supabaseUrl: 'https://project.example.org',
+        profile: claimedProfile,
+      );
+
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      CloudProfilePage(repository: fixture),
+    );
+    expect(find.widgetWithText(FilledButton, s.communityCheckIn), findsNothing);
+    expect(find.text(s.communityCheckIn), findsNothing);
+    expect(find.text(s.communityStreak(3)), findsAtLeastNWidgets(1));
+    expect(find.text(s.done), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await mountCommunity(
+      tester,
+      fixture,
+      CommunityHubPage(repository: fixture),
+    );
+    expect(find.text(s.communityCheckIn), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await mountCommunity(
+      tester,
+      fixture,
+      SpiritStonesWalletPage(
+        repository: fixture,
+        onSignIn: showCloudProfilePage,
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text(s.done),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.widgetWithText(FilledButton, s.communityCheckIn), findsNothing);
+    expect(find.text(s.communityCheckIn), findsNothing);
+    expect(find.text(s.done), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    fixture
+      ..profile = yesterdayProfile
+      ..hub = CommunityHubSnapshot(
+        supabaseConfigured: true,
+        supabaseUrl: 'https://project.example.org',
+        profile: yesterdayProfile,
+      );
+    await mountCommunity(
+      tester,
+      fixture,
+      CloudProfilePage(repository: fixture),
+    );
+    expect(
+      find.widgetWithText(FilledButton, s.communityCheckIn),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

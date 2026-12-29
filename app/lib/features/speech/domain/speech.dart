@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../library/domain/library.dart';
 import 'speech_server.dart';
 
@@ -12,6 +14,9 @@ class Narration {
   const Narration({
     required this.title,
     required this.text,
+    this.bookTitle,
+    this.chapterTitle,
+    this.cover,
     this.bookId,
     this.chapterIndex,
     this.remember = true,
@@ -25,9 +30,13 @@ class Narration {
     Chapter part, {
     required bool remember,
     bool translated = false,
+    Uint8List? cover,
   }) => Narration(
     title: '${book.title} · ${part.title}',
     text: part.text,
+    bookTitle: remember ? book.title : null,
+    chapterTitle: remember ? part.title : null,
+    cover: remember ? cover : null,
     bookId: book.id,
     chapterIndex: index,
     remember: remember,
@@ -42,10 +51,16 @@ class Narration {
   // positions and platform identity bound to the exact spoken text.
   final bool translated;
   final SpeechServer? server;
+  final String? bookTitle;
+  final String? chapterTitle;
+  final Uint8List? cover;
 
   Narration using(SpeechServer destination) => Narration(
     title: title,
     text: text,
+    bookTitle: bookTitle,
+    chapterTitle: chapterTitle,
+    cover: cover,
     bookId: bookId,
     chapterIndex: chapterIndex,
     remember: remember,

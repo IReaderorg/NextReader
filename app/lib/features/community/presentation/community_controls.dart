@@ -31,6 +31,49 @@ CommunityIssue communityIssue(Object error) =>
 String communityErrorText(AppStrings strings, Object error) =>
     strings.communityFailure(communityIssue(error));
 
+String formatCommunityDate(BuildContext context, String value) {
+  final date = DateTime.tryParse(value);
+  if (date == null) return value;
+  return MaterialLocalizations.of(context).formatMediumDate(date.toLocal());
+}
+
+class CheckedInBadge extends StatelessWidget {
+  const CheckedInBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.primaryContainer.withValues(alpha: dark ? .35 : .65),
+        borderRadius: Space.pill,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.sm + 2,
+          vertical: Space.xs + 2,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check_rounded, size: 15, color: colors.primary),
+            const SizedBox(width: 4),
+            Text(
+              context.l10n.done,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onPrimaryContainer,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// One local account review per dialog, including retries of the same draft.
 mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
   bool _reviewing = false;

@@ -545,6 +545,8 @@
   "aboutExtra.releases": "نسخه‌ها در گیت‌هاب",
   "aboutExtra.releasesDetail": "تغییرات نسخه‌ها و فایل‌های قابل دانلود را در گیت‌هاب ببینید.",
   "aboutExtra.project": "Omnira در گیت‌هاب",
+  "aboutExtra.starProject": "دادن ستاره به Omnira در گیت‌هاب",
+  "aboutExtra.starHint": "از Omnira راضی هستید؟ با یک ستاره در گیت‌هاب از پروژه حمایت کنید.",
   "aboutExtra.issues": "گزارش مشکل در گیت‌هاب",
   "accountPassword.change": "تغییر گذرواژه",
   "accountPassword.prompt": "گذرواژهٔ سوپابیس را برای {0} تغییر دهید.",

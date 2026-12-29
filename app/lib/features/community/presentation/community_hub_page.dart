@@ -347,7 +347,8 @@ class _CommunityHubPageState extends State<CommunityHubPage>
                                     crossAxisAlignment:
                                         WrapCrossAlignment.center,
                                     children: [
-                                      if (profile != null)
+                                      if (profile != null &&
+                                          !profile.checkedInToday())
                                         FilledButton.tonal(
                                           onPressed: _busy ? null : _checkIn,
                                           child: Text(l10n.communityCheckIn),

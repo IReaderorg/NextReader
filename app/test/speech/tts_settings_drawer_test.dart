@@ -150,6 +150,23 @@ void main() {
       await tester.tap(off);
       await tester.pumpAndSettle();
       expect(sleepUpdates, [15, 0]);
+
+      // Secondary appearance section starts collapsed and expands on tap.
+      expect(find.text('Use custom colors'), findsNothing);
+      final appearanceHeader = find.text('Color Theme');
+      await tester.ensureVisible(appearanceHeader);
+      await tester.pumpAndSettle();
+      await tester.tap(appearanceHeader);
+      await tester.pumpAndSettle();
+      expect(find.text('Use custom colors'), findsOneWidget);
+
+      // Collapsing Engine hides its controls and reveals the compact summary.
+      final engineHeader = find.text('TTS Engine');
+      await tester.ensureVisible(engineHeader);
+      await tester.pumpAndSettle();
+      await tester.tap(engineHeader);
+      await tester.pumpAndSettle();
+      expect(find.text('Current Engine'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

@@ -17,6 +17,12 @@ extension AboutExtraStrings on AppStrings {
     'View release notes and available downloads on GitHub.',
   );
   String get aboutProject => _text('aboutExtra.project', 'Omnira on GitHub');
+  String get aboutStarProject =>
+      _text('aboutExtra.starProject', 'Star Omnira on GitHub');
+  String get aboutStarHint => _text(
+    'aboutExtra.starHint',
+    'Enjoying Omnira? Support the project with a star on GitHub.',
+  );
   String get aboutIssues =>
       _text('aboutExtra.issues', 'Report an issue on GitHub');
 }

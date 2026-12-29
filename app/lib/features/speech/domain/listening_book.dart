@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../library/domain/library.dart';
 import '../../translation/domain/saved_translation.dart';
 import 'listening_catalog.dart';
@@ -22,6 +24,7 @@ final class ListeningBook {
     bool? readTranslatedAloud,
     this.saved,
     this.remember = true,
+    this.cover,
   }) : catalog = catalog ?? ListeningCatalog.complete(chapters) {
     // The visual chapter can contain two languages. Give the player exactly
     // one edition and reuse the reader's prepared original when available.
@@ -51,6 +54,7 @@ final class ListeningBook {
 
   final Book book;
   final bool remember;
+  final Uint8List? cover;
   final int index;
   final ListeningCatalog catalog;
   List<ChapterInfo> get chapters => catalog.chapters;
@@ -303,6 +307,7 @@ final class ListeningBook {
       part,
       remember: remember,
       translated: translated,
+      cover: remember ? cover : null,
     );
     // A private queue can outlive the reader that started it.
     if (remember) register(result, ordinal);

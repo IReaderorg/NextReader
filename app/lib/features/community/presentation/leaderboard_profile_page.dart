@@ -1389,11 +1389,8 @@ class _CloudProfilePageState extends State<CloudProfilePage>
   }
 }
 
-String _calendarDate(BuildContext context, String value) {
-  final date = DateTime.tryParse(value);
-  if (date == null) return value;
-  return MaterialLocalizations.of(context).formatMediumDate(date.toLocal());
-}
+String _calendarDate(BuildContext context, String value) =>
+    formatCommunityDate(context, value);
 
 class CommunityLeaderboardPage extends StatefulWidget {
   const CommunityLeaderboardPage({super.key, required this.repository});

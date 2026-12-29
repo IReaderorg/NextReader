@@ -63,11 +63,16 @@ class ReaderChapter extends StatelessWidget {
             ),
             child: child,
           );
+    final prose = settings.prose;
+    final headingStyle =
+        (paged ? theme.textTheme.titleMedium : theme.textTheme.headlineMedium)
+            ?.copyWith(
+              fontFamily: prose.fontFamily,
+              fontFamilyFallback: prose.fontFamilyFallback,
+            );
     final heading = Text(
       title,
-      style: paged
-          ? theme.textTheme.titleMedium
-          : theme.textTheme.headlineMedium,
+      style: headingStyle,
       maxLines: paged ? 1 : null,
       overflow: paged ? TextOverflow.ellipsis : null,
     );
@@ -324,6 +329,8 @@ class ReaderChapterEnd extends StatelessWidget {
     this.interruptedChapter,
     this.retryLocal = false,
     this.title,
+    this.fontFamily,
+    this.fontFamilyFallback,
     this.comments,
     this.pullHint = false,
   });
@@ -331,6 +338,8 @@ class ReaderChapterEnd extends StatelessWidget {
   final int? interruptedChapter;
   final bool retryLocal;
   final String? title;
+  final String? fontFamily;
+  final List<String>? fontFamilyFallback;
   final VoidCallback? comments;
   final VoidCallback onPressed;
 
@@ -373,6 +382,8 @@ class ReaderChapterEnd extends StatelessWidget {
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.copyWith(
+                fontFamily: fontFamily,
+                fontFamilyFallback: fontFamilyFallback,
                 fontWeight: FontWeight.w600,
                 color: ink,
               ),

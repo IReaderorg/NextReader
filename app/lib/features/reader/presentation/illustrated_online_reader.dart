@@ -1272,7 +1272,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
               ],
             )
           : null,
-      drawerEnableOpenDragGesture: false,
+      drawerEnableOpenDragGesture:
+          !_expired && !_lookingUp && _chapters.isNotEmpty,
+      drawerEdgeDragWidth: 44,
       onDrawerChanged: (open) {
         _drawer = open;
         widget.controls?.drawerChanged(open);

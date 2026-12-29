@@ -55,6 +55,20 @@ void main() {
       await tester.tap(find.text(labels.cancel));
       await tester.pumpAndSettle();
 
+      final star = find.text(labels.aboutStarProject);
+      await tester.scrollUntilVisible(star, 200);
+      await tester.pumpAndSettle();
+      expect(find.text(labels.aboutStarHint), findsOneWidget);
+      await tester.tap(star.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text(labels.aboutExternal), findsOneWidget);
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        'https://github.com/IReaderorg/Omnira',
+      );
+      await tester.tap(find.text(labels.cancel));
+      await tester.pumpAndSettle();
+
       final changelog = find.text('Changelog');
       await tester.scrollUntilVisible(changelog, 200);
       await tester.pumpAndSettle();

@@ -545,6 +545,8 @@
   "aboutExtra.releases": "إصدارات GitHub",
   "aboutExtra.releasesDetail": "اطّلع على ملاحظات الإصدارات والتنزيلات المتاحة على GitHub.",
   "aboutExtra.project": "Omnira على GitHub",
+  "aboutExtra.starProject": "امنح Omnira نجمة على GitHub",
+  "aboutExtra.starHint": "هل يعجبك Omnira؟ ادعم المشروع بنجمة على GitHub.",
   "aboutExtra.issues": "الإبلاغ عن مشكلة على GitHub",
   "accountPassword.change": "تغيير كلمة المرور",
   "accountPassword.prompt": "حدّث كلمة مرور Supabase للحساب {0}.",

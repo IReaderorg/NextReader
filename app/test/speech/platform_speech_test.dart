@@ -263,4 +263,44 @@ void main() {
       SpeechPhase.failed,
     );
   });
+
+  test(
+    'notification metadata and cover bytes are sent only when remember is true',
+    () async {
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final service = PlatformSpeech();
+      final cover = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xD9]);
+      final publicChapter = Narration(
+        title: 'Dune · Arrakis',
+        bookTitle: 'Dune',
+        chapterTitle: 'Arrakis',
+        cover: cover,
+        text: 'First paragraph.\nSecond paragraph.',
+      );
+      final privateChapter = Narration(
+        title: 'Dune · Arrakis',
+        bookTitle: 'Dune',
+        chapterTitle: 'Arrakis',
+        cover: cover,
+        text: 'First paragraph.\nSecond paragraph.',
+        remember: false,
+      );
+      await service.play(publicChapter);
+      await service.play(privateChapter);
+      final firstArgs = calls[0].arguments as Map;
+      expect(firstArgs['bookTitle'], 'Dune');
+      expect(firstArgs['chapterTitle'], 'Arrakis');
+      expect(firstArgs['cover'], cover);
+      final secondArgs = calls[1].arguments as Map;
+      expect(secondArgs['remember'], isFalse);
+      expect(secondArgs.containsKey('bookTitle'), isFalse);
+      expect(secondArgs.containsKey('chapterTitle'), isFalse);
+      expect(secondArgs.containsKey('cover'), isFalse);
+    },
+  );
 }

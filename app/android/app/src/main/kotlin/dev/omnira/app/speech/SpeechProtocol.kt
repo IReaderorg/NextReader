@@ -45,12 +45,55 @@ internal data class Chapter(
     val mergeLimit: Int = 0,
     // Set only by the guarded local queue, never by a start request.
     val localOnly: Boolean = false,
+    val bookTitle: String = "",
+    val chapterTitle: String = "",
+    val cover: ByteArray? = null,
 ) {
     val storageBook = if (slot.isEmpty()) book else ListeningPositions.currentBook(book)
-    // The local controls still need the exact title. Only Media3 uses this value.
-    val mediaTitle get() = if (remember) title else "Omnira"
+    // The local controls still need the exact title. Only Media3 uses these values.
+    val mediaTitle get() = if (!remember) "Omnira" else chapterTitle.ifBlank { title }
+    val mediaBookTitle get() = if (!remember) "" else bookTitle.trim()
+    val mediaCover get() = if (!remember) null else cover
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Chapter) return false
+        return id == other.id &&
+            title == other.title &&
+            text == other.text &&
+            offset == other.offset &&
+            book == other.book &&
+            remember == other.remember &&
+            renderer == other.renderer &&
+            slot == other.slot &&
+            mergeLimit == other.mergeLimit &&
+            localOnly == other.localOnly &&
+            bookTitle == other.bookTitle &&
+            chapterTitle == other.chapterTitle &&
+            ((cover == null && other.cover == null) ||
+                (cover != null && other.cover != null && cover.contentEquals(other.cover)))
+    }
+
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + text.hashCode()
+        result = 31 * result + (offset ?: 0)
+        result = 31 * result + book.hashCode()
+        result = 31 * result + remember.hashCode()
+        result = 31 * result + (renderer?.hashCode() ?: 0)
+        result = 31 * result + slot.hashCode()
+        result = 31 * result + mergeLimit
+        result = 31 * result + localOnly.hashCode()
+        result = 31 * result + bookTitle.hashCode()
+        result = 31 * result + chapterTitle.hashCode()
+        result = 31 * result + (cover?.contentHashCode() ?: 0)
+        return result
+    }
 
     companion object {
+        private const val MAX_COVER_BYTES = 4 * 1024 * 1024
+
         fun from(args: Map<*, *>): Chapter {
             val id = args["id"] as? String
             val title = args["title"] as? String
@@ -74,8 +117,45 @@ internal data class Chapter(
                 value
             } else ""
             val mergeLimit = (args["mergeLimit"] as? Int ?: 0).coerceIn(0, 300)
-            return Chapter(id, title.take(256), text, offset, book, remember, renderer, slot, mergeLimit)
+            val bookTitle = if (remember) (args["bookTitle"] as? String ?: "").take(256) else ""
+            val chapterTitle = if (remember) (args["chapterTitle"] as? String ?: "").take(256) else ""
+            val rawCover = if (remember) args["cover"] as? ByteArray else null
+            val cover = rawCover?.takeIf { it.isNotEmpty() && it.size <= MAX_COVER_BYTES }
+            return Chapter(
+                id = id,
+                title = title.take(256),
+                text = text,
+                offset = offset,
+                book = book,
+                remember = remember,
+                renderer = renderer,
+                slot = slot,
+                mergeLimit = mergeLimit,
+                bookTitle = bookTitle,
+                chapterTitle = chapterTitle,
+                cover = cover,
+            )
         }
+    }
+}
+
+internal fun notificationSubtitle(
+    chapter: Chapter,
+    currentParagraph: Int,
+    totalParagraphs: Int,
+): String {
+    if (!chapter.remember) return "Omnira"
+    val progress = if (totalParagraphs > 0 && currentParagraph > 0) {
+        "$currentParagraph / $totalParagraphs"
+    } else {
+        ""
+    }
+    val book = chapter.mediaBookTitle
+    return when {
+        progress.isNotEmpty() && book.isNotEmpty() -> "$progress · $book"
+        progress.isNotEmpty() -> progress
+        book.isNotEmpty() -> book
+        else -> "Omnira"
     }
 }
 

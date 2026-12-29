@@ -41,6 +41,18 @@
     "fa": "Omnira در گیت‌هاب",
     "ar": "Omnira على GitHub"
   },
+  "aboutExtra.starProject": {
+    "en": "Star Omnira on GitHub",
+    "es": "Dar una estrella a Omnira en GitHub",
+    "fa": "دادن ستاره به Omnira در گیت‌هاب",
+    "ar": "امنح Omnira نجمة على GitHub"
+  },
+  "aboutExtra.starHint": {
+    "en": "Enjoying Omnira? Support the project with a star on GitHub.",
+    "es": "¿Te gusta Omnira? Apoya el proyecto con una estrella en GitHub.",
+    "fa": "از Omnira راضی هستید؟ با یک ستاره در گیت‌هاب از پروژه حمایت کنید.",
+    "ar": "هل يعجبك Omnira؟ ادعم المشروع بنجمة على GitHub."
+  },
   "aboutExtra.issues": {
     "en": "Report an issue on GitHub",
     "es": "Informar de un problema en GitHub",

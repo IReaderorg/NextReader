@@ -995,17 +995,39 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage>
                         const SizedBox(height: Space.md),
                         SettingsGroup(
                           children: [
-                            ListTile(
-                              leading: const Icon(Icons.local_fire_department),
-                              title: Text(s.communityDailyReward),
-                              subtitle: Text(
-                                s.communityStreak(profile.checkinStreak),
+                            if (profile.checkedInToday())
+                              ListTile(
+                                leading: Icon(
+                                  Icons.check_circle_rounded,
+                                  color: colors.primary,
+                                ),
+                                title: Text(
+                                  s.communityStreak(profile.checkinStreak),
+                                ),
+                                subtitle: Text(
+                                  s.communityLastClaim(
+                                    formatCommunityDate(
+                                      context,
+                                      profile.lastCheckinDate,
+                                    ),
+                                  ),
+                                ),
+                                trailing: const CheckedInBadge(),
+                              )
+                            else
+                              ListTile(
+                                leading: const Icon(
+                                  Icons.local_fire_department,
+                                ),
+                                title: Text(s.communityDailyReward),
+                                subtitle: Text(
+                                  s.communityStreak(profile.checkinStreak),
+                                ),
+                                trailing: FilledButton(
+                                  onPressed: _busy ? null : _checkIn,
+                                  child: Text(s.communityCheckIn),
+                                ),
                               ),
-                              trailing: FilledButton(
-                                onPressed: _busy ? null : _checkIn,
-                                child: Text(s.communityCheckIn),
-                              ),
-                            ),
                             ActionTile(
                               icon: Icons.military_tech_outlined,
                               title: s.badgeStore,

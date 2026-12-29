@@ -179,4 +179,29 @@ class SpeechProtocolTest {
             assertThrows(IllegalArgumentException::class.java) { Chapter.from(args + ("offset" to offset)) }
         }
     }
+
+    @Test
+    fun notificationMetadataShowsParagraphProgressAndBookAndRedactsPrivateMode() {
+        val cover = byteArrayOf(1, 2, 3, 4)
+        val args = mapOf(
+            "id" to "ch-1",
+            "title" to "Shadow Slave · First Nightmare",
+            "bookTitle" to "Shadow Slave",
+            "chapterTitle" to "First Nightmare",
+            "cover" to cover,
+            "text" to "One.\nTwo.",
+        )
+        val regular = Chapter.from(args)
+        assertEquals("First Nightmare", regular.mediaTitle)
+        assertEquals("Shadow Slave", regular.mediaBookTitle)
+        assertEquals(true, regular.mediaCover?.contentEquals(cover))
+        assertEquals("25 / 50 · Shadow Slave", notificationSubtitle(regular, 25, 50))
+        assertEquals("25 / 50", notificationSubtitle(regular.copy(bookTitle = ""), 25, 50))
+
+        val privateChapter = Chapter.from(args + ("remember" to false))
+        assertEquals("Omnira", privateChapter.mediaTitle)
+        assertEquals("", privateChapter.mediaBookTitle)
+        assertEquals(null, privateChapter.mediaCover)
+        assertEquals("Omnira", notificationSubtitle(privateChapter, 25, 50))
+    }
 }

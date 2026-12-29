@@ -1,5 +1,7 @@
 package dev.omnira.app.speech
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -8,6 +10,7 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import java.io.ByteArrayOutputStream
 
 /** Maps speech to a real Media3 session, without playing a silent audio track. */
 @UnstableApi
@@ -27,16 +30,81 @@ internal class SpeechPlayer(
     private var commands = defaults
     private var chapterId: String? = null
     private var mediaTitle: String? = null
-    private var description: Pair<MediaItem, MediaMetadata>? = null
+    private var mediaBookTitle: String? = null
+    private var artworkSource: ByteArray? = null
+    private var artworkBytes: ByteArray? = null
     private var paragraphWindow: SpeechQueue.ParagraphWindow? = null
     private var items: List<MediaItemData> = emptyList()
     private var status: String = "idle"
     private var suspended = false
 
-    private fun createMedia(chapter: Chapter): Pair<MediaItem, MediaMetadata> {
+    private fun prepareArtwork(raw: ByteArray?): ByteArray? {
+        if (raw == null || raw.isEmpty()) return null
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+            val width = bounds.outWidth
+            val height = bounds.outHeight
+            if (width <= 0 || height <= 0) return@runCatching null
+            var sample = 1
+            val maxDim = 512
+            while ((width / sample) > maxDim * 2 || (height / sample) > maxDim * 2) {
+                sample *= 2
+            }
+            val decoded = BitmapFactory.decodeByteArray(
+                raw,
+                0,
+                raw.size,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            ) ?: return@runCatching null
+            val scaled = try {
+                val longest = maxOf(decoded.width, decoded.height)
+                if (longest > maxDim) {
+                    val ratio = maxDim.toFloat() / longest.toFloat()
+                    Bitmap.createScaledBitmap(
+                        decoded,
+                        (decoded.width * ratio).toInt().coerceAtLeast(1),
+                        (decoded.height * ratio).toInt().coerceAtLeast(1),
+                        true,
+                    )
+                } else {
+                    decoded
+                }
+            } finally {
+                // Recycled below if a separate scaled bitmap was created.
+            }
+            try {
+                val out = ByteArrayOutputStream()
+                if (!scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)) null
+                else out.toByteArray().takeIf { it.isNotEmpty() }
+            } finally {
+                if (scaled !== decoded) scaled.recycle()
+                decoded.recycle()
+            }
+        }.getOrNull()
+    }
+
+    private fun createMedia(
+        chapter: Chapter,
+        target: SpeechQueue.ParagraphWindow,
+        artwork: ByteArray?,
+    ): Pair<MediaItem, MediaMetadata> {
+        val subtitle = notificationSubtitle(
+            chapter,
+            target.currentParagraph,
+            target.totalParagraphs,
+        )
         val metadata = MediaMetadata.Builder()
             .setTitle(chapter.mediaTitle)
-            .setArtist("Omnira")
+            .setArtist(subtitle)
+            .setSubtitle(subtitle)
+            .apply {
+                val book = chapter.mediaBookTitle
+                if (book.isNotEmpty()) setAlbumTitle(book)
+                if (artwork != null) {
+                    setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                }
+            }
             .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
             .build()
         val media = MediaItem.Builder()
@@ -52,24 +120,28 @@ internal class SpeechPlayer(
         val nextStatus = playback?.phase ?: "idle"
         val nextSuspended = nextStatus == "paused" && resumeOnFocus
         val windowChanged = target != paragraphWindow
-        val chapterChanged = chapter?.id != chapterId || chapter?.mediaTitle != mediaTitle
+        val nextCover = chapter?.mediaCover
+        val coverChanged = (nextCover == null) != (artworkSource == null) ||
+            (nextCover != null && artworkSource != null && !nextCover.contentEquals(artworkSource))
+        val chapterChanged = chapter?.id != chapterId ||
+            chapter?.mediaTitle != mediaTitle ||
+            chapter?.mediaBookTitle != mediaBookTitle ||
+            coverChanged
         // Word offsets and utterance boundaries within one paragraph do not
         // change Media3's playlist, commands or playback state.
         if (playback != null && !chapterChanged && !windowChanged &&
             nextStatus == status && nextSuspended == suspended) return
         if (chapter == null || target == null) {
-            description = null
+            artworkSource = null
+            artworkBytes = null
             items = emptyList()
         } else if (chapterChanged || windowChanged) {
-            val (media, metadata) = description?.takeUnless { chapterChanged }
-                ?: createMedia(chapter).also { description = it }
-            // A paragraph step normally keeps two of the three immutable
-            // items. Only reuse entries with the same chapter and exact start.
-            val oldStarts = if (chapterChanged) null else paragraphWindow?.starts
-            val previousItems = items
+            if (coverChanged) {
+                artworkSource = nextCover
+                artworkBytes = prepareArtwork(nextCover)
+            }
+            val (media, metadata) = createMedia(chapter, target, artworkBytes)
             items = target.starts.map { start ->
-                val previous = oldStarts?.indexOf(start) ?: -1
-                if (previous >= 0) return@map previousItems[previous]
                 MediaItemData.Builder("${chapter.id}:$start")
                     .setMediaItem(media)
                     .setMediaMetadata(metadata)
@@ -78,6 +150,7 @@ internal class SpeechPlayer(
         }
         chapterId = chapter?.id
         mediaTitle = chapter?.mediaTitle
+        mediaBookTitle = chapter?.mediaBookTitle
         if (windowChanged) {
             // The window index and its neighbors determine both skip commands.
             paragraphWindow = target

@@ -156,8 +156,9 @@ class AboutPage extends StatelessWidget {
                           showProjectLink(context, ProjectLink.discord),
                     ),
                     ActionTile(
-                      icon: Icons.code_rounded,
-                      title: s.aboutProject,
+                      icon: Icons.star_outline_rounded,
+                      title: s.aboutStarProject,
+                      subtitle: s.aboutStarHint,
                       onTap: () =>
                           showProjectLink(context, ProjectLink.repository),
                     ),
