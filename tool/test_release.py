@@ -1,5 +1,7 @@
 """Exercise the release gate with disposable artifacts and signing keys."""
+import base64
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -85,3 +87,43 @@ class Release(unittest.TestCase):
                          hashlib.sha256(b"test").hexdigest() + "  reader.zip\n")
         with self.assertRaises(subprocess.CalledProcessError):
             release.sign_assets(self.root, [package], key, release.ROOT / "release-signing.pub")
+
+    def _valid_supabase_env(self):
+        env = {"COMMUNITY_PROXY_URL": "https://proxy.example.test"}
+        for index, role in enumerate(release.SUPABASE_ROLES, start=1):
+            env[f"SUPABASE_{role}_URL"] = f"https://project-{index}.supabase.co"
+            env[f"SUPABASE_{role}_KEY"] = f"anon-public-key-{index}"
+        return env
+
+    def test_release_defines_writes_all_public_supabase_secrets_outside_repo(self):
+        env = self._valid_supabase_env()
+        out = self.root / "omnira-defines.json"
+        written = release.write_defines(out, env=env)
+        self.assertEqual(written, out.resolve())
+        payload = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(payload, env)
+        with self.assertRaisesRegex(ValueError, "outside the repository"):
+            release.write_defines(release.ROOT / ".local/leak.json", env=env)
+
+    def test_release_defines_rejects_missing_non_https_or_private_keys(self):
+        base = self._valid_supabase_env()
+        missing = dict(base)
+        missing.pop("SUPABASE_AUTH_URL")
+        with self.assertRaisesRegex(ValueError, "SUPABASE_AUTH_URL"):
+            release.write_defines(self.root / "missing.json", env=missing)
+
+        http_url = dict(base, SUPABASE_AUTH_URL="http://insecure.example.test")
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            release.write_defines(self.root / "http.json", env=http_url)
+
+        secret_key = dict(base, SUPABASE_AUTH_KEY="sb_secret_super_private")
+        with self.assertRaises(ValueError) as err:
+            release.write_defines(self.root / "secret.json", env=secret_key)
+        self.assertNotIn("super_private", str(err.exception))
+
+        service_jwt_payload = base64.urlsafe_b64encode(
+            json.dumps({"role": "service_role"}).encode("utf-8")
+        ).decode("ascii").rstrip("=")
+        jwt_env = dict(base, SUPABASE_AUTH_KEY=f"eyJhbGciOiJIUzI1NiJ9.{service_jwt_payload}.sig")
+        with self.assertRaisesRegex(ValueError, "public anon key"):
+            release.write_defines(self.root / "jwt.json", env=jwt_env)

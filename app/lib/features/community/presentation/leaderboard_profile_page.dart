@@ -1437,10 +1437,17 @@ String _readingSummary(AppStrings s, LeaderboardEntry entry) {
 }
 
 Color _medal(ColorScheme colors, int rank) => switch (rank) {
-  1 => const Color(0xfff5c542),
-  2 => const Color(0xffbdc4cd),
-  3 => const Color(0xffc68648),
+  1 => const Color(0xfff5b942),
+  2 => const Color(0xffa8b3c4),
+  3 => const Color(0xffcd8b5b),
   _ => colors.outlineVariant,
+};
+
+Color _medalInk(ColorScheme colors, int rank, bool dark) => switch (rank) {
+  1 => dark ? const Color(0xffffd67a) : const Color(0xff8c5d00),
+  2 => dark ? const Color(0xffd0dae8) : const Color(0xff475569),
+  3 => dark ? const Color(0xffe6ad81) : const Color(0xff854a1f),
+  _ => colors.onSurfaceVariant,
 };
 
 class _RankAvatar extends StatelessWidget {
@@ -1452,7 +1459,9 @@ class _RankAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final edge = _medal(colors, rank);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final top = rank >= 1 && rank <= 3;
+    final edge = top ? _medal(colors, rank) : colors.outlineVariant;
     final name = username.trim();
     return Container(
       alignment: Alignment.center,
@@ -1460,8 +1469,26 @@ class _RankAvatar extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: edge, width: 2),
-        color: Color.alphaBlend(edge.withValues(alpha: .16), colors.surface),
+        border: Border.all(
+          color: top ? edge : colors.outlineVariant.withValues(alpha: .65),
+          width: rank == 1 ? 2.5 : 1.75,
+        ),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: top
+              ? [
+                  Color.alphaBlend(
+                    edge.withValues(alpha: dark ? .28 : .22),
+                    colors.surfaceContainerHigh,
+                  ),
+                  Color.alphaBlend(
+                    edge.withValues(alpha: dark ? .10 : .08),
+                    colors.surfaceContainer,
+                  ),
+                ]
+              : [colors.surfaceContainerHighest, colors.surfaceContainerHigh],
+        ),
       ),
       child: ExcludeSemantics(
         child: Text(
@@ -1470,12 +1497,202 @@ class _RankAvatar extends StatelessWidget {
               : name.characters.first.toUpperCase(),
           maxLines: 1,
           style: TextStyle(
-            color: colors.onSurface,
-            fontSize: size * .39,
-            fontWeight: FontWeight.bold,
+            color: top ? _medalInk(colors, rank, dark) : colors.onSurface,
+            fontSize: size * .40,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),
+    );
+  }
+}
+
+class _RankNumberBadge extends StatelessWidget {
+  const _RankNumberBadge(this.rank);
+  final int rank;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final s = context.l10n;
+    final top = rank >= 1 && rank <= 3;
+    final accent = _medal(colors, rank);
+    final ink = _medalInk(colors, rank, dark);
+    return Container(
+      constraints: const BoxConstraints(minWidth: 38),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: top
+            ? accent.withValues(alpha: dark ? .18 : .16)
+            : colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(10),
+        border: top
+            ? Border.all(color: accent.withValues(alpha: .42), width: 1)
+            : null,
+      ),
+      child: Text(
+        s.communityRank(rank),
+        maxLines: 1,
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: ink,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
+class _MetricPill extends StatelessWidget {
+  const _MetricPill(this.text, {this.accent = false, this.compact = false});
+  final String text;
+  final bool accent;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final bg = accent
+        ? colors.primaryContainer.withValues(alpha: dark ? .55 : .85)
+        : colors.surfaceContainerHigh;
+    final fg = accent ? colors.onPrimaryContainer : colors.onSurface;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 4 : 6,
+      ),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style:
+            (compact ? theme.textTheme.labelMedium : theme.textTheme.labelLarge)
+                ?.copyWith(
+                  color: fg,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+      ),
+    );
+  }
+}
+
+class _LeaderboardTabs extends StatelessWidget {
+  const _LeaderboardTabs({required this.selected, required this.onChanged});
+
+  final LeaderboardKind selected;
+  final ValueChanged<LeaderboardKind> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final s = context.l10n;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final vertical =
+        MediaQuery.textScalerOf(context).scale(16) > 21 ||
+        MediaQuery.sizeOf(context).width < 340;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+
+    Widget tab(LeaderboardKind kind) {
+      final active = kind == selected;
+      final label = kind == LeaderboardKind.reading
+          ? s.reading
+          : s.communityDonations;
+      final icon = kind == LeaderboardKind.reading
+          ? Icons.auto_stories_rounded
+          : Icons.volunteer_activism_rounded;
+      final bg = active
+          ? (highContrast ? colors.primary : colors.primaryContainer)
+          : Colors.transparent;
+      final fg = active
+          ? (highContrast ? colors.onPrimary : colors.onPrimaryContainer)
+          : colors.onSurfaceVariant;
+      final button = Semantics(
+        button: true,
+        selected: active,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: active ? null : () => onChanged(kind),
+            child: AnimatedContainer(
+              duration: duration,
+              curve: Curves.easeOutCubic,
+              constraints: const BoxConstraints(minHeight: Space.target - 4),
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.md,
+                vertical: Space.sm,
+              ),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(12),
+                border: active && highContrast
+                    ? Border.all(color: colors.onPrimary, width: 1.5)
+                    : null,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 18, color: fg),
+                  const SizedBox(width: Space.sm),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: fg,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      return vertical ? button : Expanded(child: button);
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: .45),
+        ),
+      ),
+      child: vertical
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                tab(LeaderboardKind.reading),
+                const SizedBox(height: Space.xs),
+                tab(LeaderboardKind.donations),
+              ],
+            )
+          : Row(
+              children: [
+                tab(LeaderboardKind.reading),
+                const SizedBox(width: Space.xs),
+                tab(LeaderboardKind.donations),
+              ],
+            ),
     );
   }
 }
@@ -1490,8 +1707,22 @@ class _Podium extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final highContrast = MediaQuery.highContrastOf(context);
     final s = context.l10n;
-    Widget position(int rank) {
+    final compact =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(14) > 20;
+
+    final presentRanks = [
+      for (final rank in const [2, 1, 3])
+        if (readers.any((e) => e.rank == rank) ||
+            donors.any((e) => e.rank == rank))
+          rank,
+    ];
+    if (presentRanks.isEmpty) return const SizedBox.shrink();
+
+    Widget slot(int rank) {
       final reader = readers.where((entry) => entry.rank == rank).firstOrNull;
       final donor = donors.where((entry) => entry.rank == rank).firstOrNull;
       if (reader == null && donor == null) return const SizedBox.shrink();
@@ -1499,77 +1730,138 @@ class _Podium extends StatelessWidget {
       final isCurrentUser =
           ReadingScope.maybeOf(context)?.incognito != true &&
           (reader?.isCurrentUser ?? donor!.isCurrentUser);
-      final label = reader != null
-          ? s.communityLevelShort(s.formatNumber(reader.level))
+      final primaryMetric = reader != null
+          ? s.communityMinutes(reader.totalReadingTimeMinutes)
           : s.communityDollars(donor!.totalDonationAmount.toStringAsFixed(2));
+      final secondaryLabel = reader != null
+          ? s.communityLevelShort(s.formatNumber(reader.level))
+          : s.communityBadges(donor!.badgeCount);
       final medal = _medal(colors, rank);
-      final place = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-        child: Column(
-          children: [
-            if (rank == 1) Icon(Icons.emoji_events, color: medal),
-            _RankAvatar(username, rank, size: rank == 1 ? 64 : 48),
-            const SizedBox(height: Space.sm),
-            Text(
-              _rankName(s, username, isCurrentUser),
-              style: theme.textTheme.titleSmall,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelLarge,
-            ),
-            const SizedBox(height: Space.sm),
-            Container(
-              height: switch (rank) {
-                1 => 124,
-                2 => 94,
-                _ => 75,
-              },
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(14),
-                ),
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    medal,
+      final ink = _medalInk(colors, rank, dark);
+      final first = rank == 1;
+      final topOffset = presentRanks.length == 1
+          ? 0.0
+          : switch (rank) {
+              1 => 0.0,
+              2 => compact ? 10.0 : 18.0,
+              _ => compact ? 18.0 : 28.0,
+            };
+
+      final card = Container(
+        margin: EdgeInsets.only(top: topOffset),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: highContrast
+                ? [colors.surfaceContainerHigh, colors.surfaceContainerLow]
+                : [
                     Color.alphaBlend(
-                      medal.withValues(alpha: .44),
-                      colors.surface,
+                      medal.withValues(
+                        alpha: first ? (dark ? .18 : .20) : (dark ? .10 : .12),
+                      ),
+                      colors.surfaceContainerLow,
+                    ),
+                    colors.surfaceContainerLow,
+                  ],
+          ),
+          border: Border.all(
+            color: highContrast
+                ? colors.outline
+                : medal.withValues(alpha: first ? .65 : .32),
+            width: first ? 1.5 : 1,
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            compact ? Space.sm : Space.md,
+            first ? Space.md : Space.sm + 4,
+            compact ? Space.sm : Space.md,
+            Space.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: medal.withValues(alpha: dark ? .20 : .22),
+                  borderRadius: Space.pill,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (first) ...[
+                      Icon(Icons.emoji_events_rounded, size: 14, color: ink),
+                      const SizedBox(width: 4),
+                    ],
+                    Text(
+                      s.communityRank(rank),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: ink,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ],
                 ),
               ),
-              child: Text(
-                s.communityRank(rank),
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+              SizedBox(height: compact ? Space.sm : Space.md),
+              _RankAvatar(
+                username,
+                rank,
+                size: first ? (compact ? 52 : 64) : (compact ? 42 : 50),
+              ),
+              const SizedBox(height: Space.sm),
+              Text(
+                _rankName(s, username, isCurrentUser),
+                style:
+                    (first
+                            ? theme.textTheme.titleMedium
+                            : theme.textTheme.titleSmall)
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                secondaryLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: Space.sm),
+              _MetricPill(primaryMetric, accent: first, compact: compact),
+            ],
+          ),
         ),
       );
-      return Expanded(
-        child: reader == null
-            ? place
-            : _HallTarget(entry: reader, placement: 'podium', child: place),
-      );
+
+      final child = reader == null
+          ? card
+          : _HallTarget(entry: reader, placement: 'podium', child: card);
+      return Expanded(child: child);
     }
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        for (final rank in const [2, 1, 3]) position(rank),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.xs, bottom: Space.lg),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var i = 0; i < presentRanks.length; i++) ...[
+            if (i > 0) SizedBox(width: compact ? Space.xs : Space.sm + 2),
+            slot(presentRanks[i]),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -1582,87 +1874,149 @@ class _ReadingRankRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final current =
         entry.isCurrentUser && ReadingScope.maybeOf(context)?.incognito != true;
     final highlight = pinned || current;
     final background = pinned
-        ? colors.primary
+        ? Color.alphaBlend(
+            colors.primaryContainer.withValues(alpha: dark ? .28 : .45),
+            colors.surfaceContainerHigh,
+          )
         : highlight
-        ? colors.tertiaryContainer
+        ? Color.alphaBlend(
+            colors.primaryContainer.withValues(alpha: dark ? .22 : .35),
+            colors.surfaceContainerLow,
+          )
         : colors.surfaceContainerLow;
-    final foreground = pinned
-        ? colors.onPrimary
-        : highlight
-        ? colors.onTertiaryContainer
-        : colors.onSurface;
+    final borderColor = highlight
+        ? colors.primary.withValues(alpha: .55)
+        : colors.outlineVariant.withValues(alpha: .32);
     final level = s.communityLevelShort(s.formatNumber(entry.level));
     final compact =
         MediaQuery.sizeOf(context).width <
         MediaQuery.textScalerOf(context).scale(390);
-    final minutes = Text(
+    final metric = _MetricPill(
       s.communityMinutes(entry.totalReadingTimeMinutes),
-      style: const TextStyle(fontWeight: FontWeight.w600),
+      accent: highlight || entry.rank <= 3,
+      compact: compact,
     );
-    return Material(
-      color: background,
-      borderRadius: pinned ? null : Space.card,
-      child: _HallTarget(
-        entry: entry,
-        placement: pinned ? 'pinned' : 'rank',
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Space.md,
-            vertical: Space.sm,
-          ),
-          child: DefaultTextStyle(
-            style: Theme.of(context).textTheme.bodyMedium!
-                .copyWith(color: foreground),
+    final shape = pinned
+        ? Border(
+            top: BorderSide(
+              color: colors.primary.withValues(alpha: .40),
+              width: 1,
+            ),
+          )
+        : Border.all(color: borderColor, width: highlight ? 1.25 : 1);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: pinned ? null : BorderRadius.circular(18),
+        border: shape,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: pinned ? null : BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: _HallTarget(
+          entry: entry,
+          placement: pinned ? 'pinned' : 'rank',
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.md,
+              vertical: Space.md,
+            ),
             child: Row(
               children: [
-                Text(
-                  s.communityRank(entry.rank),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(width: Space.sm),
+                _RankNumberBadge(entry.rank),
+                const SizedBox(width: Space.sm + 2),
                 if (!compact) ...[
-                  _RankAvatar(entry.username, entry.rank),
-                  const SizedBox(width: Space.sm),
+                  _RankAvatar(entry.username, entry.rank, size: 42),
+                  const SizedBox(width: Space.md),
                 ],
                 Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        _rankName(s, entry.username, current),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              _rankName(s, entry.username, current),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: colors.onSurface,
+                              ),
+                            ),
+                          ),
+                          if (!compact) ...[
+                            const SizedBox(width: Space.sm),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.secondaryContainer.withValues(
+                                  alpha: dark ? .55 : .75,
+                                ),
+                                borderRadius: Space.pill,
+                              ),
+                              child: Text(
+                                level,
+                                maxLines: 1,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.onSecondaryContainer,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                      if (compact) minutes,
-                      if (!compact || !pinned)
+                      if (compact) ...[const SizedBox(height: 4), metric],
+                      if (!compact || !pinned) ...[
+                        const SizedBox(height: 2),
                         Text(
-                          s.communityPair(level, _hallTitle(s, entry)),
-                          maxLines: pinned ? 1 : 2,
+                          compact
+                              ? s.communityPair(level, _hallTitle(s, entry))
+                              : _hallTitle(s, entry),
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
+                      ],
                       if (_hallTier(s, entry.tier) case final tier?
                           when pinned && !compact)
                         Text(
                           tier,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       if (!compact || !pinned)
                         Text(
                           _readingSummary(s, entry),
                           maxLines: pinned ? 1 : 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant.withValues(
+                              alpha: .85,
+                            ),
+                          ),
                         ),
                     ],
                   ),
@@ -1670,13 +2024,107 @@ class _ReadingRankRow extends StatelessWidget {
                 if (!compact) ...[
                   const SizedBox(width: Space.sm),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 88),
-                    child: minutes,
+                    constraints: const BoxConstraints(maxWidth: 108),
+                    child: metric,
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: colors.onSurfaceVariant.withValues(alpha: .65),
                   ),
                 ],
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DonationRankRow extends StatelessWidget {
+  const _DonationRankRow(this.donor, {required this.current});
+
+  final DonationLeaderboardEntry donor;
+  final bool current;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final background = current
+        ? Color.alphaBlend(
+            colors.primaryContainer.withValues(alpha: dark ? .22 : .35),
+            colors.surfaceContainerLow,
+          )
+        : colors.surfaceContainerLow;
+    final borderColor = current
+        ? colors.primary.withValues(alpha: .55)
+        : colors.outlineVariant.withValues(alpha: .32);
+    final compact =
+        MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(440);
+    final amount = _MetricPill(
+      s.communityDollars(donor.totalDonationAmount.toStringAsFixed(2)),
+      accent: current || donor.rank <= 3,
+      compact: compact,
+    );
+    final detail = donor.highestBadgeRarity.isEmpty
+        ? s.communityBadges(donor.badgeCount)
+        : s.communityPair(
+            s.communityBadges(donor.badgeCount),
+            donor.highestBadgeRarity,
+          );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor, width: current ? 1.25 : 1),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.md,
+          vertical: Space.md,
+        ),
+        child: Row(
+          children: [
+            _RankNumberBadge(donor.rank),
+            const SizedBox(width: Space.sm + 2),
+            if (!compact) ...[
+              _RankAvatar(donor.username, donor.rank, size: 42),
+              const SizedBox(width: Space.md),
+            ],
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _rankName(s, donor.username, current),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    detail,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  if (compact) ...[const SizedBox(height: 6), amount],
+                ],
+              ),
+            ),
+            if (!compact) ...[const SizedBox(width: Space.sm), amount],
+          ],
         ),
       ),
     );
@@ -2295,21 +2743,37 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
       bottomNavigationBar: own == null || _searching || _private
           ? null
           : Material(
-              color: colors.primary,
+              color: colors.surfaceContainerHigh,
               child: SafeArea(
                 top: false,
                 child: _ReadingRankRow(own, pinned: true),
               ),
             ),
       appBar: AppBar(
-        title: Text(
-          _kind == LeaderboardKind.reading
-              ? s.communityHall
-              : s.communityDonations,
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _kind == LeaderboardKind.reading
+                  ? s.communityHall
+                  : s.communityDonations,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (!_searching && _kind == LeaderboardKind.reading)
+              Text(
+                s.communityRankBasis,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+          ],
         ),
         centerTitle: true,
-        backgroundColor: colors.primary,
-        foregroundColor: colors.onPrimary,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         actions: [
           if (_searching || (!_loading && _error == null && total > 1))
             IconButton(
@@ -2341,46 +2805,34 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         children: [
           if (_searching)
             Padding(
-              padding: const EdgeInsets.all(Space.md),
-              child: TextField(
-                controller: _query,
-                autofocus: true,
-                enableSuggestions: false,
-                enableIMEPersonalizedLearning: false,
-                autocorrect: false,
-                textInputAction: TextInputAction.search,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: s.libraryCareRankingSearch,
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: _query.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: s.clearSearch,
-                          icon: const Icon(Icons.clear_rounded),
-                          onPressed: () => setState(_query.clear),
-                        ),
-                ),
+              padding: const EdgeInsets.fromLTRB(
+                Space.page,
+                Space.sm,
+                Space.page,
+                Space.sm,
               ),
-            )
-          else if (_kind == LeaderboardKind.reading)
-            ColoredBox(
-              color: colors.primary,
-              child: SafeArea(
-                top: false,
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                    Space.md,
-                    0,
-                    Space.md,
-                    Space.sm,
-                  ),
-                  child: Text(
-                    s.communityRankBasis,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onPrimary,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: TextField(
+                    controller: _query,
+                    autofocus: true,
+                    enableSuggestions: false,
+                    enableIMEPersonalizedLearning: false,
+                    autocorrect: false,
+                    textInputAction: TextInputAction.search,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: s.libraryCareRankingSearch,
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: _query.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: s.clearSearch,
+                              icon: const Icon(Icons.clear_rounded),
+                              onPressed: () => setState(_query.clear),
+                            ),
                     ),
                   ),
                 ),
@@ -2388,6 +2840,7 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
             ),
           Expanded(
             child: SafeArea(
+              top: false,
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
@@ -2404,32 +2857,20 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                         : PageStorageKey((_kind, _positionEpoch)),
                     slivers: [
                       SliverPadding(
-                        padding: const EdgeInsets.all(Space.page),
+                        padding: const EdgeInsets.fromLTRB(
+                          Space.page,
+                          Space.sm,
+                          Space.page,
+                          Space.sm,
+                        ),
                         sliver: SliverList.list(
                           children: [
                             if (!_searching) ...[
-                              SegmentedButton<LeaderboardKind>(
-                                direction:
-                                    MediaQuery.textScalerOf(context).scale(16) >
-                                            21 ||
-                                        MediaQuery.sizeOf(context).width < 380
-                                    ? Axis.vertical
-                                    : Axis.horizontal,
-                                segments: [
-                                  for (final k in LeaderboardKind.values)
-                                    ButtonSegment(
-                                      value: k,
-                                      label: Text(
-                                        k == LeaderboardKind.reading
-                                            ? s.reading
-                                            : s.communityDonations,
-                                      ),
-                                    ),
-                                ],
-                                selected: {_kind},
-                                onSelectionChanged: (next) {
-                                  if (next.first == _kind) return;
-                                  setState(() => _kind = next.first);
+                              _LeaderboardTabs(
+                                selected: _kind,
+                                onChanged: (next) {
+                                  if (next == _kind) return;
+                                  setState(() => _kind = next);
                                   _readPreference();
                                   _load();
                                 },
@@ -2439,22 +2880,37 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                                 _DonationStanding(ownDonor),
                               ],
                               if (ReadingScope.maybeOf(context)
-                                  case final settings?)
+                                  case final settings?) ...[
+                                const SizedBox(height: Space.md),
                                 LeaderboardRefreshTile(
                                   settings: settings,
                                   donations: _kind == LeaderboardKind.donations,
                                 ),
+                              ],
                             ],
-                            if (_paused)
-                              ListTile(
-                                leading: const Icon(Icons.cloud_off_outlined),
-                                title: Text(s.leaderboardRefreshPaused),
-                                trailing: TextButton(
-                                  onPressed: _load,
-                                  child: Text(s.retry),
+                            if (_paused) ...[
+                              const SizedBox(height: Space.sm),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: colors.outlineVariant.withValues(
+                                      alpha: .35,
+                                    ),
+                                  ),
+                                ),
+                                child: ListTile(
+                                  leading: const Icon(Icons.cloud_off_outlined),
+                                  title: Text(s.leaderboardRefreshPaused),
+                                  trailing: TextButton(
+                                    onPressed: _load,
+                                    child: Text(s.retry),
+                                  ),
                                 ),
                               ),
-                            const SizedBox(height: Space.lg),
+                            ],
+                            const SizedBox(height: Space.md),
                             if (_loading)
                               const Padding(
                                 padding: EdgeInsets.all(Space.xl),
@@ -2476,9 +2932,15 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                                     s.formatNumber(count),
                                     s.formatNumber(total),
                                   ),
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
-                              if (count == 0) Text(s.noMatchesFound),
+                              if (count == 0) ...[
+                                const SizedBox(height: Space.sm),
+                                Text(s.noMatchesFound),
+                              ],
                             ] else if (_kind == LeaderboardKind.reading)
                               if (_readingEntries.isEmpty)
                                 EmptyPanel(
@@ -2519,74 +2981,22 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                             Space.page,
                             0,
                             Space.page,
-                            Space.page,
+                            Space.xl,
                           ),
-                          sliver: _kind == LeaderboardKind.reading
-                              ? SliverList.builder(
-                                  itemCount: readers.length,
-                                  itemBuilder: (_, index) => Padding(
-                                    padding: const EdgeInsets.only(
-                                      bottom: Space.sm,
+                          sliver: SliverList.builder(
+                            itemCount: count,
+                            itemBuilder: (_, index) => Padding(
+                              padding: const EdgeInsets.only(bottom: Space.sm),
+                              child: _kind == LeaderboardKind.reading
+                                  ? _ReadingRankRow(readers[index])
+                                  : _DonationRankRow(
+                                      donors[index],
+                                      current:
+                                          donors[index].isCurrentUser &&
+                                          !_private,
                                     ),
-                                    child: _ReadingRankRow(readers[index]),
-                                  ),
-                                )
-                              : SliverSettingsGroup(
-                                  itemCount: donors.length,
-                                  itemBuilder: (_, index) {
-                                    final donor = donors[index];
-                                    final current =
-                                        donor.isCurrentUser && !_private;
-                                    final amount = Text(
-                                      s.communityDollars(
-                                        donor.totalDonationAmount
-                                            .toStringAsFixed(2),
-                                      ),
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
-                                            color: colors.primary,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    );
-                                    final compact =
-                                        MediaQuery.sizeOf(context).width <
-                                        MediaQuery.textScalerOf(context)
-                                            .scale(440);
-                                    return ListTile(
-                                      tileColor: current
-                                          ? colors.primaryContainer.withValues(
-                                              alpha: .42,
-                                            )
-                                          : null,
-                                      leading: Text(
-                                        s.communityRank(donor.rank),
-                                      ),
-                                      title: Text(
-                                        _rankName(s, donor.username, current),
-                                      ),
-                                      subtitle: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            donor.highestBadgeRarity.isEmpty
-                                                ? s.communityBadges(
-                                                    donor.badgeCount,
-                                                  )
-                                                : s.communityPair(
-                                                    s.communityBadges(
-                                                      donor.badgeCount,
-                                                    ),
-                                                    donor.highestBadgeRarity,
-                                                  ),
-                                          ),
-                                          if (compact) amount,
-                                        ],
-                                      ),
-                                      trailing: compact ? null : amount,
-                                    );
-                                  },
-                                ),
+                            ),
+                          ),
                         ),
                     ],
                   ),

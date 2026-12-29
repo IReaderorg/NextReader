@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -11,6 +12,78 @@ import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
+SUPABASE_ROLES = (
+    "AUTH",
+    "READING",
+    "LIBRARY",
+    "BOOK_REVIEWS",
+    "CHAPTER_REVIEWS",
+    "BADGES",
+    "ANALYTICS",
+)
+COMMUNITY_PROXY_KEY = "COMMUNITY_PROXY_URL"
+
+
+def _https_url(name, raw):
+    value = raw.strip()
+    if not value:
+        raise ValueError(f"Missing release secret {name}")
+    if (not value.startswith("https://") or len(value) > 2048
+            or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value)
+            or any(ch in value for ch in ("\\", "@", "?", "#"))):
+        raise ValueError(f"Invalid public HTTPS URL in release secret {name}")
+    host = value.removeprefix("https://").split("/", 1)[0]
+    if not host or "." not in host:
+        raise ValueError(f"Invalid public HTTPS URL in release secret {name}")
+    return value
+
+
+def _public_key(name, raw):
+    value = raw.strip()
+    if not value:
+        raise ValueError(f"Missing release secret {name}")
+    if (len(value) > 16 * 1024
+            or any(ord(ch) <= 32 or ord(ch) >= 127 for ch in value)
+            or value.startswith("sb_secret_")
+            or value.lower() == "service_role"):
+        raise ValueError(f"Invalid public client key in release secret {name}")
+    parts = value.split(".")
+    if len(parts) >= 2:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        try:
+            claims = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+        except (ValueError, UnicodeDecodeError):
+            claims = None
+        if isinstance(claims, dict):
+            role = claims.get("role")
+            if (role is not None and role != "anon") or "sub" in claims:
+                raise ValueError(f"Release secret {name} must be a public anon key")
+    return value
+
+
+def write_defines(output, env=None):
+    source = os.environ if env is None else env
+    destination = Path(output).resolve()
+    if destination.is_relative_to(ROOT.resolve()):
+        raise ValueError("Write release defines outside the repository tree")
+    values = {}
+    for role in SUPABASE_ROLES:
+        url_key = f"SUPABASE_{role}_URL"
+        anon_key = f"SUPABASE_{role}_KEY"
+        values[url_key] = _https_url(url_key, source.get(url_key, ""))
+        values[anon_key] = _public_key(anon_key, source.get(anon_key, ""))
+    values[COMMUNITY_PROXY_KEY] = _https_url(COMMUNITY_PROXY_KEY, source.get(COMMUNITY_PROXY_KEY, ""))
+    single_url = source.get("SUPABASE_URL", "").strip()
+    single_key = source.get("SUPABASE_ANON_KEY", "").strip()
+    if single_url or single_key:
+        values["SUPABASE_URL"] = _https_url("SUPABASE_URL", single_url)
+        values["SUPABASE_ANON_KEY"] = _public_key("SUPABASE_ANON_KEY", single_key)
+    plugin_repo = source.get("PLUGIN_REPO_URL", "").strip()
+    if plugin_repo:
+        values["PLUGIN_REPO_URL"] = _https_url("PLUGIN_REPO_URL", plugin_repo)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(values, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return destination
 
 
 def check_tag(tag, manifest):
@@ -107,8 +180,15 @@ def sign_assets(folder, packages, key, public):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["check", "windows", "android", "sign"])
-    action = parser.parse_args().action
+    parser.add_argument("action", choices=["check", "defines", "windows", "android", "sign"])
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    action = args.action
+    if action == "defines":
+        if not args.out:
+            raise ValueError("Pass --out outside the repository tree for release defines")
+        write_defines(args.out)
+        return
     tag = release_tag(os.environ["GITHUB_REF"], os.environ.get("REQUESTED_TAG", ""),
                       (ROOT / "app/pubspec.yaml").read_text("utf-8"))
     if action == "check":

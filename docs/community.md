@@ -24,14 +24,17 @@ a configured `PLUGIN_REPO_URL` or migrated setting. With no catalog the
 store reports that it needs configuration. Browsing the catalog never
 executes plugin code.
 
-Default builds, tests, verification probes and release builds omit local
-community settings. For an explicit local development run, use
-`./tool/dev.ps1 preview -CommunityDefaults` with the ignored
-`.local/ireader-community.json`. The file may contain only the public client
-variables above and `COMMUNITY_PROXY_URL` for the IReader Worker. Never include
-a service key, private webhook, password or account token. A configured web
-build cannot be reused for a default run. Restoring defaults in the app
-requires an explicit action.
+Local reader runs and builds (`./tool/dev.ps1 preview`, `windows`, `android`,
+`serve`, `app`, `apk`) automatically include the ignored
+`.local/ireader-community.json` defaults when present (pass
+`-NoCommunityDefaults` to omit them). Tests, verification probes, LAN mode and
+isolated workspaces always omit local community settings. Signed GitHub
+releases build with the same public IReader Supabase and `COMMUNITY_PROXY_URL`
+repository secrets via `tool/release.py defines`. The file and release secrets
+may contain only the public client variables above and `COMMUNITY_PROXY_URL`
+for the IReader Worker. Never include a service key, private webhook, password
+or account token. A configured web build cannot be reused for a default run.
+Restoring defaults in the app requires an explicit action.
 
 Supabase account calls go directly to the configured project. Use **Test**
 to contact its Auth settings endpoint. Translation sharing uses the Worker

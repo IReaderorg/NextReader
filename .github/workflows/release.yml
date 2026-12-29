@@ -104,10 +104,28 @@ jobs:
           cache: true
           cache-path: '${{ runner.temp }}/flutter-sdk'
           pub-cache-path: '${{ runner.temp }}/pub-cache'
+      - name: Prepare default Supabase build configuration
+        env:
+          SUPABASE_AUTH_URL: ${{ secrets.SUPABASE_AUTH_URL }}
+          SUPABASE_AUTH_KEY: ${{ secrets.SUPABASE_AUTH_KEY }}
+          SUPABASE_READING_URL: ${{ secrets.SUPABASE_READING_URL }}
+          SUPABASE_READING_KEY: ${{ secrets.SUPABASE_READING_KEY }}
+          SUPABASE_LIBRARY_URL: ${{ secrets.SUPABASE_LIBRARY_URL }}
+          SUPABASE_LIBRARY_KEY: ${{ secrets.SUPABASE_LIBRARY_KEY }}
+          SUPABASE_BOOK_REVIEWS_URL: ${{ secrets.SUPABASE_BOOK_REVIEWS_URL }}
+          SUPABASE_BOOK_REVIEWS_KEY: ${{ secrets.SUPABASE_BOOK_REVIEWS_KEY }}
+          SUPABASE_CHAPTER_REVIEWS_URL: ${{ secrets.SUPABASE_CHAPTER_REVIEWS_URL }}
+          SUPABASE_CHAPTER_REVIEWS_KEY: ${{ secrets.SUPABASE_CHAPTER_REVIEWS_KEY }}
+          SUPABASE_BADGES_URL: ${{ secrets.SUPABASE_BADGES_URL }}
+          SUPABASE_BADGES_KEY: ${{ secrets.SUPABASE_BADGES_KEY }}
+          SUPABASE_ANALYTICS_URL: ${{ secrets.SUPABASE_ANALYTICS_URL }}
+          SUPABASE_ANALYTICS_KEY: ${{ secrets.SUPABASE_ANALYTICS_KEY }}
+          COMMUNITY_PROXY_URL: ${{ secrets.COMMUNITY_PROXY_URL }}
+        run: python -B tool/release.py defines --out "${{ runner.temp }}/omnira-community-defines.json"
       - name: Build and inspect the ARM64 reader
         if: matrix.target == 'android'
         run: |
-          ./tool/dev.ps1 apk -Release
+          ./tool/dev.ps1 apk -Release -DefinesFile "${{ runner.temp }}/omnira-community-defines.json"
           ./tool/check-android-package.ps1 -Arm64Release -Apk app/build/app/outputs/flutter-apk/app-release.apk
       - name: Build the portable Windows x64 reader
         if: matrix.target == 'windows'
@@ -115,11 +133,14 @@ jobs:
         run: |
           flutter pub get --enforce-lockfile
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          flutter build windows --release
+          flutter build windows --release --dart-define-from-file="${{ runner.temp }}/omnira-community-defines.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git diff --exit-code -- pubspec.lock
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B ../tool/release.py windows
+      - name: Remove temporary build defines
+        if: always()
+        run: Remove-Item -LiteralPath "${{ runner.temp }}/omnira-community-defines.json" -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: "reader-${{ matrix.target }}"
