@@ -17,6 +17,7 @@ roxmltree = "0.21"
 time = { version = "0.3.55", features = ["parsing"] }
 zip = { version = "9.9", default-features = false, features = ["deflate"] }
 omnira_source_sdk = { path = "../source_sdk" }
+percent-encoding = "2.3"
 reqwest.workspace = true
 rustls.workspace = true
 scraper = "0.29"

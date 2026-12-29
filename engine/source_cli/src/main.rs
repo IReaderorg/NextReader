@@ -39,6 +39,9 @@ Test and run are offline. Without cases they exercise the manifest, listings and
   Grant only synthetic fixture origins. Add --trace for redacted request counts and status.
   For one built-in provider use playbackProvider with a matching links.v1.builtin handle,
   one explicit grant, optional playbackTitle and optional playbackContext.
+  A negotiated host.playback_steps v1 handle links.v1.builtin.<key>.steps.<selection>
+  may use up to four different anonymous GETs on that origin. The ordinary limit is two.
+  Replay each step in order. A step cannot reuse credentials or a write exchange.
   Offline playbackContext cookies=temporary needs approveCookies. Only the synthetic
   setSession fixture value is accepted, never a reader session or raw Cookie header.
   Service bootstrap fixtures require playbackExchange and explicit approveWrite. The

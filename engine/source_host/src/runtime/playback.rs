@@ -7,7 +7,7 @@ use crate::http::{
     ControlledRequest, DEFAULT_HEADERS, EventConsumer, HttpTransport, RawHttpResponse, Url,
 };
 use crate::policy::NetworkPolicy;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -33,7 +33,21 @@ impl Drop for Playback {
 
 enum Resources {
     Service(Vec<String>),
-    Provider,
+    // Only the currently selected anonymous sequence remembers visited
+    // request URLs. Drop them with this invocation, never with a media ticket.
+    Provider(Option<Mutex<Vec<String>>>),
+}
+
+pub(super) const STEP_LIMIT: u32 = 4;
+
+pub(super) fn step_handle(handle: &str) -> bool {
+    // The caller already validated the provider key. Treat an old opaque
+    // selection as opaque unless the guest opted into the feature.
+    handle
+        .strip_prefix("links.v1.builtin.")
+        .and_then(|value| value.split_once('.'))
+        .and_then(|(_, target)| target.strip_prefix("steps."))
+        .is_some_and(|selection| !selection.is_empty())
 }
 
 pub(super) fn provider(
@@ -41,7 +55,15 @@ pub(super) fn provider(
     policy: &NetworkPolicy,
     cancelled: Arc<AtomicBool>,
     session: Option<PlaybackSession>,
+    steps: bool,
 ) -> Result<Arc<dyn HttpTransport>, String> {
+    if steps
+        && session
+            .as_ref()
+            .is_some_and(|s| s.temporary_cookies() || s.has_exchange())
+    {
+        return Err(DENIED.into());
+    }
     let [origin] = policy.approved_origins.as_slice() else {
         return Err(DENIED.into());
     };
@@ -57,7 +79,7 @@ pub(super) fn provider(
     Ok(Arc::new(Playback {
         inner: transport,
         prefix: format!("{origin}/"),
-        resources: Resources::Provider,
+        resources: Resources::Provider(steps.then(Mutex::default)),
         session,
         cancelled,
     }))
@@ -150,6 +172,18 @@ fn targets(target: &str) -> Result<Vec<String>, String> {
     Ok(entries)
 }
 
+// The same origin can have localized title slugs. Accept literal provider
+// punctuation plus safe public path segments, never encoded delimiters,
+// double encoding, invalid UTF-8 or invisible control characters.
+fn provider_path(path: &str) -> bool {
+    !path.contains("//")
+        && path.split([':', '(', ')']).all(crate::content::share_path)
+        && (!path.contains('%')
+            || percent_encoding::percent_decode_str(path)
+                .decode_utf8()
+                .is_ok_and(|value| value.chars().all(|c| c.is_ascii() || c.is_alphanumeric())))
+}
+
 impl Playback {
     fn resource(&self, url: &Url) -> bool {
         let Some(path) = url.as_str().strip_prefix(&self.prefix) else {
@@ -163,16 +197,12 @@ impl Playback {
                             && targets.iter().any(|key| key == target)
                     })
             }
-            Resources::Provider => {
+            Resources::Provider(_) => {
                 // Validate only the path as API segments. An encoded query
                 // may contain a localized title, punctuation or episode ID.
                 url.as_str().len() <= 4096
                     && url.fragment().is_none()
-                    && !url.path().contains("//")
-                    && url.path().bytes().all(|b| {
-                        b.is_ascii_alphanumeric()
-                            || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~' | b':' | b'(' | b')')
-                    })
+                    && provider_path(url.path())
             }
         }
     }
@@ -229,6 +259,16 @@ impl HttpTransport for Playback {
                 .eq(crate::http::REQUEST_DEFAULTS.iter().copied());
         if req.method != "GET" || req.body.is_some() || !anonymous {
             return Err(DENIED.into());
+        }
+        if let Resources::Provider(Some(visited)) = &self.resources {
+            let mut seen = visited.lock().map_err(|_| DENIED)?;
+            if seen.len() >= STEP_LIMIT as usize {
+                return Err("source.limit".into());
+            }
+            if seen.iter().any(|prev| prev == req.url.as_str()) {
+                return Err("source.invalid_response".into());
+            }
+            seen.push(req.url.to_string());
         }
         // Keep the caller's single-hop client, DNS policy, cancellation and
         // limits. Never feed cookies or a redirect back into the broker.
@@ -324,6 +364,7 @@ mod tests {
                 &policy,
                 Arc::new(AtomicBool::new(false)),
                 None,
+                false,
             )
             .is_ok()
         };
@@ -378,6 +419,7 @@ mod tests {
                 &NetworkPolicy::strict(vec![origin.into()]),
                 Arc::new(AtomicBool::new(false)),
                 None,
+                false,
             )?;
             transport.send_once(&url, "GET", &[], None, Duration::from_secs(2), 128)
         };
@@ -399,6 +441,34 @@ mod tests {
     }
 
     #[test]
+    fn sequence_tracks_distinct_requests_and_never_allows_a_fifth_get() {
+        assert!(step_handle("links.v1.builtin.search.steps.movie.tt123"));
+        assert!(!step_handle("links.v1.builtin.search.movie.steps.tt123"));
+        assert!(!step_handle("links.v1.builtin.search.steps."));
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let transport = provider(
+            Arc::new(Reply(200, None)),
+            &NetworkPolicy::strict(vec!["https://resolver.test".into()]),
+            Arc::clone(&cancelled),
+            None,
+            true,
+        )
+        .expect("single approved origin");
+        let get = |path: &str| {
+            let url = Url::parse(&format!("https://resolver.test/{path}")).expect("request");
+            transport.send_once(&url, "GET", &[], None, Duration::from_secs(1), 128)
+        };
+        assert!(get("search?q=Example").is_ok());
+        assert!(matches!(get("search?q=Example"), Err(e) if e == "source.invalid_response"));
+        assert!(get("detail").is_ok());
+        assert!(get("episode").is_ok());
+        assert!(get("play").is_ok());
+        assert!(matches!(get("extra"), Err(e) if e == "source.limit"));
+        cancelled.store(true, Ordering::Release);
+        assert!(matches!(get("after"), Err(e) if e == "source.cancelled"));
+    }
+
+    #[test]
     fn provider_accepts_encoded_queries_without_credentials_or_hops() {
         let origin = "https://resolver.test";
         let send = |status, raw, method, headers: &[(String, String)], body: Option<&[u8]>| {
@@ -407,6 +477,7 @@ mod tests {
                 &NetworkPolicy::strict(vec![origin.into()]),
                 Arc::new(AtomicBool::new(false)),
                 None,
+                false,
             )?;
             let url = Url::parse(raw).expect("syntactically valid URL");
             transport.send_once(&url, method, headers, body, Duration::from_secs(2), 128)
@@ -418,12 +489,21 @@ mod tests {
                 .headers
                 .is_empty()
         );
-        for path in ["shows/Example_(TV)/Episode_3", "films/Example_(Movie)"] {
+        for path in [
+            "shows/Example_(TV)/Episode_3",
+            "films/Example_(Movie)",
+            "anime/%E9%9B%AA%20Day_(TV)/Episode_2",
+        ] {
             let address = format!("{origin}/{path}");
             assert!(send(200, &address, "GET", &[], None).is_ok());
         }
         for raw in [
             "https://resolver.test/(TV)%2fsecret",
+            "https://resolver.test/%5cother",
+            "https://resolver.test/season%252F1",
+            "https://resolver.test/show%3Fsite",
+            "https://resolver.test/%C0%AF",
+            "https://resolver.test/%E2%80%AEhidden",
             "https://resolver.test/(Movie)//other.test/",
             "https://resolver.test.other.test/",
             "http://resolver.test/api",

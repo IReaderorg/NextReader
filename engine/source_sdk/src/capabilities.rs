@@ -69,6 +69,10 @@ pub const PLAYBACK_LINKS: Feature =
     Feature::new(crate::content::PLAYBACK_LINKS_ID, crate::content::VERSION);
 /// Per-selection lookup and media settings. The host always owns session state.
 pub const PLAYBACK_CONTEXT: Feature = Feature::new("host.playback_context", 1);
+/// Up to four distinct same-origin GETs for one selected provider. Advertise
+/// only when needed and use `builtin.<provider>.steps.<selection>` handles
+/// only when supported. This never grants an origin, cookies or a POST.
+pub const PLAYBACK_STEPS: Feature = Feature::new("host.playback_steps", 1);
 /// One anonymous bootstrap and approved same-origin JSON POST using HTTP v2.
 pub const PLAYBACK_EXCHANGE: Feature = Feature::new("host.playback_exchange", 1);
 pub const PLAYBACK_INDEX: Feature =

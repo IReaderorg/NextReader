@@ -293,6 +293,9 @@ impl Track {
     /// A server supplied by this installation. With PLAYBACK_LINKS v1 the host
     /// calls resolve only after selection. The same handle can paginate direct
     /// qualities. Use extracted for an independently approved service.
+    /// A negotiated PLAYBACK_STEPS lookup uses a separate
+    /// `builtin.<provider>.steps.<selection>` handle. Keep the same stable
+    /// work key and omit this server on older hosts if it has no short path.
     pub fn playback_server(
         key: &str,
         kind: &str,

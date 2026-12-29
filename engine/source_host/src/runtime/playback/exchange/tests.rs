@@ -85,6 +85,7 @@ fn transport(
         &NetworkPolicy::strict(vec![SITE.into()]),
         Arc::new(AtomicBool::new(false)),
         Some(session.clone()),
+        false,
     )
     .expect("reviewed provider")
 }

@@ -1241,13 +1241,17 @@ impl WasmSourceHost {
                             resolver.access = Some(Arc::new(session.clone()));
                         }
                     }
+                    let steps = enabled(crate::capabilities::PLAYBACK_STEPS)
+                        && playback::step_handle(&request.work_key);
                     resolver.transport = playback::provider(
                         Arc::clone(&resolver.transport),
                         &ctx.policy,
                         Arc::clone(&ctx.cancelled),
                         session.cloned(),
+                        steps,
                     )?;
-                    ctx.limits.max_requests = ctx.limits.max_requests.min(2);
+                    let budget = if steps { playback::STEP_LIMIT } else { 2 };
+                    ctx.limits.max_requests = ctx.limits.max_requests.min(budget);
                     ctx.limits.max_redirects = 0;
                     ctx.settings.insert("playback.provider".into(), key.into());
                     if let Some(title) = title {

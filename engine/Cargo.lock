@@ -2580,6 +2580,7 @@ dependencies = [
  "flate2",
  "image",
  "omnira_source_sdk",
+ "percent-encoding",
  "regex",
  "reqwest",
  "ring",
