@@ -45,11 +45,13 @@ pub(super) struct Session {
     pending: Jar,
     protection: Csrf,
     bootstrap: bool,
-    token: Option<String>,
+    token: Option<zeroize::Zeroizing<String>>,
+    sent: Option<zeroize::Zeroizing<String>>,
+    target: Url,
 }
 
 impl Session {
-    fn begin(grant: Jar, protection: Csrf, page: &Url) -> Result<Self, String> {
+    fn begin(grant: Jar, protection: Csrf, page: &Url, target: &Url) -> Result<Self, String> {
         let mut cookies = grant.lock().map_err(|_| AUTH)?.clone();
         cookies.prune_expired();
         Ok(Self {
@@ -60,6 +62,8 @@ impl Session {
             protection,
             bootstrap: true,
             token: None,
+            sent: None,
+            target: target.clone(),
         })
     }
 
@@ -79,19 +83,29 @@ impl Session {
 
     pub(super) fn jar(&self, live: &Jar) -> Result<Jar, String> {
         drop(self.checked(live)?);
+        if !self.bootstrap {
+            let current = self.pending.lock().map_err(|_| AUTH)?.cookie_header(&self.target)
+                .map(zeroize::Zeroizing::new);
+            if current.as_ref().map(|value| value.as_str())
+                != self.sent.as_ref().map(|value| value.as_str())
+            {
+                return Err(AUTH.into());
+            }
+        }
         Ok(self.pending.clone())
     }
 
     pub(super) fn before_send(&self, cookie: Option<&str>) -> Result<(), String> {
         if !self.bootstrap {
             let cookie = cookie.ok_or(AUTH)?;
-            if matches!(self.protection, Csrf::Cookie)
-                && !cookie.split("; ").any(|part| {
-                    part.strip_prefix("csrftoken=")
-                        .is_some_and(|value| !value.is_empty())
-                })
-            {
+            if self.sent.as_ref().map(|value| value.as_str()) != Some(cookie) {
                 return Err(AUTH.into());
+            }
+            if matches!(self.protection, Csrf::Cookie) {
+                let mut matches = cookie.split("; ").filter_map(|part| part.strip_prefix("csrftoken="));
+                if matches.next().is_none_or(str::is_empty) || matches.next().is_some() {
+                    return Err(AUTH.into());
+                }
             }
         }
         Ok(())
@@ -105,6 +119,52 @@ impl Session {
             401 | 403 | 419 => return Err(AUTH.into()),
             _ => return Err(super::UNAVAILABLE.into()),
         }
+        // Reject cookie scope changes rather than silently reinterpreting
+        // a parent-domain or unrelated Set-Cookie as a new login.
+        let mut updates = std::collections::BTreeSet::new();
+        for (_, value) in response.headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case("set-cookie")) {
+            let mut parts = value.split(';');
+            let (name, _) = parts.next().and_then(|pair| pair.split_once('=')).ok_or(AUTH)?;
+            let name = name.trim();
+            if !(1..=256).contains(&name.len())
+                || !name.bytes().all(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_|\x60~".contains(&c))
+            {
+                return Err(AUTH.into());
+            }
+            let mut domain = None;
+            let mut path = None;
+            let mut secure = false;
+            for part in parts.map(str::trim) {
+                if part.eq_ignore_ascii_case("secure") {
+                    secure = true;
+                } else if let Some((key, value)) = part.split_once('=') {
+                    let value = value.trim();
+                    if key.trim().eq_ignore_ascii_case("domain") {
+                        let host = self.target.host_str().ok_or(PERMISSION)?;
+                        if domain.replace(value).is_some()
+                            || !value.strip_prefix('.').unwrap_or(value).eq_ignore_ascii_case(host)
+                        {
+                            return Err(PERMISSION.into());
+                        }
+                    } else if key.trim().eq_ignore_ascii_case("path")
+                        && (path.replace(value).is_some() || !value.starts_with('/') || value.len() > 1024)
+                    {
+                        return Err(AUTH.into());
+                    }
+                }
+            }
+            if name.starts_with("__Secure-") && !secure
+                || name.starts_with("__Host-") && (!secure || path != Some("/") || domain.is_some())
+                || !updates.insert((name, path.unwrap_or("/")))
+            {
+                return Err(AUTH.into());
+            }
+        }
+        if !self.bootstrap {
+            let current = self.pending.lock().map_err(|_| AUTH)?.cookie_header(&self.target)
+                .map(zeroize::Zeroizing::new);
+            self.before_send(current.as_ref().map(|value| value.as_str()))?;
+        }
         if self.bootstrap {
             if !header(response, "content-type")?.is_some_and(|value| {
                 value
@@ -117,18 +177,21 @@ impl Session {
                 return Err(INVALID.into());
             }
             if matches!(self.protection, Csrf::Query) {
-                self.token = Some(page_csrf(&response.body)?);
+                self.token = Some(zeroize::Zeroizing::new(page_csrf(&response.body)?));
             }
             // The page is private even if it includes the site's CSRF cookie.
             // Reuse the ordinary HTTP response and Set-Cookie checks below.
-            response.body.clear();
+            zeroize::Zeroize::zeroize(&mut response.body);
         }
         Ok(())
     }
 
     fn commit(self, live: &Jar) -> Result<(), String> {
         let mut current = self.checked(live)?;
-        *current = self.pending.lock().map_err(|_| AUTH)?.clone();
+        let mut replacement = self.pending.lock().map_err(|_| AUTH)?;
+        replacement.prune_expired();
+        replacement.identity().map_err(|_| LIMIT)?;
+        *current = std::mem::take(&mut *replacement);
         Ok(())
     }
 }
@@ -148,17 +211,22 @@ fn page_csrf(body: &[u8]) -> Result<String, String> {
     String::from_utf8(first[1].to_vec()).map_err(|_| AUTH.into())
 }
 
-fn read(url: Url, page: Option<&Url>) -> Request {
+fn read(url: Url, page: Option<&Url>) -> Result<Request, String> {
     let mut headers = vec![
         ("user-agent".into(), "Omnira/1".into()),
         ("accept-encoding".into(), "identity".into()),
         ("cache-control".into(), "no-store".into()),
     ];
     if let Some(page) = page {
+        if url.scheme() != "https" || page.origin() != url.origin() || page.query().is_some()
+            || page.fragment().is_some() || !page.username().is_empty() || page.password().is_some()
+        {
+            return Err(PERMISSION.into());
+        }
         headers.push(("referer".into(), page.to_string()));
         headers.push(("x-requested-with".into(), "XMLHttpRequest".into()));
     }
-    Request {
+    Ok(Request {
         url: url.into(),
         method: "GET".into(),
         headers,
@@ -170,10 +238,55 @@ fn read(url: Url, page: Option<&Url>) -> Request {
         retries: 0,
         bytes: false,
         range: None,
-    }
+    })
 }
 
 impl Execution<'_> {
+    /// Check an ordinary credentialed response against the current grant, before
+    /// retry, cookie mutation or disclosure. session_get owns a transactional
+    /// copy and checks its grant separately at each step.
+    pub(super) fn confirm_access(
+        &self,
+        req: &Request,
+        url: &Url,
+        origin: &str,
+        approved: &super::Approved,
+    ) -> Result<(), String> {
+        if !(req.bearer || req.cookies || req.write()) {
+            return Ok(());
+        }
+        let access = self.access.ok_or(PERMISSION)?;
+        let digest = self.contract.digest.as_deref().ok_or(PERMISSION)?;
+        let source = &self.contract.source;
+        if req.write() && !access.allow_write(source, digest, origin, &req.method) {
+            return Err(PERMISSION.into());
+        }
+        let sent = |key: &str| approved.headers.iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(key))
+            .map(|(_, value)| value.as_str());
+        if req.bearer {
+            let current = zeroize::Zeroizing::new(
+                access.bearer(source, digest, origin, false).ok_or(AUTH)?
+            );
+            if sent("authorization").and_then(|value| value.strip_prefix("Bearer "))
+                != Some(current.as_str())
+            {
+                return Err(AUTH.into());
+            }
+        }
+        if req.cookies {
+            let live = access.cookies(source, digest, origin).ok_or(PERMISSION)?;
+            if !approved.jar.as_ref().is_some_and(|jar| Arc::ptr_eq(jar, &live)) {
+                return Err(PERMISSION.into());
+            }
+            let current = live.lock().map_err(|_| AUTH)?.cookie_header(url)
+                .map(zeroize::Zeroizing::new);
+            if sent("cookie") != current.as_ref().map(|value| value.as_str()) {
+                return Err(AUTH.into());
+            }
+        }
+        Ok(())
+    }
     pub(super) fn expired_session(&self, session: &Session, origin: &str) -> String {
         let (Some(access), Some(digest)) = (self.access, self.contract.digest.as_deref()) else {
             return PERMISSION.into();
@@ -222,24 +335,31 @@ impl Execution<'_> {
         let page = self.destination(&req.page)?;
         let mut target = self.destination(&req.url)?;
         if page.scheme() != "https"
+            || page.as_str() != req.page || target.as_str() != req.url
+            || !page.username().is_empty() || page.password().is_some()
+            || !target.username().is_empty() || target.password().is_some()
             || page.origin() != target.origin()
             || page.query().is_some()
             || target
                 .query_pairs()
-                .any(|(name, _)| name.eq_ignore_ascii_case("csrfmiddlewaretoken"))
+                .any(|(name, _)| matches!(name.to_ascii_lowercase().as_str(),
+                    "csrfmiddlewaretoken" | "authorization" | "access_token" | "refresh_token" |
+                    "id_token" | "device_code" | "client_secret" | "password" | "cookie"))
         {
             return Err(PERMISSION.into());
         }
         let origin = NetworkPolicy::canonical_origin(&page).map_err(|_| PERMISSION)?;
-        let mut session = Session::begin(self.reviewed_jar(&origin)?, req.csrf, &page)?;
-        self.perform(read(page.clone(), None), Some(&mut session))?;
+        let mut session = Session::begin(self.reviewed_jar(&origin)?, req.csrf, &page, &target)?;
+        self.perform(read(page.clone(), None)?, Some(&mut session))?;
+        session.sent = session.pending.lock().map_err(|_| AUTH)?.cookie_header(&target)
+            .map(zeroize::Zeroizing::new);
         session.bootstrap = false;
         if let Some(token) = &session.token {
             target
                 .query_pairs_mut()
                 .append_pair("csrfmiddlewaretoken", token);
         }
-        let result = self.perform(read(target, Some(&page)), Some(&mut session))?;
+        let result = self.perform(read(target, Some(&page))?, Some(&mut session))?;
         if session
             .token
             .as_deref()
@@ -249,5 +369,37 @@ impl Execution<'_> {
         }
         session.commit(&self.reviewed_jar(&origin)?)?;
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod scoped_cases {
+    use super::*;
+
+    #[test]
+    fn session_headers_are_bound_to_a_public_same_origin_page() {
+        let target = Url::parse("https://publisher.test/read").expect("target");
+        for page in ["https://other.test/", "https://publisher.test:444/", "https://publisher.test/?a=b"] {
+            let url = Url::parse(page).expect("page");
+            assert!(read(target.clone(), Some(&url)).is_err());
+        }
+    }
+
+    #[test]
+    fn a_response_cannot_replace_another_origin_or_ambiguous_cookie() {
+        let page = Url::parse("https://books.publisher.test/").expect("page");
+        let grant = Arc::new(Mutex::new(CookieJar::new()));
+        let mut step = Session::begin(grant, Csrf::Cookie, &page, &page).expect("session");
+        for cookie in ["a=1; Domain=publisher.test", "__Host-a=1; Path=/", "a=1; Path=/; Path=/books"] {
+            let mut response = RawHttpResponse {
+                status: 200,
+                headers: vec![
+                    ("content-type".into(), "text/html".into()),
+                    ("set-cookie".into(), cookie.into()),
+                ],
+                body: Vec::new(),
+            };
+            assert!(step.received(&mut response).is_err());
+        }
     }
 }

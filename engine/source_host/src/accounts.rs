@@ -52,9 +52,14 @@ fn symbol(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~')
 }
 
-fn endpoint(raw: &str, origin: &str) -> Result<(), String> {
+fn endpoint(raw: &str, origin: &str) -> Result<url::Url, String> {
     let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
     if raw.len() > 1024
+        || raw.contains('\\')
+        || raw.split_once("://").is_none_or(|(_, suffix)| {
+            suffix.split('/').next().is_none_or(|authority| authority.contains('@'))
+        })
+        || url.host_str().is_none_or(|host| host.ends_with('.'))
         || url.as_str() != raw
         || url.query().is_some()
         || url.path().contains("//")
@@ -63,7 +68,31 @@ fn endpoint(raw: &str, origin: &str) -> Result<(), String> {
     {
         return Err(DENIED.into());
     }
-    Ok(())
+    Ok(url)
+}
+
+impl DeviceAccount {
+    /// Only the reviewed endpoints may receive host authorization requests.
+    /// The interactive verification page is a separate, non-credential route.
+    pub fn checked_endpoint(&self, raw: &str) -> Result<url::Url, String> {
+        if self.device_endpoint == self.token_endpoint
+            || (raw != self.device_endpoint && raw != self.token_endpoint)
+        {
+            return Err(DENIED.into());
+        }
+        endpoint(raw, &self.origin)
+    }
+
+    pub fn verification_uri(&self, raw: &str) -> Result<url::Url, String> {
+        let uri = endpoint(raw, &self.origin)?;
+        let path = uri.path().trim_end_matches('/');
+        for endpoint in [&self.device_endpoint, &self.token_endpoint] {
+            if self.checked_endpoint(endpoint)?.path().trim_end_matches('/') == path {
+                return Err(DENIED.into());
+            }
+        }
+        Ok(uri)
+    }
 }
 
 pub(crate) fn checked_response(
@@ -105,8 +134,37 @@ pub(crate) fn checked_response(
         {
             return Err(INVALID.into());
         }
-        endpoint(&account.device_endpoint, &account.origin)?;
-        endpoint(&account.token_endpoint, &account.origin)?;
+        account.checked_endpoint(&account.device_endpoint)?;
+        account.checked_endpoint(&account.token_endpoint)?;
     }
     Ok(accounts)
+}
+
+#[cfg(test)]
+mod authorization_cases {
+    use super::*;
+
+    #[test]
+    fn manual_verification_is_distinct_from_authorization_posts() {
+        let mut account = DeviceAccount {
+            origin: "https://publisher.test".into(),
+            client_id: "reader".into(),
+            device_endpoint: "https://publisher.test/device".into(),
+            token_endpoint: "https://publisher.test/token".into(),
+            scopes: vec![],
+        };
+        assert!(account.verification_uri("https://publisher.test/start").is_ok());
+        assert!(account.checked_endpoint("https://publisher.test/start").is_err());
+        for uri in [
+            "https://publisher.test/token/",
+            "https://publisher.test/device",
+            "https://publisher.test/start?code=synthetic",
+            "https://other.test/start",
+            "https://publisher.test:444/start",
+        ] {
+            assert!(account.verification_uri(uri).is_err());
+        }
+        account.device_endpoint.clone_from(&account.token_endpoint);
+        assert!(account.checked_endpoint(&account.token_endpoint).is_err());
+    }
 }

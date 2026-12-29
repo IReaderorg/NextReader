@@ -1,3 +1,5 @@
+mod handoff;
+pub use handoff::{checked_request, checked_result, session_cookies};
 use crate::cookies::StoredCookie;
 use omnira_source_sdk::protocol::{HostHttpResponse, HostWebViewRequest};
 use std::collections::HashMap;
@@ -15,11 +17,20 @@ const DEFAULT_PAGE_TTL: Duration = Duration::from_secs(15 * 60);
 
 /// Result returned by a native platform WebView (Android/iOS/Desktop) when a source
 /// requests JS-rendered HTML or Cloudflare clearance.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WebViewResult {
     pub response: HostHttpResponse,
     /// Cookies harvested from the WebView session to merge into the source's Rust cookie jar.
     pub cookies: Vec<StoredCookie>,
+}
+
+impl std::fmt::Debug for WebViewResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WebViewResult")
+            .field("status", &self.response.status)
+            .field("cookie_count", &self.cookies.len())
+            .finish_non_exhaustive()
+    }
 }
 
 /// Platform-implemented bridge for CSR/SPA pages and Cloudflare/WAF challenges.
@@ -40,28 +51,34 @@ impl WebViewFetcher for UnavailableWebView {
 /// Builds the structured error returned to a WASM source when it requests a page
 /// that must be rendered or verified in a native WebView first.
 pub fn webview_required_error(request: &HostWebViewRequest) -> String {
-    match serde_json::to_string(request) {
+    let Ok(request) = checked_request(request) else {
+        return "source.permission".into();
+    };
+    match serde_json::to_string(&request) {
         Ok(json) => format!("{WEBVIEW_REQUIRED_MARKER}{json}"),
-        Err(_) => format!(
-            "{WEBVIEW_REQUIRED_MARKER}{{\"url\":\"{}\"}}",
-            request.url.replace('"', "%22")
-        ),
+        Err(_) => "source.invalid_response".into(),
     }
 }
 
 /// Extracts the challenge request embedded in a host error string, if any.
 pub fn parse_webview_required(error: &str) -> Option<HostWebViewRequest> {
-    let start = error.find(WEBVIEW_REQUIRED_MARKER)? + WEBVIEW_REQUIRED_MARKER.len();
-    let rest = error[start..].trim();
+    if error.len() > 16 * 1024 {
+        return None;
+    }
+    let (_, tail) = error.split_once(WEBVIEW_REQUIRED_MARKER)?;
+    if tail.contains(WEBVIEW_REQUIRED_MARKER) {
+        return None;
+    }
+    let rest = tail.trim();
     let end = rest.rfind('}')?;
-    serde_json::from_str::<HostWebViewRequest>(&rest[..=end]).ok()
+    let request = serde_json::from_str::<HostWebViewRequest>(&rest[..=end]).ok()?;
+    checked_request(&request).ok()
 }
 
 /// Parses the challenge request from any error text (including errors wrapped by a
 /// WASM source, e.g. `"Cloudflare challenge on <url> requires WebView verification: ..."`).
 pub fn find_webview_required(error: &str) -> Option<HostWebViewRequest> {
-    let index = error.find(WEBVIEW_REQUIRED_MARKER)?;
-    parse_webview_required(&error[index..])
+    parse_webview_required(error)
 }
 
 #[derive(Debug, Clone)]
@@ -77,6 +94,8 @@ struct CachedPage {
 /// 2. After the user passes verification, the UI submits the rendered HTML and
 ///    harvested cookies via `store`; the source operation is retried and the
 ///    cached page is served.
+/// One instance per installed source and profile. A reviewed account session
+/// must use the app's one-use ticket and session_cookies, never this cache.
 pub struct WebViewChallengeCache {
     pages: Mutex<HashMap<String, CachedPage>>,
     ttl: Duration,
@@ -100,12 +119,20 @@ impl WebViewChallengeCache {
     }
 
     pub fn store(&self, url: &str, result: WebViewResult) {
+        let request = HostWebViewRequest {
+            url: url.to_owned(),
+            wait_selector: None,
+            timeout_ms: None,
+        };
+        let Ok(result) = checked_result(&request, result, crate::cache::MAX_CACHED_ENTRY_BYTES) else {
+            return;
+        };
         let Ok(mut pages) = self.pages.lock() else {
             return;
         };
         let now = Instant::now();
         pages.retain(|_, page| now.duration_since(page.stored_at) < self.ttl);
-        let key = normalize_url(url);
+        let key = url.to_owned();
         if pages.len() >= MAX_CACHED_PAGES
             && !pages.contains_key(&key)
             && let Some(oldest) = pages
@@ -128,11 +155,18 @@ impl WebViewChallengeCache {
         let Ok(pages) = self.pages.lock() else {
             return None;
         };
-        let page = pages.get(&normalize_url(url))?;
+        let page = pages.get(url)?;
         if page.stored_at.elapsed() >= self.ttl {
             return None;
         }
-        Some(page.result.clone())
+        let result = page.result.clone();
+        drop(pages);
+        let request = HostWebViewRequest {
+            url: url.to_owned(),
+            wait_selector: None,
+            timeout_ms: None,
+        };
+        checked_result(&request, result, crate::cache::MAX_CACHED_ENTRY_BYTES).ok()
     }
 
     pub fn clear(&self) {
@@ -152,21 +186,11 @@ impl WebViewChallengeCache {
 
 impl WebViewFetcher for WebViewChallengeCache {
     fn fetch(&self, request: &HostWebViewRequest) -> Result<WebViewResult, String> {
+        checked_request(request)?;
         match self.lookup(&request.url) {
             Some(result) => Ok(result),
             None => Err(webview_required_error(request)),
         }
-    }
-}
-
-fn normalize_url(url: &str) -> String {
-    let trimmed = url.trim();
-    let without_fragment = trimmed.split('#').next().unwrap_or(trimmed);
-    match without_fragment.strip_suffix('/') {
-        Some(stripped) if !stripped.ends_with("://") && !stripped.is_empty() => {
-            stripped.to_string()
-        }
-        _ => without_fragment.to_string(),
     }
 }
 
@@ -214,18 +238,24 @@ mod tests {
         assert_eq!(parsed.timeout_ms, Some(15_000));
 
         cache.store("https://example.org/sort", response("<html>ok</html>"));
+        assert!(cache.fetch(&request).is_err());
+        let mut exact = response("<html>ok</html>");
+        exact.response.final_url = request.url.clone();
+        cache.store(&request.url, exact);
         let fetched = cache
             .fetch(&request)
-            .expect("cache hit ignores trailing slash");
+            .expect("exact request hit");
         assert_eq!(fetched.response.body, "<html>ok</html>");
         assert_eq!(fetched.cookies[0].name, "cf_clearance");
-        assert_eq!(cache.len(), 1);
+        assert_eq!(cache.len(), 2);
     }
 
     #[test]
     fn expired_entries_are_not_served() {
         let cache = WebViewChallengeCache::new(Duration::from_millis(1));
-        cache.store("https://example.org/a", response("stale"));
+        let mut stale = response("stale");
+        stale.response.final_url = "https://example.org/a".into();
+        cache.store("https://example.org/a", stale);
         std::thread::sleep(Duration::from_millis(5));
         assert!(cache.lookup("https://example.org/a").is_none());
         let request = HostWebViewRequest {
@@ -240,10 +270,36 @@ mod tests {
     fn cache_is_bounded() {
         let cache = WebViewChallengeCache::default();
         for i in 0..(MAX_CACHED_PAGES + 10) {
-            cache.store(&format!("https://example.org/page/{i}"), response("x"));
+            let url = format!("https://example.org/page/{i}");
+            let mut page = response("x");
+            page.response.final_url = url.clone();
+            cache.store(&url, page);
         }
         assert!(cache.len() <= MAX_CACHED_PAGES);
         assert!(cache.lookup("https://example.org/page/0").is_none());
+    }
+
+    #[test]
+    fn handoff_rejects_credentials_and_cross_origin_or_stale_cookies() {
+        let request = HostWebViewRequest {
+            url: "https://example.org/sort".into(),
+            wait_selector: None,
+            timeout_ms: None,
+        };
+        let mut result = response("synthetic");
+        result.response.headers.insert("set-cookie".into(), "private".into());
+        let safe = checked_result(&request, result.clone(), 100).expect("bounded");
+        assert!(!safe.response.headers.contains_key("set-cookie"));
+        assert!(!format!("{safe:?}").contains("synthetic"));
+        result.response.final_url = "https://example.org/account".into();
+        assert!(checked_result(&request, result.clone(), 100).is_err());
+        let mut cookies = result.cookies;
+        assert!(session_cookies(&request.url, "https://elsewhere.test/", cookies.clone()).is_err());
+        cookies[0].expires_at_unix = Some(1);
+        assert!(session_cookies(&request.url, &request.url, cookies).is_err());
+        let mut bad = request;
+        bad.url.push_str("?access%5ftoken=synthetic");
+        assert_eq!(webview_required_error(&bad), "source.permission");
     }
 
     #[test]
