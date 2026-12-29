@@ -1171,6 +1171,17 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     }
     if (target != null && !target.offline) {
       if (!await confirmSynthesis(context, target)) return;
+    } else if (target == null && before.online) {
+      final labels = context.l10n;
+      final approved = await confirmReaderAction(
+        context,
+        labels.voiceConsent,
+        labels.voiceConsentDetail(
+          before.engine.trim().isEmpty ? labels.systemDefault : before.engine,
+        ),
+        action: labels.play,
+      );
+      if (!approved) return;
     }
     bool allowed() =>
         permitted() &&

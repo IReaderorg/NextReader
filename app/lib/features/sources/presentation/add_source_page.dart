@@ -561,7 +561,24 @@ class _AddSourcePageState extends State<AddSourcePage> {
       setState(() => _error = SourceInstallIssue.dependencyConflict.label);
       return;
     }
-    if (!canInstall || !entry.installable) return;
+    if (!canInstall || !entry.installable) {
+      await reviewRepositoryRelease(
+        context,
+        entry,
+        registry: _registry,
+        store: _backend is RepositoryPolicyStore
+            ? _backend as RepositoryPolicyStore
+            : null,
+        details: entry.id,
+        title: entry.name,
+        canInstall: false,
+        settings: _backend is RepositoryPolicyStore
+            ? () => _policy(entry)
+            : null,
+      );
+      return;
+    }
+    if (!await confirmSourceInstall(context, entry)) return;
     if (!session() || !_visible) return;
     if (!current()) {
       _staleRepository();
@@ -1042,8 +1059,8 @@ class _AddSourcePageState extends State<AddSourcePage> {
                             onPressed: _busy
                                 ? null
                                 : () => _installLocal(preview),
-                            icon: const Icon(Icons.download_rounded),
-                            label: Text(s.install),
+                            icon: const Icon(Icons.verified_user_outlined),
+                            label: Text(s.sourceInstallApproveLocal),
                           ),
                         ],
                       ),

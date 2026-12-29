@@ -350,6 +350,15 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
       )) {
         return;
       }
+    } else if (_state?.online == true) {
+      if (!await confirmReaderAction(
+        context,
+        s.listeningBench,
+        [s.speechShareSample, _voiceLabel(s, null), text].join('\n\n'),
+        action: s.play,
+      )) {
+        return;
+      }
     }
     // A consent dialog can outlive a profile, voice or foreground session.
     // Never redirect an approved sample to the newly selected destination.

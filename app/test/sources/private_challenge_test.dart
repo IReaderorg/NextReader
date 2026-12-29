@@ -67,7 +67,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('private-'), findsNothing);
       expect(find.byType(SelectableText), findsNothing);
-      expect(find.text('fixture.example.test'), findsOneWidget);
+      expect(find.text('https://fixture.example.test'), findsOneWidget);
       expect(
         find.text('No se pudo abrir el navegador de verificación.'),
         findsOneWidget,

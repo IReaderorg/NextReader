@@ -440,16 +440,24 @@ class _VoicePickerState extends State<_VoicePicker> {
         security?.coverSession == session &&
         revision == _revision;
     final bench = widget.filters != null;
-    if (bench) {
+    if (voice.online || bench) {
       final labels = context.l10n;
+      final name = catalog.engines[engine] ?? engine;
       setState(() => _confirming = true);
       try {
         final agreed = await confirmReaderAction(
           context,
-          labels.selectVoice,
-          labels.listeningFlowApplyVoice(voice.label),
-          action: labels.selectVoice,
+          voice.online ? labels.voiceConsent : labels.selectVoice,
+          [
+            if (bench) labels.listeningFlowApplyVoice(voice.label),
+            if (voice.online)
+              labels.voiceConsentDetail(
+                name.trim().isEmpty ? labels.systemDefault : name,
+              ),
+          ].join('\n\n'),
+          action: bench ? labels.selectVoice : labels.continueAction,
         );
+        // A device installer can refresh the catalog while this dialog is open.
         if (!current() ||
             widget.active?.call() == false ||
             !agreed ||
@@ -462,12 +470,7 @@ class _VoicePickerState extends State<_VoicePicker> {
       } finally {
         if (mounted) setState(() => _confirming = false);
       }
-    } else if (!current() ||
-        widget.active?.call() == false ||
-        _loading ||
-        _failed ||
-        !identical(catalog, _catalog) ||
-        _engine != engine) {
+    } else if (!current() || widget.active?.call() == false) {
       return;
     }
     setState(() => _choosing = true);

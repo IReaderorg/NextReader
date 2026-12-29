@@ -329,7 +329,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(speech.actions, isEmpty);
-      final colors = find.text('Use Custom Colors');
+      final appearance = find.text(labels.colorTheme);
+      await tester.ensureVisible(appearance);
+      await tester.pumpAndSettle();
+      await tester.tap(appearance);
+      await tester.pumpAndSettle();
+      final colors = find.text(labels.useCustomColors);
       await tester.ensureVisible(colors);
       await tester.pumpAndSettle();
       await tester.tap(colors);

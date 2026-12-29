@@ -84,18 +84,21 @@ final class RepositoryDirectory {
   List<RepositoryPin> get pins => _pins;
   final _pending = <RepositoryPin>{};
   bool _writing = false;
+  bool _loaded = false;
   Future<void>? _loading;
 
-  Future<void> load() => _loading ??= _load();
+  Future<void> load() {
+    // Share only an in-flight read. A completed Future retains the first
+    // caller's zone, which may no longer be processing microtasks.
+    if (_loaded) return Future.value();
+    return _loading ??= _load().whenComplete(() => _loading = null);
+  }
+
   Future<void> _load() async {
-    try {
-      final stored = await _store.load();
-      _validate(stored);
-      _pins = List.unmodifiable(stored);
-    } catch (_) {
-      _loading = null;
-      rethrow;
-    }
+    final stored = await _store.load();
+    _validate(stored);
+    _pins = List.unmodifiable(stored);
+    _loaded = true;
   }
 
   static void _validate(List<RepositoryPin> pins) {
