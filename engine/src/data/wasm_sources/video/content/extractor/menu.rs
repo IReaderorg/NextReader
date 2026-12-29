@@ -1,36 +1,70 @@
-//! Project one selected episode's extractor choices without running any of
-//! them. A choice is bound to the exact approved installation at both taps.
-use super::super::{Grant, INVALID, STALE, broadcast, describe, restrict};
+//! The host projects eligible alternatives for this exact lookup. The app
+//! binds its broadcast guide, original rights and approved selection ID.
+//! Neither a menu nor an expired branch can authorize a resolver call.
+use super::super::super::EXPIRED;
+use super::super::{Grant, INVALID, LIMIT, STALE, broadcast, describe, restrict};
 use crate::domain::video::{VideoQuality, VideoQualityPage};
 use omnira_source_host::{
     content::{Response, Track},
-    dependencies::{ExtractorTarget, extractor_reference},
-    repository::InstalledWasmSource,
+    dependencies::{MAX_EXTRACTORS, choices},
+    repository::{ExtractorDirectory, InstalledWasmSource},
 };
 
 pub(super) struct Menu<'a> {
     pub root: &'a Grant,
     pub grant: &'a Grant,
-    pub directory: &'a omnira_source_host::repository::ExtractorDirectory,
+    pub directory: &'a ExtractorDirectory,
     pub binding: &'a str,
+    pub request_key: &'a str,
+    pub trail: &'a [String],
     pub rights: &'a VideoQuality,
     pub guide: Option<&'a broadcast::Guide>,
 }
 
-pub(super) struct Branch<'a> {
+pub(super) struct Branch {
     pub id: String,
     pub binding: String,
-    pub track: &'a Track,
+    pub track: Track,
     pub install: InstalledWasmSource,
 }
 
+pub(super) enum Projection {
+    Single,
+    Explicit(Option<Box<Branch>>),
+}
+
+fn video_error(code: String) -> String {
+    match code.as_str() {
+        "source.stale" => STALE.into(),
+        "source.expired" => EXPIRED.into(),
+        "source.limit" => LIMIT.into(),
+        _ => code,
+    }
+}
+
 impl Menu<'_> {
-    pub(super) fn project<'a>(
+    pub(super) fn project(
         &self,
-        page: &'a Response,
+        page: &Response,
         selected: &str,
         previews: Option<&mut (u32, &mut VideoQualityPage)>,
-    ) -> Result<Option<Branch<'a>>, String> {
+    ) -> Result<Projection, String> {
+        let trail = self.trail.iter().map(String::as_str).collect::<Vec<_>>();
+        let context = choices::Scope {
+            parent_binding: self.binding,
+            emitter: &self.grant.source_id,
+            revision: &self.grant.revision,
+            request_key: self.request_key,
+            primary: if self.rights.audio_only { "audio" } else { "video" },
+            trail: &trail,
+            expires_at: self.rights.expires_at.map(u64::try_from).transpose().map_err(|_| EXPIRED)?,
+            selecting: selected != self.rights.id,
+        };
+        let Some(menu) = choices::discover(page, self.directory, context, super::unix_seconds()?)
+            .map_err(video_error)?
+        else {
+            return Ok(Projection::Single);
+        };
         let [part] = page.work.parts.as_slice() else {
             return Err(INVALID.into());
         };
@@ -38,77 +72,59 @@ impl Menu<'_> {
         if !broadcast::same(self.guide, guide.as_ref()) {
             return Err(STALE.into());
         }
-        // Keep the direct rendition budget separate. A tie is offered as
-        // a whole group, never silently reduced to a single installation.
-        let mut available = 64usize;
-        let mut output = previews.filter(|(index, _)| *index == 0 && selected == self.rights.id);
-        let mut choice = None;
-        for segment in &part.segments {
-            for track in &segment.tracks {
-                let Some(handle) = track.deferred_key.as_deref() else {
-                    continue;
-                };
-                let (target, _) = extractor_reference(handle)?;
-                let installs = self.directory.candidates(&target);
-                if installs.len() > available || installs.len() > 16 {
-                    continue;
-                }
-                available -= installs.len();
-                let multiple = installs.len() > 1;
-                for install in installs {
-                    if self.grant.uses_source(&install.id)
-                        || self.root.uses_source(&install.id)
-                        || self.rights.audio_only != (track.kind == "audio")
-                    {
-                        continue;
-                    }
-                    // Include the parent route, stable work/part/track identities,
-                    // opaque service key and exact destination, never the row index.
-                    let binding = broadcast::selection(
-                        &(
-                            "extract/choice/v1",
-                            self.binding,
-                            &self.grant.source_id,
-                            &self.grant.revision,
-                            &page.work.key,
-                            &part.key,
-                            &segment.key,
-                            (&track.key, &track.kind, &track.edition, &track.language, &track.server),
-                            handle,
-                            (&install.id, &install.sha256, &install.approved_origins),
-                        ),
-                        guide.as_ref(),
-                        track,
-                    )?;
-                    let id = format!("{}{binding}", self.rights.id);
-                    let addressed = selected.starts_with(&id);
-                    if track.expires_at.is_some_and(super::expired) {
-                        if addressed {
-                            return Err(super::super::super::EXPIRED.into());
-                        }
-                        continue;
-                    }
-                    if addressed {
-                        if choice.is_some() {
-                            return Err(INVALID.into());
-                        }
-                        choice = Some(Branch { id, binding, track, install: install.clone() });
-                    } else if let Some((_, out)) = &mut output {
-                        let mut quality = describe(id, &[], track, None, guide.as_ref())?;
-                        quality.host = match &target {
-                            ExtractorTarget::Origin(origin) => origin.clone(),
-                            ExtractorTarget::Id(_) => install.approved_origins.first()
-                                .ok_or(INVALID)?.clone(),
-                        }.strip_prefix("https://").ok_or(INVALID)?.to_owned();
-                        if multiple {
-                            quality.server = Some(install.id.clone());
-                        }
-                        restrict(&mut quality, self.rights)?;
-                        out.choices.push(quality);
-                    }
-                }
+        if self.rights.id.len() >= MAX_EXTRACTORS * 64 {
+            return Ok(Projection::Explicit(None));
+        }
+
+        let parent = self.rights.id.as_str();
+        let requested = selected.strip_prefix(parent).ok_or(STALE)?;
+        for expired in menu.expired {
+            let binding = broadcast::selection(&expired.binding(), guide.as_ref(), expired.track)?;
+            if requested.starts_with(&binding) {
+                return Err(EXPIRED.into());
             }
         }
-        Ok(choice)
+        let mut output = previews.filter(|(index, _)| *index == 0 && requested.is_empty());
+        let mut choice = None;
+        // Existing extract_choice owns terminal tracks and captions in the
+        // original segments. Never send an expanded menu through it or charge
+        // these installation choices against its direct rendition budget.
+        for branch in menu.groups.into_iter().flat_map(|group| group.alternatives) {
+            let install = branch.installation;
+            if self.grant.uses_source(&install.id) || self.root.uses_source(&install.id) {
+                continue;
+            }
+            let track = branch.track;
+            let binding = broadcast::selection(&branch.binding(), guide.as_ref(), track)?;
+            let id = format!("{parent}{binding}");
+            if requested.starts_with(&binding) {
+                if choice.is_some() {
+                    return Err(INVALID.into());
+                }
+                if track.expires_at.is_some_and(super::expired) {
+                    return Err(EXPIRED.into());
+                }
+                // follow() reopens this exact installation under the current
+                // registry guard. No preview or caller-supplied row is trusted.
+                choice = Some(Box::new(Branch {
+                    id,
+                    binding,
+                    track: track.clone(),
+                    install: install.clone(),
+                }));
+            } else if let Some((_, out)) = &mut output {
+                let mut quality = describe(id, &[], track, None, guide.as_ref())?;
+                let origin = branch.requested_origin.as_deref()
+                    .or_else(|| install.approved_origins.first().map(String::as_str))
+                    .ok_or(INVALID)?;
+                quality.host = origin.strip_prefix("https://").ok_or(INVALID)?.to_owned();
+                if branch.tied {
+                    quality.server = Some(install.id.clone());
+                }
+                restrict(&mut quality, self.rights)?;
+                out.choices.push(quality);
+            }
+        }
+        Ok(Projection::Explicit(choice))
     }
 }

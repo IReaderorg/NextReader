@@ -24,6 +24,9 @@ pub struct Scope<'a> {
     pub primary: &'a str,
     pub trail: &'a [&'a str],
     pub expires_at: Option<u64>,
+    /// Only when matching an existing child ID, keep enough evidence to
+    /// report its expiry. A preview never needs to enumerate expired rows.
+    pub selecting: bool,
 }
 
 /// Direct tracks and captions stay in their original segment. The presence
@@ -90,6 +93,19 @@ impl Alternative<'_> {
 
 pub struct Menu<'a> {
     pub groups: Vec<Group<'a>>,
+    pub expired: Vec<Expired<'a>>,
+}
+
+/// A stale ID may be recognized, but no installation can be selected here.
+pub struct Expired<'a> {
+    pub track: &'a Track,
+    binding: Binding<'a>,
+}
+
+impl Expired<'_> {
+    pub fn binding(&self) -> impl Serialize + '_ {
+        &self.binding
+    }
 }
 
 pub struct Selected<'a> {
@@ -112,7 +128,9 @@ impl Selection {
         scope: Scope<'a>,
         now: u64,
     ) -> Result<Selected<'a>, String> {
-        discover(reply, directory, scope, now)?.ok_or(STALE)?.reselect(self, now)
+        discover(reply, directory, Scope { selecting: true, ..scope }, now)?
+            .ok_or(STALE)?
+            .reselect(self, now)
     }
 }
 
@@ -120,6 +138,11 @@ impl<'a> Menu<'a> {
     fn reselect(&self, saved: &Selection, now: u64) -> Result<Selected<'a>, String> {
         if saved.expires_at.is_some_and(|t| t <= now) {
             return Err(EXPIRED.into());
+        }
+        for expired in &self.expired {
+            if serde_json::to_vec(&expired.binding).map_err(|_| INVALID)? == saved.identity {
+                return Err(EXPIRED.into());
+            }
         }
         let mut matched = None;
         for branch in self.groups.iter().flat_map(|g| &g.alternatives) {
@@ -191,6 +214,7 @@ fn project<'a>(
         return Err(INVALID.into());
     }
     let many = extractor_menu(reply, true)?;
+    let mut tie = None;
     if !many {
         let Some(single) = delegation(reply, true)? else { return Ok(None) };
         if single.expires_at.is_some_and(|t| t <= now) { return Err(EXPIRED.into()); }
@@ -204,22 +228,25 @@ fn project<'a>(
             }
             return Ok(None);
         }
+        tie = Some(installs);
     }
     let [part] = reply.work.parts.as_slice() else { return Err(INVALID.into()) };
     let mut remaining = 64usize;
     let mut groups = Vec::new();
+    let mut expired = Vec::new();
     for segment in &part.segments {
         if segment.kind != scope.primary { continue; }
         let mut group = Group { segment, direct: Vec::new(), alternatives: Vec::new() };
         for track in &segment.tracks {
-            if track.expires_at.is_some_and(|t| t <= now) { continue; }
+            let elapsed = track.expires_at.is_some_and(|t| t <= now);
+            if elapsed && !scope.selecting { continue; }
             let Some(handle) = track.deferred_key.as_deref() else {
-                group.direct.push(track);
+                if !elapsed { group.direct.push(track); }
                 continue;
             };
             if scope.trail.len() == MAX_EXTRACTORS { continue; }
             let (target, _) = extractor_reference(handle)?;
-            let installs = candidates(&target);
+            let installs = tie.take().unwrap_or_else(|| candidates(&target));
             let tied = installs.len() > 1;
             // No partial tie. Ineligible or expired groups cannot starve
             // usable siblings and direct tracks spend no extractor budget.
@@ -227,8 +254,10 @@ fn project<'a>(
             let usable = installs.into_iter().filter(|row| {
                 !scope.trail.iter().any(|id| id.eq_ignore_ascii_case(&row.id))
             }).collect::<Vec<_>>();
-            if usable.len() > remaining { continue; }
-            remaining -= usable.len();
+            if !elapsed {
+                if usable.len() > remaining { continue; }
+                remaining -= usable.len();
+            }
             for row in usable {
                 let binding = Binding(
                     "extract/choice/v1", scope.parent_binding, scope.emitter, scope.revision,
@@ -236,6 +265,12 @@ fn project<'a>(
                     (&track.key, &track.kind, &track.edition, &track.language, &track.server),
                     handle, (&row.id, &row.sha256, &row.approved_origins),
                 );
+                if elapsed {
+                    // At most 16 handles with 16 eligible installations each.
+                    // They cannot consume a live sibling's display budget.
+                    expired.push(Expired { track, binding });
+                    continue;
+                }
                 group.alternatives.push(Alternative {
                     track, installation: row, tied, binding,
                     requested_origin: match &target {
@@ -253,7 +288,7 @@ fn project<'a>(
             groups.push(group);
         }
     }
-    Ok(Some(Menu { groups }))
+    Ok(Some(Menu { groups, expired }))
 }
 
 #[cfg(test)]
@@ -275,7 +310,7 @@ mod tests {
         Scope {
             parent_binding: "episode-2", emitter: "demo.source", revision: "rev-1",
             request_key: "part_2", primary: "video", trail: &["demo.source"],
-            expires_at: Some(300),
+            expires_at: Some(300), selecting: false,
         }
     }
 
@@ -379,5 +414,58 @@ mod tests {
         let closed = ExtractorDirectory::default();
         assert_eq!(choice.reselect(&page, &closed, scope(), 75).err().as_deref(), Some(STALE));
         assert!(project(&page, scope(), 50, |_| vec![&first]).expect("legacy").is_none());
+    }
+
+    #[test]
+    fn shortened_expiry_is_recognized_only_for_the_original_selection() {
+        let row = install("demo.media");
+        let mut page = reply();
+        let proof = {
+            let menu = project(&page, scope(), 100, |_| vec![&row])
+                .expect("projection").expect("menu");
+            menu.groups[0].alternatives[0].select().expect("selection")
+        };
+        page.work.parts[0].segments[0].tracks[0].expires_at = Some(110);
+        let selecting = Scope { selecting: true, ..scope() };
+        let expired = project(&page, selecting, 110, |_| vec![&row])
+            .expect("projection").expect("menu");
+        assert_eq!(expired.expired.len(), 1);
+        assert!(expired.groups[0].alternatives.is_empty());
+        assert_eq!(expired.groups[0].direct[0].key, "local");
+        assert_eq!(expired.reselect(&proof, 110).err().as_deref(), Some(EXPIRED));
+        let other = install("demo.other");
+        let replaced = project(&page, selecting, 110, |_| vec![&other])
+            .expect("projection").expect("menu");
+        assert_eq!(replaced.reselect(&proof, 110).err().as_deref(), Some(STALE));
+        let preview = project(&page, scope(), 110, |_| panic!("expired preview"))
+            .expect("projection").expect("direct fallback");
+        assert!(preview.expired.is_empty());
+    }
+
+    #[test]
+    fn a_single_host_tie_is_projected_once_and_keeps_existing_selection_bytes() {
+        let mut page = reply();
+        page.work.parts[0].segments[0].tracks.truncate(1);
+        let first = install("demo.a");
+        let second = install("demo.b");
+        let reads = std::cell::Cell::new(0);
+        let menu = project(&page, scope(), 90, |_| {
+            reads.set(reads.get() + 1);
+            vec![&first, &second]
+        }).expect("projection").expect("tie");
+        assert_eq!(reads.get(), 1);
+        let branch = &menu.groups[0].alternatives[1];
+        let track = branch.track;
+        let legacy = (
+            "extract/choice/v1", "episode-2", "demo.source", "rev-1", "part_2",
+            "selected", "language",
+            (&track.key, &track.kind, &track.edition, &track.language, &track.server),
+            "extract/host/media.example.test/asset2",
+            (&second.id, &second.sha256, &second.approved_origins),
+        );
+        assert_eq!(
+            serde_json::to_vec(&branch.binding()).expect("host binding"),
+            serde_json::to_vec(&legacy).expect("original binding"),
+        );
     }
 }
