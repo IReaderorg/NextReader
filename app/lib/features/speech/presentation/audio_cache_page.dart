@@ -7,6 +7,7 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart' show ReadingPreferences;
+import '../../platform/platform_services.dart';
 import '../../security/security_controller.dart';
 import '../../translation/translation.dart' show readingRulesChanged;
 import '../domain/listening_book.dart';
@@ -559,11 +560,43 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     Narration chapter,
     ChapterAudioCoverage? reviewed,
     bool Function() current,
-  ) {
+  ) async {
+    final labels = mounted ? context.l10n : null;
+    if (labels != null) {
+      unawaited(
+        operationNotifications.report(
+          OperationNotice(
+            id: 'audio_cache',
+            kind: OperationKind.audioCache,
+            status: OperationStatus.running,
+            channel: labels.downloads,
+            title: labels.listeningDownload,
+          ),
+        ),
+      );
+    }
     void progress(int done, int total) {
       if (!_current(generation)) return;
       if (current()) {
         _progress.value = (done, total);
+        if (labels != null) {
+          unawaited(
+            operationNotifications.report(
+              OperationNotice(
+                id: 'audio_cache',
+                kind: OperationKind.audioCache,
+                status: OperationStatus.running,
+                channel: labels.downloads,
+                title: labels.listeningDownload,
+                detail: total > 0
+                    ? '${labels.formatNumber(done)}/${labels.formatNumber(total)}'
+                    : null,
+                completed: done,
+                total: total,
+              ),
+            ),
+          );
+        }
       } else {
         _cache.cancel();
       }
@@ -571,18 +604,53 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
 
     final cache = _cache;
     final approval = reviewed?.downloadApproval;
-    if (approval != null) {
-      if (cache is! ReviewedSpeechCache) {
-        throw const SynthesisFailure('cachePlan', null, SpeechIssue.stale);
+    try {
+      if (approval != null) {
+        if (cache is! ReviewedSpeechCache) {
+          throw const SynthesisFailure('cachePlan', null, SpeechIssue.stale);
+        }
+        await cache.download(
+          widget.server!,
+          chapter.text,
+          progress,
+          approval: approval,
+        );
+      } else {
+        await cache.download(widget.server!, chapter.text, progress);
       }
-      return cache.download(
-        widget.server!,
-        chapter.text,
-        progress,
-        approval: approval,
-      );
+      if (labels != null) {
+        if (current()) {
+          unawaited(
+            operationNotifications.report(
+              OperationNotice(
+                id: 'audio_cache',
+                kind: OperationKind.audioCache,
+                status: OperationStatus.completed,
+                channel: labels.downloads,
+                title: labels.optionsDownloadDone,
+              ),
+            ),
+          );
+        } else {
+          unawaited(operationNotifications.clear('audio_cache'));
+        }
+      }
+    } catch (_) {
+      if (labels != null) {
+        unawaited(
+          operationNotifications.report(
+            OperationNotice(
+              id: 'audio_cache',
+              kind: OperationKind.audioCache,
+              status: OperationStatus.failed,
+              channel: labels.downloads,
+              title: labels.listeningDownload,
+            ),
+          ),
+        );
+      }
+      rethrow;
     }
-    return cache.download(widget.server!, chapter.text, progress);
   }
 
   Future<SpeechIssue?> _downloadUpcoming(

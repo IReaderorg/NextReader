@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/deep_links.dart';
+import '../domain/operation_progress.dart';
 import '../domain/platform_settings.dart';
 
 final class SharedPreferencesPlatformSettingsStore
@@ -123,6 +124,11 @@ final class PlatformNotificationBridge {
   bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  bool get _windows =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  bool get supportsOperationNotifications => _android || _windows;
+
   Future<bool> _available(String method) async {
     if (!_android) return false;
     try {
@@ -209,4 +215,63 @@ final class PlatformNotificationBridge {
     if (scheduled == null) throw StateError('platform.schedule');
     return scheduled;
   }
+
+  Future<void> requestOperationNotificationPermission() async {
+    if (!_android) return;
+    try {
+      await _channel.invokeMethod<bool>(
+        'requestOperationNotificationPermission',
+      );
+    } catch (_) {}
+  }
+
+  Future<void> showOperationNotification(OperationNotice notice) async {
+    if (!supportsOperationNotifications) return;
+    try {
+      await _channel.invokeMethod<void>(
+        'showOperationNotification',
+        notice.toPayload(),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> clearOperationNotification(String id) async {
+    if (!supportsOperationNotifications) return;
+    try {
+      await _channel.invokeMethod<void>('clearOperationNotification', {
+        'id': id,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> clearAllOperationNotifications() async {
+    if (!supportsOperationNotifications) return;
+    try {
+      await _channel.invokeMethod<void>('clearAllOperationNotifications');
+    } catch (_) {}
+  }
+}
+
+final class PlatformOperationNotificationPort
+    implements OperationNotificationPort {
+  const PlatformOperationNotificationPort(this._bridge);
+
+  final PlatformNotificationBridge _bridge;
+
+  @override
+  bool get supported => _bridge.supportsOperationNotifications;
+
+  @override
+  Future<void> ensurePermission() =>
+      _bridge.requestOperationNotificationPermission();
+
+  @override
+  Future<void> show(OperationNotice notice) =>
+      _bridge.showOperationNotification(notice);
+
+  @override
+  Future<void> clear(String id) => _bridge.clearOperationNotification(id);
+
+  @override
+  Future<void> clearAll() => _bridge.clearAllOperationNotifications();
 }

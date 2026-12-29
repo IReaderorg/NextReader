@@ -412,3 +412,19 @@ fn no_artwork_short_circuits_offline_even_without_a_registry() {
     std::fs::create_dir(profile.path().join("source-icons-v1")).expect("empty icon cache");
     assert_eq!(missing(), None);
 }
+
+#[test]
+fn separate_profiles_do_not_evict_each_others_active_reviews() {
+    let profiles: Vec<_> = (0..5)
+        .map(|_| tempfile::tempdir().expect("profile"))
+        .collect();
+    for profile in &profiles {
+        let dir = profile.path().to_str().expect("path");
+        reviewed(dir, &index());
+    }
+    let first = profiles[0].path().to_str().expect("path");
+    assert!(load(first, &Transport(&|| (200, png(16, 16)))).is_some());
+    for profile in &profiles {
+        clear_reviews(profile.path().to_str().expect("path"));
+    }
+}

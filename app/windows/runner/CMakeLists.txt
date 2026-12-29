@@ -36,9 +36,17 @@ target_compile_definitions(omnira_vault PRIVATE NOMINMAX)
 target_link_libraries(omnira_vault PRIVATE flutter flutter_wrapper_app crypt32.lib shell32.lib ole32.lib)
 target_link_libraries(${BINARY_NAME} PRIVATE omnira_vault)
 
+# Native Windows taskbar progress and Action Center / tray notifications.
+add_library(omnira_notifications STATIC "notification_plugin.cpp")
+target_compile_features(omnira_notifications PRIVATE cxx_std_20)
+target_compile_options(omnira_notifications PRIVATE /W4 /WX /wd4100 /EHsc /utf-8)
+target_compile_definitions(omnira_notifications PRIVATE NOMINMAX)
+target_link_libraries(omnira_notifications PRIVATE flutter flutter_wrapper_app shell32.lib ole32.lib user32.lib)
+target_link_libraries(${BINARY_NAME} PRIVATE omnira_notifications)
+
 # Flutter ships the runner output directory. Keep these link-only archives
 # outside it, with Visual Studio's separate output for each configuration.
-set_target_properties(omnira_speech omnira_vault PROPERTIES
+set_target_properties(omnira_speech omnira_vault omnira_notifications PROPERTIES
   ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/runner_archives")
 
 # Only Flutter's generated integration-test listener gets a disposable vault.

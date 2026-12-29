@@ -134,13 +134,22 @@ pub(super) fn review(
         return Err(CONFLICT.into());
     }
     publish()?;
+    let profile = sha256_hex(dir.as_bytes());
     rows.retain(|row| row.scope != key && row.issued.elapsed() < TTL);
-    if rows.len() >= 4 {
+    let mut same_profile = rows.iter().filter(|row| row.profile == profile).count();
+    while same_profile >= 4 {
+        let Some(pos) = rows.iter().position(|row| row.profile == profile) else {
+            break;
+        };
+        rows.remove(pos);
+        same_profile -= 1;
+    }
+    while rows.len() >= 64 {
         rows.pop_front();
     }
     rows.push_back(Arc::new(Review {
         scope: key,
-        profile: sha256_hex(dir.as_bytes()),
+        profile,
         issued,
         rows: icons,
         ready: Mutex::default(),

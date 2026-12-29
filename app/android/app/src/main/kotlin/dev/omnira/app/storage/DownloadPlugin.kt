@@ -100,6 +100,7 @@ internal class DownloadPlugin(
 ) {
     private val channel = MethodChannel(messenger, "dev.omnira.app/notifications")
     private val main = Handler(Looper.getMainLooper())
+    private val operations = OperationNotifications(context)
     private val prompts = NotificationPrompts(requestPermission) { DownloadNotifications(context).allowed() }
     private var closed = false
     private var activitySession = 0L
@@ -108,6 +109,53 @@ internal class DownloadPlugin(
         channel.setMethodCallHandler { call, result ->
             val session = activitySession
             val editor = call.arguments as? Map<*, *>
+            when (call.method) {
+                "showOperationNotification" -> {
+                    val payload = editor
+                    if (payload == null) {
+                        result.success(false)
+                    } else {
+                        val shown = operations.show(
+                            id = payload["id"] as? String ?: "",
+                            status = payload["status"] as? String ?: "running",
+                            channelName = payload["channel"] as? String ?: "",
+                            title = payload["title"] as? String ?: "",
+                            detail = payload["detail"] as? String,
+                            completed = (payload["completed"] as? Number)?.toInt() ?: 0,
+                            total = (payload["total"] as? Number)?.toInt() ?: 0,
+                            indeterminate = payload["indeterminate"] as? Boolean ?: true,
+                            notifyOnFinish = payload["notifyOnFinish"] as? Boolean ?: true,
+                        )
+                        result.success(shown)
+                    }
+                    return@setMethodCallHandler
+                }
+                "clearOperationNotification" -> {
+                    (editor?.get("id") as? String)?.let { operations.clear(it) }
+                    result.success(true)
+                    return@setMethodCallHandler
+                }
+                "clearAllOperationNotifications" -> {
+                    operations.clearAll()
+                    result.success(true)
+                    return@setMethodCallHandler
+                }
+                "requestOperationNotificationPermission" -> {
+                    if (!canRequestNotifications()) {
+                        result.success(operations.allowed())
+                        return@setMethodCallHandler
+                    }
+                    val permissionRequest = prompts.begin(library = true) { value, error ->
+                        if (error == null) result.success(value) else result.success(false)
+                    }
+                    if (permissionRequest == null) {
+                        result.success(operations.allowed())
+                    } else {
+                        permissionRequest.prompt()
+                    }
+                    return@setMethodCallHandler
+                }
+            }
             val ask = call.method == "configureBackgroundPolicy" && editor?.get("requestPermission") == true
             val library = call.method == "requestLibraryNotifications"
             when (call.method) {
@@ -191,5 +239,6 @@ internal class DownloadPlugin(
         closed = true
         main.removeCallbacksAndMessages(null)
         prompts.cancel()
+        operations.clearOngoing()
     }
 }

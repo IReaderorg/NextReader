@@ -106,11 +106,28 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
         // publication. Retry later without opening the library or journal.
         if (isStopped || !BackupSchedule.allowed(applicationContext, session)) return Result.retry()
         deadline = SystemClock.elapsedRealtime() + 180_000L
-        val completed = runCatching {
-            plan = BackupSchedule.begin(this) ?: return Result.success()
-            check(NativeBackup.available && proceed())
-            NativeBackup.create(applicationContext.filesDir.canonicalPath, plan.covers, this)
-        }.getOrDefault(false)
+        val notice = OperationNotifications(applicationContext)
+        var shown = false
+        val completed = try {
+            runCatching {
+                plan = BackupSchedule.begin(this) ?: return Result.success()
+                check(NativeBackup.available && proceed())
+                shown = notice.show(
+                    id = "background_backup",
+                    status = "running",
+                    channelName = "Backups",
+                    title = "Creating backup",
+                    detail = null,
+                    completed = 0,
+                    total = 0,
+                    indeterminate = true,
+                    notifyOnFinish = false,
+                )
+                NativeBackup.create(applicationContext.filesDir.canonicalPath, plan.covers, this)
+            }.getOrDefault(false)
+        } finally {
+            if (shown) notice.clear("background_backup")
+        }
         if (!completed) {
             val retryPlan = if (::plan.isInitialized && (isStopped || sessionPaused)) plan else null
             if (runCatching { BackupSchedule.finish(this, retryPlan) }.getOrDefault(false)) {

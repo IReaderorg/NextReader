@@ -65,6 +65,7 @@ class _DownloadControlsState extends State<_DownloadControls> {
     setState(() => _saving = true);
     try {
       await store.save(next);
+      operationNotifications.invalidateSettings();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -140,6 +141,7 @@ class _DownloadControlsState extends State<_DownloadControls> {
         ),
         requestPermission: requestPermission,
       );
+      operationNotifications.invalidateSettings();
     } catch (_) {
       if (!mounted) return;
       setState(() {

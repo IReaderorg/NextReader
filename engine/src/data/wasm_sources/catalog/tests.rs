@@ -7,8 +7,13 @@ fn linked_illustrated_work_and_chapter_reopen_with_their_original_guest_keys() {
     use crate::api;
     use crate::domain::linked::LinkedDetails;
 
-    let tmp = tempfile::tempdir().unwrap();
-    let db = tmp.path().join("library.db").to_str().unwrap().to_owned();
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let db = tmp
+        .path()
+        .join("library.db")
+        .to_str()
+        .expect("db path")
+        .to_owned();
     let origins = vec!["https://reader.example.org".to_string()];
     let book = format!("{}/.omnira/illustrated/v1/demo-series", origins[0]);
     let chapter = format!("{book}/chapter/1");
@@ -27,15 +32,20 @@ fn linked_illustrated_work_and_chapter_reopen_with_their_original_guest_keys() {
             uploaded_at_ms: None,
         }],
     };
-    api::add_source_book(db.clone(), details).unwrap().unwrap();
+    api::add_source_book(db.clone(), details)
+        .expect("add source book")
+        .expect("saved book");
     api::release_idle_library(db.clone());
     let link = api::linked_catalog(db, source, book.clone(), Some(chapter.clone()))
-        .unwrap()
-        .unwrap();
+        .expect("linked catalog")
+        .expect("linked book");
     assert_eq!(link.ordinal, Some(0));
-    assert_eq!(work_key(&book, &origins).unwrap(), "demo-series");
     assert_eq!(
-        work_key(&chapter, &origins).unwrap(),
+        work_key(&book, &origins).expect("book work key"),
+        "demo-series"
+    );
+    assert_eq!(
+        work_key(&chapter, &origins).expect("chapter work key"),
         "demo-series/chapter/1"
     );
     assert!(work_key(&chapter, &["https://other.example.org".into()]).is_err());

@@ -13,6 +13,8 @@ import 'features/library/presentation/opds_catalog.dart';
 import 'features/library/presentation/book_import_dialog.dart';
 import 'features/library/presentation/default_category.dart';
 import 'features/community/presentation/community_hub_page.dart';
+import 'features/downloads/domain/downloads.dart'
+    show DownloadQueue, DownloadState;
 import 'features/downloads/domain/linked_library.dart';
 import 'features/downloads/domain/source_library.dart';
 import 'features/downloads/download_services.dart';
@@ -499,6 +501,124 @@ class _HomeState extends State<_Home> {
 
   final _updateProgress = ValueNotifier<double?>(null);
   bool _fontRequested = false;
+  DownloadQueue? _watchedDownloads;
+  StreamSubscription<void>? _downloadNoticeSub;
+  bool _hadActiveDownloads = false;
+
+  void _syncDownloadNotifications() {
+    final queue = _watchedDownloads;
+    if (!mounted || queue == null) return;
+    final s = context.l10n;
+    var queued = 0;
+    var paused = 0;
+    var failed = 0;
+    var completed = 0;
+    var total = 0;
+    var pausedCompleted = 0;
+    var pausedTotal = 0;
+    var failedCompleted = 0;
+    var failedTotal = 0;
+    for (final job in queue.jobs) {
+      switch (job.state) {
+        case DownloadState.queued:
+          queued++;
+          completed += job.completed;
+          total += job.total;
+        case DownloadState.paused:
+          paused++;
+          pausedCompleted += job.completed;
+          pausedTotal += job.total;
+        case DownloadState.failed:
+          failed++;
+          failedCompleted += job.completed;
+          failedTotal += job.total;
+      }
+    }
+    if (queued > 0) {
+      _hadActiveDownloads = true;
+      unawaited(
+        operationNotifications.report(
+          OperationNotice(
+            id: 'downloads',
+            kind: OperationKind.download,
+            status: OperationStatus.running,
+            channel: s.downloads,
+            title: s.optionsDownloadRunning,
+            detail: total > 0
+                ? s.downloadActiveProgress(completed, total)
+                : null,
+            completed: completed,
+            total: total,
+          ),
+        ),
+      );
+      return;
+    }
+    if (paused > 0 && _hadActiveDownloads) {
+      unawaited(
+        operationNotifications.report(
+          OperationNotice(
+            id: 'downloads',
+            kind: OperationKind.download,
+            status: OperationStatus.paused,
+            channel: s.downloads,
+            title: s.optionsDownloadRunning,
+            detail: pausedTotal > 0
+                ? s.downloadPausedProgress(pausedCompleted, pausedTotal)
+                : null,
+            completed: pausedCompleted,
+            total: pausedTotal,
+          ),
+        ),
+      );
+      return;
+    }
+    if (_hadActiveDownloads) {
+      _hadActiveDownloads = false;
+      if (failed > 0) {
+        unawaited(
+          operationNotifications.report(
+            OperationNotice(
+              id: 'downloads',
+              kind: OperationKind.download,
+              status: OperationStatus.failed,
+              channel: s.downloads,
+              title: s.downloads,
+              detail: failedTotal > 0
+                  ? s.downloadFailedProgress(failedCompleted, failedTotal)
+                  : null,
+            ),
+          ),
+        );
+      } else {
+        unawaited(
+          operationNotifications.report(
+            OperationNotice(
+              id: 'downloads',
+              kind: OperationKind.download,
+              status: OperationStatus.completed,
+              channel: s.downloads,
+              title: s.optionsDownloadDone,
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  void _watchDownloads(DownloadQueue? queue) {
+    if (identical(_watchedDownloads, queue)) return;
+    unawaited(_downloadNoticeSub?.cancel());
+    _downloadNoticeSub = null;
+    _watchedDownloads = queue;
+    _hadActiveDownloads = false;
+    if (queue != null) {
+      _downloadNoticeSub = queue.changes.listen(
+        (_) => _syncDownloadNotifications(),
+      );
+      if (queue.jobs.isNotEmpty) _syncDownloadNotifications();
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -514,6 +634,7 @@ class _HomeState extends State<_Home> {
       if (updating) _stopUpdate = true;
     }
     _localIssues.bind(widget.library);
+    _watchDownloads(DownloadScope.maybeOf(context)?.queue);
     final fonts = widget.settings.fonts;
     if (_fontRequested || fonts == null || fonts.selected == null) return;
     if (SecurityScope.maybeOf(context)?.sealed == true) return;
@@ -603,6 +724,9 @@ class _HomeState extends State<_Home> {
     _localIssues.dispose();
     _shelfReturn.dispose();
     _updateProgress.dispose();
+    unawaited(_downloadNoticeSub?.cancel());
+    _downloadNoticeSub = null;
+    _watchedDownloads = null;
     unawaited(_deepLinkSub?.cancel());
     super.dispose();
   }
@@ -705,6 +829,19 @@ class _HomeState extends State<_Home> {
       _updateProgress.value = null;
       _stopUpdate = false;
     });
+    final noticeStrings = context.l10n;
+    unawaited(
+      operationNotifications.report(
+        OperationNotice(
+          id: 'library_update',
+          kind: OperationKind.libraryUpdate,
+          status: OperationStatus.running,
+          channel: noticeStrings.updates,
+          title: noticeStrings.updates,
+        ),
+      ),
+    );
+    var updateCompleted = false;
     try {
       var skipped = 0;
       final report = await DownloadScope.of(context).refreshAll(
@@ -718,15 +855,64 @@ class _HomeState extends State<_Home> {
           _updateProgress.value = total > 0
               ? (current / total).clamp(0.0, 1.0)
               : null;
+          unawaited(
+            operationNotifications.report(
+              OperationNotice(
+                id: 'library_update',
+                kind: OperationKind.libraryUpdate,
+                status: OperationStatus.running,
+                channel: noticeStrings.updates,
+                title: noticeStrings.updates,
+                detail: total > 0
+                    ? '${noticeStrings.formatNumber(current)}/${noticeStrings.formatNumber(total)}'
+                    : null,
+                completed: current,
+                total: total,
+              ),
+            ),
+          );
         },
       );
       if (!mounted || !current()) return;
       _refresh();
+      final s = context.l10n;
+      updateCompleted = true;
+      if (_stopUpdate) {
+        unawaited(operationNotifications.clear('library_update'));
+      } else if (report.failed > 0 && report.checked == report.failed) {
+        unawaited(
+          operationNotifications.report(
+            OperationNotice(
+              id: 'library_update',
+              kind: OperationKind.libraryUpdate,
+              status: OperationStatus.failed,
+              channel: s.updates,
+              title: s.appHomeUpdateFailed,
+            ),
+          ),
+        );
+      } else if (report.checked > 0 || skipped > 0 || report.failed > 0) {
+        unawaited(
+          operationNotifications.report(
+            OperationNotice(
+              id: 'library_update',
+              kind: OperationKind.libraryUpdate,
+              status: OperationStatus.completed,
+              channel: s.updates,
+              title: s.scheduleDone,
+              detail: report.added > 0
+                  ? s.shelfNewChapters(report.added)
+                  : s.noNewChapters,
+            ),
+          ),
+        );
+      } else {
+        unawaited(operationNotifications.clear('library_update'));
+      }
       if (report.checked > 0 ||
           skipped > 0 ||
           report.failed > 0 ||
           _stopUpdate) {
-        final s = context.l10n;
         notify(
           context,
           [
@@ -742,10 +928,28 @@ class _HomeState extends State<_Home> {
         );
       }
     } catch (_) {
+      updateCompleted = true;
       if (mounted && current()) {
-        notify(context, context.l10n.appHomeUpdateFailed);
+        final s = context.l10n;
+        unawaited(
+          operationNotifications.report(
+            OperationNotice(
+              id: 'library_update',
+              kind: OperationKind.libraryUpdate,
+              status: OperationStatus.failed,
+              channel: s.updates,
+              title: s.appHomeUpdateFailed,
+            ),
+          ),
+        );
+        notify(context, s.appHomeUpdateFailed);
+      } else {
+        unawaited(operationNotifications.clear('library_update'));
       }
     } finally {
+      if (!updateCompleted) {
+        unawaited(operationNotifications.clear('library_update'));
+      }
       if (mounted) {
         setState(() {
           updating = false;

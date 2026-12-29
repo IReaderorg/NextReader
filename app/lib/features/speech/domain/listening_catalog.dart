@@ -35,6 +35,32 @@ final class ListeningCatalog {
     }
   }
 
+  /// Record a chapter row that was just fetched and cached locally.
+  void markAvailable(int index, ChapterInfo row) {
+    if (index < 0 || index >= total || !row.available) return;
+    if (index < _chapters.length) {
+      final updated = List<ChapterInfo>.of(_chapters);
+      updated[index] = row;
+      _chapters = updated;
+    }
+    if (_window != null) {
+      final page = index ~/ _size;
+      final cached = _pages[page];
+      if (cached != null) {
+        final offset = index % _size;
+        if (offset < cached.length) {
+          final updated = List<ChapterInfo>.of(cached);
+          updated[offset] = row;
+          _pages[page] = updated;
+        }
+      }
+      if (_playing.containsKey(index)) {
+        _playing = {..._playing, index: row};
+      }
+      _picked = (index, row);
+    }
+  }
+
   void pin(int index) {
     if (_window == null || heading(index) == null) return;
     _playing = {for (var i = index - 1; i <= index + 1; i++) i: ?heading(i)};

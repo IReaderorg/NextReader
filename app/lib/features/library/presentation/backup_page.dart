@@ -12,6 +12,7 @@ import '../../../settings.dart' show ReadingPreferences;
 import '../../../shared/domain/numbers.dart' show positiveInteger;
 import '../domain/library.dart';
 import '../../../l10n/app_strings.dart';
+import '../../platform/platform_services.dart';
 import '../../security/security_controller.dart';
 import '../../storage/domain/destination.dart';
 import '../../storage/storage_scope.dart';
@@ -325,6 +326,8 @@ class _BackupPageState extends State<_BackupView> {
       if (private()) review.cancel();
     }
 
+    final labels = context.l10n;
+    var restoreReported = false;
     Future<bool> decide(Future<bool> Function() prompt) async {
       // Dismissing a preview ends the decision for this picker invocation.
       // A repeated callback must not re-open it or approve another plan.
@@ -349,6 +352,20 @@ class _BackupPageState extends State<_BackupView> {
             identical(review, _pending) &&
             identical(library, widget.library) &&
             identical(review.security, SecurityScope.maybeOf(context));
+        if (review.approved) {
+          restoreReported = true;
+          unawaited(
+            operationNotifications.report(
+              OperationNotice(
+                id: 'restore',
+                kind: OperationKind.restore,
+                status: OperationStatus.running,
+                channel: labels.backupAndRestore,
+                title: labels.restoreBackup,
+              ),
+            ),
+          );
+        }
         return review.approved;
       } finally {
         if (mounted) setState(() => review.reviewing = false);
@@ -514,7 +531,39 @@ class _BackupPageState extends State<_BackupView> {
           _failed(_BackupProblem.noMatch, illustrated: illustrated != null);
         }
       }
+      final done =
+          review.approved &&
+          (report != null ||
+              (result != null && result.chapters > 0 && result.books > 0));
+      if (restoreReported && done) {
+        restoreReported = false;
+        unawaited(
+          operationNotifications.report(
+            OperationNotice(
+              id: 'restore',
+              kind: OperationKind.restore,
+              status: OperationStatus.completed,
+              channel: labels.backupAndRestore,
+              title: labels.backupRestoredSuccessfully,
+            ),
+          ),
+        );
+      }
     } catch (error) {
+      if (restoreReported) {
+        restoreReported = false;
+        unawaited(
+          operationNotifications.report(
+            OperationNotice(
+              id: 'restore',
+              kind: OperationKind.restore,
+              status: OperationStatus.failed,
+              channel: labels.backupAndRestore,
+              title: labels.backupRestoreFailed,
+            ),
+          ),
+        );
+      }
       await review.waitForPicker();
       if (!mounted || !review.active) return;
       final problem = switch (error) {
@@ -538,6 +587,10 @@ class _BackupPageState extends State<_BackupView> {
     } finally {
       if (afterRestore != null) {
         review.security?.removeListener(guardReceipt);
+      }
+      if (restoreReported) {
+        restoreReported = false;
+        unawaited(operationNotifications.clear('restore'));
       }
       _finish(review);
     }
@@ -643,9 +696,10 @@ class _BackupPageState extends State<_BackupView> {
         reading?.incognito != true;
 
     Set<BackupSection>? selection;
+    final labels = context.l10n;
     try {
       if (reading?.incognito == true) {
-        notify(context, context.l10n.backupPrivate);
+        notify(context, labels.backupPrivate);
         return;
       }
       selection = await chooseBackupSections(
@@ -659,18 +713,58 @@ class _BackupPageState extends State<_BackupView> {
         session.reviewing = false;
         session.approved = true;
       });
+      unawaited(
+        operationNotifications.report(
+          OperationNotice(
+            id: 'backup',
+            kind: OperationKind.backup,
+            status: OperationStatus.running,
+            channel: labels.backupAndRestore,
+            title: labels.createBackup,
+          ),
+        ),
+      );
       final saved = await archive.backupCustom(selection, active);
-      if (!active()) return;
+      if (!active()) {
+        unawaited(operationNotifications.clear('backup'));
+        return;
+      }
       if (saved) {
+        unawaited(
+          operationNotifications.report(
+            OperationNotice(
+              id: 'backup',
+              kind: OperationKind.backup,
+              status: OperationStatus.completed,
+              channel: labels.backupAndRestore,
+              title: labels.backupSaved,
+            ),
+          ),
+        );
         _completed(sections: selection);
       } else {
+        unawaited(operationNotifications.clear('backup'));
         // A dismissed destination picker keeps only the choices. Reopening
         // Customize still requires fresh approval and a new destination.
         _retrySections = selection;
         _watchResult(reading);
       }
     } catch (error) {
-      if (!active()) return;
+      if (!active()) {
+        unawaited(operationNotifications.clear('backup'));
+        return;
+      }
+      unawaited(
+        operationNotifications.report(
+          OperationNotice(
+            id: 'backup',
+            kind: OperationKind.backup,
+            status: OperationStatus.failed,
+            channel: labels.backupAndRestore,
+            title: labels.backupSaveFailed,
+          ),
+        ),
+      );
       if (error is BackupWriteUnconfirmed) {
         _failed(_BackupProblem.unconfirmed);
       } else {
@@ -699,6 +793,18 @@ class _BackupPageState extends State<_BackupView> {
         identical(SecurityScope.maybeOf(context), session.security) &&
         identical(ReadingScope.maybeOf(context), reading) &&
         reading?.incognito != true;
+    final labels = context.l10n;
+    unawaited(
+      operationNotifications.report(
+        OperationNotice(
+          id: 'backup',
+          kind: OperationKind.backup,
+          status: OperationStatus.running,
+          channel: labels.backupAndRestore,
+          title: labels.createBackup,
+        ),
+      ),
+    );
     try {
       bool saved;
       if (!saveAs &&
@@ -711,10 +817,39 @@ class _BackupPageState extends State<_BackupView> {
         saved = await archive.backup(stillApproved: active);
       }
       await session.waitForPicker();
-      if (saved && active()) _completed();
+      if (saved && active()) {
+        unawaited(
+          operationNotifications.report(
+            OperationNotice(
+              id: 'backup',
+              kind: OperationKind.backup,
+              status: OperationStatus.completed,
+              channel: labels.backupAndRestore,
+              title: labels.backupSaved,
+            ),
+          ),
+        );
+        _completed();
+      } else {
+        unawaited(operationNotifications.clear('backup'));
+      }
     } catch (error) {
       await session.waitForPicker();
-      if (!active()) return;
+      if (!active()) {
+        unawaited(operationNotifications.clear('backup'));
+        return;
+      }
+      unawaited(
+        operationNotifications.report(
+          OperationNotice(
+            id: 'backup',
+            kind: OperationKind.backup,
+            status: OperationStatus.failed,
+            channel: labels.backupAndRestore,
+            title: labels.backupSaveFailed,
+          ),
+        ),
+      );
       _failed(switch (error) {
         BackupWriteUnconfirmed() => _BackupProblem.unconfirmed,
         BackupScheduleUnconfirmed() => _BackupProblem.schedule,

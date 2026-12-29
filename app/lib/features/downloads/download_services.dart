@@ -61,6 +61,8 @@ class DownloadScope extends InheritedWidget {
   static VoidCallback? libraryClearedOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<DownloadScope>()?.onLibraryCleared;
   final SourceLibrary downloads;
+  static SourceLibrary? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<DownloadScope>()?.downloads;
   static SourceLibrary of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<DownloadScope>()!.downloads;
   @override
