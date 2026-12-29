@@ -635,7 +635,7 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
         u32::try_from(n).map_err(|_| LIMIT.into())
     };
     let (width, height) = (dimension(b"Width")?, dimension(b"Height")?);
-    if height > 4096 || !cover::page_dimensions(width, height) {
+    if height > 4096 || !cover::archive_page_dimensions(width, height) {
         return Err(LIMIT.into());
     }
     let predictor = if dict.has(b"DecodeParms") {

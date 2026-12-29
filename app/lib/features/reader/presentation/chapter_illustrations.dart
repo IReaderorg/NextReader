@@ -14,6 +14,7 @@ import 'package:omnira/l10n/app_strings.dart';
 
 import '../../library/domain/library.dart';
 import '../../sources/domain/source.dart' show SourceFailure, SourceIssue;
+import 'reader_lifecycle.dart';
 import 'reader_navigation.dart';
 
 // A very narrow image must not stretch a section to millions of logical
@@ -305,6 +306,7 @@ final class ChapterImageRequests {
     final online = reader == null ? _online(key.trim) : null;
     _PageBytes? result;
     bool offlineMissing = false;
+    bool retryable = false;
     try {
       Uint8List? preview;
       if (key.trim && reader != null) {
@@ -355,7 +357,19 @@ final class ChapterImageRequests {
           key.offline &&
           (error.issue == SourceIssue.contentUnavailable ||
               error.issue == SourceIssue.unavailable);
+      retryable =
+          job.online &&
+          !offlineMissing &&
+          switch (error.issue) {
+            SourceIssue.network ||
+            SourceIssue.timeout ||
+            SourceIssue.rateLimited ||
+            SourceIssue.unavailable ||
+            SourceIssue.contentUnavailable => true,
+            _ => false,
+          };
     } catch (_) {
+      retryable = job.online && !key.offline;
       // The page shows a localized retry without retaining private details.
     } finally {
       job._cancel = null;
@@ -367,7 +381,7 @@ final class ChapterImageRequests {
           _enqueue(slot);
         } else if (slot._eligible) {
           if (result == null) {
-            slot._fail(offlineMissing: offlineMissing);
+            slot._fail(offlineMissing: offlineMissing, retryable: retryable);
           } else {
             slot._show(result);
           }
@@ -455,10 +469,18 @@ class _SplitStripPainter extends CustomPainter {
 
 class _IllustrationState extends State<_Illustration>
     with WidgetsBindingObserver {
+  static const _retryDelays = [
+    Duration(milliseconds: 800),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+  ];
+
   ScrollPosition? _scroll;
   ModalRoute<dynamic>? _route;
   ScrollPosition? _retryScroll;
   Rect? _retryArea;
+  Timer? _retryTimer;
+  int _autoRetries = 0;
   bool _decoded = false, _reported = false;
   bool _trimmed = false;
   ResizeImage? _image;
@@ -513,9 +535,7 @@ class _IllustrationState extends State<_Illustration>
     return _distanceAhead >= 1 && _distanceAhead <= widget.preloadAhead;
   }
 
-  bool get _active =>
-      _route?.isCurrent != false &&
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  bool get _active => _route?.isCurrent != false && readerInForeground;
   bool get _eligible => mounted && _visible && _enabled && _inWindow && _active;
   bool get _wanted =>
       mounted &&
@@ -567,7 +587,7 @@ class _IllustrationState extends State<_Illustration>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (isReaderForegroundState(state)) {
       _check();
       WidgetsBinding.instance.ensureVisualUpdate();
     } else if (state == AppLifecycleState.inactive) {
@@ -592,6 +612,7 @@ class _IllustrationState extends State<_Illustration>
     if (_image == null) {
       if (_reading ||
           _settle != null ||
+          _retryTimer != null ||
           widget.section.requests._waiting.contains(this)) {
         _clear();
       }
@@ -653,6 +674,8 @@ class _IllustrationState extends State<_Illustration>
     _job = null;
     _settle?.cancel();
     _settle = null;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     widget.section.requests._waiting.remove(this);
     final image = _image;
     if (image != null) unawaited(image.evict());
@@ -769,7 +792,10 @@ class _IllustrationState extends State<_Illustration>
 
   void _request() {
     final requests = widget.section.requests;
-    if (_reading || _settle != null || requests._waiting.contains(this)) {
+    if (_reading ||
+        _settle != null ||
+        _retryTimer != null ||
+        requests._waiting.contains(this)) {
       requests._schedule();
       return;
     }
@@ -908,6 +934,7 @@ class _IllustrationState extends State<_Illustration>
 
   void _show(_PageBytes data) {
     if (!_eligible) return;
+    _autoRetries = 0;
     if (widget.section.reader != null &&
         !data.trimmed &&
         data.bytes.length != widget.item.bytes) {
@@ -1008,9 +1035,30 @@ class _IllustrationState extends State<_Illustration>
     );
   }
 
-  void _fail({bool offlineMissing = false}) {
+  void _fail({bool offlineMissing = false, bool retryable = false}) {
     if (_failed) return;
     widget.section.requests._ready.remove(_readKey);
+    if (retryable &&
+        !offlineMissing &&
+        _eligible &&
+        _canRetry &&
+        _autoRetries < _retryDelays.length) {
+      final delay = _retryDelays[_autoRetries];
+      _autoRetries++;
+      _clear();
+      final revision = _revision;
+      _retryTimer = Timer(delay, () {
+        _retryTimer = null;
+        if (mounted &&
+            revision == _revision &&
+            _eligible &&
+            !_failed &&
+            _image == null) {
+          widget.section.requests._enqueue(this);
+        }
+      });
+      return;
+    }
     setState(() {
       _clear();
       _failed = true;
@@ -1089,6 +1137,7 @@ class _IllustrationState extends State<_Illustration>
       return;
     }
     _stopWatchingRetry();
+    _autoRetries = 0;
     setState(() {
       _clear();
       _failed = false;

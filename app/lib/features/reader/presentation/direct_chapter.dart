@@ -111,7 +111,7 @@ extension _DirectChapter on _ReaderPageState {
       !closing &&
       _security?.sealed != true &&
       _readerRoute?.isCurrent != false &&
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      readerInForeground;
 
   void _retireHeadingWindow() {
     _catalogTicket = null;

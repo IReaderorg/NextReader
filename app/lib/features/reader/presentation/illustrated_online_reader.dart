@@ -152,7 +152,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       _pictures != null &&
       !_drawer &&
       _route?.isCurrent == true &&
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      readerInForeground;
 
   @override
   void initState() {
@@ -214,7 +214,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive) {
       _flush();
-      _interrupt();
+      if (!isReaderForegroundState(state)) _interrupt();
     }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
@@ -289,7 +289,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       revision == _revision &&
       _authorized &&
       _route?.isCurrent == true &&
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      readerInForeground;
 
   void _cancelRequest() {
     final cancel = _cancelLookup;

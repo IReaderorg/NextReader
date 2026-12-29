@@ -162,6 +162,21 @@ struct Target<'a> {
     job: &'a Job,
 }
 
+/// Strip only a redundant `?work=<book>` parent marker matching this exact
+/// book. Any other query or fragment stays opaque so distinct legacy chapter
+/// identities never collapse onto one bare path.
+fn chapter_part_key(chapter_url: &str, work: &str, origins: &[String]) -> Option<String> {
+    if chapter_url.contains('#') {
+        return None;
+    }
+    let base = match chapter_url.split_once('?') {
+        None => chapter_url,
+        Some((path, query)) if query.strip_prefix("work=") == Some(work) => path,
+        Some(_) => return None,
+    };
+    work_key(base, origins).ok()
+}
+
 impl Target<'_> {
     fn describe(
         &self,
@@ -171,12 +186,11 @@ impl Target<'_> {
     ) -> Result<IllustratedPlan, String> {
         let request = self.request;
         let chapter_url = request.chapter_url.as_str();
-        // Query-bearing legacy identities must not collapse onto a bare path.
-        let key = if chapter_url.contains(['?', '#']) {
-            None
-        } else {
-            work_key(chapter_url, &source.grant.policy.approved_origins).ok()
-        };
+        let key = chapter_part_key(
+            chapter_url,
+            &source.work,
+            &source.grant.policy.approved_origins,
+        );
         let mut found = None;
         let mut kind = None;
         if has_content && let Some(key) = key.as_deref() {
@@ -325,4 +339,66 @@ pub fn open(
         plan,
         progress,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::chapter_part_key;
+
+    #[test]
+    fn chapter_part_key_strips_only_matching_parent_work_marker() {
+        let origins = vec!["https://asurascans.com".to_owned()];
+        let work = "series/damn-reincarnation";
+
+        assert_eq!(
+            chapter_part_key(
+                "https://asurascans.com/series/damn-reincarnation/chapter/1",
+                work,
+                &origins,
+            )
+            .as_deref(),
+            Some("series/damn-reincarnation/chapter/1"),
+        );
+        assert_eq!(
+            chapter_part_key(
+                "https://asurascans.com/series/damn-reincarnation/chapter/1?work=series/damn-reincarnation",
+                work,
+                &origins,
+            )
+            .as_deref(),
+            Some("series/damn-reincarnation/chapter/1"),
+        );
+        assert_eq!(
+            chapter_part_key(
+                "https://asurascans.com/series/damn-reincarnation/chapter/1?work=series/other",
+                work,
+                &origins,
+            ),
+            None,
+        );
+        assert_eq!(
+            chapter_part_key(
+                "https://asurascans.com/series/damn-reincarnation/chapter/1?id=1",
+                work,
+                &origins,
+            ),
+            None,
+        );
+        assert_eq!(
+            chapter_part_key(
+                "https://asurascans.com/series/damn-reincarnation/chapter/1?work=series/damn-reincarnation&page=2",
+                work,
+                &origins,
+            ),
+            None,
+        );
+        assert_eq!(
+            chapter_part_key(
+                "https://asurascans.com/series/damn-reincarnation/chapter/1?work=series/damn-reincarnation#top",
+                work,
+                &origins,
+            ),
+            None,
+        );
+    }
 }

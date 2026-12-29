@@ -34,6 +34,7 @@ import 'position_review.dart';
 import 'preferences_sheet.dart';
 import 'reader_backdrop.dart';
 import 'reader_chapter.dart';
+import 'reader_lifecycle.dart';
 import 'chapter_illustrations.dart';
 import 'source_illustrated_action.dart'
     show IllustratedVisit, LinkedIllustratedReader, linkedIllustratedReader;
@@ -100,7 +101,7 @@ Future<void> openChapter(
   bool owns() =>
       context.mounted &&
       route?.isCurrent != false &&
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      readerInForeground &&
       gate?.sealed != true &&
       gate?.coverSession == session &&
       gate?.session.adultLocked == adultLocked &&
@@ -1658,7 +1659,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         route.isCurrent &&
         !_drawerOpen &&
         !route.willHandlePopInternally &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+        readerInForeground;
     if (!current()) return;
     final leaving = Completer<void>();
     _leaving = leaving;
@@ -2542,10 +2543,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           // The verification page pops before the inherited visibility
           // update arrives. Consult the route itself on resume.
           bool active() =>
-              ownsChapter() &&
-              route?.isCurrent == true &&
-              WidgetsBinding.instance.lifecycleState ==
-                  AppLifecycleState.resumed;
+              ownsChapter() && route?.isCurrent == true && readerInForeground;
           if (!active()) throw const SourceFailure(SourceIssue.cancelled);
           if (!identical(downloads.library, widget.library)) {
             throw const SourceFailure(SourceIssue.changed);
@@ -4155,7 +4153,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         session.review == review &&
         !_drawerOpen &&
         _readerRoute?.isCurrent == true &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+        readerInForeground;
     if (!current()) return;
     setState(() => session.saving = true);
     try {

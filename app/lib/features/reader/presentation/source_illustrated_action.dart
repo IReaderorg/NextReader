@@ -33,6 +33,7 @@ import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
 import 'image_page_jump.dart';
 import 'image_viewer.dart' hide ImagePageJump;
+import 'reader_lifecycle.dart';
 import 'reader_load_view.dart';
 import 'reader_navigation.dart' show ReaderTouchSurface;
 import 'volume_keys.dart';
@@ -319,8 +320,7 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
             generation == _revision &&
             route?.isCurrent == true &&
             destination?.isActive == true &&
-            WidgetsBinding.instance.lifecycleState ==
-                AppLifecycleState.resumed &&
+            readerInForeground &&
             identical(security, SecurityScope.maybeOf(context)) &&
             security?.sealed != true &&
             security?.busy != true &&

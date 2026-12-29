@@ -152,14 +152,8 @@ impl Preview {
         )?;
         let (header, image) = stored.split_at_checked(8)?;
         let expires = u64::from_be_bytes(header.try_into().ok()?);
-        if fetch::now().ok()? >= expires || !image.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
-            return None;
-        }
-        // Only the bounded, single-frame raster produced by reader_preview is
-        // eligible. Check dimensions before a disk value reaches a UI decoder.
-        let width = u32::from_be_bytes(image.get(16..20)?.try_into().ok()?);
-        let height = u32::from_be_bytes(image.get(20..24)?.try_into().ok()?);
-        if !crate::data::cover::page_dimensions(width, height) {
+        if fetch::now().ok()? >= expires || crate::data::cover::preview_dimensions(image).is_none()
+        {
             return None;
         }
         Some((image.to_vec(), expires))

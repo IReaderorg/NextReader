@@ -12,7 +12,7 @@ class _ChapterOpening {
     FocusManager.instance.addListener(_check);
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
-        if (state != AppLifecycleState.resumed) cancel();
+        if (!isReaderForegroundState(state)) cancel();
       },
     );
     _delay = Timer(const Duration(milliseconds: 350), _show);
@@ -140,7 +140,7 @@ class _ChapterOpening {
         previous.context?.mounted == true &&
         owns() &&
         previous.canRequestFocus &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        readerInForeground) {
       previous.requestFocus();
     }
   }
