@@ -60,6 +60,35 @@ class Release(unittest.TestCase):
                 release.sign_apk(self.root / "unsigned.apk", self.root / "signed.apk")
         self.assertFalse((self.root / "signed.apk").exists())
 
+    def test_android_release_signs_all_three_abis_and_rejects_missing_abi(self):
+        inputs = self.root / "packages"
+        dist = self.root / "dist"
+        inputs.mkdir()
+        for abi, _ in release.ANDROID_RELEASE_ABIS:
+            (inputs / f"app-{abi}-release.apk").write_bytes(b"apk")
+        signed = []
+
+        def fake_sign(source, output):
+            signed.append((source.name, output.name))
+            output.write_bytes(b"signed")
+
+        with patch.object(release, "sign_apk", side_effect=fake_sign):
+            outputs = release.sign_android_release(inputs, dist, "v1.0.0-rc.3")
+        self.assertEqual(signed, [
+            ("app-arm64-v8a-release.apk", "Omnira-v1.0.0-rc.3-android-arm64.apk"),
+            ("app-armeabi-v7a-release.apk", "Omnira-v1.0.0-rc.3-android-armeabi-v7a.apk"),
+            ("app-x86_64-release.apk", "Omnira-v1.0.0-rc.3-android-x86_64.apk"),
+        ])
+        self.assertEqual([p.name for p in outputs], [
+            "Omnira-v1.0.0-rc.3-android-arm64.apk",
+            "Omnira-v1.0.0-rc.3-android-armeabi-v7a.apk",
+            "Omnira-v1.0.0-rc.3-android-x86_64.apk",
+        ])
+        (inputs / "app-x86_64-release.apk").unlink()
+        with patch.object(release, "sign_apk", side_effect=fake_sign):
+            with self.assertRaisesRegex(ValueError, "x86_64"):
+                release.sign_android_release(inputs, dist, "v1.0.0-rc.3")
+
     def test_cli_archives_require_three_different_hosts_and_matching_digests(self):
         for target in ("x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"):
             archive = self.root / f"omnira-cli-0.1.0-{target}.zip"

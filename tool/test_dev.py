@@ -57,6 +57,9 @@ class DevEntryPoints(unittest.TestCase):
                 & ./tool/dev.ps1 preview -NoCommunityDefaults
                 & ./tool/dev.ps1 apk -Release -CommunityDefaults
                 & ./tool/dev.ps1 apk -Release -DefinesFile external-defines.json
+                & ./tool/dev.ps1 apk -Release -SplitPerAbi -NoCommunityDefaults
+                try { & ./tool/dev.ps1 preview -SplitPerAbi; exit 9 }
+                catch { if ($_.Exception.Message -notlike '-SplitPerAbi requires*') { throw } }
                 try { & ./tool/dev.ps1 native -CommunityDefaults; exit 10 }
                 catch { if ($_.Exception.Message -notlike 'Community defaults are*') { throw } }
                 try { & ./tool/dev.ps1 native -DefinesFile external-defines.json; exit 11 }
@@ -74,8 +77,9 @@ class DevEntryPoints(unittest.TestCase):
             self.assertEqual(result.stdout.decode().splitlines(), [
                 "run --no-pub -d chrome --dart-define-from-file=../.local/ireader-community.json",
                 "run --no-pub -d chrome",
-                "build apk --release --target-platform android-arm64 --dart-define-from-file=../.local/ireader-community.json",
-                f"build apk --release --target-platform android-arm64 --dart-define-from-file={external.resolve()}",
+                "build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols/android-release --dart-define-from-file=../.local/ireader-community.json",
+                f"build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols/android-release --dart-define-from-file={external.resolve()}",
+                "build apk --release --split-per-abi --target-platform android-arm,android-arm64,android-x64 --obfuscate --split-debug-info=build/app/outputs/symbols/android-release",
                 "Refused community defaults for verification probes.",
             ])
 

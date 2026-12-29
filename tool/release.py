@@ -22,6 +22,11 @@ SUPABASE_ROLES = (
     "ANALYTICS",
 )
 COMMUNITY_PROXY_KEY = "COMMUNITY_PROXY_URL"
+ANDROID_RELEASE_ABIS = (
+    ("arm64-v8a", "arm64"),
+    ("armeabi-v7a", "armeabi-v7a"),
+    ("x86_64", "x86_64"),
+)
 
 
 def _https_url(name, raw):
@@ -163,6 +168,23 @@ def sign_apk(source, output):
     subprocess.run([align, "-c", "-P", "16", "4", output], check=True)
 
 
+def android_apks(dist, tag):
+    return [dist / f"Omnira-{tag}-android-{label}.apk" for _, label in ANDROID_RELEASE_ABIS]
+
+
+def sign_android_release(inputs, dist, tag):
+    dist.mkdir(parents=True, exist_ok=True)
+    outputs = []
+    for abi, label in ANDROID_RELEASE_ABIS:
+        source = inputs / f"app-{abi}-release.apk"
+        if not source.is_file():
+            raise ValueError(f"Missing Android release APK for {abi}: {source.name}")
+        output = dist / f"Omnira-{tag}-android-{label}.apk"
+        sign_apk(source, output)
+        outputs.append(output)
+    return outputs
+
+
 def sign_assets(folder, packages, key, public):
     sums = folder / "SHA256SUMS"
     sums.write_text("".join(f"{digest(p)}  {p.name}\n" for p in sorted(packages)),
@@ -196,18 +218,19 @@ def main():
         return
     win = f"Omnira-{tag}-windows-x64.zip"
     dist = ROOT / "dist"
-    apk = dist / f"Omnira-{tag}-android-arm64.apk"
     inputs = ROOT / "packages"
     if action == "windows":
         windows(ROOT / "app/build/windows/x64/runner/Release", ROOT / win)
     elif action == "android":
-        dist.mkdir()
-        sign_apk(inputs / "app-release.apk", apk)
+        sign_android_release(inputs, dist, tag)
     elif action == "sign":
         key = os.environ.pop("RELEASE_ED25519_PRIVATE_KEY").encode("ascii")
         if not key:
             raise ValueError("Missing RELEASE_ED25519_PRIVATE_KEY")
-        packages = [apk]
+        packages = android_apks(dist, tag)
+        missing = [path.name for path in packages if not path.is_file()]
+        if missing:
+            raise ValueError(f"Missing signed Android release APKs: {', '.join(missing)}")
         for path in [inputs / win, *cli_archives(inputs)]:
             packages.append(Path(shutil.copyfile(path, dist / path.name)))
         sign_assets(dist, packages, key, ROOT / "release-signing.pub")

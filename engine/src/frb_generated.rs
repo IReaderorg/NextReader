@@ -32669,6 +32669,8 @@ impl SseDecode for crate::domain::repositories::RepositoryRelease {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_release = <String>::sse_decode(deserializer);
+        let mut var_cachedOnly = <bool>::sse_decode(deserializer);
+        let mut var_childIndexUrl = <Option<String>>::sse_decode(deserializer);
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_lang = <String>::sse_decode(deserializer);
@@ -32695,6 +32697,8 @@ impl SseDecode for crate::domain::repositories::RepositoryRelease {
         let mut var_compatible = <bool>::sse_decode(deserializer);
         return crate::domain::repositories::RepositoryRelease {
             release: var_release,
+            cached_only: var_cachedOnly,
+            child_index_url: var_childIndexUrl,
             id: var_id,
             name: var_name,
             lang: var_lang,
@@ -32729,6 +32733,8 @@ impl SseDecode for crate::domain::repositories::RepositoryReview {
         let mut var_channel = <String>::sse_decode(deserializer);
         let mut var_signed = <bool>::sse_decode(deserializer);
         let mut var_unchanged = <bool>::sse_decode(deserializer);
+        let mut var_indexCount = <u32>::sse_decode(deserializer);
+        let mut var_partial = <bool>::sse_decode(deserializer);
         let mut var_sequence = <Option<i64>>::sse_decode(deserializer);
         let mut var_releases =
             <Vec<crate::domain::repositories::RepositoryRelease>>::sse_decode(deserializer);
@@ -32737,6 +32743,8 @@ impl SseDecode for crate::domain::repositories::RepositoryReview {
             channel: var_channel,
             signed: var_signed,
             unchanged: var_unchanged,
+            index_count: var_indexCount,
+            partial: var_partial,
             sequence: var_sequence,
             releases: var_releases,
         };
@@ -42185,6 +42193,8 @@ impl flutter_rust_bridge::IntoDart for crate::domain::repositories::RepositoryRe
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.release.into_into_dart().into_dart(),
+            self.cached_only.into_into_dart().into_dart(),
+            self.child_index_url.into_into_dart().into_dart(),
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.lang.into_into_dart().into_dart(),
@@ -42231,6 +42241,8 @@ impl flutter_rust_bridge::IntoDart for crate::domain::repositories::RepositoryRe
             self.channel.into_into_dart().into_dart(),
             self.signed.into_into_dart().into_dart(),
             self.unchanged.into_into_dart().into_dart(),
+            self.index_count.into_into_dart().into_dart(),
+            self.partial.into_into_dart().into_dart(),
             self.sequence.into_into_dart().into_dart(),
             self.releases.into_into_dart().into_dart(),
         ]
@@ -50915,6 +50927,8 @@ impl SseEncode for crate::domain::repositories::RepositoryRelease {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.release, serializer);
+        <bool>::sse_encode(self.cached_only, serializer);
+        <Option<String>>::sse_encode(self.child_index_url, serializer);
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.lang, serializer);
@@ -50951,6 +50965,8 @@ impl SseEncode for crate::domain::repositories::RepositoryReview {
         <String>::sse_encode(self.channel, serializer);
         <bool>::sse_encode(self.signed, serializer);
         <bool>::sse_encode(self.unchanged, serializer);
+        <u32>::sse_encode(self.index_count, serializer);
+        <bool>::sse_encode(self.partial, serializer);
         <Option<i64>>::sse_encode(self.sequence, serializer);
         <Vec<crate::domain::repositories::RepositoryRelease>>::sse_encode(
             self.releases,

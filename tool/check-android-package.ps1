@@ -4,17 +4,20 @@ param(
     [switch] $Probe,
     [switch] $Startup,
     [switch] $Arm64Release,
+    [ValidateSet('arm64-v8a','armeabi-v7a','x86_64')] [string] $ReleaseAbi,
     [ValidateSet('speech','download')] [string] $Worker,
     [string] $ProbeId
 )
 $ErrorActionPreference = 'Stop'
 # Inspect the actual artifact immediately before installation. Flutter reuses
 # app-debug.apk for the reader, the integration listener and standalone tests.
-if (($Arm64Release -and ($Probe -or $Startup -or $Worker)) -or
+if (($Arm64Release -and $ReleaseAbi) -or
+    (($Arm64Release -or $ReleaseAbi) -and ($Probe -or $Startup -or $Worker)) -or
     ($Probe -and $Startup) -or ($Worker -and ($Probe -or $Startup)) -or
     ($Worker -and $ProbeId -cnotmatch '^[a-f0-9]{32}$') -or (!$Worker -and $ProbeId)) {
     throw 'Select only one valid probe identity.'
 }
+$releaseTarget = if ($ReleaseAbi) { $ReleaseAbi } elseif ($Arm64Release) { 'arm64-v8a' } else { $null }
 $expected = if ($Worker -eq 'download') { 'dev.omnira.app.probe.jobs' }
     elseif ($Worker -eq 'speech') { 'dev.omnira.app.probe.voice' }
     elseif ($Startup) { 'dev.omnira.app.probe.startup' }
@@ -46,20 +49,21 @@ $packageLine = @($badging | Where-Object { $_ -match '^package: ' })
 if ($packageLine.Count -ne 1 -or $packageLine[0] -cnotmatch "^package: name='([^']+)'" -or $Matches[1] -cne $expected) {
     throw "Expected $expected. Refusing to install a different APK."
 }
-if ($Arm64Release) {
+if ($releaseTarget) {
     if ($badging -contains 'application-debuggable' -or
         @($badging | Where-Object { $_ -match '^native-code:' }).Count -ne 1 -or
-        !($badging -contains "native-code: 'arm64-v8a'")) {
-        throw 'Expected a non-debuggable ARM64-only release APK.'
+        !($badging -contains "native-code: '$releaseTarget'")) {
+        throw "Expected a non-debuggable $releaseTarget-only release APK."
     }
     $entries = & $aapt list $path
     if ($LASTEXITCODE) { throw 'Cannot inspect the APK contents.' }
     foreach ($library in 'libapp.so','libflutter.so','libomnira_engine.so') {
-        if ($entries -cnotcontains "lib/arm64-v8a/$library") {
-            throw "Missing runtime library $library from the ARM64 release."
+        if ($entries -cnotcontains "lib/$releaseTarget/$library") {
+            throw "Missing runtime library $library from the $releaseTarget release."
         }
     }
-    if ($entries -match '^lib/(?!arm64-v8a/)|(^|/)(integration_test|fixtures|playground)/|(^|/)omnira[-_](cli|source|server)(\.|$)') {
+    $escapedAbi = [regex]::Escape($releaseTarget)
+    if ($entries -match "^lib/(?!$escapedAbi/)|(^|/)(integration_test|fixtures|playground)/|(^|/)omnira[-_](cli|source|server)(\.|$)") {
         throw 'Unexpected architecture or development files in the release APK.'
     }
 }

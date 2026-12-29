@@ -39,6 +39,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    packaging {
+        jniLibs {
+            // Compress native libraries in direct-download APKs (~58% smaller downloads).
+            useLegacyPackaging = true
+        }
+    }
+
     defaultConfig {
         // Plugins may supply native binaries for more ABIs than Flutter and
         // the Rust hook built. Only advertise complete targets in a single APK.

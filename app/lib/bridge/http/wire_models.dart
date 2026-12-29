@@ -9358,6 +9358,8 @@ class RepositoryPolicy {
 
 class RepositoryRelease {
   final String release;
+  final bool cachedOnly;
+  final String? childIndexUrl;
   final String id;
   final String name;
   final String lang;
@@ -9384,6 +9386,8 @@ class RepositoryRelease {
 
   const RepositoryRelease({
     required this.release,
+    required this.cachedOnly,
+    this.childIndexUrl,
     required this.id,
     required this.name,
     required this.lang,
@@ -9412,6 +9416,10 @@ class RepositoryRelease {
   factory RepositoryRelease.fromJson(Map<String, dynamic> json) =>
       RepositoryRelease(
         release: json['release'] as String,
+        cachedOnly: json.containsKey('cachedOnly')
+            ? json['cachedOnly'] as bool
+            : false,
+        childIndexUrl: json['childIndexUrl'] as String?,
         id: json['id'] as String,
         name: json['name'] as String,
         lang: json['lang'] as String,
@@ -9444,6 +9452,8 @@ class RepositoryRelease {
 
   Map<String, dynamic> toJson() => {
     'release': release,
+    'cachedOnly': cachedOnly,
+    'childIndexUrl': childIndexUrl,
     'id': id,
     'name': name,
     'lang': lang,
@@ -9475,6 +9485,8 @@ class RepositoryReview {
   final String channel;
   final bool signed;
   final bool unchanged;
+  final int indexCount;
+  final bool partial;
   final int? sequence;
   final List<RepositoryRelease> releases;
 
@@ -9483,6 +9495,8 @@ class RepositoryReview {
     required this.channel,
     required this.signed,
     required this.unchanged,
+    required this.indexCount,
+    required this.partial,
     this.sequence,
     required this.releases,
   });
@@ -9493,6 +9507,10 @@ class RepositoryReview {
         channel: json['channel'] as String,
         signed: json['signed'] as bool,
         unchanged: json['unchanged'] as bool,
+        indexCount: json.containsKey('indexCount')
+            ? (json['indexCount'] as num).toInt()
+            : 1,
+        partial: json.containsKey('partial') ? json['partial'] as bool : false,
         sequence: (json['sequence'] as num?)?.toInt(),
         releases: [
           for (final e in json['releases'] as List)
@@ -9505,6 +9523,8 @@ class RepositoryReview {
     'channel': channel,
     'signed': signed,
     'unchanged': unchanged,
+    'indexCount': indexCount,
+    'partial': partial,
     'sequence': sequence,
     'releases': [for (final e in releases) e.toJson()],
   };

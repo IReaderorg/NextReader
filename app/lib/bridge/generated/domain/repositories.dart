@@ -151,6 +151,14 @@ class RepositoryPolicy {
 
 class RepositoryRelease {
   final String release;
+
+  /// Old metadata retained for display after a child refresh failed.
+  /// It never carries an installation or artwork receipt.
+  final bool cachedOnly;
+
+  /// Contributing index for matching a separately pinned copy. Installation
+  /// authority remains with the parent that issued this release handle.
+  final String? childIndexUrl;
   final String id;
   final String name;
   final String lang;
@@ -177,6 +185,8 @@ class RepositoryRelease {
 
   const RepositoryRelease({
     required this.release,
+    required this.cachedOnly,
+    this.childIndexUrl,
     required this.id,
     required this.name,
     required this.lang,
@@ -205,6 +215,8 @@ class RepositoryRelease {
   @override
   int get hashCode =>
       release.hashCode ^
+      cachedOnly.hashCode ^
+      childIndexUrl.hashCode ^
       id.hashCode ^
       name.hashCode ^
       lang.hashCode ^
@@ -235,6 +247,8 @@ class RepositoryRelease {
       other is RepositoryRelease &&
           runtimeType == other.runtimeType &&
           release == other.release &&
+          cachedOnly == other.cachedOnly &&
+          childIndexUrl == other.childIndexUrl &&
           id == other.id &&
           name == other.name &&
           lang == other.lang &&
@@ -265,6 +279,8 @@ class RepositoryReview {
   final String channel;
   final bool signed;
   final bool unchanged;
+  final int indexCount;
+  final bool partial;
   final PlatformInt64? sequence;
   final List<RepositoryRelease> releases;
 
@@ -273,6 +289,8 @@ class RepositoryReview {
     required this.channel,
     required this.signed,
     required this.unchanged,
+    required this.indexCount,
+    required this.partial,
     this.sequence,
     required this.releases,
   });
@@ -283,6 +301,8 @@ class RepositoryReview {
       channel.hashCode ^
       signed.hashCode ^
       unchanged.hashCode ^
+      indexCount.hashCode ^
+      partial.hashCode ^
       sequence.hashCode ^
       releases.hashCode;
 
@@ -295,6 +315,8 @@ class RepositoryReview {
           channel == other.channel &&
           signed == other.signed &&
           unchanged == other.unchanged &&
+          indexCount == other.indexCount &&
+          partial == other.partial &&
           sequence == other.sequence &&
           releases == other.releases;
 }

@@ -34277,33 +34277,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RepositoryRelease dco_decode_repository_release(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 24)
-      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
+    if (arr.length != 26)
+      throw Exception('unexpected arr length: expect 26 but see ${arr.length}');
     return RepositoryRelease(
       release: dco_decode_String(arr[0]),
-      id: dco_decode_String(arr[1]),
-      name: dco_decode_String(arr[2]),
-      lang: dco_decode_String(arr[3]),
-      supportedTypes: dco_decode_opt_list_String(arr[4]),
-      version: dco_decode_u_32(arr[5]),
-      abi: dco_decode_u_32(arr[6]),
-      nsfw: dco_decode_bool(arr[7]),
-      origins: dco_decode_list_String(arr[8]),
-      coverOrigins: dco_decode_list_String(arr[9]),
-      sha256: dco_decode_String(arr[10]),
-      iconUrl: dco_decode_opt_String(arr[11]),
-      description: dco_decode_String(arr[12]),
-      channel: dco_decode_String(arr[13]),
-      size: dco_decode_opt_box_autoadd_u_32(arr[14]),
-      dependencies: dco_decode_list_String(arr[15]),
-      dependencyPlan: dco_decode_list_repository_member(arr[16]),
-      maintenance: dco_decode_String(arr[17]),
-      replacements: dco_decode_list_String(arr[18]),
-      changelog: dco_decode_String(arr[19]),
-      screenshots: dco_decode_list_String(arr[20]),
-      previous: dco_decode_bool(arr[21]),
-      held: dco_decode_bool(arr[22]),
-      compatible: dco_decode_bool(arr[23]),
+      cachedOnly: dco_decode_bool(arr[1]),
+      childIndexUrl: dco_decode_opt_String(arr[2]),
+      id: dco_decode_String(arr[3]),
+      name: dco_decode_String(arr[4]),
+      lang: dco_decode_String(arr[5]),
+      supportedTypes: dco_decode_opt_list_String(arr[6]),
+      version: dco_decode_u_32(arr[7]),
+      abi: dco_decode_u_32(arr[8]),
+      nsfw: dco_decode_bool(arr[9]),
+      origins: dco_decode_list_String(arr[10]),
+      coverOrigins: dco_decode_list_String(arr[11]),
+      sha256: dco_decode_String(arr[12]),
+      iconUrl: dco_decode_opt_String(arr[13]),
+      description: dco_decode_String(arr[14]),
+      channel: dco_decode_String(arr[15]),
+      size: dco_decode_opt_box_autoadd_u_32(arr[16]),
+      dependencies: dco_decode_list_String(arr[17]),
+      dependencyPlan: dco_decode_list_repository_member(arr[18]),
+      maintenance: dco_decode_String(arr[19]),
+      replacements: dco_decode_list_String(arr[20]),
+      changelog: dco_decode_String(arr[21]),
+      screenshots: dco_decode_list_String(arr[22]),
+      previous: dco_decode_bool(arr[23]),
+      held: dco_decode_bool(arr[24]),
+      compatible: dco_decode_bool(arr[25]),
     );
   }
 
@@ -34311,15 +34313,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RepositoryReview dco_decode_repository_review(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return RepositoryReview(
       name: dco_decode_String(arr[0]),
       channel: dco_decode_String(arr[1]),
       signed: dco_decode_bool(arr[2]),
       unchanged: dco_decode_bool(arr[3]),
-      sequence: dco_decode_opt_box_autoadd_i_64(arr[4]),
-      releases: dco_decode_list_repository_release(arr[5]),
+      indexCount: dco_decode_u_32(arr[4]),
+      partial: dco_decode_bool(arr[5]),
+      sequence: dco_decode_opt_box_autoadd_i_64(arr[6]),
+      releases: dco_decode_list_repository_release(arr[7]),
     );
   }
 
@@ -44788,6 +44792,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_release = sse_decode_String(deserializer);
+    var var_cachedOnly = sse_decode_bool(deserializer);
+    var var_childIndexUrl = sse_decode_opt_String(deserializer);
     var var_id = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_lang = sse_decode_String(deserializer);
@@ -44813,6 +44819,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_compatible = sse_decode_bool(deserializer);
     return RepositoryRelease(
       release: var_release,
+      cachedOnly: var_cachedOnly,
+      childIndexUrl: var_childIndexUrl,
       id: var_id,
       name: var_name,
       lang: var_lang,
@@ -44846,6 +44854,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_channel = sse_decode_String(deserializer);
     var var_signed = sse_decode_bool(deserializer);
     var var_unchanged = sse_decode_bool(deserializer);
+    var var_indexCount = sse_decode_u_32(deserializer);
+    var var_partial = sse_decode_bool(deserializer);
     var var_sequence = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_releases = sse_decode_list_repository_release(deserializer);
     return RepositoryReview(
@@ -44853,6 +44863,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       channel: var_channel,
       signed: var_signed,
       unchanged: var_unchanged,
+      indexCount: var_indexCount,
+      partial: var_partial,
       sequence: var_sequence,
       releases: var_releases,
     );
@@ -54160,6 +54172,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.release, serializer);
+    sse_encode_bool(self.cachedOnly, serializer);
+    sse_encode_opt_String(self.childIndexUrl, serializer);
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.lang, serializer);
@@ -54195,6 +54209,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.channel, serializer);
     sse_encode_bool(self.signed, serializer);
     sse_encode_bool(self.unchanged, serializer);
+    sse_encode_u_32(self.indexCount, serializer);
+    sse_encode_bool(self.partial, serializer);
     sse_encode_opt_box_autoadd_i_64(self.sequence, serializer);
     sse_encode_list_repository_release(self.releases, serializer);
   }

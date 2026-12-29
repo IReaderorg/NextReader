@@ -13,6 +13,7 @@ param(
     [switch] $NoCommunityDefaults,
     [string] $DefinesFile,
     [switch] $Release,
+    [switch] $SplitPerAbi,
     [switch] $Changed,
     [string[]] $Feature,
     [string] $Base,
@@ -97,6 +98,9 @@ if ($CommunityDefaults) {
 }
 if ($Release -and $Task -notin @('app','serve','apk','windows')) {
     throw '-Release requires app, serve, apk or windows.'
+}
+if ($SplitPerAbi -and $Task -ne 'apk') {
+    throw '-SplitPerAbi requires the apk task.'
 }
 $previousRegistry = $env:PUB_HOSTED_URL
 $previousPath = $env:PATH
@@ -378,7 +382,16 @@ try {
         }
         apk {
             $mode = if ($Release) { '--release' } else { '--debug' }
-            Invoke-ReaderTool flutter @('build','apk','--no-pub',$mode,'--target-platform','android-arm64')
+            $apkArgs = @('build','apk','--no-pub',$mode)
+            if ($SplitPerAbi) {
+                $apkArgs += @('--split-per-abi','--target-platform','android-arm,android-arm64,android-x64')
+            } else {
+                $apkArgs += @('--target-platform','android-arm64')
+            }
+            if ($Release) {
+                $apkArgs += @('--obfuscate','--split-debug-info=build/app/outputs/symbols/android-release')
+            }
+            Invoke-ReaderTool flutter $apkArgs
         }
         doctor { Invoke-ReaderTool flutter @('doctor','-v') }
         generate {
