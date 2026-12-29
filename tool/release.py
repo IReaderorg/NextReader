@@ -149,41 +149,43 @@ def cli_archives(folder):
     return archives
 
 
-def sign_apk(source, output):
-    for name in ("ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_PASSWORD",
-                 "ANDROID_KEY_ALIAS"):
-        if not os.environ.get(name):
-            raise ValueError(f"Missing Android release secret {name}")
-    tools = Path(os.environ["ANDROID_HOME"]) / "build-tools"
-    sdk = max((p for p in tools.iterdir() if re.fullmatch(r"\d+\.\d+\.\d+", p.name)),
-              key=lambda p: tuple(map(int, p.name.split("."))))
-    signer = sdk / ("apksigner.bat" if os.name == "nt" else "apksigner")
-    align = sdk / ("zipalign.exe" if os.name == "nt" else "zipalign")
-    with tempfile.TemporaryDirectory() as work:
-        store = Path(work) / "release.jks"
-        encoded = os.environ.pop("ANDROID_KEYSTORE_BASE64")
-        store.write_bytes(base64.b64decode("".join(encoded.split()), validate=True))
-        subprocess.run([signer, "sign", "--ks", store, "--ks-key-alias", os.environ["ANDROID_KEY_ALIAS"],
-                        "--ks-pass", "env:ANDROID_KEYSTORE_PASSWORD", "--key-pass", "env:ANDROID_KEY_PASSWORD",
-                        "--v4-signing-enabled", "false", "--out", output, source], check=True)
-    subprocess.run([signer, "verify", "--verbose", output], check=True)
-    subprocess.run([align, "-c", "-P", "16", "4", output], check=True)
-
-
 def android_apks(dist, tag):
     return [dist / f"Omnira-{tag}-android-{label}.apk" for _, label in ANDROID_RELEASE_ABIS]
 
 
 def sign_android_release(inputs, dist, tag):
-    dist.mkdir(parents=True, exist_ok=True)
-    outputs = []
-    for abi, label in ANDROID_RELEASE_ABIS:
+    for name in ("ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_PASSWORD",
+                 "ANDROID_KEY_ALIAS"):
+        if not os.environ.get(name):
+            raise ValueError(f"Missing Android release secret {name}")
+    sources = []
+    for abi, _ in ANDROID_RELEASE_ABIS:
         source = inputs / f"app-{abi}-release.apk"
         if not source.is_file():
             raise ValueError(f"Missing Android release APK for {abi}: {source.name}")
-        output = dist / f"Omnira-{tag}-android-{label}.apk"
-        sign_apk(source, output)
-        outputs.append(output)
+        sources.append(source)
+    outputs = android_apks(dist, tag)
+    dist.mkdir(parents=True, exist_ok=True)
+    tools = Path(os.environ["ANDROID_HOME"]) / "build-tools"
+    sdk = max((p for p in tools.iterdir() if re.fullmatch(r"\d+\.\d+\.\d+", p.name)),
+              key=lambda p: tuple(map(int, p.name.split("."))))
+    signer = sdk / ("apksigner.bat" if os.name == "nt" else "apksigner")
+    align = sdk / ("zipalign.exe" if os.name == "nt" else "zipalign")
+    # Keep the keystore out of child environments and only pass passwords to sign.
+    sign_env = os.environ.copy()
+    encoded = sign_env.pop("ANDROID_KEYSTORE_BASE64")
+    alias = sign_env.pop("ANDROID_KEY_ALIAS")
+    verify_env = sign_env.copy()
+    del verify_env["ANDROID_KEYSTORE_PASSWORD"], verify_env["ANDROID_KEY_PASSWORD"]
+    with tempfile.TemporaryDirectory() as work:
+        store = Path(work) / "release.jks"
+        store.write_bytes(base64.b64decode("".join(encoded.split()), validate=True))
+        for source, output in zip(sources, outputs, strict=True):
+            subprocess.run([signer, "sign", "--ks", store, "--ks-key-alias", alias,
+                            "--ks-pass", "env:ANDROID_KEYSTORE_PASSWORD", "--key-pass", "env:ANDROID_KEY_PASSWORD",
+                            "--v4-signing-enabled", "false", "--out", output, source], check=True, env=sign_env)
+            subprocess.run([signer, "verify", "--verbose", output], check=True, env=verify_env)
+            subprocess.run([align, "-c", "-P", "16", "4", output], check=True, env=verify_env)
     return outputs
 
 

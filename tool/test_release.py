@@ -57,8 +57,8 @@ class Release(unittest.TestCase):
     def test_android_requires_all_credentials_before_invoking_build_tools(self):
         with patch.dict("os.environ", {}, clear=True):
             with self.assertRaisesRegex(ValueError, "ANDROID_KEYSTORE_BASE64"):
-                release.sign_apk(self.root / "unsigned.apk", self.root / "signed.apk")
-        self.assertFalse((self.root / "signed.apk").exists())
+                release.sign_android_release(self.root, self.root / "dist", "v1.0.0")
+        self.assertFalse((self.root / "dist").exists())
 
     def test_android_release_signs_all_three_abis_and_rejects_missing_abi(self):
         inputs = self.root / "packages"
@@ -66,14 +66,41 @@ class Release(unittest.TestCase):
         inputs.mkdir()
         for abi, _ in release.ANDROID_RELEASE_ABIS:
             (inputs / f"app-{abi}-release.apk").write_bytes(b"apk")
-        signed = []
+        (self.root / "build-tools/36.0.0").mkdir(parents=True)
+        env = {
+            "ANDROID_HOME": str(self.root),
+            "ANDROID_KEYSTORE_BASE64": base64.b64encode(b"disposable").decode(),
+            "ANDROID_KEYSTORE_PASSWORD": "test-store",
+            "ANDROID_KEY_PASSWORD": "test-key",
+            "ANDROID_KEY_ALIAS": "test",
+        }
+        signed, stores, verified, aligned = [], [], [], []
 
-        def fake_sign(source, output):
-            signed.append((source.name, output.name))
-            output.write_bytes(b"signed")
+        def run(command, *, check, env):
+            self.assertTrue(check)
+            self.assertNotIn("ANDROID_KEYSTORE_BASE64", env)
+            for password in ("ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_PASSWORD"):
+                self.assertEqual(password in env, command[1] == "sign")
+            if command[1] == "sign":
+                store = command[command.index("--ks") + 1]
+                self.assertEqual(store.read_bytes(), b"disposable")
+                stores.append(store)
+                output, source = command[-2:]
+                signed.append((source.name, output.name))
+                output.write_bytes(b"signed")
+            elif command[1] == "verify":
+                verified.append(command[-1])
+            elif command[1] == "-c":
+                aligned.append(command[-1])
+            else:
+                self.fail("Unexpected build tool invocation")
 
-        with patch.object(release, "sign_apk", side_effect=fake_sign):
+        with patch.dict("os.environ", env, clear=True), patch.object(release.subprocess, "run", run):
             outputs = release.sign_android_release(inputs, dist, "v1.0.0-rc.3")
+        self.assertEqual(len(set(stores)), 1)
+        self.assertFalse(stores[0].exists())
+        self.assertEqual(verified, outputs)
+        self.assertEqual(aligned, outputs)
         self.assertEqual(signed, [
             ("app-arm64-v8a-release.apk", "Omnira-v1.0.0-rc.3-android-arm64.apk"),
             ("app-armeabi-v7a-release.apk", "Omnira-v1.0.0-rc.3-android-armeabi-v7a.apk"),
@@ -85,9 +112,10 @@ class Release(unittest.TestCase):
             "Omnira-v1.0.0-rc.3-android-x86_64.apk",
         ])
         (inputs / "app-x86_64-release.apk").unlink()
-        with patch.object(release, "sign_apk", side_effect=fake_sign):
+        with patch.dict("os.environ", env, clear=True), patch.object(release.subprocess, "run") as invoke:
             with self.assertRaisesRegex(ValueError, "x86_64"):
                 release.sign_android_release(inputs, dist, "v1.0.0-rc.3")
+            invoke.assert_not_called()
 
     def test_only_macos_is_optional_and_every_archive_needs_a_matching_digest(self):
         for target in ("x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"):
