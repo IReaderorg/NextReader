@@ -207,6 +207,46 @@ fn provider_handoff_retains_the_grant_without_inheriting_its_network_scope() {
 }
 
 #[test]
+fn a_catalog_choice_cannot_silently_follow_a_replaced_or_disabled_root() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let install = fixture_installer(dir, 1);
+    let row = install(
+        "test.catalog",
+        CATALOG,
+        "title",
+        &["source.content", "source.metadata", "host.extractor_routing", "host.extractor_choices"],
+        json!([
+            {"key":"a","kind":"video","label":"Watch","deferred_key":"extract/test.player/output"},
+            {"key":"b","kind":"video","label":"Watch","deferred_key":"extract/test.second/output"},
+            {"key":"c","kind":"video","label":"Watch","deferred_key":"extract/host/media.example.test/output"}
+        ]),
+    );
+    let owner = WasmSourceSelection::from(&row);
+    install(END, MEDIA, "output", OFFLINE, film("one"));
+    install("test.second", MEDIA, "output", OFFLINE, film("two"));
+    let menu = || video::catalog(dir, &owner, BOOK).expect("catalog").remove(0).choices;
+    let original = menu();
+    assert_eq!(original.len(), 2, "the host-only entry has an unresolved tie");
+    let a = &original[0].id;
+    let b = &original[1].id;
+    assert_ne!(a, b);
+    let open = |id: &str| video::options(dir, &owner, BOOK, id, 0);
+    assert!(open(a).is_ok());
+    assert!(open(b).is_ok());
+    fixture_installer(dir, 2)(END, MEDIA, "output", OFFLINE, film("changed"));
+    let updated = menu();
+    assert_ne!(updated[0].id, *a);
+    assert_eq!(updated[1].id, *b);
+    assert!(open(a).is_err());
+    set_source_enabled(dir, END, false).expect("disable first");
+    let remaining = menu();
+    assert!(!remaining.iter().any(|choice| choice.id == updated[0].id));
+    assert!(remaining.iter().any(|choice| choice.id == *b));
+    assert!(open(b).is_ok());
+}
+
+#[test]
 fn one_part_keeps_direct_and_independent_online_mirrors_without_sharing_approval() {
     let (root, _reset) = offline_profile();
     let dir = root.path().to_str().expect("profile");

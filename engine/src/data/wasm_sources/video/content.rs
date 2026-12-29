@@ -12,7 +12,9 @@ use crate::domain::video::{
 };
 use omnira_source_host::{
     content::{Part, Request, Response, Segment, Track, Work},
+    dependencies::{ExtractorTarget, extractor_reference},
     policy::validate_public_https_url,
+    repository::InstalledWasmSource,
     runtime::SourceContext,
 };
 use omnira_source_sdk::media::{Subtitle, VideoChoice};
@@ -39,6 +41,7 @@ pub(super) fn choice_key(
     segment: &Segment,
     track: &Track,
     guide: Option<&Guide>,
+    installation: Option<&InstalledWasmSource>,
 ) -> Result<String, String> {
     let binding = (
         &grant.revision,
@@ -53,6 +56,13 @@ pub(super) fn choice_key(
         &track.edition,
         &track.server,
     );
+    if let Some(row) = installation {
+        return broadcast::selection(
+            &("extract/root/v1", binding, &row.id, &row.sha256, &row.approved_origins),
+            guide,
+            track,
+        );
+    }
     broadcast::selection(&binding, guide, track)
 }
 
@@ -328,6 +338,7 @@ pub(super) struct Query<'a> {
     pub previews: Option<(u32, &'a mut VideoQualityPage)>,
     pub metadata_only: bool,
     pub playback_links: bool,
+    pub extractor_choices: bool,
     pub network: bool,
     pub lookup: &'a mut super::Lookup,
 }
@@ -520,6 +531,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
         mut previews,
         metadata_only,
         playback_links,
+        extractor_choices,
         network,
         lookup,
     } = query;
@@ -540,6 +552,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
     let mut picked = None;
     let mut progress = None;
     let mut extractor_origins = None;
+    let mut directory = None;
     let first = runtime.content(wasm, &query, ctx)?;
     let (mut local, mut online) = if omnira_source_host::content::playback_index(&first.work) {
         if selected.is_none() && matches!(lookup, super::Lookup::Passive) {
@@ -581,6 +594,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
             }
             let guide = Guide::read(&work, part)?;
             let mut choices = Vec::new();
+            let mut missing_service = false;
             for segment in part
                 .segments
                 .iter()
@@ -617,7 +631,34 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                     if count > choice_limit || count - first_choice > MAX_CHOICES {
                         return Err(LIMIT.into());
                     }
-                    let id = choice_key(grant, &work, part, segment, track, guide.as_ref())?;
+                    let target = match track.deferred_key.as_deref() {
+                        Some(handle) if handle.starts_with("extract/") => {
+                            let Ok((target, _)) = extractor_reference(handle) else {
+                                continue;
+                            };
+                            Some(target)
+                        }
+                        _ => None,
+                    };
+                    // Load the registry at most once across all seasons. A tap
+                    // after replacement or revocation must not run a different
+                    // module, even if its published hostname is unchanged.
+                    let installation = if let Some(destination) = target.as_ref()
+                        && extractor_choices
+                    {
+                        let Some(row) = directory.get_or_insert_with(|| grant.extractor_directory())
+                            .as_ref().ok().and_then(|routes| routes.find(destination))
+                        else {
+                            missing_service = true;
+                            continue;
+                        };
+                        Some(row)
+                    } else {
+                        None
+                    };
+                    let id = choice_key(
+                        grant, &work, part, segment, track, guide.as_ref(), installation,
+                    )?;
                     // Old choices cannot silently select a replacement catalog.
                     // Progress is still keyed by the original work and episode.
                     let id = if let Some(index) = &online {
@@ -631,30 +672,25 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         .unwrap_or_default();
                     let mut entry =
                         describe(id.clone(), &captions, track, url.as_ref(), guide.as_ref())?;
-                    if let Some(handle) = track.deferred_key.as_deref()
-                        && handle.starts_with("extract/")
-                    {
-                        use omnira_source_host::dependencies::{
-                            ExtractorTarget, extractor_reference,
-                        };
-                        match extractor_reference(handle) {
-                            Ok((ExtractorTarget::Origin(site), _)) => {
-                                // Avoid dead buttons for absent, disabled or ambiguous
-                                // host extractors. Direct media and other servers survive.
-                                // On selection the normal path revalidates every grant.
-                                if selected.is_none() {
-                                    let origins =
-                                        extractor_origins.get_or_insert_with(|| grant.extractor_origins());
-                                    if !origins.as_ref().is_ok_and(|set| set.contains(&site)) {
-                                        continue;
-                                    }
+                    match target {
+                        Some(ExtractorTarget::Origin(site)) => {
+                            if installation.is_none() && selected.is_none() {
+                                let origins = extractor_origins
+                                    .get_or_insert_with(|| grant.extractor_origins());
+                                if !origins.as_ref().is_ok_and(|set| set.contains(&site)) {
+                                    continue;
                                 }
-                                entry.host =
-                                    site.strip_prefix("https://").ok_or(INVALID)?.to_owned();
                             }
-                            Ok((ExtractorTarget::Id(_), _)) => {}
-                            Err(_) => continue,
+                            entry.host = site.strip_prefix("https://").ok_or(INVALID)?.to_owned();
                         }
+                        Some(ExtractorTarget::Id(_)) => {
+                            if let Some(row) = installation {
+                                entry.host = row.approved_origins.first()
+                                    .and_then(|site| site.strip_prefix("https://"))
+                                    .ok_or(INVALID)?.to_owned();
+                            }
+                        }
+                        None => {}
                     }
                     if online.is_some()
                         && grant.allows_playback_providers()
@@ -728,6 +764,9 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                     track.deferred_key.as_deref().ok_or(INVALID)?,
                                 )?
                             };
+                            if installation.is_some_and(|row| !step.grant(grant).matches_route(row)) {
+                                return Err(STALE.into());
+                            }
                             picked = extractor::resolve(
                                 grant,
                                 step,
@@ -812,8 +851,9 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                     choices.push(entry);
                 }
             }
-            let listing_only =
-                online.is_some() && grant.allows_playback_listings() && part.segments.is_empty();
+            let listing_only = online.is_some()
+                && grant.allows_playback_listings()
+                && (part.segments.is_empty() || missing_service);
             if choices.is_empty() && guide.is_none() && !listing_only {
                 continue;
             }

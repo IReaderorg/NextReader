@@ -6,7 +6,27 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 const MISSING: &str = "source.unavailable";
 
+/// One menu's non-authorizing view of the currently eligible installations.
+/// The selected module and its grants are opened again at dispatch time.
+pub struct ExtractorDirectory {
+    sites: HashMap<String, String>,
+    by_id: HashMap<String, InstalledWasmSource>,
+}
+
+impl ExtractorDirectory {
+    pub fn find(&self, target: &ExtractorTarget<'_>) -> Option<&InstalledWasmSource> {
+        match target {
+            ExtractorTarget::Origin(origin) => self.by_id.get(self.sites.get(origin)?),
+            ExtractorTarget::Id(id) => self.by_id.get(*id),
+        }
+    }
+}
+
 impl SourceInstaller {
+    pub fn extractor_directory(&self, owner: &str) -> Result<ExtractorDirectory, String> {
+        self.load_registry()?.into_directory(owner)
+    }
+
     pub fn registered_extractor(
         &self,
         owner: &str,
@@ -26,25 +46,11 @@ impl SourceInstaller {
         if references.len() > 16 {
             return Err("source.limit".into());
         }
-        let registry = self.load_registry()?;
-        registry.extractor_owner(owner)?;
-        let routes = registry.routes(owner, None);
+        let directory = self.extractor_directory(owner)?;
         let mut matches = HashMap::new();
         for &reference in references {
             let (target, _) = crate::dependencies::extractor_reference(reference)?;
-            let selected = match target {
-                ExtractorTarget::Origin(origin) => routes
-                    .get(origin.as_str())
-                    .and_then(|route| route.source),
-                ExtractorTarget::Id(id) => registry.sources.iter().find(|source| {
-                    source.id == id && eligible(owner, source)
-                        && registry.profiles.get(id).is_none_or(|profile| {
-                            profile.digest == source.sha256
-                                && profile.hints.content && profile.hints.extractor
-                        })
-                }),
-            };
-            if let Some(source) = selected {
+            if let Some(source) = directory.find(&target) {
                 matches.insert(reference.to_owned(), source.clone());
             }
         }
@@ -72,6 +78,27 @@ fn eligible(owner: &str, candidate: &InstalledWasmSource) -> bool {
 }
 
 impl RegistryFile {
+    fn into_directory(self, owner: &str) -> Result<ExtractorDirectory, String> {
+        self.extractor_owner(owner)?;
+        let sites = self.routes(owner, None).into_iter()
+            .filter_map(|(site, route)| Some((site.to_owned(), route.source?.id.clone())))
+            .collect();
+        // Preserve exact-ID compatibility for installations predating hints.
+        // A known incompatible or obsolete profile cannot advertise a choice.
+        let by_id = self.sources.into_iter()
+            .filter(|source| {
+                eligible(owner, source)
+                    && !source.approved_origins.is_empty()
+                    && self.profiles.get(&source.id).is_none_or(|profile| {
+                        profile.digest == source.sha256
+                            && profile.hints.content && profile.hints.extractor
+                    })
+            })
+            .map(|source| (source.id.clone(), source))
+            .collect();
+        Ok(ExtractorDirectory { sites, by_id })
+    }
+
     fn extractor_owner(&self, owner: &str) -> Result<(), String> {
         self.validate_dependencies()?;
         if !self.sources.iter().any(|s| s.id == owner && s.enabled && s.abi == ABI_VERSION) {

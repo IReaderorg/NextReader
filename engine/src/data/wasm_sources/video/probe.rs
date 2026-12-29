@@ -221,7 +221,13 @@ fn extractor_choice(
 ) -> Result<String, String> {
     use super::broadcast::Guide;
     use omnira_source_host::{content::Request, runtime::SourceContext};
-    let (owner, wasm) = video::Grant::snapshot(dir, catalog)?;
+    let video::book::Snapshot { grant: owner, wasm, features, .. } =
+        video::book::inspect(dir, catalog, video::book::Area::Video)?.ok_or(STALE)?;
+    let installation = if features.extractor_choices() {
+        Some(owner.extractor_choices(&[reference])?.remove(reference).ok_or(STALE)?)
+    } else {
+        None
+    };
     let reply = video::host().for_source(&owner.source_id)?.content(
         &wasm,
         &Request {
@@ -254,6 +260,7 @@ fn extractor_choice(
                     segment,
                     track,
                     Guide::read(work, part)?.as_ref(),
+                    installation.as_ref(),
                 )?);
             }
         }

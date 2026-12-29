@@ -153,6 +153,12 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
 }
 
 impl Negotiation {
+    pub fn extractor_choices(&self) -> bool {
+        [EXTRACTOR_ROUTING, EXTRACTOR_CHOICES].iter().all(|id| {
+            self.enabled.iter().any(|entry| entry.id == *id && entry.version == 1)
+        })
+    }
+
     pub(crate) fn optional_covers(&self) -> bool {
         self.enabled
             .iter()

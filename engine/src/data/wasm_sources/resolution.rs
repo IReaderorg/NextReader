@@ -781,9 +781,7 @@ impl Extraction {
             key,
             network,
             routing,
-            choices: routing && features.enabled.iter().any(|entry| {
-                entry.id == omnira_source_host::capabilities::EXTRACTOR_CHOICES && entry.version == 1
-            }),
+            choices: features.extractor_choices(),
         })
     }
 

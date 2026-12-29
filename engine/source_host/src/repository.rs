@@ -19,6 +19,7 @@ use crate::dependencies::Requirement;
 pub use sets::{DependencySnapshot, ReviewedModule, SourceRecovery};
 
 pub use catalog::CatalogSession;
+pub use extractor::ExtractorDirectory;
 
 pub const REPO_SCHEMA_VERSION: u32 = 1;
 pub const SOURCE_ID_MISMATCH: &str = "source.id_mismatch";

@@ -15,6 +15,17 @@ impl Grant {
         self.installer.registered_extractor_origins(&self.source_id)
     }
 
+    pub fn extractor_directory(
+        &self,
+    ) -> Result<omnira_source_host::repository::ExtractorDirectory, String> {
+        if self.is_playback_service() {
+            return Err(DENIED.into());
+        }
+        let held = source_guard();
+        self.current_guarded(&held)?;
+        self.installer.extractor_directory(&self.source_id)
+    }
+
     pub fn extractor_choices(
         &self,
         references: &[&str],

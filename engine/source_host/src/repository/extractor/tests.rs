@@ -42,6 +42,26 @@ fn selected(registry: &RegistryFile) -> Result<&str, String> {
 }
 
 #[test]
+fn ambiguous_sites_can_still_offer_independent_explicit_installations() {
+    let mut registry = RegistryFile::default();
+    add(&mut registry, OWNER, false);
+    add(&mut registry, "service.a", true);
+    add(&mut registry, "service.b", true);
+    add(&mut registry, "service.off", true);
+    add(&mut registry, "service.old", true);
+    registry.sources[3].enabled = false;
+    registry.sources[4].sha256 = "c".repeat(64);
+    let directory = registry.into_directory(OWNER).unwrap();
+    assert!(directory.find(&ExtractorTarget::Origin(HOST.into())).is_none());
+    for id in ["service.a", "service.b"] {
+        assert_eq!(directory.find(&ExtractorTarget::Id(id)).unwrap().id, id);
+    }
+    for id in [OWNER, "service.off", "service.old", "service.absent"] {
+        assert!(directory.find(&ExtractorTarget::Id(id)).is_none());
+    }
+}
+
+#[test]
 fn offered_origins_match_dispatch_after_install_disable_and_revoke() {
     let mut registry = RegistryFile::default();
     add(&mut registry, OWNER, false);

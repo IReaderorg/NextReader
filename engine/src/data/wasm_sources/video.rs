@@ -473,6 +473,7 @@ fn resolve(
             selected: choice_id,
             previews,
             metadata_only,
+            extractor_choices: features.extractor_choices(),
             playback_links: features.enabled.iter().any(|e| {
                 e.id == omnira_source_host::content::PLAYBACK_LINKS_ID
                     && e.version == omnira_source_host::content::VERSION

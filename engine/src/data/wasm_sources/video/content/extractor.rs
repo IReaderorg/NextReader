@@ -31,7 +31,7 @@ impl Step<'_> {
         Extraction::registered(owner, key).map(Self::Module)
     }
 
-    fn grant<'a>(&'a self, owner: &'a Grant) -> &'a Grant {
+    pub(super) fn grant<'a>(&'a self, owner: &'a Grant) -> &'a Grant {
         match self {
             Self::Links { service, .. } => service.as_ref().unwrap_or(owner),
             Self::Module(module) => &module.grant,
