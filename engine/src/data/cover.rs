@@ -151,14 +151,39 @@ pub(crate) fn shelf_preview(bytes: Vec<u8>, max_width: u32) -> Vec<u8> {
 /// Re-encode only a bounded thumbnail before showing remote data in a list.
 /// No source metadata, animation or full-size pixels cross back to the UI.
 pub(crate) fn thumbnail(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    with_image(bytes, |image| {
-        let reduced = if image.width() > 360 || image.height() > 540 {
-            image.thumbnail(360, 540)
-        } else {
-            image
-        };
-        bounded_png(reduced.into_rgba8(), MAX_RASTER_BYTES).map_err(ImageFailure::cover)
-    })
+    with_raster(bytes, false, thumbnail_png).map_err(ImageFailure::cover)
+}
+
+fn thumbnail_png(image: DynamicImage) -> Result<Vec<u8>, ImageFailure> {
+    let reduced = if image.width() > 360 || image.height() > 540 {
+        image.thumbnail(360, 540)
+    } else {
+        image
+    };
+    bounded_png(reduced.into_rgba8(), MAX_RASTER_BYTES)
+}
+
+/// Keep linked covers compatible with older clients. WebP is a transport
+/// format only. Decode a bounded still and retain PNG pixels, never metadata.
+pub(super) fn source_cover(bytes: Vec<u8>, preview: bool) -> Result<Vec<u8>, String> {
+    if bytes.len() > MAX_RASTER_BYTES {
+        return Err(ImageFailure::Limit.cover());
+    }
+    if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        return with_artwork(&bytes, |image| {
+            if preview {
+                thumbnail_png(image)
+            } else {
+                bounded_png(image.into_rgba8(), MAX_RASTER_BYTES)
+            }
+        })
+        .map_err(ImageFailure::cover);
+    }
+    if preview {
+        thumbnail(&bytes)
+    } else {
+        Ok(bytes)
+    }
 }
 
 pub(super) const MAX_RASTER_BYTES: usize = 4 * MIB;
@@ -181,8 +206,7 @@ pub(super) fn with_raster<T>(
     raster(bytes, orient, false, 4096, consume)
 }
 
-// Generated artwork can be a still WebP. Do not expand the accepted EPUB,
-// remote cover or imported wallpaper formats.
+// Accept still WebP for artwork without expanding EPUB or wallpaper formats.
 pub(super) fn with_artwork<T>(
     bytes: &[u8],
     consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,

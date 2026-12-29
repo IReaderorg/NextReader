@@ -87,7 +87,7 @@ pub(super) fn host() -> &'static WasmSourceHost {
     }
     // The default host requests verification on a miss. Only the current
     // installation's response cache can satisfy a previously solved request.
-    HOST.get_or_init(WasmSourceHost::default)
+    HOST.get_or_init(|| WasmSourceHost::default().with_library_keys())
 }
 
 fn transport() -> &'static BrowserTransport {

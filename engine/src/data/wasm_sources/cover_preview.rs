@@ -102,6 +102,7 @@ pub(super) fn fetch(dir: &str, id: &str, image: &str) -> Result<Vec<u8>, String>
         request.session(true)?
     };
     let bytes = request.download(&session, context, &|| true)?;
+    let bytes = crate::data::cover::source_cover(bytes, false).map_err(|_| UNAVAILABLE)?;
     let _guard = source_guard();
     request.check(&session)?;
     Ok(bytes)
@@ -146,7 +147,7 @@ impl Request<'_> {
         if !current() {
             return Err(UNAVAILABLE);
         }
-        crate::data::cover::thumbnail(&bytes).map_err(|_| UNAVAILABLE)
+        crate::data::cover::source_cover(bytes, true).map_err(|_| UNAVAILABLE)
     }
 
     fn download(

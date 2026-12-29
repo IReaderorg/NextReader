@@ -2,6 +2,46 @@ use super::*;
 use omnira_source_sdk::protocol::{ChapterItem, ChapterPage};
 
 #[test]
+fn linked_illustrated_work_and_chapter_reopen_with_their_original_guest_keys() {
+    use super::super::illustrated::work_key;
+    use crate::api;
+    use crate::domain::linked::LinkedDetails;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("library.db").to_str().unwrap().to_owned();
+    let origins = vec!["https://reader.example.org".to_string()];
+    let book = format!("{}/.omnira/illustrated/v1/demo-series", origins[0]);
+    let chapter = format!("{book}/chapter/1");
+    let source = "demo.illustrated".to_string();
+    let details = LinkedDetails {
+        source_id: source.clone(),
+        book_url: book.clone(),
+        title: "Demo".into(),
+        author: String::new(),
+        synopsis: String::new(),
+        genres: None,
+        publication_status: None,
+        chapters: vec![LinkedChapter {
+            url: chapter.clone(),
+            title: "One".into(),
+            uploaded_at_ms: None,
+        }],
+    };
+    api::add_source_book(db.clone(), details).unwrap().unwrap();
+    api::release_idle_library(db.clone());
+    let link = api::linked_catalog(db, source, book.clone(), Some(chapter.clone()))
+        .unwrap()
+        .unwrap();
+    assert_eq!(link.ordinal, Some(0));
+    assert_eq!(work_key(&book, &origins).unwrap(), "demo-series");
+    assert_eq!(
+        work_key(&chapter, &origins).unwrap(),
+        "demo-series/chapter/1"
+    );
+    assert!(work_key(&chapter, &["https://other.example.org".into()]).is_err());
+}
+
+#[test]
 fn publication_labels_preserve_known_states_and_ignore_other_source_text() {
     for (label, code) in [
         ("Ongoing", 1),

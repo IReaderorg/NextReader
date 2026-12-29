@@ -53,7 +53,14 @@ final class SourceCovers {
 
   void remember(Source source, Uri book, Uri image) {
     try {
-      final key = (source, sourceUrl(book.toString(), origin: source.base));
+      // A guest may identify a work by a slug. Keep that key verbatim.
+      // Only the separately approved image is ever fetched for a preview.
+      if (book.hasScheme || book.hasAuthority) {
+        sourceUrl(book.toString(), origin: source.base);
+      } else if (book.path.isEmpty || book.toString().length > 4096) {
+        return;
+      }
+      final key = (source, book);
       final safe = sourceCover(source, image.toString());
       _candidates.remove(key);
       if (_candidates.length >= 256) _candidates.remove(_candidates.keys.first);

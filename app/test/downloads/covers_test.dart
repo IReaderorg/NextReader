@@ -37,6 +37,38 @@ class _Previews extends QueueProbe implements CoverRenderer {
 }
 
 void main() {
+  test(
+    'browse previews use opaque book keys and validate the image separately',
+    () async {
+      final registry = SourceRegistry(Store());
+      final source = testSource;
+      await registry.install([source], null);
+      final previews = _Previews((_) async => Uint8List.fromList([42]));
+      final covers = SourceCovers(
+        (_, _) async => fail('unexpected full image'),
+      );
+      final service = SourceLibrary(
+        PreviewLibrary(),
+        registry,
+        TestCatalog(),
+        previews,
+        covers: covers,
+      );
+      addTearDown(service.dispose);
+      final book = Uri.parse('demo-series');
+      final image = source.base.resolve('art/1.png');
+      covers.remember(source, book, image);
+      covers.remember(source, book, Uri.https('unapproved.example', '/art'));
+      expect(covers.imageFor(source, book), image);
+      expect(
+        covers.imageFor(source, source.base.resolve('demo-series')),
+        isNull,
+      );
+      expect(await service.previewCover(source, book), [42]);
+      expect(previews.calls, [image]);
+    },
+  );
+
   test('a newly visible card can reclaim a full offscreen queue', () async {
     final registry = SourceRegistry(Store());
     final source = testSource;

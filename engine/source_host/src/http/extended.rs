@@ -125,6 +125,7 @@ pub(crate) struct Contract {
     pagination: bool,
     pub json_projection: Option<u32>,
     pub optional_covers: bool,
+    pub illustrated: bool,
     writes: bool,
     cookies: bool,
     csrf: bool,
@@ -157,6 +158,7 @@ impl Contract {
                 .into_iter()
                 .find(|v| supports("host.json_projection", *v)),
             optional_covers: features.optional_covers(),
+            illustrated: supports(crate::content::ILLUSTRATED_ID, 1),
             extractor_only: features.extractor_only(),
             isolated_browser: features
                 .enabled

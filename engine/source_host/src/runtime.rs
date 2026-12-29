@@ -26,9 +26,11 @@ use std::time::{Duration, Instant};
 use wasmi::errors::LimiterError;
 use wasmi::{Caller, Config, Engine, Linker, Module, ResourceLimiter, Store};
 
+mod library_keys;
 mod playback;
 mod projection;
 mod snapshot;
+pub use library_keys::illustrated_path;
 pub use omnira_source_sdk::content::{PlaybackContext, PlaybackExchange};
 pub use playback::PlaybackSession;
 pub use snapshot::PlaybackIndexSnapshot;
@@ -541,6 +543,7 @@ pub struct WasmSourceHost {
     schedule: Arc<http::Schedule>,
     source_id: Option<Arc<str>>,
     index_page: Option<snapshot::Page>,
+    library_keys: bool,
 }
 
 impl Default for WasmSourceHost {
@@ -566,7 +569,15 @@ impl WasmSourceHost {
             schedule: Arc::new(http::Schedule::default()),
             source_id: None,
             index_page: None,
+            library_keys: false,
         }
+    }
+
+    /// Enable linked-library identities for installed illustrated catalogs.
+    /// Author tools and direct ABI clients continue to see unmodified keys.
+    pub fn with_library_keys(mut self) -> Self {
+        self.library_keys = true;
+        self
     }
 
     pub fn with_http_access(mut self, access: Arc<dyn http::Access>) -> Self {
@@ -1003,11 +1014,20 @@ impl WasmSourceHost {
         // All ABI 1 entry points, including raw Module and prepared handles,
         // pass here. A cache miss requires an offline review. Recheck the
         // selection and current grants even when returning an empty list.
-        let (extractor_only, optional_covers) = match self.cached_contract(digest) {
-            Some(contract) if !contract.extractor_only => (false, contract.optional_covers),
+        let (extractor_only, optional_covers, illustrated) = match self.cached_contract(digest) {
+            Some(contract) if !contract.extractor_only => {
+                (false, contract.optional_covers, contract.illustrated)
+            }
             _ => {
                 let (_, features) = self.review(module, ctx, digest)?;
-                (features.extractor_only(), features.optional_covers())
+                (
+                    features.extractor_only(),
+                    features.optional_covers(),
+                    features
+                        .enabled
+                        .iter()
+                        .any(|f| f.id == content::ILLUSTRATED_ID && f.version == 1),
+                )
             }
         };
         if extractor_only {
@@ -1023,6 +1043,16 @@ impl WasmSourceHost {
         }
         // An interactive return belongs to the exact guest command, including
         // book, chapter, query, cursor and filters. Never make it a URL-only hit.
+        let origin = ctx
+            .policy
+            .approved_origins
+            .first()
+            .filter(|o| self.library_keys && illustrated && o.starts_with("https://"))
+            .cloned();
+        let guest = origin
+            .as_deref()
+            .and_then(|o| library_keys::guest(request, o));
+        let request = guest.as_ref().unwrap_or(request);
         ctx.http_cache.start_read(request)?;
         let bytes = self.invoke_active(module, digest, request, ctx, MAX_GUEST_PAYLOAD);
         ctx.http_cache.end_read();
@@ -1037,6 +1067,9 @@ impl WasmSourceHost {
         }
         if optional_covers {
             retain_catalog_covers(&mut response, &ctx.policy);
+        }
+        if let Some(origin) = origin {
+            library_keys::project(&mut response, &origin)?;
         }
         Ok(response)
     }

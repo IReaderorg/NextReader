@@ -148,6 +148,12 @@ impl HttpTransport for Loopback {
             1 => {
                 assert_eq!(url.as_str(), IMAGE);
                 assert!(timeout <= PREVIEW_TIMEOUT);
+                assert!(headers.iter().any(|(name, value)| {
+                    name.eq_ignore_ascii_case("accept") && value.contains("image/webp")
+                }));
+                assert!(headers.iter().any(|(name, value)| {
+                    name.eq_ignore_ascii_case("accept-language") && !value.is_empty()
+                }));
                 ("/cover.png", png(480, 720))
             }
             _ => panic!("unexpected extra request"),
@@ -283,6 +289,29 @@ fn cover_trace_distinguishes_transfer_from_cache_hit_and_hides_location() {
     ] {
         assert!(!json.contains(private));
     }
+}
+
+#[test]
+fn still_webp_is_decoded_for_browse_without_exposing_the_original_file() {
+    let fixture = Fixture::new();
+    let mut raw = Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(480, 720)
+        .write_to(&mut raw, image::ImageFormat::WebP)
+        .unwrap();
+    let transport = Transport(&|| response(raw.get_ref().clone()));
+    let req = fixture.request(&transport);
+    let preview = cache::Cache::default()
+        .preview(&req, "db")
+        .unwrap()
+        .unwrap();
+    assert!(preview.starts_with(b"\x89PNG"));
+    let decoded = image::load_from_memory(&preview).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (360, 540));
+    let full = crate::data::cover::source_cover(raw.into_inner(), false).unwrap();
+    crate::data::cover::validate_remote(&full).unwrap();
+    let saved = image::load_from_memory(&full).unwrap();
+    assert_eq!((saved.width(), saved.height()), (480, 720));
+    assert!(crate::data::cover::source_cover(b"RIFFxxxxWEBP".to_vec(), true).is_err());
 }
 
 #[test]

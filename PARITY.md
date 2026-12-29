@@ -212,6 +212,8 @@ Split each row into platform-specific acceptance tests before implementation. Co
 
 ## Sources and discovery
 
+**Illustrated catalog keys and covers.** Installed guests that negotiate `source.illustrated` can use short, unescaped path keys. The host maps these to same-origin library identities under `/.omnira/illustrated/v1/` and restores the original keys for the guest. These identities are internal and may have no corresponding public webpage. Existing absolute book links retain their spelling. The image broker accepts still WebP covers and converts them to bounded PNG previews and saved covers. Animated images, ambiguous keys and unapproved hosts remain outside this change. Live chapter rendering and a save from the installed Mangack package remain open.
+
 The [application contract audit](docs/engineering/application-contracts.md) maps Rust, HTTP, Flutter and direct CLI exposure. It complements native and server behavior tests. Reader reloads preserve the last displayed location after failures or interrupted chapter switches. Sync rechecks library metadata before sending a later batch or publishing a completion report.
 
 The [unified CLI](docs/engineering/source-cli.md) uses the engine's installed-source registry and persistent worker. The original source tool remains available for explicitly approved module development. [Update](docs/engineering/update-cli.md) and the graphical reader use the same Rust catalog loader. An unfinished catalog cannot be published as a successful refresh. Test fixtures cover explicit grants and changed approvals. Existing external repositories and real sign-in challenges need separate live verification.

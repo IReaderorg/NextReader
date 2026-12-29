@@ -18,7 +18,6 @@ use super::{
     NetworkPolicy, SourceContext, WasmSourceSelection, host,
     resolution::{Extraction, Grant, book::BookSource as Source},
     sha256_hex, validate_public_https_url,
-    video::work_key,
 };
 use crate::domain::illustrated::{IllustratedChapter, IllustratedPage, IllustratedPlan};
 use omnira_source_host::{
@@ -100,6 +99,16 @@ fn binding(
     }
     check_selection(selection, book_url)?;
     id(&(dir, selection, book_url, chapter_key))
+}
+
+pub(super) fn work_key(url: &str, origins: &[String]) -> Result<String, String> {
+    if let Some(origin) = origins.first()
+        && let Some(key) = omnira_source_host::runtime::illustrated_path(url, origin)
+    {
+        super::check_linked_origin(url, origins).map_err(|_| DENIED)?;
+        return Ok(key.to_owned());
+    }
+    super::video::work_key(url, origins)
 }
 
 fn check_selection(selection: &WasmSourceSelection, book_url: &str) -> Result<(), String> {

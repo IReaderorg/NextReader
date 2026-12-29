@@ -239,7 +239,8 @@ class SourceLibrary {
     if (covers == null || renderer == null || _disposed) return null;
     try {
       await registry.load();
-      final entry = _installation(source, book);
+      // The book is a cache key, which need not be a network address.
+      final entry = _installation(source, source.base);
       bool current() =>
           !_disposed &&
           (visible?.call() ?? true) &&

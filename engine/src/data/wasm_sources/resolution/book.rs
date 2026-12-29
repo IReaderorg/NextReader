@@ -1,7 +1,7 @@
 //! Capability hints for optional book actions. Several controls open at once.
 //! Only the first probe reads an ordinary novel module. A hint can suppress
 //! unsupported controls, never authorize use of a supported capability.
-use super::super::video::work_key;
+use super::super::illustrated::work_key;
 use super::{
     DENIED, Grant, INVALID, STALE, SourceContext, WasmSourceSelection, host, is_valid_source_id,
 };

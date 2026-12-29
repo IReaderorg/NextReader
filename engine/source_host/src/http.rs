@@ -102,13 +102,14 @@ fn redirect_response(base: &Url, raw: &RawHttpResponse) -> Result<Url, String> {
 }
 
 pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (compatible; Omnira/1.0)";
+const DEFAULT_LANGUAGE: &str = "en-US,en;q=0.9";
 pub(crate) const DEFAULT_HEADERS: &[(&str, &str)] = &[
     ("User-Agent", DEFAULT_USER_AGENT),
     (
         "Accept",
         "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
     ),
-    ("Accept-Language", "en-US,en;q=0.9"),
+    ("Accept-Language", DEFAULT_LANGUAGE),
 ];
 
 #[derive(Debug, Clone)]
@@ -827,7 +828,14 @@ impl<'a> HttpBroker<'a> {
         let mut original_scope = true;
         let mut previous = Vec::new();
         for hop in 0..=self.max_redirects {
-            let mut headers = vec![("User-Agent".into(), DEFAULT_USER_AGENT.into())];
+            let mut headers = vec![
+                ("User-Agent".into(), DEFAULT_USER_AGENT.into()),
+                (
+                    "Accept".into(),
+                    "image/webp,image/png,image/jpeg,image/gif,*/*;q=0.5".into(),
+                ),
+                ("Accept-Language".into(), DEFAULT_LANGUAGE.into()),
+            ];
             if original_scope && let Some(cookie_hdr) = self.cookies.cookie_header(&current) {
                 headers.push(("Cookie".into(), cookie_hdr));
             }
