@@ -7,6 +7,8 @@
 
 ## Integrated working changes · unverified
 
+- Video server lists can expand a selected provider into direct streams and separately selectable installed extractors on the same episode. Each lookup keeps its own permission plan. The in-player switcher leaves the current decoder running while the next choice is reviewed. Multiple-mirror replay, recovery and actual playback remain open.
+
 - CineStream v6 retains the existing picker, direct files, built-in VaPlayer and AniZone routes and optional HTTPS add-ons. Recheck AniZone, add-ons and device playback on the next candidate. Keep the local preview separate from published builds.
 - Opening playback uses existing catalog grants. A tap on a displayed server or quality approves that exact destination. New destinations still require review. Failed lookups can retry the selected server without reloading the catalog.
 - The Mira cover fallback uses still poses for pending, empty and failed art. A shared page loader cycles through hovering, reading, a direction-aware page turn and a wave. Extra poses load on longer waits. Compact indicators, measured progress and the mascot-off, E-Ink and reduced-motion fallbacks remain available. Check small screens, RTL, reading position and scroll performance when verification resumes.

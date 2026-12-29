@@ -249,6 +249,8 @@ pub(crate) enum Lookup {
     Provider,
     // Selected, negotiated multi-step provider. No extra network privileges.
     Editions,
+    ExtractorChoices,
+    ProviderChoices { editions: bool },
     Offline { illustrated: bool, playback: bool },
     ResolveIllustrated,
     ResolvePlayback,
@@ -289,7 +291,21 @@ pub fn playback_provider_key(handle: &str) -> Option<&str> {
 
 impl Lookup {
     pub(crate) fn provider(self) -> bool {
-        matches!(self, Self::Provider | Self::Editions)
+        matches!(self, Self::Provider | Self::Editions | Self::ProviderChoices { .. })
+    }
+
+    pub(crate) fn selected_extractor(self) -> bool {
+        matches!(self, Self::Extractor | Self::ExtractorChoices)
+    }
+
+    pub(crate) fn with_choices(self, negotiated: bool) -> Self {
+        match self {
+            Self::Extractor if negotiated => Self::ExtractorChoices,
+            Self::Provider | Self::Editions if negotiated => Self::ProviderChoices {
+                editions: self == Self::Editions,
+            },
+            _ => self,
+        }
     }
 
     pub(crate) fn extractor(request: &Request) -> Result<Self, String> {

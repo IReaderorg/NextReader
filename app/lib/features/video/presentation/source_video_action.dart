@@ -502,8 +502,7 @@ class _VideoChoicesState extends State<_VideoChoices>
       // descriptor changes. Only keep options for still-offered servers.
       final active = {
         for (final row in _episodes)
-          for (final choice in row.choices)
-            if (choice.deferred) (row.key, choice.id),
+          for (final choice in _branches(row)) (row.key, choice.id),
       };
       _resolved.removeWhere((id, _) => !active.contains(id));
     }
@@ -534,6 +533,20 @@ class _VideoChoicesState extends State<_VideoChoices>
     _matches = matches;
   }
 
+  // Include expanded parents for refresh and expiry recovery. The same
+  // display label can appear on several independently approved servers.
+  Iterable<PlaybackEdition> _branches(PlaybackEpisode row) sync* {
+    final pending = [...row.choices];
+    final visited = <String>{};
+    while (pending.isNotEmpty) {
+      final item = pending.removeLast();
+      if (!item.deferred || !visited.add(item.id)) continue;
+      yield item;
+      final children = _resolved[(row.key, item.id)];
+      if (children != null) pending.addAll(children);
+    }
+  }
+
   PlaybackEpisode _episodeAt(int index) {
     final row = _episodes[index];
     if (_resolved.isEmpty ||
@@ -553,12 +566,18 @@ class _VideoChoicesState extends State<_VideoChoices>
       (option.deferred ? pending : available).add(option);
     }
 
-    for (final item in row.choices) {
+    // A selected provider can yield both playable media and a menu of
+    // extractors. Expanding one child must not replace another child's rows.
+    final expanded = <String>{};
+    final remaining = row.choices.reversed.toList();
+    while (remaining.isNotEmpty) {
+      final item = remaining.removeLast();
       final options = item.deferred ? _resolved[(row.key, item.id)] : null;
-      if (options == null) {
+      if (options == null || !expanded.add(item.id)) {
+        // A partial stream retains its own server as a retry action.
         add(item);
       } else {
-        options.forEach(add);
+        remaining.addAll(options.reversed);
       }
     }
     return (
@@ -707,6 +726,13 @@ class _VideoChoicesState extends State<_VideoChoices>
     VideoLookupIssue? issue, {
     bool reload = false,
   }) {
+    if (issue?.playback == PlaybackIssue.expired && !reload) {
+      final parent = _expireOption(episode, server);
+      if (parent != null) {
+        server = parent;
+        reload = true;
+      }
+    }
     final key = (episode.key, server.id);
     if (issue?.denied == true) _resolved.remove(key);
     _issue = null;
@@ -778,7 +804,9 @@ class _VideoChoicesState extends State<_VideoChoices>
               _resolved[key] = [
                 ...received.values,
                 for (final item in previous)
-                  if (!item.deferred && !received.containsKey(item.id)) item,
+                  if ((!item.deferred || item.id != server.id) &&
+                      !received.containsKey(item.id))
+                    item,
                 server,
               ];
             });
@@ -815,10 +843,16 @@ class _VideoChoicesState extends State<_VideoChoices>
           entry.value.server.host,
     };
     final now = DateTime.now();
+    // An extractor learned from a lookup has an independent permission
+    // review. A catalog group approval covers only the listed root servers.
+    final index = _episodeIndex(_episodes, episode);
+    if (index < 0) return const [];
+    final catalog = _episodes[index].choices.toSet();
     final ids = <String>{};
     final servers = <PlaybackEdition>[];
     for (final server in episode.choices) {
       if (!server.deferred ||
+          !catalog.contains(server) ||
           server.live ||
           server.replay ||
           server.lookup != null ||
@@ -1625,14 +1659,16 @@ class _VideoChoicesState extends State<_VideoChoices>
     if (_resolved.isEmpty) return null;
     for (final row in _episodes) {
       if (row.key != episode.key) continue;
-      for (final server in row.choices) {
+      for (final server in _branches(row)) {
         final options = _resolved[(row.key, server.id)];
-        if (!server.deferred || options == null || !options.contains(choice)) {
+        if (server == choice || options == null || !options.contains(choice)) {
           continue;
         }
+        _resolved.remove((row.key, choice.id));
+        _failedLookups.remove((row.key, choice.id));
         _resolved[(row.key, server.id)] = [
           for (final other in options)
-            if (!other.deferred && other != choice) other,
+            if (other != server && other != choice) other,
           server,
         ];
         return server;

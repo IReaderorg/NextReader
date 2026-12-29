@@ -95,6 +95,9 @@ pub const EXTRACTOR: Feature = Feature::new(crate::content::EXTRACTOR_ID, crate:
 /// Hostname lookup and one-at-a-time audio/video extractor handoffs.
 /// Direct catalog references by extractor ID keep their ABI 1 behavior.
 pub const EXTRACTOR_ROUTING: Feature = Feature::new("host.extractor_routing", 1);
+/// Selected provider or extractor may offer several independently reviewed
+/// references alongside direct tracks. Requires EXTRACTOR_ROUTING v1.
+pub const EXTRACTOR_CHOICES: Feature = Feature::new("host.extractor_choices", 1);
 pub const EXTRACTOR_ONLY: Feature =
     Feature::new(crate::content::EXTRACTOR_ONLY_ID, crate::content::VERSION);
 pub const DISCOVERY: Feature = Feature::new(crate::discovery::ID, crate::discovery::VERSION);

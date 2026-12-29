@@ -256,6 +256,14 @@ class _FilmServers extends _CatalogMedia {
     if (!await approve(source.id, origins)) return;
     requestedServers.add(server.id);
     if (paused[server.id] case final gate?) await gate.future;
+    if (server.id == 'menu') {
+      yield [
+        _option('direct', 'Direct SD'),
+        _option('denied', 'North', deferred: true, host: 'north.example.test'),
+        _option('south', 'South', deferred: true, host: 'south.example.test'),
+      ];
+      return;
+    }
     if (server.id == 'delegate') {
       if (!await approve('media.extractor', ['https://other.example.test'])) {
         return;
@@ -791,6 +799,39 @@ void main() {
     expect(find.text(s.videoPermission), findsOneWidget);
     expect(find.textContaining('private'), findsNothing);
     expect(find.text(s.videoTryServers), findsNothing);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('a selected extractor keeps direct and other episode choices', (
+    tester,
+  ) async {
+    final media = _FilmServers([
+      _option('menu', 'Studio', deferred: true),
+      _option('original', 'Original', deferred: true),
+    ]);
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    Future<void> pick(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await pick(s.videoServers);
+    await pick('Studio');
+    expect(media.requestedServers, ['menu']);
+    expect(find.text('Direct SD'), findsOneWidget);
+    expect(find.text(s.videoTryServers), findsNothing);
+    await pick('North');
+    expect(find.text(s.videoPermission), findsOneWidget);
+    await pick('South');
+    expect(media.requestedServers, ['menu', 'denied', 'south']);
+    expect(find.text('South HD'), findsOneWidget);
+    expect(find.text('Direct SD'), findsOneWidget);
+    expect(find.text('North'), findsOneWidget);
+    expect(find.text('Original'), findsOneWidget);
     expect(media.attempts, isEmpty);
   });
 

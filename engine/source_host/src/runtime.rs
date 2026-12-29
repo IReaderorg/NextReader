@@ -984,6 +984,7 @@ impl WasmSourceHost {
                     error
                 }
             })?;
+        let lookup = lookup.with_choices(enabled(crate::capabilities::EXTRACTOR_CHOICES));
         let mut response = content::checked_response(&bytes, request, &ctx.policy, lookup)?;
         crate::dependencies::require_routing(
             &response,
@@ -1307,6 +1308,7 @@ impl WasmSourceHost {
                 error
             }
         })?;
+        let lookup = lookup.with_choices(enabled(crate::capabilities::EXTRACTOR_CHOICES));
         let mut response = content::checked_response(&bytes, request, &response_policy, lookup)?;
         crate::dependencies::require_routing(
             &response,

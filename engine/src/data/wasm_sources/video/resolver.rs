@@ -310,8 +310,9 @@ impl Catalog {
 
     fn open(&self, selected: Option<&str>) -> Result<CatalogPages, String> {
         let order = if let Some(id) = selected {
-            // A resolved choice appends its own 64-byte rendition key.
-            if !matches!(id.len(), 64 | 128) || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            // Only the root selects a catalog row. Each following component
+            // must match a route on that exact response during resolution.
+            if !super::selection_path(id, true) {
                 return Err(INVALID.into());
             }
             let parent = choice_bytes(&id[..64])?;
@@ -717,7 +718,7 @@ pub fn review(
     book: &str,
     id: &str,
 ) -> Result<Option<VideoResolutionReview>, String> {
-    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !super::selection_path(id, false) {
         return Err(INVALID.into());
     }
     let mut lookup = Lookup::Review(None);
@@ -744,10 +745,7 @@ pub fn fetch(
     if !consent || token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(DENIED.into());
     }
-    if !matches!(choice_id.len(), 64 | 128)
-        || !choice_id.bytes().all(|b| b.is_ascii_hexdigit())
-        || page >= 8
-    {
+    if !super::selection_path(&choice_id, true) || page >= 8 {
         return Err(INVALID.into());
     }
     let job = jobs::Job::start(dir, selection, &operation_id)?;

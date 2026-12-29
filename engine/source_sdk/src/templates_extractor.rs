@@ -64,7 +64,18 @@ pub(super) fn handoff(
         return Err(Failure::InvalidResponse);
     }
     let reference = track.deferred_key.as_deref().ok_or(Failure::Permission)?;
-    if reference.len() > 256 || key.starts_with("links.v1.svc.") {
+    if key.starts_with("links.v1.svc.") {
+        return Err(Failure::Permission);
+    }
+    check_reference(reference)?;
+    let label = track.label.clone();
+    let segment = edition.segment("handoff", vec![track]);
+    let part = edition.part("selection", &label, vec![segment]);
+    Ok(edition.work(key, &label, vec![part]).into())
+}
+
+fn check_reference(reference: &str) -> Result<(), Failure> {
+    if reference.len() > 256 {
         return Err(Failure::Permission);
     }
     let (id, asset) = reference
@@ -76,10 +87,64 @@ pub(super) fn handoff(
     } else {
         extractor_reference(id, asset).map_err(|_| Failure::InvalidResponse)?;
     }
-    let label = track.label.clone();
-    let segment = edition.segment("handoff", vec![track]);
-    let part = edition.part("selection", &label, vec![segment]);
-    Ok(edition.work(key, &label, vec![part]).into())
+    Ok(())
+}
+
+/// Offer a selected provider or extractor's alternatives for this episode.
+/// Negotiate EXTRACTOR_ROUTING and EXTRACTOR_CHOICES v1 first. A reference
+/// identifies a server, not an authorization. Never copy credentials or URLs
+/// into the opaque service key. Use delegate for a single forwarding track.
+pub fn choices(
+    request: &Request,
+    edition: super::media::Edition<'_>,
+    title: &str,
+    tracks: Vec<Track>,
+) -> Result<Page, Failure> {
+    let (key, cursor) = request.extraction()?;
+    if cursor.is_some() || key.starts_with("links.v1.svc.") {
+        return Err(Failure::Permission);
+    }
+    let provider = key.starts_with("links.v1.builtin.");
+    if provider {
+        super::playback::provider_selection(request, edition)?;
+    }
+    if !(2..=64).contains(&tracks.len())
+        || !matches!(edition.primary, "video" | "audio")
+        || title.trim().is_empty() || title.len() > 512
+    {
+        return Err(Failure::InvalidResponse);
+    }
+    let mut ids = std::collections::BTreeSet::new();
+    let mut deferred = 0;
+    for track in &tracks {
+        if track.key.trim().is_empty() || track.key.len() > 256
+            || matches!(track.key.as_str(), "selection" | "alternatives")
+            || track.label.trim().is_empty() || track.label.len() > 256
+            || !ids.insert(&track.key)
+        {
+            return Err(Failure::InvalidResponse);
+        }
+        if provider && (track.cast || track.download) {
+            return Err(Failure::Permission);
+        }
+        if let Some(reference) = &track.deferred_key {
+            if track.kind != edition.primary || track.url.is_some() {
+                return Err(Failure::InvalidResponse);
+            }
+            check_reference(reference)?;
+            deferred += 1;
+        } else if (track.kind != edition.primary && track.kind != "subtitle")
+            || track.url.as_deref().is_none_or(|url| url.is_empty() || url.len() > 4096)
+        {
+            return Err(Failure::InvalidResponse);
+        }
+    }
+    if !(1..=16).contains(&deferred) {
+        return Err(Failure::InvalidResponse);
+    }
+    let segment = edition.segment("alternatives", tracks);
+    let part = edition.part("selection", title, vec![segment]);
+    Ok(edition.work(key, title, vec![part]).into())
 }
 
 /// Call inside content for an offline extractor or resolve for an approved

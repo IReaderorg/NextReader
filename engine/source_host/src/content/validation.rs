@@ -208,7 +208,12 @@ pub fn image_origin_for_review(segment: &Segment) -> Result<Option<String>, Stri
 
 /// A scoped resolver can nominate direct media for a *later* origin review.
 /// No catalog, follow-up request or metadata resource may ride along with it.
-fn provider_selection(req: &Request, reply: &Response, editions: bool) -> Result<(), String> {
+fn provider_selection(
+    req: &Request,
+    reply: &Response,
+    editions: bool,
+    menu: bool,
+) -> Result<(), String> {
     if super::playback_provider_key(&req.work_key).is_none()
         || req.cursor.is_some()
         || req.part_key.is_some()
@@ -246,19 +251,19 @@ fn provider_selection(req: &Request, reply: &Response, editions: bool) -> Result
     }
     // valid_segment still requires a primary video. The regular track
     // validator also checks identities, labels, dimensions and expiry.
-    if let Some(handoff) = crate::dependencies::delegation(reply, true)? {
+    if !menu && let Some(handoff) = crate::dependencies::delegation(reply, true)? {
         if handoff.cast || handoff.download {
             return Err(PERMISSION.into());
         }
         return Ok(());
     }
     for track in part.segments.iter().flat_map(|segment| &segment.tracks) {
-        if !matches!(track.kind.as_str(), "video" | "subtitle")
-            || track.deferred_key.is_some()
-            || track.cast
-            || track.download
-        {
+        if !matches!(track.kind.as_str(), "video" | "subtitle") || track.cast || track.download {
             return Err(PERMISSION.into());
+        }
+        if menu && track.deferred_key.is_some() {
+            // extractor_menu validated this opaque route, including its kind.
+            continue;
         }
         let raw = track.url.as_deref().ok_or(INVALID)?;
         let url = validate_public_https_url(raw).map_err(|_| PERMISSION)?;
@@ -288,15 +293,16 @@ pub(super) fn response(
 ) -> Result<(), String> {
     let work = &reply.work;
     let provider = lookup.provider();
-    let editions = lookup == super::Lookup::Editions;
+    use super::Lookup;
+    let editions = matches!(lookup, Lookup::Editions | Lookup::ProviderChoices { editions: true });
+    let first = req.cursor.is_none() && !req.work_key.starts_with("links.v1.svc.");
+    let menu = matches!(lookup, Lookup::ExtractorChoices | Lookup::ProviderChoices { .. })
+        && crate::dependencies::extractor_menu(reply, first)?;
     if provider {
-        provider_selection(req, reply, editions)?;
+        provider_selection(req, reply, editions, menu)?;
     }
-    if lookup == super::Lookup::Extractor {
-        crate::dependencies::delegation(
-            reply,
-            req.cursor.is_none() && !req.work_key.starts_with("links.v1.svc."),
-        )?;
+    if lookup.selected_extractor() && !menu {
+        crate::dependencies::delegation(reply, first)?;
     }
     let advertised = req.cursor.is_none()
         && req.part_key.is_none()
@@ -451,9 +457,9 @@ pub(super) fn response(
                 }
                 check_track(track, policy, provider || pending.is_some())?;
                 if track.expires_at.is_some_and(|n| n <= now) {
-                    if (!provider && lookup != super::Lookup::Extractor)
+                    if (!provider && !lookup.selected_extractor())
                         || !matches!(segment.kind.as_str(), "video" | "audio")
-                        || track.deferred_key.is_some()
+                        || !menu && track.deferred_key.is_some()
                     {
                         return Err(EXPIRED.into());
                     }
@@ -469,8 +475,16 @@ pub(super) fn response(
         }
     }
     // All original fields, identities, destinations and limits were checked.
-    // Only terminal renditions can expire independently in a selected reply.
-    if expired_mirrors {
+    // Keep a menu's shape even when one mirror expires. The player filters
+    // each expired choice before display and again before use. Collapsing
+    // the reply here could turn a sibling into an implicit single redirect.
+    if expired_mirrors && menu {
+        if !reply.work.parts.iter().flat_map(|part| &part.segments).any(|s| {
+            s.tracks.iter().any(|t| t.kind == s.kind && t.expires_at.is_none_or(|n| n > now))
+        }) {
+            return Err(EXPIRED.into());
+        }
+    } else if expired_mirrors {
         for segment in reply
             .work
             .parts

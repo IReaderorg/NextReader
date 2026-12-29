@@ -4,7 +4,7 @@ use super::{
     DENIED, Extraction, Grant, Playback, SourceContext, WasmSourceSelection, content, host,
     map_installed, source_guard,
 };
-use omnira_source_host::dependencies::extractor_reference;
+use omnira_source_host::{dependencies::extractor_reference, repository::InstalledWasmSource};
 use std::sync::{Arc, atomic::AtomicBool};
 use std::time::Instant;
 
@@ -13,6 +13,24 @@ impl Grant {
         let held = source_guard();
         self.current_guarded(&held)?;
         self.installer.registered_extractor_origins(&self.source_id)
+    }
+
+    pub fn extractor_choices(
+        &self,
+        references: &[&str],
+    ) -> Result<std::collections::HashMap<String, InstalledWasmSource>, String> {
+        if self.is_playback_service() {
+            return Err(DENIED.into());
+        }
+        let held = source_guard();
+        self.current_guarded(&held)?;
+        self.installer.registered_extractor_choices(&self.source_id, references)
+    }
+
+    pub fn matches_route(&self, row: &InstalledWasmSource) -> bool {
+        self.source_id == row.id
+            && self.digest == row.sha256
+            && self.policy.approved_origins == row.approved_origins
     }
 
     pub fn uses_source(&self, id: &str) -> bool {

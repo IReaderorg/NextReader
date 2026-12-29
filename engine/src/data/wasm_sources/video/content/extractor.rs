@@ -6,7 +6,9 @@ use super::{
     Grant, INVALID, LIMIT, OriginalTrack, Picked, Request, Response, STALE, VideoQualityPage,
     broadcast, extract_choice,
 };
-use omnira_source_host::dependencies::{MAX_EXTRACTORS, delegation};
+use omnira_source_host::dependencies::{MAX_EXTRACTORS, delegation, extractor_menu};
+
+mod menu;
 use std::{
     sync::{
         Arc,
@@ -129,7 +131,7 @@ pub(super) fn resolve(
     mut step: Step<'_>,
     original: OriginalTrack<'_>,
     selected: &str,
-    previews: Option<(u32, &mut VideoQualityPage)>,
+    mut previews: Option<(u32, &mut VideoQualityPage)>,
     lookup: &mut Lookup,
 ) -> Result<Option<Picked>, String> {
     let budget = Budget::new(lookup);
@@ -156,13 +158,27 @@ pub(super) fn resolve(
             if matches!(&plan, Ok(true)) || matches!(&plan, Err(e) if e == STALE) {
                 // A token for a later step may cross only a still-current
                 // handoff, never a terminal rendition or an unreviewed GET.
-                if let Some(page) = Lookup::cached_first(owner, grant, &binding)?
-                    && let Some(track) = delegation(&page, true)?
-                    && track.expires_at.is_none_or(|until| !expired(until))
-                {
-                    cached = Some(page);
-                } else {
+                if let Some(page) = Lookup::cached_first(owner, grant, &binding)? {
+                    let onward = if extractor_menu(&page, true)? {
+                        // Explicit child selection only. Tapping the parent
+                        // refreshes its own menu under its own consent.
+                        selected != rights.id
+                    } else {
+                        delegation(&page, true)?.is_some_and(|track| {
+                            track.expires_at.is_none_or(|until| !expired(until))
+                        })
+                    };
+                    if onward {
+                        cached = Some(page);
+                    }
+                }
+                if cached.is_none() {
                     plan?;
+                    if selected != rights.id {
+                        // Never present the parent's authority as a plan
+                        // for a vanished or expired child.
+                        return Err(super::super::EXPIRED.into());
+                    }
                     return Ok(None);
                 }
             } else {
@@ -174,7 +190,39 @@ pub(super) fn resolve(
             Some(page) => page,
             None => load(lookup, owner, &step, &binding, &budget, 0, None)?,
         };
-        if let Some(track) = delegation(&first, true)? {
+        let menu = extractor_menu(&first, true)?;
+        let branch = if menu {
+            if matches!(&step, Step::Module(module) if !module.choices)
+                || grant.is_playback_service()
+            {
+                return Err(DENIED.into());
+            }
+            if selected == rights.id && previews.is_none() && !matches!(lookup, Lookup::Review(_)) {
+                // A menu is never a playable default, even with one
+                // installed child or one direct rendition remaining.
+                return Err(STALE.into());
+            }
+            if depth + 1 < MAX_EXTRACTORS {
+                menu::Menu {
+                    root: owner,
+                    grant,
+                    binding: &binding,
+                    rights: &rights,
+                    guide: original.guide,
+                }
+                .project(&first, selected, previews.as_mut())?
+            } else {
+                None // At the depth bound, direct siblings are still usable.
+            }
+        } else {
+            None
+        };
+        let onward = if menu {
+            branch.as_ref().map(|candidate| candidate.track)
+        } else {
+            delegation(&first, true)?
+        };
+        if let Some(track) = onward {
             if depth + 1 == MAX_EXTRACTORS {
                 return Err(LIMIT.into());
             }
@@ -194,6 +242,27 @@ pub(super) fn resolve(
                 .min();
             broadcast::valid(&rights)?;
             let next = track.deferred_key.as_deref().ok_or(INVALID)?;
+            if let Some(choice) = branch {
+                binding = choice.binding;
+                rights.id = choice.id;
+                rights.server = track.server.clone().or_else(|| Some(track.label.clone()));
+                if track.language.is_some() {
+                    rights.language.clone_from(&track.language);
+                }
+                if track.edition.is_some() {
+                    rights.edition.clone_from(&track.edition);
+                }
+                step = step.follow(owner, next)?;
+                if !step.grant(owner).matches_route(&choice.install) {
+                    return Err(STALE.into());
+                }
+                if let Lookup::Review(plan) = lookup {
+                    // An offline child needs no parent token. An online
+                    // child will produce its own scoped plan on the next hop.
+                    *plan = None;
+                }
+                continue;
+            }
             binding = broadcast::selection(
                 &(
                     "extract/v1",
@@ -219,6 +288,9 @@ pub(super) fn resolve(
             continue;
         }
         if matches!(lookup, Lookup::Review(_)) {
+            if menu && selected != rights.id {
+                return Err(STALE.into());
+            }
             return Ok(None);
         }
         if matches!(lookup, Lookup::Approved { .. }) && !spent {

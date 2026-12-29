@@ -1895,7 +1895,9 @@ final class NativeWasmBackend
           final resolution = token == null ? null : (token: token, page: index);
           batches.add([
             for (final option in page.choices)
-              _edition(option, lookup: resolution),
+              // A child extractor needs a new plan. Its parent ticket can
+              // only refresh a direct rendition of the parent response.
+              _edition(option, lookup: option.deferred_ ? null : resolution),
           ]);
           if (!page.hasNextPage) return;
           // Let onData cancel the subscription before requesting another page.

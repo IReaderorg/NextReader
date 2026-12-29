@@ -1449,37 +1449,45 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       if (!_editions.contains(choice)) return null;
       if (!choice.deferred || expand == null) return choice;
 
-      var chooseAnother = false;
-      final alternatives = candidates.any(
-        (item) => item != choice && (item.deferred || item.id != selectedId),
-      );
-      final resolved = await _editionSheet<PlaybackEdition>(
-        current,
-        PlayerServerPicker(
-          serverHost: EditionInfo.tappedHost(choice),
-          load: (owner) => current() && _authorized
-              ? expand(owner, choice)
-              : Stream.error(
-                  const PlaybackFailure(PlaybackIssue.permission, null),
-                ),
-          selectedId: selectedId,
-          backups: approvals,
-          playing: _edition,
-          backup: backup,
-          onSwitch: alternatives ? () => chooseAnother = true : null,
-          onRefreshEpisodes: widget.episodeOptions?.refresh == null
-              ? null
-              : () => refreshEpisode = true,
-        ),
-      );
-      if (!mounted || !valid()) return null;
-      if (refreshEpisode || chooseAnother) continue;
-      if (resolved == null ||
-          resolved.deferred ||
-          widget.episodeOptions != null && !_editions.contains(resolved)) {
-        return null;
+      var server = choice;
+      final visited = <String>{};
+      while (true) {
+        if (!visited.add(server.id) || visited.length > 4) return null;
+        final tapped = server;
+        var chooseAnother = false;
+        final alternatives = _editions.any(
+          (item) => item != tapped && (item.deferred || item.id != selectedId),
+        );
+        final resolved = await _editionSheet<PlaybackEdition>(
+          current,
+          PlayerServerPicker(
+            serverHost: EditionInfo.tappedHost(tapped),
+            load: (owner) => current() && _authorized
+                ? expand(owner, tapped)
+                : Stream.error(
+                    const PlaybackFailure(PlaybackIssue.permission, null),
+                  ),
+            selectedId: selectedId,
+            backups: approvals,
+            playing: _edition,
+            backup: backup,
+            onSwitch: alternatives ? () => chooseAnother = true : null,
+            onRefreshEpisodes: widget.episodeOptions?.refresh == null
+                ? null
+                : () => refreshEpisode = true,
+          ),
+        );
+        if (!mounted || !valid()) return null;
+        if (refreshEpisode || chooseAnother) break;
+        if (resolved == null ||
+            widget.episodeOptions != null && !_editions.contains(resolved)) {
+          return null;
+        }
+        if (!resolved.deferred) return resolved;
+        // The user tapped this specific child in the preceding sheet.
+        // Keep the active decoder running until a rendition is selected.
+        server = resolved;
       }
-      return resolved;
     }
     return null;
   }

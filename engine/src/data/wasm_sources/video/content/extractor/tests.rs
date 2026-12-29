@@ -207,6 +207,74 @@ fn provider_handoff_retains_the_grant_without_inheriting_its_network_scope() {
 }
 
 #[test]
+fn one_part_keeps_direct_and_independent_online_mirrors_without_sharing_approval() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let install = fixture_installer(dir, 1);
+    let owner = catalog(dir, "extract/test.relay/input");
+    let other = "https://other.example.test";
+    let mut roles = ONLINE.to_vec();
+    roles.push("host.extractor_choices");
+    install(RELAY, LINK, "input", &roles, json!([
+        {"key":"a","kind":"video","label":"Mirror","deferred_key":"extract/test.player/output"},
+        {"key":"b","kind":"video","label":"Mirror","deferred_key":"extract/host/other.example.test/e2"},
+        {"key":"sd","kind":"video","label":"SD","url":format!("{LINK}/direct.mp4")}
+    ]));
+    install(END, MEDIA, "output", ONLINE, film("one"));
+    install("test.second", other, "e2", ONLINE, json!([
+        {"key":"high","kind":"video","label":"HD","url":format!("{other}/two.mp4")}
+    ]));
+    let id = server(dir, &owner);
+    let plan = |id: &str| {
+        video::resolver::review(dir, &owner, BOOK, id).expect("plan").expect("review")
+    };
+    let fetch = |id: &str, token: &str, op: &str| {
+        video::resolver::fetch(
+            dir,
+            &owner,
+            VideoResolutionRequest {
+                book_url: BOOK.into(),
+                choice_id: id.into(),
+                page: 0,
+                token: token.into(),
+                operation_id: op.into(),
+            },
+            true,
+        )
+    };
+    let parent = plan(&id);
+    let options = fetch(&id, &parent.token, "menu.parent").expect("parent").choices;
+    assert_eq!(options.len(), 3);
+    assert!(video::select(dir, &owner, BOOK, &id).is_err());
+    let left = options.iter().find(|c| c.host == "media.example.test").expect("first");
+    let right = options.iter().find(|c| c.host == "other.example.test").expect("second");
+    let direct = options.iter().find(|c| !c.deferred).expect("direct");
+    assert_ne!(left.id, right.id);
+    let left_plan = plan(&left.id);
+    let right_plan = plan(&right.id);
+    assert_eq!(left_plan.origins, [MEDIA]);
+    assert_eq!(right_plan.origins, [other]);
+    assert_ne!(left_plan.token, right_plan.token);
+    assert!(fetch(&left.id, &right_plan.token, "menu.wrong").is_err());
+    let a = fetch(&left.id, &left_plan.token, "menu.left").expect("first");
+    let b = fetch(&right.id, &right_plan.token, "menu.right").expect("second");
+    let open = |choice: &str| video::select(dir, &owner, BOOK, choice);
+    let one = open(&a.choices[0].id).expect("first rendition");
+    assert_eq!(one.choice.url, format!("{MEDIA}/one.mp4"));
+    assert_eq!(open(&b.choices[0].id).expect("second").choice.url, format!("{other}/two.mp4"));
+    set_source_enabled(dir, END, false).expect("one extractor removed");
+    assert!(!one.still_allowed());
+    assert!(open(&a.choices[0].id).is_err());
+    let remaining = fetch(&id, &plan(&id).token, "menu.remaining").expect("siblings");
+    assert!(remaining.choices.iter().any(|c| c.id == right.id));
+    assert!(remaining.choices.iter().any(|c| c.id == direct.id));
+    assert!(!remaining.choices.iter().any(|c| c.id == left.id));
+    assert!(video::selection_path(&"a".repeat(320), true));
+    assert!(!video::selection_path(&"a".repeat(320), false));
+    assert!(!video::selection_path(&"a".repeat(384), true));
+}
+
+#[test]
 fn a_new_network_identity_requires_its_own_review_before_resolution() {
     let (root, _reset) = offline_profile();
     let dir = root.path().to_str().expect("profile");

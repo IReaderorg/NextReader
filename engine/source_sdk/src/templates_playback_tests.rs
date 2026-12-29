@@ -156,6 +156,31 @@ fn a_provider_preserves_the_selected_edition_and_cannot_forward_more_rights() {
 }
 
 #[test]
+fn one_selection_can_keep_direct_and_two_independent_mirrors() {
+    let mut req = Request {
+        work_key: "links.v1.builtin.public.s1e2".into(),
+        ..Request::default()
+    };
+    let edition = Edition::series();
+    let a = Track::deferred("a", "video", "Mirror", "extract/first/ch_2".into());
+    let b = Track::deferred("b", "video", "Mirror", "extract/host/media.example.org/ch_2".into());
+    let mut direct = Track::file("sd", "video", "SD", "https://public.example.org/sd.mp4".into());
+    direct.cast = false;
+    direct.download = false;
+    let rows = vec![a.clone(), b.clone(), direct];
+    let page = extractor::choices(&req, edition, "Two", rows.clone()).expect("bounded menu");
+    assert_eq!(page.work.key, req.work_key);
+    assert_eq!(page.work.parts[0].segments[0].tracks.len(), 3);
+    let bad = vec![a.clone(), a.clone()];
+    assert!(extractor::choices(&req, edition, "Two", bad).is_err());
+    let mut bad = a.clone();
+    bad.download = true;
+    assert!(extractor::choices(&req, edition, "Two", vec![bad, b]).is_err());
+    req.work_key = "links.v1.svc.1.s1e2".into();
+    assert!(extractor::choices(&req, edition, "Two", rows).is_err());
+}
+
+#[test]
 fn broadcast_presets_require_explicit_programme_rights() {
     assert_eq!(Edition::television().work_kind, "tv");
     assert_eq!(Edition::radio().primary, "audio");

@@ -15,6 +15,42 @@ impl SourceInstaller {
         self.load_registry()?.extractor(owner, target).cloned()
     }
 
+    /// Resolve one bounded menu from the same registry snapshot. Missing,
+    /// disabled and ambiguous destinations cannot displace a working sibling.
+    /// This returns public install records only, never a module or permission.
+    pub fn registered_extractor_choices(
+        &self,
+        owner: &str,
+        references: &[&str],
+    ) -> Result<HashMap<String, InstalledWasmSource>, String> {
+        if references.len() > 16 {
+            return Err("source.limit".into());
+        }
+        let registry = self.load_registry()?;
+        registry.extractor_owner(owner)?;
+        let routes = registry.routes(owner, None);
+        let mut matches = HashMap::new();
+        for &reference in references {
+            let (target, _) = crate::dependencies::extractor_reference(reference)?;
+            let selected = match target {
+                ExtractorTarget::Origin(origin) => routes
+                    .get(origin.as_str())
+                    .and_then(|route| route.source),
+                ExtractorTarget::Id(id) => registry.sources.iter().find(|source| {
+                    source.id == id && eligible(owner, source)
+                        && registry.profiles.get(id).is_none_or(|profile| {
+                            profile.digest == source.sha256
+                                && profile.hints.content && profile.hints.extractor
+                        })
+                }),
+            };
+            if let Some(source) = selected {
+                matches.insert(reference.to_owned(), source.clone());
+            }
+        }
+        Ok(matches)
+    }
+
     /// Listing hint only. Selection always reopens the registry, validates
     /// the module and takes a fresh snapshot of its own grants.
     pub fn registered_extractor_origins(&self, owner: &str) -> Result<HashSet<String>, String> {

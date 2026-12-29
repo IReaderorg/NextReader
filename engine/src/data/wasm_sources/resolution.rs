@@ -645,6 +645,7 @@ pub(super) struct Extraction {
     wasm: Vec<u8>,
     pub network: bool,
     routing: bool,
+    pub choices: bool,
     key: String,
 }
 
@@ -735,6 +736,9 @@ impl Extraction {
             key,
             network,
             routing,
+            choices: routing && features.enabled.iter().any(|entry| {
+                entry.id == omnira_source_host::capabilities::EXTRACTOR_CHOICES && entry.version == 1
+            }),
         })
     }
 

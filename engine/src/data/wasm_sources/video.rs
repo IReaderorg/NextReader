@@ -314,6 +314,16 @@ pub fn catalog(
         .map(|(episodes, _)| episodes)
 }
 
+// One catalog ID, zero or more selected intermediate routes, and at
+// most one final rendition. Each component is a complete SHA-256 digest.
+fn selection_path(id: &str, terminal: bool) -> bool {
+    let limit = omnira_source_host::dependencies::MAX_EXTRACTORS + usize::from(terminal);
+    !id.is_empty()
+        && id.len() <= 64 * limit
+        && id.len().is_multiple_of(64)
+        && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// Expand one explicitly selected server at a time. Return public labels only.
 pub fn options(
     dir: &str,
@@ -322,7 +332,7 @@ pub fn options(
     choice_id: &str,
     page: u32,
 ) -> Result<VideoQualityPage, String> {
-    if choice_id.len() != 64 || !choice_id.bytes().all(|b| b.is_ascii_hexdigit()) || page >= 8 {
+    if !selection_path(choice_id, false) || page >= 8 {
         return Err(INVALID.into());
     }
     let mut result = VideoQualityPage::default();
@@ -355,9 +365,7 @@ pub fn select(
     book_url: &str,
     choice_id: &str,
 ) -> Result<VideoAsset, String> {
-    if !matches!(choice_id.len(), 64 | 128)
-        || !choice_id.bytes().all(|byte| byte.is_ascii_hexdigit())
-    {
+    if !selection_path(choice_id, true) {
         return Err(INVALID.into());
     }
     let (_, asset) = resolve(

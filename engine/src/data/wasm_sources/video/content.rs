@@ -370,6 +370,17 @@ impl OriginalTrack<'_> {
         // A single handoff track cannot grant a separate subtitle download.
         if self.forwarded {
             quality.subtitle_downloads.clear();
+            // A file host can know the resolution but not which release
+            // or language the user picked on the provider's episode menu.
+            if quality.server.is_none() {
+                quality.server.clone_from(&self.rights.server);
+            }
+            if quality.language.is_none() {
+                quality.language.clone_from(&self.rights.language);
+            }
+            if quality.edition.is_none() {
+                quality.edition.clone_from(&self.rights.edition);
+            }
         }
         restrict(quality, self.rights)
     }
@@ -409,7 +420,8 @@ fn extract_choice(
                     if count > MAX_CHOICES {
                         return Err(LIMIT.into());
                     }
-                    if (entry.audio_only && track.kind != "audio")
+                    if track.deferred_key.is_some()
+                        || (entry.audio_only && track.kind != "audio")
                         || (!entry.audio_only && track.kind != "video")
                     {
                         continue;
@@ -475,7 +487,10 @@ fn extract_choice(
             // An extractor receives only the handle and cursor. A page may
             // contain another media kind. Leave the next lookup to the caller.
             out.has_next_page = response.next_cursor.is_some() && page < 7;
-            if first.is_none() && (!out.has_next_page || selected != entry.id) {
+            if first.is_none()
+                && out.choices.is_empty()
+                && (!out.has_next_page || selected != entry.id)
+            {
                 return Err(UNSUPPORTED.into());
             }
             return Ok(first);

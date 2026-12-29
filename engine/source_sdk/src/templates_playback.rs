@@ -66,6 +66,17 @@ pub fn handoff(
     edition: Edition<'_>,
     track: Track,
 ) -> Result<Page, Failure> {
+    provider_selection(request, edition)?;
+    if track.kind != edition.primary || track.cast || track.download {
+        return Err(Failure::Permission);
+    }
+    extractor::handoff(request, edition, track)
+}
+
+pub(super) fn provider_selection(
+    request: &Request,
+    edition: Edition<'_>,
+) -> Result<(), Failure> {
     let Some((provider, opaque)) = request
         .playback_links()?
         .and_then(|handle| handle.strip_prefix("builtin."))
@@ -81,13 +92,10 @@ pub fn handoff(
             ("movie" | "anime", "movie") | ("series" | "anime", "episode")
         )
         || edition.primary != "video"
-        || track.kind != edition.primary
-        || track.cast
-        || track.download
     {
         return Err(Failure::Permission);
     }
-    extractor::handoff(request, edition, track)
+    Ok(())
 }
 
 /// Call from ExtendedSource::resolve for a selected playback_server. Supply

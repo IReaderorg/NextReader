@@ -57,11 +57,10 @@ pub(crate) fn require_routing(
     lookup: crate::content::Lookup,
     enabled: bool,
 ) -> Result<(), String> {
-    use crate::content::Lookup;
     if enabled {
         return Ok(());
     }
-    let selected = lookup.provider() || lookup == Lookup::Extractor;
+    let selected = lookup.provider() || lookup.selected_extractor();
     for handle in reply
         .work
         .parts
@@ -84,8 +83,52 @@ pub(crate) fn require_routing(
     Ok(())
 }
 
-/// A redirect replaces one entire response. Never fan out, mix media and
-/// references, or allow a later page to change resolver or asset identity.
+/// A choices reply is one bounded menu for a single selected part. This
+/// never selects an extractor or authorizes a request. A single forwarding
+/// track retains its original ABI 1 behavior even on a choices-capable host.
+pub fn extractor_menu(reply: &Response, first: bool) -> Result<bool, String> {
+    let parts = &reply.work.parts;
+    let mut tracks = 0usize;
+    let mut handles = 0usize;
+    for segment in parts.iter().flat_map(|part| &part.segments) {
+        for track in &segment.tracks {
+            tracks += 1;
+            if let Some(handle) = track.deferred_key.as_deref() {
+                handles += 1;
+                if !first
+                    || handles > 16
+                    || track.url.is_some()
+                    || !matches!(track.kind.as_str(), "video" | "audio")
+                    || track.kind != segment.kind
+                    || extractor_reference(handle).is_err()
+                {
+                    return Err("source.permission".into());
+                }
+            }
+        }
+    }
+    if handles == 0 {
+        return Ok(false);
+    }
+    let [part] = parts.as_slice() else {
+        return Err(INVALID.into());
+    };
+    if reply.next_cursor.is_some()
+        || tracks > 64
+        || !(1..=3).contains(&part.segments.len())
+        || part.segments.iter().any(|s| {
+            !matches!(s.kind.as_str(), "audio" | "video")
+                || s.tracks.is_empty()
+                || s.tracks.iter().any(|t| t.kind != s.kind && t.kind != "subtitle")
+        })
+    {
+        return Err(INVALID.into());
+    }
+    Ok(tracks > 1)
+}
+
+/// A legacy redirect replaces one entire response. Multi-choice replies
+/// require separate negotiation and selection before any onward request.
 pub fn delegation(reply: &Response, first: bool) -> Result<Option<&Track>, String> {
     const DENIED: &str = "source.permission";
     let parts = &reply.work.parts;
