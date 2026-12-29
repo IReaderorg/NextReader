@@ -4,6 +4,14 @@ The [source platform plan](universal-sources.md) keeps these modules as compatib
 
 These checks use existing compiled Rust guests. The application ships no modules or repository locations. Run the tests on controlled inputs before interpreting a successful manifest check as broader compatibility.
 
+## SDK 0.1.2
+
+[The published package](https://crates.io/crates/omnira_source_sdk/0.1.2) matches the reviewed archive from `47c7b064` (41 files, 62,584 bytes, SHA-256 `09b56b6aaa46d293a25dd6c5a975f914f69ca556f438c66694a7bf74e33d10dc`). Formatting, strict Clippy, WASM compilation, 39 SDK tests and Cargo package verification passed. Keep the SDK version independent of ABI 1 and guest versions.
+
+Source commit `6fbd4fc4` locks the registry dependency to `=0.1.2`. Offline Cargo metadata resolved 1,442 workspace members plus 366 independent packages. The reference pair ran in isolation on both reviewed CLI builds. Test Source v3 (13 cases) and FreeWebNovel v2 (11 cases) passed on raw and optimized WASM, with unchanged case results and grants against 0.1.1. Optimized sizes were 101,431 and 156,969 bytes (+16 and +2).
+
+**Open across the source checkout** — The WASM workspace check reported 81 failing crates. The same 81 crates failed with matching compiler diagnostics on 0.1.1 when using the same repaired workspace. Native tests, formatting and strict Clippy also remain blocked in the paused provider code. All 61 packaging/tool tests and 19 dependency-impact tests passed with the locked reference pair and CineStream built offline. Full catalog validation rejected unsupported `comic` metadata and duplicate SleepyTranslations and AnimeSama IDs. Keep provider release and activation on hold. Reconcile identities with the existing installations before any metadata changes. Repeat the workspace and packaging gates before considering deployment.
+
 ## Optional media migration
 
 The [migration reference](../../../Omnira-sources/MIGRATIONS.md) and [author guide](../../../Omnira-sources/AUTHORING.md#port-a-provider-in-stages) cover the provisional SDK additions. A guest requiring `source.playback_links` v1 must also declare content and resolution v1. An online playback index is independent. Older hosts reject a required unknown feature. When it is optional, offer direct tracks on unsupported hosts and never emit a deferred server they cannot resolve. A server selection must remain scoped to the reviewed source revision and part. Do not persist temporary links as identity.
