@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../platform/platform_services.dart';
 import '../../security/security_controller.dart';
 import '../domain/library.dart';
 import 'epub_transfer_sheet.dart';
@@ -148,6 +149,7 @@ class _ImportDialogState extends State<_ImportDialog>
 
   @override
   void dispose() {
+    if (_active) unawaited(operationNotifications.clear('import'));
     WidgetsBinding.instance.removeObserver(this);
     _search.dispose();
     super.dispose();
@@ -247,9 +249,40 @@ class _ImportDialogState extends State<_ImportDialog>
   Future<void> _run() async {
     final selection = widget.selection;
     final onImported = widget.onImported;
+    final labels = mounted ? context.l10n : null;
+    if (labels != null && selection.count > 0) {
+      unawaited(
+        operationNotifications.report(
+          OperationNotice(
+            id: 'import',
+            kind: OperationKind.bookImport,
+            status: OperationStatus.running,
+            channel: labels.appHomeImportBooks,
+            title: labels.appHomeImportBooks,
+            completed: _next,
+            total: selection.count,
+          ),
+        ),
+      );
+    }
     while (_next < selection.count && _current && !_stopping) {
       if (_phase == _ImportPhase.pausing || !_interactive) {
         _working = false;
+        if (labels != null) {
+          unawaited(
+            operationNotifications.report(
+              OperationNotice(
+                id: 'import',
+                kind: OperationKind.bookImport,
+                status: OperationStatus.paused,
+                channel: labels.appHomeImportBooks,
+                title: labels.appHomeImportBooks,
+                completed: _next,
+                total: selection.count,
+              ),
+            ),
+          );
+        }
         setState(() => _phase = _ImportPhase.paused);
         return;
       }
@@ -298,6 +331,23 @@ class _ImportDialogState extends State<_ImportDialog>
             : _Outcome.saved,
       );
       setState(() => (book == null ? _failed : _saved).add(result));
+      if (labels != null) {
+        unawaited(
+          operationNotifications.report(
+            OperationNotice(
+              id: 'import',
+              kind: OperationKind.bookImport,
+              status: OperationStatus.running,
+              channel: labels.appHomeImportBooks,
+              title: labels.appHomeImportBooks,
+              detail:
+                  '${labels.formatNumber(_next)}/${labels.formatNumber(selection.count)}',
+              completed: _next,
+              total: selection.count,
+            ),
+          ),
+        );
+      }
       // Let the progress, Stop and Back controls run between short imports.
       if (_phase == _ImportPhase.running &&
           _foreground &&
@@ -319,6 +369,40 @@ class _ImportDialogState extends State<_ImportDialog>
       // error must not discard books that were already committed.
     } finally {
       _working = false;
+      if (labels != null) {
+        if (_stopping || !_current) {
+          unawaited(operationNotifications.clear('import'));
+        } else if (_saved.isEmpty && _failed.isNotEmpty) {
+          unawaited(
+            operationNotifications.report(
+              OperationNotice(
+                id: 'import',
+                kind: OperationKind.bookImport,
+                status: OperationStatus.failed,
+                channel: labels.appHomeImportBooks,
+                title: labels.appHomeImportFailed,
+              ),
+            ),
+          );
+        } else {
+          unawaited(
+            operationNotifications.report(
+              OperationNotice(
+                id: 'import',
+                kind: OperationKind.bookImport,
+                status: OperationStatus.completed,
+                channel: labels.appHomeImportBooks,
+                title: labels.appHomeImportDone,
+                detail: labels.appHomeImportSummary(
+                  labels.formatNumber(_bookIds.length),
+                  labels.formatNumber(_failed.length),
+                  labels.formatNumber(_skipped.length),
+                ),
+              ),
+            ),
+          );
+        }
+      }
       if (mounted) setState(() => _phase = _ImportPhase.done);
     }
   }

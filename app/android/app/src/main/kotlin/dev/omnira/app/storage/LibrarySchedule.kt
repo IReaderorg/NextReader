@@ -194,6 +194,13 @@ internal object LibrarySchedule {
         }
     }
 
+    fun runningLabel(context: Context): Pair<String, String>? {
+        val store = prefs(context)
+        val channel = store.getString("channel", null)?.takeIf { it.isNotBlank() } ?: return null
+        val running = store.getString("running", null)?.takeIf { it.isNotBlank() } ?: channel
+        return channel to running
+    }
+
     @Synchronized
     fun completed(context: Context, plan: LibraryPlan, id: Long, running: () -> Boolean) {
         // Keep the original worker session even when private mode has already

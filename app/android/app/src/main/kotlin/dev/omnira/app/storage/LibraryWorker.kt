@@ -92,6 +92,7 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
         if (!LibrarySchedule.active.claim(run)) return later()
         var watchingScreen = false
         var watchingNetwork = false
+        val progressNotice = OperationNotifications(context)
         try {
             plan = LibrarySchedule.admit(context, run, tags) ?: return Result.success()
             if (!LibrarySchedule.allowed(context, session)) return later()
@@ -105,6 +106,22 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
             connectivity.registerDefaultNetworkCallback(network)
             watchingNetwork = true
             deadline = SystemClock.elapsedRealtime() + 180_000L
+            if (plan.notify && DownloadNotifications(context, ::proceed).allowed()) {
+                val label = LibrarySchedule.runningLabel(context)
+                if (label != null) {
+                    progressNotice.show(
+                        id = "background_library",
+                        status = "running",
+                        channelName = label.first,
+                        title = label.second,
+                        detail = null,
+                        completed = 0,
+                        total = 0,
+                        indeterminate = true,
+                        notifyOnFinish = false,
+                    )
+                }
+            }
             while (proceed()) {
                 when (NativeDownloads.periodicSlice(
                     context.filesDir.absolutePath, plan.epoch, run, plan.wifi, device, this,
@@ -125,6 +142,7 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
         } catch (_: Exception) {
             return later()
         } finally {
+            progressNotice.clear("background_library")
             if (watchingNetwork) runCatching { manager?.unregisterNetworkCallback(network) }
             if (watchingScreen) runCatching { context.unregisterReceiver(screen) }
             LibrarySchedule.active.release(run)
