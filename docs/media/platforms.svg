@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="218" height="28" viewBox="0 0 218 28" role="img" aria-labelledby="title">
+  <title id="title">Android and Windows</title>
+  <g fill="#071839">
+    <rect width="101" height="28" rx="7"/>
+    <rect x="109" width="109" height="28" rx="7"/>
+  </g>
+  <g fill="#58e298">
+    <path d="M10 19a10 10 0 0 1 20 0Z"/>
+    <path d="m13 6 3 5m11-5-3 5" stroke="#58e298" stroke-width="1.4" stroke-linecap="round"/>
+  </g>
+  <g fill="#071839">
+    <circle cx="15.5" cy="14.5" r="1"/>
+    <circle cx="24.5" cy="14.5" r="1"/>
+  </g>
+  <path fill="#57baff" d="M121 6h7.3v7.3H121zm8.7 0h7.3v7.3h-7.3zM121 14.7h7.3V22H121zm8.7 0h7.3V22h-7.3z"/>
+  <g fill="white" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="13">
+    <text x="37" y="19">Android</text>
+    <text x="145" y="19">Windows</text>
+  </g>
+</svg>
