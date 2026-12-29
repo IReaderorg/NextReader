@@ -8,6 +8,8 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+pub mod choices;
+
 pub const ID: &str = "source.dependencies";
 pub const VERSION: u32 = 1;
 pub const MAX_REPLY_BYTES: usize = 16 * 1024;
@@ -90,9 +92,13 @@ pub fn extractor_menu(reply: &Response, first: bool) -> Result<bool, String> {
     let parts = &reply.work.parts;
     let mut tracks = 0usize;
     let mut handles = 0usize;
+    let mut invalid_direct = false;
     for segment in parts.iter().flat_map(|part| &part.segments) {
         for track in &segment.tracks {
             tracks += 1;
+            if track.deferred_key.is_none() && track.url.as_deref().is_none_or(str::is_empty) {
+                invalid_direct = true;
+            }
             if let Some(handle) = track.deferred_key.as_deref() {
                 handles += 1;
                 if !first
@@ -114,15 +120,26 @@ pub fn extractor_menu(reply: &Response, first: bool) -> Result<bool, String> {
         return Err(INVALID.into());
     };
     if reply.next_cursor.is_some()
+        || invalid_direct
         || tracks > 64
         || !(1..=3).contains(&part.segments.len())
         || part.segments.iter().any(|s| {
             !matches!(s.kind.as_str(), "audio" | "video")
-                || s.tracks.is_empty()
+                || !s.tracks.iter().any(|t| t.kind == s.kind)
                 || s.tracks.iter().any(|t| t.kind != s.kind && t.kind != "subtitle")
         })
     {
         return Err(INVALID.into());
+    }
+    // Reopened discovery must still identify each branch independently.
+    // A duplicate is ambiguous even when one of the tracks has expired.
+    let mut keys = HashSet::from([part.key.as_str()]);
+    for segment in &part.segments {
+        if !keys.insert(&segment.key)
+            || segment.tracks.iter().any(|t| t.key.is_empty() || !keys.insert(&t.key))
+        {
+            return Err(INVALID.into());
+        }
     }
     Ok(tracks > 1)
 }

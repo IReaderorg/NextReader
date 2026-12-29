@@ -10,6 +10,10 @@ pub fn by_host(origin: &str, key: &str) -> Result<String, Failure> {
     let host = origin.strip_prefix("https://").ok_or(Failure::Permission)?;
     if host.len() > 253
         || !host.contains('.')
+        || host.rsplit('.').next().is_some_and(|last| {
+            last.bytes().all(|b| b.is_ascii_digit())
+                || last.strip_prefix("0x").is_some_and(|s| s.bytes().all(|b| b.is_ascii_hexdigit()))
+        })
         || [
             ".local",
             ".internal",
@@ -60,12 +64,24 @@ pub(super) fn handoff(
     track: Track,
 ) -> Result<Page, Failure> {
     let (key, cursor) = request.extraction()?;
-    if cursor.is_some() || track.url.is_some() || track.key == "handoff" {
+    if cursor.is_some()
+        || track.url.is_some()
+        || matches!(track.key.as_str(), "handoff" | "selection")
+        || !field(&track.key, 256)
+        || !field(&track.label, 256)
+        || track.kind != edition.primary
+    {
         return Err(Failure::InvalidResponse);
     }
     let reference = track.deferred_key.as_deref().ok_or(Failure::Permission)?;
     if key.starts_with("links.v1.svc.") {
         return Err(Failure::Permission);
+    }
+    if key.starts_with("links.v1.builtin.") {
+        super::playback::provider_selection(request, edition)?;
+        if track.cast || track.download {
+            return Err(Failure::Permission);
+        }
     }
     check_reference(reference)?;
     let label = track.label.clone();
@@ -100,6 +116,47 @@ pub fn choices(
     title: &str,
     tracks: Vec<Track>,
 ) -> Result<Page, Failure> {
+    let groups = vec![("alternatives", tracks)];
+    let (count, deferred) = validate_groups(request, edition, title, &groups)?;
+    if count < 2 || deferred == 0 {
+        return Err(Failure::InvalidResponse);
+    }
+    Ok(render(request, edition, title, groups))
+}
+
+/// Negotiated features, never a grant. Use only capabilities both declared
+/// by the guest and enabled by the current host. Multiple provider editions
+/// additionally require PLAYBACK_EDITIONS, even without any handoffs.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum Routing {
+    Direct,
+    Single,
+    Choices,
+}
+
+impl Routing {
+    pub fn negotiated() -> Self {
+        use crate::capabilities::{EXTRACTOR_CHOICES, EXTRACTOR_ROUTING};
+        if !EXTRACTOR_ROUTING.supported() {
+            Self::Direct
+        } else if EXTRACTOR_CHOICES.supported() {
+            Self::Choices
+        } else {
+            Self::Single
+        }
+    }
+}
+
+fn field(text: &str, max: usize) -> bool {
+    !text.trim().is_empty() && text.len() <= max && !text.contains(char::is_control)
+}
+
+fn validate_groups(
+    request: &Request,
+    edition: super::media::Edition<'_>,
+    title: &str,
+    groups: &[(&str, Vec<Track>)],
+) -> Result<(usize, usize), Failure> {
     let (key, cursor) = request.extraction()?;
     if cursor.is_some() || key.starts_with("links.v1.svc.") {
         return Err(Failure::Permission);
@@ -108,43 +165,98 @@ pub fn choices(
     if provider {
         super::playback::provider_selection(request, edition)?;
     }
-    if !(2..=64).contains(&tracks.len())
+    if !(1..=3).contains(&groups.len())
         || !matches!(edition.primary, "video" | "audio")
-        || title.trim().is_empty() || title.len() > 512
+        || !field(title, 512)
     {
         return Err(Failure::InvalidResponse);
     }
-    let mut ids = std::collections::BTreeSet::new();
+    let mut ids = std::collections::BTreeSet::from(["selection"]);
+    let mut count = 0;
     let mut deferred = 0;
-    for track in &tracks {
-        if track.key.trim().is_empty() || track.key.len() > 256
-            || matches!(track.key.as_str(), "selection" | "alternatives")
-            || track.label.trim().is_empty() || track.label.len() > 256
-            || !ids.insert(&track.key)
+    for (group, tracks) in groups {
+        if !field(group, 256) || !ids.insert(*group) || tracks.len() > 64 - count
+            || !tracks.iter().any(|t| t.kind == edition.primary)
         {
             return Err(Failure::InvalidResponse);
         }
-        if provider && (track.cast || track.download) {
-            return Err(Failure::Permission);
-        }
-        if let Some(reference) = &track.deferred_key {
-            if track.kind != edition.primary || track.url.is_some() {
+        count += tracks.len();
+        for track in tracks {
+            if !field(&track.key, 256) || !field(&track.label, 256)
+                || !ids.insert(track.key.as_str())
+            {
                 return Err(Failure::InvalidResponse);
             }
-            check_reference(reference)?;
-            deferred += 1;
-        } else if (track.kind != edition.primary && track.kind != "subtitle")
-            || track.url.as_deref().is_none_or(|url| url.is_empty() || url.len() > 4096)
-        {
-            return Err(Failure::InvalidResponse);
+            if provider && (track.cast || track.download) {
+                return Err(Failure::Permission);
+            }
+            if let Some(reference) = &track.deferred_key {
+                if track.kind != edition.primary || track.url.is_some() || deferred == 16 {
+                    return Err(Failure::InvalidResponse);
+                }
+                check_reference(reference)?;
+                deferred += 1;
+            } else if (track.kind != edition.primary && track.kind != "subtitle")
+                || track.url.as_deref().is_none_or(|url| {
+                    !url.starts_with("https://") || url.len() > 4096
+                        || url.contains(['#', '\\']) || url.contains(char::is_whitespace)
+                        || url.contains(char::is_control)
+                })
+            {
+                return Err(Failure::InvalidResponse);
+            }
         }
     }
-    if !(1..=16).contains(&deferred) {
-        return Err(Failure::InvalidResponse);
+    Ok((count, deferred))
+}
+
+fn render(
+    request: &Request,
+    edition: super::media::Edition<'_>,
+    title: &str,
+    groups: Vec<(&str, Vec<Track>)>,
+) -> Page {
+    let segments = groups.into_iter().map(|(key, tracks)| edition.segment(key, tracks)).collect();
+    let part = edition.part("selection", title, segments);
+    edition.work(&request.work_key, title, vec![part]).into()
+}
+
+/// Build one selected episode from independently discovered renditions.
+/// Input groups are stable edition keys and their own tracks, in source order.
+/// Supply trusted Unix seconds. A partially expired menu keeps its shape so a
+/// remaining mirror never becomes an implicit redirect. Hosts without choices
+/// receive usable direct siblings only. A missing mirror is never auto-picked.
+pub fn discovered(
+    request: &Request,
+    edition: super::media::Edition<'_>,
+    title: &str,
+    mut groups: Vec<(&str, Vec<Track>)>,
+    routing: Routing,
+    now: u64,
+) -> Result<Page, Failure> {
+    let (count, deferred) = validate_groups(request, edition, title, &groups)?;
+    let live = |track: &Track| track.expires_at.is_none_or(|until| until > now);
+    let primary = |track: &Track| track.kind == edition.primary && live(track);
+    if !groups.iter().any(|(_, tracks)| tracks.iter().any(primary)) {
+        return Err(Failure::Expired);
     }
-    let segment = edition.segment("alternatives", tracks);
-    let part = edition.part("selection", title, vec![segment]);
-    Ok(edition.work(key, title, vec![part]).into())
+    if count == 1 && deferred == 1 {
+        if routing == Routing::Direct {
+            return Err(Failure::Unsupported);
+        }
+        let track = groups[0].1.pop().ok_or(Failure::InvalidResponse)?;
+        return handoff(request, edition, track);
+    }
+    if deferred == 0 || routing != Routing::Choices {
+        for (_, tracks) in &mut groups {
+            tracks.retain(|track| track.deferred_key.is_none() && live(track));
+        }
+        groups.retain(|(_, tracks)| tracks.iter().any(primary));
+        if groups.is_empty() {
+            return Err(Failure::Unsupported);
+        }
+    }
+    Ok(render(request, edition, title, groups))
 }
 
 /// Call inside content for an offline extractor or resolve for an approved

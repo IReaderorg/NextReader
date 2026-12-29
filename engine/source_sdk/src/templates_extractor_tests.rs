@@ -65,3 +65,80 @@ fn forwarding_is_explicit_and_does_not_change_terminal_response_helpers() {
     };
     assert!(delegate(&later, track()).is_err());
 }
+
+#[test]
+fn partial_discovery_never_promotes_a_remaining_mirror_to_a_redirect() {
+    use super::{Routing, discovered};
+    use crate::templates::media::Edition;
+
+    let req = Request { work_key: "season_2_episode_3".into(), ..Default::default() };
+    let make = || {
+        let mut gone = Track::file("old", "video", "Old", "https://cdn.example.test/old".into());
+        gone.expires_at = Some(50);
+        let next = Track::extracted("next", "video", "Mirror", "demo.next", "part3")
+            .expect("route");
+        vec![("original", vec![gone, next])]
+    };
+    let result = discovered(&req, Edition::video(), "Third", make(), Routing::Choices, 50)
+        .expect("preserve menu for host expiry checks");
+    assert_eq!(result.work.parts[0].segments[0].tracks.len(), 2);
+    for mode in [Routing::Direct, Routing::Single] {
+        assert!(matches!(
+            discovered(&req, Edition::video(), "Third", make(), mode, 50),
+            Err(Failure::Unsupported)
+        ));
+    }
+}
+
+#[test]
+fn legacy_fallback_keeps_only_direct_siblings_and_their_own_captions() {
+    use super::{Routing, discovered};
+    use crate::templates::media::Edition;
+
+    let request = Request { work_key: "links.v1.builtin.demo.s1e2".into(), ..Default::default() };
+    let next = Track::extracted("server", "video", "Mirror", "demo.two", "s1e2")
+        .expect("route");
+    let own = Track::file("original", "video", "Direct", "https://cdn.example.test/a".into());
+    let orphan = Track::file("unused", "subtitle", "Unused", "https://cdn.example.test/u".into());
+    let sub = Track::file("caption", "subtitle", "Caption", "https://cdn.example.test/c".into());
+    let page = discovered(
+        &request, Edition::series(), "Two",
+        vec![("dub", vec![next, orphan]), ("sub", vec![own, sub])],
+        Routing::Single, 100,
+    ).expect("direct fallback");
+    let segments = &page.work.parts[0].segments;
+    assert_eq!(segments.len(), 1);
+    assert_eq!(segments[0].key, "sub");
+    assert_eq!(segments[0].tracks[1].key, "caption");
+    assert!(segments[0].tracks.iter().all(|row| row.deferred_key.is_none()));
+}
+
+#[test]
+fn discovery_rejects_ambiguous_groups_and_unapproved_authority() {
+    use super::{Routing, discovered};
+    use crate::templates::media::Edition;
+
+    let req = Request { work_key: "links.v1.builtin.demo.s1e2".into(), ..Default::default() };
+    let target = || Track::extracted("server", "video", "Mirror", "demo.two", "s1e2")
+        .expect("target");
+    let mut changed = target();
+    changed.download = true;
+    assert!(matches!(
+        discovered(&req, Edition::series(), "Two", vec![("group", vec![changed])], Routing::Single, 10),
+        Err(Failure::Permission)
+    ));
+    assert!(discovered(
+        &req, Edition::series(), "Two",
+        vec![("one", vec![target()]), ("two", vec![target()])],
+        Routing::Choices, 10,
+    ).is_err());
+    let mut old = target();
+    old.expires_at = Some(10);
+    assert!(matches!(
+        discovered(&req, Edition::series(), "Two", vec![("dub", vec![old])], Routing::Choices, 10),
+        Err(Failure::Expired)
+    ));
+    for authority in ["https://0x7f.0.0.1", "https://example.123", "https://0x7f000001"] {
+        assert!(by_host(authority, "id").is_err());
+    }
+}
