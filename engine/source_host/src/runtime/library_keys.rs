@@ -100,7 +100,7 @@ mod tests {
                 has_next_page: false,
             },
         };
-        project(&mut page, origin).unwrap();
+        project(&mut page, origin).expect("project illustrated keys");
         let SourceResponse::BookPage { page } = page else {
             unreachable!()
         };

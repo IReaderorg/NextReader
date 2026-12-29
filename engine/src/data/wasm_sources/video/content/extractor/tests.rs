@@ -455,7 +455,7 @@ fn one_part_keeps_direct_and_independent_online_mirrors_without_sharing_approval
 #[test]
 fn selected_movie_keeps_public_cdn_and_captions_scoped_to_the_ticket() {
     let (root, _reset) = offline_profile();
-    let dir = root.path().to_str().unwrap();
+    let dir = root.path().to_str().expect("profile");
     let owner = catalog(dir, "extract/host/relay.example.test/input");
     let tracks = json!([
         {"key":"main","kind":"video","label":"1080p","url":format!("{MEDIA}/film.mp4"),"seekable":true},
@@ -464,8 +464,8 @@ fn selected_movie_keeps_public_cdn_and_captions_scoped_to_the_ticket() {
     fixture_installer(dir, 1)(RELAY, LINK, "input", ONLINE, tracks);
     let id = server(dir, &owner);
     let plan = video::resolver::review(dir, &owner, BOOK, &id)
-        .unwrap()
-        .unwrap();
+        .expect("resolver review")
+        .expect("review plan");
     assert_eq!(plan.origins, [LINK]);
     let choices = video::resolver::fetch(
         dir,
@@ -480,7 +480,7 @@ fn selected_movie_keeps_public_cdn_and_captions_scoped_to_the_ticket() {
         true,
     )
     .expect("public renditions");
-    let ticket = video::select(dir, &owner, BOOK, &choices.choices[0].id).unwrap();
+    let ticket = video::select(dir, &owner, BOOK, &choices.choices[0].id).expect("playback ticket");
     assert_eq!(ticket.choice.url, format!("{MEDIA}/film.mp4"));
     assert_eq!(ticket.subtitles(), 1);
     assert_eq!(ticket.policy().approved_origins, [MEDIA]);
@@ -489,18 +489,26 @@ fn selected_movie_keeps_public_cdn_and_captions_scoped_to_the_ticket() {
         "https://mirror.example.test/film.mp4",
     ] {
         ticket
-            .media_origin(&url::Url::parse(raw).unwrap(), true)
+            .media_origin(&url::Url::parse(raw).expect("public media url"), true)
             .expect("no extra prompt");
     }
-    assert!(ticket.pending_redirect().unwrap().is_none());
     assert!(
         ticket
-            .media_origin(&url::Url::parse("https://127.0.0.1/private").unwrap(), true)
+            .pending_redirect()
+            .expect("pending redirect")
+            .is_none()
+    );
+    assert!(
+        ticket
+            .media_origin(
+                &url::Url::parse("https://127.0.0.1/private").expect("private media url"),
+                true
+            )
             .is_err()
     );
     assert!(!ticket.destination_allowed());
     assert!(ticket.offline_identity(dir).is_err());
-    set_source_enabled(dir, RELAY, false).unwrap();
+    set_source_enabled(dir, RELAY, false).expect("disable relay");
     assert!(!ticket.still_allowed());
 }
 
