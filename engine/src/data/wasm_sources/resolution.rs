@@ -63,6 +63,7 @@ pub(super) struct Grant {
     digest: String,
     primary: String,
     playback: Playback,
+    extractor: Option<Box<extractor::Scope>>,
 }
 
 // The host starts a relative timer at invocation. Charge registry, manifest
@@ -143,6 +144,7 @@ impl Grant {
             digest: row.sha256,
             primary: primary.clone(),
             playback: Playback::Disabled,
+            extractor: None,
             policy: NetworkPolicy::strict(row.approved_origins),
             revision,
         })
@@ -221,6 +223,9 @@ impl Grant {
     }
 
     pub fn playback_session(&self) -> Option<&PlaybackSession> {
+        if let Some(scope) = &self.extractor {
+            return scope.session.get();
+        }
         match &self.playback {
             Playback::Provider { session, .. } => session.get(),
             Playback::Media(session) => session.as_ref(),
@@ -231,6 +236,9 @@ impl Grant {
     /// The resolver cache is keyed by profile, approval, provider, installation
     /// revision and exact choice. Never rebuild a cookie jar from guest data.
     pub fn restore_playback(&self, saved: Option<PlaybackSession>) -> Result<(), String> {
+        if let Some(scope) = &self.extractor {
+            return scope.restore(self, saved.ok_or("video.expired")?);
+        }
         match (&self.playback, saved) {
             (
                 Playback::Provider {
@@ -342,6 +350,7 @@ impl Grant {
             digest: self.digest.clone(),
             primary: self.primary.clone(),
             playback,
+            extractor: None,
         }))
     }
 
@@ -402,6 +411,12 @@ impl Grant {
         let started = Instant::now();
         cap_resolution(&mut ctx, deadline, started)?;
         let result = match (&self.playback, playback_index) {
+            (_, None) if self.extractor.is_some() => {
+                let scope = self.extractor.as_ref().ok_or(DENIED)?;
+                let session = scope.session_for(self, &request.work_key)?;
+                cap_resolution(&mut ctx, deadline, Instant::now())?;
+                runtime.resolve_playback_extractor(wasm, request, &ctx, session)
+            }
             (Playback::Index { services, switches, .. }, Some(snapshot)) => {
                 ctx.settings.clone_from(switches);
                 let names: Vec<_> = services
@@ -735,7 +750,7 @@ impl Extraction {
 
     fn checked(
         owner: &Grant,
-        grant: Grant,
+        mut grant: Grant,
         wasm: Vec<u8>,
         key: String,
         registration: Option<(u32, omnira_source_host::dependencies::ExtractorTarget<'_>)>,
@@ -761,9 +776,21 @@ impl Extraction {
             if review.manifest.version != version {
                 return Err(STALE.into());
             }
-            if let omnira_source_host::dependencies::ExtractorTarget::Origin(site) = target {
-                approve_manifest_origins(&review.manifest.base_urls, &[site])
-                    .map_err(|_| DENIED)?;
+            let origin = match target {
+                omnira_source_host::dependencies::ExtractorTarget::Origin(site) => {
+                    approve_manifest_origins(&review.manifest.base_urls, std::slice::from_ref(&site))
+                        .map_err(|_| DENIED)?;
+                    site
+                }
+                omnira_source_host::dependencies::ExtractorTarget::Id(_) => grant.primary.clone(),
+            };
+            if features.enabled.iter().any(|feature| {
+                feature.id == omnira_source_host::capabilities::EXTRACTOR_CONTEXT
+                    && feature.version == 1
+            }) {
+                let cookies = features.enabled.iter()
+                    .any(|entry| entry.id == "host.http.cookies" && entry.version == 1);
+                grant.extractor = Some(Box::new(extractor::Scope::new(&key, origin, cookies)));
             }
         }
         owner.current()?;

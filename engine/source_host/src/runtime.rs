@@ -1033,6 +1033,21 @@ impl WasmSourceHost {
         self.resolve_selected(wasm, request, ctx, true, None, None)
     }
 
+    /// Resolve one registered extractor under its own temporary context.
+    /// The catalog's jar, service grants and actor settings are unavailable.
+    pub fn resolve_playback_extractor(
+        &self,
+        wasm: &[u8],
+        request: &content::Request,
+        ctx: &SourceContext,
+        session: &PlaybackSession,
+    ) -> Result<content::Response, String> {
+        if request.part_key.is_some() || request.asset_key.is_some() {
+            return Err("source.permission".into());
+        }
+        self.resolve_selected(wasm, request, ctx, false, None, Some(session))
+    }
+
     /// Resolve a catalog or one server under a separate, reader-approved
     /// service grant. The caller pins the installation and service revision.
     pub fn resolve_playback_service(
@@ -1173,6 +1188,40 @@ impl WasmSourceHost {
             ctx.settings = schema.playback_switches(index_settings);
         }
         let response_policy = ctx.policy.clone();
+        let extractor_session = session.filter(|_| access.is_none());
+        if extractor_session.is_none() && features.enabled.iter().any(|feature| {
+            feature.id == crate::capabilities::EXTRACTOR_CONTEXT && feature.required
+        }) {
+            // An older direct caller cannot substitute anonymous content for
+            // an extractor which requires an active scoped invocation.
+            return Err("source.permission".into());
+        }
+        if let Some(scoped) = extractor_session {
+            if !features.extractor_only()
+                || !enabled(crate::capabilities::EXTRACTOR_CONTEXT)
+                || ctx.policy.allow_loopback
+                || !lookup.selected_extractor()
+                || scoped.has_exchange()
+                || scoped.temporary_cookies() != enabled("host.http.cookies")
+            {
+                return Err("source.permission".into());
+            }
+            let origin = ctx.policy.approved_origins.iter().find(|site| {
+                scoped.authorizes_extractor(id, &digest, &request.work_key, site)
+            }).cloned().ok_or("source.permission")?;
+            // A reviewed CDN may occur in the response, but cannot receive
+            // the selected service key, cookie or private request headers.
+            ctx.policy = NetworkPolicy::strict(vec![origin]);
+            ctx.limits.max_requests = ctx.limits.max_requests.min(2);
+            ctx.limits.max_redirects = 0;
+            resolver.transport = playback::provider(
+                Arc::clone(&resolver.transport),
+                &ctx.policy,
+                Arc::clone(&ctx.cancelled),
+                Some(scoped.clone()),
+                false,
+            )?;
+        }
         if let Some(access) = access {
             if !enabled(crate::capabilities::PLAYBACK_SERVICES) || features.extractor_only() {
                 return Err("source.unsupported".into());
@@ -1282,7 +1331,7 @@ impl WasmSourceHost {
         } else {
             None
         };
-        let bytes = if provider {
+        let bytes = if provider || extractor_session.is_some() {
             // Schema defaults and aliases must not replace a reviewed title
             // or introduce unreviewed settings into this isolated invocation.
             resolver.invoke(

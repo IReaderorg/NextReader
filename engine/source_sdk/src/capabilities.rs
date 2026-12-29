@@ -98,6 +98,11 @@ pub const EXTRACTOR_ROUTING: Feature = Feature::new("host.extractor_routing", 1)
 /// Selected provider or extractor may offer several independently reviewed
 /// references alongside direct tracks. Requires EXTRACTOR_ROUTING v1.
 pub const EXTRACTOR_CHOICES: Feature = Feature::new("host.extractor_choices", 1);
+/// Selected, online, extractor-only GETs can retain a same-origin context.
+/// The host supplies a site referrer only after a successful request. Declaring
+/// host.http.cookies additionally requires that installation's cookie grant.
+/// No catalog or other extractor credentials ever enter this session.
+pub const EXTRACTOR_CONTEXT: Feature = Feature::new("host.extractor_context", 1);
 pub const EXTRACTOR_ONLY: Feature =
     Feature::new(crate::content::EXTRACTOR_ONLY_ID, crate::content::VERSION);
 pub const DISCOVERY: Feature = Feature::new(crate::discovery::ID, crate::discovery::VERSION);

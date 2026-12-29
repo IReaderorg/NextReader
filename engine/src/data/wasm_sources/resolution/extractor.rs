@@ -5,8 +5,66 @@ use super::{
     map_installed, source_guard,
 };
 use omnira_source_host::{dependencies::extractor_reference, repository::InstalledWasmSource};
-use std::sync::{Arc, atomic::AtomicBool};
+use omnira_source_host::runtime::PlaybackSession;
+use std::sync::{Arc, OnceLock, atomic::AtomicBool};
 use std::time::Instant;
+
+/// One selected opaque key has one bounded, host-only context. A delegated
+/// parent is retained for revocation but never supplies request credentials.
+pub(super) struct Scope {
+    handle: String,
+    site: String,
+    cookies: bool,
+    pub(super) session: OnceLock<PlaybackSession>,
+}
+
+impl Scope {
+    pub(super) fn new(key: &str, site: String, cookies: bool) -> Self {
+        Self {
+            handle: key.to_owned(),
+            site,
+            cookies,
+            session: OnceLock::new(),
+        }
+    }
+
+    pub(super) fn restore(&self, grant: &Grant, saved: PlaybackSession) -> Result<(), String> {
+        if !saved.authorizes_extractor(&grant.source_id, &grant.digest, &self.handle, &self.site) {
+            return Err("video.expired".into());
+        }
+        // Two consecutive cursor pages must belong to the same live jar.
+        let existing = self.session.get_or_init(|| saved.clone());
+        if !existing.same_session(&saved) {
+            return Err("video.expired".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn session_for(&self, grant: &Grant, key: &str) -> Result<&PlaybackSession, String> {
+        use super::super::access::{PlaybackPermission, playback_approval};
+        if key != self.handle || !grant.policy.approved_origins.contains(&self.site) {
+            return Err(DENIED.into());
+        }
+        if self.session.get().is_none() {
+            let consent = if self.cookies {
+                Some(playback_approval(
+                    &grant.profile,
+                    &grant.source_id,
+                    &grant.digest,
+                    &self.site,
+                    PlaybackPermission::TemporaryCookies,
+                ).ok_or(DENIED)?)
+            } else {
+                None
+            };
+            let fresh = PlaybackSession::extractor(
+                &grant.source_id, &grant.digest, key, &self.site, consent,
+            )?;
+            self.session.set(fresh).map_err(|_| super::STALE)?;
+        }
+        self.session.get().filter(|s| s.active()).ok_or_else(|| "video.expired".to_owned())
+    }
+}
 
 impl Grant {
     pub fn extractor_origins(&self) -> Result<std::collections::HashSet<String>, String> {

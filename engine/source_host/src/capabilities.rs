@@ -14,6 +14,7 @@ pub const PLAYBACK_SERVICES: &str = "source.playback_services";
 pub const PLAYBACK_PROVIDERS: &str = "source.playback_providers";
 pub const EXTRACTOR_ROUTING: &str = "host.extractor_routing";
 pub const EXTRACTOR_CHOICES: &str = "host.extractor_choices";
+pub const EXTRACTOR_CONTEXT: &str = "host.extractor_context";
 pub const PLAYBACK_CONTEXT: &str = "host.playback_context";
 /// Selected, bounded same-origin GET sequences. Never enables a new origin.
 pub const PLAYBACK_STEPS: &str = "host.playback_steps";
@@ -69,6 +70,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     (PLAYBACK_EXCHANGE, 1),
     (EXTRACTOR_ROUTING, 1),
     (EXTRACTOR_CHOICES, 1),
+    (EXTRACTOR_CONTEXT, 1),
     (crate::storyboard::ID, crate::storyboard::VERSION),
     ("source.filters", 1),
     (crate::broadcast::ID, crate::broadcast::VERSION),
@@ -128,6 +130,10 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
         (PLAYBACK_CONTEXT | PLAYBACK_STEPS, 1) => &[(PLAYBACK_PROVIDERS, 1)],
         (PLAYBACK_EDITIONS, 1) => &[(PLAYBACK_STEPS, 1)],
         (EXTRACTOR_CHOICES, 1) => &[(EXTRACTOR_ROUTING, 1)],
+        (EXTRACTOR_CONTEXT, 1) => &[
+            (crate::content::EXTRACTOR_ONLY_ID, 1),
+            (crate::content::RESOLVE_ID, 1),
+        ],
         (PLAYBACK_EXCHANGE, 1) => &[
             (PLAYBACK_CONTEXT, 1),
             ("host.http.write", 1),

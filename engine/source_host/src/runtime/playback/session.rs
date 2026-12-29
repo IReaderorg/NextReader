@@ -18,6 +18,7 @@ type Consent = Arc<dyn Fn() -> bool + Send + Sync>;
 pub struct PlaybackSession(Arc<Session>);
 
 struct Session {
+    extractor: bool,
     source: String,
     digest: String,
     handle: String,
@@ -38,9 +39,42 @@ impl PlaybackSession {
         options: PlaybackContext,
         cookie_consent: Option<Consent>,
     ) -> Result<Self, String> {
+        if playback_provider_key(handle).is_none() {
+            return Err(DENIED.into());
+        }
+        Self::open(source, digest, handle, origin, options, cookie_consent, false)
+    }
+
+    /// Start a new empty jar, never a view of the caller's or account's jar.
+    pub fn extractor(
+        source: &str,
+        digest: &str,
+        handle: &str,
+        origin: &str,
+        cookie_consent: Option<Consent>,
+    ) -> Result<Self, String> {
+        if !crate::content::valid_extractor_key(handle) {
+            return Err(DENIED.into());
+        }
+        let options = PlaybackContext {
+            temporary_cookies: cookie_consent.is_some(),
+            same_origin_referrer: true,
+            ..Default::default()
+        };
+        Self::open(source, digest, handle, origin, options, cookie_consent, true)
+    }
+
+    fn open(
+        source: &str,
+        digest: &str,
+        handle: &str,
+        origin: &str,
+        options: PlaybackContext,
+        cookie_consent: Option<Consent>,
+        extractor: bool,
+    ) -> Result<Self, String> {
         let site = validate_public_https_url(origin).map_err(|_| DENIED)?;
-        if playback_provider_key(handle).is_none()
-            || NetworkPolicy::reviewable_origin(&site).as_deref() != Ok(origin)
+        if NetworkPolicy::reviewable_origin(&site).as_deref() != Ok(origin)
             || options.temporary_cookies != cookie_consent.is_some()
             || cookie_consent.as_ref().is_some_and(|grant| !grant())
             || !options.valid()
@@ -48,6 +82,7 @@ impl PlaybackSession {
             return Err(DENIED.into());
         }
         Ok(Self(Arc::new(Session {
+            extractor,
             source: source.into(),
             digest: digest.into(),
             handle: handle.into(),
@@ -68,7 +103,8 @@ impl PlaybackSession {
         approved: Consent,
     ) -> Result<Self, String> {
         let state = Arc::get_mut(&mut self.0).ok_or(DENIED)?;
-        if state.received.load(Ordering::Acquire)
+        if state.extractor
+            || state.received.load(Ordering::Acquire)
             || state.options.temporary_cookies
             || state.exchange.is_some()
             || !paths.valid()
@@ -96,6 +132,24 @@ impl PlaybackSession {
         handle: &str,
         origin: &str,
     ) -> bool {
+        !self.0.extractor && self.matches(source, digest, handle, origin)
+    }
+
+    pub fn authorizes_extractor(
+        &self,
+        source: &str,
+        digest: &str,
+        handle: &str,
+        origin: &str,
+    ) -> bool {
+        self.0.extractor && self.matches(source, digest, handle, origin)
+    }
+
+    pub fn same_session(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
+    fn matches(&self, source: &str, digest: &str, handle: &str, origin: &str) -> bool {
         let s = &self.0;
         s.source == source
             && s.digest == digest
@@ -239,6 +293,40 @@ mod tests {
 
     const SITE: &str = "https://resolver.example.org";
     const KEY: &str = "links.v1.builtin.example.movie.test";
+
+    #[test]
+    fn extractor_context_belongs_to_one_installed_service_and_one_opaque_key() {
+        let active = Arc::new(AtomicBool::new(true));
+        let new_session = || {
+            let allowed = Arc::clone(&active);
+            PlaybackSession::extractor(
+                "example", "fixture", "episode-7", SITE,
+                Some(Arc::new(move || allowed.load(Ordering::Acquire))),
+            ).expect("explicit service consent")
+        };
+        let first = new_session();
+        let other = new_session();
+        let site = Url::parse(&format!("{SITE}/lookup")).expect("service");
+        let media = Url::parse(&format!("{SITE}/video/segment")).expect("media");
+        let foreign = Url::parse("https://other.example.org/file").expect("foreign");
+        assert!(first.authorizes_extractor("example", "fixture", "episode-7", SITE));
+        assert!(!first.authorizes_extractor("example", "fixture", "episode-8", SITE));
+        assert!(!first.authorizes_extractor("another", "fixture", "episode-7", SITE));
+        assert!(!first.authorizes("example", "fixture", "episode-7", SITE));
+        assert!(first.same_session(&first.clone()));
+        assert!(!first.same_session(&other));
+        assert!(first.lookup_headers(&site, &[]).unwrap().is_empty());
+        first.received(&site, ["lease=fixture; Secure; Path=/video"]).unwrap();
+        let headers = first.media_headers(&media).unwrap();
+        assert!(headers.contains(&("Referer".into(), format!("{SITE}/"))));
+        assert!(headers.contains(&("Cookie".into(), "lease=fixture".into())));
+        assert!(other.media_headers(&media).unwrap().is_empty());
+        assert!(first.media_headers(&foreign).unwrap().is_empty());
+        assert!(first.lookup_headers(&foreign, &[]).is_err());
+        active.store(false, Ordering::Release);
+        assert!(!first.authorizes_extractor("example", "fixture", "episode-7", SITE));
+        assert!(first.media_headers(&media).is_err());
+    }
 
     #[test]
     fn header_policy_is_tied_to_the_actual_selection_and_active_grant() {
