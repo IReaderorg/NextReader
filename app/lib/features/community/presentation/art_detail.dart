@@ -64,6 +64,7 @@ class _ArtDetailState extends State<_ArtDetail> {
   bool _saving = false;
   bool _loading = false;
   bool _detail = false;
+  String? _approvedDetailUrl;
   Uint8List? _image;
   SecurityController? _security;
   int? _session;
@@ -118,6 +119,7 @@ class _ArtDetailState extends State<_ArtDetail> {
       _session = security?.coverSession;
       _artRevision = security?.artRevision;
       _revision++;
+      _approvedDetailUrl = null;
       _dismissDialog();
       _loading = false;
       _replace(null, private: true);
@@ -165,18 +167,26 @@ class _ArtDetailState extends State<_ArtDetail> {
       return;
     }
     if (details != null) {
-      final s = context.l10n;
-      if (_host.isEmpty) return;
-      final approved = await confirmReaderAction(
-        context,
-        s.artDetailLoad,
-        s.artDetailApproval(_host),
-        action: s.artDetailLoad,
-        onRoute: (route) => _dialog = route,
-      );
-      _dialog = null;
-      if (!approved || !_visible(revision) || _security?.hideArtwork == true) {
-        return;
+      if (_host.isEmpty || _dialog != null) return;
+      final url = _url;
+      if (_approvedDetailUrl != url) {
+        final s = context.l10n;
+        final approved = await confirmReaderAction(
+          context,
+          s.artDetailLoad,
+          s.artDetailApproval(_host),
+          action: s.artDetailLoad,
+          onRoute: (route) => _dialog = route,
+        );
+        if (_revision == revision) _dialog = null;
+        if (!approved ||
+            !_visible(revision) ||
+            _security?.hideArtwork == true ||
+            url != _url) {
+          return;
+        }
+        // A retry of this image in the same privacy session needs no new prompt.
+        _approvedDetailUrl = url;
       }
     }
     setState(() => _loading = true);

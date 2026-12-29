@@ -154,7 +154,7 @@ Future<_IllustratedBook?> _loadIllustrations(
       !entry.enabled ||
       entry.source.sha256.isEmpty ||
       (expected != null && !identical(entry.source, expected)) ||
-      book.url.origin != entry.source.base.origin) {
+      !entry.source.sameOrigin(book.url)) {
     return null;
   }
   if (canOpenChapter &&

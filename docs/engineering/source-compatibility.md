@@ -14,7 +14,9 @@ The [repair build](https://github.com/IReaderorg/Omnira-sources/actions/runs/525
 
 All 172 earlier IDs stayed in the root. CineStream advanced from 7 to 9. The other 171 packages changed bytes without a version increase. Preserve digest checks and require a fresh reviewed install for a conflicting version. Future updates must increment the version when the artifact changes. Packaging evidence covers no live reading or playback.
 
-Discovery commit `66f11504` pins each compact child by relative path, length and digest. Merge `46d507a7` includes incremental publication from `8aedd9da`. All 91 local packaging and impact tests passed with compiled fixtures. A disposable full-size layout selected all 1,659 modules initially, then selected the two reference guests again and reused 1,657. Corrupting a child artifact selected it for rebuild. See the [combined workflow](https://github.com/IReaderorg/Omnira-sources/actions/runs/52537179692) for the actual release build.
+Discovery commit `66f11504` pins each compact child by relative path, length and digest. Merge `46d507a7` includes incremental publication from `8aedd9da`. All 91 local packaging and impact tests passed with compiled fixtures. A disposable full-size layout selected all 1,659 modules initially, then selected the two reference guests again and reused 1,657. Corrupting a child artifact selected it for rebuild.
+
+All 12 jobs in the [combined workflow](https://github.com/IReaderorg/Omnira-sources/actions/runs/52537179692) passed. The [published repository](https://github.com/IReaderorg/Omnira-sources/tree/16ab865e86a1abc2a79c6d36541e7a3b65fd0a74) contains 423 root sources and 376, 441 and 443 in the English, Asian and world manga indexes. Reading the published bytes confirmed all three child lengths and SHA-256 digests, 1,683 unique IDs and a 1,659-package build manifest bound to `46d507a7`. No live playback was tested for this change.
 
 ## Optional media migration
 

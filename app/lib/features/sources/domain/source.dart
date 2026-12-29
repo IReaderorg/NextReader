@@ -231,6 +231,15 @@ class Source {
   List<String> get effectiveOrigins =>
       origins.isNotEmpty ? origins : [base.origin];
 
+  /// True only when both [base] and [url] are `http`/`https` URIs with a host
+  /// and matching origin. Never throws [StateError] on relative or non-HTTP URIs.
+  bool sameOrigin(Uri url) =>
+      (base.isScheme('http') || base.isScheme('https')) &&
+      base.host.isNotEmpty &&
+      (url.isScheme('http') || url.isScheme('https')) &&
+      url.host.isNotEmpty &&
+      url.origin == base.origin;
+
   /// The installed origin is the only entry point for a manual visit. Error
   /// text, titles, links and the path or query of a book cannot set this URL.
   Uri? get website {

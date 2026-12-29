@@ -287,6 +287,21 @@ class _RotatingPictures extends _OnlinePictures implements IllustratedLookup {
   final plans = <String>[];
 
   @override
+  Future<Uint8List> illustratedImage(
+    Source source,
+    Uri book,
+    String chapter,
+    String page, {
+    required List<String> approvedOrigins,
+    required bool Function() approved,
+  }) async {
+    reads.add(chapter);
+    expect(approvedOrigins, [plans.length == 1 ? first.origin : origin]);
+    expect(approved(), isTrue);
+    return Uint8List.fromList(_png);
+  }
+
+  @override
   Future<IllustratedIndex> illustratedIndex(Source source, Uri book) async => (
     chapters: const <IllustratedChapter>[],
     origins: source.origins,
@@ -338,7 +353,7 @@ class _RotatingPictures extends _OnlinePictures implements IllustratedLookup {
 
 void main() {
   testWidgets(
-    'late approval cannot authorize a changed host for the same chapter',
+    'online illustrated index loads chapters and images directly without website approval prompts',
     (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final backend = _RotatingPictures();
@@ -367,26 +382,19 @@ void main() {
       await tester.pumpAndSettle();
       final s = tester.element(find.byType(SourceIllustratedAction)).l10n;
       await tapVisible(tester, find.text(s.imageReaderOnline));
-      await tapVisible(tester, find.text(s.imageReaderLoadChapters));
-      final approve = find.widgetWithText(FilledButton, s.approve);
-      expect(find.text(backend.first.origin), findsOneWidget);
-      final lateApproval = tester.widget<FilledButton>(approve).onPressed!;
+      expect(find.text(s.imageReaderLoadChapters), findsNothing);
+      expect(find.widgetWithText(FilledButton, s.approve), findsNothing);
+      expect(backend.plans, ['a']);
+      expect(backend.reads, ['a']);
+      expect(bookImages(), findsOneWidget);
 
       for (final title in ['Dos', 'Uno']) {
         await tapVisible(tester, find.byTooltip(s.chapters));
         await tapVisible(tester, find.text(title));
       }
+      expect(find.widgetWithText(FilledButton, s.approve), findsNothing);
       expect(backend.plans, ['a', 'b', 'a']);
-      expect(find.text(backend.first.origin), findsNothing);
-      expect(find.text(backend.origin), findsOneWidget);
-      lateApproval();
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 150));
-      expect(backend.reads, isEmpty);
-      expect(find.text(backend.origin), findsOneWidget);
-      await tapVisible(tester, approve);
-      await tester.pumpAndSettle();
-      expect(backend.reads, ['a']);
+      expect(backend.reads, ['a', 'b', 'a']);
       expect(bookImages(), findsOneWidget);
     },
   );
@@ -394,8 +402,8 @@ void main() {
   for (final temporary in [true, false]) {
     testWidgets(
       temporary
-          ? 'a repeated chapter-only image host needs fresh approval'
-          : 'only a foreground approval carries over for an installed host',
+          ? 'chapter-only image hosts load directly across chapters without approval prompts'
+          : 'installed image hosts load directly across chapters without approval prompts',
       (tester) async {
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
@@ -429,24 +437,7 @@ void main() {
         await tester.pumpAndSettle();
         final s = tester.element(find.byType(SourceIllustratedAction)).l10n;
         await tapVisible(tester, find.text(s.imageReaderOnline));
-        final approve = find.widgetWithText(FilledButton, s.approve);
-        expect(find.text(origin), findsOneWidget);
-        expect(backend.reads, isEmpty);
-        final first = tester.widget<FilledButton>(approve).onPressed!;
-        if (!temporary) {
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.inactive,
-          );
-          first();
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.resumed,
-          );
-          await tester.pumpAndSettle();
-          expect(approve, findsOneWidget);
-          expect(backend.reads, isEmpty);
-        }
-        await tapVisible(tester, approve);
-        await tester.pumpAndSettle();
+        expect(find.widgetWithText(FilledButton, s.approve), findsNothing);
         expect(backend.reads, ['a']);
         _viewer(tester).onAction(ReadingAction.controls);
         await tester.pumpAndSettle();
@@ -460,14 +451,7 @@ void main() {
         expect(backend.reads, ['a']);
         loading.complete();
         await tester.pumpAndSettle();
-        if (temporary) {
-          first();
-          await tester.pumpAndSettle();
-          expect(find.text(origin), findsOneWidget);
-          expect(backend.reads, ['a']);
-          await tapVisible(tester, approve);
-        }
-        await tester.pumpAndSettle();
+        expect(find.widgetWithText(FilledButton, s.approve), findsNothing);
         expect(backend.reads, ['a', 'b']);
         expect(find.byType(AppBar), findsNothing);
       },

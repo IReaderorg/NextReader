@@ -54,6 +54,11 @@ void main() {
     expect(fixture.queries, [title]);
     expect(fixture.generalLoads, 0);
     expect(find.text(s.communityNoArt), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await pressCommunity(tester, find.text(s.artGalleryTitleSearch));
+    expect(find.text(s.artGalleryTitleConsent(title)), findsNothing);
+    expect(fixture.queries, [title, title]);
   });
 
   testWidgets('forgetting an entry only affects the local recent list', (

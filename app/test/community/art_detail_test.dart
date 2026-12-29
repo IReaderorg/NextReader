@@ -27,6 +27,7 @@ class _Gallery extends CommunityFixture
   final saves = <Uint8List>[];
   bool? changed;
   bool rejectLike = false;
+  bool emptyImage = false;
   bool liked = false;
   final image = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -39,7 +40,7 @@ class _Gallery extends CommunityFixture
     required bool approved,
   }) async {
     requests.add((artId, approvedUrl, approved));
-    return image;
+    return emptyImage ? Uint8List(0) : image;
   }
 
   @override
@@ -130,6 +131,28 @@ void main() {
       expect(gallery.requests, hasLength(1));
     },
   );
+
+  testWidgets('retry reuses approval for the same image in this view', (
+    tester,
+  ) async {
+    final gallery = _Gallery()..emptyImage = true;
+    final s = await _open(tester, gallery);
+    await pressCommunity(tester, find.text(s.artDetailLoad));
+    await pressCommunity(
+      tester,
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(gallery.requests, hasLength(1));
+    expect(find.text(s.artDetailSave), findsNothing);
+    gallery.emptyImage = false;
+    await pressCommunity(tester, find.text(s.artDetailLoad));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(gallery.requests, List.filled(2, (_art.id, _art.imageUrl, true)));
+    expect(find.text(s.artDetailSave), findsOneWidget);
+  });
 
   testWidgets(
     'a rejected like stays unselected and does not invalidate the gallery',

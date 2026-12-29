@@ -25,10 +25,12 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
   Object? _reading;
   int? _session;
   int _scope = 0;
+  bool _bookApproved = false;
   ModalRoute<dynamic>? _approval;
 
   void _reset() {
     _scope++;
+    _bookApproved = false;
     _filter.clear();
     final dialog = _approval;
     _approval = null;
@@ -148,16 +150,19 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
           widget.repository is! CharacterArtDetails) {
         return;
       }
-      final s = context.l10n;
-      final confirmed = await confirmReaderAction(
-        context,
-        s.artGalleryTitleSearch,
-        s.artGalleryTitleConsent(title),
-        action: s.search,
-        onRoute: (route) => _approval = route,
-      );
-      _approval = null;
-      if (!confirmed || !mounted || !allowed()) return;
+      if (!_bookApproved) {
+        final s = context.l10n;
+        final confirmed = await confirmReaderAction(
+          context,
+          s.artGalleryTitleSearch,
+          s.artGalleryTitleConsent(title),
+          action: s.search,
+          onRoute: (route) => _approval = route,
+        );
+        if (scope == _scope) _approval = null;
+        if (!confirmed || !mounted || !allowed()) return;
+        _bookApproved = true;
+      }
     }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(

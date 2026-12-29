@@ -525,20 +525,7 @@ void main() {
     await tap(find.text('First'));
     await tap(find.text('First'));
     await tap(find.text(s.videoTryServers));
-    for (final text in ['Studio', 'Other', 'https://resolver.example.test']) {
-      expect(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.textContaining(text),
-        ),
-        findsOneWidget,
-      );
-    }
-    expect(find.textContaining('Later'), findsNothing);
-    await tap(find.text(s.cancel));
-    expect(media.requestedServers, isEmpty);
-    await tap(find.text(s.videoTryServers));
-    await tap(find.widgetWithText(FilledButton, s.videoTryServers));
+    expect(find.byType(AlertDialog), findsNothing);
     expect(media.requestedServers, ['a', 'b']);
     expect(find.text('Studio HD'), findsOneWidget);
     expect(find.text('Early SD'), findsOneWidget);
@@ -552,7 +539,7 @@ void main() {
     expect(media.attempts, isEmpty);
   });
 
-  testWidgets('film group is bounded and binds approval to each shown host', (
+  testWidgets('film group is bounded and probes each shown host directly', (
     tester,
   ) async {
     final media = _FilmServers([
@@ -566,18 +553,6 @@ void main() {
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
     await tester.tap(find.text(s.videoTryServers));
-    await tester.pumpAndSettle();
-    expect(media.planned, isEmpty);
-    for (final omitted in ['Hidden', 'Expired', 'sixth.example.test']) {
-      expect(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.textContaining(omitted),
-        ),
-        findsNothing,
-      );
-    }
-    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
     await tester.pumpAndSettle();
     expect(media.planned, ['miss', 'extra', 'delegate', 'ok', 'last']);
     expect(media.requestedServers, ['miss', 'delegate', 'ok', 'last']);
@@ -595,7 +570,7 @@ void main() {
     expect(media.attempts, isEmpty);
   });
 
-  testWidgets('later groups require a new review even for one last host', (
+  testWidgets('later groups probe only the visible page directly', (
     tester,
   ) async {
     final media = _FilmServers([
@@ -618,23 +593,12 @@ void main() {
 
     await tap(find.text(s.videoServers));
     await tap(find.byTooltip(s.listeningNextGroup));
-    await tap(find.text(s.videoTryServers));
-    expect(find.textContaining('https://r6.example.test'), findsOneWidget);
-    expect(find.textContaining('https://r10.example.test'), findsOneWidget);
-    expect(find.textContaining('https://r5.example.test'), findsNothing);
-    expect(find.textContaining('https://r11.example.test'), findsNothing);
-    await tap(find.text(s.cancel));
     await tap(find.byTooltip(s.listeningNextGroup));
     await tap(find.text(s.videoTryServers));
-    expect(find.textContaining('https://r11.example.test'), findsOneWidget);
-    expect(media.planned, isEmpty);
-    await tap(find.widgetWithText(FilledButton, s.videoTryServers));
+    expect(find.byType(AlertDialog), findsNothing);
     expect(media.requestedServers, ['lookup-11']);
     expect(find.text('Service 11 HD'), findsOneWidget);
     expect(media.attempts, isEmpty);
-    await tap(find.text(s.videoTryServers));
-    await tap(find.text(s.cancel));
-    expect(media.requestedServers, ['lookup-11']);
   });
 
   testWidgets('five failed lookups leave the rest available without retries', (
@@ -649,8 +613,6 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     Future<void> resolve() async {
       await tester.tap(find.text(s.videoTryServers));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
       await tester.pumpAndSettle();
     }
 
@@ -725,11 +687,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(s.videoTryServers));
     await tester.pumpAndSettle();
-    expect(find.textContaining('https://site6.example.test'), findsOneWidget);
-    expect(find.textContaining('https://site1.example.test'), findsNothing);
-    expect(media.planned, isEmpty);
-    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(media.requestedServers, ['600-6', '600-7']);
     await tester.enterText(find.byType(TextField), 'Chapter 599');
     await tester.pumpAndSettle();
@@ -755,12 +713,10 @@ void main() {
       await tester.tap(find.text(s.videoServers));
       await tester.pumpAndSettle();
       await tester.tap(find.text(s.videoTryServers));
-      await tester.pumpAndSettle();
-      expect(media.planned, isEmpty);
-      await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump();
+      expect(find.byType(AlertDialog), findsNothing);
       expect(media.requestedServers, ['first', 'second']);
       media.paused['second']!.complete();
       await tester.pump();
@@ -793,8 +749,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(s.videoTryServers));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(media.requestedServers, ['denied', 'ok']);
     expect(find.text('Same site'), findsOneWidget);
     expect(find.text('Open HD'), findsOneWidget);
@@ -852,32 +807,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(s.videoTryServers));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(media.requestedServers, ['first', 'second']);
     expect(find.text('First HD'), findsOneWidget);
     expect(find.text('Second HD'), findsOneWidget);
-    expect(media.attempts, isEmpty);
-  });
-
-  testWidgets('leaving a group review invalidates it before any lookup', (
-    tester,
-  ) async {
-    final media = _RecoveryMedia();
-    await _mountCatalog(tester, media);
-    final s = tester.element(find.byType(SourceVideoAction)).l10n;
-    await tester.tap(find.text(s.videoServers));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(s.videoTryServers));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
-    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
-    lifecycle(AppLifecycleState.inactive);
-    lifecycle(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.text('Studio'), findsOneWidget);
-    expect(media.requestedServers, isEmpty);
     expect(media.attempts, isEmpty);
   });
 
@@ -891,11 +824,10 @@ void main() {
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
     await tester.tap(find.text(s.videoTryServers));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.text(s.videoServerProgress(1, 2)), findsOneWidget);
     expect(find.text('Studio HD'), findsOneWidget);
     expect(media.requestedServers, ['a']);

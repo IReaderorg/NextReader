@@ -12,6 +12,10 @@ Cloudstream, CineStream, extractor and Mihon porting is paused. Preserve the sev
 
 The shared app now includes scoped rendered-page and cookie-only handoffs, with host rejection rules (`58cb6f3a`) and per-command recovery (`734bdd0c`). Exercise authenticated and anonymous sessions separately, including a different selection, dismissal, same-URL collision, revocation and duplicate return. Use isolated fixtures. Native WebView and user-completed login still require platform evidence.
 
+The [sources workflow](https://github.com/IReaderorg/Omnira-sources/actions/runs/52537179692) passed all 12 jobs on `46d507a7`. The hosted repository at `16ab865e` has 1,683 unique IDs. The three child indexes match the root's byte counts and digests. Keep the local reconciliation patches separate. The 171 unchanged version numbers can prevent an existing installation from offering an update. Never disable integrity checks to work around that.
+
+App `86b85a5c` includes the updated brand and the offline HTTPS browser fixtures. The two prior failures now pass in the 18-case compiled guest suite. All seven grouped-index tests passed. App `73253f0d` keeps initial contact explicit for newly saved addresses and restores review for legacy grants. Already contacted repositories refresh automatically and use the host's review receipts. The 64 repository and player widget cases, formatting, analysis and architecture check passed. The later `612939c0` change only records icon evidence.
+
 ### Earlier source integration
 
 The app has local coding checkpoints for same-episode installed extractor choices (`217d36db`), separate extractor request context (`2f693b3c`) and illustrated chapter membership hints (`0730822a`). Source main includes the regional reader (`9496d4e8`), explicit season-zero selection (`a43f9e5e`), the inherited English packages (`bf563c80`, `bfdb5160`) and mixed Arabic and GMR player choices (`a8e130fd`). All are unverified. See the [compatibility table](docs/engineering/source-compatibility.md) and the external source checkout’s `MIGRATIONS.md`.

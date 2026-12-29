@@ -179,7 +179,7 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
         !entry.source.mayHavePlayback ||
         entry.source.sha256.isEmpty ||
         (expected != null && !identical(expected, entry.source)) ||
-        book.url.origin != entry.source.base.origin) {
+        !entry.source.sameOrigin(book.url)) {
       return null;
     }
     final catalog = await _catalog(backend, entry.source, book.url);
@@ -452,8 +452,6 @@ class _VideoChoicesState extends State<_VideoChoices>
   late bool _needsLookup = widget.selection.review != null;
   bool _loadingCatalog = false;
   bool _needsPlaybackSetup = false;
-  bool _asking = false;
-  ModalRoute<dynamic>? _approval;
   StreamIterator<List<PlaybackEpisode>>? _catalogRows;
   StreamSubscription<void>? _changes;
   _Privacy? _privacy;
@@ -629,10 +627,6 @@ class _VideoChoicesState extends State<_VideoChoices>
     _pending.clear();
     _resolving = null;
     _serverProgress = null;
-    final prompt = _approval;
-    _approval = null;
-    _asking = false;
-    if (prompt != null) _dismiss(prompt);
     if (_loadingCatalog) _loadingCatalog = _busy = false;
     _cancelCatalog();
   }
@@ -641,12 +635,6 @@ class _VideoChoicesState extends State<_VideoChoices>
     final rows = _catalogRows;
     _catalogRows = null;
     if (rows != null) unawaited(rows.cancel().catchError((Object _) {}));
-  }
-
-  void _dismiss(ModalRoute<dynamic> prompt) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (prompt.isActive) prompt.navigator?.removeRoute(prompt);
-    });
   }
 
   void _invalidate() {
@@ -682,7 +670,6 @@ class _VideoChoicesState extends State<_VideoChoices>
       setState(_cancelResolution);
     } else {
       _cancelCatalog();
-      if (_approval case final prompt?) _dismiss(prompt);
     }
   }
 
@@ -704,7 +691,6 @@ class _VideoChoicesState extends State<_VideoChoices>
         privacy.security?.sealed == true) {
       _invalidate();
     } else if ((_loadingCatalog || _resolving != null) &&
-        !_asking &&
         route?.isCurrent != true) {
       _cancelResolution();
     }
@@ -902,27 +888,6 @@ class _VideoChoicesState extends State<_VideoChoices>
     return servers;
   }
 
-  String _serverName(PlaybackEdition server) => {
-    if (server.label.isNotEmpty && server.label != server.host) server.label,
-    if (server.server case final name?
-        when name.isNotEmpty && name != server.host)
-      name,
-  }.join(' · ');
-
-  String _serverReview(PlaybackEpisode episode, List<PlaybackEdition> group) {
-    final s = context.l10n;
-    return group
-        .map((server) {
-          final number = s.formatNumber(episode.choices.indexOf(server) + 1);
-          final name = _serverName(server);
-          final origin = '\u2066https://${server.host}\u2069';
-          if (name.isEmpty) return s.readerOptionValue(number, origin);
-          final label = s.readerOptionValue(number, '\u2068$name\u2069');
-          return '$label\n$origin';
-        })
-        .join('\n\n');
-  }
-
   Future<void> _expand(
     VideoOptionSource backend,
     PlaybackEpisode episode,
@@ -938,16 +903,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     bool current() => mounted && rev == _revision && _authorized && _canOpen;
     try {
       if (group) {
-        final s = context.l10n;
         _resolving = (episode.key, servers.first.id);
-        final approved = await _review(
-          context,
-          s.videoTryServers,
-          s.videoServerReview(_serverReview(episode, servers)),
-          s.videoTryServers,
-          current,
-        );
-        if (!approved) return;
       }
       // Subscribe to two independent, already reviewed destinations at a
       // time. The Rust host still validates and budgets each lookup. Keep
@@ -1059,52 +1015,6 @@ class _VideoChoicesState extends State<_VideoChoices>
       if (mounted && rev == _revision) {
         setState(_cancelResolution);
         _refreshIfDue();
-      }
-    }
-  }
-
-  Future<bool> _review(
-    BuildContext owner,
-    String title,
-    String detail,
-    String action,
-    bool Function() current,
-  ) async {
-    if (_asking || !owner.mounted || !current() || !_authorized) return false;
-    final request = _revision;
-    final launch = _launchSession;
-    setState(() => _asking = true);
-    try {
-      final accepted = await confirmReaderAction(
-        owner,
-        title,
-        detail,
-        action: action,
-        onRoute: (route) {
-          if (mounted &&
-              owner.mounted &&
-              request == _revision &&
-              launch == _launchSession &&
-              _authorized) {
-            _approval = route;
-          } else {
-            _dismiss(route);
-          }
-        },
-      );
-      return accepted &&
-          mounted &&
-          owner.mounted &&
-          request == _revision &&
-          launch == _launchSession &&
-          current() &&
-          _authorized;
-    } finally {
-      if (mounted && request == _revision) {
-        setState(() {
-          _approval = null;
-          _asking = false;
-        });
       }
     }
   }
@@ -2113,7 +2023,7 @@ class _VideoChoicesState extends State<_VideoChoices>
             ),
         ],
       ),
-      trailing: resolving && !_asking
+      trailing: resolving
           ? const SizedBox.square(
               dimension: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
@@ -2155,7 +2065,7 @@ class _VideoChoicesState extends State<_VideoChoices>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!_asking && (_busy || _resolving != null))
+                if (_busy || _resolving != null)
                   const LinearProgressIndicator(),
                 if (_serverProgress case final progress?)
                   ListTile(

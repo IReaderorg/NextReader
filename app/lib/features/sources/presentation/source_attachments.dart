@@ -180,7 +180,7 @@ class _SourceAttachmentActionState extends State<SourceAttachmentAction> {
           !installed.enabled ||
           installed.source.adult ||
           installed.source.sha256.isEmpty ||
-          installed.source.base.origin != book.origin ||
+          !installed.source.sameOrigin(book) ||
           widget._match != null &&
               !identical(installed.source, widget._match!.source)) {
         return;
