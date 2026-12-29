@@ -208,6 +208,33 @@ impl Playback {
     }
 }
 
+/// A cached response can shorten a viewing window. Reject duplicates before
+/// they reach the guest's single-value map, and emit only normalized values.
+fn public_clock(headers: &[(String, String)]) -> Option<(String, u64)> {
+    use time::{OffsetDateTime, format_description::well_known::Rfc2822};
+    let mut date = None;
+    let mut age = None;
+    for (key, raw) in headers {
+        if key.eq_ignore_ascii_case("date") {
+            if date.is_some() || raw.len() > 64 || raw.contains(char::is_control) {
+                return None;
+            }
+            date = Some(OffsetDateTime::parse(raw.trim(), &Rfc2822).ok()?.to_offset(time::UtcOffset::UTC));
+        } else if key.eq_ignore_ascii_case("age") {
+            if age.is_some() || raw.len() > 20 || !raw.bytes().all(|v| v.is_ascii_digit()) {
+                return None;
+            }
+            age = Some(raw.parse().ok()?);
+        }
+    }
+    let when = date?;
+    let stamp = format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        when.year(), u8::from(when.month()), when.day(), when.hour(), when.minute(), when.second()
+    );
+    Some((stamp, age.unwrap_or(0)))
+}
+
 impl HttpTransport for Playback {
     fn offline_replay(&self) -> bool {
         self.inner.offline_replay()
@@ -311,9 +338,18 @@ impl HttpTransport for Playback {
                     .map(|(_, value)| value.as_str()),
             )?;
         }
-        reply
-            .headers
-            .retain(|(name, _)| name.eq_ignore_ascii_case("content-type"));
+        let clock = if matches!(self.resources, Resources::Provider(_))
+            && (200..300).contains(&reply.status)
+        {
+            public_clock(&reply.headers)
+        } else {
+            None
+        };
+        reply.headers.retain(|(name, _)| name.eq_ignore_ascii_case("content-type"));
+        if let Some((date, age)) = clock {
+            reply.headers.push(("date".into(), date));
+            reply.headers.push(("age".into(), age.to_string()));
+        }
         Ok(reply)
     }
 
@@ -352,6 +388,24 @@ mod tests {
                 body: vec![],
             })
         }
+    }
+
+    #[test]
+    fn public_playback_clock_drops_duplicate_dates_and_malformed_cache_ages() {
+        let mut headers = vec![
+            ("Date".into(), "Sun, 06 Nov 1994 08:49:37 GMT".into()),
+            ("Age".into(), "17".into()),
+            ("Set-Cookie".into(), "fixture=private".into()),
+        ];
+        assert_eq!(super::public_clock(&headers), Some(("1994-11-06T08:49:37Z".into(), 17)));
+        headers.push(("date".into(), "Sun, 06 Nov 1994 09:49:37 GMT".into()));
+        assert_eq!(super::public_clock(&headers), None);
+        headers.pop();
+        headers[1].1 = "-10".into();
+        assert_eq!(super::public_clock(&headers), None);
+        headers[1].1 = "17".into();
+        headers.push(("age".into(), "0".into()));
+        assert_eq!(super::public_clock(&headers), None);
     }
 
     #[test]
