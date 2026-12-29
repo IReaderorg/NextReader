@@ -1,7 +1,7 @@
 use super::fixtures::{fields, matches_value};
 use crate::author::Result;
 use omnira_engine::data::wasm_sources::{self, WasmFilterValue};
-use omnira_source_host::policy::NetworkPolicy;
+use omnira_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use omnira_source_host::protocol::{SourceRequest, SourceResponse};
 use omnira_source_host::runtime::{
     CompiledSource, PlaybackAccess, PlaybackContext, PlaybackExchange, PlaybackSession,
@@ -19,7 +19,12 @@ pub(super) const CATALOG_BUDGET: &str =
 // A provider may be selected only by the validated offline fixture.
 pub(super) enum Resolution {
     Automatic(content::Request),
-    PlaybackIndex(content::Request),
+    PlaybackIndex(content::Request, Vec<(u8, String)>),
+    SubtitleProvider {
+        request: content::Request,
+        slot: u8,
+        manifest: String,
+    },
     Provider {
         request: content::Request,
         title: Option<String>,
@@ -73,17 +78,70 @@ impl Command {
                     .ok_or(BAD)?;
                 Ok(Self::ReaderChapter(key.to_owned()))
             }
+            "resolve" if value["role"] == "subtitle_provider" => {
+                if version != Some(1)
+                    || !fields(
+                        value,
+                        &["op", "version", "role", "work_key", "slot", "manifest"],
+                    )
+                {
+                    return Err(BAD);
+                }
+                let slot = value["slot"]
+                    .as_u64()
+                    .filter(|n| matches!(n, 1 | 2))
+                    .ok_or(BAD)? as u8;
+                let manifest = value["manifest"]
+                    .as_str()
+                    .filter(|s| s.len() <= 512)
+                    .ok_or(BAD)?;
+                let request: content::Request =
+                    serde_json::from_value(value.clone()).map_err(|_| BAD)?;
+                if !request
+                    .work_key
+                    .starts_with(&format!("links.v1.svc.{slot}.subtitles."))
+                {
+                    return Err(BAD);
+                }
+                Ok(Self::Resolve(Resolution::SubtitleProvider {
+                    request,
+                    slot,
+                    manifest: manifest.into(),
+                }))
+            }
             "resolve" if value.get("role").is_some() => {
                 if version != Some(1)
                     || value["role"] != "playback_index"
-                    || !fields(value, &["op", "version", "role", "work_key", "cursor"])
+                    || !fields(
+                        value,
+                        &["op", "version", "role", "work_key", "cursor", "services"],
+                    )
                 {
                     return Err(
-                        "use resolve v1 with role playback_index, work_key and optional cursor only",
+                        "use resolve v1 with role playback_index, work_key and optional cursor and services",
                     );
                 }
                 let request = serde_json::from_value(value.clone()).map_err(|_| BAD)?;
-                Ok(Self::Resolve(Resolution::PlaybackIndex(request)))
+                // The index receives site names only. These descriptors never
+                // enter the case's HTTP grants or synthetic reply allowlist.
+                let services: Vec<(u8, String)> = value
+                    .get("services")
+                    .map(|list| serde_json::from_value(list.clone()).map_err(|_| BAD))
+                    .transpose()?
+                    .unwrap_or_default();
+                if services.len() > 2 {
+                    return Err(BAD);
+                }
+                for (index, (slot, origin)) in services.iter().enumerate() {
+                    let url = validate_public_https_url(origin).map_err(|_| BAD)?;
+                    if !matches!(slot, 1 | 2)
+                        || services[..index].iter().any(|(prior, _)| prior == slot)
+                        || NetworkPolicy::reviewable_origin(&url).as_deref() != Ok(origin.as_str())
+                    {
+                        return Err(BAD);
+                    }
+                }
+                Ok(Self::Resolve(Resolution::PlaybackIndex(request, services)))
             }
             "content" | "resolve"
                 if version == Some(1)
@@ -198,6 +256,10 @@ impl Command {
         self.labels().1
     }
 
+    pub(super) fn scoped_grants(&self) -> bool {
+        self.provider() || matches!(self, Self::Resolve(Resolution::SubtitleProvider { .. }))
+    }
+
     pub(super) fn provider(&self) -> bool {
         matches!(self, Self::Resolve(Resolution::Provider { .. }))
     }
@@ -242,8 +304,21 @@ impl Command {
             Self::Resolve(Resolution::Automatic(request)) => {
                 json!(host.resolve_content(wasm, request, ctx)?)
             }
-            Self::Resolve(Resolution::PlaybackIndex(request)) => {
-                json!(host.resolve_playback_index(wasm, request, ctx)?)
+            Self::Resolve(Resolution::PlaybackIndex(request, services)) => {
+                if services.is_empty() {
+                    json!(host.resolve_playback_index(wasm, request, ctx)?)
+                } else {
+                    let names: Vec<_> = services
+                        .iter()
+                        .map(|(slot, origin)| (*slot, origin.as_str()))
+                        .collect();
+                    json!(host.resolve_playback_service(
+                        wasm,
+                        request,
+                        ctx,
+                        PlaybackAccess::Index(&names)
+                    )?)
+                }
             }
             Self::Resolve(Resolution::Provider {
                 request,
@@ -278,6 +353,21 @@ impl Command {
                     ctx,
                     title.as_deref(),
                     &session
+                )?)
+            }
+            Self::Resolve(Resolution::SubtitleProvider {
+                request,
+                slot,
+                manifest,
+            }) => {
+                json!(host.resolve_playback_service(
+                    wasm,
+                    request,
+                    ctx,
+                    PlaybackAccess::Selected {
+                        slot: *slot,
+                        manifest
+                    },
                 )?)
             }
             Self::Resolve(Resolution::Provider {

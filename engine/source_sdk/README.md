@@ -107,6 +107,38 @@ These version 1 extensions use the existing ABI 1 imports. The helper names belo
 refer to this checkout. Guests pinned to SDK 0.1.1 can use `Feature::new` and
 the existing wire types. Do not require an app checkout or repin to a local path.
 
+### Independent subtitles in SDK 0.1.3
+
+The [subtitle helpers](src/content/subtitles.rs) add an optional
+`source.subtitle_providers` v1 capability to ABI 1. Declare
+`content::subtitles::FEATURE.optional()` alongside `source.playback_services`.
+Keep sending embedded and inline captions as before. Older hosts skip the
+optional capability. The published dependency example above stays on 0.1.2
+until 0.1.3 is published and the guest locks are updated.
+
+1. In the playback index, check `FEATURE.supported()` and the service slots
+   supplied by the host. Call `advertise(&mut part, slot, "series.tt123.1.4")?`
+   on the matching episode. Movie and mapped anime IDs use the same suffix
+   as their ordinary service handles. The descriptor grants no network access.
+2. After approval, `request.playback_links()?` returns a handle such as
+   `svc.1.subtitles.series.tt123.1.4`. Read the selected manifest and its
+   advertised subtitle resource. The host limits requests to that service and
+   the exact title and episode. The subtitle role cannot request streams.
+3. Use `respond(request, tracks)` for up to 64 direct HTTPS subtitle tracks
+   with stable keys, languages, labels and timed-text formats. Keep any expiry.
+   A failed search leaves the chosen video available. The reader downloads
+   just the chosen track from a reviewed origin.
+
+For offline `omnira-source test` cases, an index request can include
+`"services":[[1,"https://subs.example.test"]]`. Use a separate resolve v1
+request with `"role":"subtitle_provider"`, `"slot":1`,
+`"manifest":"https://subs.example.test/manifest.json"` and the full
+`work_key` beginning with `links.v1.svc.1.subtitles.`. Put the service origin
+first in the fixture's `grants`, followed by any caption file origins.
+Supply synthetic responses for the manifest and subtitle list.
+
+### Other playback capabilities
+
 - With `host.extractor_routing`, use [by_host](src/templates_extractor.rs)
   for an exact public HTTPS origin and an opaque key. A declared dependency
   constrains the candidate set. Primary origin wins, then dedicated extractor.

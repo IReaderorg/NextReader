@@ -284,7 +284,7 @@ impl Sandbox {
         if cases.iter().any(|case| {
             // The separately reviewed provider fixture has one public origin
             // and no catalog access. It cannot add origins to ordinary cases.
-            let allowed = if case.request.provider() {
+            let allowed = if case.request.scoped_grants() {
                 &case.grants
             } else {
                 &origins
@@ -297,7 +297,7 @@ impl Sandbox {
                     .iter()
                     .flatten()
                     .any(|page| !origins.contains(&page.origin))
-                || (!case.request.provider()
+                || (!case.request.scoped_grants()
                     && case.grants.iter().any(|grant| !origins.contains(grant)))
                 || case
                     .access
@@ -330,7 +330,7 @@ impl Session<'_> {
         // A resolver may return assets on a different provider origin. Limit
         // those descriptors to this case, even if the manifest declares more.
         let resolver = matches!(&case.request, operations::Command::Resolve(_));
-        let approved = if case.request.provider() {
+        let approved = if case.request.scoped_grants() {
             case.grants.clone()
         } else if resolver {
             self.origins
@@ -352,7 +352,7 @@ impl Session<'_> {
         };
         // No DNS for the in-memory transport. Provider cases get only their
         // reviewed site. All other cases remain limited to manifest origins.
-        let policy = if case.request.provider() {
+        let policy = if case.request.scoped_grants() {
             NetworkPolicy::strict(approved)
         } else {
             NetworkPolicy::for_local_test(approved)
@@ -367,7 +367,7 @@ impl Session<'_> {
                 .apply(self.preferences.as_deref(), &mut ctx.settings)?;
         } else if matches!(
             &case.request,
-            operations::Command::Resolve(operations::Resolution::PlaybackIndex(_))
+            operations::Command::Resolve(operations::Resolution::PlaybackIndex(..))
         ) {
             let supported = self.features.enabled.iter().any(|c| {
                 c.id == omnira_source_host::capabilities::PLAYBACK_SWITCHES && c.version == 1

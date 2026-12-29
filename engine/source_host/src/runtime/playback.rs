@@ -32,7 +32,10 @@ impl Drop for Playback {
 }
 
 enum Resources {
-    Service(Vec<String>),
+    Service {
+        targets: Vec<String>,
+        subtitles_only: bool,
+    },
     // Only the currently selected anonymous sequence remembers visited
     // request URLs. Drop them with this invocation, never with a media ticket.
     Provider(Option<Mutex<Vec<String>>>),
@@ -85,6 +88,40 @@ pub(super) fn provider(
     }))
 }
 
+const SUBTITLES: &str = "subtitles.";
+
+/// Do not let a subtitle request fall through to the ordinary resolver
+/// with broader network access, even if the guest omitted the capability.
+pub(super) fn subtitle_request(
+    request: &crate::content::Request,
+    access: Option<&super::PlaybackAccess<'_>>,
+    negotiated: bool,
+) -> Result<bool, String> {
+    let Some((slot, target)) = request
+        .work_key
+        .strip_prefix("links.v1.svc.")
+        .and_then(|handle| handle.split_once('.'))
+        .filter(|(_, target)| target.starts_with(SUBTITLES))
+    else {
+        return Ok(false);
+    };
+    let Some(super::PlaybackAccess::Selected { slot: selected, .. }) = access else {
+        return Err(DENIED.into());
+    };
+    if !matches!((slot, *selected), ("1", 1) | ("2", 2))
+        || target == SUBTITLES
+        || request.cursor.is_some()
+        || request.asset_key.is_some()
+        || request.part_key.is_some()
+    {
+        return Err(DENIED.into());
+    }
+    if !negotiated {
+        return Err("source.unsupported".into());
+    }
+    Ok(true)
+}
+
 pub(super) fn scoped(
     transport: Arc<dyn HttpTransport>,
     manifest: &str,
@@ -107,10 +144,14 @@ pub(super) fn scoped(
     }
     // Include the trailing slash so neither a sibling path nor another
     // authority can extend a reviewed prefix.
+    let subtitle_target = target.strip_prefix(SUBTITLES);
     Ok(Arc::new(Playback {
         inner: transport,
         prefix: format!("{origin}{base}/"),
-        resources: Resources::Service(targets(target)?),
+        resources: Resources::Service {
+            targets: targets(subtitle_target.unwrap_or(target))?,
+            subtitles_only: subtitle_target.is_some(),
+        },
         session: None,
         cancelled,
     }))
@@ -190,10 +231,13 @@ impl Playback {
             return false;
         };
         match &self.resources {
-            Resources::Service(targets) => {
+            Resources::Service {
+                targets,
+                subtitles_only,
+            } => {
                 path == "manifest.json"
                     || path.split_once('/').is_some_and(|(op, target)| {
-                        matches!(op, "stream" | "subtitles")
+                        (op == "subtitles" || !subtitles_only && op == "stream")
                             && targets.iter().any(|key| key == target)
                     })
             }
@@ -601,6 +645,59 @@ mod tests {
             send(302, api, "GET", &[], None).expect_err("redirect"),
             DENIED
         );
+    }
+
+    #[test]
+    fn independent_subtitles_need_the_exact_negotiated_service_slot() {
+        use crate::{content::Request, runtime::PlaybackAccess};
+
+        let mut req = Request {
+            work_key: "links.v1.svc.2.subtitles.movie.tt123".into(),
+            ..Request::default()
+        };
+        let selected = |slot| PlaybackAccess::Selected {
+            slot,
+            manifest: "https://service.test/manifest.json",
+        };
+        assert_eq!(subtitle_request(&req, Some(&selected(2)), true), Ok(true));
+        assert!(subtitle_request(&req, Some(&selected(1)), true).is_err());
+        assert!(subtitle_request(&req, Some(&selected(2)), false).is_err());
+        assert!(subtitle_request(&req, None, true).is_err());
+        assert!(subtitle_request(&req, Some(&PlaybackAccess::Index(&[])), true).is_err());
+        req.cursor = Some("next".into());
+        assert!(subtitle_request(&req, Some(&selected(2)), true).is_err());
+        req.work_key = "links.v1.svc.2.movie.tt123".into();
+        assert_eq!(subtitle_request(&req, Some(&selected(2)), false), Ok(false));
+    }
+
+    #[test]
+    fn independent_subtitles_cannot_request_a_stream_or_another_episode() {
+        let manifest = "https://service.test/v1/manifest.json";
+        let transport = scoped(
+            Arc::new(Reply(200, None)),
+            manifest,
+            "subtitles.series.tt123.1.2",
+            Arc::new(AtomicBool::new(false)),
+        )
+        .expect("subtitle service scope");
+        let get = |path| {
+            let url = Url::parse(manifest)
+                .expect("manifest")
+                .join(path)
+                .expect("path");
+            transport.send_once(&url, "GET", &[], None, Duration::from_secs(1), 128)
+        };
+        assert!(get("manifest.json").is_ok());
+        assert!(get("subtitles/series/tt123:1:2.json").is_ok());
+        for path in [
+            "stream/series/tt123:1:2.json",
+            "subtitles/series/tt123:1:3.json",
+            "subtitles/movie/tt123.json",
+            "subtitles/series/tt123:1:2.json?key=test",
+            "//other.test/v1/subtitles/series/tt123:1:2.json",
+        ] {
+            assert_eq!(get(path).expect_err("outside approved lookup"), DENIED);
+        }
     }
 
     #[test]

@@ -1298,7 +1298,14 @@ impl WasmSourceHost {
         let steps = provider
             && enabled(crate::capabilities::PLAYBACK_STEPS)
             && playback::step_handle(&request.work_key);
-        let lookup = if provider {
+        let lookup = if playback::subtitle_request(
+            request,
+            access.as_ref(),
+            enabled(crate::capabilities::SUBTITLE_PROVIDERS),
+        )? {
+            ctx.limits.max_requests = ctx.limits.max_requests.min(2);
+            content::Lookup::SubtitleProvider
+        } else if provider {
             if !enabled(crate::capabilities::PLAYBACK_PROVIDERS) {
                 return Err("source.unsupported".into());
             }
@@ -1524,7 +1531,11 @@ impl WasmSourceHost {
             }
             ctx.settings.insert(cursor_key.to_owned(), value.clone());
         }
-        let bytes = if provider || extractor_session.is_some() || cursor.is_some() {
+        let bytes = if provider
+            || lookup == content::Lookup::SubtitleProvider
+            || extractor_session.is_some()
+            || cursor.is_some()
+        {
             // Schema defaults and aliases must not replace a reviewed title
             // or introduce unreviewed settings into this isolated invocation.
             resolver.invoke(

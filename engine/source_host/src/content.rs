@@ -260,6 +260,8 @@ pub(crate) enum Lookup {
     // Opt-in episode listings can include real titles without a player.
     // These parts have no tracks, destinations or playback rights.
     ResolvePlaybackServices,
+    // A service approved only to find captions for the selected episode.
+    SubtitleProvider,
 }
 
 /// Private references are opaque identifiers, never URLs, paths or credentials.
@@ -375,6 +377,54 @@ fn provider_handles_have_a_bounded_key_and_a_separate_opaque_selection() {
         "links.v1.builtin.012345678901234567890123456789012.s1",
     ] {
         assert_eq!(parse(handle), None);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn independent_subtitles_must_be_terminal_and_stay_on_reviewed_origins() {
+    use serde_json::{Value, json};
+
+    let req = Request {
+        work_key: "links.v1.svc.1.subtitles.movie.tt123".into(),
+        ..Request::default()
+    };
+    let policy = crate::policy::NetworkPolicy::strict(vec!["https://service.test".into()]);
+    let page = json!({
+        "kind":"content", "version":VERSION,
+        "work":{"key":req.work_key, "kind":"movie", "title":"Subtitles", "parts":[
+            {"key":"subtitles", "kind":"movie", "title":"Subtitles", "segments":[
+                {"key":"subtitles", "kind":"subtitle", "tracks":[
+                    {"key":"en", "kind":"subtitle", "label":"English", "language":"en",
+                     "url":"https://service.test/en.vtt"}
+                ]}
+            ]}
+        ]}
+    });
+    let allowed = |page: &Value| {
+        checked_response(
+            page.to_string().as_bytes(),
+            &req,
+            &policy,
+            Lookup::SubtitleProvider,
+        )
+        .is_ok()
+    };
+    assert!(allowed(&page));
+    let mut changed = page.clone();
+    changed["next_cursor"] = json!("next");
+    assert!(!allowed(&changed));
+    for (field, value) in [
+        ("kind", json!("video")),
+        ("url", json!("https://other.test/en.vtt")),
+        ("download", json!(true)),
+        ("cast", json!(true)),
+        ("expires_at", json!(1)),
+        ("deferred_key", json!("extract/another/track")),
+    ] {
+        let mut changed = page.clone();
+        changed["work"]["parts"][0]["segments"][0]["tracks"][0][field] = value;
+        assert!(!allowed(&changed), "{field}");
     }
 }
 

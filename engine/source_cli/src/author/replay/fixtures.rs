@@ -601,7 +601,7 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
         let request = Command::parse(&row["request"])?;
         let access = super::access::Grants::parse(row.get("access"))?;
         let preferences = match row.get("playbackSwitches") {
-            Some(value) if matches!(&request, Command::Resolve(Resolution::PlaybackIndex(_))) => {
+            Some(value) if matches!(&request, Command::Resolve(Resolution::PlaybackIndex(..))) => {
                 super::access::Preferences::index(value)?
             }
             Some(_) => return Err("playbackSwitches needs resolve v1 with role playback_index"),

@@ -292,6 +292,53 @@ fn public_media(raw: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The resolved page is a terminal list, never an alternate catalog, handoff
+/// or media grant. The regular validators below enforce track uniqueness,
+/// language, expiry, size and each URL's membership in the reviewed policy.
+fn subtitle_selection(req: &Request, reply: &Response) -> Result<(), String> {
+    let work = &reply.work;
+    let [part] = work.parts.as_slice() else {
+        return Err(INVALID.into());
+    };
+    let [segment] = part.segments.as_slice() else {
+        return Err(INVALID.into());
+    };
+    if req.cursor.is_some()
+        || req.part_key.is_some()
+        || req.asset_key.is_some()
+        || reply.next_cursor.is_some()
+        || work.kind != "movie"
+        || work.share_url.is_some()
+        || !work.aliases.is_empty()
+        || !work.titles.is_empty()
+        || !work.external_ids.is_empty()
+        || !work.collections.is_empty()
+        || !work.metadata.is_empty()
+        || part.kind != "movie"
+        || part.key != "subtitles"
+        || !part.metadata.is_empty()
+        || segment.key != "subtitles"
+        || segment.kind != "subtitle"
+        || !segment.metadata.is_empty()
+        || segment.text.is_some()
+        || !segment.transcript.is_empty()
+        || !segment.markers.is_empty()
+        || !(1..=64).contains(&segment.tracks.len())
+    {
+        return Err(INVALID.into());
+    }
+    if segment.tracks.iter().any(|track| {
+        track.kind != "subtitle"
+            || track.url.is_none()
+            || track.deferred_key.is_some()
+            || track.download
+            || track.cast
+    }) {
+        return Err(PERMISSION.into());
+    }
+    Ok(())
+}
+
 pub(super) fn response(
     reply: &mut Response,
     req: &Request,
@@ -314,6 +361,9 @@ pub(super) fn response(
     ) && crate::dependencies::extractor_menu(reply, first)?;
     if provider {
         provider_selection(req, reply, editions, menu)?;
+    }
+    if lookup == Lookup::SubtitleProvider {
+        subtitle_selection(req, reply)?;
     }
     if lookup.selected_extractor() && !menu {
         crate::dependencies::delegation(reply, first)?;

@@ -27,6 +27,8 @@ pub fn illustrated_index_hint(raw: &str) -> bool {
 /// A reader can review an HTTPS service for one selected playback lookup.
 /// Declaring this feature never grants a catalog or extractor network access.
 pub const PLAYBACK_SERVICES: &str = "source.playback_services";
+/// Independently query subtitles on a selected, reviewed playback service.
+pub const SUBTITLE_PROVIDERS: &str = "source.subtitle_providers";
 /// A reviewed catalog may nominate a resolver for an individual server.
 pub const PLAYBACK_PROVIDERS: &str = "source.playback_providers";
 pub const EXTRACTOR_ROUTING: &str = "host.extractor_routing";
@@ -79,6 +81,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     (crate::content::PLAYBACK_INDEX_ID, crate::content::VERSION),
     (crate::content::PLAYBACK_LINKS_ID, crate::content::VERSION),
     (PLAYBACK_SERVICES, 1),
+    (SUBTITLE_PROVIDERS, 1),
     (PLAYBACK_PROVIDERS, 1),
     (PLAYBACK_CONTEXT, 1),
     (PLAYBACK_STEPS, 1),
@@ -146,7 +149,9 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
             ("host.pagination", 1),
             (crate::content::PLAYBACK_INDEX_ID, 1),
         ],
-        (PLAYBACK_PROVIDERS | PLAYBACK_SWITCHES, 1) => &[(PLAYBACK_SERVICES, 1)],
+        (PLAYBACK_PROVIDERS | PLAYBACK_SWITCHES | SUBTITLE_PROVIDERS, 1) => {
+            &[(PLAYBACK_SERVICES, 1)]
+        }
         (PLAYBACK_CONTEXT | PLAYBACK_STEPS, 1) => &[(PLAYBACK_PROVIDERS, 1)],
         (PLAYBACK_EDITIONS, 1) => &[(PLAYBACK_STEPS, 1)],
         (EXTRACTOR_CHOICES, 1) => &[(EXTRACTOR_ROUTING, 1)],
@@ -340,8 +345,32 @@ pub(crate) fn probe(input: &[u8]) -> Result<bool, String> {
 }
 
 #[cfg(test)]
-mod illustrated_tests {
+mod tests {
     use super::*;
+
+    #[test]
+    fn independent_subtitles_are_optional_and_require_playback_services() {
+        let feature = |id: &str| Capability {
+            id: id.into(),
+            version: 1,
+            required: false,
+        };
+        let subtitles = feature(SUBTITLE_PROVIDERS);
+        let report = negotiate([
+            subtitles.clone(),
+            feature(PLAYBACK_SERVICES),
+            feature(crate::content::PLAYBACK_INDEX_ID),
+            feature(crate::content::PLAYBACK_LINKS_ID),
+            feature(crate::preferences::ID),
+            feature(crate::content::RESOLVE_ID),
+            feature(crate::content::ID),
+        ])
+        .expect("service");
+        assert!(report.enabled.contains(&subtitles));
+        let old = report.restricted_to(|id, _| id != PLAYBACK_SERVICES);
+        assert!(old.compatible());
+        assert!(old.skipped.contains(&subtitles));
+    }
 
     #[test]
     fn only_numeric_illustrated_cursors_are_supported() {

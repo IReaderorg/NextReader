@@ -38,7 +38,8 @@ fn stage(command: &Command, features: &Negotiation, value: Option<&Value>) -> Op
         {
             Some("catalogMarker")
         }
-        Command::Resolve(Resolution::PlaybackIndex(_)) => Some("playbackIndex"),
+        Command::Resolve(Resolution::PlaybackIndex(..)) => Some("playbackIndex"),
+        Command::Resolve(Resolution::SubtitleProvider { .. }) => Some("subtitle_provider"),
         Command::Resolve(Resolution::Provider { .. }) => Some("provider"),
         Command::Resolve(Resolution::Automatic(req))
             if enabled(content::PLAYBACK_LINKS_ID) && content::playback_handle(&req.work_key) =>
@@ -285,7 +286,10 @@ mod tests {
 
     #[test]
     fn playback_index_reports_deferred_servers_separately_from_terminal_links() {
-        let index = Command::Resolve(Resolution::PlaybackIndex(content::Request::default()));
+        let index = Command::Resolve(Resolution::PlaybackIndex(
+            content::Request::default(),
+            vec![],
+        ));
         let result = json!({"work":{"parts":[{"segments":[{"tracks":[
             {"kind":"video","deferred_key":"links.v1.private"},
             {"kind":"video","url":"https://private.example.test/master","format":"application/x-mpegURL"},

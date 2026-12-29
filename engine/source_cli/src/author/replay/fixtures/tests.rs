@@ -8,6 +8,28 @@ use serde_json::{Value, json};
 const URL: &str = "https://catalog.example.test/books?page=2";
 
 #[test]
+fn playback_index_accepts_only_distinct_reviewed_service_slots() {
+    use super::Command;
+    let mut index = json!({"op":"resolve", "version":1, "role":"playback_index",
+        "work_key":"series.tt123", "cursor":"next"});
+    assert!(Command::parse(&index).is_ok());
+    index["services"] = json!([[1, "https://example.test"], [2, "https://service.test"]]);
+    assert!(Command::parse(&index).is_ok());
+    for invalid in [
+        json!(null),
+        json!([[1, "https://service.test"], [1, "https://other.test"]]),
+        json!([[3, "https://service.test"]]),
+        json!([["1", "https://service.test"]]),
+        json!([[1, "http://service.test"]]),
+        json!([[1, "https://service.test/manifest.json"]]),
+        json!([[1, "https://127.0.0.1"]]),
+    ] {
+        index["services"] = invalid;
+        assert!(Command::parse(&index).is_err());
+    }
+}
+
+#[test]
 fn index_fixtures_accept_only_declared_opt_in_switches() {
     use super::super::access::Preferences;
     use omnira_source_host::preferences::{Field, Schema};
