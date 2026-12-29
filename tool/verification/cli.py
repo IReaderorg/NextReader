@@ -183,7 +183,11 @@ def report_for(root: Path, args):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     try:
-        report = report_for(ROOT, parse(argv))
+        args = parse(argv)
+        if not args.dry_run:
+            from build_cache import maintain
+            maintain(ROOT)
+        report = report_for(ROOT, args)
         if "evidence" in report:
             report["runId"] = ledger.save(ROOT, report)
         status = int(report["status"] == "failed")

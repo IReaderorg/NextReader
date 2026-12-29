@@ -4,7 +4,9 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## 2026-12-29 UTC Development disk use
 
-Local change `Reduce Rust development and test build disk usage` on top of `2f7d25f1` makes full debug symbols opt-in. The [Rust build guide](rust-builds.md#development-disk-use) records the Windows comparison and override. Inactive Cargo intermediates and older Flutter build intermediates accounted for about 85 GiB reclaimed locally. Existing executables and local profiles were retained. There is no automatic eviction.
+Local commit `4f59cf50` makes full debug symbols opt-in. The [Rust build guide](rust-builds.md#development-disk-use) records the Windows comparison, override and automatic cleanup policy. Inactive Cargo intermediates and older Flutter build intermediates accounted for about 85 GiB reclaimed locally. Existing executables and local profiles were retained.
+
+Development launchers now prune old checkout-local build intermediates before work. A disposable Windows SDK target aged nine days went from 104.1 MB to 59.5 MB. All 23 unit tests passed before cleanup and after rebuilding. Synthetic copies of 22 Flutter directory layouts were recognized. Of 84 focused tooling checks, 82 passed together. The sandbox denied creation of a hard link and the existing workspace registry failed its ownership check. The hard-link case passed separately with filesystem access and the workspace case passed in an isolated checkout. The registry was left untouched. No background job or platform build was required.
 
 The clean SDK unit test target shrank by 28%. The full-symbol override restored the original debug level and passed the same 23 tests. All 30 SDK tests including integration cases and doctests, SDK formatting, strict SDK Clippy and seven build measurement tests passed. Workspace formatting still flags eight unchanged files in the source CLI, host and engine. Full workspace, app and device checks remain unverified.
 

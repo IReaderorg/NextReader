@@ -18,6 +18,7 @@ class NativeCost(unittest.TestCase):
     def setUp(self):
         self.invoke = self.enterContext(patch("verification.run.invoke", return_value=0))
         for name, value in (
+            ("build_cache.maintain", None),
             ("verification.run.reserve", nullcontext(True)),
             ("verification.cli.capture", InputSnapshot("rev", "src", "env", True)),
             ("verification.cli.Budget.measure", Budget(8, 16000, 20000)),

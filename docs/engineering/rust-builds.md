@@ -23,6 +23,12 @@ python -B -m unittest discover -s tool -p test_build_metrics.py
 
 ## Development disk use
 
+One Windows checkout grew to 90.6 GiB in `engine/target/debug` and 7.1 GiB in Flutter intermediates with less than 1 GiB free. To reduce manual recovery, project launches, builds and tests through `tool/dev.ps1` and `tool/dev.py` run [cache maintenance](../../tool/build_cache.py) before starting work. The scan runs at most daily per cache, or hourly below 15 GiB free. The low-space check can run immediately after a normal scan. Dry runs and cache status queries skip maintenance.
+
+The scan removes Rust incremental units, Windows hashed test and debug executable/PDB pairs and Flutter build intermediates whose members were last modified over seven days ago. Below 15 GiB free, the cutoff is 24 hours. Busy builds, linked entries and unfamiliar layouts are skipped. The cleaner leaves release outputs, top-level executables, shared dependency libraries, custom targets, reader data and workspace profiles alone. Run `python -B -m unittest discover -s tool -p test_build_cache.py` and check the cache layouts when updating the SDKs.
+
+There is no background service or hard size limit. Direct Cargo and Flutter commands bypass cleanup. Run `python -B tool/build_cache.py` from the checkout to perform the same due checks between builds.
+
 The [engine workspace](../../engine/Cargo.toml) defaults to `debug = 0` for development and tests. Incremental compilation, debug assertions and overflow checks stay enabled. For a source-level debugging session, set `CARGO_PROFILE_DEV_DEBUG=2` in that shell or run `cargo --config profile.dev.debug=2 test --locked -p omnira_source_sdk` from `engine/`. Switching profiles can leave both sets of artifacts on disk.
 
 On Windows MSVC, two fresh targets for `cargo test --lib --locked --offline -p omnira_source_sdk` used 144,610,793 logical bytes with full symbols and 104,110,023 with the new default. Both runs passed 23 tests. Windows still produced smaller PDB files. These totals include hard-linked entries and do not predict the size of a full workspace build.

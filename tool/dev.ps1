@@ -259,6 +259,12 @@ try {
         exit $LASTEXITCODE
     }
     if ($selection) { throw 'Use verification options with verify or test.' }
+    # Portable tasks above perform their own preflight in Python.
+    $maintenance = Join-Path $PSScriptRoot 'build_cache.py'
+    if ($Task -ne 'doctor' -and (Test-Path -LiteralPath $maintenance) -and (Get-Command python -ErrorAction SilentlyContinue)) {
+        try { & python -B $maintenance }
+        catch { Write-Verbose 'Build cache maintenance was unavailable.' }
+    }
     if ($Task -notin @('doctor','check')) {
         Invoke-ReaderTool flutter @('pub','get','--enforce-lockfile')
     }

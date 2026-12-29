@@ -36,6 +36,10 @@ def main(args):
         from warm import main as warm
         return warm(args[1:])
     configure_sdk()
+    if (args and (args[0] in ("playground", "benchmark", "cli") or args[:2] == ["cache", "ensure"])
+            and "--dry-run" not in args and "--help" not in args):
+        from build_cache import maintain
+        maintain(ROOT)
     if args and args[0] == "playground":
         from playground import main as playground
         return playground(args[1:])

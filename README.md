@@ -152,6 +152,8 @@ Both `serve` and `app` use your regular library by default. For an isolated brow
 
 The server and WebView2 launchers reuse a validated web build. Inspect it with `./tool/dev.ps1 cache -Status -Json`. Use `./tool/dev.ps1 cache -Invalidate` after editing dependencies directly in the SDK or Pub cache. Use `-SkipWebBuild` only with a current validated build. Run builds that share an output directory one at a time.
 
+The development launchers [prune old build caches](docs/engineering/rust-builds.md#development-disk-use) before builds and tests. They keep seven days of intermediates, or one day when the checkout drive has less than 15 GiB free. Direct Cargo and Flutter commands bypass this cleanup.
+
 After changing the typed Rust API, run `./tool/dev.ps1 generate` with `flutter_rust_bridge_codegen` 2.13.0, cargo-expand and libclang installed. See the [application contract audit](docs/engineering/application-contracts.md).
 
 </details>

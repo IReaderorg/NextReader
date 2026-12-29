@@ -374,7 +374,8 @@ class Selection(unittest.TestCase):
 
 class Invocation(unittest.TestCase):
     def setUp(self):
-        # A mocked invocation must never issue a real verification receipt.
+        # Mocked runs must leave the checkout's caches and receipts alone.
+        self.enterContext(patch("build_cache.maintain"))
         self.enterContext(patch("verification.cli.ledger.save", return_value=None))
         self.enterContext(patch("verification.run.reserve",
                                 side_effect=lambda *args: contextlib.nullcontext(True)))
