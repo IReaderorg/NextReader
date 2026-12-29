@@ -332,14 +332,40 @@ impl Session {
     }
 }
 
-// Only an HTTP redirect may nominate another media origin. Resolve relative
-// paths against the final document, including its redirected directory.
-fn playlist_reference(base: &Url, reference: &str) -> Result<Url, String> {
+// Resolve relative to the final document. A playlist may not grant itself
+// an extra origin, replay a signed query to another host, or inherit a
+// different source's approved destinations.
+fn scoped_reference(base: &Url, reference: &str, media: &[String]) -> Result<Url, String> {
     let target = super::redirect::destination(base, reference)?;
     if base.origin() != target.origin() {
-        return Err(DENIED.into());
+        let site = target.origin().ascii_serialization();
+        if !media.contains(&site) || base.query().is_some() && base.query() == target.query() {
+            return Err(DENIED.into());
+        }
     }
     Ok(target)
+}
+
+fn playlist_reference(base: &Url, reference: &str) -> Result<Url, String> {
+    scoped_reference(base, reference, &[])
+}
+
+#[test]
+fn an_explicit_service_cdn_can_host_media_without_inheriting_signed_queries() {
+    let base = Url::parse("https://media.example.org/index.m3u8?opaque=synthetic").expect("base");
+    let cdn = ["https://cdn.example.org".to_owned()];
+    let variant = scoped_reference(&base, "https://cdn.example.org/a.m3u8", &cdn)
+        .expect("reviewed playlist");
+    assert_eq!(variant.host_str(), Some("cdn.example.org"));
+    for path in [
+        "https://cdn.example.org/stream?opaque=synthetic",
+        "https://alt.cdn.example.org/stream",
+        "https://cdn.example.org:8443/stream",
+        "http://cdn.example.org/stream",
+    ] {
+        assert!(scoped_reference(&base, path, &cdn).is_err());
+    }
+    assert!(playlist_reference(&base, variant.as_str()).is_err());
 }
 
 #[test]
@@ -479,7 +505,9 @@ impl<'a> Build<'a> {
         }
         // The document was approved at load. Recheck grants when opening
         // each resource, without re-parsing the original URL per segment.
-        playlist_reference(base, reference)
+        let destinations = self.asset.extractor.as_ref()
+            .map_or(&[][..], |service| service.reviewed_media_sites());
+        scoped_reference(base, reference, destinations)
     }
 
     fn register(&mut self, url: Url, audio: bool, kind: Kind) -> Result<String, String> {

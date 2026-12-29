@@ -43,6 +43,7 @@ enum Playback {
     },
     Selected(Service),
     Provider {
+        handle: String,
         title: Option<String>,
         options: Option<PlaybackContext>,
         exchange: Option<Box<PlaybackExchange>>,
@@ -179,6 +180,15 @@ impl Grant {
         matches!(&self.playback, Playback::Selected(_))
     }
 
+    /// Only media destinations the reader reviewed for the selected
+    /// account service. The catalog and other services are deliberately absent.
+    pub fn reviewed_media_sites(&self) -> &[String] {
+        match &self.playback {
+            Playback::Selected(service) => &service.media,
+            _ => &[],
+        }
+    }
+
     pub fn allows_playback_listings(&self) -> bool {
         matches!(&self.playback, Playback::Index { .. })
     }
@@ -224,12 +234,15 @@ impl Grant {
         match (&self.playback, saved) {
             (
                 Playback::Provider {
+                    handle,
                     options: Some(_),
                     session,
                     ..
                 },
                 Some(previous),
-            ) if previous.active() => session.set(previous).map_err(|_| STALE.to_string()),
+            ) if self.policy.approved_origins.first().is_some_and(|site| {
+                previous.authorizes(&self.source_id, &self.digest, handle, site)
+            }) => session.set(previous).map_err(|_| STALE.to_string()),
             (
                 Playback::Provider {
                     options: Some(_), ..
@@ -298,6 +311,7 @@ impl Grant {
                 .or_else(|| service.as_ref().map(|_| PlaybackContext::default()));
             (
                 Playback::Provider {
+                    handle: handle.to_owned(),
                     title,
                     options,
                     exchange: service,
@@ -408,12 +422,16 @@ impl Grant {
             (
                 Playback::Provider {
                     title,
+                    handle,
                     options: Some(options),
                     exchange,
                     session,
                 },
                 None,
             ) => {
+                if request.work_key != *handle {
+                    return Err(DENIED.into());
+                }
                 let [site] = self.policy.approved_origins.as_slice() else {
                     return Err(DENIED.into());
                 };
@@ -456,6 +474,9 @@ impl Grant {
                 )?;
                 session.set(selected).map_err(|_| STALE)?;
                 Ok(response)
+            }
+            (Playback::Provider { handle, .. }, None) if *handle != request.work_key => {
+                Err(DENIED.into())
             }
             (Playback::Provider { title, .. }, None) => runtime.resolve_playback_service(
                 wasm,
@@ -590,6 +611,30 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
         .attach_services(&selection, None, true, false, false)
         .expect("provider services");
     assert!(owner.playback_service(handle, None).is_err());
+    owner
+        .attach_services(&selection, None, true, true, false)
+        .expect("session context supported");
+    work.metadata.insert(
+        PlaybackContext::key("example"),
+        content::MetadataValue {
+            version: 1,
+            values: [("accept".into(), "json".into())].into(),
+        },
+    );
+    let scoped = owner.playback_service(handle, Some(&work))
+        .expect("scoped provider").expect("scoped approval");
+    let session = |key: &str| PlaybackSession::new(
+        &owner.source_id, &owner.digest, key, resolver,
+        PlaybackContext {
+            accept: omnira_source_sdk::content::LookupFormat::Json,
+            ..Default::default()
+        }, None,
+    ).expect("scoped context");
+    assert!(scoped.restore_playback(Some(session("links.v1.builtin.example.movie.tt8"))).is_err());
+    assert!(scoped.playback_session().is_none());
+    scoped.restore_playback(Some(session(handle))).expect("exact cached selection");
+    assert!(scoped.playback_session().is_some());
+    work.metadata.remove(&PlaybackContext::key("example"));
     let mut chosen = owner
         .playback_service(handle, Some(&work))
         .expect("provider lookup")

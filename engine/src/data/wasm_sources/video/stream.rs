@@ -437,6 +437,11 @@ fn request_chain(
     let mut seen = vec![url.clone()];
     let mut scope = client.scope.as_ref();
     loop {
+        // Crossing a site strips the headers but never removes the original
+        // consent requirement. A revoked session stops before another GET.
+        if scope.is_none() && client.scope.as_ref().is_some_and(|s| !s.active()) {
+            return Err(super::EXPIRED.into());
+        }
         // Always construct a fresh GET. Once a redirect leaves the original
         // site, even a redirect back cannot restore the request's context.
         let mut request = client
@@ -468,6 +473,9 @@ fn request_chain(
         let response = send(request.build().map_err(|_| NETWORK)?).map_err(|_| NETWORK)?;
         #[cfg(feature = "cli-dev")]
         omnira_source_host::http::record_http_status(response.status().as_u16());
+        if scope.is_none() && client.scope.as_ref().is_some_and(|s| !s.active()) {
+            return Err(super::EXPIRED.into());
+        }
         if response.status().is_success()
             && let Some(context) = scope
         {

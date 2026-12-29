@@ -151,7 +151,8 @@ pub(super) fn parse(
                         if !init.is_empty() {
                             return Err(UNSUPPORTED.into());
                         }
-                        let url = build.resolve(base, key.reference)?;
+                        // A media/CDN grant cannot redirect transport identity.
+                        let url = super::super::playlist_reference(base, key.reference)?;
                         if url == *base {
                             return Err(INVALID.into());
                         }

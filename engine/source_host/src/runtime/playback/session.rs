@@ -88,7 +88,8 @@ impl PlaybackSession {
         self.0.exchange.as_ref().map(|(value, _)| value)
     }
 
-    pub(in crate::runtime) fn authorizes(
+    /// Recheck the exact selection before restoring cached transport state.
+    pub fn authorizes(
         &self,
         source: &str,
         digest: &str,

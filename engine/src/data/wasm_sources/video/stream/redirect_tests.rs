@@ -156,6 +156,44 @@ fn scoped_playback_drops_context_after_leaving_the_selected_origin() {
 }
 
 #[test]
+fn revoked_provider_stops_a_redirect_even_when_its_headers_are_already_detached() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let allowed = Arc::new(AtomicBool::new(true));
+    let consent = allowed.clone();
+    let session = PlaybackSession::new(
+        "example", "digest", "links.v1.builtin.example.movie.synthetic",
+        "https://catalog.example.org",
+        omnira_source_sdk::content::PlaybackContext {
+            temporary_cookies: true,
+            ..Default::default()
+        },
+        Some(Arc::new(move || consent.load(Ordering::Acquire))),
+    ).expect("approved");
+    let http = Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none())
+        .build().expect("client");
+    let transport = MediaClient::new(http.clone(), Some(&session));
+    let mut calls = 0;
+    let opened = request_chain(
+        &transport, start(), "video/webm", None, None,
+        &|_| {
+            allowed.store(false, Ordering::Release);
+            Ok(())
+        },
+        |mut request| {
+            calls += 1;
+            assert_eq!(calls, 1);
+            let (local, server) = loopback_reply(&redirect(302, "https://cdn.example.org/stream"));
+            *request.url_mut() = local;
+            let response = http.execute(request);
+            server.join().expect("loopback exchange");
+            response
+        },
+    );
+    assert_eq!(opened.expect_err("expired before a second GET"), super::super::EXPIRED);
+    assert_eq!(calls, 1);
+}
+
+#[test]
 fn all_supported_hops_preserve_the_original_range_and_require_each_decision() {
     let visited = RefCell::new(Vec::new());
     let (result, requested) = chain(&[
