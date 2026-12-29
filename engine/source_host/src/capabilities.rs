@@ -18,6 +18,8 @@ pub const PLAYBACK_CONTEXT: &str = "host.playback_context";
 pub const PLAYBACK_STEPS: &str = "host.playback_steps";
 /// Explicit, default-off catalog switches during a reviewed playback index only.
 pub const PLAYBACK_SWITCHES: &str = "host.playback_switches";
+/// Volatile guest cursors within a single host-driven playback index walk.
+pub const INDEX_CONTINUATIONS: &str = "host.index_continuations";
 pub const PLAYBACK_EXCHANGE: &str = "host.playback_exchange";
 /// Public poster suggestions may be omitted independently of a work.
 /// Negotiation does not declare, disclose or grant any origins.
@@ -59,6 +61,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     (PLAYBACK_CONTEXT, 1),
     (PLAYBACK_STEPS, 1),
     (PLAYBACK_SWITCHES, 1),
+    (INDEX_CONTINUATIONS, 1),
     (PLAYBACK_EXCHANGE, 1),
     (EXTRACTOR_ROUTING, 1),
     (crate::storyboard::ID, crate::storyboard::VERSION),
@@ -112,6 +115,10 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
             1,
         ) => &[(crate::content::RESOLVE_ID, 1)],
         (ILLUSTRATED_LANGUAGE, 1) => &[(crate::content::ILLUSTRATED_ID, 1)],
+        (INDEX_CONTINUATIONS, 1) => &[
+            ("host.pagination", 1),
+            (crate::content::PLAYBACK_INDEX_ID, 1),
+        ],
         (PLAYBACK_PROVIDERS | PLAYBACK_SWITCHES, 1) => &[(PLAYBACK_SERVICES, 1)],
         (PLAYBACK_CONTEXT | PLAYBACK_STEPS, 1) => &[(PLAYBACK_PROVIDERS, 1)],
         (PLAYBACK_EXCHANGE, 1) => &[

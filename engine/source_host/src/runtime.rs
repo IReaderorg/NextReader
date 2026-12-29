@@ -1270,6 +1270,13 @@ impl WasmSourceHost {
             }
         }
         ctx.http_cache.bind_owner(id, &digest)?;
+        let hints = if playback && enabled(crate::capabilities::INDEX_CONTINUATIONS) {
+            self.index_page.as_ref()
+                .map(|page| page.take_hints(&mut ctx).map(|scope| (page, scope)))
+                .transpose()?
+        } else {
+            None
+        };
         let bytes = if provider {
             // Schema defaults and aliases must not replace a reviewed title
             // or introduce unreviewed settings into this isolated invocation.
@@ -1308,6 +1315,9 @@ impl WasmSourceHost {
             enabled(crate::storyboard::ID),
             &response_policy,
         );
+        if response.next_cursor.is_some() && let Some((page, scope)) = hints {
+            page.keep_hints(scope, &mut ctx)?;
+        }
         Ok(response)
     }
 

@@ -6,7 +6,7 @@ use super::{
 use crate::cache::is_cacheable_response;
 use crate::http::{ControlledRequest, HttpTransport, RawHttpResponse, Url};
 use omnira_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
-use std::sync::{Arc, OnceLock, Weak, atomic::AtomicBool};
+use std::sync::{Arc, Mutex, OnceLock, Weak, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 use time::{OffsetDateTime, format_description::well_known::Rfc2822};
 
@@ -20,6 +20,7 @@ pub struct PlaybackIndexSnapshot {
     entry: Arc<OnceLock<Entry>>,
     next: Option<String>,
     operation: Weak<AtomicBool>,
+    hints: Arc<Mutex<IndexHints>>,
 }
 
 struct Entry {
@@ -32,6 +33,13 @@ struct Entry {
 pub(super) struct Page {
     work: Arc<str>,
     entry: Arc<OnceLock<Entry>>,
+    hints: Arc<Mutex<IndexHints>>,
+}
+
+#[derive(Default)]
+struct IndexHints {
+    scope: String,
+    cursors: crate::cache::Continuations,
 }
 
 impl WasmSourceHost {
@@ -60,6 +68,7 @@ impl WasmSourceHost {
             index_page: Some(Page {
                 work: Arc::from(request.work_key.as_str()),
                 entry: Arc::clone(&walk.entry),
+                hints: Arc::clone(&walk.hints),
             }),
             ..self.clone()
         };
@@ -80,6 +89,37 @@ impl WasmSourceHost {
 }
 
 impl Page {
+    // The host already enforces the next cursor and cancellation identity
+    // above. A different work, module, policy or set of catalog switches
+    // also starts empty. Never move the HTTP cache or cookies across calls.
+    pub(super) fn take_hints(&self, ctx: &mut SourceContext) -> Result<String, String> {
+        let owner = ctx.http_cache.owner().ok_or(DENIED)?;
+        let identity = serde_json::to_vec(&(
+            owner,
+            self.work.as_ref(),
+            &ctx.policy.approved_origins,
+            &ctx.policy.cover_origins,
+            ctx.policy.allow_loopback,
+            &ctx.settings,
+        )).map_err(|_| DENIED)?;
+        let scope = sha256_hex(&identity);
+        let previous = std::mem::take(&mut *self.hints.lock().map_err(|_| DENIED)?);
+        if previous.scope == scope {
+            ctx.http_cache.continuations = previous.cursors;
+        }
+        Ok(scope)
+    }
+
+    pub(super) fn keep_hints(&self, scope: String, ctx: &mut SourceContext) -> Result<(), String> {
+        if !ctx.http_cache.continuations.is_empty() {
+            *self.hints.lock().map_err(|_| DENIED)? = IndexHints {
+                scope,
+                cursors: std::mem::take(&mut ctx.http_cache.continuations),
+            };
+        }
+        Ok(())
+    }
+
     fn key(&self, ctx: &SourceContext, req: &HostHttpRequest, fields: &Fields) -> Option<String> {
         let (source, digest) = ctx.http_cache.owner()?;
         let policy = &ctx.policy;
@@ -341,6 +381,7 @@ mod tests {
         Page {
             work: "series-12".into(),
             entry: Arc::default(),
+            hints: Arc::default(),
         }
     }
 
@@ -376,6 +417,34 @@ mod tests {
             assert!(ctx.http_cache.is_empty() && ctx.cookies.is_empty());
         }
         assert_eq!(fixture.calls.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn guest_cursors_stay_inside_the_selected_walk_and_authority() {
+        let page = page();
+        let save = br#"{"op":"pagination","version":1,"path":"catalog","page":2,"cursor":"episode-2"}"#;
+        let fetch = br#"{"op":"pagination","version":1,"path":"catalog","page":2}"#;
+        for variant in 0..5 {
+            let mut first = context("owner", "digest");
+            let key = page.take_hints(&mut first).expect("first page");
+            first.http_cache.continuations.exchange("owner", "digest", save).expect("hint");
+            page.keep_hints(key, &mut first).expect("carry");
+            let mut next = context("owner", if variant == 1 { "other" } else { "digest" });
+            let mut cursor = page.clone();
+            match variant {
+                2 => cursor.work = "another-work".into(),
+                3 => next.policy.approved_origins.clear(),
+                4 => { next.settings.insert("catalog.option".into(), "true".into()); }
+                _ => {}
+            }
+            cursor.take_hints(&mut next).expect("fresh page");
+            let hint = next.http_cache.continuations.exchange("owner", "digest", fetch).expect("read");
+            assert_eq!(hint.as_deref(), (variant == 0).then_some("episode-2"));
+            assert!(first.http_cache.continuations.is_empty());
+            let mut other = context("owner", "digest");
+            page.take_hints(&mut other).expect("one time");
+            assert!(other.http_cache.continuations.is_empty());
+        }
     }
 
     #[test]

@@ -76,6 +76,9 @@ pub const PLAYBACK_STEPS: Feature = Feature::new("host.playback_steps", 1);
 /// Enables explicit, default-off `catalog.*` switches during a reviewed index.
 /// Requires source.playback_services v1. It never changes request permissions.
 pub const PLAYBACK_SWITCHES: Feature = Feature::new("host.playback_switches", 1);
+/// Volatile pagination hints during one approved index cursor chain. A
+/// resumed or separately invoked page must tolerate missing hints.
+pub const INDEX_CONTINUATIONS: Feature = Feature::new("host.index_continuations", 1);
 /// One anonymous bootstrap and approved same-origin JSON POST using HTTP v2.
 pub const PLAYBACK_EXCHANGE: Feature = Feature::new("host.playback_exchange", 1);
 pub const PLAYBACK_INDEX: Feature =
