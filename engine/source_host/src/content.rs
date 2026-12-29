@@ -250,6 +250,9 @@ pub(crate) enum Lookup {
     // Selected, negotiated multi-step provider. No extra network privileges.
     Editions,
     ExtractorChoices,
+    // A dedicated, anonymous online resolver may return public stream
+    // destinations. Its HTTP broker still has only the installed origins.
+    OnlineExtractor { choices: bool },
     ProviderChoices { editions: bool },
     Offline { illustrated: bool, playback: bool },
     ResolveIllustrated,
@@ -298,7 +301,10 @@ impl Lookup {
     }
 
     pub(crate) fn selected_extractor(self) -> bool {
-        matches!(self, Self::Extractor | Self::ExtractorChoices)
+        matches!(
+            self,
+            Self::Extractor | Self::ExtractorChoices | Self::OnlineExtractor { .. }
+        )
     }
 
     pub(crate) fn with_choices(self, negotiated: bool) -> Self {
@@ -426,6 +432,51 @@ fn grouped_renditions_require_negotiation_and_keep_the_original_track_budget() {
     let result = check(expired, Lookup::Editions).expect("unexpired dub");
     assert_eq!(result.work.parts[0].segments.len(), 1);
     assert_eq!(result.work.parts[0].segments[0].key, "dub");
+}
+
+#[cfg(test)]
+#[test]
+fn online_movie_extractor_keeps_public_streams_out_of_its_http_grants() {
+    use serde_json::json;
+    let req = Request {
+        work_key: "film-1".into(),
+        ..Default::default()
+    };
+    let policy = crate::policy::NetworkPolicy::strict(vec!["https://file.example.test".into()]);
+    let movie = json!({"kind":"content","version":1,"work":{"key":"film-1","kind":"movie","title":"Film",
+    "parts":[{"key":"p","kind":"movie","title":"Film","segments":[{"key":"s","kind":"video","tracks":[
+        {"key":"a","kind":"video","label":"720p","url":"https://cdn.example.test/movie.mp4"},
+        {"key":"b","kind":"subtitle","label":"English","url":"https://cc.example.test/caption.vtt"}
+    ]}]}]}});
+    let check = |v: &serde_json::Value, scope| {
+        checked_response(v.to_string().as_bytes(), &req, &policy, scope)
+    };
+    let scope = Lookup::OnlineExtractor { choices: true };
+    assert!(check(&movie, scope).is_ok());
+    assert!(
+        policy
+            .validate_cached_response("https://cdn.example.test/movie.mp4", "")
+            .is_err()
+    );
+    for other in [
+        Lookup::Standard,
+        Lookup::Extractor,
+        Lookup::ExtractorChoices,
+    ] {
+        assert!(check(&movie, other).is_err());
+    }
+    for (field, value) in [
+        ("download", json!(true)),
+        ("cast", json!(true)),
+        ("url", json!("http://cdn.example.test/movie.mp4")),
+        ("url", json!("https://127.0.0.1/movie.mp4")),
+        ("url", json!("https://user@cdn.example.test/movie.mp4")),
+        ("url", json!("https://cdn.example.test:8000/movie.mp4")),
+    ] {
+        let mut bad = movie.clone();
+        bad["work"]["parts"][0]["segments"][0]["tracks"][0][field] = value;
+        assert!(check(&bad, scope).is_err());
+    }
 }
 
 #[cfg(test)]

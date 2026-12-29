@@ -264,8 +264,17 @@ impl VideoAsset {
         {
             return Ok(());
         }
-        // Unknown destinations still need a scoped decision on a real redirect.
+        // Check the destination before deciding whether a prompt is needed.
         let origin = NetworkPolicy::reviewable_origin(target).map_err(|_| DENIED)?;
+        // A user-selected anonymous stream can span several public CDNs.
+        // This does not grant the resolver access to any of those hosts.
+        if self
+            .extractor
+            .as_ref()
+            .is_some_and(|grant| grant.can_propose_media() && grant.playback_session().is_none())
+        {
+            return Ok(());
+        }
         self.redirects
             .0
             .lock()

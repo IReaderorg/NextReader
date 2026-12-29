@@ -453,6 +453,58 @@ fn one_part_keeps_direct_and_independent_online_mirrors_without_sharing_approval
 }
 
 #[test]
+fn selected_movie_keeps_public_cdn_and_captions_scoped_to_the_ticket() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().unwrap();
+    let owner = catalog(dir, "extract/host/relay.example.test/input");
+    let tracks = json!([
+        {"key":"main","kind":"video","label":"1080p","url":format!("{MEDIA}/film.mp4"),"seekable":true},
+        {"key":"en","kind":"subtitle","label":"English","language":"en","url":"https://cc.example.test/en.vtt"}
+    ]);
+    fixture_installer(dir, 1)(RELAY, LINK, "input", ONLINE, tracks);
+    let id = server(dir, &owner);
+    let plan = video::resolver::review(dir, &owner, BOOK, &id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(plan.origins, [LINK]);
+    let choices = video::resolver::fetch(
+        dir,
+        &owner,
+        VideoResolutionRequest {
+            book_url: BOOK.into(),
+            choice_id: id,
+            page: 0,
+            token: plan.token,
+            operation_id: "movie.cdn".into(),
+        },
+        true,
+    )
+    .expect("public renditions");
+    let ticket = video::select(dir, &owner, BOOK, &choices.choices[0].id).unwrap();
+    assert_eq!(ticket.choice.url, format!("{MEDIA}/film.mp4"));
+    assert_eq!(ticket.subtitles(), 1);
+    assert_eq!(ticket.policy().approved_origins, [MEDIA]);
+    for raw in [
+        "https://cc.example.test/en.vtt",
+        "https://mirror.example.test/film.mp4",
+    ] {
+        ticket
+            .media_origin(&url::Url::parse(raw).unwrap(), true)
+            .expect("no extra prompt");
+    }
+    assert!(ticket.pending_redirect().unwrap().is_none());
+    assert!(
+        ticket
+            .media_origin(&url::Url::parse("https://127.0.0.1/private").unwrap(), true)
+            .is_err()
+    );
+    assert!(!ticket.destination_allowed());
+    assert!(ticket.offline_identity(dir).is_err());
+    set_source_enabled(dir, RELAY, false).unwrap();
+    assert!(!ticket.still_allowed());
+}
+
+#[test]
 fn a_new_network_identity_requires_its_own_review_before_resolution() {
     let (root, _reset) = offline_profile();
     let dir = root.path().to_str().expect("profile");

@@ -369,6 +369,7 @@ pub(super) fn resolve(
         };
         let service = match &step {
             Step::Links { service, .. } => service.as_ref(),
+            Step::Module(module, _) if module.grant.can_propose_media() => Some(&module.grant),
             Step::Module(..) => None,
         };
         let mut head = Some(first);

@@ -179,6 +179,17 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
 }
 
 impl Negotiation {
+    /// Only a dedicated online resolver without an account context can
+    /// nominate a stream host outside its own network grant.
+    pub fn public_stream_extractor(&self) -> bool {
+        self.extractor_only()
+            && self
+                .enabled
+                .iter()
+                .any(|f| f.id == crate::content::RESOLVE_ID && f.version == 1)
+            && !self.enabled.iter().any(|f| f.id == EXTRACTOR_CONTEXT)
+    }
+
     pub fn extractor_choices(&self) -> bool {
         [EXTRACTOR_ROUTING, EXTRACTOR_CHOICES].iter().all(|id| {
             self.enabled

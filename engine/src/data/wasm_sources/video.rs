@@ -274,10 +274,9 @@ impl VideoAsset {
             && self
                 .extractor
                 .as_ref()
-                .is_some_and(Grant::is_playback_provider)
+                .is_some_and(Grant::can_propose_media)
         {
-            // A candidate caption is never an automatic grant for its host.
-            // Reuse the player's existing per-session destination review.
+            // Apply the same per-ticket policy to captions and video redirects.
             self.media_origin(&url, true)?;
         } else {
             self.policy()

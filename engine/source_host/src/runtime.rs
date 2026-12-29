@@ -186,7 +186,7 @@ impl Default for ExecutionLimits {
     fn default() -> Self {
         Self {
             max_memory_bytes: 32 * 1024 * 1024,
-            max_fuel: 50_000_000,
+            max_fuel: 250_000_000,
             max_requests: 100,
             deadline: Duration::from_secs(45),
             max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES,
@@ -1550,7 +1550,12 @@ impl WasmSourceHost {
                 error
             }
         })?;
-        let lookup = lookup.with_choices(enabled(crate::capabilities::EXTRACTOR_CHOICES));
+        let choices = enabled(crate::capabilities::EXTRACTOR_CHOICES);
+        let lookup = if lookup.selected_extractor() && features.public_stream_extractor() {
+            content::Lookup::OnlineExtractor { choices }
+        } else {
+            lookup.with_choices(choices)
+        };
         let mut response = content::checked_response(&bytes, request, &response_policy, lookup)?;
         crate::dependencies::require_routing(
             &response,

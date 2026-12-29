@@ -65,6 +65,7 @@ pub(super) struct Grant {
     primary: String,
     playback: Playback,
     extractor: Option<Box<extractor::Scope>>,
+    public_extractor: bool,
 }
 
 // The host starts a relative timer at invocation. Charge registry, manifest
@@ -146,6 +147,7 @@ impl Grant {
             primary: primary.clone(),
             playback: Playback::Disabled,
             extractor: None,
+            public_extractor: false,
             policy: NetworkPolicy::strict(row.approved_origins),
             revision,
             selection_revision,
@@ -209,11 +211,12 @@ impl Grant {
         )
     }
 
-    pub fn is_playback_provider(&self) -> bool {
-        matches!(
-            &self.playback,
-            Playback::Provider { .. } | Playback::Media(_)
-        )
+    pub fn can_propose_media(&self) -> bool {
+        self.public_extractor
+            || matches!(
+                &self.playback,
+                Playback::Provider { .. } | Playback::Media(_)
+            )
     }
 
     /// A media ticket for one public destination, after the provider's
@@ -272,7 +275,15 @@ impl Grant {
     /// Discard the provider's lookup scope before handing off a single
     /// rendition. Opening it still requires the player's exact host consent.
     pub fn bind_playback_media(&mut self, raw: &str) -> Result<(), String> {
-        if matches!(&self.playback, Playback::Provider { .. }) {
+        if self.public_extractor {
+            // Only the final, selected ticket gets this destination. Keep
+            // the delegated parent intact so revocation still propagates.
+            if self.policy.validate_cached_response(raw, "").is_err() {
+                let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
+                let site = NetworkPolicy::reviewable_origin(&url).map_err(|_| DENIED)?;
+                self.policy = NetworkPolicy::strict(vec![site]);
+            }
+        } else if matches!(&self.playback, Playback::Provider { .. }) {
             let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
             let site = NetworkPolicy::reviewable_origin(&url).map_err(|_| DENIED)?;
             self.policy = NetworkPolicy::strict(vec![site]);
@@ -359,6 +370,7 @@ impl Grant {
             primary: self.primary.clone(),
             playback,
             extractor: None,
+            public_extractor: false,
         }))
     }
 
@@ -862,6 +874,7 @@ impl Extraction {
         let routing = features.enabled.iter().any(|entry| {
             entry.id == omnira_source_host::capabilities::EXTRACTOR_ROUTING && entry.version == 1
         });
+        grant.public_extractor = features.public_stream_extractor();
         Ok(Self {
             grant,
             wasm,

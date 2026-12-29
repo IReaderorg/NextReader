@@ -266,22 +266,29 @@ fn provider_selection(
             continue;
         }
         let raw = track.url.as_deref().ok_or(INVALID)?;
-        let url = validate_public_https_url(raw).map_err(|_| PERMISSION)?;
-        // URL parsing normalizes explicit :443, separators and whitespace.
-        // Never review an authority different from the guest's original bytes.
-        if url.as_str() != raw
-            || raw.contains('\\')
-            || raw.contains(char::is_control)
-            || raw.contains(char::is_whitespace)
-            || raw.as_bytes().windows(3).any(|s| {
-                matches!(s, [b'%', b'0' | b'1', c] if c.is_ascii_hexdigit())
-                    || matches!(s, [b'%', b'7', b'f' | b'F'] | [b'%', b'5', b'c' | b'C'])
-            })
-        {
-            return Err(PERMISSION.into());
-        }
-        NetworkPolicy::reviewable_origin(&url).map_err(|_| PERMISSION)?;
+        public_media(raw)?;
     }
+    Ok(())
+}
+
+// A returned URL is a playback candidate only. Never merge it into the
+// resolver's policy or allow it to become a catalog or account request.
+fn public_media(raw: &str) -> Result<(), String> {
+    let url = validate_public_https_url(raw).map_err(|_| PERMISSION)?;
+    // URL parsing normalizes explicit :443, separators and whitespace.
+    // Never review an authority different from the guest's original bytes.
+    if url.as_str() != raw
+        || raw.contains('\\')
+        || raw.contains(char::is_control)
+        || raw.contains(char::is_whitespace)
+        || raw.as_bytes().windows(3).any(|s| {
+            matches!(s, [b'%', b'0' | b'1', c] if c.is_ascii_hexdigit())
+                || matches!(s, [b'%', b'7', b'f' | b'F'] | [b'%', b'5', b'c' | b'C'])
+        })
+    {
+        return Err(PERMISSION.into());
+    }
+    NetworkPolicy::reviewable_origin(&url).map_err(|_| PERMISSION)?;
     Ok(())
 }
 
@@ -301,7 +308,9 @@ pub(super) fn response(
     let first = req.cursor.is_none() && !req.work_key.starts_with("links.v1.svc.");
     let menu = matches!(
         lookup,
-        Lookup::ExtractorChoices | Lookup::ProviderChoices { .. }
+        Lookup::ExtractorChoices
+            | Lookup::OnlineExtractor { choices: true }
+            | Lookup::ProviderChoices { .. }
     ) && crate::dependencies::extractor_menu(reply, first)?;
     if provider {
         provider_selection(req, reply, editions, menu)?;
@@ -460,7 +469,23 @@ pub(super) fn response(
                 if !keys.insert(&track.key) || !compatible(&segment.kind, &track.kind) {
                     return Err(INVALID.into());
                 }
-                check_track(track, policy, provider || pending.is_some())?;
+                let public_stream = matches!(lookup, Lookup::OnlineExtractor { .. })
+                    && segment.kind == "video"
+                    && matches!(track.kind.as_str(), "video" | "subtitle")
+                    && !track.cast
+                    && !track.download
+                    && track
+                        .url
+                        .as_deref()
+                        .is_some_and(|raw| policy.validate_cached_response(raw, "").is_err());
+                if public_stream && let Some(raw) = track.url.as_deref() {
+                    public_media(raw)?;
+                }
+                check_track(
+                    track,
+                    policy,
+                    provider || pending.is_some() || public_stream,
+                )?;
                 if track.expires_at.is_some_and(|n| n <= now) {
                     if (!provider && !lookup.selected_extractor())
                         || !matches!(segment.kind.as_str(), "video" | "audio")
@@ -634,8 +659,8 @@ fn check_track(track: &Track, policy: &NetworkPolicy, pending_review: bool) -> R
         return Err(INVALID.into());
     }
     match (track.url.as_deref(), track.deferred_key.as_deref()) {
-        // image_origin_for_review or provider_selection validated candidates
-        // for a separate consent step. Neither grants permission to fetch.
+        // The caller checked this candidate independently. Returning it
+        // never grants the source permission to fetch it.
         (Some(_), None) if pending_review => Ok(()),
         (Some(url), None) => link(url, policy, false),
         (None, Some(handle)) if key(handle) => Ok(()),

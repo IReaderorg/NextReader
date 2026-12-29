@@ -169,10 +169,10 @@ fn subtitles<'a>(
             let value = track.url.as_ref()?;
             let url = validate_public_https_url(value).ok()?;
             // A built-in provider can propose a caption for later review.
-            // Only the playback ticket can request it after origin approval.
+            // Only the playback ticket can request it under its media policy.
             if url.origin() != origin.origin()
                 && !service.is_some_and(|grant| {
-                    grant.is_playback_provider()
+                    grant.can_propose_media()
                         || grant.policy.validate_cached_response(value, "").is_ok()
                 })
             {
