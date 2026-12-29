@@ -8,6 +8,38 @@ use serde_json::{Value, json};
 const URL: &str = "https://catalog.example.test/books?page=2";
 
 #[test]
+fn index_fixtures_accept_only_declared_opt_in_switches() {
+    use super::super::access::Preferences;
+    use omnira_source_host::preferences::{Field, Schema};
+    for invalid in [
+        json!([]), json!(["catalog.a", "catalog.a"]), json!(["playback.provider"]),
+        json!(["catalog."]), json!(["catalog.key=value"]), json!({"catalog.a": true}),
+    ] {
+        assert!(Preferences::index(&invalid).is_err());
+    }
+    let index = Preferences::index(&json!(["catalog.extra"])).expect("index switch");
+    let mut saved = std::collections::BTreeMap::new();
+    let mut schema = Schema {
+        version: 1,
+        items: vec![Field {
+            key: "catalog.extra".into(),
+            kind: "switch".into(),
+            defaults: vec!["false".into()],
+            ..Default::default()
+        }],
+    };
+    assert!(index.apply_index(false, Some(&schema), &mut saved).is_err());
+    assert!(index.apply_index(true, None, &mut saved).is_err());
+    assert!(saved.is_empty());
+    index.apply_index(true, Some(&schema), &mut saved).expect("declared");
+    assert_eq!(saved.len(), 1);
+    schema.items[0].kind = "text".into();
+    saved.clear();
+    assert!(index.apply_index(true, Some(&schema), &mut saved).is_err());
+    assert!(saved.is_empty());
+}
+
+#[test]
 fn synthetic_csrf_fields_are_never_accepted_from_the_fixture() {
     let page = "https://catalog.example.test/books/7";
     let synthetic = json!({"url":page,"body":"<h1>Example</h1>","setCsrf":true});
