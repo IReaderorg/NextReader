@@ -454,7 +454,7 @@ class _VideoChoicesState extends State<_VideoChoices>
   StreamIterator<List<PlaybackEpisode>>? _catalogRows;
   StreamSubscription<void>? _changes;
   _Privacy? _privacy;
-  StreamIterator<List<PlaybackEdition>>? _pending;
+  final _pending = <(String, String), StreamIterator<List<PlaybackEdition>>>{};
   (String, String)? _resolving;
   ({int current, int total})? _serverProgress;
   int _revision = 0;
@@ -601,8 +601,10 @@ class _VideoChoicesState extends State<_VideoChoices>
 
   void _cancelResolution() {
     _revision++;
-    unawaited(_pending?.cancel().catchError((Object _) {}));
-    _pending = null;
+    for (final stream in _pending.values.toList(growable: false)) {
+      unawaited(stream.cancel().catchError((Object _) {}));
+    }
+    _pending.clear();
     _resolving = null;
     _serverProgress = null;
     final prompt = _approval;
@@ -886,45 +888,48 @@ class _VideoChoicesState extends State<_VideoChoices>
         );
         if (!approved) return;
       }
+      // Subscribe to two independent, already reviewed destinations at a
+      // time. The Rust host still validates and budgets each lookup. Keep
+      // mirrors of one origin serial so a denial stops the rest of that site.
+      final waiting = servers.toList();
+      final active = <String>{};
       final denied = <String>{};
-      for (final (position, choice) in servers.indexed) {
-        if (!mounted || !current()) return;
-        if (denied.contains(choice.host) ||
-            !_episodeAt(index).choices.contains(choice)) {
-          continue;
-        }
+      var finished = 0;
+
+      Future<void> lookup(PlaybackEdition choice) async {
         final key = (episode.key, choice.id);
-        bool selected() => current() && _resolving == key;
-        setState(() {
-          _resolving = key;
-          if (group) {
-            _serverProgress = (current: position + 1, total: servers.length);
-          }
-          _failedLookups.remove(key);
-          _issue = null;
-        });
         if (group && choice.expiresAt?.isAfter(DateTime.now()) == false) {
           _lookupFailed(
             episode,
             choice,
             const VideoLookupIssue(PlaybackIssue.expired),
           );
-          continue;
+          finished++;
+          return;
         }
         var received = false;
         var declined = false;
+        final options = StreamIterator(
+          _options(
+            context,
+            backend,
+            episode,
+            choice,
+            current,
+            reviewedOnly: group,
+            onDeclined: () => declined = true,
+          ),
+        );
+        setState(() {
+          _pending[key] = options;
+          _resolving = key;
+          if (group) {
+            _serverProgress = (current: finished + 1, total: servers.length);
+          }
+          _failedLookups.remove(key);
+          _issue = null;
+        });
         try {
-          final options = _pending = StreamIterator(
-            _options(
-              context,
-              backend,
-              episode,
-              choice,
-              selected,
-              reviewedOnly: group,
-              onDeclined: () => declined = true,
-            ),
-          );
           while (await options.moveNext()) {
             if (!current()) return;
             received |= options.current.isNotEmpty;
@@ -940,12 +945,44 @@ class _VideoChoicesState extends State<_VideoChoices>
           final issue = VideoLookupIssue.from(error);
           if (issue.source == SourceIssue.cancelled ||
               SourceFailure.reason(error) == SourceIssue.cancelled) {
+            setState(_cancelResolution);
             return;
           }
           if (issue.denied) denied.add(choice.host);
           _lookupFailed(episode, choice, issue);
+        } finally {
+          if (mounted && rev == _revision && identical(_pending[key], options)) {
+            setState(() {
+              _pending.remove(key);
+              finished++;
+              if (group && finished < servers.length) {
+                _serverProgress = (current: finished + 1, total: servers.length);
+              }
+            });
+          }
         }
       }
+
+      Future<void> subscribe() async {
+        while (current()) {
+          final next = waiting.indexWhere((s) => !active.contains(s.host));
+          if (next < 0) return;
+          final choice = waiting.removeAt(next);
+          if (denied.contains(choice.host) ||
+              !_episodeAt(index).choices.contains(choice)) {
+            finished++;
+            continue;
+          }
+          active.add(choice.host);
+          try {
+            await lookup(choice);
+          } finally {
+            active.remove(choice.host);
+          }
+        }
+      }
+
+      await Future.wait<void>([subscribe(), if (group) subscribe()]);
     } finally {
       if (mounted && rev == _revision) {
         setState(_cancelResolution);
@@ -1908,9 +1945,9 @@ class _VideoChoicesState extends State<_VideoChoices>
     final label = position == null
         ? title
         : s.readerOptionValue(s.formatNumber(position), title);
-    final resolving = item.deferred && _resolving == (row.key, item.id);
     final request = _revision;
     final key = (row.key, item.id);
+    final resolving = item.deferred && _pending.containsKey(key);
     final saved = _failedLookups[key];
     final failed = saved?.server == item ? saved : null;
     final issue = failed?.issue;

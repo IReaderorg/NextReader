@@ -221,6 +221,7 @@ class _FilmServers extends _CatalogMedia {
 
   final List<PlaybackEdition> servers;
   final planned = <String>[];
+  final paused = <String, Completer<void>>{};
 
   @override
   Stream<List<PlaybackEpisode>> resolveVideoCatalog(
@@ -254,6 +255,7 @@ class _FilmServers extends _CatalogMedia {
     if (server.id == 'extra') origins.add('https://other.example.test');
     if (!await approve(source.id, origins)) return;
     requestedServers.add(server.id);
+    if (paused[server.id] case final gate?) await gate.future;
     if (server.id == 'delegate') {
       if (!await approve('media.extractor', ['https://other.example.test'])) {
         return;
@@ -727,6 +729,44 @@ void main() {
     expect(media.planned, ['600-6', '600-7']);
     expect(media.attempts, isEmpty);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('two approved destinations stream separately and cancel together', (
+    tester,
+  ) async {
+    final media = _FilmServers([
+      for (final id in ['first', 'second', 'third', 'fourth'])
+        _option(id, id, deferred: true, host: '$id.example.test'),
+    ]);
+    for (final id in ['first', 'second', 'third']) {
+      media.paused[id] = Completer<void>();
+    }
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(s.videoTryServers));
+    await tester.pumpAndSettle();
+    expect(media.planned, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(media.requestedServers, ['first', 'second']);
+    media.paused['second']!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('second HD'), findsOneWidget);
+    expect(media.requestedServers, ['first', 'second', 'third']);
+    await tester.tap(find.byTooltip(s.cancel));
+    media.paused['first']!.complete();
+    media.paused['third']!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('first HD'), findsNothing);
+    expect(find.text('third HD'), findsNothing);
+    expect(find.text('second HD'), findsOneWidget);
+    expect(media.planned, ['first', 'second', 'third']);
+    expect(media.attempts, isEmpty);
   });
 
   testWidgets('denied origin is skipped without blocking another server', (
