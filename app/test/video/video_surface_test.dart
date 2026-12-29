@@ -16,6 +16,7 @@ import 'package:omnira/features/sources/domain/wasm_backend.dart';
 import 'package:omnira/features/video/presentation/caption_appearance.dart';
 import 'package:omnira/features/video/presentation/source_video_action.dart';
 import 'package:omnira/features/video/presentation/subtitle_controls.dart';
+import 'package:omnira/features/video/presentation/mx_player_overlay.dart';
 import 'package:omnira/features/video/presentation/video_document.dart';
 import 'package:omnira/features/video/presentation/video_player_options.dart';
 import 'package:omnira/features/video/presentation/video_player_page.dart';
@@ -1870,39 +1871,232 @@ void main() {
   );
 
   testWidgets(
-    'MX Player cinema chrome and surface document include lock, aspect-fit, gesture OSD, and RTL support',
+    'MX Player native Flutter UI renders overlay, lock, aspect-fit, speed sheet, gestures, and RTL cleanly',
     (tester) async {
       tester.view.physicalSize = const Size(360, 720);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+
+      final controls = VideoControls();
+      addTearDown(controls.dispose);
+      final commands = <Map<String, dynamic>>[];
 
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('ar'),
           supportedLocales: AppStrings.supportedLocales,
           localizationsDelegates: AppStrings.delegates,
-          home: const VideoPlayerPage.local(),
+          home: Scaffold(
+            backgroundColor: Colors.black,
+            body: MxVideoPlayerShell(
+              controls: controls,
+              title: 'Episode 1',
+              subtitle: '1080p · HLS',
+              hasCaptions: true,
+              hasOptions: true,
+              onBack: () {},
+              onSubtitles: () {},
+              onOptions: () {},
+              onToggleTheater: () {},
+              surface: VideoSurface(
+                address: 'http://127.0.0.1:1234/${'a' * 64}',
+                flutterUi: true,
+                passThroughPointers: true,
+                controls: controls,
+                onItem: () {},
+                onSeek: (_) {},
+                onFailedStream: () {},
+                onUnavailable: () {},
+              ),
+            ),
+          ),
         ),
       );
       await tester.pump();
 
-      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-      expect(scaffold.backgroundColor, Colors.black);
-      final bar = tester.widget<AppBar>(find.byType(AppBar));
-      expect(bar.backgroundColor, const Color(0xFF0A0C10));
-
-      final html = playerDocument(
-        tester.element(find.byType(VideoPlayerPage)),
-        'http://127.0.0.1:1234/${'a' * 64}',
+      final surface = tester.widget<PlatformVideoSurface>(
+        find.byType(PlatformVideoSurface),
       );
-      expect(html, contains('dir="rtl"'));
-      expect(html, contains('id="centerHud"'));
-      expect(html, contains('id="lockBtn"'));
-      expect(html, contains('id="unlockPill"'));
-      expect(html, contains('id="aspectFit"'));
-      expect(html, contains('id="meterOsd"'));
-      expect(html, contains('id="modeToast"'));
-      expect(html, contains('--buffered'));
+      surface.onReady((raw) async {
+        commands.add(jsonDecode(raw) as Map<String, dynamic>);
+      });
+      surface.onText(
+        'hud:${jsonEncode({
+          'p': 65000,
+          'd': 300000,
+          'b': 150000,
+          'pl': true,
+          'bf': false,
+          'en': false,
+          'lk': true,
+          'lv': false,
+          'v': 80,
+          'm': false,
+          'r': 1.0,
+          'sr': true,
+          'q': '1080p',
+          'qs': [
+            ['', 'Auto'],
+            ['0', '1080p'],
+          ],
+          'cq': '',
+          'as': [
+            ['0', 'Japanese'],
+            ['1', 'English'],
+          ],
+          'ca': '0',
+          'sk': 'intro',
+          'ske': 90000,
+          'er': false,
+          'lf': 0,
+          'li': 0,
+          'ln': '',
+          'hm': true,
+        })}',
+      );
+      await tester.pump();
+
+      final s = tester.element(find.byType(MxVideoPlayerShell)).l10n;
+      expect(find.byType(MxVideoPlayerShell), findsOneWidget);
+      expect(find.text('01:05'), findsOneWidget);
+      expect(find.text('05:00'), findsOneWidget);
+      expect(find.text('1.0×'), findsOneWidget);
+      expect(find.text(s.listeningSkipIntro), findsOneWidget);
+
+      // Center play/pause button sends toggle command.
+      await tester.tap(find.byTooltip(s.pause));
+      await tester.pump();
+      expect(commands.any((c) => c['action'] == 'toggle'), isTrue);
+
+      // Buffering HUD renders circular loading indicator.
+      surface.onText(
+        'hud:${jsonEncode({
+          'p': 65000,
+          'd': 300000,
+          'b': 65000,
+          'pl': false,
+          'bf': true,
+          'en': false,
+          'lk': true,
+          'lv': false,
+          'v': 80,
+          'm': false,
+          'r': 1.0,
+          'sr': true,
+          'q': '1080p',
+          'qs': [
+            ['', 'Auto'],
+            ['0', '1080p'],
+          ],
+          'cq': '',
+          'as': [
+            ['0', 'Japanese'],
+            ['1', 'English'],
+          ],
+          'ca': '0',
+          'sk': 'intro',
+          'ske': 90000,
+          'er': false,
+          'lf': 0,
+          'li': 0,
+          'ln': '',
+          'hm': true,
+        })}',
+      );
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.byTooltip(s.play),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+
+      // Restore playing non-buffering HUD.
+      surface.onText(
+        'hud:${jsonEncode({
+          'p': 65000,
+          'd': 300000,
+          'b': 150000,
+          'pl': true,
+          'bf': false,
+          'en': false,
+          'lk': true,
+          'lv': false,
+          'v': 80,
+          'm': false,
+          'r': 1.0,
+          'sr': true,
+          'q': '1080p',
+          'qs': [
+            ['', 'Auto'],
+            ['0', '1080p'],
+          ],
+          'cq': '',
+          'as': [
+            ['0', 'Japanese'],
+            ['1', 'English'],
+          ],
+          'ca': '0',
+          'sk': 'intro',
+          'ske': 90000,
+          'er': false,
+          'lf': 0,
+          'li': 0,
+          'ln': '',
+          'hm': true,
+        })}',
+      );
+      await tester.pump();
+
+      // Cycle MX aspect fit.
+      await tester.tap(find.byTooltip(s.readingFlowFitPage));
+      await tester.pump();
+      expect(
+        commands.any((c) => c['action'] == 'setFit' && c['value'] == 'cover'),
+        isTrue,
+      );
+
+      // Open Flutter speed sheet and pick 1.5x.
+      await tester.tap(find.text('1.0×'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text('1.5×'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        commands.any((c) => c['action'] == 'setSpeed' && c['value'] == 1.5),
+        isTrue,
+      );
+
+      // Tap skip intro floating pill.
+      await tester.tap(find.text(s.listeningSkipIntro));
+      await tester.pump();
+      expect(
+        commands.any((c) => c['action'] == 'seek' && c['value'] == 90000),
+        isTrue,
+      );
+
+      // Vertical drag on right half adjusts volume.
+      await tester.dragFrom(const Offset(300, 320), const Offset(0, -120));
+      await tester.pump();
+      expect(commands.any((c) => c['action'] == 'setVolume'), isTrue);
+
+      // Lock and unlock screen controls.
+      await tester.tap(find.byTooltip(s.chapterFilterLocked));
+      await tester.pump();
+      expect(find.text(s.unlockApp), findsOneWidget);
+      await tester.tap(find.text(s.unlockApp));
+      await tester.pump();
+
+      // Confirm flutterUi HTML document hides HTML controls cleanly.
+      final html = playerDocument(
+        tester.element(find.byType(MxVideoPlayerShell)),
+        'http://127.0.0.1:1234/${'a' * 64}',
+        flutterUi: true,
+      );
+      expect(html, contains('class="flutter-ui"'));
+      expect(html, contains('emitHud'));
       expect(tester.takeException(), isNull);
     },
   );

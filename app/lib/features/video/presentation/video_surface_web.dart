@@ -37,6 +37,7 @@ class PlatformVideoSurface extends StatefulWidget {
     required this.onText,
     required this.onStatus,
     required this.onUnavailable,
+    this.passThroughPointers = false,
     this.onAction,
   });
 
@@ -49,6 +50,7 @@ class PlatformVideoSurface extends StatefulWidget {
   final ValueChanged<String> onText;
   final ValueChanged<int> onStatus;
   final VoidCallback onUnavailable;
+  final bool passThroughPointers;
   final ValueChanged<String>? onAction;
 
   @override
@@ -125,13 +127,18 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
 
   void _updateFrame() {
     // The browser routes pointer events directly to an iframe even when a
-    // Flutter modal sheet or its barrier is painted on top.
-    final events = _interactive ? 'auto' : 'none';
+    // Flutter modal sheet or Flutter MX overlay is painted on top.
+    final events = _interactive && !widget.passThroughPointers
+        ? 'auto'
+        : 'none';
     _frame?.setAttribute(
       'style',
       'display:block;width:100%;height:100%;border:0;pointer-events:$events',
     );
-    _frame?.setAttribute('tabindex', _interactive ? '0' : '-1');
+    _frame?.setAttribute(
+      'tabindex',
+      _interactive && !widget.passThroughPointers ? '0' : '-1',
+    );
   }
 
   @override
@@ -149,6 +156,9 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
     if (widget.label != oldWidget.label) {
       _frame?.setAttribute('title', widget.label);
     }
+    if (widget.passThroughPointers != oldWidget.passThroughPointers) {
+      _updateFrame();
+    }
   }
 
   void _create(Object element) {
@@ -158,7 +168,7 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
     frame
       ..setAttribute('title', widget.label)
       ..setAttribute('sandbox', 'allow-scripts')
-      ..setAttribute('allow', 'fullscreen')
+      ..setAttribute('allow', 'autoplay *; fullscreen *')
       ..setAttribute('allowfullscreen', '')
       ..setAttribute('referrerpolicy', 'no-referrer')
       ..srcdoc = widget.document;

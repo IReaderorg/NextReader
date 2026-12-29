@@ -20,6 +20,7 @@ import '../domain/offline_media.dart'
 import '../domain/playback_history.dart';
 import '../domain/subtitles.dart';
 import '../video_services.dart';
+import 'mx_player_overlay.dart';
 import 'offline_media_page.dart';
 import 'subtitle_controls.dart';
 import 'video_redirect.dart';
@@ -2210,7 +2211,27 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         _selected &&
         (_progress != null || _switchHistory != null);
     final nextEpisode = _episodeLinks?.next;
+    final showPlayer =
+        !unavailable && !(_opening && !_selected) && !_historyUnavailable;
     final cinema = !unavailable && !_historyUnavailable;
+    final edition = _edition;
+    final playerTitle = _offline && unavailable
+        ? s.videoOffline
+        : widget.title ?? s.videoPlayer;
+    final playerSubtitle = !unavailable && _selected && edition != null
+        ? EditionInfo.summary(edition)
+        : '';
+    final markers = _lease?.closing == false && !_privacyBlocked
+        ? _timeline.markers
+        : const <PlaybackMarker>[];
+    final nextEpisodeLabel = widget.canChooseSaved
+        ? s.listeningChooseSaved
+        : nextEpisode == null
+        ? null
+        : s.readerOptionValue(
+            s.listeningNextEpisode,
+            _episodeLabel(s, nextEpisode),
+          );
     return PopScope(
       canPop: !wide && !drain,
       onPopInvokedWithResult: (popped, _) {
@@ -2228,7 +2249,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         // The exact-delay dialog owns its keyboard. Keep the underlying
         // decoder at a stable size while the keyboard opens and closes.
         resizeToAvoidBottomInset: !_adjustingCaptions,
-        appBar: wide
+        appBar: wide || showPlayer
             ? null
             : AppBar(
                 backgroundColor: cinema
@@ -2264,6 +2285,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
           autofocus: true,
           onKeyEvent: _transportKey,
           child: SafeArea(
+            top: !showPlayer,
+            bottom: !showPlayer,
             maintainBottomViewPadding: _adjustingCaptions,
             child: Stack(
               fit: StackFit.expand,
@@ -2352,39 +2375,61 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                     top: 0,
                     end: captionSpace.width,
                     bottom: captionSpace.height,
-                    child: VideoSurface(
-                      address: _lease?.address,
-                      markers: _lease?.closing == false && !_privacyBlocked
-                          ? _timeline.markers
-                          : const [],
-                      nextEpisodeLabel: widget.canChooseSaved
-                          ? s.listeningChooseSaved
-                          : nextEpisode == null
-                          ? null
-                          : s.readerOptionValue(
-                              s.listeningNextEpisode,
-                              _episodeLabel(s, nextEpisode),
-                            ),
-                      theater: wide,
-                      hasOptions: _selected,
-                      hasCaptions: _showingCaptions,
-                      busy: _sharing || _switching || _leaving,
-                      onAction: _playerAction,
-                      resumeMs: _resumeMs,
-                      live: _edition?.live ?? false,
-                      progressPending: _opening && _canRemember,
-                      onProgress: _progress == null ? null : _remember,
-                      format: _edition?.format,
-                      seekable: _edition?.seekable ?? true,
+                    child: MxVideoPlayerShell(
                       controls: _controls,
-                      onItem: _item,
-                      onSeek: _captions.seek,
-                      onFailedStream: _failedStream,
-                      onUnavailable: () {
-                        if (!mounted || _unavailable) return;
-                        setState(() => _unavailable = true);
-                        unawaited(_release());
-                      },
+                      title: playerTitle,
+                      subtitle: playerSubtitle,
+                      markers: markers,
+                      nextEpisodeLabel: nextEpisodeLabel,
+                      hasCaptions: _showingCaptions,
+                      hasOptions: _selected && !_leaving,
+                      busy: _sharing || _switching || _leaving,
+                      theater: wide,
+                      local: _lease == null,
+                      onBack: () => Navigator.of(context).maybePop(),
+                      onSubtitles: _selected && !_leaving ? _subtitles : null,
+                      onOptions: _selected && !_leaving ? _actions : null,
+                      onOfflineLibrary: widget.lease == null
+                          ? _downloads
+                          : null,
+                      onToggleTheater: _selected && !_leaving
+                          ? () => setState(() => _theater = !_theater)
+                          : null,
+                      onNextEpisode: nextEpisodeLabel != null
+                          ? () => _playerAction('nextEpisode')
+                          : null,
+                      surface: ValueListenableBuilder<VideoHudState>(
+                        valueListenable: _controls.hudState,
+                        builder: (_, hud, _) => VideoSurface(
+                          address: _lease?.address,
+                          markers: markers,
+                          nextEpisodeLabel: nextEpisodeLabel,
+                          theater: wide,
+                          hasOptions: _selected,
+                          hasCaptions: _showingCaptions,
+                          busy: _sharing || _switching || _leaving,
+                          flutterUi: true,
+                          passThroughPointers:
+                              supportsFloatingVideoOverlay &&
+                              (_lease != null || hud.hasMedia),
+                          onAction: _playerAction,
+                          resumeMs: _resumeMs,
+                          live: _edition?.live ?? false,
+                          progressPending: _opening && _canRemember,
+                          onProgress: _progress == null ? null : _remember,
+                          format: _edition?.format,
+                          seekable: _edition?.seekable ?? true,
+                          controls: _controls,
+                          onItem: _item,
+                          onSeek: _captions.seek,
+                          onFailedStream: _failedStream,
+                          onUnavailable: () {
+                            if (!mounted || _unavailable) return;
+                            setState(() => _unavailable = true);
+                            unawaited(_release());
+                          },
+                        ),
+                      ),
                     ),
                   ),
                 if (_switching || _leaving)

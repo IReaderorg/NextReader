@@ -28,6 +28,62 @@ typedef PlayerSleep = ({
   bool failed,
 });
 
+typedef VideoHudTrack = ({String id, String label});
+
+final class VideoHudState {
+  const VideoHudState({
+    this.positionMs = 0,
+    this.durationMs = 0,
+    this.bufferedMs = 0,
+    this.playing = false,
+    this.buffering = false,
+    this.ended = false,
+    this.seekable = true,
+    this.live = false,
+    this.volume = 1.0,
+    this.muted = false,
+    this.speed = 1.0,
+    this.supportsSpeed = false,
+    this.qualityLabel = '',
+    this.qualities = const [],
+    this.selectedQuality = '',
+    this.audioTracks = const [],
+    this.selectedAudio = '',
+    this.skipKind = '',
+    this.skipEndMs = 0,
+    this.hasError = false,
+    this.localCount = 0,
+    this.localIndex = 0,
+    this.localTitle = '',
+    this.hasMedia = false,
+  });
+
+  final int positionMs;
+  final int durationMs;
+  final int bufferedMs;
+  final bool playing;
+  final bool buffering;
+  final bool ended;
+  final bool seekable;
+  final bool live;
+  final double volume;
+  final bool muted;
+  final double speed;
+  final bool supportsSpeed;
+  final String qualityLabel;
+  final List<VideoHudTrack> qualities;
+  final String selectedQuality;
+  final List<VideoHudTrack> audioTracks;
+  final String selectedAudio;
+  final String skipKind;
+  final int skipEndMs;
+  final bool hasError;
+  final int localCount;
+  final int localIndex;
+  final String localTitle;
+  final bool hasMedia;
+}
+
 /// Commands only on explicit actions and subtitle batches. Play/pause, seek,
 /// timing, captions and video decoding all stay inside the platform view.
 class VideoControls {
@@ -142,7 +198,11 @@ class VideoControls {
     _styling.dispose();
     _trackChanges.dispose();
     _shortSide.dispose();
+    _hud.dispose();
   }
+
+  final _hud = ValueNotifier<VideoHudState>(const VideoHudState());
+  ValueListenable<VideoHudState> get hudState => _hud;
 
   CaptionAppearance _appearance = defaultCaptions;
   CaptionAppearance get appearance => _appearance;
@@ -202,6 +262,10 @@ class VideoControls {
   Completer<List<String>>? _awaiting;
 
   void _readChunk(String message) {
+    if (message.startsWith('hud:')) {
+      _parseHud(message.substring(4));
+      return;
+    }
     if (message.startsWith('tracks:')) {
       if (message == 'tracks:$_captionItem:$_playingSequence' &&
           _pending == null) {
@@ -278,11 +342,13 @@ class VideoControls {
   }
 
   /// One decoder sample on a preview or handoff action, never on a timer.
+  Object? _decodePayload(String raw) => jsonDecode(raw);
+
   Future<({int positionMs, int durationMs})> playbackWindow() async {
     final chunks = await embedded(-2);
     if (chunks.length == 1 && chunks.single.length <= 24) {
       try {
-        if (jsonDecode(chunks.single) case [int position, int duration]
+        if (_decodePayload(chunks.single) case [int position, int duration]
             when position >= 0 &&
                 position <= 0xffffffff &&
                 duration >= 0 &&
@@ -302,7 +368,7 @@ class VideoControls {
     try {
       final result = await embedded(-1);
       if (result.length != 1 || result.single.length > 32768) return const [];
-      final tracks = jsonDecode(result.single) as List;
+      final tracks = _decodePayload(result.single) as List;
       return tracks.whereType<String>().take(32).toList(growable: false);
     } catch (_) {
       return const [];
@@ -388,12 +454,80 @@ class VideoControls {
     }
   }
 
+  void _parseHud(String raw) {
+    if (raw.length > 8192) return;
+    try {
+      final map = _decodePayload(raw);
+      if (map is! Map<String, dynamic>) return;
+      List<VideoHudTrack> tracks(Object? source) {
+        if (source is! List) return const [];
+        final out = <VideoHudTrack>[];
+        for (final entry in source.take(32)) {
+          if (entry is List &&
+              entry.length == 2 &&
+              entry[0] is String &&
+              entry[1] is String) {
+            out.add((id: entry[0] as String, label: entry[1] as String));
+          }
+        }
+        return List<VideoHudTrack>.unmodifiable(out);
+      }
+
+      int numInt(Object? v, [int fallback = 0]) =>
+          v is num && v.isFinite ? v.round() : fallback;
+      double numDouble(Object? v, [double fallback = 1]) =>
+          v is num && v.isFinite ? v.toDouble() : fallback;
+
+      _hud.value = VideoHudState(
+        positionMs: numInt(map['p']).clamp(0, 0x7fffffff),
+        durationMs: numInt(map['d']).clamp(0, 0x7fffffff),
+        bufferedMs: numInt(map['b']).clamp(0, 0x7fffffff),
+        playing: map['pl'] == true,
+        buffering: map['bf'] == true,
+        ended: map['en'] == true,
+        seekable: map['lk'] != false,
+        live: map['lv'] == true,
+        volume: (numInt(map['v'], 100) / 100.0).clamp(0.0, 1.0),
+        muted: map['m'] == true,
+        speed: numDouble(map['r'], 1.0).clamp(0.25, 4.0),
+        supportsSpeed: map['sr'] == true,
+        qualityLabel: map['q'] is String ? map['q'] as String : '',
+        qualities: tracks(map['qs']),
+        selectedQuality: map['cq'] is String ? map['cq'] as String : '',
+        audioTracks: tracks(map['as']),
+        selectedAudio: map['ca'] is String ? map['ca'] as String : '',
+        skipKind: map['sk'] is String ? map['sk'] as String : '',
+        skipEndMs: numInt(map['ske']).clamp(0, 0x7fffffff),
+        hasError: map['er'] == true,
+        localCount: numInt(map['lf']).clamp(0, 256),
+        localIndex: numInt(map['li']).clamp(0, 256),
+        localTitle: map['ln'] is String ? map['ln'] as String : '',
+        hasMedia: map['hm'] == true,
+      );
+    } catch (_) {
+      // Ignore malformed telemetry frames.
+    }
+  }
+
   Future<void> play() => _command('play');
   Future<void> retryRedirect() => _command('retryRedirect', _playingSequence);
   Future<void> pause({int? sleepId}) => _command('pause', sleepId);
   Future<void> togglePlayback() => _command('toggle');
   Future<void> seekBy(int milliseconds) => _command('seekBy', milliseconds);
   Future<void> seekTo(int milliseconds) => _command('seek', milliseconds);
+  Future<void> setVolume(double volume) =>
+      _command('setVolume', (volume.clamp(0.0, 1.0) * 100).round());
+  Future<void> setMuted(bool muted) => _command('setMuted', muted);
+  Future<void> setSpeed(double rate) => _command('setSpeed', rate);
+  Future<void> setFit(String mode) => _command('setFit', mode);
+  Future<void> setBrightness(double level) =>
+      _command('setBrightness', level.clamp(0.25, 1.0));
+  Future<void> selectAdaptiveQuality(String id) =>
+      _command('selectQuality', id);
+  Future<void> selectAdaptiveAudio(String id) => _command('selectAudio', id);
+  Future<void> retryPlayback() => _command('retry');
+  Future<void> stepLocalFile(int delta) => _command('stepFile', delta);
+  Future<void> openLocalPicker() => _command('openFiles');
 
   int _trackId = 0, _incomingTrack = 0, _captionTrack = 0;
   int _captionItem = 0, _displaySequence = 0;
@@ -536,6 +670,8 @@ class VideoSurface extends StatefulWidget {
     this.markers = const [],
     this.hasCaptions = false,
     this.busy = false,
+    this.flutterUi = false,
+    this.passThroughPointers = false,
     this.onAction,
     required this.controls,
     required this.onItem,
@@ -557,6 +693,8 @@ class VideoSurface extends StatefulWidget {
   final List<PlaybackMarker> markers;
   final bool hasCaptions;
   final bool busy;
+  final bool flutterUi;
+  final bool passThroughPointers;
   final ValueChanged<String>? onAction;
   final VideoControls controls;
   final VoidCallback onItem;
@@ -590,7 +728,8 @@ class _VideoSurfaceState extends State<VideoSurface>
     // visible and must keep receiving input until a sheet or tab covers it.
     return _interactive &&
         !_background &&
-        (state == AppLifecycleState.resumed ||
+        (state == null ||
+            state == AppLifecycleState.resumed ||
             (kIsWeb && state == AppLifecycleState.inactive));
   }
 
@@ -603,7 +742,7 @@ class _VideoSurfaceState extends State<VideoSurface>
   void _progress(String message) {
     if (!mounted || message.length > 47) return;
     try {
-      if (jsonDecode(message)
+      if (widget.controls._decodePayload(message)
           case [int stream, int position, int duration, int end, int request]
           when stream >= 0 &&
               stream <= 0xffffffff &&
@@ -838,18 +977,24 @@ class _VideoSurfaceState extends State<VideoSurface>
         resumeMs: _canResume ? widget.resumeMs : 0,
         progress: widget.onProgress != null,
         hlsLibrary: decoder,
+        flutterUi: widget.flutterUi,
       );
       _hlsLibrary = null;
     }
     final label = context.l10n.videoPlayer;
     final platform = _platform;
-    if (platform != null && platform.label == label) return platform;
+    if (platform != null &&
+        platform.label == label &&
+        platform.passThroughPointers == widget.passThroughPointers) {
+      return platform;
+    }
     return _platform = _createSurface(label);
   }
 
   PlatformVideoSurface _createSurface(String label) => PlatformVideoSurface(
     document: _document!,
     label: label,
+    passThroughPointers: widget.passThroughPointers,
     onReady: (send) {
       if (!mounted) return;
       widget.controls.cancelQuality();

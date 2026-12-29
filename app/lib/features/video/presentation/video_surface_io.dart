@@ -21,6 +21,7 @@ class PlatformVideoSurface extends StatefulWidget {
     required this.onText,
     required this.onStatus,
     required this.onUnavailable,
+    this.passThroughPointers = false,
     this.onAction,
   });
 
@@ -33,6 +34,7 @@ class PlatformVideoSurface extends StatefulWidget {
   final ValueChanged<String> onText;
   final ValueChanged<int> onStatus;
   final VoidCallback onUnavailable;
+  final bool passThroughPointers;
   final ValueChanged<String>? onAction;
 
   @override
@@ -85,99 +87,102 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
   @override
   Widget build(BuildContext context) {
     if (!_ready) return const Center(child: CircularProgressIndicator());
-    return Semantics(
-      label: widget.label,
-      child: InAppWebView(
-        webViewEnvironment: _environment,
-        initialData: InAppWebViewInitialData(data: widget.document),
-        initialSettings: InAppWebViewSettings(
-          javaScriptEnabled: true,
-          javaScriptCanOpenWindowsAutomatically: false,
-          mediaPlaybackRequiresUserGesture: true,
-          allowsInlineMediaPlayback: true,
-          isInspectable: false,
-          allowFileAccess: false,
-          allowFileAccessFromFileURLs: false,
-          allowUniversalAccessFromFileURLs: false,
-          thirdPartyCookiesEnabled: false,
-          domStorageEnabled: false,
-          supportZoom: false,
-          useShouldOverrideUrlLoading: true,
-          disableContextMenu: true,
+    return IgnorePointer(
+      ignoring: widget.passThroughPointers,
+      child: Semantics(
+        label: widget.label,
+        child: InAppWebView(
+          webViewEnvironment: _environment,
+          initialData: InAppWebViewInitialData(data: widget.document),
+          initialSettings: InAppWebViewSettings(
+            javaScriptEnabled: true,
+            javaScriptCanOpenWindowsAutomatically: false,
+            mediaPlaybackRequiresUserGesture: false,
+            allowsInlineMediaPlayback: true,
+            isInspectable: false,
+            allowFileAccess: false,
+            allowFileAccessFromFileURLs: false,
+            allowUniversalAccessFromFileURLs: false,
+            thirdPartyCookiesEnabled: false,
+            domStorageEnabled: false,
+            supportZoom: false,
+            useShouldOverrideUrlLoading: true,
+            disableContextMenu: true,
+          ),
+          shouldOverrideUrlLoading: (_, action) async {
+            final url = action.request.url;
+            return url?.toString() == 'about:blank' || url?.scheme == 'data'
+                ? NavigationActionPolicy.ALLOW
+                : NavigationActionPolicy.CANCEL;
+          },
+          onWebViewCreated: (controller) {
+            if (!mounted) return;
+            _controller = controller;
+            _connected = false;
+            bool current() => mounted && identical(_controller, controller);
+            controller.addJavaScriptHandler(
+              handlerName: 'omniraVideoAction',
+              callback: (JavaScriptHandlerFunctionData event) {
+                if (event.args case [String action]
+                    when current() && action.length <= 16) {
+                  widget.onAction?.call(action);
+                }
+                return null;
+              },
+            );
+            controller.addJavaScriptHandler(
+              handlerName: 'omniraVideoText',
+              callback: (JavaScriptHandlerFunctionData event) {
+                final chunk = event.args.firstOrNull;
+                if (current() && chunk is String) widget.onText(chunk);
+                return null;
+              },
+            );
+            controller.addJavaScriptHandler(
+              handlerName: 'omniraVideoStatus',
+              callback: (JavaScriptHandlerFunctionData event) {
+                final sequence = event.args.firstOrNull;
+                if (current() && sequence is int) widget.onStatus(sequence);
+                return null;
+              },
+            );
+            controller.addJavaScriptHandler(
+              handlerName: 'omniraVideoProgress',
+              callback: (JavaScriptHandlerFunctionData event) {
+                if (event.args case [String message]
+                    when current() && message.length <= 47) {
+                  widget.onProgress(message);
+                }
+                return null;
+              },
+            );
+            controller.addJavaScriptHandler(
+              handlerName: 'omniraVideoSeek',
+              callback: (JavaScriptHandlerFunctionData event) {
+                final index = event.args.firstOrNull;
+                if (current() && index is int) widget.onSeek(index);
+                return null;
+              },
+            );
+            controller.addJavaScriptHandler(
+              handlerName: 'omniraVideoItem',
+              callback: (Object? _) {
+                if (current()) widget.onItem();
+                return null;
+              },
+            );
+          },
+          onLoadStop: (controller, _) async {
+            if (!mounted || _connected) return;
+            _connected = true;
+            widget.onReady(_send);
+          },
+          onReceivedError: (controller, request, error) {
+            if (mounted && request.isForMainFrame == true) {
+              widget.onUnavailable();
+            }
+          },
         ),
-        shouldOverrideUrlLoading: (_, action) async {
-          final url = action.request.url;
-          return url?.toString() == 'about:blank' || url?.scheme == 'data'
-              ? NavigationActionPolicy.ALLOW
-              : NavigationActionPolicy.CANCEL;
-        },
-        onWebViewCreated: (controller) {
-          if (!mounted) return;
-          _controller = controller;
-          _connected = false;
-          bool current() => mounted && identical(_controller, controller);
-          controller.addJavaScriptHandler(
-            handlerName: 'omniraVideoAction',
-            callback: (JavaScriptHandlerFunctionData event) {
-              if (event.args case [String action]
-                  when current() && action.length <= 16) {
-                widget.onAction?.call(action);
-              }
-              return null;
-            },
-          );
-          controller.addJavaScriptHandler(
-            handlerName: 'omniraVideoText',
-            callback: (JavaScriptHandlerFunctionData event) {
-              final chunk = event.args.firstOrNull;
-              if (current() && chunk is String) widget.onText(chunk);
-              return null;
-            },
-          );
-          controller.addJavaScriptHandler(
-            handlerName: 'omniraVideoStatus',
-            callback: (JavaScriptHandlerFunctionData event) {
-              final sequence = event.args.firstOrNull;
-              if (current() && sequence is int) widget.onStatus(sequence);
-              return null;
-            },
-          );
-          controller.addJavaScriptHandler(
-            handlerName: 'omniraVideoProgress',
-            callback: (JavaScriptHandlerFunctionData event) {
-              if (event.args case [String message]
-                  when current() && message.length <= 47) {
-                widget.onProgress(message);
-              }
-              return null;
-            },
-          );
-          controller.addJavaScriptHandler(
-            handlerName: 'omniraVideoSeek',
-            callback: (JavaScriptHandlerFunctionData event) {
-              final index = event.args.firstOrNull;
-              if (current() && index is int) widget.onSeek(index);
-              return null;
-            },
-          );
-          controller.addJavaScriptHandler(
-            handlerName: 'omniraVideoItem',
-            callback: (Object? _) {
-              if (current()) widget.onItem();
-              return null;
-            },
-          );
-        },
-        onLoadStop: (controller, _) async {
-          if (!mounted || _connected) return;
-          _connected = true;
-          widget.onReady(_send);
-        },
-        onReceivedError: (controller, request, error) {
-          if (mounted && request.isForMainFrame == true) {
-            widget.onUnavailable();
-          }
-        },
       ),
     );
   }

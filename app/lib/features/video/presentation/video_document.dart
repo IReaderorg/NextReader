@@ -18,6 +18,7 @@ String playerDocument(
   int resumeMs = 0,
   bool progress = false,
   String hlsLibrary = '',
+  bool flutterUi = false,
 }) {
   final s = context.l10n;
   final scheme = Theme.of(context).colorScheme;
@@ -395,12 +396,15 @@ input[type=range] {margin:0;min-width:48px;height:36px;accent-color:var(--primar
   #centerHud #back,#centerHud #forward {width:44px;height:44px}
   nav {padding:0 10px 8px;gap:4px}
 }
+body.flutter-ui #centerHud,body.flutter-ui #tools,body.flutter-ui #skipSection,
+body.flutter-ui #seekPreview,body.flutter-ui #meterOsd,body.flutter-ui #modeToast,
+body.flutter-ui #unlockPill,body.flutter-ui #notice {display:none!important}
 @media (max-width:360px),(max-height:480px) {
   #volume {display:none}
 }
 </style>
 </head>
-<body data-stream="$stream" data-format="${escape(format ?? '')}" data-seekable="$seekable"
+<body${flutterUi ? ' class="flutter-ui"' : ''} data-stream="$stream" data-format="${escape(format ?? '')}" data-seekable="$seekable"
   data-live="$live" data-resume="$initial" data-progress="${!local && progress}"
   data-caption-sizes="${CaptionSize.values.length}" data-caption-contrasts="${CaptionContrast.values.length}">
 <div id="choose" ${local ? '' : 'hidden'}>
@@ -1685,6 +1689,7 @@ const _mediaScript = r'''
           if (!wasReporting && soughtAfterPlaying) progress();
         }
         sleepDue();
+        emitHud(true);
         break;
       case 'sleep':
         if (Array.isArray(value) && Number.isSafeInteger(value[0]) &&
@@ -1696,16 +1701,42 @@ const _mediaScript = r'''
         break;
       case 'toggle':
         cancelGesture();
-        if (!video.controls) togglePlay();
+        if (flutterUi) {
+          if (!current && !remote) {
+            byId('browse').onclick?.();
+            break;
+          }
+          if (!current || !onStage || document.hidden || toggle.disabled) break;
+          if (!video.paused && !video.ended) {
+            command({action:'pause'});
+          } else if (!video.error) {
+            if (resume) resume.play = true;
+            intendedPlay = true;
+            waitingState = video.readyState < 3;
+            play(true);
+          }
+          emitHud(true);
+        } else if (!video.controls) {
+          togglePlay();
+        }
         break;
       case 'seekBy':
         cancelGesture();
-        if (interactive && onStage && !document.hidden && !video.controls &&
-            Number.isFinite(value)) seek(value / 1000);
+        if ((flutterUi || interactive) && onStage && !document.hidden && !video.controls &&
+            Number.isFinite(value)) {
+          seek(value / 1000);
+          emitHud(true);
+        }
         break;
       case 'play':
         cancelGesture();
-        if (playback && !pending && onStage) play();
+        if ((playback || (flutterUi && current)) && !pending && onStage) {
+          if (resume) resume.play = true;
+          intendedPlay = true;
+          waitingState = video.readyState < 3;
+          play(flutterUi);
+          emitHud(true);
+        }
         break;
       case 'retryRedirect':
         if (playback && playback.sequence === value && !accepted && !recovering &&
@@ -1744,6 +1775,7 @@ const _mediaScript = r'''
           }
         }
         if (canReport) progress();
+        emitHud(true);
         break;
       case 'flush':
         if (Number.isInteger(value) && value > 0 && value <= 0xffffffff) progress(value);
@@ -1751,6 +1783,72 @@ const _mediaScript = r'''
       case 'seek':
         cancelGesture();
         if (Number.isFinite(value)) goTo(value / 1000);
+        emitHud(true);
+        break;
+      case 'setVolume':
+        if (Number.isFinite(value)) {
+          const nextVol = Math.max(0, Math.min(100, Number(value))) / 100;
+          video.volume = nextVol;
+          video.muted = nextVol === 0;
+          emitHud(true);
+        }
+        break;
+      case 'setMuted':
+        if (typeof value === 'boolean') {
+          if (!value && video.volume === 0) video.volume = lastVolume || 1;
+          video.muted = value;
+          emitHud(true);
+        }
+        break;
+      case 'setSpeed':
+        if (Number.isFinite(value) && supportsSpeed() && !speedLocked()) {
+          applyRate(Number(value));
+          emitHud(true);
+        }
+        break;
+      case 'setFit':
+        if (value === 'contain' || value === 'cover' || value === 'fill') {
+          video.dataset.fit = value;
+          fitIndex = fitModes.indexOf(value);
+        }
+        break;
+      case 'setBrightness':
+        if (Number.isFinite(value)) {
+          brightness = Math.max(.25, Math.min(1, Number(value)));
+          document.documentElement.style.setProperty('--bright', brightness.toFixed(3));
+        }
+        break;
+      case 'selectQuality': {
+        const el = byId('variant');
+        if (typeof value === 'string' && !el.hidden && !el.disabled) {
+          el.value = value;
+          el.onchange?.();
+          emitHud(true);
+        }
+        break;
+      }
+      case 'selectAudio': {
+        const el = byId('language');
+        if (typeof value === 'string' && !el.hidden && !el.disabled) {
+          el.value = value;
+          el.onchange?.();
+          emitHud(true);
+        }
+        break;
+      }
+      case 'retry':
+        byId('retry').onclick?.();
+        emitHud(true);
+        break;
+      case 'stepFile':
+        if (queueActive() && Number.isInteger(value)) {
+          const next = files[index + value];
+          if (next) select(next);
+          emitHud(true);
+        }
+        break;
+      case 'openFiles':
+        byId('browse').onclick?.();
         break;
       case 'quality':
         if (playback && value && address.test(value.ticket) &&
@@ -1907,6 +2005,7 @@ const _mediaScript = r'''
   }
 
   function alertUser(tooMany) {
+    waitingState = false;
     byId('notice').hidden = false;
     document.body.classList.remove('hud-hidden');
     clearTimeout(hudTimer);
@@ -1915,12 +2014,34 @@ const _mediaScript = r'''
     byId('format').hidden = tooMany;
     byId('retry').hidden = tooMany || !current;
     byId('retry').disabled = busy || !!pending || !!restoreTrack;
+    emitHud(true);
   }
 
-  function play() {
+  function play(fromUser = false) {
     if (sleepDue() || !onStage || document.hidden) return;
+    intendedPlay = true;
+    if (video.readyState < 3 && !video.error) {
+      waitingState = true;
+      emitHud(true);
+    }
     const request = video.play();
-    if (request) request.catch(() => {});
+    if (request) {
+      request.catch(() => {
+        if (fromUser && !video.muted && !video.error) {
+          video.muted = true;
+          const mutedRequest = video.play();
+          if (mutedRequest) {
+            mutedRequest.catch(() => {
+              waitingState = false;
+              emitHud(true);
+            });
+          }
+        } else {
+          waitingState = false;
+        }
+        emitHud(true);
+      });
+    }
   }
 
   function snapshot() {
@@ -1976,6 +2097,7 @@ const _mediaScript = r'''
     byId('stage').setAttribute('aria-busy', String(changing));
     showRendition();
     updateEpisode();
+    emitHud(true);
   }
 
   function rollback(previous, fallback = false) {
@@ -2128,6 +2250,7 @@ const _mediaScript = r'''
     }
     current = adaptive ? adaptive.address : url;
     resume = {position, play: shouldPlay && onStage && !document.hidden, generation};
+    waitingState = true;
     if (!adaptive?.attached) {
       video.src = current;
       video.load();
@@ -2137,6 +2260,7 @@ const _mediaScript = r'''
       resume.play = false;
       play();
     }
+    emitHud(true);
   }
 
   function changeTrack(audioChange = false) {
@@ -2681,6 +2805,82 @@ const _mediaScript = r'''
     clearTrack();
   });
 
+  const flutterUi = document.body.classList.contains('flutter-ui');
+  let lastHudAt = 0, lastHudJson = '', waitingState = false;
+  function emitHud(force = false) {
+    if (!flutterUi) return;
+    const now = performance.now();
+    if (!force && now - lastHudAt < 220) return;
+    const range = bounds();
+    const posSec = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const durSec = range ? Math.max(0, range[1] - range[0]) :
+      (Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0);
+    let bufSec = posSec;
+    if (video.buffered && video.buffered.length) {
+      for (let i = 0; i < video.buffered.length; i++) {
+        if (video.buffered.start(i) <= posSec + 0.5 && video.buffered.end(i) >= posSec) {
+          bufSec = video.buffered.end(i);
+          break;
+        }
+      }
+    }
+    const vSel = byId('variant'), aSel = byId('language');
+    const qs = !vSel.hidden ? Array.from(vSel.options, o => [o.value, o.textContent || '']) : [];
+    const as = !aSel.hidden ? Array.from(aSel.options, o => [o.value, o.textContent || '']) : [];
+    const sec = currentSection();
+    const loading = waitingState || !!pending || !!restoreTrack || recovering ||
+      (!!current && !video.error && byId('notice').hidden && video.readyState < 3 &&
+        (intendedPlay || !video.paused || !!resume));
+    const payload = JSON.stringify({
+      p: Math.max(0, Math.round(posSec * 1000)),
+      d: Math.max(0, Math.round(durSec * 1000)),
+      b: Math.max(0, Math.round(bufSec * 1000)),
+      pl: !video.paused && !video.ended,
+      bf: loading,
+      en: !!video.ended,
+      lk: !!range && range[1] > range[0],
+      lv: !!playback?.live,
+      v: Math.round((video.muted ? 0 : video.volume) * 100),
+      m: video.muted || video.volume === 0,
+      r: rate,
+      sr: !!supportsSpeed(),
+      q: playingTracks.textContent || '',
+      qs,
+      cq: vSel.value || '',
+      as,
+      ca: aSel.value || '',
+      sk: sec ? sec[0] : '',
+      ske: sec ? sec[2] : 0,
+      er: !byId('notice').hidden,
+      lf: files.length,
+      li: Math.max(0, index),
+      ln: files[index]?.title || '',
+      hm: !!current,
+    });
+    if (!force && payload === lastHudJson) return;
+    lastHudAt = now;
+    lastHudJson = payload;
+    notify('text', 'hud:' + payload);
+  }
+  if (flutterUi) {
+    video.addEventListener('loadstart', () => { waitingState = true; emitHud(true); });
+    video.addEventListener('waiting', () => { waitingState = true; emitHud(true); });
+    video.addEventListener('stalled', () => { waitingState = true; emitHud(true); });
+    video.addEventListener('seeking', () => { waitingState = true; emitHud(true); });
+    video.addEventListener('playing', () => { waitingState = false; emitHud(true); });
+    video.addEventListener('canplay', () => { waitingState = false; emitHud(true); });
+    video.addEventListener('canplaythrough', () => { waitingState = false; emitHud(true); });
+    video.addEventListener('loadeddata', () => { if (video.readyState >= 3) waitingState = false; emitHud(true); });
+    video.addEventListener('seeked', () => { if (video.readyState >= 3) waitingState = false; emitHud(true); });
+    video.addEventListener('error', () => { waitingState = false; emitHud(true); });
+    video.addEventListener('ended', () => { waitingState = false; emitHud(true); });
+    video.addEventListener('pause', () => { if (!pending && !restoreTrack && !recovering && !resume) waitingState = false; emitHud(true); });
+    video.addEventListener('timeupdate', () => emitHud(false));
+    for (const ev of ['play','durationchange','volumechange','ratechange','resize','loadedmetadata','progress','emptied']) {
+      video.addEventListener(ev, () => emitHud(true));
+    }
+  }
+
   if (remote) {
     if (address.test(remote)) {
       video.crossOrigin = 'anonymous';
@@ -2694,6 +2894,7 @@ const _mediaScript = r'''
       alertUser(false);
     }
   }
+  emitHud(true);
   notify('ready');
 })();
 ''';
