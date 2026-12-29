@@ -432,6 +432,10 @@ class _VideoChoicesState extends State<_VideoChoices>
   final _search = TextEditingController();
   // Server IDs are scoped to the selected episode, including interrupted lookups.
   final _resolved = <(String, String), List<PlaybackEdition>>{};
+  // Only a page position survives switching episodes. Each tap still owns
+  // its own exact selection, and a new catalog has no previous positions.
+  static const _lookupGroupLimit = 5;
+  final _groupPages = <(String, bool), int>{};
   late List<int> _seasons;
   late bool _guide;
   int? _season;
@@ -487,6 +491,7 @@ class _VideoChoicesState extends State<_VideoChoices>
   }
 
   void _updatePicker() {
+    _groupPages.clear();
     _guide = _episodes.any((item) => item.broadcast != null);
     _seasons = {for (final item in _episodes) ?item.season}
         .toList(growable: false);
@@ -622,6 +627,7 @@ class _VideoChoicesState extends State<_VideoChoices>
 
   void _invalidate() {
     _cancelResolution();
+    _groupPages.clear();
     _initialReview = null;
     _failedLookups.clear();
     _needsPlaybackSetup = false;
@@ -808,7 +814,6 @@ class _VideoChoicesState extends State<_VideoChoices>
     };
     final now = DateTime.now();
     final ids = <String>{};
-    final names = <(String, String)>{};
     final servers = <PlaybackEdition>[];
     for (final server in episode.choices) {
       if (!server.deferred ||
@@ -824,14 +829,12 @@ class _VideoChoicesState extends State<_VideoChoices>
       if (_failedLookups.containsKey(key) || _resolved.containsKey(key)) {
         continue;
       }
-      final name = _serverName(server);
-      if (EditionInfo.tappedHost(server) == null ||
-          !ids.add(server.id) ||
-          !names.add((name, server.host))) {
+      // Different provider handles can have identical display names, hosts
+      // and quality labels. Only their selection IDs establish duplicates.
+      if (EditionInfo.tappedHost(server) == null || !ids.add(server.id)) {
         continue;
       }
       servers.add(server);
-      if (servers.length == 5) break;
     }
     return servers;
   }
@@ -843,21 +846,30 @@ class _VideoChoicesState extends State<_VideoChoices>
       name,
   }.join(' · ');
 
-  String _serverReview(PlaybackEdition server) {
-    final name = _serverName(server);
-    final origin = '\u2066https://${server.host}\u2069';
-    return name.isEmpty ? origin : '\u2068$name\u2069\n$origin';
+  String _serverReview(PlaybackEpisode episode, List<PlaybackEdition> group) {
+    final s = context.l10n;
+    return group
+        .map((server) {
+          final number = s.formatNumber(episode.choices.indexOf(server) + 1);
+          final name = _serverName(server);
+          final origin = '\u2066https://${server.host}\u2069';
+          if (name.isEmpty) return s.readerOptionValue(number, origin);
+          final label = s.readerOptionValue(number, '\u2068$name\u2069');
+          return '$label\n$origin';
+        })
+        .join('\n\n');
   }
 
   Future<void> _expand(
     VideoOptionSource backend,
     PlaybackEpisode episode,
-    List<PlaybackEdition> servers,
-  ) async {
+    List<PlaybackEdition> servers, {
+    bool group = false,
+  }) async {
     if (servers.isEmpty || _busy || !_authorized || !_canOpen) return;
+    if (servers.length > (group ? _lookupGroupLimit : 1)) return;
     final index = _episodeIndex(_episodes, episode);
     if (index < 0) return;
-    final group = servers.length > 1;
     _cancelResolution();
     final rev = _revision;
     bool current() => mounted && rev == _revision && _authorized && _canOpen;
@@ -868,7 +880,7 @@ class _VideoChoicesState extends State<_VideoChoices>
         final approved = await _review(
           context,
           s.videoTryServers,
-          s.videoServerReview(servers.map(_serverReview).join('\n\n')),
+          s.videoServerReview(_serverReview(episode, servers)),
           s.videoTryServers,
           current,
         );
@@ -1001,11 +1013,20 @@ class _VideoChoicesState extends State<_VideoChoices>
         !current() ||
         !_authorized ||
         source.isEmpty ||
+        source.trim() != source ||
         origins.isEmpty ||
         !origins.every(_publicOrigin)) {
       return false;
     }
-    return true;
+    // A manual tap uses the host's grant-bound plan. A group can cover
+    // only its listed origin and provider; extra hops stay manual.
+    if (!reviewedOnly) return true;
+    final host = EditionInfo.tappedHost(server);
+    return server.deferred &&
+        source == widget.selection.source.id &&
+        host != null &&
+        origins.length == 1 &&
+        origins.single == 'https://$host';
   }
 
   bool get _authorized {
@@ -1057,6 +1078,9 @@ class _VideoChoicesState extends State<_VideoChoices>
   }) async {
     if (!owner.mounted || !current() || _catalogRows != null) return null;
     final selection = widget.selection;
+    if (!_grantedCatalog(selection.source, review)) {
+      throw const PlaybackFailure(PlaybackIssue.permission, null);
+    }
     var approved = false;
     final provider = selection.backend as PlaybackCatalogSource;
     final rows = _catalogRows = StreamIterator(
@@ -1709,28 +1733,15 @@ class _VideoChoicesState extends State<_VideoChoices>
       }
       if (hosts.add((row.host, row.server))) {
         first.add(row);
-      } else if (more.length < videoBackupLimit - 1) {
+      } else {
         more.add(row);
       }
-      if (first.length == videoBackupLimit) break;
     }
-    if (first.length + more.length < 2) return null;
-    final order = [...first, ...more.take(videoBackupLimit - first.length)];
-    final s = context.l10n;
-    final request = _revision;
-    final enabled = !_busy && _resolving == null && _authorized;
-    return ListTile(
-      leading: const Icon(Icons.playlist_play_rounded),
-      title: Text(s.videoPlayWithBackups),
-      enabled: enabled,
-      onTap: !enabled
-          ? null
-          : () {
-              if (!mounted || request != _revision || _resolving != null) {
-                return;
-              }
-              unawaited(_play(episode, order.first, order: order));
-            },
+    return _groupAction(
+      episode,
+      first..addAll(more),
+      playback: true,
+      select: (order) => _play(episode, order.first, order: order),
     );
   }
 
@@ -1741,32 +1752,190 @@ class _VideoChoicesState extends State<_VideoChoices>
         (_serverProgress != null && _resolving?.$1 == row.key)) {
       return null;
     }
-    final servers = _servers(row);
-    if (servers.length < 2) return null;
-    final request = _revision;
-    final enabled = !_busy && _resolving == null && _authorized;
-    return ListTile(
-      leading: const Icon(Icons.manage_search_rounded),
-      title: Text(context.l10n.videoTryServers),
-      enabled: enabled,
-      onTap: !enabled
-          ? null
-          : () {
-              if (!mounted || request != _revision || _resolving != null) {
-                return;
-              }
-              unawaited(_expand(backend, row, servers));
-            },
+    return _groupAction(
+      row,
+      _servers(row),
+      playback: false,
+      select: (servers) => _expand(backend, row, servers, group: true),
     );
   }
 
-  Widget _edition(PlaybackEpisode row, PlaybackEdition item) {
+  Widget? _groupAction(
+    PlaybackEpisode row,
+    List<PlaybackEdition> eligible, {
+    required bool playback,
+    required Future<void> Function(List<PlaybackEdition>) select,
+  }) {
+    final key = (row.key, playback);
+    final selectedPage = _groupPages[key];
+    final count = eligible.length;
+    // A lone manual server needs no duplicate button. Keep the last member
+    // of a longer lookup list reachable through the same grouped workflow.
+    if (count == 0 || (count == 1 && (playback || selectedPage == null))) {
+      return null;
+    }
+    final limit = playback ? videoBackupLimit : _lookupGroupLimit;
+    final lastPage = (count - 1) ~/ limit;
+    final page = (selectedPage ?? 0).clamp(0, lastPage);
+    var start = page * limit;
+    var end = (start + limit).clamp(0, count);
+    // A playback group must have a primary and a backup. Split six as
+    // four plus two so neither page silently repeats an earlier mirror.
+    if (playback) {
+      if (count - start == 1) start--;
+      if (count - end == 1) end--;
+    }
+    final s = context.l10n;
+    final request = _revision;
+    final enabled = !_busy && _resolving == null && _authorized;
+    return Builder(
+      builder: (owner) {
+        bool current() =>
+            owner.mounted &&
+            mounted &&
+            request == _revision &&
+            _groupPages[key] == selectedPage &&
+            _resolving == null &&
+            !_busy &&
+            _authorized &&
+            _canOpen;
+        void move(int next) {
+          if (current()) setState(() => _groupPages[key] = next);
+        }
+
+        final action = ListTile(
+          leading: Icon(
+            playback
+                ? Icons.playlist_play_rounded
+                : Icons.manage_search_rounded,
+          ),
+          title: Text(playback ? s.videoPlayWithBackups : s.videoTryServers),
+          enabled: enabled,
+          onTap: !enabled
+              ? null
+              : () {
+                  if (!current()) return;
+                  final index = _episodeIndex(_episodes, row);
+                  if (index < 0) return;
+                  final group = eligible.sublist(start, end);
+                  final offered = _episodeAt(index).choices;
+                  if (!group.every(offered.contains)) return;
+                  if (lastPage > 0) _groupPages[key] = page;
+                  unawaited(select(group));
+                },
+        );
+        if (lastPage == 0) return action;
+        final range = start + 1 == end
+            ? s.libraryCareReviewPosition(
+                s.formatNumber(end),
+                s.formatNumber(count),
+              )
+            : s.libraryCareReviewRange(
+                s.formatNumber(start + 1),
+                s.formatNumber(end),
+                s.formatNumber(count),
+              );
+        return Column(
+          children: [
+            action,
+            Row(
+              children: [
+                IconButton(
+                  tooltip: s.listeningPreviousGroup,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                  onPressed: enabled && page > 0 ? () => move(page - 1) : null,
+                ),
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(range, textAlign: TextAlign.center),
+                  ),
+                ),
+                IconButton(
+                  tooltip: s.listeningNextGroup,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                  onPressed: enabled && page < lastPage
+                      ? () => move(page + 1)
+                      : null,
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  List<Widget> _episodeRows(PlaybackEpisode row) {
+    final s = context.l10n;
+    final seen = <(String, String, bool)>{};
+    final labels = <(String, String)>{};
+    final duplicates = <(String, String)>{};
+    final entries = <(int, PlaybackEdition)>[];
+    var failed = false, playable = false;
+    for (final (i, item) in row.choices.indexed) {
+      if (!seen.add((item.id, item.host, item.deferred))) continue;
+      final label = (item.host, EditionInfo.choiceTitle(s, item));
+      if (!labels.add(label)) duplicates.add(label);
+      entries.add((i, item));
+      playable |= !item.deferred;
+      failed |= _failedLookups[(row.key, item.id)]?.server == item;
+    }
+    return [
+      if (failed && playable)
+        ListTile(
+          leading: const Icon(Icons.info_outline_rounded),
+          title: Semantics(liveRegion: true, child: Text(s.videoPartial)),
+        ),
+      ?_playAction(row),
+      ?_serverAction(row),
+      for (final (index, item) in entries)
+        _edition(
+          row,
+          item,
+          position:
+              duplicates.contains((item.host, EditionInfo.choiceTitle(s, item)))
+              ? index + 1
+              : null,
+        ),
+    ];
+  }
+
+  Widget _edition(PlaybackEpisode row, PlaybackEdition item, {int? position}) {
     final s = context.l10n;
     final theme = Theme.of(context);
     final title = EditionInfo.choiceTitle(s, item);
+    final label = position == null
+        ? title
+        : s.readerOptionValue(s.formatNumber(position), title);
     final resolving = item.deferred && _resolving == (row.key, item.id);
     final request = _revision;
-    final tile = ListTile(
+    final key = (row.key, item.id);
+    final saved = _failedLookups[key];
+    final failed = saved?.server == item ? saved : null;
+    final issue = failed?.issue;
+    final reloadCatalog =
+        _online &&
+        failed?.reload == false &&
+        issue?.playback == PlaybackIssue.expired;
+    final retry =
+        _authorized &&
+        (issue?.canRetry == true || failed?.reload == true || reloadCatalog);
+    final enabled = !_busy && !resolving;
+    void activate() {
+      if (!mounted || request != _revision || saved != _failedLookups[key]) {
+        return;
+      }
+      if (reloadCatalog) {
+        unawaited(_refresh(fromTap: true));
+      } else {
+        unawaited(_play(row, item));
+      }
+    }
+
+    // The failure and its only retry control stay with the matching server
+    // even after another server adds qualities at the top of this episode.
+    return ListTile(
       focusNode: row.key == _revealedKey && row.choices.first == item
           ? _episodeFocus
           : null,
@@ -1777,13 +1946,32 @@ class _VideoChoicesState extends State<_VideoChoices>
         color: _busy ? theme.disabledColor : theme.colorScheme.primary,
         size: 32,
       ),
-      title: Text(title),
+      title: Text(label),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           EditionInfo(item, title: title),
           if (item.subtitles.isNotEmpty)
             Text(s.videoSubtitleList(item.subtitles.join(', '))),
+          if (failed != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(issue?.label(s) ?? s.videoReviewServer),
+            ),
+          if (retry)
+            Semantics(
+              label: s.readerOptionSemantics(label, item.host),
+              child: TextButton(
+                onPressed: enabled ? activate : null,
+                child: Text(
+                  reloadCatalog
+                      ? s.videoLoadEpisodes
+                      : failed?.reload == true
+                      ? s.videoReload
+                      : s.retry,
+                ),
+              ),
+            ),
         ],
       ),
       trailing: resolving && !_asking
@@ -1791,75 +1979,11 @@ class _VideoChoicesState extends State<_VideoChoices>
               dimension: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : item.deferred
+          : item.deferred && !retry
           ? const Icon(Icons.expand_more_rounded)
           : null,
-      enabled: !_busy && !resolving,
-      onTap: _busy || resolving
-          ? null
-          : () {
-              if (mounted && request == _revision) {
-                unawaited(_play(row, item));
-              }
-            },
-    );
-    // Keep a resolver failure with its exact episode and server. Reuse the
-    // displayed provider and host above, without echoing any error details.
-    final key = (row.key, item.id);
-    final failed = _failedLookups[key];
-    if (failed == null || failed.server != item) return tile;
-    final issue = failed.issue;
-    final reloadCatalog =
-        _online && !failed.reload && issue?.playback == PlaybackIssue.expired;
-    final recovery =
-        _authorized &&
-            (issue?.canRetry == true || failed.reload || reloadCatalog)
-        ? TextButton(
-            onPressed: _busy
-                ? null
-                : () {
-                    if (!mounted ||
-                        request != _revision ||
-                        failed != _failedLookups[key]) {
-                      return;
-                    }
-                    if (reloadCatalog) {
-                      unawaited(_refresh(fromTap: true));
-                    } else {
-                      unawaited(_play(row, item));
-                    }
-                  },
-            child: Text(
-              reloadCatalog
-                  ? s.videoLoadEpisodes
-                  : failed.reload
-                  ? s.videoReload
-                  : s.retry,
-            ),
-          )
-        : null;
-    final wideAction = reloadCatalog || failed.reload;
-    return Column(
-      children: [
-        tile,
-        ListTile(
-          leading: const Icon(Icons.info_outline_rounded),
-          title: Semantics(
-            liveRegion: true,
-            child: Text(
-              issue?.label(s, partial: _resolved.containsKey(key)) ??
-                  s.videoReviewServer,
-            ),
-          ),
-          subtitle: wideAction && recovery != null
-              ? Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: recovery,
-                )
-              : null,
-          trailing: wideAction ? null : recovery,
-        ),
-      ],
+      enabled: enabled,
+      onTap: enabled && !retry ? activate : null,
     );
   }
 
@@ -2065,18 +2189,16 @@ class _VideoChoicesState extends State<_VideoChoices>
                                       }
                                     },
                                     children: [
-                                      ?_playAction(row),
-                                      ?_serverAction(row),
-                                      for (final item in row.choices)
-                                        _edition(row, item),
+                                      // Collapsed episodes can each contain
+                                      // many providers. Build on expansion.
+                                      Builder(
+                                        builder: (_) =>
+                                            Column(children: _episodeRows(row)),
+                                      ),
                                     ],
                                   )
-                                else ...[
-                                  ?_playAction(row),
-                                  ?_serverAction(row),
-                                  for (final item in row.choices)
-                                    _edition(row, item),
-                                ],
+                                else
+                                  ..._episodeRows(row),
                               ],
                             ),
                           );

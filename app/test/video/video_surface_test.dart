@@ -76,6 +76,7 @@ class _Media extends Fake
   );
   int lookups = 0;
   final attempts = <String>[];
+  final attemptedIds = <String>[];
 
   @override
   Future<List<InstalledSource>> load() async => [
@@ -114,6 +115,7 @@ class _Media extends Fake
   }) async {
     expect(consent, isTrue);
     attempts.add(choice.label);
+    attemptedIds.add(choice.id);
     throw PlaybackFailure(
       attempts.length == 1 ? PlaybackIssue.expired : PlaybackIssue.permission,
       null,
@@ -260,9 +262,42 @@ class _FilmServers extends _CatalogMedia {
     if (server.id == 'denied') {
       throw const PlaybackFailure(PlaybackIssue.permission, 'private');
     }
-    if (server.id == 'miss') return;
+    if (server.id == 'miss' || server.id.startsWith('miss-')) return;
     final quality = _option(server.id, '${server.label} HD');
     yield [quality, quality];
+  }
+}
+
+class _LongSeries extends _FilmServers {
+  _LongSeries() : super(const []);
+
+  @override
+  Stream<List<PlaybackEpisode>> resolveVideoCatalog(
+    Source source,
+    Uri book,
+    PlaybackCatalogReview review, {
+    required Future<bool> Function(String, List<String>) approve,
+  }) async* {
+    if (!await approve(review.sourceId, review.origins)) return;
+    yield [
+      for (var episode = 1; episode <= 600; episode++)
+        (
+          key: 'chapter-$episode',
+          title: 'Chapter $episode',
+          season: 1,
+          episode: episode,
+          broadcast: null,
+          choices: [
+            for (var n = 1; n <= 7; n++)
+              _option(
+                '$episode-$n',
+                'Provider $episode-$n',
+                deferred: true,
+                host: 'site$n.example.test',
+              ),
+          ],
+        ),
+    ];
   }
 }
 
@@ -412,7 +447,7 @@ class _Guide extends _Media {
 
 void main() {
   testWidgets(
-    'reviewed play order tries different servers before more copies and stops on denial',
+    'one tap tries different servers before more copies and stops on denial',
     (tester) async {
       final media = _FilmServers([
         _option('a', 'Film HD', host: 'one.example.test'),
@@ -435,26 +470,14 @@ void main() {
       }
 
       await tap(find.text(s.videoServers));
-      await tap(find.text(s.videoPlayWithBackups));
-      final message = tester
-          .widget<Text>(
-            find.descendant(
-              of: find.byType(AlertDialog),
-              matching: find.textContaining('one.example.test'),
-            ),
-          )
-          .data!;
-      expect(message, contains('two.example.test'));
-      expect(message, isNot(contains('resolver.example.test')));
-      expect(message, isNot(contains('Expired')));
-      expect(message.indexOf('Film HQ'), lessThan(message.indexOf('Film SD')));
-      await tap(find.text(s.cancel));
       expect(media.attempts, isEmpty);
       await tap(find.text(s.videoPlayWithBackups));
-      await tap(find.widgetWithText(FilledButton, s.play));
+      expect(find.byType(AlertDialog), findsNothing);
       // The first lease expires. The second refuses permission. No further
       // stream or unapproved resolver should be contacted.
       expect(media.attempts, ['Film HD', 'Film HQ']);
+      expect(media.attemptedIds, ['a', 'c']);
+      expect(find.text(s.videoPermission), findsOneWidget);
       expect(media.requestedServers, isEmpty);
     },
   );
@@ -554,11 +577,155 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('extra'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('https://other.example.test'), findsOneWidget);
-    await tester.tap(find.text(s.cancel));
-    await tester.pumpAndSettle();
-    expect(media.requestedServers, ['miss', 'delegate', 'ok', 'last']);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(media.requestedServers, ['miss', 'delegate', 'ok', 'last', 'extra']);
+    expect(find.text('extra HD'), findsOneWidget);
     expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('later groups require a new review even for one last host', (
+    tester,
+  ) async {
+    final media = _FilmServers([
+      for (var n = 1; n <= 11; n++)
+        _option(
+          'lookup-$n',
+          'Service $n',
+          deferred: true,
+          host: 'r$n.example.test',
+        ),
+    ]);
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text(s.videoServers));
+    await tap(find.byTooltip(s.listeningNextGroup));
+    await tap(find.text(s.videoTryServers));
+    expect(find.textContaining('https://r6.example.test'), findsOneWidget);
+    expect(find.textContaining('https://r10.example.test'), findsOneWidget);
+    expect(find.textContaining('https://r5.example.test'), findsNothing);
+    expect(find.textContaining('https://r11.example.test'), findsNothing);
+    await tap(find.text(s.cancel));
+    await tap(find.byTooltip(s.listeningNextGroup));
+    await tap(find.text(s.videoTryServers));
+    expect(find.textContaining('https://r11.example.test'), findsOneWidget);
+    expect(media.planned, isEmpty);
+    await tap(find.widgetWithText(FilledButton, s.videoTryServers));
+    expect(media.requestedServers, ['lookup-11']);
+    expect(find.text('Service 11 HD'), findsOneWidget);
+    expect(media.attempts, isEmpty);
+    await tap(find.text(s.videoTryServers));
+    await tap(find.text(s.cancel));
+    expect(media.requestedServers, ['lookup-11']);
+  });
+
+  testWidgets('five failed lookups leave the rest available without retries', (
+    tester,
+  ) async {
+    final media = _FilmServers([
+      for (var n = 1; n <= 5; n++)
+        _option('miss-$n', 'Provider $n', deferred: true),
+      _option('sixth', 'Another', deferred: true, host: 'next.example.test'),
+    ]);
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    Future<void> resolve() async {
+      await tester.tap(find.text(s.videoTryServers));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await resolve();
+    expect(media.requestedServers, [for (var n = 1; n <= 5; n++) 'miss-$n']);
+    expect(find.text(s.retry), findsNWidgets(5));
+    await resolve();
+    expect(media.requestedServers, [
+      for (var n = 1; n <= 5; n++) 'miss-$n',
+      'sixth',
+    ]);
+    expect(find.text('Another HD'), findsOneWidget);
+    expect(find.text(s.videoTryServers), findsNothing);
+    final retry = find.descendant(
+      of: find.widgetWithText(ListTile, 'Provider 1'),
+      matching: find.text(s.retry),
+    );
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(media.requestedServers, hasLength(7));
+    expect(media.requestedServers.last, 'miss-1');
+    expect(find.text('Another HD'), findsOneWidget);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('numbered direct mirrors play only the selected group', (
+    tester,
+  ) async {
+    const title = '1080p · 900 MB';
+    final media = _FilmServers([
+      for (var n = 1; n <= 7; n++) _option('mirror-$n', title),
+    ]);
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(s.listeningNextGroup));
+    await tester.pumpAndSettle();
+    expect(media.attempts, isEmpty);
+    for (final number in [6, 7]) {
+      expect(
+        find.text(s.readerOptionValue(s.formatNumber(number), title)),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(find.text(s.videoPlayWithBackups));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(media.attemptedIds, ['mirror-6', 'mirror-7']);
+    expect(media.planned, isEmpty);
+  });
+
+  testWidgets('offscreen episodes never join a filtered server review', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final media = _LongSeries();
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter 600'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Chapter 600');
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter 600'), findsOneWidget);
+    await tester.tap(find.byTooltip(s.listeningNextGroup));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(s.videoTryServers));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('https://site6.example.test'), findsOneWidget);
+    expect(find.textContaining('https://site1.example.test'), findsNothing);
+    expect(media.planned, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
+    await tester.pumpAndSettle();
+    expect(media.requestedServers, ['600-6', '600-7']);
+    await tester.enterText(find.byType(TextField), 'Chapter 599');
+    await tester.pumpAndSettle();
+    expect(find.text('Provider 600-6 HD'), findsNothing);
+    expect(find.text('Chapter 599'), findsOneWidget);
+    expect(media.planned, ['600-6', '600-7']);
+    expect(media.attempts, isEmpty);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('denied origin is skipped without blocking another server', (
@@ -853,7 +1020,7 @@ void main() {
     },
   );
 
-  testWidgets('only a visible matching choice authorizes its own host', (
+  testWidgets('selecting a server and playing a result are separate taps', (
     tester,
   ) async {
     final media = _CatalogMedia();
@@ -883,44 +1050,62 @@ void main() {
     expect(find.text('Other'), findsOneWidget);
   });
 
-  testWidgets(
-    'a changed resolver, an extra site or a hidden host needs review',
-    (tester) async {
-      final media = _CatalogMedia();
-      await _mountCatalog(tester, media);
-      final s = tester.element(find.byType(SourceVideoAction)).l10n;
-      await tester.tap(find.text(s.videoServers));
+  testWidgets('manual server plans keep host denials without a second prompt', (
+    tester,
+  ) async {
+    final media = _CatalogMedia()
+      ..lookupFailure = const PlaybackFailure(PlaybackIssue.permission, null);
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    for (final (row, provider, origins) in [
+      ('Studio', 'another.provider', ['https://resolver.example.test']),
+      ('Studio', media.source.id, ['https://resolver.example.test.other.test']),
+      (
+        'Studio',
+        media.source.id,
+        ['https://resolver.example.test', 'https://extra.example.test'],
+      ),
+      ('Other', media.source.id, ['https://resolver.example.test']),
+    ]) {
+      media.lookupSource = provider;
+      media.lookupOrigins = origins;
+      await tester.ensureVisible(find.text(row));
       await tester.pumpAndSettle();
-      for (final (row, provider, origins) in [
-        ('Studio', 'another.provider', ['https://resolver.example.test']),
-        (
-          'Studio',
-          media.source.id,
-          ['https://resolver.example.test.other.test'],
-        ),
-        (
-          'Studio',
-          media.source.id,
-          ['https://resolver.example.test', 'https://extra.example.test'],
-        ),
-        ('Other', media.source.id, ['https://resolver.example.test']),
-      ]) {
-        media.lookupSource = provider;
-        media.lookupOrigins = origins;
-        await tester.tap(find.text(row));
-        await tester.pumpAndSettle();
-        expect(
-          find.text(s.videoResolveSites(provider, origins.join('\n'))),
-          findsOneWidget,
-        );
-        expect(media.lookups, 0);
-        await tester.tap(find.text(s.cancel));
-        await tester.pumpAndSettle();
-      }
-      expect(media.lookups, 0);
-      expect(media.attempts, isEmpty);
-    },
-  );
+      await tester.tap(find.text(row));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text(s.videoPermission), findsWidgets);
+      expect(find.text('SD'), findsNothing);
+    }
+    expect(media.requestedServers, ['one-a', 'one-a', 'one-a', 'one-b']);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('no manual lookup accepts a non-public or ambiguous origin', (
+    tester,
+  ) async {
+    final media = _CatalogMedia();
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    for (final origin in [
+      'http://resolver.example.test',
+      'https://127.0.0.1',
+      'https://user@resolver.example.test',
+      'https://resolver.example.test/path',
+      'https://resolver.example.test?name=value',
+    ]) {
+      media.lookupOrigins = [origin];
+      await tester.tap(find.text('Studio'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    }
+    expect(media.requestedServers, isEmpty);
+    expect(media.attempts, isEmpty);
+  });
 
   testWidgets('retry targets the failed server and keeps the other choices', (
     tester,
@@ -1025,7 +1210,7 @@ void main() {
     expect(first(s.sourceInvalidResponse), findsOneWidget);
   });
 
-  testWidgets('a catalog outside the installation grant still needs review', (
+  testWidgets('a catalog outside the installation grant stays blocked', (
     tester,
   ) async {
     final media = _CatalogMedia()
@@ -1037,9 +1222,8 @@ void main() {
     expect(media.catalogs, 0);
     await tester.tap(find.text(s.videoLoadEpisodes));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
-    await tester.tap(find.text(s.cancel));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text(s.sourcePermissionDenied), findsOneWidget);
     expect(media.catalogs, 0);
     expect(media.lookups, 0);
   });

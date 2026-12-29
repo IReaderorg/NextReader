@@ -98,9 +98,37 @@ class VideoRedirectReview {
         notify(owner, s.videoUnavailable);
         return false;
       }
-      if (!identical(request, _request) || !valid()) return false;
-      await decide(origin, approved: true);
-      return valid();
+      // The host already follows approved routes. Only an unknown
+      // destination on the current ticket reaches this point.
+      if (expiresAt != null) {
+        final remaining = expiresAt.difference(DateTime.now());
+        // Browser timers have a signed 32-bit millisecond limit. The
+        // current-time check above still guards longer leases on every hop.
+        if (remaining.inMilliseconds <= 0x7fffffff) {
+          _expiry = Timer(remaining, cancel);
+        }
+      }
+      final approved = await confirmReaderAction(
+        owner,
+        s.videoRedirectReview,
+        s.videoRedirectConsent(origin),
+        action: s.videoRedirectAllow,
+        onRoute: (dialog) {
+          if (identical(request, _request)) {
+            _dialog = dialog;
+          } else {
+            _dismiss(dialog);
+          }
+        },
+      );
+      if (!identical(request, _request)) return false;
+      _dialog = null;
+      // Let the owner route and its decoder regain input before checking
+      // the selection again. A covered sheet cannot authorize a retry.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!valid()) return false;
+      await decide(origin, approved: approved);
+      return approved && valid();
     } catch (_) {
       if (owner.mounted && active()) notify(owner, owner.l10n.videoUnavailable);
       return false;

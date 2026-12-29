@@ -20,6 +20,7 @@ PlaybackEdition _choice(
   bool expired = false,
   bool lookup = false,
   bool adaptive = false,
+  bool seekable = true,
 }) => (
   id: id,
   lookup: lookup ? (token: 'synthetic', page: 0) : null,
@@ -34,7 +35,7 @@ PlaybackEdition _choice(
   audioOnly: false,
   deferred: false,
   adaptive: adaptive,
-  seekable: true,
+  seekable: seekable,
   live: false,
   replay: false,
   expiresAt: expired ? DateTime.fromMillisecondsSinceEpoch(1000) : null,
@@ -187,9 +188,7 @@ void main() {
       expect(opened, isEmpty);
       await _tap(tester, find.text('Alternative'));
       expect(preview, [('Original', true), ('Alternative', false)]);
-      expect(find.text(s.videoConsent(moved.host)), findsOneWidget);
-      expect(opened, isEmpty);
-      await _tap(tester, find.text(s.play));
+      expect(find.byType(AlertDialog), findsNothing);
       expect(opened, [moved.host]);
       expect(swap, greaterThan(0));
       expect(closed, isEmpty);
@@ -209,11 +208,63 @@ void main() {
     },
   );
 
-  testWidgets('leaving the foreground retires an open backup approval', (
+  testWidgets(
+    'changing to a non-seekable stream still requires a restart decision',
+    (tester) async {
+      final first = _choice('Current', 'first.example.org');
+      final restart = _choice('Linear', 'second.example.org', seekable: false);
+      final opened = <String>[];
+      var sequence = 0;
+      final surface = await _attach(
+        tester,
+        VideoPlayerPage.source(
+          title: 'Episode',
+          edition: first,
+          editions: [first, restart],
+          lease: PlaybackLease('first', () async {}),
+          previewEdition: (choice, {bool refresh = false}) async => choice,
+          switchEdition: (choice) async {
+            opened.add(choice.id);
+            return PlaybackLease('second', () async {});
+          },
+        ),
+        (message) {
+          if (message['action'] == 'quality') {
+            final payload = message['value'] as Map<String, dynamic>;
+            expect(payload['seekable'], isFalse);
+            sequence = payload['sequence'] as int;
+          }
+        },
+      );
+      final s = tester.element(find.byType(VideoPlayerPage)).l10n;
+      Future<void> choose() async {
+        await _tap(tester, find.byTooltip(s.videoRemoteControls));
+        await _tap(tester, find.text(s.playerSwitch));
+        await _tap(tester, find.text(restart.label));
+        expect(find.text(s.playerRestartWarning), findsOneWidget);
+        expect(opened, isEmpty);
+        expect(sequence, 0);
+      }
+
+      await choose();
+      await _tap(tester, find.text(s.cancel));
+      expect(opened, isEmpty);
+      await choose();
+      await _tap(tester, find.widgetWithText(FilledButton, s.play));
+      expect(opened, [restart.id]);
+      expect(sequence, greaterThan(0));
+      surface.onStatus(sequence);
+      await _settle(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('leaving the foreground retires a pending backup selection', (
     tester,
   ) async {
     final first = _choice('Current', 'first.example.org');
     final spare = _choice('Spare', 'second.example.org');
+    final delayed = Completer<PlaybackEdition>();
     var attempts = 0;
     final surface = await _attach(
       tester,
@@ -224,9 +275,9 @@ void main() {
         lease: PlaybackLease('first', () async {}),
         previewEdition: (choice, {bool refresh = false}) async {
           attempts++;
-          return choice;
+          return delayed.future;
         },
-        switchEdition: (choice) async => fail('No backup was approved'),
+        switchEdition: (choice) async => fail('The backup selection expired'),
       ),
       (_) {},
     );
@@ -234,9 +285,11 @@ void main() {
     await _tap(tester, find.byTooltip(s.videoRemoteControls));
     await _tap(tester, find.text(s.videoFallback));
     await _tap(tester, find.text('Spare'));
-    expect(find.text(s.videoFallbackConsent(spare.host)), findsOneWidget);
+    expect(attempts, 1);
+    expect(find.byType(AlertDialog), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    delayed.complete(spare);
     await _settle(tester);
     expect(find.byType(AlertDialog), findsNothing);
     surface.onStatus(0);
@@ -248,7 +301,9 @@ void main() {
 
   for (final moved in [false, true]) {
     testWidgets(
-      moved ? 'a changed backup host needs a new decision' : 'backup approval is consumed once and does not request an extra lookup',
+      moved
+          ? 'a changed backup host stops automatic switching'
+          : 'a backup is consumed once without an extra lookup',
       (tester) async {
         final first = _choice('Current', 'first.example.org');
         final spare = _choice('Spare', 'second.example.org', lookup: true);
@@ -286,12 +341,8 @@ void main() {
           },
         );
         final s = tester.element(find.byType(VideoPlayerPage)).l10n;
-        await _tap(tester, find.byTooltip(s.videoRemoteControls));
-        await _tap(tester, find.text(s.videoFallback));
-        await _tap(tester, find.text('Spare'));
-        expect(find.text(s.videoFallbackConsent(spare.host)), findsOneWidget);
+        await _selectBackup(tester, spare);
         expect(opened, isEmpty);
-        await _tap(tester, find.text(s.videoFallback).last);
         expect(previews, [false]);
         surface.onStatus(0);
         await _settle(tester);

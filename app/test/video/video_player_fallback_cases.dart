@@ -1,12 +1,11 @@
 part of 'video_recovery_test.dart';
 
-Future<void> _approveBackup(WidgetTester tester, PlaybackEdition row) async {
+Future<void> _selectBackup(WidgetTester tester, PlaybackEdition row) async {
   final s = tester.element(find.byType(VideoPlayerPage)).l10n;
   await _tap(tester, find.byTooltip(s.videoRemoteControls));
   await _tap(tester, find.text(s.videoFallback));
   await _tap(tester, find.text(row.label));
-  expect(find.text(s.videoFallbackConsent(row.host)), findsOneWidget);
-  await _tap(tester, find.text(s.videoFallback).last);
+  expect(find.byType(AlertDialog), findsNothing);
 }
 
 void _fallbackCases() {
@@ -16,7 +15,7 @@ void _fallbackCases() {
   final other = _choice('Other', 'other.example.org');
 
   testWidgets(
-    'an approved play sequence excludes stale, repeated and unrelated renditions',
+    'the selected play sequence excludes stale, repeated and unrelated renditions',
     (tester) async {
       final opened = <String>[];
       final stale = _choice('Old', 'old.example.org', expired: true);
@@ -48,7 +47,7 @@ void _fallbackCases() {
   );
 
   testWidgets(
-    'transport and decoder failures consume backups once in approval order',
+    'transport and decoder failures consume backups once in selection order',
     (tester) async {
       final previews = <String>[], opened = <String>[], closed = <String>[];
       final swaps = <int>[];
@@ -82,7 +81,7 @@ void _fallbackCases() {
         },
       );
       for (final row in [high, low, other]) {
-        await _approveBackup(tester, row);
+        await _selectBackup(tester, row);
       }
       expect(opened, isEmpty);
       expect(previews, [high.id, low.id, other.id]);
@@ -142,13 +141,13 @@ void _fallbackCases() {
       ),
       (_) {},
     );
-    await _approveBackup(tester, low);
-    await _approveBackup(tester, high);
+    await _selectBackup(tester, low);
+    await _selectBackup(tester, high);
     final s = tester.element(find.byType(VideoPlayerPage)).l10n;
     await _tap(tester, find.byTooltip(s.videoRemoteControls));
     await _tap(tester, find.text(s.videoFallback));
     await _tap(tester, find.byTooltip(s.videoStopFallback).first);
-    await _approveBackup(tester, other);
+    await _selectBackup(tester, other);
     previews.clear();
     choices = [current, low, _choice(high.id, 'changed.example.org'), other];
     surface.onStatus(0);
@@ -179,8 +178,8 @@ void _fallbackCases() {
       ),
       (_) {},
     );
-    await _approveBackup(tester, low);
-    await _approveBackup(tester, high);
+    await _selectBackup(tester, low);
+    await _selectBackup(tester, high);
     previews.clear();
     surface.onStatus(0);
     await _settle(tester);
@@ -192,7 +191,7 @@ void _fallbackCases() {
   });
 
   testWidgets(
-    'five approvals disable further additions until a row is removed',
+    'five selections disable further additions until a row is removed',
     (tester) async {
       tester.view.physicalSize = const Size(960, 2000);
       tester.view.devicePixelRatio = 1;
@@ -218,7 +217,7 @@ void _fallbackCases() {
         (_) {},
       );
       for (final row in rows.take(5)) {
-        await _approveBackup(tester, row);
+        await _selectBackup(tester, row);
       }
       final s = tester.element(find.byType(VideoPlayerPage)).l10n;
       await _tap(tester, find.byTooltip(s.videoRemoteControls));
@@ -228,7 +227,7 @@ void _fallbackCases() {
       await _tap(tester, find.text(rows.last.label));
       expect(previews, hasLength(5));
       await _tap(tester, find.byTooltip(s.videoStopFallback).first);
-      await _approveBackup(tester, rows.last);
+      await _selectBackup(tester, rows.last);
       expect(previews, rows.map((row) => row.id));
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -254,8 +253,8 @@ void _fallbackCases() {
         ),
         (message) => expect(message['action'], isNot('quality')),
       );
-      await _approveBackup(tester, low);
-      await _approveBackup(tester, high);
+      await _selectBackup(tester, low);
+      await _selectBackup(tester, high);
       surface.onStatus(0);
       await _settle(tester);
       expect(opened, [low.id]);
