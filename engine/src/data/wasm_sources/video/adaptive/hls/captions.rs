@@ -95,7 +95,8 @@ pub(super) fn discover<'a>(
             || url == *root
             || rows
                 .iter()
-                .any(|(key, row)| row.url == url || (*key == group && row.item.title == name))
+                .any(|(key, row)| row.url == url
+                    || (*key == group && row.item.title == name && row.item.language.as_deref() == language))
         {
             continue;
         }
@@ -276,7 +277,12 @@ pub(in super::super) fn caption_cues(
     build: &mut Build<'_>,
     row: &Caption,
 ) -> Result<Vec<VideoCue>, String> {
-    let (effective, source) = build.load(&row.url)?;
+    let (effective, source) = build.document(&row.url, stream::Document::Captions)?;
+    if source.trim_start_matches('\u{feff}').trim_start().starts_with("WEBVTT") {
+        let mut timeline = timing::Timeline::default();
+        timeline.append(&source, None, 0, MAX_TIME_MS)?;
+        return timeline.finish();
+    }
     let plan = playlist(build, &effective, &source)?;
     let header = match &plan.header {
         Some(url) => Some(timing::initialization(&load(build, url)?)?),

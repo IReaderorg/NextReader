@@ -431,6 +431,11 @@ impl<'a> Build<'a> {
     }
 
     fn load(&mut self, url: &Url) -> Result<(Url, String), String> {
+        let kind = if self.session.hls { stream::Document::Hls } else { stream::Document::Dash };
+        self.document(url, kind)
+    }
+
+    fn document(&mut self, url: &Url, kind: stream::Document) -> Result<(Url, String), String> {
         if !(self.active)() {
             return Err(STALE.into());
         }
@@ -447,7 +452,7 @@ impl<'a> Build<'a> {
         let (effective, text) = stream::manifest(
             self.session.client()?,
             url.clone(),
-            self.session.hls,
+            kind,
             timeout.min(Duration::from_secs(10)),
             self.active,
             &|target| self.asset.redirect(target, self.active),

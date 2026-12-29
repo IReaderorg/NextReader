@@ -193,6 +193,20 @@ fn native_master_exposes_only_ticket_paths_and_validated_quality_fields() {
 }
 
 #[test]
+fn a_later_default_in_band_language_wins_without_an_extra_player() {
+    let rows = master_rows(
+        "#EXTM3U\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"dub\",NAME=\"French\",LANGUAGE=\"fr\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"dub\",NAME=\"English\",LANGUAGE=\"en\",DEFAULT=YES\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=600,AUDIO=\"dub\"\nvideo\n"
+    ).expect("in-band track");
+    assert_eq!(rows.len(), 1);
+    let chosen = rows[0].embedded.as_ref().expect("default");
+    assert!(chosen.primary);
+    assert_eq!(chosen.language.as_deref(), Some("en"));
+}
+
+#[test]
 fn captions_filter_before_the_limit_and_remain_bound_to_the_current_ticket() {
     let base = Url::parse("https://media.example.org/path/list?session=fixture").expect("base");
     let mut text = String::from("#EXTM3U\n");

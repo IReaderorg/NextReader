@@ -656,47 +656,68 @@ pub(super) fn webvtt(
     String::from_utf8(bytes).map_err(|_| INVALID.into())
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Document {
+    Hls,
+    Dash,
+    // EXT-X-MEDIA can point directly at a WebVTT file or at a VTT playlist.
+    Captions,
+}
+
+impl Document {
+    fn accepted(self) -> &'static str {
+        match self {
+            Self::Hls => "application/vnd.apple.mpegurl, application/x-mpegURL, audio/mpegurl, text/plain",
+            Self::Dash => "application/dash+xml, application/xml, text/xml",
+            Self::Captions => "application/vnd.apple.mpegurl, application/x-mpegURL, audio/mpegurl, text/vtt, text/plain",
+        }
+    }
+
+    fn limit(self, mime: &str) -> Result<usize, String> {
+        let supported = match mime {
+            "application/vnd.apple.mpegurl"
+            | "application/x-mpegurl"
+            | "application/mpegurl"
+            | "audio/mpegurl"
+            | "audio/x-mpegurl"
+            | "binary/octet-stream" => self != Self::Dash,
+            "application/dash+xml" | "application/xml" | "text/xml" => self == Self::Dash,
+            "text/vtt" if self == Self::Captions => return Ok(CAPTION_BYTES as usize),
+            "text/plain" | "application/octet-stream" => true,
+            _ => false,
+        };
+        supported.then_some(MANIFEST_BYTES).ok_or_else(|| UNSUPPORTED.into())
+    }
+
+    fn validate(self, mime: &str, text: &str) -> Result<(), String> {
+        let line = text.trim_start_matches('\u{feff}').lines().next().unwrap_or_default().trim();
+        if self == Self::Dash || (line == "#EXTM3U" && mime != "text/vtt") {
+            return Ok(());
+        }
+        if self == Self::Captions
+            && matches!(mime, "text/vtt" | "text/plain" | "application/octet-stream")
+            && line.strip_prefix("WEBVTT").is_some_and(|s| s.is_empty() || s.starts_with([' ', '\t']))
+        {
+            return Ok(());
+        }
+        Err(INVALID.into())
+    }
+}
+
 pub(super) fn manifest(
     client: &MediaClient,
     url: Url,
-    hls: bool,
+    kind: Document,
     timeout: Duration,
     active: &dyn Fn() -> bool,
     redirect: &Redirect<'_>,
 ) -> Result<(Url, String), String> {
-    let accept = if hls {
-        "application/vnd.apple.mpegurl, application/x-mpegURL, audio/mpegurl, text/plain"
-    } else {
-        "application/dash+xml, application/xml, text/xml"
-    };
-    let response = get(client, url, accept, None, Some(timeout), redirect)?;
+    let response = get(client, url, kind.accepted(), None, Some(timeout), redirect)?;
     let effective = response.url().clone();
     let mime = content_type(response.headers())?;
-    let supported = match mime.as_str() {
-        "application/vnd.apple.mpegurl"
-        | "application/x-mpegurl"
-        | "application/mpegurl"
-        | "audio/mpegurl"
-        | "audio/x-mpegurl" => hls,
-        "binary/octet-stream" => hls,
-        "application/dash+xml" | "application/xml" | "text/xml" => !hls,
-        "text/plain" | "application/octet-stream" => true,
-        _ => false,
-    };
-    if !supported {
-        return Err(UNSUPPORTED.into());
-    }
-    let data = collect(response, MANIFEST_BYTES, active)?;
+    let data = collect(response, kind.limit(&mime)?, active)?;
     let text = String::from_utf8(data).map_err(|_| INVALID)?;
-    if hls
-        && text
-            .lines()
-            .next()
-            .map(|line| line.trim_start_matches('\u{feff}').trim())
-            != Some("#EXTM3U")
-    {
-        return Err(INVALID.into());
-    }
+    kind.validate(&mime, &text)?;
     Ok((effective, text))
 }
 

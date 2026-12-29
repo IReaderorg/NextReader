@@ -194,14 +194,17 @@ pub(super) fn parse(
                 let Some(uri) = fields.get("URI") else {
                     if let Some(id) = group_id(&fields, "GROUP-ID") {
                         let primary = fields.get("DEFAULT") == Some(&"YES");
-                        embedded.entry(id).or_insert_with(|| Embedded {
-                            language: fields
-                                .get("LANGUAGE")
-                                .filter(|value| token(value))
-                                .map(|s| (*s).to_owned()),
+                        let lane = Embedded {
+                            language: fields.get("LANGUAGE").filter(|v| token(v)).map(|s| (*s).to_owned()),
                             primary,
                             automatic: primary || fields.get("AUTOSELECT") == Some(&"YES"),
-                        });
+                        };
+                        // Prefer a declared default over the first in-band
+                        // lane, without turning it into a second audio URL.
+                        let current = embedded.entry(id).or_insert_with(|| lane.clone());
+                        if (lane.primary, lane.automatic) > (current.primary, current.automatic) {
+                            *current = lane;
+                        }
                         if embedded.len() > MAX_TRACKS {
                             return Err(LIMIT.into());
                         }

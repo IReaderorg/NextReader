@@ -2,6 +2,20 @@ use super::*;
 use reqwest::header::{AUTHORIZATION, COOKIE, REFERER};
 use std::cell::RefCell;
 
+#[test]
+fn caption_documents_accept_direct_webvtt_without_widening_the_video_parser() {
+    let track = "\u{feff}WEBVTT Example\n\n00:00.000 --> 00:01.000\nFirst\n";
+    for mime in ["text/plain", "text/vtt", "application/octet-stream"] {
+        assert!(Document::Captions.validate(mime, track).is_ok());
+        assert!(Document::Hls.validate(mime, track).is_err());
+    }
+    assert!(Document::Hls.limit("text/vtt").is_err());
+    assert!(Document::Captions.limit("text/html").is_err());
+    assert!(Document::Captions.validate("text/vtt", "WEBVTTx\n").is_err());
+    assert!(Document::Captions.validate("text/vtt", "#EXTM3U\n").is_err());
+    assert!(Document::Captions.validate("application/x-mpegurl", "#EXTM3U\n").is_ok());
+}
+
 fn start() -> Url {
     Url::parse("https://catalog.example.org/get/episode.webm?session=fixture").expect("locator")
 }
