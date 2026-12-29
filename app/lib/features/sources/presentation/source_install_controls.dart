@@ -380,6 +380,17 @@ Future<bool> confirmSourceRollbackSet(
       false;
 }
 
+String _approvalDetails(AppStrings s, WasmRepoEntry entry) => [
+  s.sourceReportId(entry.id),
+  s.sourceReportVersion(entry.version),
+  s.sourceReportLanguage(entry.language),
+  ?sourceTypesLabel(s, entry.supportedTypes),
+  s.sourceRecoveryAbi(entry.abi),
+  for (final origin in entry.origins) s.sourceReportApproved(origin),
+  for (final origin in entry.coverOrigins) s.sourceReportCover(origin),
+  s.sourceReportFingerprint(entry.sha256),
+].join('\n');
+
 Future<bool> confirmSourceInstall(
   BuildContext context,
   WasmRepoEntry entry, {
@@ -390,10 +401,29 @@ Future<bool> confirmSourceInstall(
   Future<void> Function()? settings,
 }) {
   if (!canInstall || !entry.installable) return Future.value(false);
-  return Future.value(true);
+  if (entry.release != null) return Future.value(true);
+  if (entry.dependencyPlan.isNotEmpty) return Future.value(false);
+  final s = context.l10n;
+  return confirmReaderAction(
+    context,
+    title ?? s.sourceInstallConfirm(entry.name),
+    _approvalDetails(s, entry),
+    action: s.sourceRecoveryApprove,
+  );
 }
 
 Future<bool> confirmSourceUpdates(
   BuildContext context,
   List<WasmRepoEntry> entries,
-) => Future.value(true);
+) {
+  final s = context.l10n;
+  return confirmReaderAction(
+    context,
+    s.sourceInstallConfirmUpdates(entries.length),
+    [
+      for (final entry in entries)
+        [entry.name, _approvalDetails(s, entry)].join('\n'),
+    ].join('\n\n'),
+    action: s.sourceInstallApproveUpdates,
+  );
+}

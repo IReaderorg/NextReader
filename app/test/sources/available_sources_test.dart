@@ -337,7 +337,14 @@ void main() {
   group('split repository reviews', () {
     final root = Uri.https('catalog.example.org', '/index.json');
     final child = root.resolve('comics/index.json');
-    final pin = RepositoryPin(name: 'My catalog', url: root.toString());
+    // These refresh scenarios start with previously contacted repositories.
+    RepositoryPin knownPin(String name, Uri url) => RepositoryPin(
+      name: name,
+      url: url.toString(),
+      checkedAt: DateTime.utc(2025),
+      count: 0,
+    );
+    final pin = knownPin('My catalog', root);
 
     WasmRepoEntry row(
       String id, {
@@ -539,8 +546,8 @@ void main() {
         final directory = RepositoryDirectory(
           _MemoryRepoStore([
             pin,
-            RepositoryPin(name: 'Child', url: child.toString()),
-            RepositoryPin(name: 'Independent', url: other.toString()),
+            knownPin('Child', child),
+            knownPin('Independent', other),
           ]),
           fetchIndex: (uri) async {
             if (uri == root) {
@@ -606,10 +613,7 @@ void main() {
           row('Digest', publisher: child, digest: 'c' * 64),
         ];
         final directory = RepositoryDirectory(
-          _MemoryRepoStore([
-            pin,
-            RepositoryPin(name: 'Child', url: child.toString()),
-          ]),
+          _MemoryRepoStore([pin, knownPin('Child', child)]),
           fetchIndex: (url) async =>
               url == child ? review(direct, count: 1) : review(grouped),
         );
@@ -647,10 +651,7 @@ void main() {
           row('Two', publisher: child),
         ], count: 1);
         final directory = RepositoryDirectory(
-          _MemoryRepoStore([
-            pin,
-            RepositoryPin(name: 'Child', url: child.toString()),
-          ]),
+          _MemoryRepoStore([pin, knownPin('Child', child)]),
           fetchIndex: (url) async => url == child ? manual : merged,
         );
         List<AvailableSourceItem>? catalog;

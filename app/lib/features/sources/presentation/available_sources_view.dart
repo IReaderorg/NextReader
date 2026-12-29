@@ -338,10 +338,25 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     final generation = _generation;
     final active = _currentReview();
     if (!active()) return;
-    if (reviewedPin != null && !identical(pins.singleOrNull, reviewedPin)) {
-      return;
-    }
     final previous = fallback ?? _items;
+    if (reviewedPin != null) {
+      if (!identical(pins.singleOrNull, reviewedPin)) return;
+    } else if (pins.any((pin) => pin.checkedAt == null) ||
+        previous.any((item) => item.entry.release == null)) {
+      // Saved addresses have not necessarily been contacted. Legacy listings
+      // also lack a host review receipt binding the package to its repository.
+      final s = context.l10n;
+      final confirmed = await confirmReaderAction(
+        context,
+        s.sourceInstallRefresh,
+        [
+          s.repoReleaseContact,
+          for (final pin in pins) [pin.name, pin.url.origin].join(' · '),
+        ].join('\n'),
+        action: s.refresh,
+      );
+      if (!confirmed || !active() || _busy) return;
+    }
     widget.onCatalogChanged?.call(null);
     setState(() {
       _loading = true;
@@ -451,7 +466,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         }
         _loading = false;
       });
-      if (!restored && _directory.pins.any((pin) => pin.enabled)) {
+      final enabled = _directory.pins.where((pin) => pin.enabled);
+      if (!restored &&
+          enabled.isNotEmpty &&
+          enabled.every((pin) => pin.checkedAt != null)) {
         await _refresh(fallback: previous);
       }
     } catch (_) {
@@ -529,6 +547,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       );
       return;
     }
+    if (entry.release == null && !await confirmSourceInstall(context, entry)) {
+      return;
+    }
+    if (!mounted || !current() || _busy) return;
     if (!active()) {
       notify(context, context.l10n.sourceRecoveryUnavailable);
       return;
@@ -581,6 +603,13 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       return true;
     }
 
+    final legacy = [
+      for (final item in updates)
+        if (item.entry.release == null) item.entry,
+    ];
+    if (legacy.isNotEmpty && !await confirmSourceUpdates(context, legacy)) {
+      return;
+    }
     if (!mounted || !current() || _busy) return;
     if (!active()) {
       notify(context, context.l10n.sourceRecoveryUnavailable);
@@ -1029,6 +1058,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           );
         }
 
+        final reviewPin = !_reviewed && !_directoryFailed && !_loading
+            ? enabledPins.singleOrNull
+            : null;
         final toolbar = Wrap(
           spacing: Space.sm,
           runSpacing: Space.sm,
@@ -1043,7 +1075,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                     ? null
                     : (value) => setState(() => _filters = value),
               ),
-            if (_directoryFailed || enabledPins.isNotEmpty)
+            if (reviewPin == null &&
+                (_directoryFailed || enabledPins.isNotEmpty))
               Tooltip(
                 message: s.sourceInstallRefresh,
                 child: FilledButton.icon(
@@ -1157,7 +1190,39 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             ...updates,
             const SizedBox(height: Space.sm),
           ],
-          if (!_reviewed && !_directoryFailed && !_loading) ...[
+          if (reviewPin != null)
+            SourcePackageTile(
+              leading: const Icon(Icons.dns_outlined),
+              title: Text(
+                reviewPin.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    reviewPin.url.hasQuery
+                        ? reviewPin.url.origin
+                        : reviewPin.url.toString(),
+                    textDirection: TextDirection.ltr,
+                  ),
+                  Text(s.repoReleaseContact),
+                ],
+              ),
+              action: FilledButton(
+                onPressed: _busy
+                    ? null
+                    : () => _refresh(reviewedPin: reviewPin),
+                child: Text(s.sourceInstallReview),
+              ),
+              onTap: null,
+            ),
+          if (!_reviewed &&
+              !_directoryFailed &&
+              !_loading &&
+              reviewPin == null) ...[
+            if (enabledPins.isNotEmpty) Text(s.repositoryRefreshHint),
             for (final pin in _directory.pins)
               ListTile(
                 leading: Icon(
