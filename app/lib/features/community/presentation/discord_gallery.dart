@@ -117,7 +117,7 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
   }
 
   Future<void> _approved({bool book = false}) async {
-    if (_approval != null ||
+    if (_approval?.isActive == true ||
         ModalRoute.isCurrentOf(context) != true ||
         SecurityScope.maybeOf(context)?.sealed == true ||
         ReadingScope.maybeOf(context)?.incognito == true) {
@@ -148,6 +148,16 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
           widget.repository is! CharacterArtDetails) {
         return;
       }
+      final s = context.l10n;
+      final confirmed = await confirmReaderAction(
+        context,
+        s.artGalleryTitleSearch,
+        s.artGalleryTitleConsent(title),
+        action: s.search,
+        onRoute: (route) => _approval = route,
+      );
+      _approval = null;
+      if (!confirmed || !mounted || !allowed()) return;
     }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(

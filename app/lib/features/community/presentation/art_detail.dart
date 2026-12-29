@@ -164,8 +164,20 @@ class _ArtDetailState extends State<_ArtDetail> {
         _security?.hideArtwork == true) {
       return;
     }
-    if (details != null && _host.isEmpty) {
-      return;
+    if (details != null) {
+      final s = context.l10n;
+      if (_host.isEmpty) return;
+      final approved = await confirmReaderAction(
+        context,
+        s.artDetailLoad,
+        s.artDetailApproval(_host),
+        action: s.artDetailLoad,
+        onRoute: (route) => _dialog = route,
+      );
+      _dialog = null;
+      if (!approved || !_visible(revision) || _security?.hideArtwork == true) {
+        return;
+      }
     }
     setState(() => _loading = true);
     try {
