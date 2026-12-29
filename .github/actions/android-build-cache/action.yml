@@ -1,0 +1,63 @@
+name: Android build cache
+description: Share Gradle and native dependencies between main and release tags on Ubuntu
+inputs:
+  abi:
+    description: Single APK architecture, or all when warming the cache on main
+    default: all
+runs:
+  using: composite
+  steps:
+    - name: Set up the Android Rust targets and Gradle build cache
+      id: setup
+      shell: bash
+      env:
+        TOOLCHAIN: ${{ hashFiles('engine/rust-toolchain.toml', 'app/hook/build.dart', 'app/pubspec.lock', '.github/actions/android-build-cache/action.yml') }}
+        DEPENDENCIES: ${{ hashFiles('engine/Cargo.lock', 'engine/**/Cargo.toml') }}
+      run: |
+        rust=$(python3 -c 'import tomllib; print(tomllib.load(open("engine/rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+        rustup toolchain install "$rust" --profile minimal --no-self-update \
+          --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+        echo "RUSTUP_TOOLCHAIN=$rust" >> "$GITHUB_ENV"
+        echo "CARGO_TARGET_DIR=$RUNNER_TEMP/omnira-android-target" >> "$GITHUB_ENV"
+        echo "prefix=android-rust-$RUNNER_OS-$RUNNER_ARCH-$TOOLCHAIN" >> "$GITHUB_OUTPUT"
+        echo "deps=$DEPENDENCIES" >> "$GITHUB_OUTPUT"
+        echo "GRADLE_OPTS=${GRADLE_OPTS:-} -Dorg.gradle.caching=true" >> "$GITHUB_ENV"
+    - name: Cache Gradle distributions, dependencies and cacheable tasks
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          ~/.gradle/wrapper/dists
+          ~/.gradle/caches/modules-2
+          ~/.gradle/caches/build-cache-1
+        key: android-gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/android/gradle/wrapper/gradle-wrapper.properties', 'app/android/**/*.gradle.kts', 'app/android/gradle.properties', 'app/pubspec.lock', '.github/actions/android-build-cache/action.yml') }}
+    - name: Cache Cargo downloads and host build tools
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ${{ runner.temp }}/omnira-android-target/release
+        key: ${{ steps.setup.outputs.prefix }}-host-${{ steps.setup.outputs.deps }}
+        restore-keys: ${{ steps.setup.outputs.prefix }}-host-
+    # Separate keys keep cold parallel builds from racing to save a partial cache.
+    - name: Cache Android ARM64 dependencies
+      if: inputs.abi == 'all' || inputs.abi == 'arm64-v8a'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/omnira-android-target/aarch64-linux-android
+        key: ${{ steps.setup.outputs.prefix }}-arm64-${{ steps.setup.outputs.deps }}
+        restore-keys: ${{ steps.setup.outputs.prefix }}-arm64-
+    - name: Cache Android ARMv7 dependencies
+      if: inputs.abi == 'all' || inputs.abi == 'armeabi-v7a'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/omnira-android-target/armv7-linux-androideabi
+        key: ${{ steps.setup.outputs.prefix }}-armv7-${{ steps.setup.outputs.deps }}
+        restore-keys: ${{ steps.setup.outputs.prefix }}-armv7-
+    - name: Cache Android x86-64 dependencies
+      if: inputs.abi == 'all' || inputs.abi == 'x86_64'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/omnira-android-target/x86_64-linux-android
+        key: ${{ steps.setup.outputs.prefix }}-x64-${{ steps.setup.outputs.deps }}
+        restore-keys: ${{ steps.setup.outputs.prefix }}-x64-

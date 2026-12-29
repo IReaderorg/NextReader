@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      package-only:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,7 +29,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(inputs.package-only && '["windows-latest","ubuntu-latest"]' || '["windows-latest","ubuntu-latest","macos-latest"]') }}
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -41,21 +48,55 @@ jobs:
         if: runner.os == 'macOS'
         run: echo "TMPDIR=$(cd "$RUNNER_TEMP" && pwd -P)" >> "$GITHUB_ENV"
       - name: Install host tools and WebAssembly target
+        if: "!inputs.package-only"
         run: rustup toolchain install 1.98.1 --profile minimal --component clippy --target wasm32-unknown-unknown --no-self-update
       - name: Compile the existing source fixture
+        if: "!inputs.package-only"
         working-directory: engine
         run: cargo build --manifest-path source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --locked --release --jobs 3
       - name: Check standalone headless dependencies
+        if: "!inputs.package-only"
         working-directory: engine
         run: cargo clippy --locked -p omnira_cli --all-targets --jobs 3 -- -D warnings
       - name: Test process, loopback and source behavior without Flutter
+        if: "!inputs.package-only"
         working-directory: engine
         run: cargo test --locked -p omnira_cli --jobs 3
       - name: Verify real process interruption and retry
+        if: "!inputs.package-only"
         run: "python -B tool/test_cli_cancel.py engine/target/debug/omnira${{ runner.os == 'Windows' && '.exe' || '' }}"
       - name: Verify the release archive and executable
+        if: "!inputs.package-only"
         run: python -B tool/cli_package.py --output cli-dist
-      - name: Store checked CLI packages
+      - name: Install release compiler
+        if: inputs.package-only
+        run: rustup toolchain install 1.98.1 --profile minimal --no-self-update
+      - name: Build release CLI without tests
+        if: inputs.package-only
+        run: python -B tool/cli_package.py --package-only --output cli-dist
+      - name: Include an available macOS package from the same main commit
+        if: inputs.package-only && runner.os == 'Linux'
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow cli.yml --event push \
+            --branch main --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          mac="$RUNNER_TEMP/mac-cli"
+          if [[ -z "$run_id" ]] || ! gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+              --name omnira-cli-macOS-ARM64 --dir "$mac"; then
+            echo "::notice::No matching macOS CLI available. Continuing with Windows and Linux."
+            exit 0
+          fi
+          # Only carry the expected package and digest into the signing job.
+          linux=(cli-dist/omnira-cli-*-x86_64-unknown-linux-gnu.zip)
+          name=$(basename "${linux[0]%-x86_64-unknown-linux-gnu.zip}")-aarch64-apple-darwin.zip
+          (cd "$mac" && sha256sum "$name" | cmp - "$name.sha256")
+          mv "$mac/$name.sha256" cli-dist/
+          mv "$mac/$name" cli-dist/
+      - name: Store CLI packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: "omnira-cli-${{ runner.os }}-${{ runner.arch }}"

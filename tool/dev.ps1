@@ -14,6 +14,7 @@ param(
     [string] $DefinesFile,
     [switch] $Release,
     [switch] $SplitPerAbi,
+    [ValidateSet('arm64-v8a','armeabi-v7a','x86_64')] [string] $ApkAbi,
     [switch] $Changed,
     [string[]] $Feature,
     [string] $Base,
@@ -101,6 +102,9 @@ if ($Release -and $Task -notin @('app','serve','apk','windows')) {
 }
 if ($SplitPerAbi -and $Task -ne 'apk') {
     throw '-SplitPerAbi requires the apk task.'
+}
+if ($ApkAbi -and !$SplitPerAbi) {
+    throw '-ApkAbi requires -SplitPerAbi.'
 }
 $previousRegistry = $env:PUB_HOSTED_URL
 $previousPath = $env:PATH
@@ -384,7 +388,13 @@ try {
             $mode = if ($Release) { '--release' } else { '--debug' }
             $apkArgs = @('build','apk','--no-pub',$mode)
             if ($SplitPerAbi) {
-                $apkArgs += @('--split-per-abi','--target-platform','android-arm,android-arm64,android-x64')
+                $targets = switch ($ApkAbi) {
+                    'arm64-v8a' { 'android-arm64' }
+                    'armeabi-v7a' { 'android-arm' }
+                    'x86_64' { 'android-x64' }
+                    default { 'android-arm,android-arm64,android-x64' }
+                }
+                $apkArgs += @('--split-per-abi','--target-platform',$targets)
             } else {
                 $apkArgs += @('--target-platform','android-arm64')
             }

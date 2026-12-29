@@ -136,9 +136,11 @@ def digest(path):
 
 def cli_archives(folder):
     archives = sorted(folder.glob("omnira-cli-*.zip"))
-    for host in ("pc-windows-msvc", "unknown-linux-gnu", "apple-darwin"):
-        if len(archives) != 3 or sum(p.name.endswith(f"-{host}.zip") for p in archives) != 1:
-            raise ValueError("Require one verified CLI archive per host")
+    required = {"pc-windows-msvc", "unknown-linux-gnu"}
+    hosts = {host for host in required | {"apple-darwin"}
+             if any(p.name.endswith(f"-{host}.zip") for p in archives)}
+    if not required <= hosts or len(archives) != len(hosts):
+        raise ValueError("Require Windows and Linux CLI archives and at most one macOS archive")
     for path in archives:
         if not re.fullmatch(r"omnira-cli-[\w.-]+\.zip", path.name, re.ASCII):
             raise ValueError("Unexpected archive name")

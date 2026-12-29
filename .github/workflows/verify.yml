@@ -20,7 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         target: [desktop, android]
-    runs-on: windows-latest
+    runs-on: ${{ matrix.target == 'android' && 'ubuntu-24.04' || 'windows-latest' }}
+    defaults:
+      run:
+        shell: pwsh
     timeout-minutes: ${{ matrix.target == 'desktop' && 120 || 60 }}
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -77,10 +80,19 @@ jobs:
         if: "matrix.target == 'desktop'"
         working-directory: app
         run: flutter build web --debug --no-pub --no-wasm-dry-run
-      - name: Build Android ARM64
+      - uses: ./.github/actions/android-build-cache
         if: "matrix.target == 'android'"
-        run: ./tool/dev.ps1 apk
+        with:
+          abi: ${{ github.ref == 'refs/heads/main' && 'all' || 'arm64-v8a' }}
+      - name: Build Android and warm all release ABIs on main
+        if: "matrix.target == 'android'"
+        run: |
+          if ($env:GITHUB_REF -eq 'refs/heads/main') {
+            ./tool/dev.ps1 apk -SplitPerAbi
+          } else {
+            ./tool/dev.ps1 apk
+          }
       - name: Android playback tests
         if: "matrix.target == 'android'"
         working-directory: app/android
-        run: ./gradlew.bat :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon

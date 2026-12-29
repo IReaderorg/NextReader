@@ -6,9 +6,13 @@
 
 1. Update the version and Android build number in `app/pubspec.yaml`. Commit to main and review the exact revision, including the workflow and packaging scripts.
 2. Open [Signed Omnira release](https://github.com/IReaderorg/Omnira/actions/workflows/release.yml), choose **Run workflow** on **main** and enter the release tag. Use the app version, for example `v1.0.0` or `v1.0.0-rc.1`. The optional suffix may use `alpha`, `beta` or `rc` with a numeric counter. This creates a public Git tag on the selected commit. It reuses an existing tag only on that same commit. Follow the link in the **Prepare** run summary to the **Build and sign** run. The second run uses the tag so the environment's tag-only rule stays in force. A direct tag push also starts that run. To retry a tag after main advances, select the tag in Actions and enter its exact name.
-3. The workflow runs the app and CLI checks, builds the Android ARM64 APK and portable Windows x64 ZIP, and collects the Windows, Linux and macOS CLI ZIPs. Only the signing job uses the protected `android-release` environment. Review its tag, commit and inputs before approving it.
-4. The workflow verifies the APK signature and alignment, checks each CLI digest, then signs and verifies each of the five packages and `SHA256SUMS`. GitHub also attests these assets and their detached signatures. The draft job cannot access the signing secrets. It refuses to replace an existing release.
+3. The tag run skips test suites and does not wait for branch checks. It builds three Android APKs (ARM64, ARMv7 and x86-64) in parallel, the portable Windows x64 reader and Windows and Linux CLI ZIPs. If the same commit's `main` push already produced a macOS ARM64 CLI ZIP, the Linux job can include it after checking its digest. It never queues a macOS runner. Only the signing job uses the protected `android-release` environment. Review its tag, commit and inputs before approving it.
+4. The workflow verifies every APK's contents, signature and alignment, checks each CLI digest, then signs and verifies all packages and `SHA256SUMS`. GitHub also attests these assets and their detached signatures. The draft job cannot access the signing secrets. It refuses to replace an existing release.
 5. Review the draft, release notes and verified assets on the exact candidate. Mark prereleases appropriately. Publish only after the separate release decision. GitHub creates its own source archives outside this signing process.
+
+## Build caches
+
+The Android verification build on `main` warms Gradle and Cargo caches for all three ABIs on the same Ubuntu image as release builds. Pull requests still build ARM64. App and CLI tests continue to run on branch pushes to `main` and pull requests. A tag can reuse caches from the default branch or a retry of that tag. A new tag cannot read a previous tag's private caches. A cold build or an early tag can take longer. Check the cache restore steps and the slowest APK job to measure the effect. Each runner rebuilds its APK and uploads its own symbols. Signing keys and the temporary build configuration stay outside the cache paths.
 
 ## Verify a download
 

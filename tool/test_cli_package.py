@@ -32,6 +32,23 @@ class Archives(unittest.TestCase):
             self.assertEqual(first.with_suffix(".zip.sha256").read_text().split()[0], digest)
             self.assertRaises(FileExistsError, cli_package.package, first.parent, name, contents)
 
+    def test_package_only_builds_without_executing_the_cli(self):
+        with tempfile.TemporaryDirectory() as home:
+            binary = Path(home) / "omnira"
+            binary.write_bytes(b"synthetic CLI")
+            output = Path(home) / "dist"
+            with (patch("sys.argv", ["cli_package.py", "--output", str(output), "--package-only"]),
+                  patch.object(cli_package, "build", return_value=binary),
+                  patch.object(cli_package, "_probe", side_effect=AssertionError),
+                  patch.object(cli_package.subprocess, "check_output",
+                               return_value="rustc 1.98.1\nhost: x86_64-unknown-linux-gnu\n"),
+                  patch("builtins.print")):
+                cli_package.main()
+            archive = next(output.glob("omnira-cli-*-x86_64-unknown-linux-gnu.zip"))
+            self.assertTrue(archive.with_suffix(".zip.sha256").is_file())
+            with ZipFile(archive) as package:
+                self.assertEqual(package.read("omnira"), binary.read_bytes())
+
     def test_release_archive_keeps_offline_notices_and_integrations_guide(self):
         with tempfile.TemporaryDirectory() as home:
             folder = Path(home)

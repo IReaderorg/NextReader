@@ -89,7 +89,7 @@ class Release(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "x86_64"):
                 release.sign_android_release(inputs, dist, "v1.0.0-rc.3")
 
-    def test_cli_archives_require_three_different_hosts_and_matching_digests(self):
+    def test_only_macos_is_optional_and_every_archive_needs_a_matching_digest(self):
         for target in ("x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"):
             archive = self.root / f"omnira-cli-0.1.0-{target}.zip"
             archive.write_bytes(b"test")
@@ -99,6 +99,15 @@ class Release(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.cli_archives(self.root)
         archive.unlink()
+        self.assertEqual(len(release.cli_archives(self.root)), 2)
+        for target in ("x86_64-unknown-linux-gnu", "x86_64-unknown-freebsd"):
+            extra = self.root / f"omnira-cli-0.2.0-{target}.zip"
+            extra.write_bytes(b"test")
+            extra.with_suffix(".zip.sha256").write_text(hashlib.sha256(b"test").hexdigest())
+            with self.assertRaises(ValueError):
+                release.cli_archives(self.root)
+            extra.unlink()
+        next(self.root.glob("*-pc-windows-msvc.zip")).unlink()
         with self.assertRaises(ValueError):
             release.cli_archives(self.root)
 

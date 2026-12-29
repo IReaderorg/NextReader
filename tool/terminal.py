@@ -39,6 +39,16 @@ def release_roots():
     return dict(sorted(roots.items(), key=lambda pair: len(str(pair[0]))))
 
 
+def rust_target(env):
+    if env.get("CARGO_BUILD_TARGET"):
+        return env["CARGO_BUILD_TARGET"]
+    report = subprocess.check_output([env.get("RUSTC") or "rustc", "-vV"], cwd=ENGINE, text=True)
+    for line in report.splitlines():
+        if line.startswith("host: "):
+            return line[6:].strip()
+    raise OSError("Cannot determine the native Rust target.")
+
+
 def release_environment(command):
     """Keep machine paths out of panic locations, retaining the caller's compiler flags."""
     env = os.environ.copy()
@@ -47,13 +57,7 @@ def release_environment(command):
     if encoded is None:
         flags = env.get("RUSTFLAGS")
         if flags is None and any(k.startswith("CARGO_TARGET_") and k.endswith("_RUSTFLAGS") for k in env):
-            target = env.get("CARGO_BUILD_TARGET")
-            if not target:
-                report = subprocess.check_output([env.get("RUSTC") or "rustc", "-vV"],
-                                                 cwd=ENGINE, text=True)
-                target = next((s[6:].strip() for s in report.splitlines() if s.startswith("host: ")), None)
-                if not target:
-                    raise OSError("Cannot determine the native Rust target.")
+            target = rust_target(env)
             flags = env.get(f"CARGO_TARGET_{target.upper().replace('-', '_')}_RUSTFLAGS")
         if flags is None and "CARGO_BUILD_RUSTFLAGS" not in env:
             # Cargo appends config arrays. Keep existing flags from Cargo config files.

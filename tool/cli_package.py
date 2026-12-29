@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from terminal import build, ENGINE, release_roots
+from terminal import build, ENGINE, release_roots, rust_target
 
 ROOT = ENGINE.parent
 EXECUTABLES = {"omnira", "omnira.exe"}
@@ -158,8 +158,13 @@ def main():
     mode.add_argument("--output", type=Path, default=ROOT / ".local/packages")
     mode.add_argument("--source", action="store_true",
                       help="Build and verify the standalone source author executable without archiving it.")
+    parser.add_argument("--package-only", action="store_true",
+                        help="Build the release archive without running dependency or executable tests.")
     args = parser.parse_args()
-    check_dependencies()
+    if args.package_only and args.source:
+        parser.error("--package-only cannot be used with --source")
+    if not args.package_only:
+        check_dependencies()
     if args.source:
         print(json.dumps(_source_tool(build(release=True, source=True))))
         return
@@ -168,6 +173,13 @@ def main():
     files = {binary.name: binary, "LICENSE": ROOT / "LICENSE", "NOTICE.md": ROOT / "NOTICE.md",
              notices: ROOT / notices}
     files.update({guide: ROOT / "docs/engineering" / guide for guide in GUIDES})
+    if args.package_only:
+        import tomllib
+        manifest = tomllib.loads((ENGINE / "cli/Cargo.toml").read_text("utf-8"))
+        name = f"omnira-cli-{manifest['package']['version']}-{rust_target(os.environ)}"
+        artifact = package(args.output, name, files)
+        print(json.dumps({"version": 1, "archive": artifact.name, "verified": False}))
+        return
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         identity = _probe(binary, work, "doctor")

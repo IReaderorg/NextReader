@@ -58,6 +58,11 @@ class DevEntryPoints(unittest.TestCase):
                 & ./tool/dev.ps1 apk -Release -CommunityDefaults
                 & ./tool/dev.ps1 apk -Release -DefinesFile external-defines.json
                 & ./tool/dev.ps1 apk -Release -SplitPerAbi -NoCommunityDefaults
+                foreach ($abi in 'arm64-v8a','armeabi-v7a','x86_64') {
+                    & ./tool/dev.ps1 apk -Release -SplitPerAbi -ApkAbi $abi -NoCommunityDefaults
+                }
+                try { & ./tool/dev.ps1 apk -ApkAbi x86_64; exit 8 }
+                catch { if ($_.Exception.Message -notlike '-ApkAbi requires*') { throw } }
                 try { & ./tool/dev.ps1 preview -SplitPerAbi; exit 9 }
                 catch { if ($_.Exception.Message -notlike '-SplitPerAbi requires*') { throw } }
                 try { & ./tool/dev.ps1 native -CommunityDefaults; exit 10 }
@@ -80,6 +85,8 @@ class DevEntryPoints(unittest.TestCase):
                 "build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols/android-release --dart-define-from-file=../.local/ireader-community.json",
                 f"build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols/android-release --dart-define-from-file={external.resolve()}",
                 "build apk --release --split-per-abi --target-platform android-arm,android-arm64,android-x64 --obfuscate --split-debug-info=build/app/outputs/symbols/android-release",
+                *(f"build apk --release --split-per-abi --target-platform {platform} --obfuscate --split-debug-info=build/app/outputs/symbols/android-release"
+                  for platform in ("android-arm64", "android-arm", "android-x64")),
                 "Refused community defaults for verification probes.",
             ])
 
