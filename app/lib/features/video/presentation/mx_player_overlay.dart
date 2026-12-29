@@ -73,6 +73,7 @@ class MxVideoPlayerShell extends StatefulWidget {
 
 class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
   static const _rates = <double>[0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+  final _surfaceKey = GlobalKey();
 
   bool _hudVisible = true;
   bool _locked = false;
@@ -387,6 +388,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
 
   @override
   Widget build(BuildContext context) {
+    final surface = KeyedSubtree(key: _surfaceKey, child: widget.surface);
     return ValueListenableBuilder<VideoHudState>(
       valueListenable: _hud,
       builder: (context, hud, _) {
@@ -395,21 +397,25 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
           return Column(
             children: [
               if (!widget.theater) _buildTopBar(context, hud, docked: true),
-              Expanded(child: widget.surface),
+              Expanded(child: surface),
             ],
           );
         }
         if (!supportsFloatingVideoOverlay) {
-          return _buildDockedWindowsLayout(context, hud);
+          return _buildDockedWindowsLayout(context, hud, surface);
         }
-        return _buildFloatingOverlayLayout(context, hud);
+        return _buildFloatingOverlayLayout(context, hud, surface);
       },
     );
   }
 
   /// Windows-safe MX Player layout: Flutter MX top bar, pure chromeless video
   /// stage, and Flutter MX bottom control deck without overlapping the HWND.
-  Widget _buildDockedWindowsLayout(BuildContext context, VideoHudState hud) {
+  Widget _buildDockedWindowsLayout(
+    BuildContext context,
+    VideoHudState hud,
+    Widget surface,
+  ) {
     final s = context.l10n;
     return ColoredBox(
       color: Colors.black,
@@ -418,7 +424,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
           if (!widget.theater && !_locked)
             _buildTopBar(context, hud, docked: true),
           Expanded(
-            child: Stack(fit: StackFit.expand, children: [widget.surface]),
+            child: Stack(fit: StackFit.expand, children: [surface]),
           ),
           if (_locked)
             Container(
@@ -446,7 +452,11 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
   }
 
   /// Full-bleed modern MX Player overlay for Android, iOS, macOS, and Web.
-  Widget _buildFloatingOverlayLayout(BuildContext context, VideoHudState hud) {
+  Widget _buildFloatingOverlayLayout(
+    BuildContext context,
+    VideoHudState hud,
+    Widget surface,
+  ) {
     final s = context.l10n;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final fadeDuration = reduced
@@ -467,7 +477,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
               fit: StackFit.expand,
               children: [
                 // 1. Chromeless video canvas.
-                widget.surface,
+                surface,
 
                 // 2. Full-stage gesture detector (tap, double-tap ±10s, swipes).
                 if (!awaitingLocalPick)

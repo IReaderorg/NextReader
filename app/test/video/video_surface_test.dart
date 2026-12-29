@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart' show kDoubleTapMinTime;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/chapter_body.dart' show ReadingScope;
@@ -2113,7 +2113,115 @@ void main() {
       );
       expect(html, contains('class="flutter-ui"'));
       expect(html, contains('emitHud'));
+      expect(html, contains("err.name === 'NotAllowedError'"));
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'wide video player opens the docked subtitle side panel without a semantics assertion',
+    (tester) async {
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final path = Completer<String?>();
+      messenger.setMockMethodCallHandler(channel, (_) => path.future);
+      addTearDown(() {
+        if (!path.isCompleted) path.complete(null);
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final semantics = tester.ensureSemantics();
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      try {
+        final edition = _option('sd', '480p', host: 'archive.org');
+        await tester.pumpWidget(
+          MaterialApp(
+            home: VideoPlayerPage.source(
+              title: 'Dune',
+              edition: edition,
+              editions: [edition],
+              lease: PlaybackLease('synthetic-lease', () async {}),
+              switchEdition: null,
+              previewEdition: null,
+            ),
+          ),
+        );
+
+        final surface = tester.widget<PlatformVideoSurface>(
+          find.byType(PlatformVideoSurface),
+        );
+        surface.onReady((_) async {});
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        final s = tester.element(find.byType(VideoPlayerPage)).l10n;
+        await tester.tap(find.byTooltip(s.videoCaptions));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(SubtitlePanel), findsOneWidget);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'local video player preserves its surface across picker-to-playback and opens captions',
+    (tester) async {
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final path = Completer<String?>();
+      messenger.setMockMethodCallHandler(channel, (_) => path.future);
+      addTearDown(() {
+        if (!path.isCompleted) path.complete(null);
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final semantics = tester.ensureSemantics();
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      try {
+        final commands = <Map<String, dynamic>>[];
+        await tester.pumpWidget(
+          const MaterialApp(home: VideoPlayerPage.local()),
+        );
+
+        final surface = tester.widget<PlatformVideoSurface>(
+          find.byType(PlatformVideoSurface),
+        );
+        surface.onReady((raw) async {
+          commands.add(jsonDecode(raw) as Map<String, dynamic>);
+        });
+        surface.onItem();
+        surface.onText(
+          'hud:${jsonEncode({'p': 10000, 'd': 120000, 'b': 60000, 'pl': true, 'bf': false, 'en': false, 'lk': true, 'lv': false, 'v': 100, 'm': false, 'r': 1.0, 'sr': true, 'q': '480p', 'qs': const <Object>[], 'cq': '', 'as': const <Object>[], 'ca': '', 'sk': '', 'ske': 0, 'er': false, 'lf': 1, 'li': 0, 'ln': 'Dune.mp4', 'hm': true})}',
+        );
+        await tester.pump();
+
+        final s = tester.element(find.byType(VideoPlayerPage)).l10n;
+        await tester.tap(find.byTooltip(s.playerMute));
+        await tester.pump();
+        expect(
+          commands.any((c) => c['action'] == 'setMuted' && c['value'] == true),
+          isTrue,
+        );
+
+        await tester.tap(find.byTooltip(s.videoCaptions));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(SubtitlePanel), findsOneWidget);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 }

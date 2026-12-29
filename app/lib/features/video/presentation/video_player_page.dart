@@ -791,6 +791,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                 color: Theme.of(context).colorScheme.surfaceContainerLow,
                 child: Semantics(
                   scopesRoute: true,
+                  explicitChildNodes: true,
                   namesRoute: true,
                   label: context.l10n.videoCaptions,
                   child: Center(

@@ -2026,8 +2026,9 @@ const _mediaScript = r'''
     }
     const request = video.play();
     if (request) {
-      request.catch(() => {
-        if (fromUser && !video.muted && !video.error) {
+      request.catch(err => {
+        if (fromUser && err && err.name === 'NotAllowedError' &&
+            !video.muted && !video.error) {
           video.muted = true;
           const mutedRequest = video.play();
           if (mutedRequest) {

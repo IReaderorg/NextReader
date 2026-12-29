@@ -31,8 +31,15 @@ enum ReaderWebProfile {
     final support = await getApplicationSupportDirectory();
     final directory = path.join(support.path, folder);
     await Directory(directory).create(recursive: true);
+    // WebView2 ignores InAppWebViewSettings.mediaPlaybackRequiresUserGesture;
+    // Flutter playback controls live outside the WebView document, so allow
+    // unmuted playback in the dedicated media profile without a DOM gesture.
     return WebViewEnvironment.create(
-      settings: WebViewEnvironmentSettings(userDataFolder: directory),
+      settings: WebViewEnvironmentSettings(
+        userDataFolder: directory,
+        additionalBrowserArguments:
+            '--autoplay-policy=no-user-gesture-required',
+      ),
     );
   }
 }
