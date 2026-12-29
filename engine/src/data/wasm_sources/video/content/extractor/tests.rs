@@ -252,6 +252,44 @@ fn a_catalog_choice_cannot_silently_follow_a_replaced_or_disabled_root() {
 }
 
 #[test]
+fn a_large_catalog_keeps_direct_siblings_and_expands_ties_only_on_selection() {
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("profile");
+    let install = fixture_installer(dir, 1);
+    let mut tracks: Vec<_> = (0..64).map(|i| json!({
+        "key":format!("s{i}"),"kind":"video","label":"A",
+        "deferred_key":"extract/host/media.example.test/output"
+    })).collect();
+    tracks.push(json!({
+        "key":"direct","kind":"video","label":"Direct","url":format!("{CATALOG}/local.mp4")
+    }));
+    let source = install("test.catalog", CATALOG, "title",
+        &["source.content", "host.extractor_routing", "host.extractor_choices"],
+        Value::Array(tracks));
+    let owner = WasmSourceSelection::from(&source);
+    install(END, MEDIA, "output", OFFLINE, film("one"));
+    install("test.second", MEDIA, "output", OFFLINE, film("two"));
+    let catalog = video::catalog(dir, &owner, BOOK).expect("catalog");
+    let rows = &catalog[0].choices;
+    assert_eq!(rows.len(), 65);
+    assert!(!rows[64].deferred);
+    assert!(video::select(dir, &owner, BOOK, &rows[64].id).is_ok());
+    let open = |key: &str| video::options(dir, &owner, BOOK, key, 0);
+    assert!(video::select(dir, &owner, BOOK, &rows[0].id).is_err());
+    let choices = open(&rows[0].id).expect("installed choices").choices;
+    assert_eq!(choices.len(), 2);
+    assert!(choices.iter().all(|v| v.deferred && v.id.starts_with(&rows[0].id)));
+    assert_ne!(choices[0].id, choices[1].id);
+    assert!(open(&choices[0].id).is_ok());
+    assert!(open(&choices[1].id).is_ok());
+    let forged = format!("{}{}", rows[1].id, &choices[0].id[64..]);
+    assert!(open(&forged).is_err());
+    set_source_enabled(dir, END, false).expect("revoke first");
+    assert!(open(&choices[0].id).is_err());
+    assert!(open(&choices[1].id).is_ok());
+}
+
+#[test]
 fn one_hostname_after_a_lookup_requires_a_specific_installation_when_tied() {
     let (root, _reset) = offline_profile();
     let dir = root.path().to_str().expect("profile");

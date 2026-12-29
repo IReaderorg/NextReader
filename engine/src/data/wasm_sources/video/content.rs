@@ -32,6 +32,17 @@ pub(super) struct Selected {
 }
 const MAX_EPISODES: usize = 512;
 const MAX_CHOICES: usize = 1024;
+const MAX_MATCHES: usize = 16;
+
+/// Keep the common short, single-page menu flat. Above this threshold
+/// projecting all eligible installations inline could exceed the host limit.
+pub(super) fn group_extractor_hosts(work: &Work) -> bool {
+    work.parts.iter().flat_map(|part| &part.segments)
+        .flat_map(|segment| &segment.tracks)
+        .filter(|track| matches!(track.kind.as_str(), "audio" | "video"))
+        .nth(MAX_CHOICES / MAX_MATCHES)
+        .is_some()
+}
 
 /// The player and the offline author replay must bind exactly the same row.
 pub(super) fn choice_key(
@@ -585,6 +596,10 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
             },
         };
         let work = response.work;
+        let group_hosts = extractor_choices && (query.cursor.is_some()
+            || response.next_cursor.is_some()
+            || online.as_ref().is_some_and(|index| index.paged())
+            || group_extractor_hosts(&work));
         // Validate each proposed resolver once per catalog page. The server
         // row shows its exact domain before a tap can approve that lookup.
         let mut sites = HashMap::new();
@@ -648,31 +663,53 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                     {
                         let rows = directory.get_or_insert_with(|| grant.extractor_directory())
                             .as_ref().map(|routes| routes.candidates(destination)).unwrap_or_default();
-                        if rows.is_empty() || rows.len() > 16 {
+                        if rows.is_empty() || rows.len() > MAX_MATCHES {
                             missing_service = true;
                             continue;
-                        }
-                        count += rows.len() - 1;
-                        if count > choice_limit || count - first_choice > MAX_CHOICES {
-                            return Err(LIMIT.into());
                         }
                         rows
                     } else {
                         Vec::new()
                     };
-                    // A non-extractor track retains exactly one unbound choice.
-                    let installs = candidates.iter().copied().map(Some)
-                        .chain(candidates.is_empty().then_some(None));
+                    let key = |installation: Option<&InstalledWasmSource>| {
+                        choice_key(grant, &work, part, segment, track, guide.as_ref(), installation)
+                    };
+                    // A crowded index must still have room for every direct
+                    // sibling. One deferred row can expose a complete set of
+                    // approved installations on demand, without executing one.
+                    let scope = |id: String| match &online {
+                        Some(index) => super::sha256_hex(format!("{}{id}", index.fingerprint).as_bytes()),
+                        None => id,
+                    };
+                    let mut group = None;
+                    if group_hosts && matches!(&target, Some(ExtractorTarget::Origin(_)))
+                        && !candidates.is_empty()
+                    {
+                        let parent = scope(key(None)?);
+                        // A prior child remains addressable after a sibling
+                        // disappears. Its own digest and grant must still match.
+                        if candidates.len() > 1 || selected.is_some_and(|s| s.starts_with(&parent)) {
+                            group = Some(parent);
+                        }
+                    }
+                    let rows = match &group {
+                        Some(parent) if !selected.is_some_and(|s| s.len() > parent.len() && s.starts_with(parent)) => &[][..],
+                        Some(_) => candidates.as_slice(),
+                        None => {
+                            count += candidates.len().saturating_sub(1);
+                            if count > choice_limit || count - first_choice > MAX_CHOICES {
+                                return Err(LIMIT.into());
+                            }
+                            candidates.as_slice()
+                        }
+                    };
+                    let installs = rows.iter().copied().map(Some)
+                        .chain(rows.is_empty().then_some(None));
                     for installation in installs {
-                    let id = choice_key(
-                        grant, &work, part, segment, track, guide.as_ref(), installation,
-                    )?;
-                    // Old choices cannot silently select a replacement catalog.
-                    // Progress is still keyed by the original work and episode.
-                    let id = if let Some(index) = &online {
-                        super::sha256_hex(format!("{}{id}", index.fingerprint).as_bytes())
-                    } else {
-                        id
+                    let id = match (&group, installation) {
+                        (Some(parent), Some(row)) => format!("{parent}{}", key(Some(row))?),
+                        (Some(parent), None) => parent.clone(),
+                        (None, row) => scope(key(row)?),
                     };
                     let captions = url
                         .as_ref()
@@ -685,7 +722,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                             if let Some(row) = installation && candidates.len() > 1 {
                                 entry.server = Some(row.id.clone());
                             }
-                            if installation.is_none() && selected.is_none() {
+                            if group.is_none() && installation.is_none() && selected.is_none() {
                                 let origins = extractor_origins
                                     .get_or_insert_with(|| grant.extractor_origins());
                                 if !origins.as_ref().is_ok_and(|set| set.contains(site)) {
@@ -736,6 +773,22 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                             part_key: part.key.clone(),
                             segment_key: segment.key.clone(),
                         });
+                        if group.as_deref() == Some(target) {
+                            if !lookup.inspect(grant, grant, &id, false)? {
+                                let Some((0, out)) = previews.take() else {
+                                    return Err(STALE.into());
+                                };
+                                broadcast::valid(&entry)?;
+                                for row in &candidates {
+                                    let mut child = entry.clone();
+                                    child.id = format!("{id}{}", key(Some(row))?);
+                                    child.server = Some(row.id.clone());
+                                    out.choices.push(child);
+                                }
+                            }
+                            choices.push(entry);
+                            continue;
+                        }
                         // A deferred locator cannot be handed off. Retain the
                         // original source's upper bound for a reviewed direct
                         // result, separately from the visible placeholder.
@@ -988,7 +1041,7 @@ fn fixture_module(
     use serde_json::json;
 
     // One import-free ABI 1 binary with two different sets of static replies.
-    // Each invocation has fresh memory. alloc returns 4096, after the data.
+    // Each invocation has fresh memory. alloc returns 8191, after the fixture.
     // Dispatch manifest, listings, dependencies, content and resolve by their initial.
     // call loads the corresponding packed response from the table:
     //   local.get 0; i32.load8_u offset=7; i32.const 3; i32.shl; i64.load
@@ -997,9 +1050,9 @@ fn fixture_module(
         \x03\x04\x03\0\x01\x02\x05\x04\x01\x01\x01\x01\
         \x07\x3c\x04\x06memory\x02\0\x12omnira_abi_version\0\0\
         \x0comnira_alloc\0\x01\x0bomnira_call\0\x02\
-        \x0a\x1a\x03\x04\0\x41\x01\x0b\x05\0\x41\x80\x20\x0b\
+        \x0a\x1a\x03\x04\0\x41\x01\x0b\x05\0\x41\xff\x3f\x0b\
         \x0d\0\x20\0\x2d\0\x07\x41\x03\x74\x29\x03\0\x0b\
-        \x0b\x87\x20\x01\0\x41\0\x0b\x80\x20";
+        \x0b\x86\x40\x01\0\x41\0\x0b\xff\x3f";
 
     move |id: &str, origin: &str, work: &str, roles: &[&str], tracks: serde_json::Value| {
         let capabilities = roles
@@ -1013,16 +1066,19 @@ fn fixture_module(
             "manifest":{"id":id,"name":"Fixture","lang":"en","version":version,"base_urls":[origin]},
             "extensions":{"capabilities":capabilities}
         });
+        let segments = tracks.as_array().expect("track fixture")
+            .chunks(64).enumerate().map(|(index, chunk)| {
+                let key = if index == 0 { "media".to_owned() } else { format!("media{index}") };
+                json!({"key":key,"kind":"video","tracks":chunk})
+            }).collect::<Vec<_>>();
         let content = json!({
             "kind":"content","version":1,
             "work":{"key":work,"kind":"mixed","title":"Edition","parts":[{
-                "key":"episode","kind":"episode","title":"First","segments":[{
-                    "key":"media","kind":"video","tracks":tracks
-                }]
+                "key":"episode","kind":"episode","title":"First","segments":segments
             }]}
         });
-        let mut data = [0u8; 4096];
-        let mut offset = 2048;
+        let mut data = [0u8; 8191];
+        let mut offset = 1024;
         let mut commands = vec![
             (b'm', manifest),
             (b'l', json!({"kind":"listings","listings":[]})),

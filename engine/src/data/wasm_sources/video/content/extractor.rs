@@ -244,7 +244,7 @@ pub(super) fn resolve(
                 // installed child or one direct rendition remaining.
                 return Err(STALE.into());
             }
-            if depth + 1 < MAX_EXTRACTORS {
+            if depth + 1 < MAX_EXTRACTORS && rights.id.len() < MAX_EXTRACTORS * 64 {
                 menu::Menu {
                     root: owner,
                     grant,

@@ -348,6 +348,10 @@ pub(super) struct CatalogPages {
 }
 
 impl CatalogPages {
+    pub(super) fn paged(&self) -> bool {
+        self.pages.len() > 1
+    }
+
     pub(super) fn next(&mut self) -> Result<Response, String> {
         let at = self.order.next().ok_or(INVALID)?;
         self.pages.get(at).ok_or(INVALID)?.decode()

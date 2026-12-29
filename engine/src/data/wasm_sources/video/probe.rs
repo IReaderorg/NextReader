@@ -239,6 +239,9 @@ fn extractor_choice(
     use omnira_source_host::{content::Request, runtime::SourceContext};
     let video::book::Snapshot { grant: owner, wasm, features, .. } =
         video::book::inspect(dir, catalog, video::book::Area::Video)?.ok_or(STALE)?;
+    // Only a plan that named an eligible installed module can descend
+    // into a grouped hostname. Preserve ambiguity for plans without a tap.
+    let tied = explicit.is_some();
     let (installation, label) = match explicit {
         Some((row, label)) if features.extractor_choices() => (Some(row), label),
         Some(_) => return Err("source.conflict".into()),
@@ -273,15 +276,18 @@ fn extractor_choice(
                 if choice.is_some() {
                     return Err("source.conflict".into());
                 }
-                choice = Some(video::content::choice_key(
-                    &owner,
-                    work,
-                    part,
-                    segment,
-                    track,
-                    Guide::read(work, part)?.as_ref(),
-                    installation.as_ref(),
-                )?);
+                let guide = Guide::read(work, part)?;
+                let key_for = |row| {
+                    video::content::choice_key(
+                        &owner, work, part, segment, track, guide.as_ref(), row,
+                    )
+                };
+                let child = key_for(installation.as_ref())?;
+                choice = Some(if tied && video::content::group_extractor_hosts(work) {
+                    format!("{}{child}", key_for(None)?)
+                } else {
+                    child
+                });
             }
         }
     }
