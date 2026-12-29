@@ -395,7 +395,11 @@ fn encode_png(image: &DynamicImage, max_bytes: usize) -> Result<Vec<u8>, ImageFa
     Ok(buffer)
 }
 
-fn encode_jpeg(image: &DynamicImage, max_bytes: usize) -> Result<Vec<u8>, ImageFailure> {
+fn encode_jpeg(
+    image: &DynamicImage,
+    max_bytes: usize,
+    quality: u8,
+) -> Result<Vec<u8>, ImageFailure> {
     let cap = max_bytes.min(MAX_RASTER_BYTES);
     if cap == 0 {
         return Err(ImageFailure::Limit);
@@ -403,7 +407,7 @@ fn encode_jpeg(image: &DynamicImage, max_bytes: usize) -> Result<Vec<u8>, ImageF
     let rgb = image.to_rgb8();
     let mut buffer = vec![0u8; cap];
     let mut out = Cursor::new(buffer.as_mut_slice());
-    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88);
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);
     encoder
         .encode_image(&rgb)
         .map_err(|_| ImageFailure::Limit)?;
@@ -478,8 +482,9 @@ pub(super) fn reader_preview(bytes: &[u8], limit: usize) -> Result<Vec<u8>, Imag
                 encode_png(&image, limit)
             };
             match initial {
-                Err(ImageFailure::Limit) => match encode_jpeg(&image, limit) {
-                    Err(ImageFailure::Limit) => {
+                Err(ImageFailure::Limit) => encode_jpeg(&image, limit, 92)
+                    .or_else(|_| encode_jpeg(&image, limit, 85))
+                    .or_else(|_| {
                         let target = limit.saturating_sub(8192) as u64;
                         if target == 0 || pixels <= target {
                             return Err(ImageFailure::Limit);
@@ -488,10 +493,8 @@ pub(super) fn reader_preview(bytes: &[u8], limit: usize) -> Result<Vec<u8>, Imag
                         let dimension = |px| ((f64::from(px) * scale) as u32).max(1);
                         let reduced =
                             image.thumbnail(dimension(image.width()), dimension(image.height()));
-                        encode_jpeg(&reduced, limit)
-                    }
-                    result => result,
-                },
+                        encode_jpeg(&reduced, limit, 85)
+                    }),
                 result => result,
             }
         },

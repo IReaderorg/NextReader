@@ -36,6 +36,8 @@ class _GatedIllustratedBackend extends Store
   final plans = <String>[];
   final reads = <String>[];
   final List<SourceIssue> failNextReads = [];
+  int pageWidth = 1;
+  int pageHeight = 1;
 
   @override
   Future<List<IllustratedChapter>> illustratedChapters(
@@ -87,15 +89,15 @@ class _GatedIllustratedBackend extends Store
       plans.add(chapterKey);
       return (
         chapter: (key: chapterKey, title: 'Chapter 1', direction: 'vertical'),
-        pages: const <IllustratedPage>[
+        pages: <IllustratedPage>[
           (
             id: 'page-1',
             key: 'pos-1',
-            width: 1,
-            height: 1,
+            width: pageWidth,
+            height: pageHeight,
             alt: null,
-            beforeText: <String>[],
-            afterText: <String>[],
+            beforeText: const <String>[],
+            afterText: const <String>[],
           ),
         ],
         origins: index.origins,
@@ -510,6 +512,103 @@ void main() {
       await tester.pumpAndSettle();
       expect(backend.reads, hasLength(2));
       expect(find.text(s.chapterIllustrationUnavailable), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'vertical webtoon strips decode at full strip height without crushing width',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      // Unmeasured online webtoon strip (width: 0, height: 0, like Asura Scans).
+      final backend = _GatedIllustratedBackend()
+        ..pageWidth = 0
+        ..pageHeight = 0;
+      final registry = SourceRegistry(backend);
+      await registry.install([testSource], null);
+      final catalog = TestCatalog();
+      final downloads = SourceLibrary(
+        PreviewLibrary(empty: true),
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: localizedFeature(
+            Scaffold(
+              body: SourceIllustratedAction.forSource(
+                match: (source: testSource, book: catalog.book),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final s = tester.element(find.byType(SourceIllustratedAction)).l10n;
+      await tester.tap(find.text(s.imageReaderOnline));
+      await tester.pumpAndSettle();
+
+      final image = tester.widget<Image>(
+        find.byWidgetPredicate((w) => w is Image && w.image is ResizeImage),
+      );
+      final resized = image.image as ResizeImage;
+      expect(resized.width, greaterThanOrEqualTo(960));
+      expect(resized.height, 16384);
+    },
+  );
+
+  testWidgets(
+    'measured tall webtoon strip keeps native 760x13000 decode target',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final backend = _GatedIllustratedBackend()
+        ..pageWidth = 760
+        ..pageHeight = 13000;
+      final registry = SourceRegistry(backend);
+      await registry.install([testSource], null);
+      final catalog = TestCatalog();
+      final downloads = SourceLibrary(
+        PreviewLibrary(empty: true),
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: localizedFeature(
+            Scaffold(
+              body: SourceIllustratedAction.forSource(
+                match: (source: testSource, book: catalog.book),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final s = tester.element(find.byType(SourceIllustratedAction)).l10n;
+      await tester.tap(find.text(s.imageReaderOnline));
+      await tester.pumpAndSettle();
+
+      final image = tester.widget<Image>(
+        find.byWidgetPredicate((w) => w is Image && w.image is ResizeImage),
+      );
+      final resized = image.image as ResizeImage;
+      expect(resized.width, greaterThanOrEqualTo(760));
+      expect(resized.height, greaterThanOrEqualTo(13000));
     },
   );
 }

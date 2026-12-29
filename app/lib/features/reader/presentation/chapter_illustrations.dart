@@ -21,6 +21,8 @@ import 'reader_navigation.dart';
 // pixels. Keep its proportions inside a bounded box, even while retrying.
 const _displayEdge = 2048;
 const _lowMemoryEdge = 1024;
+const _stripDisplayEdge = 16384;
+const _stripLowMemoryEdge = 8192;
 
 /// One snapshot for an entire section. The owner provides UTF-16 boundaries
 /// for the exact text on screen. Images never insert characters into prose.
@@ -636,10 +638,11 @@ class _IllustrationState extends State<_Illustration>
     }
     // A fit request can be larger than the delivered image. When the
     // existing frame callback already observed a small frame, keep it.
+    final maxHeight = _verticalStrip ? _stripLowMemoryEdge : _lowMemoryEdge;
     if (image == null ||
         _frameFitsLowMemory ||
         (image.width ?? 0) <= _lowMemoryEdge &&
-            (image.height ?? 0) <= _lowMemoryEdge) {
+            (image.height ?? 0) <= maxHeight) {
       return;
     }
     // Release the large decode without another file read or network request.
@@ -649,7 +652,7 @@ class _IllustrationState extends State<_Illustration>
       _image = ResizeImage(
         image.imageProvider,
         width: math.min(image.width ?? _lowMemoryEdge, _lowMemoryEdge),
-        height: math.min(image.height ?? _lowMemoryEdge, _lowMemoryEdge),
+        height: math.min(image.height ?? maxHeight, maxHeight),
         policy: ResizeImagePolicy.fit,
       );
     });
@@ -869,6 +872,12 @@ class _IllustrationState extends State<_Illustration>
     });
   }
 
+  bool get _verticalStrip {
+    if (!widget.strip || widget.splitRightFirst != null) return false;
+    final turn = widget.quarterTurn?.call();
+    return turn != 1 && turn != -1;
+  }
+
   ResizeImage _decode(
     ImageProvider<Object> provider,
     Size viewport,
@@ -878,6 +887,7 @@ class _IllustrationState extends State<_Illustration>
     // viewport so a rotation preference alone never requests another decode.
     final split = widget.strip && widget.splitRightFirst != null;
     final turn = split ? null : widget.quarterTurn?.call();
+    final verticalStrip = widget.strip && !split && turn != 1 && turn != -1;
     final size = split
         ? Size(viewport.width * 2, viewport.height / 2)
         : turn == 1 || turn == -1
@@ -887,8 +897,11 @@ class _IllustrationState extends State<_Illustration>
     final lean = widget.section.requests._lowMemory;
     final density = !lean && widget.zoomable && ratio < 2 ? ratio * 1.5 : ratio;
     final edge = lean ? _lowMemoryEdge : _displayEdge;
+    final stripHeight = lean ? _stripLowMemoryEdge : _stripDisplayEdge;
     var width = (size.width * density).ceil().clamp(1, edge);
-    var height = widget.onAspect != null && (widget.strip || !widget.zoomable)
+    var height = verticalStrip
+        ? stripHeight
+        : widget.onAspect != null && !widget.zoomable
         ? edge
         : (size.height * density).ceil().clamp(1, edge);
     // Once a panel's real proportions have been learned, its slot also
@@ -905,20 +918,35 @@ class _IllustrationState extends State<_Illustration>
       width = math.min(width, (height * aspect).ceil());
       height = math.min(height, (width / aspect).ceil());
     }
-    // Request a bounded box even when the source dimensions are inaccurate.
-    final pixels = width * height;
-    final window = widget.visibleWindow?.value;
-    final panels = window == null
-        ? 1
-        : math.max(1, window.last - window.first + 1);
-    final maxPixels = math.min(
-      2 * 1024 * 1024,
-      (lean ? 1024 * 1024 : 4 * 1024 * 1024) ~/ panels,
-    );
-    if (pixels > maxPixels) {
-      final factor = math.sqrt(maxPixels / pixels);
-      width = math.max(1, (width * factor).floor());
-      height = math.max(1, (height * factor).floor());
+    if (verticalStrip) {
+      // Tall webtoon strips are width-fitted and already bounded by the engine
+      // (<= 16 MP, <= 16,384px tall). Cap area only when the real aspect ratio
+      // is known so an unmeasured strip's height ceiling never crushes width.
+      if (aspect != null) {
+        final maxStripPixels = lean ? 4 * 1024 * 1024 : 16 * 1024 * 1024;
+        final pixels = width * height;
+        if (pixels > maxStripPixels) {
+          final factor = math.sqrt(maxStripPixels / pixels);
+          width = math.max(1, (width * factor).floor());
+          height = math.max(1, (height * factor).floor());
+        }
+      }
+    } else {
+      // Request a bounded box even when the source dimensions are inaccurate.
+      final pixels = width * height;
+      final window = widget.visibleWindow?.value;
+      final panels = window == null
+          ? 1
+          : math.max(1, window.last - window.first + 1);
+      final maxPixels = math.min(
+        2 * 1024 * 1024,
+        (lean ? 1024 * 1024 : 4 * 1024 * 1024) ~/ panels,
+      );
+      if (pixels > maxPixels) {
+        final factor = math.sqrt(maxPixels / pixels);
+        width = math.max(1, (width * factor).floor());
+        height = math.max(1, (height * factor).floor());
+      }
     }
     return ResizeImage(
       provider,
@@ -988,7 +1016,9 @@ class _IllustrationState extends State<_Illustration>
       if (image != null && image.width > 0 && image.height > 0) {
         final aspect = _frameAspect ??= image.width / image.height;
         _frameFitsLowMemory =
-            image.width <= _lowMemoryEdge && image.height <= _lowMemoryEdge;
+            image.width <= _lowMemoryEdge &&
+            image.height <=
+                (_verticalStrip ? _stripLowMemoryEdge : _lowMemoryEdge);
         if (!_aspectReported && widget.onAspect != null) {
           _aspectReported = true;
           widget.onAspect!(widget.ordinal, 1 / aspect);
@@ -1075,7 +1105,24 @@ class _IllustrationState extends State<_Illustration>
     // Image reports decode failures during build. Release just its provider
     // after the frame, even when the error belongs to an oversized panel.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && identical(failed, _image)) _fail();
+      if (!mounted || !identical(failed, _image)) return;
+      final currentHeight = failed.height ?? 0;
+      if (_verticalStrip && currentHeight > _displayEdge) {
+        final fallbackHeight = currentHeight > _stripLowMemoryEdge
+            ? _stripLowMemoryEdge
+            : _displayEdge;
+        unawaited(failed.evict());
+        setState(() {
+          _image = ResizeImage(
+            failed.imageProvider,
+            width: failed.width,
+            height: fallbackHeight,
+            policy: ResizeImagePolicy.fit,
+          );
+        });
+        return;
+      }
+      _fail();
     });
     return _error(context);
   }
