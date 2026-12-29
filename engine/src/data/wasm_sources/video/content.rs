@@ -524,6 +524,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
     let mut count = 0;
     let mut picked = None;
     let mut progress = None;
+    let mut extractor_origins = None;
     let first = runtime.content(wasm, &query, ctx)?;
     let (mut local, mut online) = if omnira_source_host::content::playback_index(&first.work) {
         if selected.is_none() && matches!(lookup, super::Lookup::Passive) {
@@ -623,6 +624,16 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         };
                         match extractor_reference(handle) {
                             Ok((ExtractorTarget::Origin(site), _)) => {
+                                // Avoid dead buttons for absent, disabled or ambiguous
+                                // host extractors. Direct media and other servers survive.
+                                // On selection the normal path revalidates every grant.
+                                if selected.is_none() {
+                                    let origins =
+                                        extractor_origins.get_or_insert_with(|| grant.extractor_origins());
+                                    if !origins.as_ref().is_ok_and(|set| set.contains(&site)) {
+                                        continue;
+                                    }
+                                }
                                 entry.host =
                                     site.strip_prefix("https://").ok_or(INVALID)?.to_owned();
                             }

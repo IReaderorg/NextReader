@@ -42,6 +42,24 @@ fn selected(registry: &RegistryFile) -> Result<&str, String> {
 }
 
 #[test]
+fn offered_origins_match_dispatch_after_install_disable_and_revoke() {
+    let mut registry = RegistryFile::default();
+    add(&mut registry, OWNER, false);
+    assert!(registry.extractor_origins(OWNER).unwrap().is_empty());
+    add(&mut registry, "service.a", true);
+    assert!(registry.extractor_origins(OWNER).unwrap().contains(HOST));
+    add(&mut registry, "service.b", true);
+    assert!(registry.extractor_origins(OWNER).unwrap().is_empty());
+    registry.sources[2].enabled = false;
+    assert!(registry.extractor_origins(OWNER).unwrap().contains(HOST));
+    registry.sources[1].approved_origins.clear();
+    registry.sources[1].cover_origins.push(HOST.into());
+    assert!(registry.extractor_origins(OWNER).unwrap().is_empty());
+    registry.sources[0].enabled = false;
+    assert!(registry.extractor_origins(OWNER).is_err());
+}
+
+#[test]
 fn host_registration_uses_current_grants_and_rejects_ambiguous_matches() {
     let mut registry = RegistryFile::default();
     add(&mut registry, OWNER, false);

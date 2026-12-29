@@ -9,6 +9,12 @@ use std::sync::{Arc, atomic::AtomicBool};
 use std::time::Instant;
 
 impl Grant {
+    pub fn extractor_origins(&self) -> Result<std::collections::HashSet<String>, String> {
+        let held = source_guard();
+        self.current_guarded(&held)?;
+        self.installer.registered_extractor_origins(&self.source_id)
+    }
+
     pub fn uses_source(&self, id: &str) -> bool {
         self.source_id == id
             || matches!(&self.playback, Playback::Delegated(parent) if parent.uses_source(id))
