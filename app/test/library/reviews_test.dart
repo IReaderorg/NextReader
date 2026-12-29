@@ -150,7 +150,7 @@ Future<void> _reviewPublication(
   const approval = _Community.approval;
   final dialog = find.byType(AlertDialog);
   for (final detail in [
-    s.bookFlowReviewDestination(approval.account, approval.destination),
+    s.communitySignedIn('\u2068${approval.account}\u2069'),
     spoiler ? s.reviewPublishSpoilers : s.reviewPublishAudience,
     s.reviewShareTitle(book, 5),
     text,
@@ -160,6 +160,7 @@ Future<void> _reviewPublication(
       findsOneWidget,
     );
   }
+  expect(find.textContaining(approval.destination), findsNothing);
   expect(find.textContaining(approval.approval), findsNothing);
   expect(community.submittedApproval, isNull);
   expect(community.reviews, isEmpty);

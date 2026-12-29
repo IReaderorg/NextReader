@@ -57,7 +57,7 @@ mixin _ReviewPrivacy<T extends StatefulWidget> on State<T> {
     }
     final chapter = draft.chapterName;
     final detail = [
-      s.bookFlowReviewDestination(preview.account, preview.destination),
+      s.communitySignedIn('\u2068${preview.account}\u2069'),
       if (chapter != null) ...[
         s.readerPublishConsent,
         draft.bookTitle,

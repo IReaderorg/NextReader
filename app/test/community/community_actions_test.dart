@@ -11,12 +11,8 @@ import 'package:omnira/l10n/app_strings.dart';
 
 import 'community_fixture.dart';
 
-String _reviewedDetail(AppStrings s, String audience) => [
-  audience,
-  s.communitySignedIn('\u2068${reader.email}\u2069'),
-  s.cloudProjectUrl,
-  '\u2066https://project.example.org\u2069',
-].join('\n\n');
+String _reviewedDetail(AppStrings s, String audience) =>
+    [audience, s.communitySignedIn('\u2068${reader.email}\u2069')].join('\n\n');
 
 void main() {
   testWidgets(
@@ -326,11 +322,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await pressCommunity(tester, checkIn);
-    expect(fixture.dailyClaims, 0);
-    await pressCommunity(
-      tester,
-      find.descendant(of: find.byType(AlertDialog), matching: checkIn),
-    );
+    expect(find.byType(AlertDialog), findsNothing);
     expect(fixture.dailyClaims, 1);
     expect(tester.widget<FilledButton>(checkIn).onPressed, isNull);
     await tester.tapAt(tester.getCenter(checkIn));
@@ -383,20 +375,10 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await pressCommunity(tester, checkIn);
-    expect(fixture.dailyClaims, 0);
-    expect(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text(_reviewedDetail(s, s.communityWalletAccount)),
-      ),
-      findsOneWidget,
-    );
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.textContaining('https://project.example.org'), findsNothing);
     expect(fixture.submissionReviews, ['check_in']);
     expect(find.textContaining('opaque-'), findsNothing);
-    await pressCommunity(
-      tester,
-      find.descendant(of: find.byType(AlertDialog), matching: checkIn),
-    );
     expect(fixture.dailyClaims, 1);
     expect(fixture.submissionTokens, [('check_in', 'opaque-check_in-1')]);
     expect(
@@ -406,10 +388,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('replacing the wallet retires the old check-in review', (
+  testWidgets('replacing the wallet retires an in-flight check-in', (
     tester,
   ) async {
-    final first = CommunityFixture()..profile = reader;
+    final pending = Completer<CommunityReviewApproval?>();
+    final first = CommunityFixture()
+      ..profile = reader
+      ..pendingSubmission = pending;
     final next = CommunityFixture()..profile = reader;
     final owner = ValueNotifier(first);
     addTearDown(owner.dispose);
@@ -430,11 +415,16 @@ void main() {
       240,
       scrollable: find.byType(Scrollable).first,
     );
-    await pressCommunity(tester, checkIn);
-    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(checkIn);
+    await tester.pump();
     owner.value = next;
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    pending.complete((
+      account: 'reader@example.org',
+      destination: 'https://project.example.org',
+      approval: 'opaque-check_in-1',
+    ));
+    await tester.pumpAndSettle();
     expect(first.dailyClaims, 0);
     expect(next.dailyClaims, 0);
     await tester.scrollUntilVisible(
@@ -444,10 +434,6 @@ void main() {
     );
     await pressCommunity(tester, checkIn);
     expect(next.submissionReviews, ['check_in']);
-    await pressCommunity(
-      tester,
-      find.descendant(of: find.byType(AlertDialog), matching: checkIn),
-    );
     expect(next.dailyClaims, 1);
     expect(first.dailyClaims, 0);
   });
@@ -474,10 +460,6 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await pressCommunity(tester, checkIn);
-    await pressCommunity(
-      tester,
-      find.descendant(of: find.byType(AlertDialog), matching: checkIn),
-    );
     pending.completeError(
       const CommunityBackendException(
         CommunityIssue.timeout,

@@ -135,8 +135,6 @@ mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
       final detail = [
         hint,
         s.communitySignedIn('\u2068${review.account}\u2069'),
-        s.cloudProjectUrl,
-        '\u2066${review.destination}\u2069',
       ].join('\n\n');
       if (submit == null) {
         final approved = await confirmReaderAction(
@@ -210,18 +208,26 @@ mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
     _claiming = true;
     setState(() => busy(true));
     try {
-      final approval = await reviewCommunitySubmission(
-        repository: repository,
-        kind: 'check_in',
-        current: sameAccount,
-        title: s.communityDailyReward,
-        hint: s.communityWalletAccount,
-        action: s.communityCheckIn,
-      );
-      if (approval == null || !mounted || !visible()) return;
+      final CommunityReviewApproval? review;
+      try {
+        review = await repository.reviewSubmission('check_in');
+      } catch (error) {
+        if (mounted && visible()) {
+          notify(context, communityErrorText(s, error));
+        }
+        return;
+      }
+      if (!mounted || !visible()) return;
+      if (review == null ||
+          review.account.trim().isEmpty ||
+          review.destination.trim().isEmpty ||
+          review.approval.trim().isEmpty) {
+        notify(context, s.communityInvalidResponse);
+        return;
+      }
       final DailyCheckinResult result;
       try {
-        result = await repository.claimDailyCheckIn(approval: approval);
+        result = await repository.claimDailyCheckIn(approval: review.approval);
       } catch (error) {
         // A timeout can follow a committed check-in. Retire the old balance
         // and offer an explicit read, never a replay of the write.

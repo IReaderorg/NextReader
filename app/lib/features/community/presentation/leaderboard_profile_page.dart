@@ -896,29 +896,22 @@ class _CloudProfilePageState extends State<CloudProfilePage>
     final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: profile == null ? Text(l10n.profile) : null,
+        title: Text(l10n.profile),
         leading: profile != null && Navigator.canPop(context)
-            ? Center(
-                child: IconButton.filledTonal(
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  icon: const Icon(Icons.arrow_back_rounded),
-                  onPressed: () => Navigator.maybePop(context),
-                ),
+            ? IconButton(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => Navigator.maybePop(context),
               )
             : null,
-        scrolledUnderElevation: profile == null ? null : 0,
-        backgroundColor: profile == null ? null : colors.primary,
-        foregroundColor: profile == null ? null : colors.onPrimary,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         actions: [
           if (profile != null)
             PopupMenuButton<_ProfileAction>(
               enabled: !_loading && !_busy,
               tooltip: l10n.moreOptions,
-              style: IconButton.styleFrom(
-                backgroundColor: colors.secondaryContainer,
-                foregroundColor: colors.onSecondaryContainer,
-              ),
-              icon: const Icon(Icons.more_vert),
+              icon: const Icon(Icons.more_vert_rounded),
               onSelected: (action) {
                 if (!mounted ||
                     _busy ||
@@ -1048,14 +1041,6 @@ class _CloudProfilePageState extends State<CloudProfilePage>
                                         style: theme.textTheme.titleLarge
                                             ?.copyWith(
                                               fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        _syncConfig.authUrl ?? '',
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color: colors.onSurfaceVariant,
                                             ),
                                       ),
                                       const SizedBox(height: Space.md),
@@ -1520,26 +1505,30 @@ class _RankNumberBadge extends StatelessWidget {
     final top = rank >= 1 && rank <= 3;
     final accent = _medal(colors, rank);
     final ink = _medalInk(colors, rank, dark);
-    return Container(
+    return ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 38),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: top
-            ? accent.withValues(alpha: dark ? .18 : .16)
-            : colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(10),
-        border: top
-            ? Border.all(color: accent.withValues(alpha: .42), width: 1)
-            : null,
-      ),
-      child: Text(
-        s.communityRank(rank),
-        maxLines: 1,
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: ink,
-          fontWeight: FontWeight.w700,
-          fontFeatures: const [FontFeature.tabularFigures()],
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: top
+              ? accent.withValues(alpha: dark ? .18 : .16)
+              : colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(10),
+          border: top
+              ? Border.all(color: accent.withValues(alpha: .42), width: 1)
+              : null,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          child: Text(
+            s.communityRank(rank),
+            maxLines: 1,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: ink,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
         ),
       ),
     );
@@ -1598,101 +1587,109 @@ class _LeaderboardTabs extends StatelessWidget {
     final colors = theme.colorScheme;
     final s = context.l10n;
     final highContrast = MediaQuery.highContrastOf(context);
-    final vertical =
-        MediaQuery.textScalerOf(context).scale(16) > 21 ||
-        MediaQuery.sizeOf(context).width < 340;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
 
-    Widget tab(LeaderboardKind kind) {
-      final active = kind == selected;
-      final label = kind == LeaderboardKind.reading
-          ? s.reading
-          : s.communityDonations;
-      final icon = kind == LeaderboardKind.reading
-          ? Icons.auto_stories_rounded
-          : Icons.volunteer_activism_rounded;
-      final bg = active
-          ? (highContrast ? colors.primary : colors.primaryContainer)
-          : Colors.transparent;
-      final fg = active
-          ? (highContrast ? colors.onPrimary : colors.onPrimaryContainer)
-          : colors.onSurfaceVariant;
-      final button = Semantics(
-        button: true,
-        selected: active,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: active ? null : () => onChanged(kind),
-            child: AnimatedContainer(
-              duration: duration,
-              curve: Curves.easeOutCubic,
-              constraints: const BoxConstraints(minHeight: Space.target - 4),
-              padding: const EdgeInsets.symmetric(
-                horizontal: Space.md,
-                vertical: Space.sm,
-              ),
-              decoration: BoxDecoration(
-                color: bg,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final vertical =
+            MediaQuery.textScalerOf(context).scale(16) > 21 ||
+            constraints.maxWidth < 340;
+        Widget tab(LeaderboardKind kind) {
+          final active = kind == selected;
+          final label = kind == LeaderboardKind.reading
+              ? s.reading
+              : s.communityDonations;
+          final icon = kind == LeaderboardKind.reading
+              ? Icons.auto_stories_rounded
+              : Icons.volunteer_activism_rounded;
+          final bg = active
+              ? (highContrast ? colors.primary : colors.primaryContainer)
+              : Colors.transparent;
+          final fg = active
+              ? (highContrast ? colors.onPrimary : colors.onPrimaryContainer)
+              : colors.onSurfaceVariant;
+          final button = Semantics(
+            button: true,
+            selected: active,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-                border: active && highContrast
-                    ? Border.all(color: colors.onPrimary, width: 1.5)
-                    : null,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 18, color: fg),
-                  const SizedBox(width: Space.sm),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: fg,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                      ),
-                    ),
+                onTap: active ? null : () => onChanged(kind),
+                child: AnimatedContainer(
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
+                  constraints: const BoxConstraints(
+                    minHeight: Space.target - 4,
                   ),
-                ],
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Space.md,
+                    vertical: Space.sm,
+                  ),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: active && highContrast
+                        ? Border.all(color: colors.onPrimary, width: 1.5)
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 18, color: fg),
+                      const SizedBox(width: Space.sm),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: fg,
+                            fontWeight: active
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
+            ),
+          );
+          return vertical ? button : Expanded(child: button);
+        }
+
+        return Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: .45),
             ),
           ),
-        ),
-      );
-      return vertical ? button : Expanded(child: button);
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: .45),
-        ),
-      ),
-      child: vertical
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                tab(LeaderboardKind.reading),
-                const SizedBox(height: Space.xs),
-                tab(LeaderboardKind.donations),
-              ],
-            )
-          : Row(
-              children: [
-                tab(LeaderboardKind.reading),
-                const SizedBox(width: Space.xs),
-                tab(LeaderboardKind.donations),
-              ],
-            ),
+          child: vertical
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    tab(LeaderboardKind.reading),
+                    const SizedBox(height: Space.xs),
+                    tab(LeaderboardKind.donations),
+                  ],
+                )
+              : Row(
+                  children: [
+                    tab(LeaderboardKind.reading),
+                    const SizedBox(width: Space.xs),
+                    tab(LeaderboardKind.donations),
+                  ],
+                ),
+        );
+      },
     );
   }
 }
@@ -1895,14 +1892,6 @@ class _ReadingRankRow extends StatelessWidget {
         ? colors.primary.withValues(alpha: .55)
         : colors.outlineVariant.withValues(alpha: .32);
     final level = s.communityLevelShort(s.formatNumber(entry.level));
-    final compact =
-        MediaQuery.sizeOf(context).width <
-        MediaQuery.textScalerOf(context).scale(390);
-    final metric = _MetricPill(
-      s.communityMinutes(entry.totalReadingTimeMinutes),
-      accent: highlight || entry.rank <= 3,
-      compact: compact,
-    );
     final shape = pinned
         ? Border(
             top: BorderSide(
@@ -1912,133 +1901,144 @@ class _ReadingRankRow extends StatelessWidget {
           )
         : Border.all(color: borderColor, width: highlight ? 1.25 : 1);
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: pinned ? null : BorderRadius.circular(18),
-        border: shape,
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        borderRadius: pinned ? null : BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: _HallTarget(
-          entry: entry,
-          placement: pinned ? 'pinned' : 'rank',
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Space.md,
-              vertical: Space.md,
-            ),
-            child: Row(
-              children: [
-                _RankNumberBadge(entry.rank),
-                const SizedBox(width: Space.sm + 2),
-                if (!compact) ...[
-                  _RankAvatar(entry.username, entry.rank, size: 42),
-                  const SizedBox(width: Space.md),
-                ],
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact =
+            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(390);
+        final metric = _MetricPill(
+          s.communityMinutes(entry.totalReadingTimeMinutes),
+          accent: highlight || entry.rank <= 3,
+          compact: compact,
+        );
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: pinned ? null : BorderRadius.circular(18),
+            border: shape,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            borderRadius: pinned ? null : BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: _HallTarget(
+              entry: entry,
+              placement: pinned ? 'pinned' : 'rank',
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.md,
+                  vertical: Space.md,
+                ),
+                child: Row(
+                  children: [
+                    _RankNumberBadge(entry.rank),
+                    const SizedBox(width: Space.sm + 2),
+                    if (!compact) ...[
+                      _RankAvatar(entry.username, entry.rank, size: 42),
+                      const SizedBox(width: Space.md),
+                    ],
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Flexible(
-                            child: Text(
-                              _rankName(s, entry.username, current),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  _rankName(s, entry.username, current),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.onSurface,
+                                  ),
+                                ),
+                              ),
+                              if (!compact) ...[
+                                const SizedBox(width: Space.sm),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.secondaryContainer.withValues(
+                                      alpha: dark ? .55 : .75,
+                                    ),
+                                    borderRadius: Space.pill,
+                                  ),
+                                  child: Text(
+                                    level,
+                                    maxLines: 1,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colors.onSecondaryContainer,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (compact) ...[const SizedBox(height: 4), metric],
+                          if (!compact || !pinned) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              compact
+                                  ? s.communityPair(level, _hallTitle(s, entry))
+                                  : _hallTitle(s, entry),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: colors.onSurface,
-                              ),
-                            ),
-                          ),
-                          if (!compact) ...[
-                            const SizedBox(width: Space.sm),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.secondaryContainer.withValues(
-                                  alpha: dark ? .55 : .75,
-                                ),
-                                borderRadius: Space.pill,
-                              ),
-                              child: Text(
-                                level,
-                                maxLines: 1,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.onSecondaryContainer,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ],
+                          if (_hallTier(s, entry.tier) case final tier?
+                              when pinned && !compact)
+                            Text(
+                              tier,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          if (!compact || !pinned)
+                            Text(
+                              _readingSummary(s, entry),
+                              maxLines: pinned ? 1 : 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant.withValues(
+                                  alpha: .85,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
-                      if (compact) ...[const SizedBox(height: 4), metric],
-                      if (!compact || !pinned) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          compact
-                              ? s.communityPair(level, _hallTitle(s, entry))
-                              : _hallTitle(s, entry),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                      if (_hallTier(s, entry.tier) case final tier?
-                          when pinned && !compact)
-                        Text(
-                          tier,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      if (!compact || !pinned)
-                        Text(
-                          _readingSummary(s, entry),
-                          maxLines: pinned ? 1 : 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant.withValues(
-                              alpha: .85,
-                            ),
-                          ),
-                        ),
+                    ),
+                    if (!compact) ...[
+                      const SizedBox(width: Space.sm),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 108),
+                        child: metric,
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: colors.onSurfaceVariant.withValues(alpha: .65),
+                      ),
                     ],
-                  ),
+                  ],
                 ),
-                if (!compact) ...[
-                  const SizedBox(width: Space.sm),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 108),
-                    child: metric,
-                  ),
-                  const SizedBox(width: 2),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: colors.onSurfaceVariant.withValues(alpha: .65),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -2064,69 +2064,72 @@ class _DonationRankRow extends StatelessWidget {
     final borderColor = current
         ? colors.primary.withValues(alpha: .55)
         : colors.outlineVariant.withValues(alpha: .32);
-    final compact =
-        MediaQuery.sizeOf(context).width <
-        MediaQuery.textScalerOf(context).scale(440);
-    final amount = _MetricPill(
-      s.communityDollars(donor.totalDonationAmount.toStringAsFixed(2)),
-      accent: current || donor.rank <= 3,
-      compact: compact,
-    );
     final detail = donor.highestBadgeRarity.isEmpty
         ? s.communityBadges(donor.badgeCount)
         : s.communityPair(
             s.communityBadges(donor.badgeCount),
             donor.highestBadgeRarity,
           );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: borderColor, width: current ? 1.25 : 1),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.md,
-          vertical: Space.md,
-        ),
-        child: Row(
-          children: [
-            _RankNumberBadge(donor.rank),
-            const SizedBox(width: Space.sm + 2),
-            if (!compact) ...[
-              _RankAvatar(donor.username, donor.rank, size: 42),
-              const SizedBox(width: Space.md),
-            ],
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _rankName(s, donor.username, current),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    detail,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  if (compact) ...[const SizedBox(height: 6), amount],
-                ],
-              ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact =
+            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(440);
+        final amount = _MetricPill(
+          s.communityDollars(donor.totalDonationAmount.toStringAsFixed(2)),
+          accent: current || donor.rank <= 3,
+          compact: compact,
+        );
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: borderColor, width: current ? 1.25 : 1),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.md,
+              vertical: Space.md,
             ),
-            if (!compact) ...[const SizedBox(width: Space.sm), amount],
-          ],
-        ),
-      ),
+            child: Row(
+              children: [
+                _RankNumberBadge(donor.rank),
+                const SizedBox(width: Space.sm + 2),
+                if (!compact) ...[
+                  _RankAvatar(donor.username, donor.rank, size: 42),
+                  const SizedBox(width: Space.md),
+                ],
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _rankName(s, donor.username, current),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        detail,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      if (compact) ...[const SizedBox(height: 6), amount],
+                    ],
+                  ),
+                ),
+                if (!compact) ...[const SizedBox(width: Space.sm), amount],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -2609,8 +2612,6 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                 Text(s.communitySignedIn('\u2068$account\u2069')),
                 if (totals.account != account)
                   Text(totals.account, textDirection: TextDirection.ltr),
-                Text(s.cloudProjectUrl),
-                Text(totals.destination, textDirection: TextDirection.ltr),
                 if (withSpeed != null)
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,

@@ -181,7 +181,7 @@ void main() {
           tester,
           inside(find.text(s.libraryCareGlossaryReviewSelected)),
         );
-        expect(inside(find.text(_destination)), findsOneWidget);
+        expect(inside(find.text(_destination)), findsNothing);
         expect(inside(find.textContaining('Fixture Reader')), findsOneWidget);
         expect(inside(find.text(s.libraryCareGlossaryConsent)), findsOneWidget);
         for (final value in ['Maple', 'Arce', 'Tree name']) {

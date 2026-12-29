@@ -325,14 +325,10 @@ class _CommunityHubPageState extends State<CommunityHubPage>
                                             ),
                                             Text(
                                               profile == null
-                                                  ? (snap?.supabaseUrl ?? '')
+                                                  ? l10n.communityProfileHint
                                                   : l10n.accountSummary(
                                                       profile,
                                                     ),
-
-                                              textDirection: profile == null
-                                                  ? TextDirection.ltr
-                                                  : null,
                                               style: theme.textTheme.bodySmall
                                                   ?.copyWith(
                                                     color:

@@ -237,7 +237,6 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(s.communitySignedIn('\u2068${widget.account}\u2069')),
-      Text(widget.destination, textDirection: TextDirection.ltr),
       const SizedBox(height: Space.md),
       if (_review != null)
         Text(s.libraryCareGlossaryConsent)

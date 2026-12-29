@@ -140,7 +140,7 @@ void main() {
         );
         final share = find.byTooltip(s.communitySyncStats);
         await pressCommunity(tester, share);
-        expect(find.text(config.state.authUrl!), findsOneWidget);
+        expect(find.text(config.state.authUrl!), findsNothing);
         expect(find.textContaining(reader.effectiveName), findsOneWidget);
         if (changeProject) {
           config.state = SyncConfigFixture.connected(
@@ -160,7 +160,7 @@ void main() {
         expect(share, findsOneWidget);
         expect(fixture.approvalRequests, isEmpty);
         await pressCommunity(tester, share);
-        expect(find.text(config.state.authUrl!), findsOneWidget);
+        expect(find.text(config.state.authUrl!), findsNothing);
         expect(
           find.textContaining(fixture.profile!.effectiveName),
           findsOneWidget,

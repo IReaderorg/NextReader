@@ -162,38 +162,50 @@ class _ProfileHeaderState extends State<_ProfileHeader>
         _ => profile.activeTitleName,
       };
       final date = DateTime.tryParse(profile.createdAt);
-      final ink = colors.onPrimary;
+      final dark = theme.brightness == Brightness.dark;
+      final highContrast = MediaQuery.highContrastOf(context);
+      final ink = colors.onSurface;
       final rank = _rank;
       String socialCount(int value) => value >= 1000
           ? s.profileCountLimit(s.formatNumber(value))
           : s.formatNumber(value);
       Widget pill(IconData icon, String label, {VoidCallback? action}) =>
-          Material(
-            borderRadius: BorderRadius.circular(32),
-            color: ink.withValues(alpha: .13),
-            child: InkWell(
-              onTap: action,
-              borderRadius: BorderRadius.circular(32),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Space.md,
-                  vertical: Space.sm,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 18, color: ink),
-                    const SizedBox(width: Space.xs),
-                    Flexible(
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          color: ink,
-                          fontWeight: FontWeight.w600,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: Space.pill,
+              color: colors.surfaceContainerHigh,
+              border: Border.all(
+                color: colors.outlineVariant.withValues(alpha: .42),
+              ),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              borderRadius: Space.pill,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: action,
+                borderRadius: Space.pill,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Space.md,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 16, color: colors.primary),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          label,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -201,146 +213,216 @@ class _ProfileHeaderState extends State<_ProfileHeader>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Material(
-            color: colors.primary,
-            child: _ProfileImage(
-              profile: profile,
-              repository: widget.repository,
-              verify: widget.verify,
-              foreground: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: Space.lg,
-                  horizontal: Space.md,
-                ),
-                child: DefaultTextStyle(
-                  style: theme.textTheme.bodyMedium!.copyWith(color: ink),
-                  textAlign: TextAlign.center,
-                  child: Column(
-                    children: [
-                      _ProfileImage(
-                        profile: profile,
-                        repository: widget.repository,
-                        verify: widget.verify,
-                      ),
-                      Text(s.communityLevelShort(s.formatNumber(level))),
-                      const SizedBox(height: Space.sm),
-                      Text(
-                        name,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          color: ink,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        local == null
-                            ? s.accountLevel(profile)
-                            : s.readerLevelTitle(level),
-                      ),
-                      if (equipped.isNotEmpty) ...[
-                        const SizedBox(height: Space.sm),
-                        Semantics(
-                          label: s.titleEquipped,
-                          child: pill(
-                            Icons.workspace_premium_outlined,
-                            equipped,
-                            action: widget.wallet,
-                          ),
-                        ),
-                      ],
-                      if (profile.email.isNotEmpty &&
-                          ReadingScope.maybeOf(context)?.incognito != true &&
-                          SecurityScope.maybeOf(context)?.sealed != true)
-                        Semantics(
-                          toggled: _showEmail,
-                          child: TextButton.icon(
-                            style: TextButton.styleFrom(foregroundColor: ink),
-                            icon: Icon(
-                              _showEmail
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.md, Space.sm, Space.md, 0),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: Space.card,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: highContrast
+                      ? [
+                          colors.surfaceContainerHigh,
+                          colors.surfaceContainerLow,
+                        ]
+                      : [
+                          Color.alphaBlend(
+                            colors.primaryContainer.withValues(
+                              alpha: dark ? .28 : .45,
                             ),
-                            label: Text(
-                              _showEmail ? profile.email : s.communityEmail,
-                              textDirection: _showEmail
-                                  ? TextDirection.ltr
-                                  : null,
-                            ),
-                            onPressed: () =>
-                                setState(() => _showEmail = !_showEmail),
+                            colors.surfaceContainerLow,
                           ),
-                        ),
-                      if (profile.bio.isNotEmpty) ...[
-                        const SizedBox(height: Space.sm),
-                        Text(profile.bio),
-                      ],
-                      if (profile.bio.isEmpty)
-                        TextButton(
-                          onPressed: widget.edit,
-                          style: TextButton.styleFrom(foregroundColor: ink),
-                          child: Text(s.profileMediaAddBio),
-                        ),
-                      if (date != null)
-                        Text(
-                          s.communityJoined(
-                            MaterialLocalizations.of(context)
-                                .formatMonthYear(date.toLocal()),
-                          ),
-                        ),
-                      const SizedBox(height: Space.md),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: Space.sm,
-                        runSpacing: Space.sm,
-                        children: [
-                          pill(
-                            Icons.diamond_outlined,
-                            s.communityStones(profile.spiritStones),
-                            action: widget.wallet,
-                          ),
-                          pill(
-                            Icons.star_rounded,
-                            rank == null
-                                ? s.leaderboard
-                                : s.communityRank(rank.rank),
-                            action: () => showCommunityLeaderboardPage(
-                              context,
-                              repository: widget.repository,
-                            ),
-                          ),
-                          pill(
-                            Icons.local_fire_department,
-                            s.communityStreak(profile.checkinStreak),
-                          ),
-                          if (_online case final count?)
-                            pill(
-                              Icons.people_rounded,
-                              s.communityMembers(count),
-                              action: () =>
-                                  showProjectLink(context, ProjectLink.discord),
-                            ),
-                          if (profile.isSupporter)
-                            pill(Icons.favorite, s.communitySupporter),
-                          if (profile.isAdmin)
-                            pill(Icons.verified_user, s.communityAdmin),
+                          colors.surfaceContainerLow,
                         ],
-                      ),
-                      if (widget.social?.following != null ||
-                          widget.social?.followers != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: Space.md),
-                          child: Wrap(
+                ),
+                border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: .38),
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: Space.card,
+                child: _ProfileImage(
+                  profile: profile,
+                  repository: widget.repository,
+                  verify: widget.verify,
+                  foreground: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: Space.xl,
+                      horizontal: Space.lg,
+                    ),
+                    child: DefaultTextStyle(
+                      style: theme.textTheme.bodyMedium!.copyWith(color: ink),
+                      textAlign: TextAlign.center,
+                      child: Column(
+                        children: [
+                          _ProfileImage(
+                            profile: profile,
+                            repository: widget.repository,
+                            verify: widget.verify,
+                          ),
+                          const SizedBox(height: Space.sm),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.secondaryContainer.withValues(
+                                alpha: dark ? .65 : .85,
+                              ),
+                              borderRadius: Space.pill,
+                            ),
+                            child: Text(
+                              s.communityLevelShort(s.formatNumber(level)),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.onSecondaryContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: Space.sm),
+                          Text(
+                            name,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              color: ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            local == null
+                                ? s.accountLevel(profile)
+                                : s.readerLevelTitle(level),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          if (equipped.isNotEmpty) ...[
+                            const SizedBox(height: Space.sm),
+                            Semantics(
+                              label: s.titleEquipped,
+                              child: pill(
+                                Icons.workspace_premium_outlined,
+                                equipped,
+                                action: widget.wallet,
+                              ),
+                            ),
+                          ],
+                          if (profile.email.isNotEmpty &&
+                              ReadingScope.maybeOf(context)?.incognito !=
+                                  true &&
+                              SecurityScope.maybeOf(context)?.sealed != true)
+                            Semantics(
+                              toggled: _showEmail,
+                              child: TextButton.icon(
+                                icon: Icon(
+                                  _showEmail
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  _showEmail ? profile.email : s.communityEmail,
+                                  textDirection: _showEmail
+                                      ? TextDirection.ltr
+                                      : null,
+                                ),
+                                onPressed: () =>
+                                    setState(() => _showEmail = !_showEmail),
+                              ),
+                            ),
+                          if (profile.bio.isNotEmpty) ...[
+                            const SizedBox(height: Space.xs),
+                            Text(
+                              profile.bio,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                          if (profile.bio.isEmpty)
+                            TextButton(
+                              onPressed: widget.edit,
+                              child: Text(s.profileMediaAddBio),
+                            ),
+                          if (date != null)
+                            Text(
+                              s.communityJoined(
+                                MaterialLocalizations.of(context)
+                                    .formatMonthYear(date.toLocal()),
+                              ),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          const SizedBox(height: Space.md),
+                          Wrap(
                             alignment: WrapAlignment.center,
-                            spacing: Space.lg,
+                            spacing: Space.sm,
                             runSpacing: Space.sm,
                             children: [
-                              if (widget.social?.following case final count?)
-                                Text(s.profileFollowing(socialCount(count))),
-                              if (widget.social?.followers case final count?)
-                                Text(s.profileFollowers(socialCount(count))),
+                              pill(
+                                Icons.diamond_outlined,
+                                s.communityStones(profile.spiritStones),
+                                action: widget.wallet,
+                              ),
+                              pill(
+                                Icons.star_rounded,
+                                rank == null
+                                    ? s.leaderboard
+                                    : s.communityRank(rank.rank),
+                                action: () => showCommunityLeaderboardPage(
+                                  context,
+                                  repository: widget.repository,
+                                ),
+                              ),
+                              pill(
+                                Icons.local_fire_department_rounded,
+                                s.communityStreak(profile.checkinStreak),
+                              ),
+                              if (_online case final count?)
+                                pill(
+                                  Icons.people_rounded,
+                                  s.communityMembers(count),
+                                  action: () => showProjectLink(
+                                    context,
+                                    ProjectLink.discord,
+                                  ),
+                                ),
+                              if (profile.isSupporter)
+                                pill(Icons.favorite, s.communitySupporter),
+                              if (profile.isAdmin)
+                                pill(Icons.verified_user, s.communityAdmin),
                             ],
                           ),
-                        ),
-                    ],
+                          if (widget.social?.following != null ||
+                              widget.social?.followers != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: Space.md),
+                              child: Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: Space.lg,
+                                runSpacing: Space.sm,
+                                children: [
+                                  if (widget.social?.following
+                                      case final count?)
+                                    Text(
+                                      s.profileFollowing(socialCount(count)),
+                                      style: theme.textTheme.labelLarge,
+                                    ),
+                                  if (widget.social?.followers
+                                      case final count?)
+                                    Text(
+                                      s.profileFollowers(socialCount(count)),
+                                      style: theme.textTheme.labelLarge,
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -452,19 +534,30 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                   ),
                 ],
                 const SizedBox(height: Space.md),
-                Card.filled(
-                  margin: EdgeInsets.zero,
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: colors.outlineVariant.withValues(alpha: .35),
+                    ),
+                  ),
                   child: Padding(
-                    padding: const EdgeInsets.all(Space.md),
+                    padding: const EdgeInsets.all(Space.lg),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Wrap(
                           alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: Space.sm,
+                          runSpacing: Space.xs,
                           children: [
                             Text(
                               s.communityLevelShort(s.formatNumber(level)),
-                              style: theme.textTheme.titleMedium,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                             if (rank != null)
                               Row(
@@ -479,26 +572,40 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                                   Flexible(
                                     child: Text(
                                       s.communityRank(rank.rank),
-                                      style: TextStyle(color: colors.primary),
+                                      style: theme.textTheme.labelLarge
+                                          ?.copyWith(
+                                            color: colors.primary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     ),
                                   ),
                                 ],
                               ),
-                            Text(s.communityXp(local?.xp ?? profile.xp)),
+                            Text(
+                              s.communityXp(local?.xp ?? profile.xp),
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                         if (local != null) ...[
-                          const SizedBox(height: Space.sm),
+                          const SizedBox(height: Space.sm + 2),
                           LinearProgressIndicator(
                             value: local.progress,
-                            minHeight: 9,
-                            borderRadius: BorderRadius.circular(9),
+                            minHeight: 8,
+                            borderRadius: Space.pill,
                           ),
                           if (level < 20) ...[
                             const SizedBox(height: Space.sm),
                             Text(
                               s.communityNextLevel(s.formatNumber(level + 1)),
-                              style: theme.textTheme.labelMedium,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
                             ),
                           ],
                         ],
@@ -507,9 +614,26 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                   ),
                 ),
                 const SizedBox(height: Space.md),
-                Card.filled(
-                  margin: EdgeInsets.zero,
-                  color: colors.tertiaryContainer,
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color.alphaBlend(
+                          colors.primaryContainer.withValues(
+                            alpha: dark ? .22 : .35,
+                          ),
+                          colors.surfaceContainerLow,
+                        ),
+                        colors.surfaceContainerLow,
+                      ],
+                    ),
+                    border: Border.all(
+                      color: colors.primary.withValues(alpha: .35),
+                    ),
+                  ),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final compact =
@@ -524,9 +648,32 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                       );
                       final streak = s.communityStreak(profile.checkinStreak);
                       final date = profile.lastCheckinDate;
+                      final iconBadge = Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: colors.primaryContainer.withValues(
+                            alpha: dark ? .55 : .85,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.local_fire_department_rounded,
+                          color: colors.onPrimaryContainer,
+                        ),
+                      );
                       final tile = ListTile(
-                        leading: const Icon(Icons.local_fire_department),
-                        title: Text(s.communityDailyReward),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: Space.md,
+                          vertical: Space.xs,
+                        ),
+                        leading: iconBadge,
+                        title: Text(
+                          s.communityDailyReward,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         subtitle: Text(
                           date.isEmpty
                               ? streak
@@ -536,6 +683,9 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                                     _calendarDate(context, date),
                                   ),
                                 ),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                         trailing: compact ? null : checkIn,
                       );
@@ -546,9 +696,9 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                           tile,
                           Padding(
                             padding: const EdgeInsets.fromLTRB(
-                              Space.lg,
+                              Space.md,
                               0,
-                              Space.lg,
+                              Space.md,
                               Space.md,
                             ),
                             child: checkIn,
@@ -582,14 +732,15 @@ class _AchievementsStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final s = context.l10n;
     return SizedBox(
-      height: 118 + MediaQuery.textScalerOf(context).scale(38),
+      height: 128 + MediaQuery.textScalerOf(context).scale(34),
       child: ListView.separated(
         padding: const EdgeInsets.all(Space.md),
         scrollDirection: Axis.horizontal,
         itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: Space.md),
+        separatorBuilder: (_, _) => const SizedBox(width: Space.sm + 2),
         itemBuilder: (_, index) {
           final item = items[index];
           final detail = s.communityProgress(
@@ -598,91 +749,132 @@ class _AchievementsStrip extends StatelessWidget {
             item.tier,
             item.rewardXp,
           );
+          final ratio = item.isCompleted
+              ? 1.0
+              : item.threshold > 0
+              ? (item.progress / item.threshold).clamp(0.0, 1.0).toDouble()
+              : 0.0;
           return SizedBox(
-            width: 88,
-            child: InkWell(
-              onTap: () async {
-                final share = await showDialog<bool>(
-                  context: context,
-                  builder: (dialog) => AlertDialog(
-                    scrollable: true,
-                    title: Text(item.name),
-                    content: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(item.description),
-                        Text(detail),
-                        Text(s.communityStones(item.rewardStones)),
-                      ],
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialog),
-                        child: Text(s.close),
-                      ),
-                      if (item.isCompleted && repository is DiscordSharing)
-                        TextButton.icon(
-                          onPressed: () => Navigator.pop(dialog, true),
-                          icon: const Icon(Icons.share_outlined),
-                          label: Text(s.discordActivityAchievement),
+            width: 108,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: item.isCompleted
+                    ? Color.alphaBlend(
+                        colors.primaryContainer.withValues(
+                          alpha: dark ? .24 : .35,
                         ),
-                    ],
-                  ),
-                );
-                if (share == true &&
-                    context.mounted &&
-                    repository is DiscordSharing) {
-                  await shareDiscordActivity(
-                    context,
-                    sharing: repository as DiscordSharing,
-                    kind: 'achievement',
-                    username: username,
-                    title: item.name,
-                    detail: item.tier,
-                  );
-                }
-              },
-              child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: item.isCompleted
-                        ? colors.primaryContainer
-                        : colors.surface,
-                    child: item.icon.isEmpty
-                        ? Icon(
-                            item.isCompleted
-                                ? Icons.verified_rounded
-                                : Icons.emoji_events_outlined,
-                          )
-                        : Text(
-                            item.icon,
-                            maxLines: 1,
+                        colors.surfaceContainerHigh,
+                      )
+                    : colors.surfaceContainerHigh.withValues(alpha: .72),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: item.isCompleted
+                      ? colors.primary.withValues(alpha: .5)
+                      : colors.outlineVariant.withValues(alpha: .32),
+                ),
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () async {
+                    final share = await showDialog<bool>(
+                      context: context,
+                      builder: (dialog) => AlertDialog(
+                        scrollable: true,
+                        title: Text(item.name),
+                        content: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(item.description),
+                            const SizedBox(height: Space.xs),
+                            Text(detail),
+                            Text(s.communityStones(item.rewardStones)),
+                          ],
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialog),
+                            child: Text(s.close),
+                          ),
+                          if (item.isCompleted && repository is DiscordSharing)
+                            TextButton.icon(
+                              onPressed: () => Navigator.pop(dialog, true),
+                              icon: const Icon(Icons.share_outlined),
+                              label: Text(s.discordActivityAchievement),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (share == true &&
+                        context.mounted &&
+                        repository is DiscordSharing) {
+                      await shareDiscordActivity(
+                        context,
+                        sharing: repository as DiscordSharing,
+                        kind: 'achievement',
+                        username: username,
+                        title: item.name,
+                        detail: item.tier,
+                      );
+                    }
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.sm + 2),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: item.isCompleted
+                                ? colors.primaryContainer
+                                : colors.surfaceContainerHighest,
+                          ),
+                          child: item.icon.isEmpty
+                              ? Icon(
+                                  item.isCompleted
+                                      ? Icons.verified_rounded
+                                      : Icons.emoji_events_outlined,
+                                  size: 22,
+                                  color: item.isCompleted
+                                      ? colors.onPrimaryContainer
+                                      : colors.onSurfaceVariant,
+                                )
+                              : Text(
+                                  item.icon,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                        ),
+                        const SizedBox(height: Space.sm),
+                        Expanded(
+                          child: Text(
+                            item.name,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                  ),
-                  const SizedBox(height: Space.sm),
-                  Expanded(
-                    child: Text(
-                      item.name,
-                      style: theme.textTheme.labelMedium,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: Space.xs),
+                        LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: 5,
+                          borderRadius: Space.pill,
+                          semanticsLabel: detail,
+                        ),
+                      ],
                     ),
                   ),
-                  LinearProgressIndicator(
-                    value: item.isCompleted
-                        ? 1
-                        : item.threshold > 0
-                        ? (item.progress / item.threshold)
-                              .clamp(0.0, 1.0)
-                              .toDouble()
-                        : 0,
-                    semanticsLabel: detail,
-                  ),
-                ],
+                ),
               ),
             ),
           );

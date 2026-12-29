@@ -136,21 +136,37 @@ class _HallReaderDetail extends StatelessWidget {
                   decoration: BoxDecoration(
                     borderRadius: Space.card,
                     gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                       colors: MediaQuery.highContrastOf(context)
-                          ? [colors.primary, colors.primary]
-                          : const [Color(0xff7b2ff7), Color(0xff4a1fb0)],
+                          ? [
+                              colors.surfaceContainerHigh,
+                              colors.surfaceContainerLow,
+                            ]
+                          : [
+                              Color.alphaBlend(
+                                colors.primaryContainer.withValues(
+                                  alpha: theme.brightness == Brightness.dark
+                                      ? .32
+                                      : .55,
+                                ),
+                                colors.surfaceContainerLow,
+                              ),
+                              colors.surfaceContainerLow,
+                            ],
+                    ),
+                    border: Border.all(
+                      color: entry.rank <= 3
+                          ? medal.withValues(alpha: .5)
+                          : colors.outlineVariant.withValues(alpha: .4),
                     ),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
                     child: DefaultTextStyle(
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium!.copyWith(
-                        color: MediaQuery.highContrastOf(context)
-                            ? colors.onPrimary
-                            : Colors.white,
+                        color: colors.onSurface,
                       ),
                       child: Column(
                         children: [
@@ -164,13 +180,15 @@ class _HallReaderDetail extends StatelessWidget {
                                 child: _RankAvatar(
                                   entry.username,
                                   entry.rank,
-                                  size: 100,
+                                  size: 96,
                                 ),
                               ),
                               DecoratedBox(
                                 decoration: BoxDecoration(
-                                  color: medal,
-                                  borderRadius: Space.control,
+                                  color: entry.rank <= 3
+                                      ? medal
+                                      : colors.secondaryContainer,
+                                  borderRadius: Space.pill,
                                 ),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
@@ -182,8 +200,8 @@ class _HallReaderDetail extends StatelessWidget {
                                     style: TextStyle(
                                       color: entry.rank <= 3
                                           ? Colors.black87
-                                          : colors.onSurface,
-                                      fontWeight: FontWeight.bold,
+                                          : colors.onSecondaryContainer,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                 ),
@@ -193,29 +211,40 @@ class _HallReaderDetail extends StatelessWidget {
                           const SizedBox(height: Space.sm),
                           Text(
                             name,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 24,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.onSurface,
                             ),
                           ),
-                          Text(_hallTitle(s, entry)),
+                          const SizedBox(height: 2),
+                          Text(
+                            _hallTitle(s, entry),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
                           if (_hallTier(s, entry.tier) case final tier?) ...[
                             const SizedBox(height: Space.sm),
                             DecoratedBox(
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: Colors.white54),
-                                color: Colors.black12,
+                                borderRadius: Space.pill,
+                                border: Border.all(
+                                  color: colors.primary.withValues(alpha: .45),
+                                ),
+                                color: colors.primaryContainer.withValues(
+                                  alpha: .45,
+                                ),
                               ),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
-                                  vertical: 6,
+                                  vertical: 5,
                                 ),
                                 child: Text(
                                   tier,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: colors.onPrimaryContainer,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),

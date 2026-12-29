@@ -300,7 +300,7 @@ void main() {
         revision: 3,
       );
       await pressCommunity(tester, find.byTooltip(s.refresh));
-      expect(find.text(replacement), findsOneWidget);
+      expect(find.text(replacement), findsNothing);
       expect(tester.widget<TextField>(email).controller!.text, isEmpty);
       expect(tester.widget<TextField>(password).controller!.text, isEmpty);
       expect(fixture.authTargets, hasLength(1));
@@ -419,12 +419,17 @@ void main() {
     final evaluate = find.text(s.communityEvaluateAchievements);
     await pressCommunity(tester, evaluate);
     final dialog = find.byType(AlertDialog);
-    for (final label in [reader.email, config.state.authUrl!]) {
-      expect(
-        find.descendant(of: dialog, matching: find.textContaining(label)),
-        findsOneWidget,
-      );
-    }
+    expect(
+      find.descendant(of: dialog, matching: find.textContaining(reader.email)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.textContaining(config.state.authUrl!),
+      ),
+      findsNothing,
+    );
     await pressCommunity(tester, find.text(s.cancel));
     expect(fixture.evaluations, 0);
     expect(fixture.submissionTokens, isEmpty);
