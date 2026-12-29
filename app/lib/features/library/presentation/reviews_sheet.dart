@@ -1560,13 +1560,6 @@ class _ChapterCommentsState extends State<_ChapterComments>
         );
         notify(context, context.l10n.reviewPublished);
       } else {
-        final approved = await confirmReaderAction(
-          context,
-          s.readerLoadComments,
-          [s.readerFetchConsent, owner.bookTitle].join('\n\n'),
-          action: s.readerLoadComments,
-        );
-        if (!mounted || !approved || !current()) return;
         final items = await community.fetchChapterReviews(owner.bookTitle);
         if (!mounted || !current()) return;
         final title = owner.bookTitle.trim().toLowerCase();

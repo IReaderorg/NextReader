@@ -37,6 +37,22 @@ final class VideoLookupIssue {
       playback == PlaybackIssue.permission ||
       source == SourceIssue.permissionDenied;
 
+  // A site challenge, account failure or rate limit needs its own decision.
+  // The manual retry policy also includes those, so it cannot drive a queue.
+  bool get canTryBackup =>
+      (playback == PlaybackIssue.unavailable ||
+          playback == PlaybackIssue.unsupported ||
+          playback == PlaybackIssue.expired) &&
+      switch (source) {
+        null ||
+        SourceIssue.network ||
+        SourceIssue.timeout ||
+        SourceIssue.unavailable ||
+        SourceIssue.contentUnavailable ||
+        SourceIssue.removed => true,
+        _ => false,
+      };
+
   bool get canRetry => switch (playback) {
     null => true,
     PlaybackIssue.busy || PlaybackIssue.unavailable => source?.canRetry ?? true,
@@ -54,6 +70,19 @@ final class VideoLookupIssue {
     return s.videoNoStream;
   }
 }
+
+const videoBackupLimit = 5;
+
+bool canBackUp(PlaybackEdition choice, PlaybackEdition playing) =>
+    !choice.deferred &&
+    !choice.live &&
+    !playing.live &&
+    choice.id != playing.id &&
+    choice.audioOnly == playing.audioOnly &&
+    choice.replay == playing.replay &&
+    (!playing.seekable || choice.seekable) &&
+    choice.expiresAt?.isAfter(DateTime.now()) != false &&
+    EditionInfo.tappedHost(choice) != null;
 
 enum PlayerAction {
   previousEpisode,
@@ -75,7 +104,7 @@ class PlayerActions extends StatelessWidget {
   const PlayerActions({
     super.key,
     required this.edition,
-    required this.backup,
+    required this.backups,
     required this.multiple,
     required this.renew,
     required this.share,
@@ -88,7 +117,7 @@ class PlayerActions extends StatelessWidget {
   });
 
   final PlaybackEdition? edition;
-  final PlaybackEdition? backup;
+  final List<PlaybackEdition> backups;
   final bool multiple;
   final bool renew;
   final bool share;
@@ -209,14 +238,25 @@ class PlayerActions extends StatelessWidget {
                   onChanged: (_) =>
                       Navigator.pop(context, PlayerAction.autoRefresh),
                 ),
-              if (multiple && !edition.live)
+              if ((multiple || backups.isNotEmpty) && !edition.live)
                 tile(
                   PlayerAction.backup,
                   Icons.alt_route_rounded,
                   s.videoFallback,
-                  subtitle: backup == null
-                      ? Text(s.videoFallbackHint)
-                      : EditionInfo(backup!),
+                  subtitle: backups.isEmpty
+                      ? Text(s.videoFallbackQueueHint(videoBackupLimit))
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final (index, row) in backups.indexed)
+                              Text(
+                                s.readerOptionValue(
+                                  s.videoFallbackOrder(index + 1),
+                                  EditionInfo.choiceTitle(s, row),
+                                ),
+                              ),
+                          ],
+                        ),
                 ),
               if (edition.downloadAllowed &&
                   !edition.adaptive &&
@@ -247,17 +287,16 @@ class PlayerEditionPicker extends StatefulWidget {
     required this.candidates,
     required this.backup,
     required this.selectedId,
-    required this.backupId,
+    this.backups = const [],
     this.playing,
-    this.fallback,
     this.onPicked,
   });
 
   final List<PlaybackEdition> candidates;
   final bool backup;
   final String? selectedId;
-  final String? backupId;
-  final PlaybackEdition? playing, fallback;
+  final List<PlaybackEdition> backups;
+  final PlaybackEdition? playing;
   final ValueChanged<PlaybackEdition>? onPicked;
 
   @override
@@ -323,10 +362,10 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
     final theme = Theme.of(context);
     final candidates = widget.candidates;
     final backup = widget.backup;
-    final backupId = widget.backupId;
+    final backups = widget.backups;
     final selectedId = widget.selectedId;
     final onPicked = widget.onPicked;
-    final remove = backup && backupId != null && onPicked == null;
+    final full = backups.length >= videoBackupLimit;
     final filtered =
         _search.text.isNotEmpty || _language != null || _quality != null;
     final crowded = candidates.length >= 6 || filtered;
@@ -335,12 +374,10 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
     final slots = <int>[];
     // A refreshed list can omit the active stream or reuse its ID with
     // different metadata. Only the player knows which rendition committed.
-    PlaybackEdition? playing = widget.playing,
-        fallback = backup ? widget.fallback : null;
+    PlaybackEdition? playing = widget.playing;
     PlaybackEdition displayed(PlaybackEdition item) {
       if (item.deferred) return item;
       if (item.id == selectedId) return widget.playing ?? item;
-      if (backup && item.id == backupId) return widget.fallback ?? item;
       return item;
     }
 
@@ -352,7 +389,6 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
       for (final (slot, candidate) in candidates.indexed) {
         final item = displayed(candidate);
         if (!item.deferred && item.id == selectedId) playing ??= item;
-        if (backup && !item.deferred && item.id == backupId) fallback ??= item;
         final language = item.language?.trim();
         if (language != null && language.isNotEmpty) languages.add(language);
         if (item.resolution case final pixels? when pixels > 0) {
@@ -376,7 +412,7 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
         slots.add(slot);
       }
     }
-    final first = remove ? 2 : 1;
+    final first = 1 + (backup && onPicked == null ? backups.length : 0);
     final activeEdition = playing;
     return ListView.builder(
       padding: Space.sheet,
@@ -398,13 +434,20 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
                       : s.playerSwitch,
                   style: theme.textTheme.titleLarge,
                 ),
+                if (backup)
+                  Text(
+                    full
+                        ? s.videoFallbackLimit(videoBackupLimit)
+                        : s.videoFallbackQueueHint(videoBackupLimit),
+                    style: theme.textTheme.bodyMedium,
+                  ),
                 if (crowded) ...[
-                  for (final (label, active) in [
-                    if (playing case final row?) (s.videoNowPlaying, row),
-                    if (fallback case final row?) (s.videoFallback, row),
-                  ])
+                  if (playing case final active?)
                     Text(
-                      s.readerOptionValue(label, EditionInfo.summary(active)),
+                      s.readerOptionValue(
+                        s.videoNowPlaying,
+                        EditionInfo.summary(active),
+                      ),
                       style: theme.textTheme.bodyMedium,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -476,11 +519,25 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
             ),
           );
         }
-        if (remove && index == 1) {
+        if (index < first) {
+          final approved = backups[index - 1];
+          final label = EditionInfo.choiceTitle(s, approved);
           return ListTile(
-            leading: const Icon(Icons.link_off_rounded),
-            title: Text(s.videoStopFallback),
-            onTap: () => Navigator.pop(context, -1),
+            key: ValueKey(approved.id),
+            leading: const Icon(Icons.alt_route_rounded),
+            title: Text(
+              s.readerOptionValue(s.videoFallbackOrder(index), label),
+            ),
+            subtitle: EditionInfo(approved, title: label),
+            trailing: IconButton(
+              tooltip: s.videoStopFallback,
+              icon: const Icon(Icons.link_off_rounded),
+              onPressed: () {
+                if (ModalRoute.isCurrentOf(context) == true) {
+                  Navigator.pop(context, -index);
+                }
+              },
+            ),
           );
         }
         final slot = crowded ? slots[index - first] : index - first;
@@ -488,15 +545,17 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
         // A server is a group of choices. It may have the active stream's
         // ID and still contain other qualities and languages.
         final current = !item.deferred && item.id == selectedId;
-        final active = backup ? !item.deferred && item.id == backupId : current;
-        final allowedBackup =
-            item.deferred ||
-            (!item.live &&
-                !active &&
-                (activeEdition == null ||
-                    item.replay == activeEdition.replay &&
-                        (!activeEdition.seekable || item.seekable)));
-        final enabled = !current && (!backup || allowedBackup);
+        final active = backup
+            ? !item.deferred && backups.any((row) => row.id == item.id)
+            : current;
+        final enabled =
+            !current &&
+            (!backup ||
+                !full &&
+                    !active &&
+                    (item.deferred ||
+                        activeEdition != null &&
+                            canBackUp(item, activeEdition)));
         final title = EditionInfo.choiceTitle(s, item);
         return ListTile(
           key: ValueKey((slot, item)),
@@ -648,9 +707,8 @@ class PlayerServerPicker extends StatefulWidget {
     this.serverHost,
     this.onSwitch,
     this.onRefreshEpisodes,
-    this.backupId,
+    this.backups = const [],
     this.playing,
-    this.fallback,
   });
 
   final Stream<List<PlaybackEdition>> Function(BuildContext) load;
@@ -658,8 +716,8 @@ class PlayerServerPicker extends StatefulWidget {
   final VoidCallback? onSwitch, onRefreshEpisodes;
   final String? selectedId;
   final bool backup;
-  final String? backupId;
-  final PlaybackEdition? playing, fallback;
+  final List<PlaybackEdition> backups;
+  final PlaybackEdition? playing;
 
   @override
   State<PlayerServerPicker> createState() => _PlayerServerPickerState();
@@ -865,9 +923,8 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
               candidates: _items.values.toList(growable: false),
               backup: widget.backup,
               selectedId: widget.selectedId,
-              backupId: widget.backupId,
+              backups: widget.backups,
               playing: widget.playing,
-              fallback: widget.fallback,
               onPicked: (item) {
                 // A newer batch may have replaced this row before the next
                 // frame. Never silently accept a changed host or restriction.

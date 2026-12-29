@@ -110,6 +110,42 @@ void main() {
     ]);
   });
 
+  testWidgets(
+    'only a backup for the failed sequence can take over a rollback',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+      final html = playerDocument(
+        tester.element(find.byType(Scaffold)),
+        'http://127.0.0.1:1234/${'a' * 64}',
+        resumeMs: 12500,
+      );
+      final reply = await tester.runAsync(
+        () => _probe(
+          html
+              .replaceAll('http://127.0.0.1:*', '')
+              .replaceFirst(
+                '<script>',
+                '<script>$_fakeDecoder</script><script>',
+              )
+              .replaceFirst(
+                '</body>',
+                '<script>$_fallbackProbe</script></body>',
+              ),
+          'omnira.status:',
+        ),
+      );
+      expect(reply, [
+        'omnira.status:0',
+        'omnira.status:-1',
+        'omnira.status:-2',
+        'omnira.status:-3',
+        'omnira.status:4',
+        'omnira.status:-5',
+        'omnira.status:paused',
+      ]);
+    },
+  );
+
   testWidgets('sandboxed personal player answers a timing request', (
     tester,
   ) async {
@@ -301,6 +337,47 @@ try {
   metadata();
   if (fake.src !== stream || fake.loads !== 3 || fake.plays !== 1 ||
       fake.at !== 12.5) throw Error();
+  parent.postMessage('omnira.status:paused', '*');
+} catch (_) {
+  parent.postMessage('omnira.status:failed', '*');
+} finally {
+  parent.postMessage('omnira.status:end', '*');
+}
+''';
+
+const _fallbackProbe = r'''
+try {
+  const send = (action, value) => window.omniraMedia({action, value});
+  const ticket = key => document.body.dataset.stream.slice(0, -64) + key.repeat(64);
+  const change = (sequence, key, previous, fallback = true) => send('quality', {
+    sequence, ticket:ticket(key), previous, fallback, seekable:true
+  });
+  const fail = () => {
+    fake.error = {};
+    element.dispatchEvent(new Event('error'));
+  };
+  send('view', {active:true, onStage:true});
+  fail();
+  change(1, 'b', 0);
+  if (fake.src !== ticket('b') + '/video') throw Error();
+  fail();
+  // No metadata from the restoring original has arrived. A stale automatic
+  // choice or a manual change must not claim its pending position.
+  change(2, 'c', 1);
+  change(3, 'c', 0, false);
+  if (fake.src !== ticket('a') + '/video') throw Error();
+  send('pause');
+  change(4, 'd', 0);
+  send('cancelQuality', 1);
+  element.dispatchEvent(new Event('loadedmetadata'));
+  if (fake.at !== 0 || fake.plays !== 0) throw Error();
+  fake.state = element.HAVE_METADATA;
+  element.dispatchEvent(new Event('loadedmetadata'));
+  fake.state = element.HAVE_CURRENT_DATA;
+  element.dispatchEvent(new Event('loadeddata'));
+  send('commitQuality', 4);
+  change(5, 'c', 0);
+  if (fake.src !== ticket('d') + '/video' || fake.at !== 12.5 || fake.plays !== 0) throw Error();
   parent.postMessage('omnira.status:paused', '*');
 } catch (_) {
   parent.postMessage('omnira.status:failed', '*');

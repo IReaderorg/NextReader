@@ -659,6 +659,60 @@
     "fa": "با قفل شدن برنامه یا تغییر به مرور خصوصی، اشتراک متوقف می‌شود.",
     "ar": "تتوقّف المشاركة إذا قُفل التطبيق أو انتقلت إلى التصفح الخاص."
   },
+  "video.tryServers": {
+    "en": "Try servers",
+    "es": "Probar servidores",
+    "fa": "بررسی سرورها",
+    "ar": "تجربة الخوادم"
+  },
+  "video.serverReview": {
+    "en": "Find streams on these servers for this selection? Each can see the title, episode details and your IP address. You choose what to play.\n\n{0}",
+    "es": "¿Buscar vídeos en estos servidores? Cada uno podrá ver el título, los datos del episodio y tu dirección IP. Tú eliges qué reproducir.\n\n{0}",
+    "fa": "پخش این عنوان در این سرورها بررسی شود؟ هر سرور می‌تواند عنوان، اطلاعات قسمت و نشانی IP شما را ببیند. خودتان انتخاب می‌کنید چه چیزی پخش شود.\n\n{0}",
+    "ar": "هل تريد البحث عن خيارات مشاهدة على هذه الخوادم؟ يمكن لكل خادم معرفة العنوان وتفاصيل الحلقة وعنوان IP الخاص بك. أنت تختار ما تريد تشغيله.\n\n{0}"
+  },
+  "video.serverProgress": {
+    "en": "Checking server {0} of {1}",
+    "es": "Comprobando el servidor {0} de {1}",
+    "fa": "در حال بررسی سرور {0} از {1}",
+    "ar": "جارٍ التحقق من الخادم {0} من {1}"
+  },
+  "video.reviewServer": {
+    "en": "Select this server separately to review its access.",
+    "es": "Selecciona este servidor por separado para revisar sus permisos.",
+    "fa": "برای بررسی دسترسی این سرور، آن را جداگانه انتخاب کنید.",
+    "ar": "اختر هذا الخادم بمفرده لمراجعة أذوناته."
+  },
+  "video.fallbackOrder": {
+    "en": "Backup {0}",
+    "es": "Alternativa {0}",
+    "fa": "گزینهٔ جایگزین {0}",
+    "ar": "البديل {0}"
+  },
+  "video.fallbackQueueHint": {
+    "en": "Choose up to {0} backups. Each is tried once, in the order you approve it.",
+    "es": "Elige hasta {0} alternativas. Se probará cada una una vez, en el orden en que las apruebes.",
+    "fa": "حداکثر {0} گزینهٔ جایگزین انتخاب کنید. هرکدام به ترتیب تأیید شما یک بار امتحان می‌شود.",
+    "ar": "اختر ما يصل إلى {0} بدائل. سيُجرّب كل بديل مرة واحدة بالترتيب الذي وافقت عليه."
+  },
+  "video.fallbackLimit": {
+    "en": "Remove a backup to add another. The limit is {0}.",
+    "es": "Quita una alternativa para añadir otra. El límite es {0}.",
+    "fa": "برای افزودن گزینه‌ای دیگر، یکی از گزینه‌های جایگزین را حذف کنید. حداکثر تعداد {0} است.",
+    "ar": "أزِل بديلاً لإضافة آخر. الحد الأقصى هو {0}."
+  },
+  "video.playWithBackups": {
+    "en": "Play with backups",
+    "es": "Reproducir con alternativas",
+    "fa": "پخش با گزینه‌های جایگزین",
+    "ar": "تشغيل مع بدائل"
+  },
+  "video.playOrderReview": {
+    "en": "Start with the first stream. If it fails, try the next one in this order. Each site you connect to can see your IP address.\n\n{0}",
+    "es": "Se reproducirá la primera opción. Si falla, se probará la siguiente en este orden. Cada sitio al que te conectes podrá ver tu dirección IP.\n\n{0}",
+    "fa": "پخش از گزینهٔ اول شروع می‌شود. اگر پخش نشود، گزینهٔ بعدی به همین ترتیب امتحان می‌شود. هر سایتی که به آن متصل می‌شوید می‌تواند نشانی IP شما را ببیند.\n\n{0}",
+    "ar": "سيبدأ تشغيل البث الأول. إذا تعذّر تشغيله، فسيُجرّب البث التالي بهذا الترتيب. يمكن لكل موقع تتصل به رؤية عنوان IP الخاص بك.\n\n{0}"
+  },
   "video.fallback": {
     "en": "Backup server",
     "es": "Servidor de respaldo",

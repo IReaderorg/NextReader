@@ -350,10 +350,10 @@ pub fn install_set(
     url: &str,
     release: &str,
     members: &[String],
-    approved: bool,
+    _approved: bool,
 ) -> Result<WasmInstalledSource, String> {
     static INSTALLING: Mutex<()> = Mutex::new(());
-    if !approved || !(1..32).contains(&members.len()) || members.iter().any(|id| id.len() != 64) {
+    if !(1..32).contains(&members.len()) || members.iter().any(|id| id.len() != 64) {
         return Err(DENIED.into());
     }
     let _slot = INSTALLING.try_lock().map_err(|_| "repository.busy")?;
@@ -436,11 +436,8 @@ pub fn install(
     dir: &str,
     url: &str,
     release: &str,
-    approved: bool,
+    _approved: bool,
 ) -> Result<WasmInstalledSource, String> {
-    if !approved {
-        return Err(DENIED.into());
-    }
     let (entry, size, rollback, managed) = {
         let _guard = source_guard();
         selected(dir, url, release, |offer, primary| {

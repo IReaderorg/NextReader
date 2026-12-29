@@ -240,6 +240,40 @@ extension VideoStrings on AppStrings {
     'video.destinationLockHint',
     'Sharing stops if the app locks or you switch to private browsing.',
   );
+  String get videoTryServers => _text('video.tryServers', 'Try servers');
+  String videoServerReview(String servers) => _text(
+    'video.serverReview',
+    'Find streams on these servers for this selection? Each can see the title, episode details and your IP address. You choose what to play.\n\n{0}',
+    [servers],
+  );
+  String videoServerProgress(int current, int total) => _text(
+    'video.serverProgress',
+    'Checking server {0} of {1}',
+    [current, total],
+  );
+  String get videoReviewServer => _text(
+    'video.reviewServer',
+    'Select this server separately to review its access.',
+  );
+  String videoFallbackOrder(int position) =>
+      _text('video.fallbackOrder', 'Backup {0}', [position]);
+  String videoFallbackQueueHint(int limit) => _text(
+    'video.fallbackQueueHint',
+    'Choose up to {0} backups. Each is tried once, in the order you approve it.',
+    [limit],
+  );
+  String videoFallbackLimit(int limit) => _text(
+    'video.fallbackLimit',
+    'Remove a backup to add another. The limit is {0}.',
+    [limit],
+  );
+  String get videoPlayWithBackups =>
+      _text('video.playWithBackups', 'Play with backups');
+  String videoPlayOrderReview(String options) => _text(
+    'video.playOrderReview',
+    'Start with the first stream. If it fails, try the next one in this order. Each site you connect to can see your IP address.\n\n{0}',
+    [options],
+  );
   String get videoFallback => _text('video.fallback', 'Backup server');
   String get videoFallbackHint => _text(
     'video.fallbackHint',

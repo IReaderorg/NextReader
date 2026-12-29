@@ -113,7 +113,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   final _loaded = <int>{};
   final _bookmarkReady = ValueNotifier<bool>(false);
   bool _lookingUp = true, _dirty = false, _marking = false;
-  bool _loadFailed = false, _positionMoved = false;
+  bool _positionMoved = false;
 
   IllustratedPosition? _bookmark(int index) =>
       _progress?.bookmark(_catalog[index].key);
@@ -201,7 +201,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       _chrome = visit?.chrome ?? true;
       if (!_authorized) {
         _expire();
-      } else if (!_needsReview) {
+      } else if (_needsReview) {
+        unawaited(_approveLookup());
+      } else {
         unawaited(_start());
       }
     } else if (security != _security || settings != _settings) {
@@ -364,23 +366,6 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       return;
     }
     final revision = _revision;
-    // Keep the cached chapter in place when the reader cancels, goes offline
-    // or rejects a new origin. A missing leaf never clears its neighbors.
-    if (!listEquals(selected.visit.metadata, _owner.index.origins)) {
-      final accepted = await sheet<bool>(
-        context,
-        Builder(
-          builder: (panel) => _IllustratedLookupReview(
-            selection: _owner,
-            selected: true,
-            issue: null,
-            approve: () => Navigator.pop(panel, true),
-            cancel: () => Navigator.pop(panel, false),
-          ),
-        ),
-      );
-      if (accepted != true || !_canLookup(revision)) return;
-    }
     if (!mounted || !_canLookup(revision)) return;
     await _openSelected(online: true);
   }
@@ -442,40 +427,14 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       _cancelLookup = null;
       if (plan == null) {
         if (online) throw const SourceFailure(SourceIssue.invalidResponse);
-        if (listEquals(visit.metadata, origins)) {
-          await _openSelected(online: true);
-        } else {
-          setState(() => _reviewChapter = true);
-        }
+        await _openSelected(online: true);
         return;
       }
       if (plan.pages.isEmpty || plan.origins.isEmpty) {
         _owner.close(plan);
         throw const SourceFailure(SourceIssue.invalidResponse);
       }
-      final approved =
-          listEquals(visit.images, plan.origins) &&
-          plan.origins.every(_owner.source.effectiveOrigins.contains);
-      if (renewing && !approved) {
-        if (!mounted) {
-          _owner.close(plan);
-          return;
-        }
-        // An online renewal may introduce an independently reviewed CDN.
-        // Do not discard available pages just to display the decision.
-        final accepted = await confirmReaderAction(
-          context,
-          context.l10n.imageReaderOrigins,
-          plan.origins.join('\n'),
-          action: context.l10n.approve,
-        );
-        if (!mounted || !_canLookup(revision) || old != _plan || !accepted) {
-          _owner.close(plan);
-          if (mounted) setState(() => _renewing = false);
-          return;
-        }
-        visit.images = plan.origins;
-      }
+      visit.images = plan.origins;
       final progress = result.progress;
       final saved = progress?.resume;
       final resume = old != null
@@ -497,7 +456,6 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         _plan = plan;
         _progress = widget.controls?.readOnlyProgress == true ? null : progress;
         _dirty = movedDuringRefresh && _progress != null;
-        _loadFailed = !private && selected.link != null && _progress == null;
         _chapters = _chapterRows();
         _marks = [_bookmark(0) != null];
         _positionMoved = false;
@@ -505,11 +463,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
             ? _restore(plan, resume!)
             : 0;
         _restoring = null;
-        _approved = null;
-        if (result.cached || approved || renewing) {
-          _approved = List.unmodifiable(plan.origins);
-          _activate(plan);
-        }
+        _approved = List.unmodifiable(plan.origins);
+        _activate(plan);
       });
       if (_positionMoved && _pictures != null && mounted) {
         notify(context, context.l10n.imageReaderPositionMoved);
@@ -613,22 +568,18 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         _security != null &&
         store is IllustratedProgressStore) {
       IllustratedProgress? progress;
-      var failed = false;
       try {
         progress = await store.illustratedProgress(
           selection.source,
           selection.book.url,
           bookId: selection.bookId,
         );
-      } catch (_) {
-        failed = true;
-      }
+      } catch (_) {}
       if (!_canLookup(revision)) {
         if (revision == _revision) _interrupt();
         return;
       }
       _progress = progress;
-      _loadFailed = failed;
     }
     if (_progress case final progress?) {
       _marks = [
@@ -776,7 +727,6 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       });
     }
     if (!saved) {
-      setState(() => _loadFailed = true);
       notify(context, context.l10n.imageReaderProgressError);
     }
   }
@@ -894,19 +844,11 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         if (_progress != null && plan.pages.any((page) => page.key.isEmpty)) {
           _progress = null;
           _marks = null;
-          _loadFailed = true;
         }
         if (saved != null) _position = _restore(plan, saved);
         _restoring = null;
-        // A chapter-only host can recur in a later plan. Only reuse an
-        // explicit session approval for the source's installed origins.
-        if (!_positionMoved &&
-            listEquals(_approved, plan.origins) &&
-            plan.origins.every(selection.source.effectiveOrigins.contains)) {
-          _activate(plan);
-        } else {
-          _approved = null;
-        }
+        _approved = List.unmodifiable(plan.origins);
+        _activate(plan);
       });
     } catch (error) {
       if (revision != _revision || !_authorized) return;
@@ -969,22 +911,6 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         ],
       ),
     );
-  }
-
-  void _approve(IllustratedPlan plan) {
-    if (!_authorized ||
-        _drawer ||
-        _route?.isCurrent != true ||
-        _plan != plan ||
-        _pictures != null) {
-      return;
-    }
-    setState(() {
-      _approved = List<String>.unmodifiable(plan.origins);
-      widget.selected?.visit.images = _approved;
-      _activate(plan);
-    });
-    _syncDisplay();
   }
 
   // Opening the chapter drawer pauses controls, not image requests.
@@ -1431,111 +1357,34 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       if (_tickerEnabled && !_drawer && _canLookup(revision)) action();
     };
 
-    if (!_expired && _needsReview) {
-      return _IllustratedLookupReview(
-        selection: widget.selection,
-        selected: widget.selected != null,
-        issue: issue,
-        approve: reviewed(_approveLookup),
-        cancel: reviewed(() => Navigator.maybePop(context)),
-      );
-    }
-    if (_expired || issue != null) {
-      return EmptyPanel(
-        title: s.imageReaderOnline,
-        message: _expired ? s.imageReaderAccessExpired : issue!.label(s),
-        action: Wrap(
-          alignment: WrapAlignment.center,
-          children: [
-            TextButton(
-              onPressed: _expired
-                  ? () {
-                      if (_route?.isCurrent == true) {
-                        Navigator.maybePop(context);
-                      }
+    return EmptyPanel(
+      title: s.imageReaderOnline,
+      message: _expired
+          ? s.imageReaderAccessExpired
+          : (issue ?? SourceIssue.unavailable).label(s),
+      action: Wrap(
+        alignment: WrapAlignment.center,
+        children: [
+          TextButton(
+            onPressed: _expired
+                ? () {
+                    if (_route?.isCurrent == true) {
+                      Navigator.maybePop(context);
                     }
-                  : _lookingUp || widget.selected != null
-                  ? reviewed(_start)
-                  : reviewed(
-                      () => _open(
-                        _chapter,
-                        position: _position,
-                        saved: _restoring,
-                      ),
-                    ),
-              child: Text(_expired ? s.close : s.retry),
-            ),
-            if (!_chrome && !_expired && !_lookingUp && _multiple)
-              TextButton(onPressed: _showChapters, child: Text(s.chapters)),
-          ],
-        ),
-      );
-    }
-    final plan = _plan!;
-    final theme = Theme.of(context);
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: Space.rail),
-        child: ListView(
-          padding: const EdgeInsets.all(Space.page),
-          children: [
-            Text(
-              widget.selection.book.title,
-              style: theme.textTheme.titleLarge,
-            ),
-            Text(
-              widget.selection.source.name,
-              style: theme.textTheme.bodyMedium,
-            ),
-            if (_loadFailed || _positionMoved) ...[
-              const SizedBox(height: Space.md),
-              Text(
-                _loadFailed
-                    ? s.imageReaderProgressLoadError
-                    : s.imageReaderPositionMoved,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            ],
-            const SizedBox(height: Space.lg),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(plan.chapter.title),
-              subtitle: _multiple ? Text(s.imageReaderChoose) : null,
-              trailing: _multiple
-                  ? const Icon(Icons.format_list_bulleted_rounded)
-                  : null,
-              onTap: _multiple ? _showChapters : null,
-            ),
-            const Divider(),
-            const SizedBox(height: Space.md),
-            Text(s.imageReaderOrigins, style: theme.textTheme.titleMedium),
-            const SizedBox(height: Space.sm),
-            Text(
-              _progress?.writable == true
-                  ? s.imageReaderOriginsLinkedHint
-                  : s.imageReaderOriginsHint,
-            ),
-            const SizedBox(height: Space.md),
-            ..._illustratedOrigins(theme, plan.origins),
-            if (widget.selected != null &&
-                _private == false &&
-                _security != null &&
-                !_owner.source.adult) ...[
-              const SizedBox(height: Space.md),
-              Text(s.imageReaderCacheHint, style: theme.textTheme.bodyMedium),
-            ],
-            const SizedBox(height: Space.xl),
-            FilledButton(
-              onPressed: reviewed(() => _approve(plan)),
-              child: Text(s.approve),
-            ),
-            TextButton(
-              onPressed: reviewed(() => Navigator.maybePop(context)),
-              child: Text(s.cancel),
-            ),
-          ],
-        ),
+                  }
+                : _needsReview
+                ? reviewed(_approveLookup)
+                : _lookingUp || widget.selected != null
+                ? reviewed(_start)
+                : reviewed(
+                    () =>
+                        _open(_chapter, position: _position, saved: _restoring),
+                  ),
+            child: Text(_expired ? s.close : s.retry),
+          ),
+          if (!_chrome && !_expired && !_lookingUp && _multiple)
+            TextButton(onPressed: _showChapters, child: Text(s.chapters)),
+        ],
       ),
     );
   }

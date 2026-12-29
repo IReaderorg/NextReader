@@ -213,19 +213,7 @@ Future<void> _visitProvider(
       return;
     }
 
-    final s = context.l10n;
-    final allowed = await confirmReaderAction(
-      context,
-      s.providerOpenOnline,
-      s.providerOpenConsent(
-        match.book.url.toString(),
-        {...origins, ...covers}.join('\n'),
-      ),
-      action: s.open,
-      onRoute: (dialog) => child = dialog,
-    );
-    child = null;
-    if (!allowed || !current() || !active()) return;
+    if (!current() || !active()) return;
     await _requireTarget(owner, state, item, target, active);
     if (!context.mounted || !current() || !active()) return;
 

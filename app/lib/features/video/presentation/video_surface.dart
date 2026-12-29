@@ -338,6 +338,7 @@ class VideoControls {
     bool seekable, {
     bool live = false,
     bool keepTrack = false,
+    bool fallback = false,
     bool Function()? current,
   }) async {
     final send = _send;
@@ -358,6 +359,8 @@ class VideoControls {
           'seekable': seekable,
           'live': live,
           'keepTrack': keepTrack,
+          if (fallback) 'fallback': true,
+          if (fallback) 'previous': _playingSequence,
         }).catchError((Object _) {
           if (!result.isCompleted) result.complete(false);
         }),

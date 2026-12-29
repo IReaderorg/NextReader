@@ -148,16 +148,6 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
           widget.repository is! CharacterArtDetails) {
         return;
       }
-      final s = context.l10n;
-      final confirmed = await confirmReaderAction(
-        context,
-        s.artGalleryTitleSearch,
-        s.artGalleryTitleConsent(title),
-        action: s.search,
-        onRoute: (route) => _approval = route,
-      );
-      _approval = null;
-      if (!confirmed || !mounted || !allowed()) return;
     }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(

@@ -28,6 +28,8 @@ fn storage_replicas_must_serve_the_selected_archive_file() {
     for prefix in [
         "https://ia000123.us.archive.org/8",
         "https://ia999001.us.archive.org/17",
+        "https://dn000123.us.archive.org/4",
+        "https://dn999001.ca.archive.org/23",
     ] {
         let mut url = replica(prefix);
         assert!(super::archive_replica(&url, selected));
@@ -40,6 +42,14 @@ fn storage_replicas_must_serve_the_selected_archive_file() {
         "https://ia000123.us.archive.org:9000/8",
         "https://ia000123.us.archive.org.example.test/8",
         "https://ia00012a.us.archive.org/8",
+        "https://dn00012a.us.archive.org/8",
+        "https://dn000123.eu.archive.org/8",
+        "https://dn000123.ca.archive.org.example.test/8",
+        "https://dn000123.ca.archive.org:8443/8",
+        "https://ia000123.ca.archive.org/8",
+        "http://dn000123.us.archive.org/8",
+        "https://dn000123.us.archive.org/8/extra",
+        "https://dn123.ca.archive.org/8",
         "https://extra.ia000123.us.archive.org/8",
         "https://ia000123.us.archive.org/8/elsewhere",
     ] {

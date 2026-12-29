@@ -184,31 +184,14 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
         notify(context, context.l10n.sourceHubNoSearch);
         return;
       }
-      final selected = await sheet<List<Source>>(
-        context,
-        // A lifecycle clear can happen while the sheet covers this route.
-        ListenableBuilder(
-          listenable: _input,
-          builder: (_, _) => _SearchConsent(
-            query: _query,
-            sources: sources,
-            selected: _feeds.isEmpty
-                ? {
-                    for (final source in sources)
-                      if (!source.adult) source,
-                  }
-                : _feeds.keys.toSet(),
-            valid: () => current() && identical(entries, registry.entries),
-            changes: registry.changes,
-          ),
-        ),
-      );
-      if (!mounted ||
-          selected == null ||
-          selected.isEmpty ||
-          !current() ||
-          route?.isCurrent != true) {
-        return;
+      final selected = _feeds.isEmpty
+          ? [
+              for (final source in sources)
+                if (!source.adult) source,
+            ]
+          : sources.where(_feeds.containsKey).toList();
+      if (selected.isEmpty) {
+        selected.addAll(sources);
       }
       if (!identical(entries, registry.entries) ||
           selected.any(

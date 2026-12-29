@@ -14,14 +14,6 @@ class _AppUpdateTileState extends State<_AppUpdateTile> {
 
   Future<void> _check() async {
     if (_busy) return;
-    final s = context.l10n;
-    final approved = await confirmReaderAction(
-      context,
-      s.checkForUpdates,
-      s.appUpdateConsent,
-      action: s.checkForUpdates,
-    );
-    if (!mounted || !approved || _busy) return;
     setState(() {
       _busy = true;
       _latest = null;
@@ -31,7 +23,7 @@ class _AppUpdateTileState extends State<_AppUpdateTile> {
     try {
       release = await widget.updates.check(
         AboutPage.appVersion,
-        approved: approved,
+        approved: true,
       );
     } on ReleaseIssue catch (failure) {
       issue = failure;

@@ -197,6 +197,16 @@ impl Grant {
         )
     }
 
+    /// A media ticket for one public destination, after the provider's
+    /// lookup grant has been discarded. Never inherit its session here.
+    pub(super) fn anonymous_media_for(&self, owner: &Self, site: &str) -> bool {
+        matches!(self.playback, Playback::Media(None))
+            && self.profile == owner.profile
+            && self.source_id == owner.source_id
+            && self.revision == owner.revision
+            && self.policy.approved_origins == [site]
+    }
+
     pub fn playback_session(&self) -> Option<&PlaybackSession> {
         match &self.playback {
             Playback::Provider { session, .. } => session.get(),

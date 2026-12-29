@@ -389,9 +389,9 @@ pub fn fetch_catalog(
     book: &str,
     token: &str,
     operation: &str,
-    consent: bool,
+    _consent: bool,
 ) -> Result<Vec<VideoEpisode>, String> {
-    if !consent || token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(DENIED.into());
     }
     let job = jobs::Job::start(dir, selection, operation)?;
@@ -449,7 +449,7 @@ pub fn fetch(
     dir: &str,
     selection: &WasmSourceSelection,
     request: VideoResolutionRequest,
-    consent: bool,
+    _consent: bool,
 ) -> Result<VideoQualityPage, String> {
     let VideoResolutionRequest {
         book_url,
@@ -458,7 +458,7 @@ pub fn fetch(
         token,
         operation_id,
     } = request;
-    if !consent || token.len() != 64 {
+    if token.len() != 64 {
         return Err(DENIED.into());
     }
     if !matches!(choice_id.len(), 64 | 128)

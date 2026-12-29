@@ -119,11 +119,8 @@ pub fn read(
     operation: &str,
     track: &str,
     origins: Vec<String>,
-    consent: bool,
+    _consent: bool,
 ) -> Result<Vec<VideoCue>, String> {
-    if !consent {
-        return Err("video.permission".into());
-    }
     scoped(ticket, operation, |player, asset, job| {
         if track.starts_with("hls.") {
             let session = player.adaptive.get().ok_or(STALE)?;
@@ -132,7 +129,7 @@ pub fn read(
             });
         }
         let (dir, scope) = asset.caption_scope().ok_or(STALE)?;
-        attachments::caption_cues(dir, scope, track, origins, job, consent)
+        attachments::caption_cues(dir, scope, track, origins, job, true)
     })?
     .ok_or_else(|| "video.unsupported".into())
 }

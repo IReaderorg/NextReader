@@ -12,6 +12,8 @@ import 'package:omnira/features/video/presentation/video_player_page.dart';
 import 'package:omnira/features/video/presentation/video_surface_io.dart';
 import 'package:omnira/l10n/app_strings.dart';
 
+part 'video_player_fallback_cases.dart';
+
 PlaybackEdition _choice(
   String id,
   String host, {
@@ -87,6 +89,8 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  _fallbackCases();
+
   testWidgets(
     'adaptive playback never labels the peak as the current resolution',
     (tester) async {

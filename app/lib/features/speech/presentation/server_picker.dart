@@ -16,81 +16,9 @@ Future<bool> confirmSynthesis(
   bool sample = false,
   String? sampleText,
 }) async {
-  final labels = context.l10n;
-  final provider = server.kind.label(labels);
   final owner = SecurityScope.maybeOf(context);
-  final session = owner?.coverSession;
   final route = ModalRoute.of(context);
-  if (owner?.sealed == true || route?.isCurrent != true) return false;
-  final approved = await showDialog<bool>(
-    context: context,
-    builder: (context) =>
-        sample &&
-            (owner?.sealed == true ||
-                owner?.coverSession != session ||
-                !identical(owner, SecurityScope.maybeOf(context)))
-        ? AlertDialog(
-            content: Text(context.l10n.speechMoved),
-            actions: const [CloseButton()],
-          )
-        : AlertDialog(
-            scrollable: true,
-            title: Text(
-              sample
-                  ? labels.speechConfirmProbe(provider)
-                  : labels.speechConfirmPlay(provider),
-            ),
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text(
-                    server.address,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                for (final detail in [
-                  if (server.kind == ServerKind.openai) server.model,
-                  if (server.kind == ServerKind.gradio) server.apiName,
-                  if (server.kind != ServerKind.gradio) server.speaker,
-                ])
-                  if (detail.isNotEmpty)
-                    Text(detail, textDirection: TextDirection.ltr),
-                const SizedBox(height: Space.md),
-                if (sample && sampleText != null) ...[
-                  Text(
-                    sampleText,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: Space.md),
-                ],
-                Text(
-                  sample ? labels.speechShareSample : labels.speechShareBook,
-                ),
-                if (server.kind == ServerKind.openai &&
-                    server.address.startsWith('https://'))
-                  Text(labels.listeningKeyUse),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(labels.cancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(sample ? labels.test : labels.play),
-              ),
-            ],
-          ),
-  );
-  return approved == true &&
-      context.mounted &&
-      route?.isCurrent == true &&
-      owner?.sealed != true &&
-      owner?.coverSession == session;
+  return context.mounted && owner?.sealed != true && route?.isCurrent == true;
 }
 
 /// A null entry is the device voice. Keep it and the reviewed selections

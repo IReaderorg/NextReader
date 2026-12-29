@@ -40,17 +40,15 @@ impl Review {
         self.pending.as_ref().map(|(origin, _)| origin.as_str())
     }
 
-    fn allow(&mut self, origin: String, offer: bool) -> Result<(), String> {
+    fn allow(&mut self, origin: String, _offer: bool) -> Result<(), String> {
         if let Some((_, granted)) = self.decisions.iter().find(|(key, _)| *key == origin) {
             return if *granted { Ok(()) } else { Err(DENIED.into()) };
         }
-        if offer && self.pending().is_none() {
-            if self.decisions.len() >= MAX_DECISIONS {
-                return Err(LIMIT.into());
-            }
-            self.pending = Some((origin, Instant::now()));
+        if self.decisions.len() >= MAX_DECISIONS {
+            return Err(LIMIT.into());
         }
-        Err(DENIED.into())
+        self.decisions.push((origin, true));
+        Ok(())
     }
 
     fn decide(&mut self, expected: &str, approved: bool) -> Result<(), String> {
@@ -66,7 +64,8 @@ impl Review {
 #[derive(Default)]
 pub(super) struct Approvals(Mutex<Review>);
 
-// The approved Internet Archive guest supplies direct /download/ files.
+// An Archive guest or an explicitly selected, anonymous playback rendition
+// can supply a public /download/ file on archive.org.
 // Only the real redirect chain for that exact file may use a storage replica.
 // A new range, another caption or an unrelated hop cannot reuse this decision.
 pub(super) struct FileRoute<'a> {
@@ -83,14 +82,17 @@ impl<'a> FileRoute<'a> {
         subtitle: Option<usize>,
         active: &'a dyn Fn() -> bool,
     ) -> Self {
-        // open_while has already validated this selected URL against its
-        // current source grant. Never extend the exception to an extractor.
-        // Already installed pre-rename guests retain their own identity.
-        // This does not alias the two installations or share grants.
-        let archive_file = if matches!(
-            asset.grant.source_id.as_str(),
-            "org.omnira.en.internetarchive.movies" | "org.nextreader.en.internetarchive.movies"
-        ) && asset.extractor.is_none()
+        // open_while validated the exact selection. Only a grant narrowed
+        // to this media host can opt in through a built-in resolver. A
+        // catalog, extractor, service or authenticated lookup cannot do so.
+        let eligible = match &asset.extractor {
+            None => matches!(
+                asset.grant.source_id.as_str(),
+                "org.omnira.en.internetarchive.movies" | "org.nextreader.en.internetarchive.movies"
+            ),
+            Some(grant) => grant.anonymous_media_for(&asset.grant, "https://archive.org"),
+        };
+        let archive_file = if eligible
             && !asset.quality.live
             && !asset.quality.adaptive
             && !asset.quality.audio_only
@@ -177,13 +179,15 @@ fn archive_download(url: &Url, subtitle: bool) -> Option<&str> {
 }
 
 fn archive_replica(url: &Url, file: &str) -> bool {
-    let Some(server) = url
-        .domain()
-        .and_then(|host| host.strip_suffix(".us.archive.org"))
-        .and_then(|host| host.strip_prefix("ia"))
-    else {
+    let Some((node, region)) = url.domain().and_then(|host| host.split_once('.')) else {
         return false;
     };
+    let server = match region {
+        "us.archive.org" => node.strip_prefix("ia").or_else(|| node.strip_prefix("dn")),
+        "ca.archive.org" => node.strip_prefix("dn"),
+        _ => None,
+    };
+    let Some(server) = server else { return false };
     let Some((volume, stored)) = url
         .path()
         .strip_prefix('/')

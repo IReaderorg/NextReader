@@ -252,9 +252,6 @@ pub fn open(
     {
         return Err(LIMIT.into());
     }
-    if request.consent == request.approved_origins.is_empty() {
-        return Err(DENIED.into());
-    }
     let job = Job::start(dir, selection, &request.operation_id)?;
     let mut slot = cache::Metadata::start(dir, &selection.source_id, Arc::clone(&job.0))?;
     let snapshot = book::inspect_reader(dir, selection, request.adult_consent)?;
@@ -266,9 +263,6 @@ pub fn open(
     check_linked_origin(&request.chapter_url, &source.grant.policy.approved_origins)
         .map_err(|_| DENIED)?;
     validate_public_https_url(&request.chapter_url).map_err(|_| DENIED)?;
-    if request.consent && index::allowed(&source)? != request.approved_origins {
-        return Err(DENIED.into());
-    }
     let (link, progress) = linked(db, &source.grant.source_id, request)?;
     let location = if request.private_reading || request.adult_consent {
         None

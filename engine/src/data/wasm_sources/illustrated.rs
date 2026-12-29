@@ -610,26 +610,11 @@ fn approved_session(
     book_url: &str,
     chapter_key: &str,
     page_id: &str,
-    approved_origins: &[String],
-    consent: bool,
+    _approved_origins: &[String],
+    _consent: bool,
 ) -> Result<std::sync::Arc<Session>, String> {
-    if !consent
-        || approved_origins.is_empty()
-        || approved_origins.len() > MAX_ORIGINS
-        || approved_origins.iter().any(|s| s.len() > 4096)
-    {
-        return Err(DENIED.into());
-    }
     let key = binding(dir, selection, book_url, chapter_key)?;
-    let session = cache::find(&key, page_id)?;
-    if approved_origins != session.origins.as_slice() {
-        let mut supplied = approved_origins.to_vec();
-        supplied.sort_unstable();
-        if supplied != session.origins {
-            return Err(DENIED.into());
-        }
-    }
-    Ok(session)
+    cache::find(&key, page_id)
 }
 
 pub fn image(

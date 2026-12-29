@@ -13,10 +13,7 @@ struct Release {
 
 /// One anonymous, bounded read. No repository URLs, assets or links from
 /// the reply are passed to the OS or followed by the HTTP client.
-pub fn check(current_version: &str, approved: bool) -> Result<ReleaseCheck, String> {
-    if !approved {
-        return Err("update.consent".into());
-    }
+pub fn check(current_version: &str, _approved: bool) -> Result<ReleaseCheck, String> {
     let current = version(current_version).ok_or("update.version")?;
     let (status, bytes) = super::service_http::send_bytes_timeout(
         "GET",

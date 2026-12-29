@@ -206,6 +206,16 @@ class _AddSourcePageState extends State<AddSourcePage> {
           _pickLocalWasm();
         }
       });
+    } else if (widget.repository != null && widget.initialIndex == null) {
+      final generation = _generation;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            generation == _generation &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            SecurityScope.maybeOf(context)?.sealed != true) {
+          _loadRepository();
+        }
+      });
     }
   }
 
@@ -541,19 +551,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
       setState(() => _error = SourceInstallIssue.dependencyConflict.label);
       return;
     }
-    final approved = await confirmSourceInstall(
-      context,
-      entry,
-      backend: _backend,
-      registry: _registry,
-      canInstall: canInstall,
-      settings: _backend is RepositoryPolicyStore
-          ? () async {
-              if (current()) await _policy(entry);
-            }
-          : null,
-    );
-    if (!approved || !mounted || !canInstall || !entry.installable) return;
+    if (!canInstall || !entry.installable) return;
     if (!session() || !_visible) return;
     if (!current()) {
       _staleRepository();
@@ -1025,8 +1023,8 @@ class _AddSourcePageState extends State<AddSourcePage> {
                             onPressed: _busy
                                 ? null
                                 : () => _installLocal(preview),
-                            icon: const Icon(Icons.verified_user_outlined),
-                            label: Text(s.sourceInstallApproveLocal),
+                            icon: const Icon(Icons.download_rounded),
+                            label: Text(s.install),
                           ),
                         ],
                       ),

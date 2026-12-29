@@ -521,7 +521,6 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
     MediaFile? resume, {
     bool redirected = false,
   }) async {
-    final s = context.l10n;
     final lease = widget.current;
     final title = widget.title;
     final episode = widget.episode;
@@ -546,25 +545,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
         widget.episode == episode &&
         widget.hasTimeline == timeline &&
         _matching?.id == resume?.id;
-    final action = resume == null
-        ? s.download
-        : resume.state == FileState.failed
-        ? s.retry
-        : s.resume;
-    final consent = timeline
-        ? s.offlineCaptionTimelineConsent(host)
-        : s.videoOfflineConsent(host);
-    final selection = resume == null
-        ? [title, ?_episodeContext(s, title, episode)].join(' · ')
-        : _identity(s, resume);
-    final approved = await confirmReaderAction(
-      context,
-      resume == null ? s.videoSaveOffline : action,
-      '$selection\n\n$consent',
-      action: action,
-      onRoute: (route) => _review = route,
-    );
-    if (!approved || !unchanged()) return;
+    if (!unchanged()) return;
     _saveFailed = false;
     final downloads = mediaDownloads;
     // Resuming must retain the original edition and file identity.
@@ -716,25 +697,6 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
     if (selection == null || !mounted || !local()) return;
     bool unchanged() => local() && provider();
     if (!unchanged()) {
-      notify(context, context.l10n.offlineTrackChanged);
-      return;
-    }
-    final s = context.l10n;
-    final label = _trackLabel(s, selection.key, selection.value);
-    final media = _identity(s, item);
-    final approved = await confirmReaderAction(
-      context,
-      previous == null ? s.offlineCaptionDownload : s.offlineCaptionReplace,
-      previous == null
-          ? s.offlineCaptionConsent(label, host, media)
-          : saved == null
-          ? s.offlineCaptionReplaceConsent(previous, label, host, media)
-          : s.offlineTrackReplaceConsent(previous, label, host, media),
-      action: previous == null ? s.download : s.offlineCaptionReplace,
-      onRoute: observe,
-    );
-    if (!approved || !mounted || !local()) return;
-    if (!provider()) {
       notify(context, context.l10n.offlineTrackChanged);
       return;
     }

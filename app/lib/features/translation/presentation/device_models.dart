@@ -23,7 +23,7 @@ class _DeviceModelsState extends State<_DeviceModels>
       <(bool, String, String), Future<DeviceModelState>>{};
   bool _pending = false;
   bool _downloading = false;
-  bool _confirming = false;
+  final bool _confirming = false;
   Future<List<String>?>? _installed;
   bool _expanded = false;
   bool _removing = false;
@@ -139,29 +139,7 @@ class _DeviceModelsState extends State<_DeviceModels>
     }
     final pair = _pair;
     final request = ++_revision;
-    final s = context.l10n;
-    final action = widget.nano ? s.deviceNanoDownload : s.deviceDownload;
-    if (download) {
-      setState(() => _confirming = true);
-      try {
-        final approved = await confirmReaderAction(
-          context,
-          action,
-          widget.nano ? s.deviceNanoConsent : s.deviceConsent(pair.$1, pair.$2),
-          action: action,
-        );
-        if (!approved ||
-            !mounted ||
-            request != _revision ||
-            pair != _pair ||
-            !DeviceTranslation.supported ||
-            ModalRoute.isCurrentOf(context) != true) {
-          return;
-        }
-      } finally {
-        if (mounted) setState(() => _confirming = false);
-      }
-    }
+    if (download && !DeviceTranslation.supported) return;
     final key = _key;
     final active = _downloads[key];
     setState(() {

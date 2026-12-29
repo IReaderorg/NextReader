@@ -389,14 +389,6 @@ class _ScreenshotsState extends State<_Screenshots> {
     bool active() => mounted && widget.active();
     if (_loading || !active()) return;
     final release = widget.release;
-    final s = context.l10n;
-    final approved = await confirmReaderAction(
-      context,
-      s.repoReleaseScreenshot,
-      [s.repoReleaseScreenshotHint, release.repository.origin].join('\n'),
-      action: s.approve,
-    );
-    if (!approved || !active()) return;
     setState(() {
       _error = null;
       _image = null;

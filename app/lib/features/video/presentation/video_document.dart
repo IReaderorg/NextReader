@@ -56,6 +56,13 @@ String playerDocument(
   final speed = escape(s.speed);
   final backward = escape(s.videoRewind);
   final forward = escape(s.videoForward);
+  final brightnessLabel = escape(s.brightness);
+  final volumeLabel = escape(s.playerVolume);
+  final lockLabel = escape(s.chapterFilterLocked);
+  final unlockLabel = escape(s.unlockApp);
+  final fitContain = escape(s.readingFlowFitPage);
+  final fitCover = escape(s.readingFlowFitWidth);
+  final fitFill = escape(s.readingFlowFitHeight);
   final repeat = !local || live || !seekable
       ? ''
       : '''
@@ -102,31 +109,45 @@ String playerDocument(
   --on-tonal:${color(scheme.onSecondaryContainer)};
   --alert:${color(scheme.errorContainer)};
   --on-alert:${color(scheme.onErrorContainer)};
-  font: ${size}px/1.45 system-ui, sans-serif;
-  background:var(--bg);color:var(--fg);
+  --hud-fg:#ffffff;
+  --hud-muted:rgba(255,255,255,.76);
+  --hud-glass:rgba(16,18,24,.64);
+  --hud-glass-hover:rgba(255,255,255,.18);
+  --hud-ring:rgba(255,255,255,.14);
+  --bright:1;
+  font: ${size}px/1.45 system-ui, -apple-system, sans-serif;
+  background:#000;color:var(--hud-fg);
 }
 * {box-sizing:border-box}
 [hidden] {display:none!important}
-body {margin:0;display:flex;flex-direction:column;height:100vh;height:100dvh}
-button,select {
-  color:var(--fg);background:var(--container);border:0;
-  padding:0 16px;min-height:48px;min-width:48px;
-  border-radius:28px;touch-action:manipulation;cursor:pointer;
-  font:inherit;font-size:.9rem;font-weight:550;
+body {
+  margin:0;position:relative;display:flex;flex-direction:column;
+  height:100vh;height:100dvh;overflow:hidden;background:#000;
+  user-select:none;-webkit-user-select:none
 }
+button,select {
+  color:var(--hud-fg);background:var(--hud-glass);border:1px solid var(--hud-ring);
+  padding:0 14px;min-height:42px;min-width:42px;
+  border-radius:999px;touch-action:manipulation;cursor:pointer;
+  font:inherit;font-size:.84rem;font-weight:600;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+select option {background:#161922;color:#fff}
 button:focus-visible,select:focus-visible,video:focus-visible,input:focus-visible {
   outline:3px solid var(--primary);outline-offset:2px
 }
-button:hover,select:hover {background:var(--tonal);color:var(--on-tonal)}
-button:disabled {opacity:.4;cursor:default}
-button:active {opacity:.78}
-button {display:inline-flex;align-items:center;justify-content:center;gap:8px}
-button.primary {background:var(--primary);color:var(--on-primary);padding:10px 24px}
-button.icon {padding:0;width:48px;flex-shrink:0}
-svg {fill:currentColor;flex-shrink:0;width:24px;height:24px}
+button:hover,select:hover {background:var(--hud-glass-hover);border-color:rgba(255,255,255,.26)}
+button:disabled,select:disabled {opacity:.4;cursor:default}
+button:active {opacity:.82}
+button {display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button.primary {background:var(--primary);color:var(--on-primary);border-color:transparent;padding:10px 24px}
+button.primary:hover {filter:brightness(1.08);background:var(--primary);color:var(--on-primary)}
+button.icon {padding:0;width:42px;height:42px;flex-shrink:0}
+svg {fill:currentColor;flex-shrink:0;width:22px;height:22px}
 #choose {
   display:grid;place-items:center;flex:1;overflow:auto;padding:20px;text-align:center;
-  background:radial-gradient(ellipse at 50% 44%,var(--container),var(--bg) 70%)
+  background:radial-gradient(ellipse at 50% 42%,var(--container),var(--bg) 72%);
+  color:var(--fg)
 }
 #choose section {max-width:420px;min-width:0;overflow-wrap:anywhere}
 #choose figure {
@@ -142,139 +163,239 @@ figure svg {width:56px;height:56px;color:var(--primary)}
 h1 {font-size:clamp(1.5rem,4vw,2rem);font-weight:650;letter-spacing:-.025em;line-height:1.18;margin:0;text-wrap:balance}
 p {color:var(--detail);font-size:.94rem;margin:12px auto 26px;line-height:1.55;text-wrap:pretty}
 #open {min-height:54px;padding-inline:28px;font-size:1rem}
-#stage {display:flex;flex:1;min-height:72px;position:relative;background:black}
-video {width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
-video:not([controls]) {touch-action:pan-y pinch-zoom}
-#skipSection {
-  position:absolute;top:10px;inset-inline-end:12px;max-width:calc(100% - 24px);
-  top:max(10px,env(safe-area-inset-top));
-  background:var(--tonal);color:var(--on-tonal);padding:0 16px;
+#stage {
+  position:relative;display:flex;flex:1;min-height:72px;width:100%;height:100%;
+  background:#000;overflow:hidden
 }
+video {
+  width:100%;height:100%;position:absolute;inset:0;object-fit:contain;
+  filter:brightness(var(--bright));transition:filter 90ms linear
+}
+video[data-fit="cover"] {object-fit:cover}
+video[data-fit="fill"] {object-fit:fill}
+video:not([controls]) {touch-action:none}
+#skipSection {
+  position:absolute;bottom:118px;inset-inline-end:16px;max-width:calc(100% - 32px);z-index:8;
+  background:rgba(16,18,24,.78);color:#fff;border:1px solid color-mix(in srgb,var(--primary) 65%,rgba(255,255,255,.22));
+  padding:0 16px;min-height:42px;box-shadow:0 8px 24px rgba(0,0,0,.45)
+}
+body.hud-hidden #skipSection {bottom:22px}
 #skipSection span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @media (max-height:240px) {#skipSection {display:none}}
 #seekPreview {
-  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
-  background:var(--tonal);color:var(--on-tonal);border-radius:24px;
-  padding:10px 18px;font-variant-numeric:tabular-nums;pointer-events:none
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:12;
+  background:rgba(12,14,20,.82);color:#fff;border:1px solid rgba(255,255,255,.16);
+  border-radius:999px;padding:10px 20px;font-size:1.05rem;font-weight:700;
+  font-variant-numeric:tabular-nums;pointer-events:none;letter-spacing:.01em;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:0 10px 30px rgba(0,0,0,.5)
 }
 #seekPreview[data-side] {
-  padding:8px 12px;font-weight:600;white-space:nowrap;
-  transform:translateY(-50%);left:auto
+  padding:12px 18px;font-size:.98rem;font-weight:700;white-space:nowrap;
+  transform:translateY(-50%);left:auto;border-radius:28px
 }
-#seekPreview[data-side=left] {left:6%}
-#seekPreview[data-side=right] {right:6%}
+#seekPreview[data-side=left] {left:7%}
+#seekPreview[data-side=right] {right:7%}
+#meterOsd {
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:12;
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+  background:rgba(12,14,20,.82);color:#fff;border:1px solid rgba(255,255,255,.16);
+  border-radius:26px;padding:14px 16px;min-width:64px;pointer-events:none;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:0 10px 30px rgba(0,0,0,.5)
+}
+#meterOsd[data-side=left] {left:18%}
+#meterOsd[data-side=right] {left:82%}
+#meterTrack {
+  width:6px;height:108px;border-radius:99px;background:rgba(255,255,255,.22);
+  overflow:hidden;display:flex;align-items:flex-end
+}
+#meterFill {
+  width:100%;height:50%;border-radius:99px;background:var(--primary);
+  transition:height 60ms linear
+}
+#meterValue {font-size:.82rem;font-weight:700;font-variant-numeric:tabular-nums}
+#modeToast {
+  position:absolute;top:18%;left:50%;transform:translateX(-50%);z-index:12;
+  background:rgba(12,14,20,.82);color:#fff;border:1px solid rgba(255,255,255,.16);
+  border-radius:999px;padding:8px 18px;font-size:.88rem;font-weight:650;pointer-events:none;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:0 8px 24px rgba(0,0,0,.45)
+}
+#unlockPill {
+  position:absolute;top:max(18px,env(safe-area-inset-top));inset-inline-start:18px;z-index:16;
+  background:rgba(12,14,20,.78);color:#fff;border:1px solid rgba(255,255,255,.24);
+  padding:0 16px;min-height:44px;box-shadow:0 8px 24px rgba(0,0,0,.5)
+}
+#centerHud {
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  gap:28px;pointer-events:none;z-index:6;
+  transition:opacity 200ms cubic-bezier(.2,.8,.2,1),transform 200ms cubic-bezier(.2,.8,.2,1)
+}
+#centerHud button {pointer-events:auto}
+#centerHud #back,#centerHud #forward {
+  width:54px;height:54px;border-radius:50%;
+  background:rgba(16,18,24,.62);border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 8px 24px rgba(0,0,0,.42)
+}
+#centerHud #back svg,#centerHud #forward svg {width:26px;height:26px}
+#centerHud #toggle {
+  width:68px;height:68px;border-radius:50%;
+  background:var(--primary);color:var(--on-primary);border:0;
+  box-shadow:0 12px 32px color-mix(in srgb,var(--primary) 42%,rgba(0,0,0,.6))
+}
+#centerHud #toggle svg {width:34px;height:34px}
+body.hud-hidden #centerHud,body.mx-locked #centerHud {
+  opacity:0;pointer-events:none;transform:scale(.94)
+}
+body.hud-hidden #centerHud button,body.mx-locked #centerHud button {pointer-events:none}
+body.mx-locked #tools,body.hud-hidden #tools {
+  opacity:0;pointer-events:none;transform:translateY(14px)
+}
 video::cue {font-family:system-ui,sans-serif;background:rgba(0,0,0,.76);color:white}
 $cueRules
 #tools {
-  background:var(--surface-low);border-top:1px solid var(--tray-border);
-  flex:none;max-height:max(116px,44vh);overflow:auto;overscroll-behavior:contain
+  position:absolute;inset-inline:0;bottom:0;z-index:9;
+  background:linear-gradient(0deg,rgba(0,0,0,.92) 0%,rgba(0,0,0,.64) 64%,transparent 100%);
+  padding-top:26px;padding-bottom:env(safe-area-inset-bottom);
+  max-height:min(340px,62vh);overflow:auto;overscroll-behavior:contain;
+  transition:opacity 200ms cubic-bezier(.2,.8,.2,1),transform 200ms cubic-bezier(.2,.8,.2,1)
 }
 nav {
-  max-width:960px;margin:auto;padding:10px 16px 12px;
-  display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap
+  max-width:1120px;margin:auto;padding:0 16px 12px;
+  display:flex;flex-direction:column;gap:8px
 }
 #timeline {
-  flex:1 0 100%;display:flex;align-items:center;gap:12px;min-width:0;min-height:48px;
-  background:var(--container);border:1px solid var(--tray-border);
-  border-radius:18px;padding:0 14px
+  width:100%;display:flex;align-items:center;gap:12px;min-width:0;min-height:36px;
+  padding:0 4px
 }
-#rendition {max-width:100%;font-size:.8rem;color:var(--detail);overflow-wrap:anywhere;text-align:center}
-#episodeAction {flex:1 0 100%;min-width:0;text-align:center}
-#nextEpisode {max-width:100%;padding:8px 18px}
+#utilityRow {
+  width:100%;display:flex;align-items:center;justify-content:space-between;
+  gap:8px;flex-wrap:wrap
+}
+#transport,#controls {
+  display:flex;align-items:center;gap:6px;max-width:100%;flex-wrap:wrap
+}
+#controls:not(:has(> :not([hidden]))) {display:none}
+#rendition {
+  max-width:100%;font-size:.76rem;color:var(--hud-muted);overflow-wrap:anywhere;
+  background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.12);
+  border-radius:999px;padding:4px 10px;line-height:1.2
+}
+#episodeAction {width:100%;min-width:0;text-align:center;margin-bottom:4px}
+#nextEpisode {max-width:100%;padding:8px 20px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 #nextEpisode span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#time,#end {font-size:.82rem;font-variant-numeric:tabular-nums;color:var(--detail);font-weight:600}
-#time {color:var(--primary)}
-#live::before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-inline-end:6px}
+#time,#end {
+  font-size:.82rem;font-variant-numeric:tabular-nums;color:var(--hud-muted);
+  font-weight:650;text-shadow:0 1px 3px rgba(0,0,0,.8)
+}
+#time {color:#fff}
+#live::before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff4d4f;margin-inline-end:6px}
 #time,#end,#live {flex:none}
-#live {color:var(--primary);font-weight:600;margin-inline:auto}
-input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primary);cursor:pointer}
+#live {color:#fff;font-weight:700;font-size:.8rem;letter-spacing:.03em;margin-inline:auto;
+  background:rgba(255,77,79,.22);border:1px solid rgba(255,77,79,.5);padding:3px 10px;border-radius:999px}
+input[type=range] {margin:0;min-width:48px;height:36px;accent-color:var(--primary);cursor:pointer}
 #position {flex:1;width:0}
 @media (forced-colors:none) {
   #position {
-    appearance:none;--played:0%;background:transparent
+    appearance:none;--played:0%;--buffered:0%;background:transparent
   }
   #position::-webkit-slider-runnable-track {
-    height:8px;border-radius:99px;
-    background:linear-gradient(to right,var(--primary) var(--played),var(--raised) var(--played))
+    height:5px;border-radius:99px;
+    background:linear-gradient(to right,
+      var(--primary) 0%,var(--primary) var(--played),
+      rgba(255,255,255,.42) var(--played),rgba(255,255,255,.42) var(--buffered),
+      rgba(255,255,255,.22) var(--buffered),rgba(255,255,255,.22) 100%);
+    transition:height 120ms ease-out
   }
-  #position::-moz-range-track {height:8px;border-radius:99px;background:var(--raised)}
-  #position::-moz-range-progress {height:8px;border-radius:99px;background:var(--primary)}
+  #position:hover::-webkit-slider-runnable-track,#position:active::-webkit-slider-runnable-track {height:7px}
+  #position::-moz-range-track {height:5px;border-radius:99px;background:rgba(255,255,255,.24)}
+  #position::-moz-range-progress {height:5px;border-radius:99px;background:var(--primary)}
   #position::-webkit-slider-thumb {
-    appearance:none;width:18px;height:18px;margin-top:-5px;border-radius:50%;
-    background:var(--primary);border:0
+    appearance:none;width:15px;height:15px;margin-top:-5px;border-radius:50%;
+    background:#fff;border:2.5px solid var(--primary);
+    box-shadow:0 0 0 3px rgba(0,0,0,.35);transition:transform 120ms ease-out
   }
-  #position::-moz-range-thumb {width:18px;height:18px;border:0;border-radius:50%;background:var(--primary)}
+  #position:hover::-webkit-slider-thumb,#position:active::-webkit-slider-thumb {transform:scale(1.22)}
+  #position::-moz-range-thumb {
+    width:15px;height:15px;border-radius:50%;background:#fff;border:2.5px solid var(--primary)
+  }
+  #volume {appearance:none;background:transparent;height:32px}
+  #volume::-webkit-slider-runnable-track {height:4px;border-radius:99px;background:rgba(255,255,255,.28)}
+  #volume::-webkit-slider-thumb {
+    appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;background:#fff;border:0
+  }
 }
-#transport,#controls {
-  display:flex;align-items:center;justify-content:center;gap:6px;max-width:100%;flex-wrap:wrap;
-  background:var(--container);border:1px solid var(--tray-border);
-  border-radius:18px;padding:4px 8px
+#controls button[aria-pressed=true],#transport button[aria-pressed=true] {
+  background:color-mix(in srgb,var(--primary) 30%,rgba(16,18,24,.78));
+  border-color:color-mix(in srgb,var(--primary) 75%,white);
+  color:#fff
 }
-#controls:not(:has(> :not([hidden]))) {display:none}
-#transport button {background:transparent;border-radius:14px}
-#transport button:hover {background:var(--tonal);color:var(--on-tonal)}
-#transport #toggle {background:var(--primary);color:var(--on-primary);border-radius:50%;width:52px;height:52px}
-#toggle svg {width:28px;height:28px}
-#transport #back,#transport #forward {background:var(--surface-high);color:var(--fg);border-radius:14px}
-#controls select,#controls button {background:var(--surface-high);border-radius:14px}
-#controls select {font-variant-numeric:tabular-nums}
-#controls button:hover,#controls select:hover,#transport #back:hover,#transport #forward:hover {
-  background:var(--tonal);color:var(--on-tonal)
-}
+#controls select {font-variant-numeric:tabular-nums;max-width:min(34vw,12rem);text-overflow:ellipsis;padding:0 12px}
+#controls #speed {max-width:min(36vw,7rem)}
 @media (prefers-reduced-motion:no-preference) {
-  button {transition:transform 110ms ease-out,background-color 140ms ease-out}
-  button:enabled:active {transform:scale(.96)}
+  button {transition:transform 110ms ease-out,background-color 140ms ease-out,border-color 140ms ease-out}
+  button:enabled:active {transform:scale(.95)}
 }
-#volume {width:84px}
-#controls button[aria-pressed=true] {background:var(--tonal);color:var(--on-tonal)}
-#controls select {max-width:min(36vw,14rem);text-overflow:ellipsis}
-#controls #speed {max-width:min(40vw,9rem)}
-#repeatTools {display:flex;align-items:center;justify-content:center;max-width:100%;gap:4px;flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce) {
+  #centerHud,#tools,video {transition:none}
+}
+#volume {width:76px}
+#repeatTools {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 #markPoint {padding:0 12px}
-#repeatStatus {font-size:.85rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:center}
+#repeatStatus {font-size:.8rem;color:var(--hud-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #repeatStatus:empty {display:none}
-#speedNotice {flex-basis:100%;text-align:center;overflow-wrap:anywhere;color:var(--detail)}
-#controls select:disabled {opacity:.5;cursor:default}
+#speedNotice {flex-basis:100%;text-align:center;overflow-wrap:anywhere;color:var(--hud-muted);font-size:.8rem}
 #files {
-  display:flex;align-items:center;gap:6px;max-width:100%;flex:1 1 270px;min-width:0;
-  background:var(--container);border:1px solid var(--tray-border);
-  border-radius:18px;padding:4px 6px
+  display:flex;align-items:center;gap:6px;width:100%;min-width:0;
+  background:rgba(16,18,24,.72);border:1px solid var(--hud-ring);
+  border-radius:16px;padding:4px 6px;backdrop-filter:blur(12px)
 }
-#queueToggle {flex:1;min-width:0;padding:0 12px;background:var(--surface-high);border-radius:14px}
+#queueToggle {flex:1;min-width:0;padding:0 12px;background:rgba(255,255,255,.08);border:0;border-radius:12px}
 #queueCount {font-variant-numeric:tabular-nums;color:var(--primary)}
-#queueToggle[aria-expanded=true] {background:var(--accent);color:var(--on-accent)}
-#fileName {font-weight:600;font-size:.9rem}
+#queueToggle[aria-expanded=true] {background:var(--primary);color:var(--on-primary)}
+#queueToggle[aria-expanded=true] #queueCount {color:var(--on-primary)}
+#fileName {font-weight:600;font-size:.86rem;color:#fff}
 #fileName,#queueName {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
 #queuePanel {
-  display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:680px;margin:0 auto 10px;
-  padding:10px 12px;background:var(--container);border:1px solid var(--tray-border);border-radius:18px
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:680px;margin:0 auto 12px;
+  padding:12px 14px;background:rgba(16,18,24,.92);border:1px solid var(--hud-ring);
+  border-radius:18px;backdrop-filter:blur(16px);color:#fff
 }
-#queueInfo {flex:1;min-width:0;font-size:.88rem;overflow-wrap:anywhere}
-#queueInfo div:last-child {color:var(--detail)}
+#queueInfo {flex:1;min-width:0;font-size:.86rem;overflow-wrap:anywhere}
+#queueInfo div:last-child {color:var(--hud-muted)}
 #queueSearch,#queue {flex:1 1 240px;min-width:0;max-width:100%;text-overflow:ellipsis}
-#queueSearch {font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--edge);
-  padding:0 12px;min-height:48px;border-radius:14px}
+#queueSearch {
+  font:inherit;color:#fff;background:rgba(255,255,255,.08);border:1px solid var(--hud-ring);
+  padding:0 12px;min-height:42px;border-radius:12px
+}
 #queueActions {flex-basis:100%;display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-#notice {padding:12px 16px;max-height:30vh;overflow:auto;background:var(--alert);color:var(--on-alert);text-align:center}
-#notice button {margin-inline-start:8px}
+#notice {
+  position:absolute;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:14;
+  max-width:min(92vw,520px);padding:10px 16px;border-radius:16px;
+  background:var(--alert);color:var(--on-alert);text-align:center;
+  box-shadow:0 10px 30px rgba(0,0,0,.55)
+}
+#notice button {
+  margin-inline-start:8px;background:var(--on-alert);color:var(--alert);border:0;min-height:36px
+}
 @media (max-width:650px) {
-  #files {flex-basis:100%}
-  #tools nav {padding:8px 10px 10px;gap:6px}
-  #timeline {gap:8px;padding:0 10px}
+  nav {padding:0 10px 10px;gap:6px}
+  #timeline {gap:8px}
   #volume {display:none}
-  #transport,#controls {gap:4px;padding:4px 6px}
-  #transport {flex:1 0 100%}
-  #controls {flex:1 0 100%}
+  #centerHud {gap:18px}
+  #centerHud #toggle {width:60px;height:60px}
+  #centerHud #back,#centerHud #forward {width:48px;height:48px}
   #controls select {padding:0 10px}
 }
 @media (max-height:390px) {
   #choose figure {display:none}
-  nav {padding:6px 8px 6px;gap:4px}
-  #files {flex-basis:180px}
+  #centerHud {gap:22px}
+  #centerHud #toggle {width:54px;height:54px}
+  #centerHud #back,#centerHud #forward {width:44px;height:44px}
+  nav {padding:0 10px 8px;gap:4px}
 }
 @media (max-width:360px),(max-height:480px) {
-  #transport #toggle {width:48px;height:48px}
-  #transport {gap:2px}
   #volume {display:none}
 }
 </style>
@@ -301,7 +422,29 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
 <main id="stage" ${local ? 'hidden' : ''}>
   <video id="video" aria-label="$title" controls tabindex="0" playsinline preload="metadata"
     controlslist="nodownload noremoteplayback" disablepictureinpicture></video>
+  <div id="centerHud" dir="ltr">
+    <button id="back" class="icon" aria-label="$backward" title="$backward" aria-keyshortcuts="ArrowLeft j">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3 6 7l5 4V8h2a6 6 0 1 1-6 6H5a8 8 0 1 0 8-8h-2z"/><text x="9" y="17" font-size="7" font-weight="bold">10</text></svg>
+    </button>
+    <button id="toggle" class="icon" aria-label="${escape(s.play)}"
+      data-play="${escape(s.play)}" data-pause="${escape(s.pause)}" data-replay="${escape(s.videoReplay)}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4v16l13-8z"/></svg>
+    </button>
+    <button id="forward" class="icon" aria-label="$forward" title="$forward" aria-keyshortcuts="ArrowRight l">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 3 5 4-5 4V8h-2a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8h2z"/><text x="7" y="17" font-size="7" font-weight="bold">10</text></svg>
+    </button>
+  </div>
   <span id="seekPreview" dir="ltr" hidden aria-hidden="true"></span>
+  <div id="meterOsd" hidden aria-hidden="true" data-brightness="$brightnessLabel" data-volume="$volumeLabel">
+    <svg id="meterIcon" viewBox="0 0 24 24"><path id="meterPath" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
+    <div id="meterTrack"><div id="meterFill"></div></div>
+    <span id="meterValue">100%</span>
+  </div>
+  <span id="modeToast" hidden aria-live="polite"></span>
+  <button type="button" id="unlockPill" hidden aria-label="$unlockLabel" title="$unlockLabel">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9V6zm3 11a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>
+    <span>$unlockLabel</span>
+  </button>
   <button type="button" id="skipSection" hidden data-intro="${escape(s.listeningSkipIntro)}"
     data-recap="${escape(s.listeningSkipRecap)}" data-outro="${escape(s.listeningSkipOutro)}">
     <span></span>
@@ -328,49 +471,49 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
     <span id="end" aria-hidden="true">00:00</span>
     <span id="live" hidden dir="auto">${escape(s.videoLive)}</span>
   </div>
-  <div id="transport" dir="ltr">
-    <button id="mute" class="icon" aria-label="${escape(s.playerMute)}"
-      data-on="${escape(s.playerMute)}" data-off="${escape(s.playerUnmute)}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9z"/>
-        <path id="sound" d="M14 8a4.5 4.5 0 0 1 0 8v-2a2.5 2.5 0 0 0 0-4zm0-4a8.5 8.5 0 0 1 0 16v-2a6.5 6.5 0 0 0 0-12z"/>
-        <path id="silent" d="m15 9 2 2 2-2 1.5 1.5-2 2 2 2L19 16l-2-2-2 2-1.5-1.5 2-2-2-2z"/>
-      </svg>
-    </button>
-    <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="${escape(s.playerVolume)}">
-    <button id="back" class="icon" aria-label="$backward" title="$backward" aria-keyshortcuts="ArrowLeft j">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3 6 7l5 4V8h2a6 6 0 1 1-6 6H5a8 8 0 1 0 8-8h-2z"/><text x="9" y="17" font-size="7" font-weight="bold">10</text></svg>
-    </button>
-    <button id="toggle" class="icon" aria-label="${escape(s.play)}"
-      data-play="${escape(s.play)}" data-pause="${escape(s.pause)}" data-replay="${escape(s.videoReplay)}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4v16l13-8z"/></svg>
-    </button>
-    <button id="forward" class="icon" aria-label="$forward" title="$forward" aria-keyshortcuts="ArrowRight l">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 3 5 4-5 4V8h-2a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8h2z"/><text x="7" y="17" font-size="7" font-weight="bold">10</text></svg>
-    </button>
-    <button id="fullscreen" class="icon" hidden aria-label="${escape(s.playerFullscreen)}" title="${escape(s.playerFullscreen)}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm16 0v6h-6v-2h4v-4z"/></svg>
-    </button>
-    <button id="collapse" class="icon" hidden aria-label="${escape(s.videoCollapse)}" title="${escape(s.videoCollapse)}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h2v6H4V8h4zm6 0h2v4h4v2h-6zM4 14h6v6H8v-4H4zm10 0h6v2h-4v4h-2z"/></svg>
-    </button>
-  </div>
-  <div id="controls">
-    <select id="speed" hidden disabled dir="ltr" title="$speed" aria-label="$speed"></select>
-    <span id="speedNotice" hidden role="status">${escape(s.listeningVideoSpeedUnavailable)}</span>
-    $repeat
-    <select id="variant" hidden aria-label="${escape(s.videoQuality)}" title="${escape(s.videoQuality)}">
-      <option value="">${escape(s.videoAutomatic)}</option>
-    </select>
-    <select id="language" hidden aria-label="${escape(s.videoAudioTrack)}" title="${escape(s.videoAudioTrack)}"></select>
-    <button id="captions" class="icon" hidden aria-label="${escape(s.videoCaptions)}" title="${escape(s.videoCaptions)}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 4h20v16H2zm2 2v12h16V6zm2 3h5v2H8v2h3v2H6zm7 0h5v2h-3v2h3v2h-5z"/></svg>
-    </button>
-    <button id="options" class="icon" hidden aria-label="${escape(s.videoRemoteControls)}" title="${escape(s.videoRemoteControls)}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9V4h2v2h7v2h-7v2h-2V8H3zm0 10h4v-2h2v2h12v2H9v2H7v-2H3z"/></svg>
-    </button>
-  </div>
-  <div id="rendition" hidden>
-    ${escape(s.videoNowPlaying)} · <bdi id="playingTracks"></bdi>
+  <div id="utilityRow">
+    <div id="transport" dir="ltr">
+      <button id="lockBtn" class="icon" aria-label="$lockLabel" title="$lockLabel"
+        data-locked="$lockLabel" data-unlocked="$unlockLabel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8h-1V6a5 5 0 0 0-9.9-1h2.1A3 3 0 0 1 15 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm0 12H6V10h12v10zm-6-3a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg>
+      </button>
+      <button id="mute" class="icon" aria-label="${escape(s.playerMute)}"
+        data-on="${escape(s.playerMute)}" data-off="${escape(s.playerUnmute)}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9z"/>
+          <path id="sound" d="M14 8a4.5 4.5 0 0 1 0 8v-2a2.5 2.5 0 0 0 0-4zm0-4a8.5 8.5 0 0 1 0 16v-2a6.5 6.5 0 0 0 0-12z"/>
+          <path id="silent" d="m15 9 2 2 2-2 1.5 1.5-2 2 2 2L19 16l-2-2-2 2-1.5-1.5 2-2-2-2z"/>
+        </svg>
+      </button>
+      <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="${escape(s.playerVolume)}">
+      $repeat
+      <div id="rendition" hidden>
+        <bdi id="playingTracks"></bdi>
+      </div>
+    </div>
+    <div id="controls">
+      <select id="speed" hidden disabled dir="ltr" title="$speed" aria-label="$speed"></select>
+      <span id="speedNotice" hidden role="status">${escape(s.listeningVideoSpeedUnavailable)}</span>
+      <select id="variant" hidden aria-label="${escape(s.videoQuality)}" title="${escape(s.videoQuality)}">
+        <option value="">${escape(s.videoAutomatic)}</option>
+      </select>
+      <select id="language" hidden aria-label="${escape(s.videoAudioTrack)}" title="${escape(s.videoAudioTrack)}"></select>
+      <button id="aspectFit" class="icon" aria-label="$fitContain" title="$fitContain"
+        data-contain="$fitContain" data-cover="$fitCover" data-fill="$fitFill">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z"/></svg>
+      </button>
+      <button id="captions" class="icon" hidden aria-label="${escape(s.videoCaptions)}" title="${escape(s.videoCaptions)}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 4h20v16H2zm2 2v12h16V6zm2 3h5v2H8v2h3v2H6zm7 0h5v2h-3v2h3v2h-5z"/></svg>
+      </button>
+      <button id="options" class="icon" hidden aria-label="${escape(s.videoRemoteControls)}" title="${escape(s.videoRemoteControls)}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9V4h2v2h7v2h-7v2h-2V8H3zm0 10h4v-2h2v2h12v2H9v2H7v-2H3z"/></svg>
+      </button>
+      <button id="fullscreen" class="icon" hidden aria-label="${escape(s.playerFullscreen)}" title="${escape(s.playerFullscreen)}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm16 0v6h-6v-2h4v-4z"/></svg>
+      </button>
+      <button id="collapse" class="icon" hidden aria-label="${escape(s.videoCollapse)}" title="${escape(s.videoCollapse)}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h2v6H4V8h4zm6 0h2v4h4v2h-6zM4 14h6v6H8v-4H4zm10 0h6v2h-4v4h-2z"/></svg>
+      </button>
+    </div>
   </div>
   <div id="files" ${local ? '' : 'hidden'}>
     <button id="browse" class="icon" title="$choose" aria-label="$choose">
@@ -464,6 +607,7 @@ const _mediaScript = r'''
   }
   let scrubbing = false, lastPosition = 0, lastVolume = 1;
   let restoreTrack = null, trackTimer, recovering = false;
+  let fallbackRestore = null;
   let track = null, rows = [], incoming = null, visible = true, translated = false;
   let captionTrack = 0, incomingTrack = 0, lastCue = -1;
   let captionItem = 0, lastTrack = 0, lastDisplay = 0;
@@ -759,13 +903,123 @@ const _mediaScript = r'''
     } else command({action:'pause'});
   }
   function paintPosition() {
-    const span = Number(scrub.max) - Number(scrub.min);
-    const progress = span > 0 ? (scrub.valueAsNumber - Number(scrub.min)) / span : 0;
+    const min = Number(scrub.min), max = Number(scrub.max);
+    const span = max - min;
+    const progress = span > 0 ? (scrub.valueAsNumber - min) / span : 0;
     scrub.style.setProperty('--played', (100 * Math.max(0, Math.min(1, progress))) + '%');
+    let buf = progress;
+    if (span > 0 && video.buffered && video.buffered.length) {
+      const now = scrub.valueAsNumber;
+      for (let i = 0; i < video.buffered.length; i++) {
+        if (video.buffered.start(i) <= now + 0.5 && video.buffered.end(i) >= now) {
+          buf = (video.buffered.end(i) - min) / span;
+          break;
+        }
+      }
+    }
+    scrub.style.setProperty('--buffered', (100 * Math.max(progress, Math.min(1, buf))) + '%');
   }
+  const meterOsd = byId('meterOsd'), meterFill = byId('meterFill');
+  const meterValue = byId('meterValue'), meterPath = byId('meterPath');
+  const modeToast = byId('modeToast'), lockBtn = byId('lockBtn');
+  const unlockPill = byId('unlockPill'), aspectFit = byId('aspectFit');
+  const sunIcon = 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5h1v3h-2V2h1zm0 17h1v3h-2v-3h1zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zM2 11h3v2H2v-2zm17 0h3v2h-3v-2zM4.2 18.4l2.1-2.1 1.4 1.4-2.1 2.1-1.4-1.4zm12.1-12.1 2.1-2.1 1.4 1.4-2.1 2.1-1.4-1.4z';
+  const volIcon = 'M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z';
+  let locked = false, hudTimer, toastTimer, meterTimer, unlockTimer;
+  let brightness = 1, fitIndex = 0;
+  const fitModes = ['contain', 'cover', 'fill'];
+  function showToast(text) {
+    clearTimeout(toastTimer);
+    modeToast.textContent = text;
+    modeToast.hidden = false;
+    toastTimer = setTimeout(() => { modeToast.hidden = true; }, 1100);
+  }
+  function showMeter(kind, fraction) {
+    clearTimeout(meterTimer);
+    const pct = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
+    meterOsd.dataset.side = kind === 'brightness' ? 'right' : 'left';
+    meterPath.setAttribute('d', kind === 'brightness' ? sunIcon : volIcon);
+    meterFill.style.height = pct + '%';
+    meterValue.textContent = pct + '%';
+    meterOsd.hidden = false;
+    meterTimer = setTimeout(() => { meterOsd.hidden = true; }, 700);
+  }
+  function scheduleHudHide() {
+    clearTimeout(hudTimer);
+    if (locked || video.paused || video.ended || scrubbing || editing ||
+        !byId('notice').hidden || !current) return;
+    hudTimer = setTimeout(() => {
+      if (!locked && !video.paused && !video.ended && !scrubbing && !editing &&
+          byId('notice').hidden) {
+        document.body.classList.add('hud-hidden');
+      }
+    }, 3400);
+  }
+  function showHud() {
+    if (locked) return flashUnlock();
+    document.body.classList.remove('hud-hidden');
+    scheduleHudHide();
+  }
+  function toggleHud() {
+    if (locked) return flashUnlock();
+    if (document.body.classList.contains('hud-hidden')) showHud();
+    else if (!video.paused && !video.ended && !editing && byId('notice').hidden) {
+      clearTimeout(hudTimer);
+      document.body.classList.add('hud-hidden');
+    } else showHud();
+  }
+  function flashUnlock() {
+    clearTimeout(unlockTimer);
+    unlockPill.hidden = false;
+    unlockTimer = setTimeout(() => { if (locked) unlockPill.hidden = true; }, 2600);
+  }
+  function setLocked(next) {
+    locked = next;
+    document.body.classList.toggle('mx-locked', locked);
+    clearTimeout(hudTimer);
+    clearTimeout(unlockTimer);
+    if (locked) {
+      cancelGesture();
+      document.body.classList.add('hud-hidden');
+      showToast(lockBtn.dataset.locked);
+      flashUnlock();
+    } else {
+      unlockPill.hidden = true;
+      showHud();
+      showToast(lockBtn.dataset.unlocked);
+    }
+  }
+  lockBtn.onclick = () => setLocked(true);
+  unlockPill.onclick = () => setLocked(false);
+  aspectFit.onclick = () => {
+    fitIndex = (fitIndex + 1) % fitModes.length;
+    const mode = fitModes[fitIndex];
+    video.dataset.fit = mode;
+    const text = aspectFit.dataset[mode] || mode;
+    label(aspectFit, text);
+    showToast(text);
+    showHud();
+  };
+  byId('tools').addEventListener('pointerdown', showHud, true);
+  byId('centerHud').addEventListener('pointerdown', showHud, true);
+  let lastMouseMove = 0;
+  document.addEventListener('pointermove', event => {
+    if (event.pointerType === 'mouse' && !locked && current) {
+      const now = performance.now();
+      if (now - lastMouseMove > 250) {
+        lastMouseMove = now;
+        showHud();
+      }
+    }
+  }, {passive:true});
+  video.addEventListener('progress', paintPosition);
+  video.addEventListener('play', scheduleHudHide);
+  video.addEventListener('pause', showHud);
+  video.addEventListener('ended', showHud);
   scrub.oninput = () => {
     paintPosition();
     scrubbing = true;
+    clearTimeout(hudTimer);
     updateSkip();
     const preview = clock(Number(scrub.value));
     byId('time').textContent = preview;
@@ -774,13 +1028,15 @@ const _mediaScript = r'''
   scrub.onchange = () => {
     scrubbing = false;
     goTo(Number(scrub.value));
+    scheduleHudHide();
   };
   scrub.onblur = scrub.onpointercancel = () => {
     scrubbing = false;
     clockStamp = '';
     timeline();
+    scheduleHudHide();
   };
-  toggle.onclick = togglePlay;
+  toggle.onclick = () => { togglePlay(); showHud(); };
   // Preview locally while dragging. Commit one seek on release, never one per move.
   const previewTime = byId('seekPreview');
   let drag = null, suppressTap = false;
@@ -888,8 +1144,8 @@ const _mediaScript = r'''
       if (batch.delta) {
         seek(batch.delta);
         hintTimer = setTimeout(clearTaps, 360);
-      } else if (video.paused === batch.paused) {
-        togglePlay();
+      } else {
+        toggleHud();
       }
     }, tapWindow);
   }
@@ -903,10 +1159,15 @@ const _mediaScript = r'''
   }, true);
   video.onpointerdown = event => {
     if (!event.isPrimary) return;
+    if (locked) {
+      suppressTap = true;
+      flashUnlock();
+      return;
+    }
     cancelDrag();
     suppressTap = false;
     if (event.pointerType !== 'touch' || video.controls || busy || scrubbing ||
-        !interactive || !onStage || document.hidden || !bounds()) return cancelGesture();
+        !interactive || !onStage || document.hidden) return cancelGesture();
     const rect = video.getBoundingClientRect();
     const x = (event.clientX - rect.left) / Math.max(1, rect.width);
     const side = !canTapSeek() ? 0 : x < 1/3 ? -1 : x > 2/3 ? 1 : 0;
@@ -915,22 +1176,42 @@ const _mediaScript = r'''
       clearTimeout(tapTimer);
     } else clearTaps();
     drag = {id:event.pointerId, x:event.clientX, y:event.clientY,
-      side, at:performance.now(), width:Math.max(1,rect.width),
-      start:video.currentTime, generation};
+      side, half:x < .5 ? 'left' : 'right', axis:null,
+      at:performance.now(), width:Math.max(1,rect.width), height:Math.max(1,rect.height),
+      start:video.currentTime, startVol:video.muted ? 0 : video.volume,
+      startBright:brightness, generation};
   };
   video.onpointermove = event => {
     if (!drag || event.pointerId !== drag.id) return;
     const dx = event.clientX - drag.x;
-    const dy = Math.abs(event.clientY - drag.y);
-    if (!suppressTap && dy >= 14 && dy > Math.abs(dx)) return cancelGesture();
-    if (!suppressTap && Math.abs(dx) < 14) return;
-    if (!suppressTap) clearTaps();
-    suppressTap = true;
+    const dy = event.clientY - drag.y;
+    if (!drag.axis) {
+      if (Math.hypot(dx, dy) < 14) return;
+      clearTaps();
+      suppressTap = true;
+      drag.axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
+    }
+    if (drag.axis === 'y') {
+      const delta = -dy / Math.max(140, drag.height * .65);
+      if (drag.half === 'left') {
+        brightness = Math.max(.25, Math.min(1, drag.startBright + delta * .75));
+        document.documentElement.style.setProperty('--bright', brightness.toFixed(3));
+        showMeter('brightness', (brightness - .25) / .75);
+      } else {
+        const nextVol = Math.max(0, Math.min(1, drag.startVol + delta));
+        video.volume = nextVol;
+        video.muted = nextVol === 0;
+        showMeter('volume', nextVol);
+      }
+      return;
+    }
     const range = bounds();
     if (!range || generation !== drag.generation) return cancelDrag();
     const seconds = dx / drag.width * Math.min(90, range[1] - range[0]);
     drag.target = Math.max(range[0], Math.min(range[1], drag.start + seconds));
-    previewTime.textContent = clock(drag.target);
+    const deltaSec = Math.round(drag.target - drag.start);
+    const sign = deltaSec >= 0 ? '+' : '−';
+    previewTime.textContent = clock(drag.target) + ' (' + sign + clock(Math.abs(deltaSec)) + ')';
     previewTime.hidden = false;
   };
   video.onpointercancel = cancelGesture;
@@ -944,9 +1225,12 @@ const _mediaScript = r'''
       previewTime.hidden = true;
       return clearTaps();
     }
+    if (touch.axis === 'y') {
+      return;
+    }
     if (suppressTap) {
       previewTime.hidden = true;
-      goTo(touch.target);
+      if (Number.isFinite(touch.target)) goTo(touch.target);
     } else if (touch.side) {
       if (performance.now() - touch.at <= tapWindow && canTapSeek() &&
           Math.hypot(event.clientX - touch.x, event.clientY - touch.y) < 14) {
@@ -955,13 +1239,23 @@ const _mediaScript = r'''
         suppressTap = true;
         clearTaps();
       }
+    } else if (performance.now() - touch.at <= tapWindow &&
+        Math.hypot(event.clientX - touch.x, event.clientY - touch.y) < 14) {
+      suppressTap = true;
+      toggleHud();
     }
   };
   video.onclick = event => {
+    if (locked) {
+      flashUnlock();
+      suppressTap = false;
+      return;
+    }
     const accessibleClick = event.detail === 0 && event.pointerType !== 'touch';
     if (!video.controls && !busy && (!suppressTap || accessibleClick)) {
       clearTaps();
       togglePlay();
+      showHud();
     }
     suppressTap = false;
   };
@@ -1439,6 +1733,7 @@ const _mediaScript = r'''
         if (pending) pending.restore.play = false;
         if (accepted) accepted.play = false;
         if (restoreTrack) restoreTrack.play = false;
+        if (fallbackRestore) fallbackRestore.play = false;
         try {
           video.pause();
         } finally {
@@ -1462,15 +1757,25 @@ const _mediaScript = r'''
             Number.isInteger(value.sequence) && value.sequence > lastQualityRequest &&
             value.sequence <= 0xffffffff) {
           lastQualityRequest = value.sequence;
-          // A track reload has not yet proved that its new decoder works.
-          // Its snapshot is the only safe fallback until that happens.
-          if (pending || restoreTrack || accepted || recovering || !onStage || !interactive ||
-              document.hidden || (resume && !video.error && byId('notice').hidden)) {
+          // A rejected backup starts restoring the original stream. The next
+          // approved backup can reuse that exact snapshot during recovery.
+          // Never take timing from the partial load or a different episode.
+          const fallback = value.fallback === true;
+          const continuing = fallback && recovering && fallbackRestore?.source === playback;
+          if ((fallback && value.previous !== playback.sequence) ||
+              pending || restoreTrack || accepted || !onStage || !interactive ||
+              document.hidden || (!continuing &&
+                (recovering || (resume && !video.error && byId('notice').hidden)))) {
             notify('status', -value.sequence);
             break;
           }
-          const previous = snapshot();
-          pending = {sequence:value.sequence, restore:previous};
+          const previous = continuing ? fallbackRestore : snapshot();
+          if (continuing) {
+            clearTimeout(trackTimer);
+            recovering = false;
+            fallbackRestore = null;
+          }
+          pending = {sequence:value.sequence, restore:previous, fallback};
           deadline = setTimeout(() => {
             if (pending?.sequence === value.sequence) status(false);
           }, 20000);
@@ -1603,6 +1908,8 @@ const _mediaScript = r'''
 
   function alertUser(tooMany) {
     byId('notice').hidden = false;
+    document.body.classList.remove('hud-hidden');
+    clearTimeout(hudTimer);
     updateEpisode();
     byId('limit').hidden = !tooMany;
     byId('format').hidden = tooMany;
@@ -1671,9 +1978,10 @@ const _mediaScript = r'''
     updateEpisode();
   }
 
-  function rollback(previous) {
+  function rollback(previous, fallback = false) {
     accepted = null;
     recovering = true;
+    fallbackRestore = fallback ? previous : null;
     rate = previous.rate;
     openStream(previous.source, previous.position, previous.play, previous.preference);
     const restored = generation;
@@ -1687,12 +1995,13 @@ const _mediaScript = r'''
     if (!pending) return;
     const seq = pending.sequence;
     const restore = pending.restore;
+    const fallback = pending.fallback;
     pending = null;
     clearTimeout(deadline);
     if (ok) {
       accepted = restore;
       if (restore.reporting && (canReport || holdingHistory)) playingGeneration = generation;
-    } else rollback(restore);
+    } else rollback(restore, fallback);
     updateSelectors();
     timeline();
     notify('status', ok ? seq : -seq);
@@ -1707,6 +2016,7 @@ const _mediaScript = r'''
       if (restoreTrack?.reporting && (canReport || holdingHistory)) playingGeneration = generation;
       restoreTrack = null;
       recovering = false;
+      fallbackRestore = null;
       updateSelectors();
       timeline();
       rememberPlaying();
@@ -1740,6 +2050,7 @@ const _mediaScript = r'''
       notify('action', 'trackFailed');
     } else {
       recovering = false;
+      fallbackRestore = null;
       clearTimeout(trackTimer);
       const firstFailure = byId('notice').hidden;
       alertUser(false);
@@ -2326,11 +2637,11 @@ const _mediaScript = r'''
       return;
     }
     if (event.target.closest('select,input') || event.isComposing) return;
-    if (event.key === 'ArrowLeft' || event.key === 'j') seek(-10);
-    else if (event.key === 'ArrowRight' || event.key === 'l') seek(10);
+    if (event.key === 'ArrowLeft' || event.key === 'j') { seek(-10); showHud(); }
+    else if (event.key === 'ArrowRight' || event.key === 'l') { seek(10); showHud(); }
     else if (event.key === 'k' || (!event.target.closest('button') &&
         (event.key === ' ' || event.key === 'Enter'))) {
-      if (!event.repeat) togglePlay();
+      if (!event.repeat) { togglePlay(); showHud(); }
     }
     else return;
     event.preventDefault();
@@ -2355,7 +2666,11 @@ const _mediaScript = r'''
     current = '';
     clearTimeout(deadline);
     clearTimeout(trackTimer);
-    accepted = pending = restoreTrack = null;
+    clearTimeout(hudTimer);
+    clearTimeout(toastTimer);
+    clearTimeout(meterTimer);
+    clearTimeout(unlockTimer);
+    accepted = pending = restoreTrack = fallbackRestore = null;
     if (adaptive) adaptive.close();
     video.pause();
     video.removeAttribute('src');

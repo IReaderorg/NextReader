@@ -9,15 +9,6 @@ class AppUpdateSettings extends StatelessWidget {
     if (preferences == null) return const SizedBox.shrink();
     final labels = context.l10n;
     Future<void> change(bool enabled, {required bool notices}) async {
-      if (enabled && !notices) {
-        final approved = await confirmReaderAction(
-          context,
-          labels.updaterTitle,
-          labels.updaterConsent,
-          action: labels.updaterEnable,
-        );
-        if (!context.mounted || !approved) return;
-      }
       try {
         await preferences.saveAppUpdater(enabled, notices: notices);
       } catch (_) {

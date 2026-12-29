@@ -94,18 +94,6 @@ class _LibraryScheduleControlsState extends State<LibraryScheduleControls>
       final draft = await policy.prepare();
       if (!mounted || !_allowed(owner)) return;
       final s = context.l10n;
-      final approved = await confirmReaderAction(
-        context,
-        s.scheduleLibrary,
-        [
-          s.scheduleConsent(draft.sourceCount),
-          if (!policy.wifiOnly) s.scheduleMobile,
-          if (policy.queueNew) s.scheduleQueueHint,
-          if (policy.notifications) s.scheduleAlerts,
-        ].join('\n\n'),
-        action: s.approve,
-      );
-      if (!mounted || !approved || !_allowed(owner)) return;
       await owner.session.ifUnprotected(() async {
         if (!_allowed(owner)) return;
         await draft.save(

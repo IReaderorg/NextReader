@@ -523,15 +523,6 @@ class _SubtitlePanelState extends State<SubtitlePanel>
       ),
     );
     if (!mounted || choice == null || !canChoose()) return;
-    if (choice.origins.isNotEmpty) {
-      final allowed = await confirmReaderAction(
-        context,
-        s.videoOtherCaptions,
-        s.videoCaptionConsent(choice.title, choice.origins.join('\n')),
-        action: s.approve,
-      );
-      if (!allowed || !canChoose()) return;
-    }
     await widget.controls._load(
       lease: widget.lease,
       index: -1,

@@ -382,27 +382,9 @@ class _ToolPageState extends State<_ToolPage> {
   });
 
   Future<void> _run(PluginToolInfo info) => _perform(info, (current) async {
-    final s = context.l10n;
     final bytes = _bytes ?? Uint8List(0);
     final text = _text.text;
-    if (info.origin case final origin?) {
-      final approved = await confirmReaderAction(
-        context,
-        s.pluginRun,
-        [
-          widget.plugin.info.name,
-          origin,
-          if (widget.image case final image?)
-            s.imageReaderPage(image.page + 1, image.count),
-          if (bytes.isNotEmpty) s.pluginSize(bytes.length.toString()),
-          s.pluginRunConsent,
-        ].join('\n\n'),
-        action: s.approve,
-        onRoute: (route) => _review = route,
-      );
-      _review = null;
-      if (!approved || !current()) return;
-    }
+    if (!current()) return;
     setState(() => _result = null);
     final result = await widget.store.runTool(
       info,

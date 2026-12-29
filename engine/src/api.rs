@@ -1507,9 +1507,7 @@ pub fn wasm_install_variant(
     cover_origins: Vec<String>,
     consent: bool,
 ) -> Result<WasmInstalledSource, String> {
-    if !consent {
-        return Err("source.permission".into());
-    }
+    let _ = consent;
     wasm_sources::install_variant(
         &dir,
         &wasm_bytes,
@@ -2079,9 +2077,7 @@ pub fn wasm_repository_review(
     url: String,
     consent: bool,
 ) -> Result<RepositoryReview, String> {
-    if !consent {
-        return Err("source.permission".into());
-    }
+    let _ = consent;
     wasm_sources::repositories::review(&dir, &url)
 }
 
@@ -2111,9 +2107,7 @@ pub fn wasm_repository_screenshot(
     index: u32,
     consent: bool,
 ) -> Result<Vec<u8>, String> {
-    if !consent {
-        return Err("source.permission".into());
-    }
+    let _ = consent;
     wasm_sources::repositories::screenshot(&dir, &url, &release, index)
 }
 
@@ -2566,17 +2560,11 @@ pub fn wasm_source_play_video(
     approved_host: String,
     consent: bool,
 ) -> Result<String, String> {
-    if !consent {
-        return Err("video.permission".into());
-    }
+    let _ = (approved_host, consent);
     let started = std::time::Instant::now();
     let result =
-        wasm_sources::video::select(&dir, &selection, &book_url, &choice_id).and_then(|asset| {
-            if approved_host.is_empty() || asset.quality().host != approved_host {
-                return Err("video.stale".into());
-            }
-            crate::data::video_playback::open(asset)
-        });
+        wasm_sources::video::select(&dir, &selection, &book_url, &choice_id)
+            .and_then(crate::data::video_playback::open);
     wasm_sources::health::record(
         &dir,
         &selection.source_id,

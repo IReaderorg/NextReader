@@ -16,6 +16,7 @@ import 'package:omnira/features/sources/domain/wasm_backend.dart';
 import 'package:omnira/features/video/presentation/caption_appearance.dart';
 import 'package:omnira/features/video/presentation/source_video_action.dart';
 import 'package:omnira/features/video/presentation/subtitle_controls.dart';
+import 'package:omnira/features/video/presentation/video_document.dart';
 import 'package:omnira/features/video/presentation/video_player_options.dart';
 import 'package:omnira/features/video/presentation/video_player_page.dart';
 import 'package:omnira/features/video/presentation/video_surface.dart';
@@ -31,6 +32,7 @@ PlaybackEdition _option(
   bool deferred = false,
   String host = 'media.example.test',
   String? server,
+  DateTime? expiresAt,
   ({String token, int page})? lookup,
 }) => (
   id: id,
@@ -49,7 +51,7 @@ PlaybackEdition _option(
   seekable: true,
   live: false,
   replay: false,
-  expiresAt: null,
+  expiresAt: expiresAt,
   castAllowed: false,
   downloadAllowed: false,
   subtitles: const ['es'],
@@ -211,6 +213,59 @@ class _CatalogMedia extends _Media
   }
 }
 
+class _FilmServers extends _CatalogMedia {
+  _FilmServers(this.servers);
+
+  final List<PlaybackEdition> servers;
+  final planned = <String>[];
+
+  @override
+  Stream<List<PlaybackEpisode>> resolveVideoCatalog(
+    Source source,
+    Uri book,
+    PlaybackCatalogReview review, {
+    required Future<bool> Function(String, List<String>) approve,
+  }) async* {
+    if (!await approve(review.sourceId, review.origins)) return;
+    yield [
+      (
+        key: 'movie',
+        title: 'Film',
+        season: null,
+        episode: null,
+        broadcast: null,
+        choices: servers,
+      ),
+    ];
+  }
+
+  @override
+  Stream<List<PlaybackEdition>> videoOptions(
+    Source source,
+    Uri book,
+    PlaybackEdition server, {
+    required Future<bool> Function(String, List<String>) approve,
+  }) async* {
+    planned.add(server.id);
+    final origins = ['https://${server.host}'];
+    if (server.id == 'extra') origins.add('https://other.example.test');
+    if (!await approve(source.id, origins)) return;
+    requestedServers.add(server.id);
+    if (server.id == 'delegate') {
+      if (!await approve('media.extractor', ['https://other.example.test'])) {
+        return;
+      }
+      requestedServers.add('extractor');
+    }
+    if (server.id == 'denied') {
+      throw const PlaybackFailure(PlaybackIssue.permission, 'private');
+    }
+    if (server.id == 'miss') return;
+    final quality = _option(server.id, '${server.label} HD');
+    yield [quality, quality];
+  }
+}
+
 class _RecoveryMedia extends _CatalogMedia {
   bool failBeforeStream = false;
   bool catalogExpired = false;
@@ -357,6 +412,253 @@ class _Guide extends _Media {
 
 void main() {
   testWidgets(
+    'reviewed play order tries different servers before more copies and stops on denial',
+    (tester) async {
+      final media = _FilmServers([
+        _option('a', 'Film HD', host: 'one.example.test'),
+        _option('b', 'Film SD', host: 'one.example.test'),
+        _option('c', 'Film HQ', host: 'two.example.test'),
+        _option(
+          'd',
+          'Unresolved',
+          deferred: true,
+          host: 'resolver.example.test',
+        ),
+        _option('e', 'Expired', expiresAt: DateTime(2000)),
+      ]);
+      await _mountCatalog(tester, media);
+      final s = tester.element(find.byType(SourceVideoAction)).l10n;
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text(s.videoServers));
+      await tap(find.text(s.videoPlayWithBackups));
+      final message = tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.textContaining('one.example.test'),
+            ),
+          )
+          .data!;
+      expect(message, contains('two.example.test'));
+      expect(message, isNot(contains('resolver.example.test')));
+      expect(message, isNot(contains('Expired')));
+      expect(message.indexOf('Film HQ'), lessThan(message.indexOf('Film SD')));
+      await tap(find.text(s.cancel));
+      expect(media.attempts, isEmpty);
+      await tap(find.text(s.videoPlayWithBackups));
+      await tap(find.widgetWithText(FilledButton, s.play));
+      // The first lease expires. The second refuses permission. No further
+      // stream or unapproved resolver should be contacted.
+      expect(media.attempts, ['Film HD', 'Film HQ']);
+      expect(media.requestedServers, isEmpty);
+    },
+  );
+
+  testWidgets('one usable choice keeps single-tap playback', (tester) async {
+    final media = _FilmServers([
+      _option('a', 'Film HD'),
+      _option('a', 'Film HD'),
+      _option('b', 'Lookup only', deferred: true),
+      _option('c', 'Expired', expiresAt: DateTime(2000)),
+    ]);
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    expect(find.text(s.videoPlayWithBackups), findsNothing);
+  });
+
+  testWidgets('one server review keeps partial results on one episode', (
+    tester,
+  ) async {
+    final media = _RecoveryMedia()..partial = true;
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text(s.videoServers));
+    await tap(find.text('First'));
+    await tap(find.text('First'));
+    await tap(find.text(s.videoTryServers));
+    for (final text in ['Studio', 'Other', 'https://resolver.example.test']) {
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining(text),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(find.textContaining('Later'), findsNothing);
+    await tap(find.text(s.cancel));
+    expect(media.requestedServers, isEmpty);
+    await tap(find.text(s.videoTryServers));
+    await tap(find.widgetWithText(FilledButton, s.videoTryServers));
+    expect(media.requestedServers, ['a', 'b']);
+    expect(find.text('Studio HD'), findsOneWidget);
+    expect(find.text('Early SD'), findsOneWidget);
+    expect(find.text(s.downloadNetwork), findsOneWidget);
+    media.partial = false;
+    await tap(find.text(s.retry));
+    expect(media.requestedServers, ['a', 'b', 'b']);
+    expect(find.text('Studio HD'), findsOneWidget);
+    expect(find.text('Other HD'), findsOneWidget);
+    expect(find.text('Early SD'), findsNothing);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('film group is bounded and binds approval to each shown host', (
+    tester,
+  ) async {
+    final media = _FilmServers([
+      _option('hidden', 'Hidden', deferred: true, host: ''),
+      _option('expired', 'Expired', deferred: true, expiresAt: DateTime(2000)),
+      for (final id in ['miss', 'extra', 'delegate', 'ok', 'last', 'sixth'])
+        _option(id, id, deferred: true, host: '$id.example.test'),
+    ]);
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(s.videoTryServers));
+    await tester.pumpAndSettle();
+    expect(media.planned, isEmpty);
+    for (final omitted in ['Hidden', 'Expired', 'sixth.example.test']) {
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining(omitted),
+        ),
+        findsNothing,
+      );
+    }
+    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
+    await tester.pumpAndSettle();
+    expect(media.planned, ['miss', 'extra', 'delegate', 'ok', 'last']);
+    expect(media.requestedServers, ['miss', 'delegate', 'ok', 'last']);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('ok HD'), findsOneWidget);
+    expect(find.text('last HD'), findsOneWidget);
+    expect(find.text(s.videoReviewServer), findsNWidgets(2));
+    await tester.ensureVisible(find.text('extra'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('extra'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('https://other.example.test'), findsOneWidget);
+    await tester.tap(find.text(s.cancel));
+    await tester.pumpAndSettle();
+    expect(media.requestedServers, ['miss', 'delegate', 'ok', 'last']);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('denied origin is skipped without blocking another server', (
+    tester,
+  ) async {
+    final media = _FilmServers([
+      _option('denied', 'Closed', deferred: true),
+      _option('second', 'Same site', deferred: true),
+      _option('ok', 'Open', deferred: true, host: 'open.example.test'),
+    ]);
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(s.videoTryServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
+    await tester.pumpAndSettle();
+    expect(media.requestedServers, ['denied', 'ok']);
+    expect(find.text('Same site'), findsOneWidget);
+    expect(find.text('Open HD'), findsOneWidget);
+    expect(find.text(s.videoPermission), findsOneWidget);
+    expect(find.textContaining('private'), findsNothing);
+    expect(find.text(s.videoTryServers), findsNothing);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('duplicate server rows produce one lookup and one quality', (
+    tester,
+  ) async {
+    final first = _option('first', 'First', deferred: true);
+    final media = _FilmServers([
+      first,
+      first,
+      _option('second', 'Second', deferred: true),
+    ]);
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(s.videoTryServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
+    await tester.pumpAndSettle();
+    expect(media.requestedServers, ['first', 'second']);
+    expect(find.text('First HD'), findsOneWidget);
+    expect(find.text('Second HD'), findsOneWidget);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('leaving a group review invalidates it before any lookup', (
+    tester,
+  ) async {
+    final media = _RecoveryMedia();
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(s.videoTryServers));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Studio'), findsOneWidget);
+    expect(media.requestedServers, isEmpty);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('cancelling a server group stops later lookups and updates', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final media = _RecoveryMedia()..latePage = gate;
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(s.videoTryServers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, s.videoTryServers));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(find.text(s.videoServerProgress(1, 2)), findsOneWidget);
+    expect(find.text('Studio HD'), findsOneWidget);
+    expect(media.requestedServers, ['a']);
+    await tester.tap(find.byTooltip(s.cancel));
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Studio HD'), findsOneWidget);
+    expect(find.text('Other'), findsOneWidget);
+    expect(find.text('Late'), findsNothing);
+    expect(media.requestedServers, ['a']);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets(
     'partial server retries cannot replace another episode or server',
     (tester) async {
       final media = _RecoveryMedia()..partial = true;
@@ -364,6 +666,7 @@ void main() {
       final s = tester.element(find.byType(SourceVideoAction)).l10n;
       Future<void> tap(String title) async {
         await tester.ensureVisible(find.text(title));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(title));
         await tester.pumpAndSettle();
       }
@@ -1379,6 +1682,44 @@ void main() {
       await show(address: ticket);
       expect(view.containsKey('pendingHistory'), isFalse);
       expect(view['progress'], isFalse);
+    },
+  );
+
+  testWidgets(
+    'MX Player cinema chrome and surface document include lock, aspect-fit, gesture OSD, and RTL support',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.delegates,
+          home: const VideoPlayerPage.local(),
+        ),
+      );
+      await tester.pump();
+
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      expect(scaffold.backgroundColor, Colors.black);
+      final bar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(bar.backgroundColor, const Color(0xFF0A0C10));
+
+      final html = playerDocument(
+        tester.element(find.byType(VideoPlayerPage)),
+        'http://127.0.0.1:1234/${'a' * 64}',
+      );
+      expect(html, contains('dir="rtl"'));
+      expect(html, contains('id="centerHud"'));
+      expect(html, contains('id="lockBtn"'));
+      expect(html, contains('id="unlockPill"'));
+      expect(html, contains('id="aspectFit"'));
+      expect(html, contains('id="meterOsd"'));
+      expect(html, contains('id="modeToast"'));
+      expect(html, contains('--buffered'));
+      expect(tester.takeException(), isNull);
     },
   );
 }

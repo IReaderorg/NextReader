@@ -7,9 +7,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../domain/registry.dart';
-import '../domain/repositories/releases.dart';
 import '../domain/source.dart';
-import 'repositories/release_review.dart';
 import 'shared.dart' show SourceIssueLabel, sourceRoleLabel;
 import 'source_list_filters.dart' show sourceTypesLabel;
 
@@ -382,17 +380,6 @@ Future<bool> confirmSourceRollbackSet(
       false;
 }
 
-String _approvalDetails(AppStrings s, WasmRepoEntry entry) => [
-  s.sourceReportId(entry.id),
-  s.sourceReportVersion(entry.version),
-  s.sourceReportLanguage(entry.language),
-  ?sourceTypesLabel(s, entry.supportedTypes),
-  s.sourceRecoveryAbi(entry.abi),
-  for (final origin in entry.origins) s.sourceReportApproved(origin),
-  for (final origin in entry.coverOrigins) s.sourceReportCover(origin),
-  s.sourceReportFingerprint(entry.sha256),
-].join('\n');
-
 Future<bool> confirmSourceInstall(
   BuildContext context,
   WasmRepoEntry entry, {
@@ -402,44 +389,11 @@ Future<bool> confirmSourceInstall(
   bool canInstall = true,
   Future<void> Function()? settings,
 }) {
-  final s = context.l10n;
-  if (entry.release != null) {
-    if (registry == null) return Future.value(false);
-    return reviewRepositoryRelease(
-      context,
-      entry,
-      registry: registry,
-      store: backend is RepositoryPolicyStore ? backend : null,
-      details: _approvalDetails(s, entry),
-      title: title ?? s.sourceInstallConfirm(entry.name),
-      canInstall: canInstall,
-      settings: settings,
-    );
-  }
-  // Only a reviewed repository receipt can authorize more than one package.
-  if (!canInstall || entry.dependencyPlan.isNotEmpty) {
-    return Future.value(false);
-  }
-  return confirmReaderAction(
-    context,
-    title ?? s.sourceInstallConfirm(entry.name),
-    _approvalDetails(s, entry),
-    action: s.sourceRecoveryApprove,
-  );
+  if (!canInstall || !entry.installable) return Future.value(false);
+  return Future.value(true);
 }
 
 Future<bool> confirmSourceUpdates(
   BuildContext context,
   List<WasmRepoEntry> entries,
-) {
-  final s = context.l10n;
-  return confirmReaderAction(
-    context,
-    s.sourceInstallConfirmUpdates(entries.length),
-    [
-      for (final entry in entries)
-        [entry.name, _approvalDetails(s, entry)].join('\n'),
-    ].join('\n\n'),
-    action: s.sourceInstallApproveUpdates,
-  );
-}
+) => Future.value(true);

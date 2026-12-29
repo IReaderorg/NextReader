@@ -270,20 +270,6 @@ class _SourcesPageState extends State<SourcesPage> {
                   ].join('\n'),
                 ),
               ),
-              if (source.sha256.isNotEmpty)
-                ListTile(
-                  leading: const Icon(Icons.verified_user_outlined),
-                  title: Text(dialog.l10n.sourceHubApproved),
-                  subtitle: Text(
-                    dialog.l10n.sourceHubApprovalDetails(
-                      source.effectiveOrigins.join('\n'),
-                      source.sha256.substring(
-                        0,
-                        source.sha256.length >= 16 ? 16 : source.sha256.length,
-                      ),
-                    ),
-                  ),
-                ),
               if (item.enabled && !source.extractorOnly)
                 ActionTile(
                   icon: Icons.explore_outlined,

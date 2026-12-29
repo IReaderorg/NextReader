@@ -140,7 +140,6 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
         ModalRoute.isCurrentOf(context) != true) {
       return;
     }
-    final s = context.l10n;
     final selected = [
       for (final row in plan.rows)
         if (row.targetIndex != null &&
@@ -149,30 +148,7 @@ class _ProviderOnlinePageState extends State<_ProviderOnlinePage> {
           row.index,
     ];
     if (selected.length != _selected.length) return;
-    final approved = await confirmReaderAction(
-      context,
-      s.providerOnlineTitle,
-      [
-        s.bookFlowLibraryBook(widget.owner.book.id, widget.owner.book.title),
-        s.bookFlowCopyFrom(plan.providerTitle),
-        widget.source.name,
-        _summary(s, widget.edition),
-        s.providerOnlineApprove,
-        for (final (slot, row) in plan.rows.indexed)
-          if (selected.contains(row.index))
-            s.bookFlowChapterPair(
-              row.index + 1,
-              row.title,
-              row.targetIndex! + 1,
-              plan.targetTitles[slot],
-            ),
-        s.providerRecoverMixed,
-        widget.source.effectiveOrigins.join('\n'),
-      ].join('\n\n'),
-      action: s.providerOnlineDownload(s.formatNumber(selected.length)),
-    );
     if (!mounted ||
-        !approved ||
         !_permitted ||
         !identical(plan, _plan) ||
         selected.length != _selected.length ||

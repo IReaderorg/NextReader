@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/controls.dart' show confirmReaderAction;
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../domain/registry.dart';
@@ -89,16 +88,6 @@ class SourceRecovery extends StatelessWidget {
         security?.sealed != true &&
         security?.coverSession == session;
     if (!current()) return;
-    final s = context.l10n;
-    final approved = await confirmReaderAction(
-      context,
-      s.aboutExternal,
-      issue == SourceIssue.verificationRequired
-          ? '${site.origin}\n\n${s.networkBrowser}'
-          : site.origin,
-      action: s.open,
-    );
-    if (!approved || !context.mounted || !current()) return;
     try {
       if (await openExternalBrowser(site)) return;
     } catch (_) {
