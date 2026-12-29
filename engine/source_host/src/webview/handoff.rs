@@ -144,7 +144,16 @@ pub fn checked_result(
             content_type = true;
         }
     }
+    if crate::cache::is_challenge_interstitial(response) || response.body.trim().is_empty() {
+        return Err("source.verification".into());
+    }
+    // Never turn a provider's explicit no-store directive into a cacheable
+    // page by stripping private browser headers.
+    let cacheable = crate::cache::is_cacheable_response(response);
     response.headers.clear();
+    if !cacheable {
+        response.headers.insert("cache-control".into(), "no-store".into());
+    }
     response.headers.insert("content-type".into(), "text/html; charset=utf-8".into());
     if result.cookies.iter().any(|cookie| {
         let secret = &cookie.value;
@@ -155,4 +164,69 @@ pub fn checked_result(
         return Err(AUTH.into());
     }
     Ok(result)
+}
+
+/// Legacy HTTP cookies use domain matching. If another grant can match the
+/// same cookie on a different origin, require a separate scoped jar instead.
+pub fn checked_legacy_result(
+    policy: &NetworkPolicy,
+    request: &HostWebViewRequest,
+    result: WebViewResult,
+    max_bytes: usize,
+) -> Result<WebViewResult, String> {
+    policy.validate_cached_response(&request.url, &result.response.final_url)
+        .map_err(|_| DENIED)?;
+    let result = checked_result(request, result, max_bytes)?;
+    if !result.cookies.is_empty() {
+        let page = destination(&request.url)?;
+        let host = page.host_str().ok_or(DENIED)?;
+        for raw in policy.approved_origins.iter().chain(&policy.cover_origins) {
+            let other = Url::parse(raw).map_err(|_| DENIED)?;
+            if other.scheme() != "https" || other.origin() == page.origin() {
+                continue;
+            }
+            let candidate = other.host_str().ok_or(DENIED)?;
+            if candidate == host || candidate.strip_suffix(host).is_some_and(|p| p.ends_with('.')) {
+                return Err(DENIED.into());
+            }
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod integration {
+    use super::*;
+    use crate::protocol::HostHttpResponse;
+
+    #[test]
+    fn legacy_browser_does_not_share_with_child_or_other_port() {
+        let request = HostWebViewRequest {
+            url: "https://publisher.test/work".into(),
+            wait_selector: None,
+            timeout_ms: None,
+        };
+        let mut result = WebViewResult {
+            response: HostHttpResponse {
+                status: 200,
+                final_url: request.url.clone(),
+                headers: [("cache-control".into(), "private".into())].into(),
+                body: "synthetic document".into(),
+            },
+            cookies: vec![StoredCookie {
+                name: "fixture".into(), value: "synthetic-value".into(),
+                domain: "publisher.test".into(), secure: true, path: "/".into(),
+                expires_at_unix: None,
+            }],
+        };
+        let policy = NetworkPolicy::strict(vec!["https://publisher.test".into()]);
+        let page = checked_legacy_result(&policy, &request, result.clone(), 256).expect("one origin");
+        assert!(!crate::cache::is_cacheable_response(&page.response));
+        for other in ["https://publisher.test:8443", "https://covers.publisher.test"] {
+            let expanded = policy.clone().with_cover_origins(vec![other.into()]);
+            assert!(checked_legacy_result(&expanded, &request, result.clone(), 256).is_err());
+        }
+        result.response.headers.insert("cf-mitigated".into(), "challenge".into());
+        assert!(checked_legacy_result(&policy, &request, result, 256).is_err());
+    }
 }

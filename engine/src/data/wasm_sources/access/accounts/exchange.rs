@@ -1,10 +1,7 @@
 //! Same-origin OAuth device grant for public clients. No guest headers,
 //! redirects, ambient cookies, browser state, logs or background polling.
 use super::{AUTH, BUSY, CANCELLED, DENIED, DeviceAccount, EXPIRED, INVALID, LIFETIME};
-use omnira_source_host::{
-    http::{ControlledRequest, HttpTransport},
-    policy::validate_public_https_url,
-};
+use omnira_source_host::http::{ControlledRequest, HttpTransport};
 use serde::Deserialize;
 use std::{
     sync::atomic::{AtomicBool, Ordering},
@@ -70,15 +67,7 @@ fn post(
     if cancelled.load(Ordering::Acquire) {
         return Err(CANCELLED.into());
     }
-    let url = validate_public_https_url(endpoint).map_err(|_| DENIED)?;
-    if url.origin().ascii_serialization() != client.origin
-        || url.query().is_some()
-        || url.fragment().is_some()
-        || !url.username().is_empty()
-        || url.password().is_some()
-    {
-        return Err(DENIED.into());
-    }
+    let url = client.checked_endpoint(endpoint)?;
     let mut form = form_urlencoded::Serializer::new(String::new());
     form.append_pair("client_id", &client.client_id);
     for &(name, value) in values {
@@ -134,6 +123,7 @@ fn post(
 }
 
 pub(super) fn begin(client: &DeviceAccount, cancelled: &AtomicBool) -> Result<Prompt, String> {
+    let started = Instant::now();
     let scopes = client.scopes.join(" ");
     let params = [("scope", scopes.as_str())];
     let (status, body) = post(
@@ -157,18 +147,14 @@ pub(super) fn begin(client: &DeviceAccount, cancelled: &AtomicBool) -> Result<Pr
     {
         return Err(INVALID.into());
     }
-    let url = validate_public_https_url(&data.verification_uri).map_err(|_| DENIED)?;
-    if url.origin().ascii_serialization() != client.origin
-        || url.query().is_some()
-        || url.fragment().is_some()
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.as_str() != data.verification_uri
-    {
-        return Err(DENIED.into());
+    client.verification_uri(&data.verification_uri)?;
+    if cancelled.load(Ordering::Acquire) {
+        return Err(CANCELLED.into());
     }
     let interval = data.interval.unwrap_or(5).max(5);
-    let lifetime = data.expires_in.min(900);
+    let lifetime = data.expires_in.min(900).saturating_sub(
+        started.elapsed().as_secs().min(u64::from(u32::MAX)) as u32
+    );
     if lifetime <= interval {
         return Err(EXPIRED.into());
     }
@@ -187,6 +173,7 @@ pub(super) fn exchange(
     refresh: bool,
     cancelled: &AtomicBool,
 ) -> Result<Outcome, String> {
+    let started = Instant::now();
     let values = if refresh {
         [
             ("grant_type", "refresh_token"),
@@ -229,12 +216,16 @@ pub(super) fn exchange(
         .map(u64::from)
         .unwrap_or(300)
         .min(LIFETIME.as_secs());
-    if seconds == 0 {
+    let deadline = started + Duration::from_secs(seconds);
+    if cancelled.load(Ordering::Acquire) {
+        return Err(CANCELLED.into());
+    }
+    if deadline <= Instant::now() {
         return Err(EXPIRED.into());
     }
     Ok(Outcome::Access(Tokens {
         access,
         refresh: renewal,
-        deadline: Instant::now() + Duration::from_secs(seconds),
+        deadline,
     }))
 }

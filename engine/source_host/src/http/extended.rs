@@ -200,14 +200,16 @@ impl Execution<'_> {
             return Err(PERMISSION.into());
         }
         if req.bearer {
-            let token = access.bearer(source, digest, origin, refresh).ok_or(AUTH)?;
+            let token = zeroize::Zeroizing::new(
+                access.bearer(source, digest, origin, refresh).ok_or(AUTH)?
+            );
             if token.is_empty()
                 || token.len() > 4096
                 || !token.bytes().all(|b| b.is_ascii_graphic())
             {
                 return Err(AUTH.into());
             }
-            headers.push(("authorization".into(), format!("Bearer {token}")));
+            headers.push(("authorization".into(), format!("Bearer {}", token.as_str())));
         }
         let jar = if req.cookies {
             let jar = access.cookies(source, digest, origin).ok_or(PERMISSION)?;
@@ -296,7 +298,13 @@ impl Execution<'_> {
                     .map_err(|_| PERMISSION)?;
             }
             remaining(deadline, self.cancelled)?;
-            let approved = self.approve(&req, &url, &origin, refresh, session.as_deref())?;
+            let mut approved = self.approve(&req, &url, &origin, refresh, session.as_deref())?;
+            // A session_get already has its own transaction spanning both calls.
+            let update = if session.is_none() {
+                approved.jar.as_ref().cloned().map(session::JarUpdate::begin).transpose()?
+            } else {
+                None
+            };
             refresh = false;
             let result = self.transport.send_controlled(&ControlledRequest {
                 url: &url,
@@ -308,6 +316,9 @@ impl Execution<'_> {
                 cancelled: self.cancelled,
             });
             remaining(deadline, self.cancelled)?;
+            if session.is_none() {
+                self.confirm_access(&req, &url, &origin, &approved)?;
+            }
             let mut response = match result {
                 Ok(response) => response,
                 Err(error)
@@ -389,8 +400,21 @@ impl Execution<'_> {
             }
             if let Some(session) = session.as_deref_mut() {
                 session.received(&mut response)?;
+                return reply::finish(&req, &approved, url, response, max_bytes);
             }
-            return reply::finish(&req, &approved, url, response, max_bytes);
+            // Decode and process Set-Cookie in private. Never publish a new
+            // response if sign-out, expiry or a replacement login won the race.
+            let live = update.as_ref().and_then(|step| approved.jar.replace(step.pending.clone()));
+            let reply = reply::finish(&req, &approved, url.clone(), response, max_bytes)?;
+            if let Some(live) = live {
+                approved.jar = Some(live);
+            }
+            remaining(deadline, self.cancelled)?;
+            self.confirm_access(&req, &url, &origin, &approved)?;
+            if let Some(update) = update {
+                update.commit(approved.jar.as_ref().ok_or(PERMISSION)?)?;
+            }
+            return Ok(reply);
         }
     }
 }
@@ -414,4 +438,92 @@ pub(super) fn header<'a>(
 
 fn backoff(attempt: u8) -> Duration {
     Duration::from_millis(if attempt == 1 { 150 } else { 450 })
+}
+
+#[cfg(test)]
+mod credential_return_cases {
+    use super::*;
+    use crate::capabilities::{Capability, negotiate};
+    use std::sync::atomic::Ordering;
+
+    const SITE: &str = "https://origin.test";
+
+    #[derive(Default)]
+    struct Window {
+        logged_out: AtomicBool,
+        cookies: Arc<Mutex<CookieJar>>,
+    }
+
+    impl Access for Window {
+        fn cookies(&self, _: &str, _: &str, _: &str) -> Option<Arc<Mutex<CookieJar>>> {
+            (!self.logged_out.load(Ordering::Acquire)).then(|| self.cookies.clone())
+        }
+
+        fn bearer(&self, _: &str, _: &str, _: &str, refresh: bool) -> Option<String> {
+            (!refresh && !self.logged_out.load(Ordering::Acquire)).then(|| "synthetic".to_owned())
+        }
+
+        fn foreground(&self) -> bool {
+            true
+        }
+    }
+
+    impl HttpTransport for Window {
+        fn offline_replay(&self) -> bool {
+            true
+        }
+
+        fn send_once(
+            &self, _: &Url, _: &str, _: &[(String, String)], _: Option<&[u8]>,
+            _: Duration, _: usize,
+        ) -> Result<RawHttpResponse, String> {
+            self.logged_out.store(true, Ordering::Release);
+            Ok(RawHttpResponse {
+                status: 200,
+                headers: vec![("set-cookie".into(), "new=fixture; Secure; Path=/".into())],
+                body: b"private result".to_vec(),
+            })
+        }
+    }
+
+    #[test]
+    fn revoke_during_network_wait_discards_response_and_update() {
+        let features = negotiate([("host.http", 2), ("host.http.cookies", 1), ("host.http.bearer", 1)]
+            .into_iter().map(|(id, version)| Capability { id: id.into(), version, required: false })
+            .collect()).expect("features");
+        for cookies in [true, false] {
+            let window = Window::default();
+            let mut requests = 0;
+            let mut execution = Execution {
+                contract: &Contract::new("fixture".into(), Some("digest"), &features),
+                access: Some(&window),
+                transport: &window,
+                schedule: &Schedule::default(),
+                policy: &NetworkPolicy::strict(vec![SITE.into()]),
+                limits: &ExecutionLimits::default(),
+                started: Instant::now(),
+                cancelled: &AtomicBool::new(false),
+                requests: &mut requests,
+            };
+            let wire = serde_json::json!({
+                "op": "request", "version": 2,
+                "request": { "url": format!("{SITE}/book"), "use_cookies": cookies, "bearer": !cookies }
+            });
+            assert_eq!(execution.dispatch(wire.to_string().as_bytes()).err().as_deref(),
+                Some(if cookies { PERMISSION } else { AUTH }));
+            assert!(window.logged_out.load(Ordering::Acquire));
+            assert!(window.cookies.lock().expect("jar").is_empty());
+        }
+    }
+
+    #[test]
+    fn concurrent_sign_in_cannot_be_overwritten_by_a_late_response() {
+        let grant = Arc::new(Mutex::new(CookieJar::new()));
+        let request = Url::parse(SITE).expect("fixture");
+        let update = session::JarUpdate::begin(grant.clone()).expect("begin");
+        update.pending.lock().expect("pending").store_set_cookie("page=old", &request);
+        grant.lock().expect("live").store_set_cookie("page=new", &request);
+        assert_eq!(update.commit(&grant).err().as_deref(), Some(AUTH));
+        assert_eq!(grant.lock().expect("live").cookie_header(&request).as_deref(), Some("page=new"));
+    }
 }

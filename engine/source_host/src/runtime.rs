@@ -1998,8 +1998,12 @@ fn register_host_imports(
                     (|| {
                         caller.data().check_alive()?;
                         let req_bytes = read_caller_bytes(&caller, ptr, len)?;
+                        if req_bytes.len() > 16 * 1024 {
+                            return Err("source.limit".into());
+                        }
                         let req: HostWebViewRequest = serde_json::from_slice(&req_bytes)
-                            .map_err(|e| format!("invalid webview request: {e}"))?;
+                            .map_err(|_| "source.invalid_response")?;
+                        let req = crate::webview::checked_request(&req)?;
                         let state = caller.data_mut();
                         // A reviewed session may never read cached pages or cookies
                         // from the legacy browser, even if its contract was skipped.
@@ -2009,11 +2013,13 @@ fn register_host_imports(
                         let webview = state.host.webview.as_deref().ok_or("source.permission")?;
                         state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)?;
                         if let Some(cached) = state.ctx.http_cache.get_url(&req.url) {
-                            state
-                                .ctx
-                                .policy
-                                .validate_cached_response(&req.url, &cached.final_url)?;
-                            return Ok(cached);
+                            let page = crate::webview::checked_legacy_result(
+                                &state.ctx.policy,
+                                &req,
+                                crate::webview::WebViewResult { response: cached, cookies: Vec::new() },
+                                state.ctx.limits.max_response_bytes,
+                            )?;
+                            return Ok(page.response);
                         }
                         let _ = state.ctx.policy.validate_request_url(&req.url, false)?;
                         if state.requests_made >= state.ctx.limits.max_requests {
@@ -2021,10 +2027,13 @@ fn register_host_imports(
                         }
                         state.requests_made += 1;
                         let fetched = webview.fetch(&req)?;
-                        state
-                            .ctx
-                            .policy
-                            .validate_cached_response(&req.url, &fetched.response.final_url)?;
+                        state.check_alive()?;
+                        let fetched = crate::webview::checked_legacy_result(
+                            &state.ctx.policy,
+                            &req,
+                            fetched,
+                            state.ctx.limits.max_response_bytes,
+                        )?;
                         for cookie in fetched.cookies {
                             state.ctx.cookies.insert(cookie);
                         }

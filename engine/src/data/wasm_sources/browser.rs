@@ -2,7 +2,12 @@
 //! receipt, opaque revisions, issue time and a weak session link while open.
 use super::access::browser::{Ticket, session_digest};
 use super::{WasmCookie, cover_preview, source_guard, source_write_guard};
-use omnira_source_host::{cookies::StoredCookie, repository::SourceInstaller};
+use omnira_source_host::{
+    cache::is_cacheable_response,
+    policy::NetworkPolicy,
+    repository::SourceInstaller,
+    webview::{WebViewResult, checked_legacy_result},
+};
 use omnira_source_sdk::protocol::HostHttpResponse;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Mutex, MutexGuard};
@@ -101,7 +106,32 @@ pub(super) fn require_legacy_merge(
     Ok(())
 }
 
+impl super::WasmSourceSelection {
+    /// An explicit visit on the current server profile. The caller supplies
+    /// the profile's mature-content decision, never a client assertion.
+    /// No receipt, guest execution, cookies, HTML or capture callback.
+    pub fn source_site_visit(
+        &self,
+        dir: &str,
+        url: &str,
+        allow_mature: bool,
+    ) -> Result<String, String> {
+        let request = session::request(url)?;
+        let _guard = source_guard();
+        let installer = SourceInstaller::new(dir);
+        let row = super::selected_install(&installer, self)?;
+        if row.id != self.source_id || !row.enabled || (row.nsfw && !allow_mature) {
+            return Err("source.permission".into());
+        }
+        // This revision verifies the installed binary, digest and exact HTTP
+        // grant without loading the legacy browser jar or issuing a ticket.
+        installer.session_webview_revision(&row.id, &request.url, &row.sha256)?;
+        Ok(request.url)
+    }
+}
+
 pub fn source_begin_webview(dir: &str, source_id: &str, url: &str) -> Result<String, String> {
+    session::request(url)?;
     let _guard = source_guard();
     let installer = SourceInstaller::new(dir);
     let (revision, ticket) = match session_digest(&installer, source_id)? {
@@ -159,22 +189,11 @@ pub fn source_cache_webview_checked(
     };
     verify()?;
     require_legacy_merge(&installer, source_id).map_err(|_| CONFLICT)?;
-    let stored: Vec<StoredCookie> = cookies
-        .into_iter()
-        .filter(|c| !c.name.is_empty() && !c.domain.is_empty())
-        .map(|c| StoredCookie {
-            name: c.name,
-            value: c.value,
-            domain: c.domain,
-            path: if c.path.is_empty() {
-                "/".into()
-            } else {
-                c.path
-            },
-            secure: c.secure,
-            expires_at_unix: None,
-        })
-        .collect();
+    let request = session::request(url)?;
+    let row = installer.installed_source_bounded(source_id, 8 * 1024 * 1024)?
+        .filter(|row| row.enabled && row.abi == 1 && row.id == source_id)
+        .ok_or(CONFLICT)?;
+    let policy = NetworkPolicy::strict(row.approved_origins).with_cover_origins(row.cover_origins);
     let mut headers = BTreeMap::new();
     headers.insert(
         "content-type".to_string(),
@@ -190,10 +209,50 @@ pub fn source_cache_webview_checked(
         headers,
         body,
     };
-    let changed = !stored.is_empty();
-    installer.store_verified_page(source_id, url, &response, stored, verify)?;
+    // Preserve the installer's invalidation of an earlier successful page
+    // for empty, oversized and still-challenged submissions. No cookie from
+    // a rejected return may reach storage.
+    if response.final_url == url && !is_cacheable_response(&response) {
+        return installer.store_verified_page(source_id, url, &response, Vec::new(), verify);
+    }
+    let result = checked_legacy_result(
+        &policy,
+        &request,
+        WebViewResult { response, cookies: session::stored(cookies, true)? },
+        omnira_source_host::cache::MAX_CACHED_ENTRY_BYTES,
+    ).map_err(session::catalog_error)?;
+    let changed = !result.cookies.is_empty();
+    installer.store_verified_page(source_id, url, &result.response, result.cookies, verify)?;
     if changed {
         cover_preview::invalidate(dir, source_id);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod site_cases {
+    use super::*;
+    use crate::data::wasm_sources::{WasmSourceSelection, browser_tests::fixture, install_from_bytes};
+
+    #[test]
+    fn visits_are_installation_bound_and_do_not_issue_or_capture() {
+        let root = tempfile::tempdir().expect("profile");
+        let dir = root.path().to_str().expect("path");
+        let site = "https://fixture.example.test";
+        let covers = "https://covers.example.test";
+        let row = install_from_bytes(dir, &fixture(), vec![site.into()], vec![covers.into()])
+            .expect("selection");
+        let selected = WasmSourceSelection::from(&row);
+        let url = format!("{site}/work");
+        let installer = SourceInstaller::new(dir);
+        assert_eq!(selected.source_site_visit(dir, &url, true).expect("site"), url);
+        assert!(selected.source_site_visit(dir, covers, true).is_err());
+        assert!(selected.source_site_visit(dir, &format!("{url}?access_token=example"), true).is_err());
+        assert!(source_cache_webview_checked(dir, &row.id, &url, &url,
+            "example".into(), vec![], &url).is_err());
+        assert!(installer.load_http_cache(&row.id).is_empty());
+        assert!(installer.load_cookies(&row.id).is_empty());
+        install_from_bytes(dir, &fixture(), vec![site.into()], vec![]).expect("changed grants");
+        assert!(selected.source_site_visit(dir, &url, true).is_err());
+    }
 }

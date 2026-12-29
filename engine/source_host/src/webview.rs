@@ -1,5 +1,5 @@
 mod handoff;
-pub use handoff::{checked_request, checked_result, session_cookies};
+pub use handoff::{checked_legacy_result, checked_request, checked_result, session_cookies};
 use crate::cookies::StoredCookie;
 use omnira_source_sdk::protocol::{HostHttpResponse, HostWebViewRequest};
 use std::collections::HashMap;
@@ -124,10 +124,12 @@ impl WebViewChallengeCache {
             wait_selector: None,
             timeout_ms: None,
         };
-        let Ok(result) = checked_result(&request, result, crate::cache::MAX_CACHED_ENTRY_BYTES) else {
+        let validated = checked_result(&request, result, crate::cache::MAX_CACHED_ENTRY_BYTES);
+        let Ok(mut pages) = self.pages.lock() else {
             return;
         };
-        let Ok(mut pages) = self.pages.lock() else {
+        let Some(result) = validated.ok().filter(|page| crate::cache::is_cacheable_response(&page.response)) else {
+            pages.remove(url);
             return;
         };
         let now = Instant::now();

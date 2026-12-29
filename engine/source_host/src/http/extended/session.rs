@@ -38,32 +38,20 @@ enum Csrf {
 
 type Jar = Arc<Mutex<CookieJar>>;
 
-pub(super) struct Session {
+pub(super) struct JarUpdate {
     grant: Jar,
-    page: String,
     before: String,
-    pending: Jar,
-    protection: Csrf,
-    bootstrap: bool,
-    token: Option<zeroize::Zeroizing<String>>,
-    sent: Option<zeroize::Zeroizing<String>>,
-    target: Url,
+    pub(super) pending: Jar,
 }
 
-impl Session {
-    fn begin(grant: Jar, protection: Csrf, page: &Url, target: &Url) -> Result<Self, String> {
+impl JarUpdate {
+    pub(super) fn begin(grant: Jar) -> Result<Self, String> {
         let mut cookies = grant.lock().map_err(|_| AUTH)?.clone();
         cookies.prune_expired();
         Ok(Self {
             grant,
-            page: page.to_string(),
             before: cookies.identity().map_err(|_| AUTH)?,
             pending: Arc::new(Mutex::new(cookies)),
-            protection,
-            bootstrap: true,
-            token: None,
-            sent: None,
-            target: target.clone(),
         })
     }
 
@@ -81,10 +69,43 @@ impl Session {
         Ok(jar)
     }
 
+    pub(super) fn commit(self, live: &Jar) -> Result<(), String> {
+        let mut current = self.checked(live)?;
+        let mut replacement = self.pending.lock().map_err(|_| AUTH)?;
+        replacement.prune_expired();
+        replacement.identity().map_err(|_| LIMIT)?;
+        *current = std::mem::take(&mut *replacement);
+        Ok(())
+    }
+}
+
+pub(super) struct Session {
+    update: JarUpdate,
+    page: String,
+    protection: Csrf,
+    bootstrap: bool,
+    token: Option<zeroize::Zeroizing<String>>,
+    sent: Option<zeroize::Zeroizing<String>>,
+    target: Url,
+}
+
+impl Session {
+    fn begin(grant: Jar, protection: Csrf, page: &Url, target: &Url) -> Result<Self, String> {
+        Ok(Self {
+            update: JarUpdate::begin(grant)?,
+            page: page.to_string(),
+            protection,
+            bootstrap: true,
+            token: None,
+            sent: None,
+            target: target.clone(),
+        })
+    }
+
     pub(super) fn jar(&self, live: &Jar) -> Result<Jar, String> {
-        drop(self.checked(live)?);
+        drop(self.update.checked(live)?);
         if !self.bootstrap {
-            let current = self.pending.lock().map_err(|_| AUTH)?.cookie_header(&self.target)
+            let current = self.update.pending.lock().map_err(|_| AUTH)?.cookie_header(&self.target)
                 .map(zeroize::Zeroizing::new);
             if current.as_ref().map(|value| value.as_str())
                 != self.sent.as_ref().map(|value| value.as_str())
@@ -92,7 +113,7 @@ impl Session {
                 return Err(AUTH.into());
             }
         }
-        Ok(self.pending.clone())
+        Ok(self.update.pending.clone())
     }
 
     pub(super) fn before_send(&self, cookie: Option<&str>) -> Result<(), String> {
@@ -161,7 +182,7 @@ impl Session {
             }
         }
         if !self.bootstrap {
-            let current = self.pending.lock().map_err(|_| AUTH)?.cookie_header(&self.target)
+            let current = self.update.pending.lock().map_err(|_| AUTH)?.cookie_header(&self.target)
                 .map(zeroize::Zeroizing::new);
             self.before_send(current.as_ref().map(|value| value.as_str()))?;
         }
@@ -186,14 +207,6 @@ impl Session {
         Ok(())
     }
 
-    fn commit(self, live: &Jar) -> Result<(), String> {
-        let mut current = self.checked(live)?;
-        let mut replacement = self.pending.lock().map_err(|_| AUTH)?;
-        replacement.prune_expired();
-        replacement.identity().map_err(|_| LIMIT)?;
-        *current = std::mem::take(&mut *replacement);
-        Ok(())
-    }
 }
 
 // A fixed public CSRF field, never a guest-specified selector, header or
@@ -287,6 +300,7 @@ impl Execution<'_> {
         }
         Ok(())
     }
+
     pub(super) fn expired_session(&self, session: &Session, origin: &str) -> String {
         let (Some(access), Some(digest)) = (self.access, self.contract.digest.as_deref()) else {
             return PERMISSION.into();
@@ -295,7 +309,7 @@ impl Execution<'_> {
             || !access.session_prompt(&self.contract.source, digest, origin)
             || self
                 .reviewed_jar(origin)
-                .and_then(|jar| session.checked(&jar).map(drop))
+                .and_then(|jar| session.update.checked(&jar).map(drop))
                 .is_err()
         {
             return AUTH.into();
@@ -351,7 +365,7 @@ impl Execution<'_> {
         let origin = NetworkPolicy::canonical_origin(&page).map_err(|_| PERMISSION)?;
         let mut session = Session::begin(self.reviewed_jar(&origin)?, req.csrf, &page, &target)?;
         self.perform(read(page.clone(), None)?, Some(&mut session))?;
-        session.sent = session.pending.lock().map_err(|_| AUTH)?.cookie_header(&target)
+        session.sent = session.update.pending.lock().map_err(|_| AUTH)?.cookie_header(&target)
             .map(zeroize::Zeroizing::new);
         session.bootstrap = false;
         if let Some(token) = &session.token {
@@ -367,7 +381,7 @@ impl Execution<'_> {
         {
             return Err(AUTH.into());
         }
-        session.commit(&self.reviewed_jar(&origin)?)?;
+        session.update.commit(&self.reviewed_jar(&origin)?)?;
         Ok(result)
     }
 }
