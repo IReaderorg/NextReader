@@ -1,5 +1,7 @@
 # Engineering progress and resume point
 
+**29 December · Glacier icon.** Asset revision `86b85a5c` passed the architecture check and PNG, ICO and mask checks. Verified the web build, Windows debug executable and bundled mark, and launcher resources and mark in all three Android release APKs. Windows native integration passed 73 tests with two skipped. The debug APK build timed out on a shared Flutter lock. All three release APKs passed the package checker. No Android device was connected. Check the normal and themed launcher masks on the separate probe when available.
+
 **29 December · source builds and catalog split.** [Repair and discovery evidence](source-compatibility.md#sdk-012) covers the authorized sources pushes through `46d507a7`. The app revision `20fe0e83` includes the discovery contract and generated bindings. Keep unrelated app and local-only source patches out of publication. See the [release handoff](../../RELEASE_HANDOFF.md) for pending checks.
 
 **29 December · published SDK.** [0.1.2](https://crates.io/crates/omnira_source_sdk/0.1.2) matches the archive reviewed at `47c7b064`. Source main `6fbd4fc4` uses the exact registry pin.

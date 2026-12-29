@@ -1,5 +1,9 @@
 # Feature migration checklist
 
+## Omnira icon
+
+The approved [Glacier mark](branding/omnira.svg) uses royal blue and sky blue on white for Android, Windows, web and Flutter branding. Android themed icons keep the monochrome silhouette and follow the system palette.
+
 ## Source browser and recovery · integrated, unverified
 
 - A single saved repository can advertise up to three pinned child indexes. Refresh keeps one parent entry, hides duplicate listings and disables stale installation actions. Verify partial recovery and installation in an isolated app before release.
