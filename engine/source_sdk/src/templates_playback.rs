@@ -58,6 +58,38 @@ impl Links {
     }
 }
 
+/// Return one registered extractor after an approved built-in lookup.
+/// Negotiate EXTRACTOR_ROUTING first. The next module gets only the
+/// opaque key and uses its own grant. Direct media still uses load_links.
+pub fn handoff(
+    request: &Request,
+    edition: Edition<'_>,
+    track: Track,
+) -> Result<Page, Failure> {
+    let Some((provider, opaque)) = request
+        .playback_links()?
+        .and_then(|handle| handle.strip_prefix("builtin."))
+        .and_then(|tail| tail.split_once('.'))
+    else {
+        return Err(Failure::Permission);
+    };
+    if !(1..=32).contains(&provider.len())
+        || !provider.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+        || matches!(opaque, "" | "." | "..")
+        || !matches!(
+            (edition.work_kind, edition.part_kind),
+            ("movie" | "anime", "movie") | ("series" | "anime", "episode")
+        )
+        || edition.primary != "video"
+        || track.kind != edition.primary
+        || track.cast
+        || track.download
+    {
+        return Err(Failure::Permission);
+    }
+    extractor::handoff(request, edition, track)
+}
+
 /// Call from ExtendedSource::resolve for a selected playback_server. Supply
 /// the next opaque cursor or None. Resolver failures remain typed and the
 /// caller can keep useful partial results by handling individual errors.

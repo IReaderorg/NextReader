@@ -110,8 +110,10 @@ the existing wire types. Do not require an app checkout or repin to a local path
 - With `host.extractor_routing`, use [by_host](src/templates_extractor.rs)
   for an exact public HTTPS origin and an opaque key. A declared dependency
   constrains the candidate set. Primary origin wins, then dedicated extractor.
-  Equal ranks fail closed. Use `delegate` to hand a single selected track to
-  the next extractor, or `respond` for terminal links. Each online hop has
+  Equal ranks fail closed. A selected built-in uses
+  [playback::handoff](src/templates_playback.rs) with its movie, series or
+  anime edition. A dedicated extractor can call `extractor::delegate` for
+  another step, or `respond` for terminal links. Each online hop has
   its own review. The four-step limit, cancellation and the narrowest rights
   along the chain apply. Keep existing explicit ID references for older hosts.
 - With `host.playback_context`, attach a [PlaybackContext](src/content/playback.rs)

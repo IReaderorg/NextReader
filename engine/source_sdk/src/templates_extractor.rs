@@ -46,6 +46,19 @@ pub fn by_host(origin: &str, key: &str) -> Result<String, Failure> {
 /// every hop. For direct renditions keep using `respond`.
 pub fn delegate(request: &Request, track: Track) -> Result<Page, Failure> {
     use super::media::Edition;
+    let edition = match track.kind.as_str() {
+        "video" => Edition::video(),
+        "audio" => Edition::audio(),
+        _ => return Err(Failure::Permission),
+    };
+    handoff(request, edition, track)
+}
+
+pub(super) fn handoff(
+    request: &Request,
+    edition: super::media::Edition<'_>,
+    track: Track,
+) -> Result<Page, Failure> {
     let (key, cursor) = request.extraction()?;
     if cursor.is_some() || track.url.is_some() || track.key == "handoff" {
         return Err(Failure::InvalidResponse);
@@ -63,11 +76,6 @@ pub fn delegate(request: &Request, track: Track) -> Result<Page, Failure> {
     } else {
         extractor_reference(id, asset).map_err(|_| Failure::InvalidResponse)?;
     }
-    let edition = match track.kind.as_str() {
-        "video" => Edition::video(),
-        "audio" => Edition::audio(),
-        _ => return Err(Failure::Permission),
-    };
     let label = track.label.clone();
     let segment = edition.segment("handoff", vec![track]);
     let part = edition.part("selection", &label, vec![segment]);

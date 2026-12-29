@@ -125,6 +125,37 @@ fn nested_extraction_looping_cursors_and_captions_without_a_stream_fail_closed()
 }
 
 #[test]
+fn a_provider_preserves_the_selected_edition_and_cannot_forward_more_rights() {
+    let req = Request {
+        work_key: "links.v1.builtin.public.movie.work_3".into(),
+        ..Request::default()
+    };
+    let next = extractor::by_host("https://files.example.org", "asset_3").expect("public key");
+    let track = Track::deferred("one", "video", "Public", next);
+    for edition in [Edition::movie(), Edition::series(), Edition::anime()] {
+        let page = handoff(&req, edition, track.clone()).expect("selected handoff");
+        assert_eq!(page.work.key, req.work_key);
+        assert_eq!(page.work.kind, edition.work_kind);
+        let part = &page.work.parts[0];
+        assert_eq!(part.kind, edition.part_kind);
+        let forwarded = &part.segments[0].tracks[0];
+        assert_eq!(forwarded.deferred_key, track.deferred_key);
+        assert!(forwarded.url.is_none() && !forwarded.cast && !forwarded.download);
+    }
+    let mut unsafe_track = track.clone();
+    unsafe_track.download = true;
+    assert!(handoff(&req, Edition::movie(), unsafe_track).is_err());
+    assert!(handoff(&req, Edition::television(), track.clone()).is_err());
+    for key in ["links.v1.svc.1.movie.work", "links.v1.builtin..work", "asset_3"] {
+        let other = Request { work_key: key.into(), ..Request::default() };
+        assert!(handoff(&other, Edition::movie(), track.clone()).is_err());
+    }
+    let mut paged = req;
+    paged.cursor = Some("second".into());
+    assert!(handoff(&paged, Edition::movie(), track).is_err());
+}
+
+#[test]
 fn broadcast_presets_require_explicit_programme_rights() {
     assert_eq!(Edition::television().work_kind, "tv");
     assert_eq!(Edition::radio().primary, "audio");
