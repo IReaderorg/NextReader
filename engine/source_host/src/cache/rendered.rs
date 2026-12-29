@@ -10,6 +10,18 @@ const WAIT_SECS: u64 = 6 * 60;
 const MAX_PENDING: usize = 32;
 const PREFIX: &str = "rendered:";
 
+#[derive(Clone)]
+pub(crate) struct VerificationRedirect {
+    pub page: String,
+    pub requester: String,
+}
+
+impl std::fmt::Debug for VerificationRedirect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("VerificationRedirect")
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct PendingPage {
     command: String,
@@ -17,6 +29,8 @@ pub(super) struct PendingPage {
     // automatic handoff until the host issues another marker.
     #[serde(default)]
     scope: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    requester_digest: Option<String>,
     when: u64,
 }
 
@@ -32,6 +46,7 @@ fn page_key(command: &str, url: &str) -> String {
 impl HttpCache {
     pub(crate) fn start_read(&mut self, request: &impl Serialize) -> Result<(), String> {
         self.issued_page = false;
+        self.verification_redirect = None;
         // The common non-interactive path does not serialize or hash the request.
         self.active_read = if self
             .entries
@@ -55,6 +70,15 @@ impl HttpCache {
         request: &impl Serialize,
         url: &str,
     ) -> Result<String, String> {
+        self.wait_for_browser(request, url, None)
+    }
+
+    pub(crate) fn wait_for_browser(
+        &mut self,
+        request: &impl Serialize,
+        url: &str,
+        requester: Option<&str>,
+    ) -> Result<String, String> {
         let when = now_unix_secs();
         self.pending_pages
             .retain(|_, v| when.saturating_sub(v.when) < WAIT_SECS);
@@ -76,6 +100,7 @@ impl HttpCache {
                 command,
                 when,
                 scope: scope.clone(),
+                requester_digest: requester.map(|origin| sha256_hex(origin.as_bytes())),
             },
         );
         self.issued_page = true;
@@ -105,7 +130,25 @@ impl HttpCache {
     }
 
     pub(crate) fn pending_read(&self, url: &str) -> Result<Option<String>, String> {
+        if self.verification_requester(url)?.is_some() {
+            // A browser session must never satisfy a rendered-page import.
+            return Err("source.permission".into());
+        }
         Ok(self.pending_binding(url)?.map(|(command, _)| command))
+    }
+
+    pub(crate) fn verification_requester(&self, url: &str) -> Result<Option<&str>, String> {
+        if self.pending_binding(url)?.is_none() {
+            return Ok(None);
+        }
+        Ok(self
+            .pending_pages
+            .get(&sha256_hex(normalize_cache_url(url).as_bytes()))
+            .and_then(|pending| pending.requester_digest.as_deref()))
+    }
+
+    pub(crate) fn remember_verification(&mut self, page: String, requester: String) {
+        self.verification_redirect = Some(VerificationRedirect { page, requester });
     }
 
     pub(super) fn cancel_rendered(&mut self, normalized: &str) {

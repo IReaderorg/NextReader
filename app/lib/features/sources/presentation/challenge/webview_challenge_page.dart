@@ -9,10 +9,23 @@ import '../../../../design/motion.dart' show LoadingSpinner;
 import '../../../../design/theme.dart';
 import '../../../../l10n/app_strings.dart';
 import '../../../security/security_controller.dart';
+import '../../domain/wasm_backend.dart' show SiteLabels;
 import '../../domain/webview_handoff.dart';
 import '../shared.dart' show SourceMessage;
 import 'challenge_session.dart';
 import 'challenge_webview.dart';
+
+SiteLabels sourceSiteLabels(BuildContext context) {
+  final labels = MaterialLocalizations.of(context);
+  final s = context.l10n;
+  return (
+    back: labels.backButtonTooltip,
+    close: labels.closeButtonTooltip,
+    reload: s.safeVerifyReload,
+    confirm: s.continueAction,
+    consent: s.sourceSessionConsent,
+  );
+}
 
 /// Legacy verification returns a rendered page. An approved sign-in uses
 /// an isolated browser and hands off cookies only on explicit confirmation.
@@ -32,14 +45,15 @@ class WebViewChallengePage extends StatefulWidget {
     this.changes,
   }) : visitOnly = false;
 
-  /// Plain visits are origin-only. They never manufacture a session receipt.
+  /// A host-approved visit can start on a book page. Only the HTTPS origin
+  /// is displayed, and the visit never returns cookies or rendered content.
   WebViewChallengePage.site({
     super.key,
     required Uri origin,
     required this.current,
     required this.changes,
     this.openWebView,
-  }) : request = WebViewChallengeRequest(url: origin.origin),
+  }) : request = WebViewChallengeRequest(url: origin.toString()),
        userAgent = '',
        visitOnly = true;
 
@@ -71,6 +85,18 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   bool _navigating = false;
 
   bool get _isolated => widget.visitOnly || widget.request.sessionOnly;
+
+  Uri? get _approvedStart {
+    final request = widget.request;
+    // A legacy sign-in must start clean. A reviewed verification page, like
+    // a book visit, has already been bound to its exact URL by the host.
+    return sessionLocation(
+      request.url,
+      approved: request.sessionOnly && request.apiOrigin == null
+          ? null
+          : Uri.tryParse(request.url),
+    );
+  }
 
   bool get _androidSession =>
       widget.openWebView == null &&
@@ -108,6 +134,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   Timer? _poll;
   Timer? _validity;
   bool _checking = false;
+  bool _manualCheck = false;
   bool _finishing = false;
   bool _timedOut = false;
   DateTime _startedAt = DateTime.now();
@@ -148,6 +175,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     if (oldWidget.visitOnly != widget.visitOnly ||
         oldWidget.request.url != widget.request.url ||
         oldWidget.request.readScope != widget.request.readScope ||
+        oldWidget.request.apiOrigin != widget.request.apiOrigin ||
         oldWidget.request.waitSelector != widget.request.waitSelector ||
         oldWidget.request.sessionOnly != widget.request.sessionOnly ||
         oldWidget.request.timeoutMs != widget.request.timeoutMs ||
@@ -231,10 +259,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     final current = _guard();
     try {
       if (session || _androidSession) {
-        final approved = sessionLocation(
-          widget.request.url,
-          approved: session ? null : Uri.tryParse(widget.request.url),
-        );
+        final approved = _approvedStart;
         if (approved == null || approved.hasFragment) {
           throw UnsupportedError('source.webviewUnavailable');
         }
@@ -244,17 +269,18 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
         }
         if (_androidSession) {
           final s = context.l10n;
-          final labels = MaterialLocalizations.of(context);
+          final labels = sourceSiteLabels(context);
           final visit = newAndroidVisit();
           _visit = visit;
           final Object? result = widget.visitOnly
               ? await openAndroidSite(
                   approved,
                   title: s.sourceOpenSite,
-                  confirm: s.continueAction,
-                  cancel: labels.closeButtonTooltip,
+                  confirm: labels.confirm,
+                  cancel: labels.close,
                   visit: visit,
-                  back: labels.backButtonTooltip,
+                  back: labels.back,
+                  reload: labels.reload,
                 )
               : await openAndroidSession(
                   approved,
@@ -262,12 +288,14 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                       ? s.sourceSessionConsent
                       : s.safeVerifyInstructions,
                   render: !session,
+                  apiOrigin: widget.request.apiOrigin,
                   selector: widget.request.waitSelector,
                   userAgent: session ? null : widget.userAgent,
-                  confirm: s.continueAction,
+                  confirm: labels.confirm,
                   cancel: s.cancel,
                   visit: visit,
-                  back: labels.backButtonTooltip,
+                  back: labels.back,
+                  reload: labels.reload,
                 );
           _visit = null;
           if (!mounted || _retired) return;
@@ -341,8 +369,20 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
       _retire();
       return;
     }
-    if (_isolated || !_active || _checking || _finishing) return;
+    if (_isolated || !_active || _checking || _finishing || _navigating) return;
     unawaited(_check());
+  }
+
+  void _proceed() {
+    if (!_active || _finishing || _navigating || _webView == null) return;
+    if (_isolated) {
+      unawaited(_finish());
+      return;
+    }
+    // A manual request can join the poll already in flight. It still needs
+    // a fresh, ready document at the exact approved URL before any capture.
+    _manualCheck = true;
+    _scheduleCheck();
   }
 
   Future<void> _check() async {
@@ -355,30 +395,39 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
         waitSelector: widget.request.waitSelector,
       );
       if (!current()) return;
+      final ready = status.ready &&
+          requestedContentPage(widget.request.uri, status.url);
       setState(() {
-        _status = (ready: status.ready, reason: status.reason);
-        if (!status.ready && DateTime.now().difference(_startedAt) > _timeout) {
+        _status = (
+          ready: ready,
+          reason: status.ready && !ready ? 'waiting' : status.reason,
+        );
+        if (!ready && DateTime.now().difference(_startedAt) > _timeout) {
           _timedOut = true;
         }
       });
-      if (status.ready &&
-          requestedContentPage(widget.request.uri, status.url) &&
-          !_timedOut &&
-          _problem == null) {
+      if (ready && (_manualCheck || (!_timedOut && _problem == null))) {
         await _finish();
       }
     } catch (_) {
       // Transient script errors while the page navigates are ignored.
     } finally {
       _checking = false;
+      _manualCheck = false;
     }
   }
 
   Future<void> _back() async {
-    if (_navigating || _finishing || !_active) return;
+    if (!_active) return;
+    if (_finishing) {
+      _cancel();
+      return;
+    }
+    if (_navigating) return;
+    _document++;
     final current = _guard();
     final history = _webView;
-    _navigating = true;
+    setState(() => _navigating = true);
     try {
       if (history is ChallengeHistory &&
           await (history as ChallengeHistory).back()) {
@@ -388,12 +437,17 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     } catch (_) {
       if (current()) _cancel();
     } finally {
-      _navigating = false;
+      if (mounted) setState(() => _navigating = false);
     }
   }
 
   Future<void> _reload() async {
+    final web = _webView;
+    if (web == null || !_active || _navigating || _finishing) return;
+    _document++;
+    final current = _guard();
     setState(() {
+      _navigating = true;
       _timedOut = false;
       _retriedDocument = false;
       _status = null;
@@ -401,19 +455,18 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
       _startedAt = DateTime.now();
     });
     try {
-      await _webView?.reload();
+      await web.reload();
     } catch (_) {
-      if (mounted) setState(() => _problem = _BrowserIssue.reload);
+      if (current()) setState(() => _problem = _BrowserIssue.reload);
+    } finally {
+      if (mounted) setState(() => _navigating = false);
     }
   }
 
   Future<void> _finish() async {
     final web = _webView;
-    if (web == null || _finishing || !_active) return;
-    if (!_isolated && _status?.ready != true) {
-      _scheduleCheck();
-      return;
-    }
+    if (web == null || _finishing || _navigating || !_active) return;
+    if (!_isolated && _status?.ready != true) return;
     final document = _document;
     final sameOperation = _guard(sameDocument: false);
     bool current() => document == _document && sameOperation();
@@ -431,9 +484,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
         Navigator.of(context).pop<bool>(true);
         return;
       }
-      final approved = widget.request.sessionOnly
-          ? sessionLocation(widget.request.url)!
-          : null;
+      final approved = widget.request.sessionOnly ? _approvedStart! : null;
       final finalUrl = await web.currentUrl();
       if (!current()) return;
       if (approved == null
@@ -460,7 +511,12 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                 html: html,
                 cookies: cookies,
               )
-            : sessionResult(approved, finalUrl, cookies),
+            : sessionResult(
+                approved,
+                finalUrl,
+                cookies,
+                apiOrigin: widget.request.apiOrigin,
+              ),
       );
     } catch (_) {
       // Leave the existing manual retry available for failed captures.
@@ -527,12 +583,9 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     final visiting = widget.visitOnly;
     final labels = MaterialLocalizations.of(context);
     final unsupported = _problem == _BrowserIssue.unsupported;
-    final busy = _finishing;
+    final busy = _finishing || _navigating;
     final proceed = FilledButton.icon(
-      onPressed:
-          web == null || _finishing || (!_isolated && _status?.ready != true)
-          ? null
-          : _finish,
+      onPressed: web == null || busy ? null : _proceed,
       icon: const Icon(Icons.arrow_forward_rounded),
       label: Text(s.continueAction),
     );
@@ -565,7 +618,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
             ),
             if (visiting || !_isolated && widget.request.host.isNotEmpty)
               Text(
-                visiting ? widget.request.uri.origin : widget.request.host,
+                widget.request.uri.origin,
                 textDirection: TextDirection.ltr,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -580,13 +633,13 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
             IconButton(
               tooltip: labels.backButtonTooltip,
               icon: const BackButtonIcon(),
-              onPressed: _finishing ? null : _back,
+              onPressed: busy ? null : _back,
             ),
           if (web != null)
             IconButton(
               tooltip: s.safeVerifyReload,
               icon: const Icon(Icons.refresh_rounded),
-              onPressed: _finishing ? null : _reload,
+              onPressed: busy ? null : _reload,
             ),
         ],
       ),
@@ -672,6 +725,13 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                               textDirection: TextDirection.ltr,
                               textAlign: TextAlign.center,
                             ),
+                           if (widget.request.apiOrigin case final api?)
+                             if (api != widget.request.uri.origin)
+                               Text(
+                                 api,
+                                 textDirection: TextDirection.ltr,
+                                 textAlign: TextAlign.center,
+                               ),
                           if (signingIn && _problem != null)
                             Text(
                               s.sourceSessionConsent,

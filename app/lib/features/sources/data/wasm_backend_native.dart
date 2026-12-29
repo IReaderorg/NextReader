@@ -11,6 +11,7 @@ import '../../../bridge/saved_media.dart';
 import '../../../bridge/platform_paths.dart';
 import '../../../bridge/picked_file.dart' show DocumentSaver;
 import '../../../bridge/wire.dart' as wire;
+import '../domain/book_page_actions.dart';
 import '../domain/registry.dart';
 import '../domain/saved_media.dart';
 import '../domain/repositories/releases.dart';
@@ -60,6 +61,7 @@ final class NativeWasmBackend
         VariantInstaller,
         SourceRequestControls,
         SourceSiteAccess,
+        SourceBookSiteAccess,
         SourcePreferenceStore,
         SourceRollback,
         SourceRollbackSet,
@@ -80,6 +82,7 @@ final class NativeWasmBackend
     this.directory,
     this.onCover,
     this.onSessionChanged,
+    this.siteLabels,
     WebViewChallengeBridge? challengeBridge,
     this._prepareVerification,
   }) : challengeBridge = challengeBridge ?? createChallengeBridge();
@@ -88,6 +91,7 @@ final class NativeWasmBackend
   final void Function(Source source, Uri book, Uri image)? onCover;
   @override
   final void Function(String sourceId)? onSessionChanged;
+  final SiteLabels? Function()? siteLabels;
   final WebViewChallengeBridge challengeBridge;
   final PrepareVerification? _prepareVerification;
   Future<String>? _root;
@@ -363,6 +367,53 @@ final class NativeWasmBackend
   }
 
   @override
+  Future<SiteVisit> visitBookSite(
+    Source source,
+    BookPageTarget target, {
+    required SiteLabels labels,
+    required bool Function() current,
+    required Stream<void> changes,
+  }) async {
+    final url = target.bookUrl;
+    if (source.id != target.sourceId || url.scheme != 'https' ||
+        url.host.isEmpty || url.userInfo.isNotEmpty || url.hasFragment ||
+        url.path.isEmpty || url.path == '/' ||
+        !source.effectiveOrigins.contains(url.origin) ||
+        (url.hasQuery &&
+            !RegExp(r'^lang=[a-z]{2,3}(-[a-z]{2})?$').hasMatch(url.query))) {
+      throw const SourceFailure(SourceIssue.permissionDenied, operation: SourceOperation.verify);
+    }
+    final generation = _accessGeneration;
+    bool active() => current() && generation == _accessGeneration;
+    if (!active()) return SiteVisit.cancelled;
+    try {
+      await _confirmBrowserOwner(source);
+      if (!active()) return SiteVisit.cancelled;
+      if (kIsWeb) {
+        final reply = await visitServerSite(
+          wasmSelection(source), url,
+          recoverSession: false, book: target, labels: labels, current: active, changes: changes,
+        );
+        return active() && reply == 'continued' ? SiteVisit.completed : SiteVisit.cancelled;
+      }
+      final links = await api.refreshTargets(
+        db: await EngineDatabase().path, bookIds: [target.bookId],
+      );
+      if (!active()) return SiteVisit.cancelled;
+      if (links.length != 1 || links.single.bookId != target.bookId ||
+          links.single.revision != target.revision ||
+          links.single.sourceId != target.sourceId ||
+          links.single.bookUrl != url.toString()) {
+        throw const SourceFailure(SourceIssue.changed, operation: SourceOperation.verify);
+      }
+      await _confirmBrowserOwner(source);
+      return active() ? SiteVisit.nativeBrowser : SiteVisit.cancelled;
+    } catch (error, stack) {
+      _fail(SourceOperation.verify, error, stack);
+    }
+  }
+
+  @override
   Future<SiteVisit> visitSite(
     Source source, {
     required bool recoverSession,
@@ -462,7 +513,7 @@ final class NativeWasmBackend
       requireCurrent();
       try {
         final value = kIsWeb
-            ? await serverSourceRead(wasmSelection(source), run, stale)
+            ? await serverSourceRead(wasmSelection(source), run, stale, labels: siteLabels?.call())
             : await run();
         // Cancellable lookups own their late results and disposal.
         if (translate) requireCurrent();
@@ -582,7 +633,9 @@ final class NativeWasmBackend
       url: url,
     );
     final prompt = request.forReceipt(receipt);
-    if (interrupted && !prompt.sessionOnly && !request.matchesRead(receipt)) {
+    if (interrupted &&
+        (!prompt.sessionOnly || prompt.apiOrigin != null) &&
+        !request.matchesRead(receipt)) {
       throw const SourceFailure(
         SourceIssue.changed,
         operation: SourceOperation.verify,
@@ -603,6 +656,7 @@ final class NativeWasmBackend
                 domain: c.domain,
                 path: c.path,
                 secure: c.secure,
+                expiresAtUnix: c.expiresAtUnix,
               ),
           ],
           receipt: receipt,
@@ -2550,6 +2604,7 @@ final class NativeWasmBackend
               domain: c.domain,
               path: c.path,
               secure: c.secure,
+              expiresAtUnix: c.expiresAtUnix,
             ),
         ],
       );

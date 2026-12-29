@@ -32,7 +32,7 @@ Future<void> main([List<String> arguments = const []]) async {
     final services = AppServices.create(
       preferences: preferences,
       plugins: PluginController(EnginePluginStore()),
-      openBookWebView: kIsWeb
+      openBookPreview: kIsWeb
           ? webBookSnapshot(EngineBookPage(plain: true))
           : defaultTargetPlatform == TargetPlatform.android
           ? androidBookSnapshot(EngineBookPage(plain: false))

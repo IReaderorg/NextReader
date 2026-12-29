@@ -35741,14 +35741,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   WasmCookie dco_decode_wasm_cookie(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return WasmCookie(
-      name: dco_decode_String(arr[0]),
-      value: dco_decode_String(arr[1]),
-      domain: dco_decode_String(arr[2]),
-      path: dco_decode_String(arr[3]),
-      secure: dco_decode_bool(arr[4]),
+      expiresAtUnix: dco_decode_opt_box_autoadd_u_32(arr[0]),
+      name: dco_decode_String(arr[1]),
+      value: dco_decode_String(arr[2]),
+      domain: dco_decode_String(arr[3]),
+      path: dco_decode_String(arr[4]),
+      secure: dco_decode_bool(arr[5]),
     );
   }
 
@@ -46504,12 +46505,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   WasmCookie sse_decode_wasm_cookie(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_expiresAtUnix = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_value = sse_decode_String(deserializer);
     var var_domain = sse_decode_String(deserializer);
     var var_path = sse_decode_String(deserializer);
     var var_secure = sse_decode_bool(deserializer);
     return WasmCookie(
+      expiresAtUnix: var_expiresAtUnix,
       name: var_name,
       value: var_value,
       domain: var_domain,
@@ -55361,6 +55364,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_wasm_cookie(WasmCookie self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_u_32(self.expiresAtUnix, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.value, serializer);
     sse_encode_String(self.domain, serializer);

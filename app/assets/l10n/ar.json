@@ -965,6 +965,7 @@
   "book.chapterIllustrationUnavailable": "تعذّر تحميل هذه الصورة.",
   "book.chapterIllustrationsOriginal": "اعرض الفصل الأصلي لرؤية صوره.",
   "book.webOpen": "فتح صفحة الكتاب",
+  "book.webLoadPreview": "جلب معاينة صفحة الكتاب",
   "book.webSnapshot": "معاينة محفوظة لصفحة الكتاب العامة",
   "book.webUnsupported": "لا يمكن لهذا التطبيق فتح صفحة الكتاب في متصفّح مدمج.",
   "book.webForward": "للأمام",

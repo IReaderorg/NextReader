@@ -336,6 +336,7 @@ fn isolated_by_database_root_permissions_settings_and_session() {
         domain: "8.8.8.8".into(),
         path: "/".into(),
         secure: true,
+        expires_at_unix: None,
     };
     let unchecked = Fixture::new();
     assert_eq!(

@@ -80,9 +80,30 @@ final class _FakeChallengeWebView implements ChallengeWebView {
 
 const _origin = 'https://example.org:8443';
 
+final class _HistoryWebView extends _FakeChallengeWebView
+    implements ChallengeHistory {
+  _HistoryWebView({
+    required super.url,
+    required super.onPageChanged,
+    required super.currentStatus,
+  });
+
+  int backCount = 0;
+
+  @override
+  Future<bool> back() async {
+    backCount++;
+    if (location == null) return false;
+    location = null;
+    onPageChanged();
+    return true;
+  }
+}
+
 Future<(_FakeChallengeWebView, Future<WebViewChallengeSolution?>)> _signIn(
-  WidgetTester tester,
-) async {
+  WidgetTester tester, {
+  WebViewChallengeRequest? prompt,
+}) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   final navigator = GlobalKey<NavigatorState>();
   await tester.pumpWidget(
@@ -101,7 +122,7 @@ Future<(_FakeChallengeWebView, Future<WebViewChallengeSolution?>)> _signIn(
   final result = navigator.currentState!.push<WebViewChallengeSolution?>(
     MaterialPageRoute(
       builder: (_) => WebViewChallengePage(
-        request: const WebViewChallengeRequest(
+        request: prompt ?? const WebViewChallengeRequest(
           url: '$_origin/sign-in',
           sessionOnly: true,
         ),
@@ -127,6 +148,210 @@ Future<(_FakeChallengeWebView, Future<WebViewChallengeSolution?>)> _signIn(
 }
 
 void main() {
+  testWidgets('a reviewed API shows both origins and never inspects its DOM', (
+    tester,
+  ) async {
+    const scope = '0123456789abcdef0123456789abcdef';
+    const nonce = '1123456789abcdef0123456789abcdef';
+    const api = 'https://api.example.org:8443';
+    final prompt = const WebViewChallengeRequest(
+      url: '$_origin/verify?item=7',
+      readScope: scope,
+    ).forReceipt('verify1.$scope.$nonce|$api');
+    final (web, result) = await _signIn(tester, prompt: prompt);
+    final labels = sourceSiteLabels(
+      tester.element(find.byType(WebViewChallengePage)),
+    );
+    expect(find.text(labels.consent), findsOneWidget);
+    expect(find.text(_origin), findsOneWidget);
+    expect(find.text(api), findsOneWidget);
+    expect(find.textContaining(nonce), findsNothing);
+    expect(find.textContaining('item=7'), findsNothing);
+    expect(web.url, '$_origin/verify?item=7');
+    expect(web.cookieReads, 0);
+    web.location = '$_origin/reader?state=private';
+    web.onPageChanged();
+    await tester.tap(find.text(labels.confirm));
+    await tester.pumpAndSettle();
+    final solution = (await result)!;
+    expect(solution.finalUrl, '$_origin/reader');
+    expect(solution.html, isEmpty);
+    expect(solution.cookies.single.domain, 'example.org');
+    expect(web.statusChecks, 0);
+    expect(web.captures, 0);
+    expect(web.cookieReads, 1);
+  });
+
+  testWidgets('Android API review preserves only browser cookie metadata', (
+    tester,
+  ) async {
+    const channel = MethodChannel('dev.omnira/source_session');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const api = 'https://api.example.org:8443';
+    final cookie = <String, Object>{
+      'name': 'test',
+      'value': 'synthetic',
+      'domain': '.example.org',
+      'path': '/read',
+      'secure': true,
+      'expiresAtUnix': 4070908800,
+    };
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'open');
+      final arguments = call.arguments as Map<Object?, Object?>;
+      expect(arguments['apiOrigin'], api);
+      expect(arguments['url'], '$_origin/verify');
+      expect(arguments.containsKey('selector'), isFalse);
+      return {'finalUrl': '$_origin/read/7', 'cookies': [cookie]};
+    });
+    Future<WebViewChallengeSolution?> capture({bool render = false}) =>
+        openAndroidSession(
+          Uri.parse('$_origin/verify'),
+          apiOrigin: api,
+          title: 'Review',
+          confirm: 'Continue',
+          cancel: 'Cancel',
+          render: render,
+        );
+    final result = (await capture())!;
+    expect(result.cookies.single.domain, '.example.org');
+    expect(result.cookies.single.expiresAtUnix, 4070908800);
+    expect(result.html, isEmpty);
+    cookie['expiresAtUnix'] = 0;
+    await expectLater(capture(), throwsFormatException);
+    cookie['expiresAtUnix'] = 'bad expiry';
+    await expectLater(capture(), throwsFormatException);
+    await expectLater(capture(render: true), throwsFormatException);
+  });
+
+  testWidgets(
+    'Back and Reload stay in the isolated browser and Close never confirms',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final nav = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: nav,
+          locale: const Locale('es'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.delegates,
+          home: const Text('Reader'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      late _HistoryWebView web;
+      final result = nav.currentState!.push<bool>(
+        MaterialPageRoute(
+          builder: (_) => WebViewChallengePage.site(
+            origin: Uri.parse('$_origin/book?q=7'),
+            current: () => true,
+            changes: const Stream<void>.empty(),
+            openWebView: ({
+              required url,
+              required userAgent,
+              required onPageChanged,
+            }) async => web = _HistoryWebView(
+              url: url,
+              onPageChanged: onPageChanged,
+              currentStatus: ChallengePageStatus(
+                url: url,
+                title: '',
+                ready: true,
+                reason: 'ready',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final labels = sourceSiteLabels(
+        tester.element(find.byType(WebViewChallengePage)),
+      );
+      web.location = '$_origin/next';
+      web.onPageChanged();
+      await tester.tap(find.byTooltip(labels.back));
+      await tester.pumpAndSettle();
+      expect(web.backCount, 1);
+      expect(await web.currentUrl(), '$_origin/book?q=7');
+      await tester.tap(find.byTooltip(labels.reload));
+      await tester.pumpAndSettle();
+      expect(web.reloadCount, 1);
+      expect(find.text(labels.confirm), findsOneWidget);
+      await tester.tap(find.byTooltip(labels.close));
+      await tester.pumpAndSettle();
+      expect(await result, isNull);
+      expect(web.disposed, isTrue);
+      expect(web.cookieReads, 0);
+      expect(web.captures, 0);
+    },
+  );
+
+  testWidgets(
+    'Continue rechecks after timeout and only accepts the requested document',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final nav = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: nav, home: const Text('Reader')),
+      );
+      const target = '$_origin/chapter?id=7';
+      late _FakeChallengeWebView web;
+      final result = nav.currentState!.push<WebViewChallengeSolution?>(
+        MaterialPageRoute(
+          builder: (_) => WebViewChallengePage(
+            request: const WebViewChallengeRequest(url: target, timeoutMs: 0),
+            userAgent: 'Omnira-Test/1.0',
+            openWebView: ({
+              required url,
+              required userAgent,
+              required onPageChanged,
+            }) async => web = _FakeChallengeWebView(
+              url: url,
+              onPageChanged: onPageChanged,
+              currentStatus: const ChallengePageStatus(
+                url: target,
+                title: '',
+                ready: false,
+                reason: 'challenge',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      final s = tester.element(find.byType(WebViewChallengePage)).l10n;
+      final proceed = find.text(s.continueAction);
+      final checks = web.statusChecks;
+      await tester.tap(proceed);
+      await tester.pump();
+      expect(web.statusChecks, greaterThan(checks));
+      expect(web.captures, 0);
+      web.currentStatus = const ChallengePageStatus(
+        url: '$_origin/login',
+        title: '',
+        ready: true,
+        reason: 'ready',
+      );
+      await tester.tap(proceed);
+      await tester.pump();
+      expect(web.captures, 0);
+      expect(web.cookieReads, 0);
+      web.currentStatus = const ChallengePageStatus(
+        url: target,
+        title: '',
+        ready: true,
+        reason: 'ready',
+      );
+      await tester.tap(proceed);
+      await tester.pumpAndSettle();
+      expect((await result)?.html, web.html);
+      expect(web.cookieReads, 1);
+      expect(web.captures, 1);
+    },
+  );
+
   testWidgets(
     'a plain visit confirms only the visible origin and closes on revocation',
     (tester) async {
@@ -146,7 +371,7 @@ void main() {
                     await Navigator.of(context).push<bool>(
                       MaterialPageRoute(
                         builder: (_) => WebViewChallengePage.site(
-                          origin: Uri.parse('https://example.org'),
+                          origin: Uri.parse('https://example.org/book?id=7'),
                           current: () => allowed,
                           changes: signal.stream,
                           openWebView:
@@ -180,7 +405,9 @@ void main() {
       for (final revoke in [false, true]) {
         await tester.tap(find.text('Visit'));
         await tester.pumpAndSettle();
+        expect(web.url, 'https://example.org/book?id=7');
         expect(find.text('https://example.org'), findsOneWidget);
+        expect(find.textContaining('id=7'), findsNothing);
         web.location = 'https://example.org/account?state=private';
         web.onPageChanged();
         await tester.pump(const Duration(seconds: 3));
@@ -331,11 +558,12 @@ void main() {
         addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
         final reply = Completer<Map<String, Object>>();
         final login = outcome == 'login';
-        var opens = 0;
+        // Keep assertions outside the platform callback. The route catches
+        // channel errors and isn't necessarily onstage during its first frame.
+        final opens = <MethodCall>[];
         messenger.setMockMethodCallHandler(channel, (call) async {
           if (call.method == 'close') return null;
-          expect(call.method, login ? 'open' : 'render');
-          opens++;
+          opens.add(call);
           return reply.future;
         });
         final navigator = GlobalKey<NavigatorState>();
@@ -358,7 +586,16 @@ void main() {
         unawaited(pending.then(returns.add));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        expect(opens, 1);
+        expect(opens, hasLength(1));
+        expect(opens.single.method, login ? 'open' : 'render');
+        final labels = sourceSiteLabels(
+          tester.element(find.byType(WebViewChallengePage)),
+        );
+        final arguments = opens.single.arguments as Map;
+        expect(arguments['url'], url);
+        expect(arguments['reload'], labels.reload);
+        expect(arguments['back'], labels.back);
+        expect(arguments['confirm'], labels.confirm);
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.inactive,
         );
@@ -395,7 +632,7 @@ void main() {
           AppLifecycleState.resumed,
         );
         await tester.pumpAndSettle();
-        expect(opens, 1);
+        expect(opens, hasLength(1));
         expect(returns, hasLength(1));
         if (login || outcome == 'render') {
           expect(returns.single?.html, login ? '' : '<p>chapter</p>');
@@ -760,6 +997,97 @@ void main() {
           .matchesRead('read1.$id.$other'),
       isFalse,
     );
+  });
+
+  test('a verification receipt binds its read and one approved API origin', () {
+    const scope = '0123456789abcdef0123456789abcdef';
+    const nonce = '1123456789abcdef0123456789abcdef';
+    const prefix = 'verify1.$scope.$nonce|';
+    const site = 'https://example.org';
+    const api = 'https://api.example.org';
+    const request = WebViewChallengeRequest(
+      url: '$site/review',
+      readScope: scope,
+      waitSelector: 'article',
+    );
+    for (final target in [site, api]) {
+      final receipt = '$prefix$target';
+      expect(request.matchesRead(receipt), isTrue);
+      final prompt = request.forReceipt(receipt);
+      expect(prompt.sessionOnly, isTrue);
+      expect(prompt.apiOrigin, target);
+      expect(prompt.readScope, scope);
+      expect(prompt.url, request.url);
+      expect(prompt.waitSelector, isNull);
+    }
+    for (final receipt in [
+      'verify1.$nonce.$scope|$api',
+      'verify1.$scope.short|$api',
+      'verify1.$scope.0123456789abcdef0123456789abcdeg|$api',
+      'verify1.$scope.$nonce',
+      prefix,
+      '$prefix$api|$site',
+      '$prefix$api/private',
+      '$prefix$api?query=1',
+      '$prefix$api#state',
+      '$prefix$api:8443',
+      '${prefix}http://api.example.org',
+      '${prefix}https://other.test',
+      '${prefix}https://api.example.org.other.test',
+      '${prefix}https://api.example.org@example.org',
+      '${prefix}https://deep.api.example.org',
+    ]) {
+      expect(request.matchesRead(receipt), isFalse);
+      expect(() => request.forReceipt(receipt), throwsFormatException);
+    }
+    final forged = WebViewChallengeRequest.tryParse(
+      '${webViewRequiredMarker}{"url":"$site","apiOrigin":"$api","sessionOnly":true}',
+    )!;
+    expect(forged.apiOrigin, isNull);
+    expect(forged.sessionOnly, isFalse);
+    expect(forged.matchesRead('$prefix$api'), isFalse);
+    expect(() => forged.forReceipt('$prefix$api'), throwsFormatException);
+  });
+
+  test('only an API review retains cookie scope, visible path and expiry', () {
+    const site = 'https://example.org';
+    const target = 'https://api.example.org';
+    const visible = '$site/chapters/7?state=private';
+    final approved = Uri.parse('$site/review');
+    const cookies = [
+      HarvestedCookie(
+        name: 'first',
+        value: 'synthetic',
+        domain: 'example.org',
+        expiresAtUnix: 4070908800,
+      ),
+      HarvestedCookie(
+        name: 'second',
+        value: 'synthetic',
+        domain: '.example.org',
+        path: '/chapters',
+      ),
+    ];
+    final plain = sessionResult(approved, visible, cookies);
+    expect(plain.cookies.last.domain, 'example.org');
+    final result = sessionResult(approved, visible, cookies, apiOrigin: target);
+    expect(result.finalUrl, '$site/chapters/7');
+    expect(result.html, isEmpty);
+    expect(result.cookies.first.domain, 'example.org');
+    expect(result.cookies.first.expiresAtUnix, 4070908800);
+    expect(result.cookies.last.domain, '.example.org');
+    for (final rejected in [
+      const HarvestedCookie(name: 'old', value: 'x', domain: 'example.org', expiresAtUnix: 1),
+      const HarvestedCookie(name: 'api', value: 'x', domain: 'api.example.org'),
+      const HarvestedCookie(name: 'peer', value: 'x', domain: '.other.org'),
+      const HarvestedCookie(name: 'path', value: 'x', domain: '.example.org', path: '/chapter'),
+      const HarvestedCookie(name: '__Host-x', value: 'x', domain: '.example.org'),
+    ]) {
+      expect(
+        () => sessionResult(approved, visible, [rejected], apiOrigin: target),
+        throwsFormatException,
+      );
+    }
   });
 
   test('WebViewChallengeRequest.tryParse extracts embedded Rust host marker', () {

@@ -44,26 +44,46 @@ bool requestedContentPage(Uri approved, String location) {
 WebViewChallengeSolution sessionResult(
   Uri approved,
   String finalUrl,
-  Iterable<HarvestedCookie> cookies,
-) {
+  Iterable<HarvestedCookie> cookies, {
+  String? apiOrigin,
+}) {
   final uri = sessionLocation(finalUrl, approved: approved);
-  if (uri == null) throw const FormatException();
+  if (uri == null ||
+      (apiOrigin != null &&
+          !WebViewChallengeRequest.validApiOrigin(approved, apiOrigin))) {
+    throw const FormatException();
+  }
+  final path = uri.path.isEmpty ? '/' : uri.path;
+  final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   final scoped = <HarvestedCookie>[];
   for (final cookie in cookies) {
     final domain = cookie.domain.toLowerCase();
+    final scope = cookie.path;
+    final expiry = cookie.expiresAtUnix;
     if ((domain != approved.host && domain != '.${approved.host}') ||
+        scoped.length >= 128 ||
         cookie.name.isEmpty ||
         cookie.value.isEmpty ||
-        !cookie.path.startsWith('/')) {
+        (expiry != null && expiry <= now) ||
+        !scope.startsWith('/') ||
+        !path.startsWith(scope) ||
+        (path.length != scope.length &&
+            !scope.endsWith('/') &&
+            path[scope.length] != '/') ||
+        (cookie.name.startsWith('__Host-') &&
+            (domain.startsWith('.') || scope != '/' || !cookie.secure))) {
       throw const FormatException();
     }
     scoped.add(
       HarvestedCookie(
         name: cookie.name,
         value: cookie.value,
-        domain: approved.host,
+        // The leading dot is evidence from the browser. A target on a child
+        // host does not turn an ordinary host-only cookie into a Domain one.
+        domain: apiOrigin == null ? approved.host : domain,
         path: cookie.path,
         secure: cookie.secure,
+        expiresAtUnix: expiry,
       ),
     );
   }
@@ -98,10 +118,17 @@ Future<Map<Object?, Object?>?> _openAndroid(
   required String cancel,
   String? visit,
   String? back,
+  String? reload,
+  String? apiOrigin,
   bool render = false,
   String? selector,
   String? userAgent,
 }) async {
+  if (apiOrigin != null &&
+      (render || visitOnly ||
+          !WebViewChallengeRequest.validApiOrigin(approved, apiOrigin))) {
+    throw const FormatException();
+  }
   try {
     return await _channel.invokeMapMethod<Object?, Object?>(
       visitOnly
@@ -116,6 +143,8 @@ Future<Map<Object?, Object?>?> _openAndroid(
         'cancel': cancel,
         'visit': ?visit,
         'back': ?back,
+        'reload': ?reload,
+        'apiOrigin': ?apiOrigin,
         if (render && selector != null) 'selector': selector,
         if (render && userAgent != null) 'agent': userAgent,
       },
@@ -137,6 +166,7 @@ Future<bool> openAndroidSite(
   required String cancel,
   required String visit,
   required String back,
+  String? reload,
 }) async {
   final result = await _openAndroid(
     approved,
@@ -146,6 +176,7 @@ Future<bool> openAndroidSite(
     cancel: cancel,
     visit: visit,
     back: back,
+    reload: reload,
   );
   if (result == null) return false;
   if (result.length != 1 || result['visited'] != true) {
@@ -161,6 +192,8 @@ Future<WebViewChallengeSolution?> openAndroidSession(
   required String cancel,
   String? visit,
   String? back,
+  String? reload,
+  String? apiOrigin,
   bool render = false,
   String? selector,
   String? userAgent,
@@ -176,6 +209,8 @@ Future<WebViewChallengeSolution?> openAndroidSession(
     cancel: cancel,
     visit: visit,
     back: back,
+    reload: reload,
+    apiOrigin: apiOrigin,
   );
   if (result == null) return null;
   final url = result['finalUrl'];
@@ -201,12 +236,19 @@ Future<WebViewChallengeSolution?> openAndroidSession(
               domain: domain,
               path: path,
               secure: secure,
+              expiresAtUnix: switch (row['expiresAtUnix']) {
+                null => null,
+                final int seconds => seconds,
+                _ => throw const FormatException(),
+              },
             ),
           _ => throw const FormatException(),
         },
       )
       .toList(growable: false);
-  if (!render) return sessionResult(approved, url, cookies);
+  if (!render) {
+    return sessionResult(approved, url, cookies, apiOrigin: apiOrigin);
+  }
   final html = result['html'];
   if (!requestedContentPage(approved, url) ||
       html is! String ||

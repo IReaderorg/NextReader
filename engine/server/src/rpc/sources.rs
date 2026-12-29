@@ -1,9 +1,9 @@
 //! Server-owned installation selection. Ordinary GUI and guarded CLI reads
 //! share the same engine operations. Only the GUI may request a WebView.
 use super::{
-    ChallengeSolver, PageOwner, ServerState, api, begin_legacy_webview, bool_of, bytes,
-    check_visit, encode, lock, opt_string, opt_u32, parse_challenge, retry_with_challenge,
-    store_verified_page, string, string_list, typed, u32_of,
+    ChallengeSolver, PageOwner, ServerState, api, bool_of, bytes, check_visit, encode, lock,
+    opt_string, opt_u32, parse_challenge, retry_with_challenge, store_verified_page, string,
+    string_list, typed, u32_of,
 };
 use omnira_engine::data::{
     source_comparison,
@@ -16,7 +16,7 @@ use omnira_source_host::{
 };
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use std::cell::{Cell, OnceCell};
+use std::cell::{OnceCell, RefCell};
 use std::sync::{Arc, atomic::AtomicBool};
 
 const INVALID: &str = "source.invalid";
@@ -33,9 +33,10 @@ pub(super) fn active(dir: &str, id: &str) -> Result<WasmInstalledSource, String>
         .ok_or_else(|| "source.disabled".into())
 }
 
-struct Review {
+pub(super) struct Review {
     selected: OnceCell<WasmInstalledSource>,
-    receipt: Cell<Option<String>>,
+    pub(super) receipt: RefCell<Option<String>>,
+    pub(super) labels: Option<crate::challenge::SiteLabels>,
     cancelled: Arc<AtomicBool>,
 }
 
@@ -73,9 +74,17 @@ pub(super) fn dispatch(
         .get("sourceVisit")
         .map(|key| state.site_visits.reading(key.as_str().ok_or(INVALID)?))
         .transpose()?;
+    let labels = params
+        .get("visitLabels")
+        .map(|_| typed::<crate::challenge::SiteLabels>(params, "visitLabels"))
+        .transpose()?;
+    if labels.as_ref().is_some_and(|labels| !labels.valid()) {
+        return Err(INVALID.into());
+    }
     let review = Review {
         selected: OnceCell::new(),
-        receipt: Cell::new(None),
+        receipt: RefCell::new(None),
+        labels,
         cancelled: lease
             .as_ref()
             .map(|entry| entry.cancelled.clone())
@@ -84,6 +93,7 @@ pub(super) fn dispatch(
     retry_with_challenge(
         solver,
         &review.cancelled,
+        Some(&review),
         || invoke(state, method, params, Some(&review)),
         |request, solved| {
             store_verified_page(
@@ -163,16 +173,8 @@ fn invoke(
             .validate_cached_response(&request.url, "")
             .map_err(|_| PERMISSION)?;
         let receipt =
-            begin_legacy_webview(&state.sources_dir(), &row.id, error).map_err(|error| {
-                if error == "source.unsupported" {
-                    // The independently granted cookie-only flow must go through
-                    // the localized sign-in surface, never a DOM capture.
-                    "source.authentication".into()
-                } else {
-                    error
-                }
-            })?;
-        review.receipt.set(Some(receipt));
+            wasm_sources::source_begin_webview_read(&state.sources_dir(), &row.id, error)?;
+        review.receipt.replace(Some(receipt));
     }
     result
 }
@@ -435,6 +437,329 @@ pub(super) fn terminal(state: &ServerState, method: &str, params: &Value) -> Res
 mod tests {
     use super::*;
 
+    use crate::challenge::{
+        ChallengeCookie, ChallengeRequest, SiteLabels, SiteOutcome, SiteRequest, SolvedChallenge,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const SITE: &str = "https://example.org";
+    const LOGIN: &str = "https://example.org/verify";
+    const API: &str = "https://api.example.org";
+    const CONSENT: &str = "Use this session for the selected source";
+
+    fn review() -> Review {
+        Review {
+            selected: OnceCell::new(),
+            receipt: RefCell::new(None),
+            labels: Some(SiteLabels {
+                back: "Back".into(),
+                reload: "Reload".into(),
+                close: "Close".into(),
+                confirm: "Continue".into(),
+                consent: CONSENT.into(),
+            }),
+            cancelled: Arc::default(),
+        }
+    }
+
+    fn receipt(api: Option<&str>) -> String {
+        let token = "a".repeat(32);
+        match api {
+            Some(origin) => format!("verify1.{}.{token}|{origin}", "b".repeat(32)),
+            None => format!("session1.{token}"),
+        }
+    }
+
+    fn challenge(url: &str) -> String {
+        let marker = serde_json::json!({"url": url});
+        format!("{WEBVIEW_REQUIRED_MARKER}{marker}")
+    }
+
+    fn cookie() -> ChallengeCookie {
+        ChallengeCookie {
+            name: "fixture".into(),
+            value: "synthetic".into(),
+            domain: "example.org".into(),
+            path: "/".into(),
+            secure: true,
+            expires_at_unix: Some(2_000_000_000),
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    enum Answer {
+        Confirm,
+        Close,
+        CancelDuringReturn,
+        NoCookies,
+        VisitOnly,
+    }
+
+    struct NativeVisit {
+        visits: AtomicUsize,
+        api: Option<&'static str>,
+        answer: Answer,
+    }
+
+    impl NativeVisit {
+        fn new(api: Option<&'static str>, answer: Answer) -> Self {
+            Self {
+                visits: AtomicUsize::new(0),
+                api,
+                answer,
+            }
+        }
+    }
+
+    impl ChallengeSolver for NativeVisit {
+        fn solve(&self, _: &ChallengeRequest) -> Result<Option<SolvedChallenge>, String> {
+            panic!("an isolated receipt must never open the persistent document solver")
+        }
+
+        fn visit(&self, request: SiteRequest) -> Result<SiteOutcome, String> {
+            assert_eq!(self.visits.fetch_add(1, Ordering::SeqCst), 0);
+            assert!(request.sign_in && !request.cancelled());
+            assert_eq!(request.origin, SITE);
+            assert_eq!(request.url, LOGIN);
+            let expected = match self.api {
+                Some(api) if api != SITE => format!("{CONSENT}\n{api}"),
+                _ => CONSENT.to_owned(),
+            };
+            assert_eq!(request.labels.consent, expected);
+            assert_eq!(request.labels.confirm, "Continue");
+            match self.answer {
+                Answer::Close => return Ok(SiteOutcome::Closed),
+                Answer::VisitOnly => return Ok(SiteOutcome::Continued),
+                Answer::CancelDuringReturn => request.cancelled.store(true, Ordering::Release),
+                Answer::Confirm | Answer::NoCookies => {}
+            }
+            Ok(SiteOutcome::SignedIn {
+                final_url: request.url,
+                cookies: if matches!(self.answer, Answer::NoCookies) {
+                    Vec::new()
+                } else {
+                    vec![cookie()]
+                },
+            })
+        }
+    }
+
+    #[test]
+    fn isolated_receipts_deliver_only_cookies_then_replay_once() {
+        for api in [None, Some(API), Some(SITE)] {
+            let review = review();
+            let solver = NativeVisit::new(api, Answer::Confirm);
+            let mut runs = 0;
+            let mut deliveries = 0;
+            let result = super::retry_with_challenge(
+                &solver,
+                &review.cancelled,
+                Some(&review),
+                || {
+                    runs += 1;
+                    if runs == 1 {
+                        review.receipt.replace(Some(receipt(api)));
+                        return Err(challenge(LOGIN));
+                    }
+                    assert!(review.receipt.borrow().is_none());
+                    Ok(Value::String("catalog".into()))
+                },
+                |request, solved| {
+                    deliveries += 1;
+                    assert_eq!(review.receipt.take(), Some(receipt(api)));
+                    assert_eq!(request.url, LOGIN);
+                    assert_eq!(solved.final_url, LOGIN);
+                    assert!(solved.html.is_empty());
+                    assert_eq!(solved.cookies, [cookie()]);
+                    Ok(())
+                },
+            )
+            .expect("the original catalog operation succeeds on its only replay");
+            assert_eq!(result, "catalog");
+            assert_eq!(
+                (runs, deliveries, solver.visits.load(Ordering::SeqCst)),
+                (2, 1, 1)
+            );
+        }
+    }
+
+    #[test]
+    fn a_fresh_challenge_on_replay_cannot_open_another_window() {
+        for (api, expected) in [
+            (None, "source.authentication"),
+            (Some(API), "source.verification"),
+        ] {
+            let review = review();
+            let solver = NativeVisit::new(api, Answer::Confirm);
+            let mut runs = 0;
+            let mut deliveries = 0;
+            let result = super::retry_with_challenge(
+                &solver,
+                &review.cancelled,
+                Some(&review),
+                || {
+                    runs += 1;
+                    review.receipt.replace(Some(receipt(api)));
+                    // A different URL cannot be rejected by URL deduplication alone.
+                    Err(challenge(if runs == 1 {
+                        LOGIN
+                    } else {
+                        "https://example.org/again"
+                    }))
+                },
+                |_, solved| {
+                    assert!(solved.html.is_empty());
+                    assert_eq!(review.receipt.take(), Some(receipt(api)));
+                    deliveries += 1;
+                    Ok(())
+                },
+            );
+            assert_eq!(
+                result.expect_err("the API still requires verification"),
+                expected
+            );
+            assert_eq!(
+                (runs, deliveries, solver.visits.load(Ordering::SeqCst)),
+                (2, 1, 1)
+            );
+        }
+    }
+
+    #[test]
+    fn close_revocation_or_incomplete_consent_prevents_delivery_and_replay() {
+        for api in [None, Some(API)] {
+            for (answer, expected) in [
+                (Answer::Close, "source.cancelled"),
+                (Answer::CancelDuringReturn, "source.cancelled"),
+                (Answer::NoCookies, "source.verification"),
+                (Answer::VisitOnly, "source.verification"),
+            ] {
+                let review = review();
+                let solver = NativeVisit::new(api, answer);
+                let mut runs = 0;
+                let result = super::retry_with_challenge(
+                    &solver,
+                    &review.cancelled,
+                    Some(&review),
+                    || {
+                        runs += 1;
+                        review.receipt.replace(Some(receipt(api)));
+                        Err(challenge(LOGIN))
+                    },
+                    |_, _| panic!("a closed or unconfirmed visit cannot deliver cookies"),
+                );
+                assert_eq!(result.expect_err("no completed session"), expected);
+                assert_eq!((runs, solver.visits.load(Ordering::SeqCst)), (1, 1));
+            }
+        }
+    }
+
+    #[test]
+    fn isolated_receipts_never_reach_the_persistent_page_rpc() {
+        let dir = tempfile::tempdir().expect("isolated browser fixture");
+        let state = ServerState::new(crate::ServerConfig::new(dir.path())).expect("server");
+        for api in [Some(API), None] {
+            let params = serde_json::json!({
+                "receipt": receipt(api),
+                "sourceId": "test.review",
+                "url": LOGIN,
+                "finalUrl": LOGIN,
+                "body": "<p>synthetic document</p>",
+                "cookies": [{
+                    "name": "fixture", "value": "synthetic", "domain": "example.org",
+                    "path": "/", "secure": true
+                }]
+            });
+            let result =
+                super::super::dispatch(&state, "wasm_source_cache_webview_checked", &params);
+            assert_eq!(
+                result.expect_err("reject before page delivery"),
+                "source.unsupported"
+            );
+        }
+    }
+
+    #[test]
+    fn a_removed_installation_cannot_accept_a_late_visit_or_replay() {
+        let dir = tempfile::tempdir().expect("empty source registry");
+        let state = ServerState::new(crate::ServerConfig::new(dir.path())).expect("server");
+        for api in [Some(API), None] {
+            let review = review();
+            let solver = NativeVisit::new(api, Answer::Confirm);
+            let mut runs = 0;
+            let result = super::retry_with_challenge(
+                &solver,
+                &review.cancelled,
+                Some(&review),
+                || {
+                    runs += 1;
+                    // Only the captured selection remains after removal. The
+                    // live registry must be consulted again before delivery.
+                    review.selected.get_or_init(|| WasmInstalledSource {
+                        id: "test.review".into(),
+                        name: "Review fixture".into(),
+                        lang: "en".into(),
+                        version: 1,
+                        abi: 1,
+                        nsfw: false,
+                        enabled: true,
+                        sha256: "a".repeat(64),
+                        approved_origins: vec![SITE.into(), API.into()],
+                        cover_origins: vec![],
+                        repository_url: None,
+                        description: String::new(),
+                    });
+                    review.receipt.replace(Some(receipt(api)));
+                    Err(challenge(LOGIN))
+                },
+                |request, solved| {
+                    assert!(solved.html.is_empty());
+                    store_verified_page(
+                        &state,
+                        review.selected.get().expect("selection before the visit"),
+                        request,
+                        solved,
+                        review.receipt.take().expect("one-use receipt"),
+                        PageOwner::Visit(&review.cancelled),
+                    )
+                },
+            );
+            assert_eq!(
+                result.expect_err("installation no longer active"),
+                "source.disabled"
+            );
+            assert_eq!((runs, solver.visits.load(Ordering::SeqCst)), (1, 1));
+            assert!(review.receipt.borrow().is_none());
+        }
+    }
+
+    #[test]
+    fn missing_labels_and_non_origin_api_values_cannot_start_a_visit() {
+        for (api, labels, expected) in [
+            (None, false, "source.authentication"),
+            (Some(API), false, "source.authentication"),
+            (Some("https://api.example.org/private"), true, PERMISSION),
+        ] {
+            let mut review = review();
+            if !labels {
+                review.labels = None;
+            }
+            let solver = NativeVisit::new(api, Answer::Confirm);
+            let result = super::retry_with_challenge(
+                &solver,
+                &review.cancelled,
+                Some(&review),
+                || {
+                    review.receipt.replace(Some(receipt(api)));
+                    Err(challenge(LOGIN))
+                },
+                |_, _| panic!("missing consent must prevent delivery"),
+            );
+            assert_eq!(result.expect_err("invalid consent context"), expected);
+            assert_eq!(solver.visits.load(Ordering::SeqCst), 0);
+        }
+    }
+
     #[test]
     fn close_after_the_retry_decision_stops_before_source_selection() {
         let dir = tempfile::tempdir().expect("private fixture");
@@ -447,7 +772,8 @@ mod tests {
             let worker = scope.spawn(|| {
                 let review = Review {
                     selected: OnceCell::new(),
-                    receipt: Cell::new(None),
+                    receipt: RefCell::new(None),
+                    labels: None,
                     cancelled: lease.cancelled.clone(),
                 };
                 check_visit(&review.cancelled).expect("retry allowed");

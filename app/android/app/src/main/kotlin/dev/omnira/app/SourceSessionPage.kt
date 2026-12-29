@@ -3,15 +3,33 @@ package dev.omnira.app
 import java.net.HttpCookie
 import java.net.URI
 import java.net.URISyntaxException
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 /** One approved HTTPS origin. Rust still owns the grant, receipt and final import. */
-internal class SourceSessionPage private constructor(val origin: String, private val opened: Long) {
+internal class SourceSessionPage private constructor(
+    val origin: String, private val opened: Long, val apiOrigin: String?,
+) {
     companion object {
         const val TIMEOUT_MS = 180_000L
         private val local = listOf(".localhost", ".local", ".internal", ".home", ".home.arpa", ".lan", ".onion")
 
-        fun open(url: String?, now: Long): SourceSessionPage? =
-            originOf(url)?.let { SourceSessionPage(it, now) }
+        fun open(url: String?, now: Long, apiOrigin: String? = null): SourceSessionPage? {
+            val origin = originOf(url) ?: return null
+            if (apiOrigin != null) {
+                if (apiOrigin != originOf(apiOrigin)) return null
+                val site = URI(origin)
+                val api = URI(apiOrigin)
+                if (site.port != api.port ||
+                    (site.host != api.host && api.host.substringAfter('.', "") != site.host)
+                ) return null
+            }
+            // A reviewed API is a recipient only. The WebView remains confined
+            // to the displayed site, including on Back and redirects.
+            return SourceSessionPage(origin, now, apiOrigin)
+        }
 
         private fun originOf(url: String?): String? {
             if (url == null || url.length !in 1..4096 || url.any { it !in '!'..'~' || it == '\\' }) return null
@@ -27,6 +45,28 @@ internal class SourceSessionPage private constructor(val origin: String, private
             val authority = if (port == -1) host else "$host:$port"
             if (!authority.equals(uri.rawAuthority, true)) return null
             return if (port == 443) "https://$host" else "https://$authority"
+        }
+
+        private fun expiresAt(value: String): Long? {
+            val parser = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("GMT")
+                isLenient = false
+            }
+            val input = value.replace('-', ' ')
+            val pos = ParsePosition(0)
+            val date = parser.parse(input, pos) ?: return null
+            return if (pos.index == input.length) date.time / 1000L else null
+        }
+
+        private fun attributes(line: String): Map<String, String>? {
+            val values = mutableMapOf<String, String>()
+            for (attribute in line.split(';').drop(1)) {
+                val key = attribute.substringBefore('=').trim().lowercase()
+                if (key != "domain" && key != "path" && key != "expires" && key != "max-age") continue
+                val value = attribute.substringAfter('=', "").trim()
+                if (value.isEmpty() || values.put(key, value) != null) return null
+            }
+            return values
         }
 
     }
@@ -83,6 +123,10 @@ internal class SourceSessionPage private constructor(val origin: String, private
         val target = URI(url)
         val host = target.host.lowercase()
         val path = target.rawPath.ifEmpty { "/" }
+        val epoch = System.currentTimeMillis() / 1000L
+        // The fresh browser profile did not exist before the dialog opened.
+        // Never reset a relative Max-Age to its full lifetime at confirmation.
+        val earliest = epoch - (now - opened + 999L) / 1000L
         val lines = read()
         if (lines.size > 128) return null
         val keys = mutableSetOf<Pair<String, String>>()
@@ -96,6 +140,24 @@ internal class SourceSessionPage private constructor(val origin: String, private
             } catch (_: IllegalArgumentException) {
                 return null
             }
+            val attributes = attributes(line) ?: return null
+            if (!attributes["domain"].equals(cookie.domain, ignoreCase = true) ||
+                attributes["path"] != cookie.path
+            ) return null
+            val absolute = attributes["expires"]?.let { expiresAt(it) ?: return null }
+            val relative = attributes["max-age"]?.let {
+                val age = it.toLongOrNull() ?: return null
+                if (age <= 0 || age > Long.MAX_VALUE - earliest) return null
+                earliest + age
+            }
+            val expiry = when {
+                absolute == null -> relative
+                relative == null -> absolute
+                else -> minOf(absolute, relative)
+            }
+            if (expiry != null && expiry <= epoch) return null
+            // Preserve the browser's leading dot only for a Domain cookie.
+            // Never derive one from the API recipient or an absent attribute.
             val domain = cookie.domain ?: host
             val scope = cookie.path ?: if (path == "/") "/" else return null
             val name = cookie.name
@@ -113,7 +175,14 @@ internal class SourceSessionPage private constructor(val origin: String, private
             ) return null
             header += name.length + 1 + value.length + if (keys.size == 1) 0 else 2
             if (header > 8192) return null
-            mapOf("name" to name, "value" to value, "domain" to domain, "path" to scope, "secure" to cookie.secure)
+            buildMap<String, Any> {
+                put("name", name)
+                put("value", value)
+                put("domain", domain)
+                put("path", scope)
+                put("secure", cookie.secure)
+                if (expiry != null) put("expiresAtUnix", expiry)
+            }
         }
         return mapOf("finalUrl" to url, "cookies" to cookies)
     }

@@ -10,6 +10,7 @@ import 'data/wasm_backend_web.dart'
 import 'domain/registry.dart';
 import 'domain/source.dart';
 import 'domain/wasm_backend.dart';
+import 'webview_challenge.dart' show challengeNavigatorKey, sourceSiteLabels;
 
 export '../../shared/data/external_browser.dart' show openExternalBrowser;
 export 'data/source_pins_store.dart' show SourcePinsStore, sourcePins;
@@ -19,6 +20,10 @@ final SourceCovers sourceCovers = SourceCovers(
 );
 
 final WasmSourceBackend wasmBackend = createWasmBackend(
+  siteLabels: () {
+    final context = challengeNavigatorKey.currentState?.context;
+    return context == null ? null : sourceSiteLabels(context);
+  },
   onCover: (source, book, image) => sourceCovers.remember(source, book, image),
   onSessionChanged: (id) {
     final entry = sourceRegistry.find(id);

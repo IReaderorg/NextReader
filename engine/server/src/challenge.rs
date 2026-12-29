@@ -34,6 +34,7 @@ pub struct ChallengeCookie {
     pub domain: String,
     pub path: String,
     pub secure: bool,
+    pub expires_at_unix: Option<i64>,
 }
 
 /// The verified page and cookies handed back to the engine.
@@ -61,6 +62,17 @@ pub trait ChallengeSolver: Send + Sync {
             return Ok(None);
         }
         self.solve(request)
+    }
+
+    /// Desktop clients supply the current UI language. Existing solvers can
+    /// keep their own controls and cancellation behavior.
+    fn solve_scoped_labeled(
+        &self,
+        request: ChallengeRequest,
+        cancelled: Arc<AtomicBool>,
+        _labels: Option<SiteLabels>,
+    ) -> Result<Option<SolvedChallenge>, String> {
+        self.solve_current(&request, cancelled)
     }
 
     /// User-initiated site visit with a distinct, disposable profile.
@@ -93,7 +105,7 @@ pub fn status_script(wait_selector: Option<&str>) -> String {
   try {{
     var sel = {selector};
     if (document.readyState === 'loading' || (sel && !document.querySelector(sel)) ||
-        document.querySelector('input[type="password"],input[autocomplete="one-time-code"],input[autocomplete="current-password"]')) {{
+        document.querySelector('input[type="password"],input[autocomplete~="one-time-code" i],input[autocomplete~="current-password" i],input[autocomplete~="new-password" i],input[autocomplete~="username" i]')) {{
       return JSON.stringify({{ ready: false, reason: 'waiting' }});
     }}
     var title = document.title || '';
@@ -116,11 +128,12 @@ pub fn status_script(wait_selector: Option<&str>) -> String {
 pub const CAPTURE_SCRIPT: &str = r#"(function () {
   try {
     if (document.readyState === 'loading' ||
-        document.querySelector('input[type="password"],input[autocomplete="one-time-code"],#challenge-form,.cf-turnstile')) return '';
+        document.querySelector('input[type="password"],input[autocomplete="one-time-code"],#challenge-form,.cf-turnstile')) return 'pending';
     var type = (document.contentType || '').toLowerCase();
     var html = !type || type.includes('html');
     var content = html ? document.documentElement.outerHTML : document.body.innerText;
-    if (!content || content.length > 2097152 || new TextEncoder().encode(content).length > 2097152) return '';
+    if (!content) return 'pending';
+    if (content.length > 2097152 || new TextEncoder().encode(content).length > 2097152) return '';
     return JSON.stringify({
       url: location.href,
       contentType: type,
@@ -129,6 +142,29 @@ pub const CAPTURE_SCRIPT: &str = r#"(function () {
     });
   } catch (_) { return ''; }
 })()"#;
+
+/// A page can navigate or replace its form after the readiness callback.
+/// Repeat the same checks in the script turn that actually reads the DOM.
+#[cfg(any(test, all(target_os = "windows", feature = "desktop")))]
+pub(crate) fn scoped_capture_script(request: &ChallengeRequest) -> String {
+    let address = serde_json::to_string(&request.url).expect("serializable request URL");
+    let status = status_script(request.wait_selector.as_deref());
+    format!(
+        r#"(function () {{
+  try {{
+    if (location.href !== new URL({address}).href || !JSON.parse({status}).ready) return 'pending';
+    return {CAPTURE_SCRIPT};
+  }} catch (_) {{ return 'pending'; }}
+}})()"#
+    )
+}
+
+#[cfg(any(test, all(target_os = "windows", feature = "desktop")))]
+pub(crate) fn capture_pending(raw: &str) -> bool {
+    raw.len() <= 48
+        && (raw == "pending"
+            || parse_script_json(raw).is_some_and(|value| value.as_str() == Some("pending")))
+}
 
 /// Decodes the value passed to a WebView script callback.
 ///
@@ -280,6 +316,7 @@ pub fn normalize_cookie(
         domain,
         path,
         secure: secure.unwrap_or(true),
+        expires_at_unix: None,
     })
 }
 
@@ -325,6 +362,28 @@ mod tests {
         let quoted = status_script(Some("ul.books\"data-x"));
         assert!(quoted.contains(r#"var sel = "ul.books\"data-x";"#));
         assert!(quoted.contains("document.querySelector(sel)"));
+    }
+
+    #[test]
+    fn capture_rechecks_the_selected_page_and_selector_before_reading_it() {
+        let script = scoped_capture_script(&ChallengeRequest {
+            url: "https://reader.example/chapter/7?edition=en".into(),
+            wait_selector: Some("#content".into()),
+            timeout_ms: None,
+        });
+        let capture = script
+            .find("document.documentElement.outerHTML")
+            .expect("DOM");
+        let guard = &script[..capture];
+        assert!(guard.contains(r#"new URL("https://reader.example/chapter/7?edition=en")"#));
+        assert!(guard.contains(r##"var sel = "#content";"##));
+        assert!(guard.contains("input[type=\"password\"]"));
+        assert!(guard.contains("challenge-form"));
+        for raw in ["pending", r#""pending""#, r#""\"pending\"""#] {
+            assert!(capture_pending(raw));
+        }
+        assert!(!capture_pending(r#"{"html":"pending"}"#));
+        assert!(!capture_pending(r#""""#));
     }
 
     #[test]
@@ -406,6 +465,7 @@ mod tests {
         assert_eq!(cookie.domain, "example.org");
         assert_eq!(cookie.path, "/");
         assert!(!cookie.secure);
+        assert_eq!(cookie.expires_at_unix, None);
 
         let explicit = normalize_cookie(
             "session".into(),

@@ -23,6 +23,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.webkit.CookieManagerCompat
@@ -63,7 +64,11 @@ internal class SourceSessionChannel(
             val args = call.arguments as? Map<*, *>
             fun label(key: String) = (args?.get(key) as? String)?.takeIf { it.isNotBlank() && it.length <= 256 }
             val url = args?.get("url") as? String
-            val page = SourceSessionPage.open(url, elapsedRealtime())
+            val apiOrigin = args?.get("apiOrigin")
+            if (apiOrigin != null && (apiOrigin !is String || browsing || rendered)) {
+                return@setMethodCallHandler result.error("invalid", null, null)
+            }
+            val page = SourceSessionPage.open(url, elapsedRealtime(), apiOrigin = apiOrigin as? String)
             val title = label("title")
             val confirm = label("confirm")
             val cancel = label("cancel")
@@ -85,7 +90,7 @@ internal class SourceSessionChannel(
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
                     !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ||
                     !browsing && !WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)
-                ) visit.finish(unsupported = true) else visit.show(url, title, confirm, cancel, label("back"), userAgent)
+                ) visit.finish(unsupported = true) else visit.show(url, title, confirm, cancel, label("back"), label("reload"), userAgent)
             } catch (_: RuntimeException) {
                 visit.finish(unsupported = true)
             } catch (_: LinkageError) {
@@ -128,7 +133,7 @@ internal class SourceSessionChannel(
             return true
         }
 
-        fun show(url: String, title: String, confirm: String, cancel: String, backLabel: String?, userAgent: String?) {
+        fun show(url: String, title: String, confirm: String, cancel: String, backLabel: String?, reloadLabel: String?, userAgent: String?) {
             val view = object : WebView(activity) {
                 override fun onDraw(canvas: Canvas) {
                     super.onDraw(canvas)
@@ -152,7 +157,7 @@ internal class SourceSessionChannel(
             view.settings.apply {
                 // A site visit cannot hand off cookies, HTML or script output.
                 // Keep the existing form-only policy for an approved sign-in.
-                javaScriptEnabled = browsing || resource != null
+                javaScriptEnabled = browsing || resource != null || page.apiOrigin != null
                 if (resource != null && userAgent != null) userAgentString = userAgent
                 domStorageEnabled = false
                 javaScriptCanOpenWindowsAutomatically = false
@@ -165,14 +170,32 @@ internal class SourceSessionChannel(
             }
             view.webViewClient = this
             view.setDownloadListener { _, _, _, _, _ -> abort() }
+            val displayOrigins = listOfNotNull(page.origin, page.apiOrigin).distinct().joinToString("\n")
             val origin = TextView(activity).apply {
-                text = page.origin
+                text = displayOrigins
                 textDirection = View.TEXT_DIRECTION_LTR
                 textAlignment = View.TEXT_ALIGNMENT_CENTER
             }
             val body = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(origin, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                val actions = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    addView(origin, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    if (reloadLabel != null) addView(Button(activity).apply {
+                        text = reloadLabel
+                        isAllCaps = false
+                        filterTouchesWhenObscured = true
+                        setOnClickListener {
+                            if (web !== view || !resumed() || !view.hasWindowFocus() ||
+                                !page.permits(view.url, elapsedRealtime())) return@setOnClickListener
+                            button?.isEnabled = false
+                            afterDraw = null
+                            view.reload()
+                        }
+                    })
+                }
+                addView(actions, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             }
             val prompt = AlertDialog.Builder(activity)
@@ -210,7 +233,7 @@ internal class SourceSessionChannel(
                             view.isShown && view.width > 0 && view.height > 0 &&
                             layout != null && layout.height <= origin.height - origin.compoundPaddingTop - origin.compoundPaddingBottom &&
                             origin.getGlobalVisibleRect(area) && area.height() == origin.height &&
-                            area.width() == origin.width && origin.text == page.origin
+                            area.width() == origin.width && origin.text == displayOrigins
                     }
                     try {
                         val current = view.url
@@ -317,7 +340,7 @@ internal class SourceSessionChannel(
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, error: WebResourceResponse) {
             // Let a human handle an interstitial. The host still rejects a
             // challenge response or a submission for a different resource.
-            if (request.isForMainFrame && resource == null) abort()
+            if (request.isForMainFrame && !browsing && resource == null && page.apiOrigin == null) abort()
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

@@ -2559,6 +2559,8 @@ dependencies = [
  "serde_json",
  "tao",
  "tempfile",
+ "webview2-com",
+ "windows-core",
  "wry",
  "zeroize",
 ]

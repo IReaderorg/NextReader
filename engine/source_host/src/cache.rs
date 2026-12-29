@@ -54,6 +54,9 @@ pub struct HttpCache {
     pending_pages: BTreeMap<String, rendered::PendingPage>,
     #[serde(skip)]
     active_read: Option<String>,
+    // Exists for the current invocation only. Never persist redirect URLs.
+    #[serde(skip)]
+    pub(crate) verification_redirect: Option<rendered::VerificationRedirect>,
     // A newly issued handoff must be durable before returning it to the UI.
     #[serde(skip)]
     pub(crate) issued_page: bool,
@@ -75,6 +78,7 @@ impl HttpCache {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.pending_pages.clear();
+        self.verification_redirect = None;
         self.issued_page = false;
         self.continuations = Continuations::default();
     }

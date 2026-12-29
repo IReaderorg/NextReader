@@ -7,6 +7,7 @@ import 'wasm_backend_web.dart' show createPreviewWasmBackend;
 WasmSourceBackend createWasmBackend({
   void Function(Source source, Uri book, Uri image)? onCover,
   void Function(String sourceId)? onSessionChanged,
+  SiteLabels? Function()? siteLabels,
 }) => useTestStores
     ? createPreviewWasmBackend()
-    : NativeWasmBackend(onCover: onCover, onSessionChanged: onSessionChanged);
+    : NativeWasmBackend(onCover: onCover, onSessionChanged: onSessionChanged, siteLabels: siteLabels);

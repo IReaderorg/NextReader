@@ -12,6 +12,16 @@ import 'challenge_session.dart';
 export 'challenge_webview_types.dart';
 
 class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
+  // A form can replace the content between a readiness poll and capture
+  // without changing the URL. Apply the same guards inside both DOM reads.
+  static const _privateFields =
+      'input[type="password"],input[autocomplete~="current-password" i],'
+      'input[autocomplete~="new-password" i],input[autocomplete~="one-time-code" i],'
+      'input[autocomplete~="username" i]';
+  static const _challengeControls =
+      '#challenge-form,#challenge-running,#challenge-stage,#challenge-error-text,'
+      '.cf-turnstile,iframe[src*="challenges.cloudflare.com"],#cf-please-wait';
+
   _InAppChallengeWebView({
     required this.url,
     required this.userAgent,
@@ -132,7 +142,7 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
 (function () {
   try {
     if (document.readyState === 'loading' || location.href !== new URL(${jsonEncode(url)}).href ||
-        document.querySelector('input[type="password"],input[autocomplete="one-time-code"],input[autocomplete="current-password"]')) {
+        document.querySelector(${jsonEncode(_privateFields)})) {
       return JSON.stringify({ ready: false, reason: 'waiting' });
     }
     var sel = $selector;
@@ -141,7 +151,7 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
     }
     var title = document.title || '';
     var text = (document.body && document.body.innerText ? document.body.innerText : '').slice(0, 4000);
-    var interstitial = document.querySelector('#challenge-form, #challenge-running, #challenge-stage, #challenge-error-text, .cf-turnstile, iframe[src*="challenges.cloudflare.com"], #cf-please-wait');
+    var interstitial = document.querySelector(${jsonEncode(_challengeControls)});
     var pattern = /just a moment|checking your browser|verify you are human|attention required|ddos-guard|enable javascript and cookies/i;
     var challenge = !!interstitial || pattern.test(title) || pattern.test(text);
     return JSON.stringify({ ready: !challenge, reason: challenge ? 'challenge' : 'ready', title: title, url: location.href });
@@ -190,7 +200,8 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
 (function () {
   try {
     if (location.href !== new URL(${jsonEncode(url)}).href || document.readyState === 'loading' ||
-        document.querySelector('input[type="password"],input[autocomplete="one-time-code"],#challenge-form,.cf-turnstile')) return '';
+        document.querySelector(${jsonEncode(_privateFields)}) ||
+        document.querySelector(${jsonEncode(_challengeControls)})) return '';
     var sel = ${jsonEncode(_selector)};
     if (sel && !document.querySelector(sel)) return '';
     function bounded(text) {
@@ -229,6 +240,10 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
       webViewController: controller,
     );
     final fallbackDomain = render ? approved.host : '';
+    // A missing path in an isolated browser cannot justify widening a
+    // session to the whole site. Its cookie lookup covered this URL only.
+    final visiblePath = Uri.parse(current).path;
+    final fallbackPath = render || visiblePath.isEmpty ? '/' : visiblePath;
     return [
       for (final cookie in list)
         if (cookie.name.isNotEmpty &&
@@ -240,8 +255,11 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
             domain: (cookie.domain ?? '').isNotEmpty
                 ? cookie.domain!
                 : fallbackDomain,
-            path: (cookie.path ?? '/').isEmpty ? '/' : cookie.path!,
+            path: (cookie.path ?? '').isEmpty ? fallbackPath : cookie.path!,
             secure: cookie.isSecure ?? true,
+            expiresAtUnix: cookie.expiresDate == null
+                ? null
+                : cookie.expiresDate! ~/ 1000,
           ),
     ];
   }
@@ -318,8 +336,10 @@ Future<ChallengeWebView> openSessionWebView({
   required String userAgent,
   required VoidCallback onPageChanged,
 }) async {
-  final approved = sessionLocation(url);
-  if (approved == null) {
+  // The route has already restricted sign-in to a clean start URL. A plain
+  // visit may carry an approved book query, which stays inside this browser.
+  final approved = sessionLocation(url, approved: Uri.tryParse(url));
+  if (approved == null || approved.hasFragment) {
     throw UnsupportedError('source.webviewUnavailable');
   }
   final profile = await IsolatedWebProfile.open();

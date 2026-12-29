@@ -408,8 +408,18 @@ pub(super) fn novels(original: &[u8], candidate: &[u8], release: u32) {
     let read =
         |h: &WasmSourceHost, w: &[u8], c: &mut SourceContext| h.chapter_content(w, protected, c);
     expect_code(pair.fails(1, read), "source.authentication");
-    let blocked = pair.fails(2, |h, w, c| h.chapter_content(w, gated, c));
-    expect_challenge(&blocked, gated);
+    // Each host binds the same ABI 1 request to its own fresh scope.
+    // Validate both complete markers without printing either in a failure.
+    let challenge = |guest: &mut Guest<'_>| {
+        let result = guest
+            .host
+            .chapter_content(guest.wasm, gated, &mut guest.ctx);
+        expect_challenge(result, gated)
+    };
+    let original_scope = challenge(&mut pair.0);
+    let candidate_scope = challenge(&mut pair.1);
+    pair.compare_state(2);
+    assert!(original_scope != candidate_scope, "reused read scope");
     for guest in [&mut pair.0, &mut pair.1] {
         guest
             .fixture

@@ -3169,7 +3169,7 @@ fn run_with_challenge(state: &ServerState, method: &str, params: &Value) -> Resu
 /// A rendered-page request can never be a sign-in. The isolated sign-in
 /// surface uses its own explicit confirmation and never captures HTML.
 fn legacy_webview_receipt(receipt: String) -> Result<String, String> {
-    if receipt.starts_with("session1.") {
+    if receipt.starts_with("session1.") || receipt.starts_with("verify1.") {
         return Err("source.unsupported".into());
     }
     Ok(receipt)
@@ -3240,12 +3240,13 @@ fn store_verified_page(
     let cookies = solved
         .cookies
         .into_iter()
-        .map(|cookie| WasmCookie {
+        .map(|cookie| omnira_source_host::cookies::StoredCookie {
             name: cookie.name,
             value: cookie.value,
             domain: cookie.domain,
             path: cookie.path,
             secure: cookie.secure,
+            expires_at_unix: cookie.expires_at_unix,
         })
         .collect();
     // A job check can call back into the engine. Only the cheap visit flag
@@ -3287,6 +3288,7 @@ fn check_visit(cancelled: &AtomicBool) -> Result<(), String> {
 fn retry_with_challenge(
     solver: &dyn ChallengeSolver,
     cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    review: Option<&sources::Review>,
     mut run: impl FnMut() -> Result<Value, String>,
     mut store: impl FnMut(&ChallengeRequest, SolvedChallenge) -> Result<(), String>,
 ) -> Result<Value, String> {
@@ -3305,13 +3307,51 @@ fn retry_with_challenge(
         if !seen.insert(request.url.clone()) {
             return Err("source.verification".into());
         }
-        let Some(solved) = solver.solve_current(&request, cancelled.clone())? else {
-            return Err("source.cancelled".into());
+        let labels = review.and_then(|review| review.labels.clone());
+        let session = review.and_then(|review| {
+            let binding = review.receipt.borrow();
+            let key = binding.as_deref()?;
+            if key.starts_with("session1.") {
+                Some(None)
+            } else {
+                key.strip_prefix("verify1.")
+                    .map(|value| value.split_once('|').map(|(_, origin)| origin.to_owned()))
+            }
+        });
+        let solved = if let Some(api) = &session {
+            site::complete_session(
+                solver,
+                cancelled,
+                &request,
+                labels.ok_or("source.authentication")?,
+                api.as_deref(),
+            )?
+        } else {
+            solver
+                .solve_scoped_labeled(request.clone(), cancelled.clone(), labels)?
+                .ok_or("source.cancelled")?
         };
         active()?;
         store(&request, solved)?;
         active()?;
         result = run();
+        if let Some(api) = session {
+            active()?;
+            // A landing page or a cookie is not proof that the API accepted
+            // the session. Replay the same operation once without reopening.
+            if result
+                .as_ref()
+                .is_err_and(|err| parse_challenge(err).is_some())
+            {
+                return Err(if api.is_some() {
+                    "source.verification"
+                } else {
+                    "source.authentication"
+                }
+                .into());
+            }
+            return result;
+        }
     }
     active()?;
     result
@@ -3382,6 +3422,7 @@ mod tests {
                 domain: "example.org".into(),
                 path: "/".into(),
                 secure: true,
+                expires_at_unix: None,
             }],
         }
     }
@@ -3417,6 +3458,7 @@ mod tests {
         let error = retry_with_challenge(
             &solver,
             &Default::default(),
+            None,
             || {
                 legacy_webview_receipt("session1.synthetic".into())?;
                 Err(marker_error("https://example.org/chapter"))
@@ -3463,6 +3505,7 @@ mod tests {
         let result = retry_with_challenge(
             &solver,
             &Default::default(),
+            None,
             || {
                 runs += 1;
                 if runs == 1 {
@@ -3502,6 +3545,7 @@ mod tests {
         let error = retry_with_challenge(
             &solver,
             &Default::default(),
+            None,
             || {
                 runs += 1;
                 Err(marker_error("https://example.org/a"))
@@ -3524,6 +3568,7 @@ mod tests {
         let error = retry_with_challenge(
             &solver,
             &Default::default(),
+            None,
             || Err("HTTP 404 fetching https://example.org".into()),
             |_, _| Ok(()),
         )
@@ -3539,6 +3584,7 @@ mod tests {
         let result = retry_with_challenge(
             &solver,
             &Default::default(),
+            None,
             || Err(marker_error("https://example.org/a")),
             |_, _| {
                 writes += 1;
@@ -3557,6 +3603,7 @@ mod tests {
         let result = retry_with_challenge(
             &solver,
             &closed,
+            None,
             || {
                 closed.store(true, std::sync::atomic::Ordering::Release);
                 Err(marker_error("https://example.org/a"))
@@ -3645,6 +3692,7 @@ mod tests {
         let error = retry_with_challenge(
             &solver,
             &Default::default(),
+            None,
             || {
                 runs += 1;
                 Err(marker_error(&format!("https://example.org/{runs}")))
@@ -3667,6 +3715,7 @@ mod tests {
         let error = retry_with_challenge(
             &failing_solver,
             &Default::default(),
+            None,
             || Err(marker_error("https://example.org/a")),
             |_, _| Ok(()),
         )
@@ -3677,6 +3726,7 @@ mod tests {
         let error = retry_with_challenge(
             &solver,
             &Default::default(),
+            None,
             || Err(marker_error("https://example.org/a")),
             |_, _| Err("disk full".into()),
         )

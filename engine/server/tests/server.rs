@@ -672,6 +672,7 @@ fn webview_challenge_solver_satisfies_source_call_transparently() {
             domain: "93.184.216.34".into(),
             path: "/".into(),
             secure: true,
+            expires_at_unix: None,
         }],
     };
     let solver = Arc::new(RecordingSolver {

@@ -35,6 +35,7 @@ import '../../downloads/domain/linked_library.dart';
 import '../../downloads/download_actions.dart';
 import '../../sources/book_actions.dart';
 import '../../sources/domain/source.dart';
+import '../../sources/domain/wasm_backend.dart' show SourceBookSiteAccess;
 import 'book_header.dart';
 import 'book_lookup.dart';
 import 'open_library_book.dart';
@@ -2004,16 +2005,30 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  Future<void> _website(LinkedBookReference link) async {
+  Future<void> _website(
+    LinkedBookReference link, {
+    bool preview = false,
+  }) async {
     if (busy || _selection.active) return;
     final id = book.id;
     final owner = service;
+    if (!identical(owner.library, widget.library)) {
+      notify(context, context.l10n.bookFlowEditionChanged);
+      return;
+    }
+    if (widget.settings.incognito) {
+      notify(context, context.l10n.pluginPrivacy);
+      return;
+    }
     final route = ModalRoute.of(context);
+    final current = _transferGuard(covered: true);
     setState(() => _applying = true);
     try {
       final saved = await showBookWebPage(
         context,
         title: book.title,
+        preview: preview,
+        stillCurrent: current,
         target: (
           bookId: id,
           revision: link.revision,
@@ -2130,7 +2145,8 @@ class _BookPageState extends State<BookPage> {
           (issue == SourceIssue.verificationRequired ||
               issue == SourceIssue.authentication ||
               issue == SourceIssue.nativeVerification) &&
-          AppServicesScope.maybeOf(context)?.openBookWebView != null;
+          (AppServicesScope.maybeOf(context)?.openBookWebView != null ||
+              service.registry.repository is SourceBookSiteAccess);
       final retry = issue?.canRetry ?? false;
       final reviewLinks =
           _providers != null &&
@@ -2749,6 +2765,14 @@ class _BookPageState extends State<BookPage> {
     final session = _transferGuard();
     final strings = context.l10n;
     final canOpenWindow = AppServicesScope.bookWindowsOf(context).supported;
+    // Public captures accept only a query-free document. A live visit keeps
+    // the exact reviewed URL, including a supported language selection.
+    final document = current?.link?.book.url;
+    final canPreview =
+        document != null &&
+        !document.hasQuery &&
+        !document.hasFragment &&
+        AppServicesScope.maybeOf(context)?.openBookPreview != null;
     final action = await sheet<String>(
       context,
       Builder(
@@ -2857,6 +2881,12 @@ class _BookPageState extends State<BookPage> {
                 item('share', Icons.share_outlined, strings.share),
                 if (current?.link != null)
                   item('website', Icons.public_rounded, strings.bookWebsite),
+                if (canPreview)
+                  item(
+                    'bookPreview',
+                    Icons.preview_outlined,
+                    strings.bookWebLoadPreview,
+                  ),
                 if (current?.link != null &&
                     widget.library is BookUpdatePolicyStore)
                   item(
@@ -2908,12 +2938,14 @@ class _BookPageState extends State<BookPage> {
       await _resume(current);
       return;
     }
-    if (action == 'website' || action == 'download') {
+    if (action == 'website' ||
+        action == 'bookPreview' ||
+        action == 'download') {
       if (current == null) return;
-      if (action == 'website') {
-        if (current.link case final link?) await _website(link);
-      } else {
+      if (action == 'download') {
         await _chooseDownloads(current, downloadAll: true);
+      } else if (current.link case final link?) {
+        await _website(link, preview: action == 'bookPreview');
       }
       return;
     }

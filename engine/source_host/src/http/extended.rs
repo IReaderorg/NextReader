@@ -40,6 +40,17 @@ const AUTH: &str = "source.authentication";
 /// exact reviewed origin and explicit grant in each callback. Never put
 /// these values into guest-readable settings, cache files or diagnostics.
 pub trait Access: Send + Sync {
+    /// Temporary user-approved browser state for an interrupted ABI 1 GET.
+    /// No persistence, background access, or fallback to an account jar.
+    fn verification_jar(
+        &self,
+        _id: &str,
+        _digest: &str,
+        _origin: &str,
+    ) -> Option<Arc<Mutex<CookieJar>>> {
+        None
+    }
+
     /// Only the app can ask the reader to reauthenticate an expired session.
     /// A replay, background task or plain HTTP transport never opens a browser.
     fn session_prompt(&self, _id: &str, _digest: &str, _origin: &str) -> bool {

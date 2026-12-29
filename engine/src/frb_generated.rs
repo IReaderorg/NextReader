@@ -34653,12 +34653,14 @@ impl SseDecode for crate::data::wasm_sources::WasmChapterPageContent {
 impl SseDecode for crate::data::wasm_sources::WasmCookie {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_expiresAtUnix = <Option<u32>>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_value = <String>::sse_decode(deserializer);
         let mut var_domain = <String>::sse_decode(deserializer);
         let mut var_path = <String>::sse_decode(deserializer);
         let mut var_secure = <bool>::sse_decode(deserializer);
         return crate::data::wasm_sources::WasmCookie {
+            expires_at_unix: var_expiresAtUnix,
             name: var_name,
             value: var_value,
             domain: var_domain,
@@ -44722,6 +44724,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::data::wasm_sources::WasmChapterPag
 impl flutter_rust_bridge::IntoDart for crate::data::wasm_sources::WasmCookie {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.expires_at_unix.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.value.into_into_dart().into_dart(),
             self.domain.into_into_dart().into_dart(),
@@ -52288,6 +52291,7 @@ impl SseEncode for crate::data::wasm_sources::WasmChapterPageContent {
 impl SseEncode for crate::data::wasm_sources::WasmCookie {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<u32>>::sse_encode(self.expires_at_unix, serializer);
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.value, serializer);
         <String>::sse_encode(self.domain, serializer);

@@ -212,7 +212,7 @@ void main() {
     (tester) async {
       final page = _Page([_literal, 'Second paragraph']);
       final services = AppServices.create(
-        openBookWebView: webBookSnapshot(page),
+        openBookPreview: webBookSnapshot(page),
       );
       addTearDown(services.dispose);
       var changed = 0;
@@ -227,6 +227,7 @@ void main() {
                   context,
                   target: _target,
                   title: 'Book',
+                  preview: true,
                   onCommitted: () => changed++,
                 ),
               ),

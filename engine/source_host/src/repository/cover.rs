@@ -80,6 +80,26 @@ impl SourceInstaller {
         self.browser_revision(source_id, url, None)
     }
 
+    /// Only an origin observed by the host and still approved for this exact
+    /// installation can be a candidate for a user-reviewed API retry.
+    pub fn verified_request_origin(
+        &self,
+        source_id: &str,
+        url: &str,
+    ) -> Result<Option<String>, String> {
+        let context = self.cached_context(source_id)?;
+        let Some(digest) = context.http_cache.verification_requester(url)? else {
+            return Ok(None);
+        };
+        let origin = context
+            .policy
+            .approved_origins
+            .iter()
+            .find(|origin| sha256_hex(origin.as_bytes()) == digest)
+            .ok_or("source.permission")?;
+        Ok(Some(origin.clone()))
+    }
+
     /// Interactive HTTP v2 sessions have a separate in-memory cookie owner.
     /// A legacy cookie file must neither seed nor veto this receipt.
     pub fn session_webview_revision(
@@ -117,9 +137,11 @@ impl SourceInstaller {
         // Bind to the exact profile and requested URL, including its query.
         // None of these inputs leaves the engine or enters the receipt store.
         let interrupted = if session_digest.is_none() {
-            self.cached_context(source_id)?
-                .http_cache
+            let cache = self.cached_context(source_id)?.http_cache;
+            let requester = cache.verification_requester(url)?;
+            cache
                 .pending_binding(url)?
+                .map(|(command, scope)| (command, scope, requester.map(str::to_owned)))
         } else {
             None
         };
@@ -131,7 +153,7 @@ impl SourceInstaller {
         ))
         .map_err(|_| DENIED)?;
         let scope = interrupted
-            .map(|(_, scope)| scope)
+            .map(|(_, scope, _)| scope)
             .filter(|scope| !scope.is_empty());
         Ok((sha256_hex(&identity), scope))
     }

@@ -13,6 +13,7 @@ import 'package:omnira/features/security/domain/app_lock.dart';
 import 'package:omnira/features/security/security_controller.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/wasm_backend.dart';
 import 'package:omnira/features/sources/presentation/book_web_view.dart';
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/settings.dart';
@@ -127,6 +128,54 @@ class _Web extends ValueNotifier<BookWebStatus> implements BookWebView {
 
 class _StaticPage extends _Web implements BookSnapshotView {}
 
+class _Sites extends Store implements SourceBookSiteAccess {
+  _Sites({this.coverOnly = false, this.language = false});
+
+  final bool coverOnly;
+  final bool language;
+  late final source = Source(
+    id: 'fixture',
+    name: 'Fixture',
+    base: Uri.parse(coverOnly ? 'https://catalog.invalid/' : '$_origin/'),
+    coverOrigins: coverOnly ? const [_origin] : const [],
+    language: 'en',
+    version: 3,
+  );
+  final visits = <(Source, BookPageTarget)>[];
+  final closed = Completer<void>();
+  Completer<SiteVisit>? pending;
+  SourceFailure? failure;
+  bool enabled = true;
+
+  @override
+  Future<List<InstalledSource>> load() async => [
+    InstalledSource(source, null, enabled),
+  ];
+
+  @override
+  Future<SiteVisit> visitBookSite(
+    Source source,
+    BookPageTarget target, {
+    required SiteLabels labels,
+    required bool Function() current,
+    required Stream<void> changes,
+  }) async {
+    expect(current(), isTrue);
+    visits.add((source, target));
+    if (failure case final error?) throw error;
+    final wait = pending;
+    if (wait == null) return SiteVisit.completed;
+    final watch = changes.listen((_) {
+      if (!current() && !closed.isCompleted) closed.complete();
+    });
+    try {
+      return await wait.future;
+    } finally {
+      await watch.cancel();
+    }
+  }
+}
+
 class _Books extends ChapterLibrary {
   final requested = <List<int>>[];
 
@@ -147,14 +196,36 @@ Future<Finder> _websiteAction(WidgetTester tester) async {
 Future<
   ({SecurityController lock, _Books books, ValueNotifier<AppServices> owner})
 >
-_launch(WidgetTester tester, _Web web, {bool narrow = false}) async {
+_launch(
+  WidgetTester tester,
+  _Web web, {
+  bool narrow = false,
+  _Sites? sites,
+}) async {
   final books = _Books();
-  final book = await books.linkSource('fixture', _linked);
-  final services = AppServices.create(openBookWebView: web.open);
+  final url = sites == null
+      ? _linked.book.url
+      : Uri.parse(
+          sites.language
+              ? '$_origin/title/fixture?lang=es'
+              : '$_origin/title/fixture',
+        );
+  final book = await books.linkSource('fixture', (
+    book: (title: _linked.book.title, author: _linked.book.author, url: url),
+    genres: null,
+    publicationStatus: null,
+    summary: _linked.summary,
+    chapters: _linked.chapters,
+  ));
+  final preview = web is BookSnapshotView;
+  final services = AppServices.create(
+    openBookWebView: preview ? null : web.open,
+    openBookPreview: preview ? web.open : null,
+  );
   final owner = ValueNotifier(services);
   final downloads = SourceLibrary(
     books,
-    SourceRegistry(Store()),
+    SourceRegistry(sites ?? Store()),
     TestCatalog(),
     QueueProbe(),
   );
@@ -214,20 +285,35 @@ _launch(WidgetTester tester, _Web web, {bool narrow = false}) async {
     find.descendant(of: website, matching: find.byIcon(Icons.public_rounded)),
     findsOneWidget,
   );
-  await tester.ensureVisible(website);
+  final labels = tester.element(find.byType(BookPage)).l10n;
+  if (sites?.language == true) {
+    expect(find.text(labels.bookWebLoadPreview), findsNothing);
+  }
+  final action = preview && sites == null
+      ? find.widgetWithText(ListTile, labels.bookWebLoadPreview)
+      : website;
+  await tester.ensureVisible(action);
   await tester.pumpAndSettle();
-  await tester.tap(website);
+  await tester.tap(action);
   await tester.pump(const Duration(milliseconds: 350));
   await tester.pump(const Duration(milliseconds: 350));
-  if (web.opening == null) await tester.pumpAndSettle();
-  expect(web.opened, [
-    (
-      bookId: book.id,
-      revision: 0,
-      sourceId: 'fixture',
-      bookUrl: _linked.book.url,
-    ),
-  ]);
+  if (web.opening == null && sites?.pending == null) {
+    await tester.pumpAndSettle();
+  }
+  final target = (
+    bookId: book.id,
+    revision: 0,
+    sourceId: 'fixture',
+    bookUrl: url,
+  );
+  if (sites == null) {
+    expect(web.opened, [target]);
+  } else {
+    expect(web.opened, isEmpty);
+    expect(sites.visits, [
+      if (sites.enabled && !sites.coverOnly) (sites.source, target),
+    ]);
+  }
   return (lock: lock, books: books, owner: owner);
 }
 
@@ -235,6 +321,103 @@ Future<void> _menu(WidgetTester tester) =>
     press(tester, find.byTooltip('Fetch Actions'));
 
 void main() {
+  testWidgets('the live website keeps the exact book and never applies a preview', (
+    tester,
+  ) async {
+    final sites = _Sites();
+    final preview = _StaticPage();
+    final state = await _launch(tester, preview, sites: sites);
+    expect(find.byType(BookPage), findsOneWidget);
+    expect(preview.prepared, isEmpty);
+    expect(preview.applied, isEmpty);
+    expect(state.books.edits, isEmpty);
+    expect(state.books.requested, isEmpty);
+    final labels = tester.element(find.byType(BookPage)).l10n;
+    await _websiteAction(tester);
+    final fetch = find.widgetWithText(ListTile, labels.bookWebLoadPreview);
+    await tester.ensureVisible(fetch);
+    await press(tester, fetch);
+    expect(preview.opened.single, sites.visits.single.$2);
+    expect(preview.applied, isEmpty);
+  });
+
+  testWidgets('a disabled source cannot silently substitute its preview', (
+    tester,
+  ) async {
+    final sites = _Sites()..enabled = false;
+    await _launch(tester, _StaticPage(), sites: sites);
+    final labels = tester.element(find.byType(Scaffold).first).l10n;
+    expect(find.text(labels.downloadUnavailable), findsOneWidget);
+    expect(find.text(labels.bookWebSnapshot), findsNothing);
+  });
+
+  testWidgets('a live visit keeps the linked language and complete path', (
+    tester,
+  ) async {
+    final sites = _Sites(language: true);
+    await _launch(tester, _StaticPage(), sites: sites, narrow: true);
+    expect(
+      sites.visits.single.$2.bookUrl.toString(),
+      '$_origin/title/fixture?lang=es',
+    );
+    expect(find.byType(BookPage), findsOneWidget);
+  });
+
+  testWidgets('a cover-only origin cannot launch the linked book site', (
+    tester,
+  ) async {
+    final sites = _Sites(coverOnly: true);
+    await _launch(tester, _StaticPage(), sites: sites);
+    final labels = tester.element(find.byType(Scaffold).first).l10n;
+    expect(find.text(labels.safeSourceOrigin), findsOneWidget);
+    expect(sites.visits, isEmpty);
+  });
+
+  testWidgets('a rejected book revision does not fall back to another URL', (
+    tester,
+  ) async {
+    final sites = _Sites()..failure = const SourceFailure(SourceIssue.changed);
+    final preview = _StaticPage();
+    await _launch(tester, preview, sites: sites);
+    expect(find.text('Synthetic browser'), findsNothing);
+    expect(preview.applied, isEmpty);
+    expect(sites.visits, hasLength(1));
+  });
+
+  testWidgets('Back cancels a pending website without closing the book', (
+    tester,
+  ) async {
+    final sites = _Sites()..pending = Completer<SiteVisit>();
+    final preview = _StaticPage();
+    await _launch(tester, preview, sites: sites);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(sites.closed.isCompleted, isTrue);
+    sites.pending!.complete(SiteVisit.nativeBrowser);
+    await tester.pumpAndSettle();
+    expect(find.byType(BookPage), findsOneWidget);
+    expect(preview.opened, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('disabling the source retires its pending website', (
+    tester,
+  ) async {
+    final sites = _Sites()..pending = Completer<SiteVisit>();
+    final preview = _StaticPage();
+    await _launch(tester, preview, sites: sites);
+    final page = tester.element(find.byType(Scaffold).first);
+    final labels = page.l10n;
+    await DownloadScope.of(page).registry.enable(sites.source.id, false);
+    await tester.pumpAndSettle();
+    expect(sites.closed.isCompleted, isTrue);
+    sites.pending!.complete(SiteVisit.nativeBrowser);
+    await tester.pumpAndSettle();
+    expect(find.text(labels.bookWebClosed), findsOneWidget);
+    expect(preview.opened, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'a revoked source retires its page immediately and the title appears once',
     (tester) async {

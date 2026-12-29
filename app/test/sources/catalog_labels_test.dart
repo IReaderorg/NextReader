@@ -36,8 +36,11 @@ class _Ordered extends TestCatalog implements OrderedCatalog {
 class _Filtered extends _Ordered implements FilteredCatalog {
   final pages = <(String, int)>[];
   final requests = <(String, int, SourceOrder?, Map<String, String>)>[];
+  final searches = <String>[];
   int discoveries = 0;
   bool changed = false;
+  bool noResults = false;
+  SourceIssue? browseFailure;
   Object? failure;
   Completer<CatalogPage>? delay;
   bool Function()? obsolete;
@@ -66,6 +69,9 @@ class _Filtered extends _Ordered implements FilteredCatalog {
   }) async {
     if (choices.isEmpty) {
       pages.add((source.id, page));
+      searches.add(query);
+      if (browseFailure case final issue?) throw SourceFailure(issue);
+      if (noResults) return (books: <RemoteBook>[], hasNext: false);
       if (query.isEmpty) {
         return (
           books: await browseOrdered(source, order!, page),
@@ -130,6 +136,81 @@ Future<SourceRegistry> _browse(
 }
 
 void main() {
+  for (final width in [320.0, 1100.0]) {
+    testWidgets(
+      'Refresh is available on empty, error, verification and loaded pages at $width',
+      (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 780));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final catalog = _Filtered()..noResults = true;
+        final registry = await _browse(tester, catalog);
+        final s = tester.element(find.byType(BrowsePage)).l10n;
+        final refresh = find.byTooltip(s.refresh);
+        expect(find.text(s.noResultsFound), findsOneWidget);
+        for (final issue in [SourceIssue.timeout, SourceIssue.verificationRequired]) {
+          catalog.browseFailure = issue;
+          await tester.tap(refresh);
+          await tester.pumpAndSettle();
+          expect(refresh.hitTestable(), findsOneWidget);
+        }
+        catalog
+          ..browseFailure = null
+          ..noResults = false;
+        await tester.tap(refresh);
+        await tester.pumpAndSettle();
+        expect(find.text('Waves'), findsOneWidget);
+        await tester.tap(refresh);
+        await tester.pumpAndSettle();
+        expect(catalog.pages, List.filled(5, (testSource.id, 1)));
+        await registry.enable(testSource.id, false);
+        await tester.pumpAndSettle();
+        expect(refresh, findsNothing);
+      },
+    );
+  }
+
+  testWidgets('Refresh sends only the submitted search, never the draft', (
+    tester,
+  ) async {
+    final catalog = _Filtered();
+    await _browse(tester, catalog, language: 'ar');
+    final s = tester.element(find.byType(BrowsePage)).l10n;
+    await tapVisible(tester, find.byTooltip(s.search));
+    await tester.enterText(find.byType(TextField), 'Ocean');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Unsubmitted draft');
+    await tapVisible(tester, find.byTooltip(s.refresh));
+    expect(catalog.searches, ['', 'Ocean', 'Ocean']);
+    expect(find.text('Unsubmitted draft'), findsOneWidget);
+    expect(find.text('Ocean'), findsOneWidget);
+  });
+
+  testWidgets('Refresh keeps the selected tab and filters and coalesces taps', (
+    tester,
+  ) async {
+    final catalog = _Filtered();
+    await _browse(tester, catalog);
+    final s = tester.element(find.byType(BrowsePage)).l10n;
+    await tapVisible(tester, find.text(s.filter));
+    await tapVisible(tester, find.text(s.catalogFilterDefault).first);
+    await tapVisible(tester, find.text('تاریخی').last);
+    await tapVisible(tester, find.widgetWithText(ListTile, s.latest));
+    await tapVisible(tester, find.text(s.apply));
+    final blocked = catalog.delay = Completer<CatalogPage>();
+    final refresh = find.byTooltip(s.refresh);
+    await tester.tap(refresh);
+    await tester.tap(refresh);
+    await tester.pump();
+    expect(catalog.requests, hasLength(2));
+    expect(catalog.requests.last.$3, SourceOrder.latest);
+    expect(catalog.requests.last.$4, {'genre': 'تاریخی'});
+    blocked.complete((books: [catalog.book], hasNext: false));
+    await tester.pumpAndSettle();
+    expect(find.text('Waves'), findsOneWidget);
+    expect(catalog.requests, hasLength(2));
+  });
+
   test('a nonempty final listing does not request another page', () async {
     final catalog = _Filtered();
     final feed = BrowseFeed([testSource], FindBooks(catalog));

@@ -103,6 +103,24 @@ fn interrupted_read(
     ctx: &mut SourceContext,
     error: String,
 ) -> String {
+    // A guest's bare error is not authority to start a session. Only the
+    // preceding transport response can nominate a previously granted site.
+    if error == "source.verification"
+        && let Some(redirect) = ctx.http_cache.verification_redirect.take()
+    {
+        let page = HostWebViewRequest {
+            url: redirect.page,
+            wait_selector: None,
+            timeout_ms: None,
+        };
+        return match ctx
+            .http_cache
+            .wait_for_browser(command, &page.url, Some(&redirect.requester))
+        {
+            Ok(scope) => crate::webview::webview_read_error(&page, Some(&scope)),
+            Err(error) => error,
+        };
+    }
     let Some(page) = parse_webview_required(&error) else {
         return error;
     };
@@ -382,6 +400,92 @@ struct CallState<'a> {
 }
 
 impl CallState<'_> {
+    // A temporary browser session only participates in anonymous ABI 1 GETs
+    // that explicitly allow cookies. Never persist either response or cookies.
+    fn verified_get(
+        &self,
+        request: &HostHttpRequest,
+    ) -> Option<(&dyn http::Access, &str, &str, String)> {
+        let access = self.host.access.as_deref()?;
+        let (id, digest) = self.ctx.http_cache.owner()?;
+        if !access.foreground()
+            || !request.use_cookies
+            || !request.method.eq_ignore_ascii_case("GET")
+            || request.body.is_some()
+            || self.digest != Some(digest)
+            || self.host.source_id.as_deref() != Some(id)
+            || request
+                .headers
+                .keys()
+                .any(|key| key.eq_ignore_ascii_case("authorization"))
+        {
+            return None;
+        }
+        let url = self
+            .ctx
+            .policy
+            .validate_cached_url(&request.url, false)
+            .ok()?;
+        let origin = NetworkPolicy::canonical_origin(&url).ok()?;
+        Some((access, id, digest, origin))
+    }
+
+    fn verified_response(
+        &self,
+        request: &HostHttpRequest,
+    ) -> Result<Option<omnira_source_sdk::protocol::HostHttpResponse>, String> {
+        let Some((access, id, digest, origin)) = self.verified_get(request) else {
+            return Ok(None);
+        };
+        let Some(lease) = access.verification_jar(id, digest, &origin) else {
+            return Ok(None);
+        };
+        if self.requests_made >= self.ctx.limits.max_requests {
+            return Err("source.limit".into());
+        }
+        let current = || {
+            self.check_alive()?;
+            if access
+                .verification_jar(id, digest, &origin)
+                .is_some_and(|live| Arc::ptr_eq(&live, &lease))
+            {
+                Ok(())
+            } else {
+                Err("source.cancelled".to_owned())
+            }
+        };
+        let mut jar = lease.lock().map_err(|_| "source.conflict")?.clone();
+        current()?;
+        let result = HttpBroker::new(self.transport, &self.ctx.policy, &mut jar)
+            .with_limits(
+                self.ctx
+                    .limits
+                    .deadline
+                    .saturating_sub(self.started_at.elapsed()),
+                self.ctx.limits.max_response_bytes,
+                self.ctx.limits.max_redirects,
+            )
+            .execute(request);
+        current()?;
+        result.map(Some)
+    }
+
+    fn observe_redirect(
+        &mut self,
+        req: &HostHttpRequest,
+        response: &omnira_source_sdk::protocol::HostHttpResponse,
+    ) {
+        if req.allow_redirects || !matches!(response.status, 301 | 302 | 303 | 307 | 308) {
+            return;
+        }
+        let Some((_, _, _, origin)) = self.verified_get(req) else {
+            return;
+        };
+        if let Some(page) = crate::webview::verification_page(&self.ctx.policy, req, response) {
+            self.ctx.http_cache.remember_verification(page, origin);
+        }
+    }
+
     // Load declarations on the first extended request only. The nested
     // manifest sandbox has no requests, credentials or identity for recursion.
     fn http_contract(&mut self) -> Result<&http::Contract, String> {
@@ -1978,6 +2082,15 @@ fn register_host_imports(
                         if let Some(fields) = &projection {
                             fields.validate_request(&req)?;
                         }
+                        state.ctx.http_cache.verification_redirect = None;
+                        if projection.is_none()
+                            && state.ctx.limits.max_requests != 0
+                            && let Some(response) = state.verified_response(&req)?
+                        {
+                            state.requests_made += 1;
+                            state.observe_redirect(&req, &response);
+                            return Ok(response);
+                        }
                         state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)?;
                         // Serve fresh persistent HTTP cache hits before touching the network.
                         if let Some(cached) = state.ctx.http_cache.get(&req) {
@@ -2014,6 +2127,7 @@ fn register_host_imports(
                         if !state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)? {
                             state.ctx.http_cache.put_request(&req, &resp);
                         }
+                        state.observe_redirect(&req, &resp);
                         Ok(resp)
                     })();
                 // Project only the outgoing copy, including on cache hits.

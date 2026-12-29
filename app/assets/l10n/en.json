@@ -968,6 +968,7 @@
   "book.chapterIllustrationUnavailable": "Could not load this image.",
   "book.chapterIllustrationsOriginal": "Show the original chapter to see its images.",
   "book.webOpen": "Open book page",
+  "book.webLoadPreview": "Fetch book page preview",
   "book.webSnapshot": "Saved preview of the public book page",
   "book.webUnsupported": "This app cannot open an embedded book page.",
   "book.webForward": "Forward",

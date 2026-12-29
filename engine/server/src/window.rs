@@ -57,16 +57,18 @@ pub fn run_desktop(_config: ServerConfig, _options: DesktopOptions) -> Result<()
 }
 
 #[cfg(all(target_os = "windows", feature = "desktop"))]
+mod cookies;
+#[cfg(all(target_os = "windows", feature = "desktop"))]
 mod site;
 
 #[cfg(all(target_os = "windows", feature = "desktop"))]
 mod imp {
-    use super::{DesktopOptions, ServerConfig, site};
+    use super::{DesktopOptions, ServerConfig, cookies, site};
     use crate::challenge::{
-        CAPTURE_SCRIPT, ChallengeCookie, ChallengeRequest, ChallengeSolver, SolvedChallenge,
-        captured_body, host_of, normalize_cookie, parse_captured, parse_status, status_script,
+        ChallengeRequest, ChallengeSolver, SolvedChallenge, capture_pending, captured_body,
+        parse_captured, parse_status, scoped_capture_script, status_script,
     };
-    use crate::challenge::{SiteOutcome, SiteRequest};
+    use crate::challenge::{SiteLabels, SiteOutcome, SiteRequest};
     use crate::{RunningServer, start_with_challenge};
     use std::collections::VecDeque;
     use std::sync::Arc;
@@ -77,9 +79,7 @@ mod imp {
     use tao::event::{Event, StartCause, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
     use tao::window::WindowBuilder;
-    use wry::{
-        NewWindowResponse, Theme, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
-    };
+    use wry::{NewWindowResponse, Theme, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
     const POLL_INTERVAL: Duration = Duration::from_millis(400);
     pub(super) const CHALLENGE_TIMEOUT: Duration = Duration::from_secs(300);
@@ -89,13 +89,14 @@ mod imp {
         Challenge(ChallengeJob),
         Visit(site::Job),
         SiteAction { id: u64, action: site::Action },
-        Status { id: u64, raw: String },
-        Captured { id: u64, raw: String },
+        Status { id: u64, revision: u64, raw: String },
+        Captured { id: u64, revision: u64, raw: String },
     }
 
     pub(super) struct ChallengeJob {
         id: u64,
         request: ChallengeRequest,
+        labels: Option<SiteLabels>,
         cancelled: Arc<AtomicBool>,
         respond: Sender<Result<Option<SolvedChallenge>, String>>,
         deadline: Instant,
@@ -121,11 +122,27 @@ mod imp {
             request: &ChallengeRequest,
             cancelled: Arc<AtomicBool>,
         ) -> Result<Option<SolvedChallenge>, String> {
+            self.solve_scoped_labeled(request.clone(), cancelled, None)
+        }
+
+        fn solve_scoped_labeled(
+            &self,
+            request: ChallengeRequest,
+            cancelled: Arc<AtomicBool>,
+            labels: Option<SiteLabels>,
+        ) -> Result<Option<SolvedChallenge>, String> {
+            if cancelled.load(Ordering::Acquire) {
+                return Ok(None);
+            }
+            if labels.as_ref().is_some_and(|copy| !copy.valid()) {
+                return Err("source.invalid".into());
+            }
             let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
             let (respond, receiver) = mpsc::channel();
             let job = ChallengeJob {
                 id,
-                request: request.clone(),
+                request,
+                labels,
                 cancelled,
                 respond,
                 deadline: Instant::now() + CHALLENGE_TIMEOUT,
@@ -171,22 +188,38 @@ mod imp {
             }
         }
 
+        fn current(&self) -> bool {
+            !self.browser.closing()
+                && !self.job.cancelled.load(Ordering::Acquire)
+                && Instant::now() < self.job.deadline
+        }
+
+        fn continue_request(&mut self, proxy: &EventLoopProxy<UserEvent>) {
+            if self.phase == Phase::Polling
+                && self.current()
+                && self.browser.continue_request(&self.job.request.url)
+            {
+                self.poll(proxy);
+            }
+        }
+
         fn poll(&mut self, proxy: &EventLoopProxy<UserEvent>) {
             if self.phase != Phase::Polling {
                 return;
             }
             self.next_poll = Instant::now() + POLL_INTERVAL;
-            if !self.browser.showing(&self.job.request.url) {
+            if !self.current() || !self.browser.showing(&self.job.request.url) {
                 return;
             }
             let script = status_script(self.job.request.wait_selector.as_deref());
             let id = self.id;
+            let revision = self.browser.revision();
             let proxy = proxy.clone();
             let _ = self
                 .browser
                 .page
                 .evaluate_script_with_callback(&script, move |raw| {
-                    let _ = proxy.send_event(UserEvent::Status { id, raw });
+                    let _ = proxy.send_event(UserEvent::Status { id, revision, raw });
                 });
         }
 
@@ -194,22 +227,52 @@ mod imp {
             if self.phase == Phase::Capturing {
                 return;
             }
-            if !self.browser.showing(&self.job.request.url) {
+            if !self.current() || !self.browser.showing(&self.job.request.url) {
                 return;
             }
             self.phase = Phase::Capturing;
             let id = self.id;
+            let revision = self.browser.revision();
+            let script = scoped_capture_script(&self.job.request);
             let proxy = proxy.clone();
             if self
                 .browser
                 .page
-                .evaluate_script_with_callback(CAPTURE_SCRIPT, move |raw| {
-                    let _ = proxy.send_event(UserEvent::Captured { id, raw });
+                .evaluate_script_with_callback(&script, move |raw| {
+                    let _ = proxy.send_event(UserEvent::Captured { id, revision, raw });
                 })
                 .is_err()
             {
                 self.phase = Phase::Polling;
             }
+        }
+
+        fn finish_capture(
+            &mut self,
+            revision: u64,
+            raw: &str,
+        ) -> Option<Result<Option<SolvedChallenge>, String>> {
+            let same_page = || {
+                self.browser.revision() == revision && self.browser.showing(&self.job.request.url)
+            };
+            if !self.current() {
+                return Some(Ok(None));
+            }
+            if same_page() && !capture_pending(raw) {
+                let result = solve_captured(self, raw);
+                // WebView2 pumps window events during the URL-scoped cookie read.
+                if !self.current() {
+                    return Some(Ok(None));
+                }
+                if same_page() {
+                    return Some(result);
+                }
+            }
+            // A navigation may have replaced the document. Retain the user's
+            // isolated session and wait for this same request to finish.
+            self.phase = Phase::Polling;
+            self.next_poll = Instant::now() + POLL_INTERVAL;
+            None
         }
     }
 
@@ -309,7 +372,7 @@ mod imp {
                             site::Action::Close => {
                                 cancel(&mut active);
                             }
-                            site::Action::Continue => current.poll(&proxy),
+                            site::Action::Continue => current.continue_request(&proxy),
                             _ => current.browser.navigate(action),
                         }
                     }
@@ -321,19 +384,20 @@ mod imp {
                         queue.push_back(job);
                     }
                 }
-                Event::UserEvent(UserEvent::Status { id, raw }) => {
+                Event::UserEvent(UserEvent::Status { id, revision, raw }) => {
                     if let Some(current) = active.as_mut().filter(|job| job.id == id)
                         && current.phase == Phase::Polling
+                        && current.browser.revision() == revision
                         && parse_status(&raw).is_some_and(|status| status.ready)
                     {
                         current.capture(&proxy);
                     }
                 }
-                Event::UserEvent(UserEvent::Captured { id, raw }) => {
-                    if active.as_ref().is_some_and(|current| current.id == id)
+                Event::UserEvent(UserEvent::Captured { id, revision, raw }) => {
+                    if let Some(current) = active.as_mut().filter(|job| job.id == id)
+                        && let Some(result) = current.finish_capture(revision, &raw)
                         && let Some(current) = active.take()
                     {
-                        let result = solve_captured(&current, &raw);
                         let _ = current.job.respond.send(result);
                     }
                 }
@@ -386,9 +450,7 @@ mod imp {
                     {
                         window.finish(Ok(SiteOutcome::Closed));
                     }
-                    if active.as_ref().is_some_and(|job| {
-                        now >= job.job.deadline || job.job.cancelled.load(Ordering::Acquire)
-                    }) {
+                    if active.as_ref().is_some_and(|job| !job.current()) {
                         cancel(&mut active);
                     }
                     if let Some(window) = &visit {
@@ -465,7 +527,14 @@ mod imp {
                 let _ = job.respond.send(Ok(None));
                 continue;
             }
-            match site::Browser::build(target, proxy, job.id, &job.request.url, None) {
+            match site::Browser::build(
+                target,
+                proxy,
+                job.id,
+                &job.request.url,
+                job.labels.as_ref(),
+                None,
+            ) {
                 Ok(browser) => return Some(ActiveChallenge::new(job, browser)),
                 Err(()) => {
                     let _ = job.respond.send(Err("source.unsupported".into()));
@@ -479,10 +548,7 @@ mod imp {
         challenge: &ActiveChallenge,
         raw: &str,
     ) -> Result<Option<SolvedChallenge>, String> {
-        if !challenge.browser.showing(&challenge.job.request.url)
-            || challenge.job.cancelled.load(Ordering::Acquire)
-            || Instant::now() >= challenge.job.deadline
-        {
+        if !challenge.current() || !challenge.browser.showing(&challenge.job.request.url) {
             return Err("source.conflict".into());
         }
         let page = parse_captured(raw)
@@ -497,8 +563,11 @@ mod imp {
         {
             return Err("source.permission".into());
         }
-        let cookies = harvest_cookies(&challenge.browser.page, &final_url);
-        if !challenge.browser.showing(&final_url) || challenge.job.cancelled.load(Ordering::Acquire)
+        let revision = challenge.browser.revision();
+        let cookies = cookies::harvest(&challenge.browser.page, &final_url)?;
+        if !challenge.current()
+            || !challenge.browser.showing(&final_url)
+            || challenge.browser.revision() != revision
         {
             return Err("source.cancelled".into());
         }
@@ -507,24 +576,6 @@ mod imp {
             html: body,
             cookies,
         }))
-    }
-
-    pub(super) fn harvest_cookies(webview: &WebView, url: &str) -> Vec<ChallengeCookie> {
-        // A URL-scoped read must never expand to an entire browser profile.
-        let list = webview.cookies_for_url(url).unwrap_or_default();
-        let fallback = host_of(url);
-        list.into_iter()
-            .filter_map(|cookie| {
-                normalize_cookie(
-                    cookie.name().to_string(),
-                    cookie.value().to_string(),
-                    cookie.domain().map(str::to_string),
-                    cookie.path().map(str::to_string),
-                    cookie.secure(),
-                    &fallback,
-                )
-            })
-            .collect()
     }
 
     fn open_external(url: &str) {

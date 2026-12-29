@@ -21,6 +21,49 @@ fn approved_root(selection: &WasmSourceSelection, raw: &str) -> Result<String, S
     Ok(origin)
 }
 
+/// Only host-issued login/verification receipts take this route. Never
+/// capture a login form or return its document to a source.
+pub(super) fn complete_session(
+    solver: &dyn super::ChallengeSolver,
+    cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    request: &ChallengeRequest,
+    mut labels: SiteLabels,
+    api_origin: Option<&str>,
+) -> Result<SolvedChallenge, String> {
+    let site = validate_public_https_url(&request.url).map_err(|_| DENIED)?;
+    let origin = NetworkPolicy::canonical_origin(&site).map_err(|_| DENIED)?;
+    if !labels.valid() {
+        return Err(DENIED.into());
+    }
+    if let Some(api) = api_origin {
+        let target = validate_public_https_url(api).map_err(|_| DENIED)?;
+        if target.origin().ascii_serialization() != api {
+            return Err(DENIED.into());
+        }
+        if api != origin {
+            labels.consent.push('\n');
+            labels.consent.push_str(api);
+        }
+    }
+    match solver.visit(SiteRequest {
+        origin,
+        url: request.url.clone(),
+        labels,
+        sign_in: true,
+        cancelled: cancelled.clone(),
+    })? {
+        SiteOutcome::Closed => Err("source.cancelled".into()),
+        SiteOutcome::SignedIn { final_url, cookies } if !cookies.is_empty() => {
+            Ok(SolvedChallenge {
+                final_url,
+                cookies,
+                html: String::new(),
+            })
+        }
+        _ => Err("source.verification".into()),
+    }
+}
+
 pub(super) fn is_local(state: &ServerState) -> bool {
     state.lan_tls.is_none()
         && state
@@ -59,6 +102,27 @@ pub(super) fn dispatch(
     let origin = approved_root(&selection, &string(params, "origin")?)?;
     let recover = bool_of(params, "recoverSession")?;
     let dir = state.sources_dir();
+    let destination = || {
+        let Some(book) = params.get("book") else {
+            return selection.source_site_visit(&dir, &origin, false);
+        };
+        let book = book.as_object().ok_or(DENIED)?;
+        if recover || book.len() != 3 {
+            return Err(DENIED.into());
+        }
+        let url = selection.source_book_site_visit(
+            &state.db_path(),
+            &dir,
+            super::u32_of(book, "bookId")?,
+            super::u32_of(book, "revision")?,
+            &string(book, "bookUrl")?,
+        )?;
+        let parsed = validate_public_https_url(&url).map_err(|_| DENIED)?;
+        if NetworkPolicy::canonical_origin(&parsed).map_err(|_| DENIED)? != origin {
+            return Err(DENIED.into());
+        }
+        Ok(url)
+    };
     let closed = || Value::String("closed".into());
     let cancelled = || lease.cancelled.load(Ordering::Acquire);
     let (installed, url, receipt) = {
@@ -69,7 +133,7 @@ pub(super) fn dispatch(
         let row = sources::active(&dir, &selection.source_id)?;
         // Mature visibility is a client preference. This local server has no
         // trusted way to grant it for a separate native window.
-        let url = selection.source_site_visit(&dir, &origin, false)?;
+        let url = destination()?;
         let receipt = if recover {
             let permitted = api::wasm_source_access(dir.clone(), selection.clone())?
                 .into_iter()
@@ -93,7 +157,8 @@ pub(super) fn dispatch(
         return Ok(closed());
     }
     let outcome = solver.visit(SiteRequest {
-        origin,
+        origin: origin.clone(),
+        url: url.clone(),
         labels,
         sign_in: receipt.is_some(),
         cancelled: lease.cancelled.clone(),
@@ -111,7 +176,9 @@ pub(super) fn dispatch(
             if sources::active(&dir, &selection.source_id)? != installed {
                 return Err("source.conflict".into());
             }
-            selection.source_site_visit(&dir, &url, false)?;
+            if destination()? != url {
+                return Err("source.conflict".into());
+            }
             if cancelled() {
                 return Ok(closed());
             }

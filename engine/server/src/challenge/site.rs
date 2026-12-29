@@ -4,7 +4,7 @@ use super::ChallengeCookie;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SiteLabels {
     pub back: String,
@@ -32,6 +32,8 @@ impl SiteLabels {
 
 pub struct SiteRequest {
     pub origin: String,
+    /// Validated navigation target. The toolbar always displays the origin only.
+    pub url: String,
     pub labels: SiteLabels,
     pub sign_in: bool,
     pub(crate) cancelled: Arc<AtomicBool>,

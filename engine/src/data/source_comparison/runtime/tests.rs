@@ -96,6 +96,7 @@ fn verified_cookie() -> wasm_sources::WasmCookie {
         domain: "fixture.example.test".into(),
         path: "/".into(),
         secure: true,
+        expires_at_unix: None,
     }
 }
 

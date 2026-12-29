@@ -328,9 +328,18 @@ void main() {
     final catalog = _DelayedCatalog();
     final library = _Local();
     await _show(tester, library, catalog);
+    // The two Summer rows share a title. Build the list around their
+    // unique neighbour before selecting the first, unmapped chapter.
+    await tester.scrollUntilVisible(
+      find.text('Changed title'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     final chapter = find.text('Summer').first;
     await tester.ensureVisible(chapter);
     await tester.pumpAndSettle();
+    expect(chapter.hitTestable(), findsOneWidget);
     await tester.tap(chapter);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -367,6 +376,10 @@ void main() {
           180,
           scrollable: find.byType(Scrollable).first,
         );
+        // Lay out the scrolled row above the fixed download button. After
+        // the tap the read stays pending until the test completes it.
+        await tester.pumpAndSettle();
+        expect(chapter.hitTestable(), findsOneWidget);
         await tester.tap(chapter);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));

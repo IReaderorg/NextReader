@@ -11,6 +11,20 @@ export 'package:omnira/design/controls.dart' show notify;
 
 export '../source_labels.dart' show SourceIssueLabel;
 
+/// Refresh the currently approved listing. Its content owns loading progress.
+class SourceRefreshButton extends StatelessWidget {
+  const SourceRefreshButton({super.key, required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: context.l10n.refresh,
+    onPressed: onPressed,
+    icon: const Icon(Icons.refresh_rounded),
+  );
+}
+
 String sourceMessage(AppStrings labels, Object? error) {
   if (error is SourceFailure &&
       error.issue == SourceIssue.cancelled &&

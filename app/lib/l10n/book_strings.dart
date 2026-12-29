@@ -25,6 +25,8 @@ extension BookStrings on AppStrings {
     'Show the original chapter to see its images.',
   );
   String get bookWebOpen => _text('book.webOpen', 'Open book page');
+  String get bookWebLoadPreview =>
+      _text('book.webLoadPreview', 'Fetch book page preview');
   String get bookWebSnapshot =>
       _text('book.webSnapshot', 'Saved preview of the public book page');
   String get bookWebUnsupported => _text(

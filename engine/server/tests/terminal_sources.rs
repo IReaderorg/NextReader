@@ -320,6 +320,7 @@ impl ChallengeSolver for Reinstall {
                 domain: "93.184.216.34".into(),
                 path: "/".into(),
                 secure: true,
+                expires_at_unix: None,
             }],
         }))
     }
@@ -365,6 +366,7 @@ impl ChallengeSolver for AccountChange {
                     domain: "93.184.216.34".into(),
                     path: "/".into(),
                     secure: true,
+                    expires_at_unix: None,
                 }],
             )?;
         }
@@ -377,6 +379,7 @@ impl ChallengeSolver for AccountChange {
                 domain: "93.184.216.34".into(),
                 path: "/".into(),
                 secure: true,
+                expires_at_unix: None,
             }],
         }))
     }

@@ -11611,6 +11611,7 @@ class WasmChapterPageContent {
 }
 
 class WasmCookie {
+  final int? expiresAtUnix;
   final String name;
   final String value;
   final String domain;
@@ -11618,6 +11619,7 @@ class WasmCookie {
   final bool secure;
 
   const WasmCookie({
+    this.expiresAtUnix,
     required this.name,
     required this.value,
     required this.domain,
@@ -11626,6 +11628,7 @@ class WasmCookie {
   });
 
   factory WasmCookie.fromJson(Map<String, dynamic> json) => WasmCookie(
+    expiresAtUnix: (json['expiresAtUnix'] as num?)?.toInt(),
     name: json['name'] as String,
     value: json['value'] as String,
     domain: json['domain'] as String,
@@ -11634,6 +11637,7 @@ class WasmCookie {
   );
 
   Map<String, dynamic> toJson() => {
+    'expiresAtUnix': expiresAtUnix,
     'name': name,
     'value': value,
     'domain': domain,

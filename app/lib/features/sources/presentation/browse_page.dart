@@ -268,8 +268,29 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
     if (_scroll.position.extentAfter < 180) _load();
   }
 
+  bool get _canRefresh =>
+      !_expired &&
+      !_feed.loading &&
+      !_feed.waitingForQuery &&
+      (widget.sources.length == 1 ||
+          _feed.errors.every((problem) => problem.issue.canRetry));
+
+  Future<void> _refresh() async {
+    if (!mounted ||
+        !_canRefresh ||
+        !widget.sources.every(_allowed) ||
+        ModalRoute.isCurrentOf(context) != true ||
+        SecurityScope.maybeOf(context)?.sealed == true) {
+      return;
+    }
+    // The input can contain a new, private draft. Only repeat the submitted
+    // query. BrowseFeed retains its order and filters on a query-only restart.
+    await _load(query: _feed.query, keepSource: true);
+  }
+
   Future<void> _load({
     bool initial = false,
+    bool keepSource = false,
     String? query,
     SourceOrder? order,
     Map<String, String>? filters,
@@ -277,7 +298,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
     final replacing = query != null || order != null || filters != null;
     if (replacing) {
       _catalogRequest++;
-      _resultSource = null;
+      if (!keepSource) _resultSource = null;
     }
     final request = _catalogRequest;
     final start = replacing ? 0 : _feed.matches.length;
@@ -344,6 +365,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
     final title = _globalSearch
         ? strings.sourceHubSearchAll
         : widget.sources.single.name;
+    final refresh = SourceRefreshButton(onPressed: _canRefresh ? _refresh : null);
     return PopScope(
       canPop: !_searching || !_feed.canBrowse || _expired,
       onPopInvokedWithResult: (didPop, _) {
@@ -364,7 +386,10 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
         body: SourceBody(
           child: Column(
             children: [
-              HomeToolbar(
+              Row(
+                children: [
+                  Expanded(
+                    child: HomeToolbar(
                 title,
                 leading: const BackButton(),
                 hint: strings.search,
@@ -378,6 +403,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                 actions: _expired
                     ? const []
                     : [
+                        if (!_searching) refresh,
                         if (_globalSearch || widget.sources.single.canSearch)
                           IconButton(
                             tooltip: strings.search,
@@ -427,6 +453,11 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                           ],
                         ),
                       ],
+                    ),
+                  ),
+                  // HomeToolbar replaces all normal actions with the query.
+                  if (_searching && !_expired) refresh,
+                ],
               ),
               if (!_expired &&
                   !_searching &&
@@ -434,7 +465,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                 const CatalogTranslationStatus(),
               if (!_expired &&
                   widget.sources.length > 1 &&
-                  _feed.matches.isNotEmpty)
+                  (_feed.matches.isNotEmpty || _resultSource != null))
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: Space.md),
@@ -442,7 +473,8 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                     children: [
                       _sourceChip(null, strings.readerAllSources),
                       for (final source in widget.sources)
-                        if (_feed.forSource(source.id).isNotEmpty &&
+                        if ((_resultSource == source.id ||
+                                _feed.forSource(source.id).isNotEmpty) &&
                             _allowed(source))
                           _sourceChip(source.id, source.name),
                     ],
@@ -566,7 +598,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                   : context.l10n.safeSourceProblem(name, reason);
             })
             .join('\n'),
-        retry: () => _load(query: _feed.query),
+        retry: _refresh,
       );
     } else if (_feed.errors.isNotEmpty) {
       // Do not replay a global search against blocked or rate-limited sources.
@@ -579,9 +611,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
               name: problem.name,
               registry: _downloads.registry,
               source: problem.source,
-              retry: widget.sources.length == 1
-                  ? () => _load(query: _feed.query)
-                  : null,
+              retry: widget.sources.length == 1 ? _refresh : null,
             ),
         ],
       );
@@ -601,7 +631,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
       footer = null;
     }
     return RefreshIndicator(
-      onRefresh: () => _load(query: _feed.query),
+      onRefresh: _refresh,
       child: BookViewport(
         key: ValueKey((
           _feed.query,

@@ -7,6 +7,53 @@ class SourceSessionPageTest {
     private val start = "https://books.example.test/login"
     private val target = "https://books.example.test/read/one"
     private val sample = "example=a=b; Path=/read; Secure; HttpOnly"
+    private val api = "https://api.books.example.test"
+
+    @Test
+    fun aReviewedApiIsNotANavigationGrant() {
+        val page = SourceSessionPage.open(start, 0, apiOrigin = api)!!
+        assertEquals(api, page.apiOrigin)
+        assertTrue(page.permits(target, 1))
+        assertFalse(page.permits(api, 1))
+        assertNotNull(SourceSessionPage.open(start, 0, apiOrigin = page.origin))
+        for (invalid in listOf(
+            "$api/", "$api/path", "$api?query", "$api#fragment", "$api:8443",
+            "https://api.example.test", "https://api.books.example.test.other.test",
+            "https://deep.api.books.example.test", "http://api.books.example.test",
+            "https://user@api.books.example.test",
+        )) assertNull(SourceSessionPage.open(start, 0, apiOrigin = invalid))
+    }
+
+    @Test
+    fun onlyBrowserDomainProvenanceAndUnexpiredCookiesSurviveApiReview() {
+        fun capture(vararg lines: String): Map<String, Any>? {
+            val page = SourceSessionPage.open(start, 0, apiOrigin = api)!!
+            val step = page.started(target, 1)!!
+            assertTrue(page.painted(step, target, 2))
+            return page.confirm(target, true, 4000) { lines.toList() }
+        }
+        val parent = "parent=x; Domain=.books.example.test; Path=/read; Secure"
+        val host = "host=x; Domain=books.example.test; Path=/; Secure"
+        val reply = capture(
+            sample,
+            host,
+            "$parent; Expires=Thu, 01 Jan 2099 00:00:00 GMT",
+        )!!
+        val cookies = reply["cookies"] as List<*>
+        assertEquals("books.example.test", (cookies[0] as Map<*, *>)["domain"])
+        assertEquals("books.example.test", (cookies[1] as Map<*, *>)["domain"])
+        assertEquals(".books.example.test", (cookies[2] as Map<*, *>)["domain"])
+        assertEquals(4070908800L, (cookies[2] as Map<*, *>)["expiresAtUnix"])
+        assertEquals(setOf("cookies", "finalUrl"), reply.keys)
+        for (line in listOf(
+            "$parent; Domain=books.example.test", "$parent; domain=.other.example.test",
+            "$parent; Expires=Wed, 09 Jun 2021 10:18:14 GMT",
+            "$parent; Expires=unknown", "$parent; Max-Age=0", "$parent; Max-Age=1",
+            "$parent; Max-Age=90; Max-Age=120", "$parent; Max-Age=9223372036854775807",
+            "$parent; Path=/", "other=x; Domain=api.books.example.test; Path=/; Secure",
+            "other=x; Path=/private; Secure", "__Host-other=x; Domain=.books.example.test; Path=/; Secure",
+        )) assertNull(capture(line))
+    }
 
     @Test
     fun aRenderedPageRequiresTheSamePathAndExactQuery() {

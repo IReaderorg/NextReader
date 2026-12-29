@@ -220,6 +220,42 @@ void main() {
   });
 
   testWidgets(
+    'a result refresh targets only its reviewed source and expires on edit',
+    (tester) async {
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource, _source('second')], null);
+      final catalog = _Catalog();
+      final s = await _open(tester, registry, catalog);
+      await _press(tester, find.text(s.globalSearchOnline));
+      expect(catalog.requests, isEmpty);
+      await _press(
+        tester,
+        find.text(s.readerSourceCount(s.globalSearchOnline, 2)),
+      );
+      await tester.pumpAndSettle();
+      expect(catalog.requests, hasLength(2));
+      final buttons = find.byTooltip(s.refresh);
+      expect(buttons, findsNWidgets(2));
+      final repeat = tester.widget<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.refresh_rounded).last,
+      ).onPressed!;
+      catalog.blocked.add('second');
+      await _press(tester, buttons.last);
+      repeat();
+      expect(catalog.requests, hasLength(3));
+      expect(catalog.requests.last, ('second', 'Atlas', 1));
+      expect(_tile('shelf result 1'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Local only');
+      await tester.pump(const Duration(milliseconds: 220));
+      repeat();
+      expect(catalog.cancellations.last(), isTrue);
+      catalog.ready.complete();
+      await tester.pumpAndSettle();
+      expect(catalog.requests, hasLength(3));
+    },
+  );
+
+  testWidgets(
     'review sends only the selected query and retry targets one failed provider',
     (tester) async {
       final registry = SourceRegistry(Store());

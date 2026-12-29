@@ -24,27 +24,17 @@ pub(super) fn origin(raw: &str) -> Result<String, String> {
     NetworkPolicy::canonical_origin(&url).map_err(|_| "source.permission".into())
 }
 
-pub(super) fn stored(cookies: Vec<WasmCookie>, legacy: bool) -> Result<Vec<StoredCookie>, String> {
-    if cookies.len() > 128 {
-        return Err("catalog.limit".into());
-    }
-    Ok(cookies
-        .into_iter()
-        .map(|cookie| StoredCookie {
+impl From<WasmCookie> for StoredCookie {
+    fn from(cookie: WasmCookie) -> Self {
+        Self {
             name: cookie.name,
             value: cookie.value,
             domain: cookie.domain,
-            path: if legacy && cookie.path.is_empty() {
-                "/".into()
-            } else {
-                cookie.path
-            },
+            path: cookie.path,
             secure: cookie.secure,
-            // The current native cookie message has no expiry. Reviewed cookies
-            // stay in the expiring RAM grant and never enter the legacy cache.
-            expires_at_unix: None,
-        })
-        .collect())
+            expires_at_unix: cookie.expires_at_unix.map(i64::from),
+        }
+    }
 }
 
 pub(super) fn catalog_error(error: String) -> String {
@@ -58,7 +48,7 @@ pub(super) fn catalog_error(error: String) -> String {
 pub(super) fn capture(
     url: &str,
     final_url: &str,
-    cookies: Vec<WasmCookie>,
+    cookies: Vec<StoredCookie>,
 ) -> Result<(String, CookieJar), String> {
-    webview::session_cookies(url, final_url, stored(cookies, false)?).map_err(catalog_error)
+    webview::session_cookies(url, final_url, cookies).map_err(catalog_error)
 }

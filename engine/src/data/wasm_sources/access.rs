@@ -60,14 +60,43 @@ impl Grant {
     }
 }
 
-static GRANTS: LazyLock<Mutex<HashMap<Website, Grant>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+// Both kinds of approval must observe the same revocation boundary. Keep
+// verification separate so it can never authorize a v2 request or a write.
+#[derive(Default)]
+struct Registry {
+    permissions: HashMap<Website, Grant>,
+    verification: HashMap<Website, browser::Verification>,
+}
 
-fn grants() -> std::sync::MutexGuard<'static, HashMap<Website, Grant>> {
+impl std::ops::Deref for Registry {
+    type Target = HashMap<Website, Grant>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.permissions
+    }
+}
+
+impl std::ops::DerefMut for Registry {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.permissions
+    }
+}
+
+impl Registry {
+    fn forget_verification(&mut self, dir: &str, id: Option<&str>) {
+        self.verification
+            .retain(|key, _| key.profile != dir || id.is_some_and(|id| id != key.id));
+    }
+}
+
+static GRANTS: LazyLock<Mutex<Registry>> = LazyLock::new(|| Mutex::new(Registry::default()));
+
+fn grants() -> std::sync::MutexGuard<'static, Registry> {
     let mut grants = GRANTS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     grants.retain(|_, entry| entry.since.elapsed() < LIFETIME);
+    grants.verification.retain(|_, lease| lease.live());
     grants
 }
 
@@ -99,6 +128,7 @@ fn clear(dir: &str, id: Option<&str>) {
     // Keep the same grants -> pages order as begin_pages.
     let mut grants = grants();
     super::pagination::clear(dir, id);
+    grants.forget_verification(dir, id);
     grants.retain(|key, _| key.profile != dir || id.is_some_and(|id| id != key.id));
 }
 
@@ -292,6 +322,7 @@ pub fn review(
         } else {
             grants.remove(&target);
         }
+        grants.forget_verification(dir, Some(&row.id));
         super::pagination::clear(dir, Some(&row.id));
     }
     Ok(row
@@ -336,6 +367,7 @@ pub(super) fn begin_pages(
     let grants = grants();
     if grants
         .keys()
+        .chain(grants.verification.keys())
         .any(|key| key.profile == dir && key.id == session.source_id())
     {
         super::pagination::clear(dir, Some(session.source_id()));
@@ -379,6 +411,22 @@ impl Access for Profile {
     fn cookies(&self, id: &str, sha: &str, origin: &str) -> Option<Arc<Mutex<CookieJar>>> {
         grants()
             .get(&website(&self.0, id, sha, origin))?
+            .jar
+            .clone()
+    }
+
+    fn verification_jar(
+        &self,
+        id: &str,
+        digest: &str,
+        origin: &str,
+    ) -> Option<Arc<Mutex<CookieJar>>> {
+        let mut grants = grants();
+        if grants.verification.is_empty() {
+            return None;
+        }
+        grants
+            .verification_for(&website(&self.0, id, digest, origin))?
             .jar
             .clone()
     }
@@ -481,5 +529,41 @@ mod bearer_generation_cases {
         assert!(read(true, &mut current).is_none());
         grants().remove(&site);
         assert!(read(false, &mut current).is_none());
+    }
+
+    #[test]
+    fn verification_does_not_follow_sign_in_or_renewal_on_another_origin() {
+        const ORIGIN: &str = "https://publisher.test";
+        let profile = Profile("synthetic-verification-grants".into());
+        let digest = "b".repeat(64);
+        let site = website(&profile.0, "example", &digest, ORIGIN);
+        let auth = website(&profile.0, "example", &digest, "https://login.test");
+        let begin = || {
+            browser::VerificationTicket::begin(&profile.0, "example", &digest, ORIGIN)
+                .expect("ticket")
+        };
+        let live = || profile.verification_jar("example", &digest, ORIGIN);
+        let mut cookies = CookieJar::new();
+        cookies.store_set_cookie(
+            "verified=fixture; Secure",
+            &url::Url::parse(ORIGIN).expect("url"),
+        );
+        let anonymous = begin();
+        grants().insert(auth.clone(), fixture());
+        assert!(anonymous.deliver(cookies.clone(), || true).is_err());
+
+        let mut interactive = fixture();
+        interactive.interactive = true;
+        let jar = Arc::new(Mutex::new(CookieJar::new()));
+        interactive.jar = Some(jar.clone());
+        grants().insert(site.clone(), interactive);
+        begin().deliver(cookies.clone(), || true).expect("verified");
+        assert!(!Arc::ptr_eq(&jar, &live().expect("independent jar")));
+        assert!(jar.lock().expect("v2 jar").is_empty());
+        let pending = begin();
+        grants().get_mut(&auth).expect("account").retire_bearer();
+        assert!(live().is_none());
+        assert!(pending.deliver(cookies, || true).is_err());
+        revoke(&profile.0, Some("example"));
     }
 }

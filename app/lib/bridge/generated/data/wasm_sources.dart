@@ -254,6 +254,7 @@ class WasmChapterPageContent {
 }
 
 class WasmCookie {
+  final int? expiresAtUnix;
   final String name;
   final String value;
   final String domain;
@@ -261,6 +262,7 @@ class WasmCookie {
   final bool secure;
 
   const WasmCookie({
+    this.expiresAtUnix,
     required this.name,
     required this.value,
     required this.domain,
@@ -270,6 +272,7 @@ class WasmCookie {
 
   @override
   int get hashCode =>
+      expiresAtUnix.hashCode ^
       name.hashCode ^
       value.hashCode ^
       domain.hashCode ^
@@ -281,6 +284,7 @@ class WasmCookie {
       identical(this, other) ||
       other is WasmCookie &&
           runtimeType == other.runtimeType &&
+          expiresAtUnix == other.expiresAtUnix &&
           name == other.name &&
           value == other.value &&
           domain == other.domain &&

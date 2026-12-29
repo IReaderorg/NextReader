@@ -968,6 +968,7 @@
   "book.chapterIllustrationUnavailable": "No se pudo cargar esta imagen.",
   "book.chapterIllustrationsOriginal": "Muestra el capítulo original para ver sus imágenes.",
   "book.webOpen": "Abrir página del libro",
+  "book.webLoadPreview": "Obtener vista previa de la página del libro",
   "book.webSnapshot": "Vista previa guardada de la página pública del libro",
   "book.webUnsupported": "Esta aplicación no puede mostrar una página del libro en un navegador integrado.",
   "book.webForward": "Adelante",

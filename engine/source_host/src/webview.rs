@@ -1,11 +1,14 @@
 mod document;
 mod handoff;
+mod verification;
 use crate::cookies::StoredCookie;
 pub use handoff::{checked_legacy_result, checked_request, checked_result, session_cookies};
 use omnira_source_sdk::protocol::{HostHttpResponse, HostWebViewRequest};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+pub use verification::verification_cookies;
+pub(crate) use verification::verification_page;
 
 /// Marker embedded in host errors when a source asks for a WebView-rendered page
 /// that the platform has not provided yet. The payload after the marker is the

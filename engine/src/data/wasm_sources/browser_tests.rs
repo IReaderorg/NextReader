@@ -25,6 +25,7 @@ fn session(value: &str) -> WasmCookie {
         domain: "fixture.example.test".into(),
         path: "/".into(),
         secure: true,
+        expires_at_unix: None,
     }
 }
 
@@ -315,7 +316,7 @@ fn cancellation_before_final_publication_keeps_page_and_jar_unchanged() {
         VerifiedSourcePage {
             final_url: page.clone(),
             body: "<div id='chapter-body'><p>cancelled</p></div>".into(),
-            cookies: vec![session("retired")],
+            cookies: vec![session("retired").into()],
         },
         &ticket,
         &|| {

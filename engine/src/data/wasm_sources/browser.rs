@@ -1,6 +1,6 @@
 //! Browser verification crosses a user interaction. Keep only a random
 //! receipt, opaque revisions, issue time and a weak session link while open.
-use super::access::browser::{Ticket, session_digest};
+use super::access::browser::{Ticket, VerificationTicket, session_digest};
 use super::{WasmCookie, cover_preview, source_guard, source_write_guard};
 use omnira_source_host::{
     cache::is_cacheable_response,
@@ -24,9 +24,17 @@ const TTL: Duration = Duration::from_secs(6 * 60);
 const CAPACITY: usize = 64;
 const CONFLICT: &str = "source.conflict";
 
+enum BrowserSession {
+    Account(Ticket),
+    Verification {
+        origin: String,
+        ticket: VerificationTicket,
+    },
+}
+
 struct Pending {
     revision: String,
-    session: Option<Ticket>,
+    session: Option<BrowserSession>,
     issued: Instant,
 }
 
@@ -47,7 +55,7 @@ impl Receipts {
     fn issue(
         &mut self,
         revision: String,
-        session: Option<Ticket>,
+        session: Option<BrowserSession>,
         scope: Option<&str>,
         now: Instant,
     ) -> Result<String, String> {
@@ -57,10 +65,14 @@ impl Receipts {
         // A host-issued prefix selects the isolated, manual consent screen.
         // Keep all 128 random bits. Registry membership alone grants delivery.
         let token = u128::from_be_bytes(bytes);
-        let key = match (session.is_some(), scope) {
-            (true, _) => format!("session1.{token:032x}"),
-            (false, Some(id)) => format!("read1.{id}.{token:032x}"),
-            (false, None) => format!("{token:032x}"),
+        let key = match (&session, scope) {
+            (Some(BrowserSession::Account(_)), _) => format!("session1.{token:032x}"),
+            (Some(BrowserSession::Verification { origin, .. }), Some(id)) => {
+                format!("verify1.{id}.{token:032x}|{origin}")
+            }
+            (Some(BrowserSession::Verification { .. }), None) => return Err(CONFLICT.into()),
+            (None, Some(id)) => format!("read1.{id}.{token:032x}"),
+            (None, None) => format!("{token:032x}"),
         };
         if self.0.iter().any(|(token, _)| token == &key) {
             return Err(CONFLICT.into());
@@ -112,6 +124,39 @@ pub(super) fn require_legacy_merge(
 }
 
 impl super::WasmSourceSelection {
+    /// Re-resolve the saved target from the active profile, including on return.
+    /// A URL supplied by a client is never a substitute for the saved link.
+    pub fn source_book_site_visit(
+        &self,
+        db: &str,
+        dir: &str,
+        book_id: u32,
+        revision: u32,
+        book_url: &str,
+    ) -> Result<String, String> {
+        let (saved, _) = crate::data::migration::page::snapshot(db, book_id)?;
+        if saved.revision != revision
+            || saved.source_id != self.source_id
+            || saved.book_url != book_url
+        {
+            return Err(CONFLICT.into());
+        }
+        let url = omnira_source_host::policy::validate_public_https_url(&saved.book_url)
+            .map_err(|_| "source.permission")?;
+        if url.path() == "/"
+            || url.fragment().is_some()
+            || url.as_str() != saved.book_url
+            || url.query().is_some_and(|query| {
+                !query
+                    .strip_prefix("lang=")
+                    .is_some_and(super::resolution::book::language)
+            })
+        {
+            return Err("source.permission".into());
+        }
+        self.source_site_visit(dir, &saved.book_url, false)
+    }
+
     /// An explicit visit on the current server profile. The caller supplies
     /// the profile's mature-content decision, never a client assertion.
     /// No receipt, guest execution, cookies, HTML or capture callback.
@@ -164,14 +209,26 @@ fn begin_webview(
         Some(digest) => {
             let revision = installer.session_webview_revision(source_id, url, &digest)?;
             let ticket = Ticket::begin(dir, source_id, digest, &session::origin(url)?)?;
-            (revision, Some(ticket), None)
+            (revision, Some(BrowserSession::Account(ticket)), None)
         }
         None => {
             let (revision, scope) = installer.webview_binding(source_id, url)?;
             if expected.is_some() && expected != scope.as_deref() {
                 return Err(CONFLICT.into());
             }
-            (revision, None, scope)
+            let verification = if scope.is_some()
+                && let Some(origin) = installer.verified_request_origin(source_id, url)?
+            {
+                let row = installer
+                    .installed_source_bounded(source_id, 8 * 1024 * 1024)?
+                    .filter(|row| row.enabled && row.abi == 1 && row.id == source_id)
+                    .ok_or(CONFLICT)?;
+                let ticket = VerificationTicket::begin(dir, source_id, &row.sha256, &origin)?;
+                Some(BrowserSession::Verification { origin, ticket })
+            } else {
+                None
+            };
+            (revision, verification, scope)
         }
     };
     registry()?.issue(revision, ticket, scope.as_deref(), Instant::now())
@@ -195,7 +252,7 @@ pub fn source_cache_webview_checked(
         VerifiedSourcePage {
             final_url: final_url.to_owned(),
             body,
-            cookies,
+            cookies: cookies.into_iter().map(Into::into).collect(),
         },
         receipt,
         &|| true,
@@ -206,7 +263,7 @@ pub fn source_cache_webview_checked(
 pub struct VerifiedSourcePage {
     pub final_url: String,
     pub body: String,
-    pub cookies: Vec<WasmCookie>,
+    pub cookies: Vec<omnira_source_host::cookies::StoredCookie>,
 }
 
 /// The liveness callback runs under the source write guard. It must only
@@ -228,10 +285,14 @@ pub fn source_cache_webview_if_current(
     let VerifiedSourcePage {
         final_url,
         mut body,
-        cookies,
+        mut cookies,
     } = page;
+    if cookies.len() > 128 {
+        body.zeroize();
+        return Err("catalog.limit".into());
+    }
     let installer = SourceInstaller::new(dir);
-    if let Some(ticket) = &pending.session {
+    if let Some(BrowserSession::Account(ticket)) = &pending.session {
         let bytes = body.len();
         body.zeroize();
         let current = installer
@@ -262,6 +323,23 @@ pub fn source_cache_webview_if_current(
     };
     verify()?;
     require_legacy_merge(&installer, source_id).map_err(|_| CONFLICT)?;
+    if let Some(BrowserSession::Verification { origin, ticket }) = &pending.session {
+        if !body.is_empty() {
+            body.zeroize();
+            return Err("source.permission".into());
+        }
+        let jar =
+            omnira_source_host::webview::verification_cookies(url, &final_url, origin, cookies)?;
+        // Retire the pending redirect. Neither the browser document nor
+        // any credentials from this visit may enter the legacy disk cache.
+        installer.reject_verified_page(source_id, url, verify)?;
+        return ticket.deliver(jar, || active() && pending.valid(Instant::now()));
+    }
+    for cookie in &mut cookies {
+        if cookie.path.is_empty() {
+            cookie.path.push('/');
+        }
+    }
     let request = session::request(url)?;
     let row = installer
         .installed_source_bounded(source_id, 8 * 1024 * 1024)?
@@ -285,14 +363,12 @@ pub fn source_cache_webview_if_current(
     if response.final_url == url && !is_cacheable_response(&response) {
         return installer.store_verified_page(source_id, url, &response, Vec::new(), verify);
     }
-    let result = session::stored(cookies, true).and_then(|cookies| {
-        checked_legacy_result(
-            &policy,
-            &request,
-            WebViewResult { response, cookies },
-            omnira_source_host::cache::MAX_CACHED_ENTRY_BYTES,
-        )
-    });
+    let result = checked_legacy_result(
+        &policy,
+        &request,
+        WebViewResult { response, cookies },
+        omnira_source_host::cache::MAX_CACHED_ENTRY_BYTES,
+    );
     let result = match result {
         Ok(result) => result,
         Err(error) => {

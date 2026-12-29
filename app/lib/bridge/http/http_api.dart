@@ -36,8 +36,9 @@ final _sourceVisit = Object();
 Future<T> scopedSourceRead<T>(
   String visit,
   WasmSourceSelection selection,
-  Future<T> Function() read,
-) => runZoned(read, zoneValues: {_sourceVisit: (visit, selection)});
+  Future<T> Function() read, {
+  Map<String, String>? labels,
+}) => runZoned(read, zoneValues: {_sourceVisit: (visit, selection, labels)});
 
 final class HttpApiClient {
   HttpApiClient({String? baseUrl, http.Client? client, this.onOperation})
@@ -210,6 +211,7 @@ final class HttpApiClient {
     if (Zone.current[_sourceVisit] case (
       final String visit,
       final WasmSourceSelection selection,
+      final Map<String, String>? labels,
     )) {
       if (const {
         'wasm_source_catalog',
@@ -225,6 +227,7 @@ final class HttpApiClient {
           ...params,
           'sourceVisit': visit,
           'visitSelection': selection.toJson(),
+          if (labels != null) 'visitLabels': labels,
         };
       }
     }

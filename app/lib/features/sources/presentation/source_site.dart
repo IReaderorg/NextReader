@@ -84,7 +84,7 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
     final session = security?.coverSession;
     final registry = widget.registry;
     final backend = registry.repository;
-    final labels = MaterialLocalizations.of(context);
+    final labels = sourceSiteLabels(context);
     final s = context.l10n;
     final signal = StreamController<void>.broadcast(sync: true);
     setState(() => _active = signal);
@@ -108,13 +108,7 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
           ? await (backend as SourceSiteAccess).visitSite(
               entry.source,
               recoverSession: widget.recoverSession,
-              labels: (
-                back: labels.backButtonTooltip,
-                close: labels.closeButtonTooltip,
-                reload: s.safeVerifyReload,
-                confirm: s.continueAction,
-                consent: s.sourceSessionConsent,
-              ),
+              labels: labels,
               current: current,
               changes: signal.stream,
             )

@@ -189,6 +189,10 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
     unawaited(_load());
   }
 
+  void _refresh() {
+    if (_query == null && _current && _history.isNotEmpty) unawaited(_load());
+  }
+
   void _previous() {
     if (!_current || _history.length < 2 || _query != null) return;
     _history.removeLast();
@@ -274,6 +278,10 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
           authorized ? widget.title ?? widget.section.label : s.sourceDiscover,
         ),
         actions: [
+          if (authorized)
+            SourceRefreshButton(
+              onPressed: _query == null && _history.isNotEmpty ? _refresh : null,
+            ),
           if (authorized && _host.filtered)
             IconButton(
               tooltip: s.filterAndSort,
@@ -407,7 +415,7 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
             issue: issue,
             source: _host.source,
             registry: _host.registry,
-            retry: _load,
+            retry: _refresh,
           )
         else if (page == null)
           Text(s.sourceDiscoverHint)

@@ -16,7 +16,8 @@ use omnira_source_host::{
     repository::read_module,
     runtime::{SourceContext, WasmSourceHost},
     webview::{
-        WebViewChallengeCache, WebViewResult, find_webview_required, webview_required_error,
+        WebViewChallengeCache, WebViewResult, find_webview_required, webview_read_error,
+        webview_read_scope,
     },
 };
 use omnira_source_sdk::protocol::{
@@ -47,12 +48,20 @@ fn expect_code(error: String, code: &str) {
 }
 
 #[track_caller]
-fn expect_challenge(error: &str, gated: &str) {
-    let request = find_webview_required(error).expect("structured verification request");
+fn expect_challenge<T>(result: Result<T, String>, gated: &str) -> String {
+    let Err(error) = result else {
+        panic!("verification required");
+    };
+    let request = find_webview_required(&error).expect("structured verification request");
+    let scope = webview_read_scope(&error).expect("host-bound ABI 1 read");
     assert!(
-        request.url == gated && webview_required_error(&request) == error,
+        request.url == gated
+            && request.wait_selector.is_none()
+            && request.timeout_ms.is_none()
+            && webview_read_error(&request, Some(&scope)) == error,
         "expected the approved verification request without guest text"
     );
+    scope
 }
 
 #[test]
@@ -435,8 +444,7 @@ fn external_html_ajax_rtl_filters_challenge_and_checked_retries() {
         read(protected, &mut ctx).expect_err("cookie required"),
         "source.authentication",
     );
-    let error = read(gated, &mut ctx).expect_err("verification required");
-    expect_challenge(&error, gated);
+    expect_challenge(read(gated, &mut ctx), gated);
     challenges.store(gated, verified_fixture(&origin, gated));
     let text = vec![ChapterPageContent::Text {
         text: "أهلا بالعالم".into(),

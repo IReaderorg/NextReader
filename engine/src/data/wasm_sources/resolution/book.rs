@@ -204,18 +204,19 @@ impl BookSource {
     }
 }
 
+pub(in crate::data::wasm_sources) fn language(value: &str) -> bool {
+    let lower = |text: &str| text.bytes().all(|b| b.is_ascii_lowercase());
+    let (code, region) = value
+        .split_once('-')
+        .map_or((value, None), |(code, region)| (code, Some(region)));
+    (2..=3).contains(&code.len())
+        && lower(code)
+        && region.is_none_or(|region| region.len() == 2 && lower(region))
+}
+
 // The library keeps the exact provider key. A media guest receives only the
 // normal validated path plus one canonical language, never a query or fragment.
 fn edition_key(mut work: String, book_url: &str) -> Result<String, String> {
-    fn language(value: &str) -> bool {
-        let lower = |text: &str| text.bytes().all(|b| b.is_ascii_lowercase());
-        let (code, region) = value
-            .split_once('-')
-            .map_or((value, None), |(code, region)| (code, Some(region)));
-        (2..=3).contains(&code.len())
-            && lower(code)
-            && region.is_none_or(|region| region.len() == 2 && lower(region))
-    }
     if book_url.contains('#') {
         return Err(DENIED.into());
     }

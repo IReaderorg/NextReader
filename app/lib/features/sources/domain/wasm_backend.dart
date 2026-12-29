@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'book_page_actions.dart';
 import 'registry.dart';
 import 'source.dart';
 import 'source_accounts.dart' show SourceAccountInfo;
@@ -29,6 +30,18 @@ abstract interface class SourceSiteAccess {
   Future<SiteVisit> visitSite(
     Source source, {
     required bool recoverSession,
+    required SiteLabels labels,
+    required bool Function() current,
+    required Stream<void> changes,
+  });
+}
+
+/// A live visit is bound to the selected library link. It cannot replace
+/// that link or submit a form or page on the reader's behalf.
+abstract interface class SourceBookSiteAccess {
+  Future<SiteVisit> visitBookSite(
+    Source source,
+    BookPageTarget target, {
     required SiteLabels labels,
     required bool Function() current,
     required Stream<void> changes,

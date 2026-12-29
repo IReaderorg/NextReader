@@ -4,6 +4,7 @@ import 'dart:math' show Random;
 import '../../../bridge/http/http_api.dart'
     show httpApiClient, scopedSourceRead;
 import '../../../bridge/wire_web.dart' show WasmSourceSelection;
+import '../domain/book_page_actions.dart';
 import '../domain/wasm_backend.dart' show SiteLabels;
 import '../domain/webview_handoff.dart';
 
@@ -23,8 +24,9 @@ String _visitKey() {
 Future<T> serverSourceRead<T>(
   WasmSourceSelection selection,
   Future<T> Function() read,
-  bool Function() cancelled,
-) async {
+  bool Function() cancelled, {
+  SiteLabels? labels,
+}) async {
   final key = _visitKey();
   final client = httpApiClient;
   final watch = Timer.periodic(const Duration(milliseconds: 350), (
@@ -39,11 +41,19 @@ Future<T> serverSourceRead<T>(
     }
   });
   try {
-    return await scopedSourceRead(key, selection, read);
+    return await scopedSourceRead(key, selection, read, labels: labels == null ? null : _strings(labels));
   } finally {
     watch.cancel();
   }
 }
+
+Map<String, String> _strings(SiteLabels labels) => {
+  'back': labels.back,
+  'reload': labels.reload,
+  'close': labels.close,
+  'confirm': labels.confirm,
+  'consent': labels.consent,
+};
 
 /// Only a local desktop host can present a WebView2 surface. No browser
 /// cookies, sign-in URL, rendered page or form fields cross this RPC.
@@ -51,6 +61,7 @@ Future<String> visitServerSite(
   WasmSourceSelection selection,
   Uri site, {
   required bool recoverSession,
+  BookPageTarget? book,
   required SiteLabels labels,
   required bool Function() current,
   required Stream<void> changes,
@@ -76,12 +87,11 @@ Future<String> visitServerSite(
       'origin': site.origin,
       'recoverSession': recoverSession,
       'visit': visit,
-      'labels': {
-        'back': labels.back,
-        'reload': labels.reload,
-        'close': labels.close,
-        'confirm': labels.confirm,
-        'consent': labels.consent,
+      'labels': _strings(labels),
+      if (book != null) 'book': {
+        'bookId': book.bookId,
+        'revision': book.revision,
+        'bookUrl': book.bookUrl.toString(),
       },
     });
     if (revoked || !current()) return 'closed';

@@ -407,6 +407,8 @@ pub struct WasmChapterPageContent {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WasmCookie {
+    #[serde(default)]
+    pub expires_at_unix: Option<u32>,
     pub name: String,
     pub value: String,
     pub domain: String,
@@ -1405,14 +1407,7 @@ pub fn source_merge_cookies(
     browser::require_legacy_merge(&installer, source_id)?;
     let mut jar = installer.load_cookies(source_id);
     for c in cookies {
-        jar.insert(StoredCookie {
-            name: c.name,
-            value: c.value,
-            domain: c.domain,
-            path: c.path,
-            secure: c.secure,
-            expires_at_unix: None,
-        });
+        jar.insert(StoredCookie::from(c));
     }
     installer.save_cookies(source_id, &jar)?;
     cover_preview::invalidate(dir, source_id);

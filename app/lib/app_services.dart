@@ -29,6 +29,7 @@ final class AppServices {
     required this.platformSettings,
     MultiWindowOpener? bookWindows,
     this.openBookWebView,
+    this.openBookPreview,
     required this.community,
     required this.reviews,
     required this.categoryRules,
@@ -43,6 +44,7 @@ final class AppServices {
     PlatformSettingsStore? platformSettings,
     MultiWindowOpener? bookWindows,
     OpenBookWebView? openBookWebView,
+    OpenBookWebView? openBookPreview,
     CommunityRepository? community,
     ReviewStore? reviews,
     CategoryRulesStore? categoryRules,
@@ -62,6 +64,7 @@ final class AppServices {
           SharedPreferencesPlatformSettingsStore(preferences),
       bookWindows: bookWindows,
       openBookWebView: openBookWebView,
+      openBookPreview: openBookPreview,
       community: community ?? EngineCommunityRepository(settings: resolvedSync),
       reviews: reviews ?? createReviewStore(),
       categoryRules: categoryRules ?? EngineCategoryRulesStore(),
@@ -74,7 +77,11 @@ final class AppServices {
   final PersonalSyncStore? personalSync;
   final PlatformSettingsStore platformSettings;
   final MultiWindowOpener bookWindows;
+  /// An optional live platform adapter. Otherwise the source host opens the
+  /// selected book in its approved, isolated browser.
   final OpenBookWebView? openBookWebView;
+  /// A separately requested, fixed public capture for reviewed fetch actions.
+  final OpenBookWebView? openBookPreview;
   final CommunityRepository community;
   final ReviewStore reviews;
   final CategoryRulesStore categoryRules;

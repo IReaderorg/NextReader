@@ -1,4 +1,7 @@
-//! A manifest-only ABI 1 guest. No transport, network imports or real account.
+//! Offline ABI 1 fixtures for reviewed sessions and public API verification.
+#[path = "verification_replay.rs"]
+mod verification_replay;
+
 use super::super::{
     WasmCookie, browser, clear_session, install_from_bytes, source_begin_webview,
     source_cache_webview_checked,
@@ -68,6 +71,7 @@ fn cookie() -> WasmCookie {
         domain: "fixture.example.test".into(),
         path: "/".into(),
         secure: true,
+        expires_at_unix: None,
     }
 }
 

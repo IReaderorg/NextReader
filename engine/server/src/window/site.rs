@@ -1,9 +1,11 @@
 //! Native, bounded source visits. The toolbar belongs to a separate WebView.
 //! The remote page has no IPC callback and cannot complete a visit itself.
-use super::imp::{CHALLENGE_TIMEOUT, UserEvent, harvest_cookies};
+use super::cookies;
+use super::imp::{CHALLENGE_TIMEOUT, UserEvent};
 use crate::challenge::{SiteLabels, SiteOutcome, SiteRequest};
 use omnira_source_host::policy::{NetworkPolicy, validate_public_https_url};
-use std::cell::RefCell;
+use std::borrow::Cow;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
@@ -12,6 +14,7 @@ use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 use tao::window::{Window, WindowBuilder};
 use tempfile::TempDir;
 use wry::dpi::{LogicalPosition, LogicalSize as ViewSize};
+use wry::http::{HeaderValue, Method, Request, Response as HttpResponse, StatusCode};
 use wry::{
     NewWindowResponse, PageLoadEvent, Rect, Theme, WebContext, WebView, WebViewBuilder,
     WebViewBuilderExtWindows,
@@ -20,6 +23,9 @@ use wry::{
 const UNAVAILABLE: &str = "source.unsupported";
 type Response = Result<SiteOutcome, String>;
 
+#[cfg(test)]
+mod tests;
+
 pub(super) struct Job {
     pub id: u64,
     pub request: SiteRequest,
@@ -27,12 +33,56 @@ pub(super) struct Job {
     pub deadline: Instant,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
     Back,
     Reload,
     Close,
     Continue,
+}
+
+// Wry maps a custom protocol to an HTTPS host on WebView2. Use an exact,
+// isolated document instead of NavigateToString, whose starting URI can
+// differ from the final about:blank URI and be cancelled by navigation policy.
+const TOOLBAR_PROTOCOL: &str = "omnira-controls";
+const TOOLBAR_URI: &str = "omnira-controls://localhost/toolbar.html";
+const TOOLBAR_PAGE: &str = "https://omnira-controls.localhost/toolbar.html";
+
+fn toolbar_response(request: &Request<Vec<u8>>, html: &str) -> HttpResponse<Cow<'static, [u8]>> {
+    if request.method() != Method::GET || request.uri() != TOOLBAR_URI {
+        let mut response = HttpResponse::new(Cow::Borrowed(&[] as &[u8]));
+        *response.status_mut() = StatusCode::NOT_FOUND;
+        return response;
+    }
+    let mut response = HttpResponse::new(Cow::Owned(html.as_bytes().to_vec()));
+    let headers = response.headers_mut();
+    headers.insert(
+        "content-type",
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    headers.insert("cache-control", HeaderValue::from_static("no-store"));
+    headers.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
+    response
+}
+
+fn toolbar_navigation(url: &str) -> bool {
+    url == TOOLBAR_PAGE
+}
+
+fn toolbar_action(url: &str, message: &str) -> Option<Action> {
+    if !toolbar_navigation(url) {
+        return None;
+    }
+    Some(match message {
+        "back" => Action::Back,
+        "reload" => Action::Reload,
+        "continue" => Action::Continue,
+        "close" => Action::Close,
+        _ => return None,
+    })
 }
 
 pub(super) struct Surface {
@@ -48,8 +98,48 @@ pub(super) struct Browser {
     _page_context: WebContext,
     _profile: TempDir,
     pub window: Window,
-    ready: Rc<RefCell<Option<String>>>,
+    document: Rc<RefCell<Document>>,
+    closing: Rc<Cell<bool>>,
     sign_in: bool,
+}
+
+#[derive(Default)]
+struct Document {
+    revision: u64,
+    ready: Option<String>,
+}
+
+impl Document {
+    fn leaving(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
+        self.ready = None;
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Resume {
+    Wait,
+    Check,
+    Return,
+}
+
+fn resume_step(requested: &str, current: &str, ready: Option<&str>) -> Resume {
+    if ready != Some(current) {
+        return Resume::Wait;
+    }
+    let (Ok(requested), Ok(current)) = (
+        validate_public_https_url(requested),
+        validate_public_https_url(current),
+    ) else {
+        return Resume::Wait;
+    };
+    if requested == current {
+        Resume::Check
+    } else if requested.origin() == current.origin() {
+        Resume::Return
+    } else {
+        Resume::Wait
+    }
 }
 
 fn same_origin(origin: &str, url: &str) -> bool {
@@ -66,27 +156,44 @@ fn escape(label: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn controls(origin: &str, labels: &SiteLabels, sign_in: bool) -> String {
-    let notice = if sign_in {
-        escape(&labels.consent)
+fn controls(origin: &str, labels: &SiteLabels, sign_in: bool) -> Option<String> {
+    // After validating the localized copy, the server can append a single
+    // approved API origin. This is display-only and never a navigation grant.
+    let (notice, api) = if sign_in {
+        let (text, api) = match labels.consent.split_once('\n') {
+            Some((text, api)) if same_origin(api, api) => (text, api),
+            Some(_) => return None,
+            None => (labels.consent.as_str(), ""),
+        };
+        if text.trim().is_empty() || text.len() > 1024 || text.chars().any(char::is_control) {
+            return None;
+        }
+        (escape(text), escape(api))
     } else {
-        String::new()
+        (String::new(), String::new())
     };
-    format!(
+    Some(format!(
         r#"<!doctype html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
 <style>
-:root {{ color-scheme: light dark; font: 15px system-ui }}
-body {{ margin: 0; padding: 8px 14px; overflow: auto }}
-nav {{ display: flex; flex-wrap: wrap; gap: 6px; align-items: center }}
-strong {{ flex: 1; text-align: center; min-width: 180px; overflow-wrap: anywhere }}
-button {{ font: inherit; min-height: 40px; padding: 6px 14px; border-radius: 24px; cursor: pointer }}
-p {{ margin: 5px 0; text-align: center }}
+:root {{ color-scheme: light dark; font: 15px/1.3 system-ui; color: CanvasText; background: Canvas }}
+body {{ box-sizing: border-box; height: 100vh; margin: 0; padding: 8px 14px; overflow-wrap: anywhere;
+  display: flex; flex-direction: column; gap: 6px; overflow: auto; text-align: center }}
+nav {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; flex: none }}
+strong, bdi {{ display: block; flex: none; unicode-bidi: isolate }}
+bdi {{ font-weight: 600; padding: 4px; border-block: 1px solid GrayText }}
+button {{ font: inherit; min-height: 44px; padding: 4px 8px; border-radius: 22px; cursor: pointer;
+  border: 1px solid GrayText; background: ButtonFace; color: ButtonText }}
+button[id=continue] {{ background: Highlight; color: HighlightText; border-color: Highlight }}
+:focus-visible {{ outline: 2px solid CanvasText; outline-offset: 2px }}
+p {{ margin: auto 0; min-height: 2.6em; overflow: auto; white-space: pre-wrap; scrollbar-gutter: stable }}
+p:empty, bdi:empty {{ display: none }}
 </style>
-<nav><button id="back" dir="auto">{}</button><button id="reload" dir="auto">{}</button>
 <strong dir="ltr">{}</strong>
-<button id="close" dir="auto">{}</button><button id="continue" dir="auto">{}</button></nav>
-<p dir="auto">{}</p>
+<p dir="auto" tabindex="0">{}</p>
+<bdi dir="ltr">{}</bdi>
+<nav><button id="back" dir="auto">{}</button><button id="reload" dir="auto">{}</button>
+<button id="continue" dir="auto">{}</button><button id="close" dir="auto">{}</button></nav>
 <script>
 for (const button of document.querySelectorAll('button')) {{
   button.addEventListener('click', event => {{
@@ -94,18 +201,27 @@ for (const button of document.querySelectorAll('button')) {{
   }});
 }}
 </script>"#,
+        escape(origin),
+        notice,
+        api,
         escape(&labels.back),
         escape(&labels.reload),
-        escape(origin),
-        escape(&labels.close),
         escape(&labels.confirm),
-        notice,
-    )
+        escape(&labels.close),
+    ))
+}
+
+fn toolbar_height(height: f64, sign_in: bool) -> f64 {
+    if sign_in {
+        (height / 3.0).clamp(208.0, 276.0)
+    } else {
+        104.0
+    }
 }
 
 fn bounds(window: &Window, sign_in: bool) -> (Rect, Rect) {
     let size = window.inner_size().to_logical::<f64>(window.scale_factor());
-    let height = if sign_in { 148.0 } else { 84.0 };
+    let height = toolbar_height(size.height, sign_in);
     let width = size.width.max(1.0);
     (
         Rect {
@@ -134,7 +250,8 @@ impl Surface {
             target,
             proxy,
             job.id,
-            &job.request.origin,
+            &job.request.url,
+            None,
             Some(&job.request),
         ) {
             Ok(browser) => Some(Self { browser, job }),
@@ -152,6 +269,7 @@ impl Browser {
         proxy: &EventLoopProxy<UserEvent>,
         id: u64,
         address: &str,
+        verification: Option<&SiteLabels>,
         visit: Option<&SiteRequest>,
     ) -> Result<Self, ()> {
         if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some() {
@@ -159,15 +277,23 @@ impl Browser {
         }
         let url = validate_public_https_url(address).map_err(|_| ())?;
         let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| ())?;
+        if visit.is_some_and(|request| request.origin != origin) {
+            return Err(());
+        }
         let sign_in = visit.is_some_and(|request| request.sign_in);
-        let verification = SiteLabels {
-            back: "←".into(),
-            reload: "↻".into(),
-            close: "×".into(),
-            confirm: "✓".into(),
+        // Old desktop clients did not include the localized labels.
+        let fallback = SiteLabels {
+            back: "Back".into(),
+            reload: "Reload".into(),
+            close: "Close".into(),
+            confirm: "Continue".into(),
             consent: String::new(),
         };
-        let labels = visit.map_or(&verification, |request| &request.labels);
+        let labels = visit
+            .map(|request| &request.labels)
+            .or(verification)
+            .unwrap_or(&fallback);
+        let html = controls(&origin, labels, sign_in).ok_or(())?;
         let window = WindowBuilder::new()
             .with_title(format!("Omnira — {origin}"))
             .with_inner_size(LogicalSize::new(1000.0, 800.0))
@@ -183,6 +309,8 @@ impl Browser {
         let mut page_context = WebContext::new(Some(profile.path().join("site")));
         let (top, body) = bounds(&window, sign_in);
         let channel = proxy.clone();
+        let closing = Rc::new(Cell::new(false));
+        let close_requested = closing.clone();
         let toolbar = WebViewBuilder::new_with_web_context(&mut toolbar_context)
             .with_theme(Theme::Auto)
             .with_bounds(top)
@@ -190,27 +318,32 @@ impl Browser {
             .with_devtools(false)
             .with_default_context_menus(false)
             .with_browser_accelerator_keys(false)
-            .with_navigation_handler(|url| url == "about:blank")
+            .with_https_scheme(true)
+            .with_custom_protocol(TOOLBAR_PROTOCOL.into(), move |_, request| {
+                toolbar_response(&request, &html)
+            })
+            .with_navigation_handler(|url| toolbar_navigation(&url))
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-            .with_html(controls(&origin, labels, sign_in))
+            .with_url(TOOLBAR_URI)
             .with_ipc_handler(move |message| {
-                let action = match message.body().as_str() {
-                    "back" => Action::Back,
-                    "reload" => Action::Reload,
-                    "close" => Action::Close,
-                    "continue" => Action::Continue,
-                    _ => return,
-                };
-                let _ = channel.send_event(UserEvent::SiteAction { id, action });
+                if let Some(action) = toolbar_action(&message.uri().to_string(), message.body()) {
+                    // A status or cookie callback may already be in the UI queue.
+                    if action == Action::Close {
+                        close_requested.set(true);
+                    }
+                    let _ = channel.send_event(UserEvent::SiteAction { id, action });
+                }
             })
             .build_as_child(&window)
             .map_err(|_| ())?;
 
-        let ready = Rc::new(RefCell::new(None));
-        let changed = ready.clone();
-        let loaded = ready.clone();
+        let document = Rc::new(RefCell::new(Document::default()));
+        let changed = document.clone();
+        let loaded = document.clone();
         let expected = origin.clone();
         let builder = WebViewBuilder::new_with_web_context(&mut page_context);
+        // Manual visits (including cookie-only verification) retain the
+        // browser's own user agent and JavaScript. They never run DOM capture.
         let builder = if visit.is_some() {
             builder
         } else {
@@ -231,13 +364,16 @@ impl Browser {
                 if !same_origin(&expected, &url) {
                     return false;
                 }
-                changed.borrow_mut().take();
+                changed.borrow_mut().leaving();
                 true
             })
             .with_on_page_load_handler(move |event, url| {
-                *loaded.borrow_mut() = (matches!(event, PageLoadEvent::Finished)
-                    && same_origin(&origin, &url))
-                .then_some(url);
+                let mut doc = loaded.borrow_mut();
+                if matches!(event, PageLoadEvent::Finished) && same_origin(&origin, &url) {
+                    doc.ready = Some(url);
+                } else {
+                    doc.leaving();
+                }
             })
             .with_url(address)
             .build_as_child(&window)
@@ -251,7 +387,8 @@ impl Browser {
             _page_context: page_context,
             _profile: profile,
             window,
-            ready,
+            document,
+            closing,
             sign_in,
         })
     }
@@ -265,8 +402,7 @@ impl Browser {
     pub fn navigate(&self, action: Action) {
         match action {
             Action::Reload => {
-                self.ready.borrow_mut().take();
-                let _ = self.page.reload();
+                self.start_navigation(|| self.page.reload().is_ok());
             }
             Action::Back => {
                 let _ = self.page.evaluate_script("history.back()");
@@ -275,14 +411,43 @@ impl Browser {
         }
     }
 
-    pub fn showing(&self, address: &str) -> bool {
-        let Some(url) = self.page.url().ok() else {
-            return false;
+    fn start_navigation(&self, start: impl FnOnce() -> bool) {
+        let revision = self.revision();
+        if start() && self.revision() == revision {
+            self.document.borrow_mut().leaving();
+        }
+    }
+
+    pub fn closing(&self) -> bool {
+        self.closing.get()
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.document.borrow().revision
+    }
+
+    fn resume_step(&self, address: &str) -> Resume {
+        let Ok(current) = self.page.url() else {
+            return Resume::Wait;
         };
-        self.ready.borrow().as_ref() == Some(&url)
-            && validate_public_https_url(address).is_ok_and(|expected| {
-                validate_public_https_url(&url).is_ok_and(|actual| actual == expected)
-            })
+        resume_step(address, &current, self.document.borrow().ready.as_deref())
+    }
+
+    pub fn showing(&self, address: &str) -> bool {
+        self.resume_step(address) == Resume::Check
+    }
+
+    /// Only an explicit toolbar press returns from a same-site login route.
+    /// Never submit a form, capture the login page or follow a return URL from it.
+    pub fn continue_request(&self, address: &str) -> bool {
+        match self.resume_step(address) {
+            Resume::Wait => false,
+            Resume::Check => true,
+            Resume::Return => {
+                self.start_navigation(|| self.page.load_url(address).is_ok());
+                false
+            }
+        }
     }
 }
 
@@ -295,7 +460,7 @@ impl Drop for Browser {
 
 impl Surface {
     pub fn expired(&self, now: Instant) -> bool {
-        self.job.request.cancelled() || now >= self.job.deadline
+        self.browser.closing() || self.job.request.cancelled() || now >= self.job.deadline
     }
 
     pub fn next_wake(&self, now: Instant) -> Instant {
@@ -315,7 +480,7 @@ impl Surface {
             Action::Back | Action::Reload => browser.navigate(action),
             Action::Continue => {
                 let url = browser.page.url().ok()?;
-                if browser.ready.borrow().as_ref() != Some(&url)
+                if browser.document.borrow().ready.as_ref() != Some(&url)
                     || !same_origin(&self.job.request.origin, &url)
                 {
                     return None;
@@ -325,12 +490,20 @@ impl Surface {
                 }
                 // Read only the visible page's applicable, live cookies on an
                 // explicit confirmation. Never return the query or fragment.
-                let cookies = harvest_cookies(&browser.page, &url);
-                if browser.page.url().ok().as_ref() != Some(&url)
-                    || browser.ready.borrow().as_ref() != Some(&url)
-                    || self.expired(Instant::now())
-                {
+                let revision = browser.revision();
+                let cookies = cookies::harvest(&browser.page, &url);
+                if self.expired(Instant::now()) {
                     return Some(Ok(SiteOutcome::Closed));
+                }
+                if !browser.showing(&url) || browser.revision() != revision {
+                    return None;
+                }
+                let cookies = match cookies {
+                    Ok(cookies) => cookies,
+                    Err(error) => return Some(Err(error)),
+                };
+                if cookies.is_empty() {
+                    return None;
                 }
                 let mut target = validate_public_https_url(&url).ok()?;
                 target.set_query(None);

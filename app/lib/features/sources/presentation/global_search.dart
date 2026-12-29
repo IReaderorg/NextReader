@@ -184,14 +184,29 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
         notify(context, context.l10n.sourceHubNoSearch);
         return;
       }
-      final selected = _feeds.isEmpty
-          ? [
-              for (final source in sources)
-                if (!source.adult) source,
-            ]
-          : sources.where(_feeds.containsKey).toList();
-      if (selected.isEmpty) {
-        selected.addAll(sources);
+      final selected = await sheet<List<Source>>(
+        context,
+        _SearchConsent(
+          query: _query,
+          sources: sources,
+          selected: {
+            for (final source in sources)
+              if (_feeds.isEmpty ? !source.adult : _feeds.containsKey(source))
+                source,
+          },
+          valid: () =>
+              current() &&
+              route?.isActive == true &&
+              identical(entries, registry.entries),
+          changes: registry.changes,
+        ),
+      );
+      if (!mounted ||
+          selected == null ||
+          selected.isEmpty ||
+          !current() ||
+          route?.isCurrent != true) {
+        return;
       }
       if (!identical(entries, registry.entries) ||
           selected.any(
@@ -206,22 +221,26 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
         _changed = false;
         _online = true;
         _installations = entries;
-        final find = FindBooks(_downloads.catalog);
         for (final source in selected) {
-          final feed = BrowseFeed(
-            [source],
-            find,
-            authorized: _allowed,
-            searchOnly: true,
-          );
-          _feeds[source] = feed;
-          _queued.add(feed);
+          _queueFirstPage(source);
         }
         _pump();
       });
     } finally {
       if (mounted) setState(() => _reviewing = false);
     }
+  }
+
+  void _queueFirstPage(Source source) {
+    _feeds[source]?.close();
+    final feed = BrowseFeed(
+      [source],
+      FindBooks(_downloads.catalog),
+      authorized: _allowed,
+      searchOnly: true,
+    );
+    _feeds[source] = feed;
+    _queued.add(feed);
   }
 
   // Each feed retains its own cursor, so a retry never replays a successful
@@ -252,19 +271,39 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
   bool _pending(BrowseFeed feed) =>
       _queued.contains(feed) || _running.contains(feed);
 
-  void _next(Source source, BrowseFeed feed) {
+  void _next(Source source, BrowseFeed feed, {bool refresh = false}) {
     if (!_allowed(source) ||
         !identical(_feeds[source], feed) ||
+        !_online ||
+        _reviewing ||
+        _query.isEmpty ||
+        _input.text.trim() != _query ||
+        !_input.value.composing.isCollapsed ||
         ModalRoute.isCurrentOf(context) != true ||
         _pending(feed) ||
-        !feed.more) {
+        (!refresh && !feed.more)) {
       return;
     }
     setState(() {
-      _queued.add(feed);
+      if (refresh) {
+        _queueFirstPage(source);
+      } else {
+        _queued.add(feed);
+      }
       _pump();
     });
   }
+
+  Widget _sourceHeader(Source source, BrowseFeed feed) => Row(
+    children: [
+      Expanded(child: SectionHeader(source.name, count: feed.matches.length)),
+      SourceRefreshButton(
+        onPressed: _pending(feed) || _reviewing
+            ? null
+            : () => _next(source, feed, refresh: true),
+      ),
+    ],
+  );
 
   Widget _footer(Source source, BrowseFeed feed) {
     final s = context.l10n;
@@ -303,7 +342,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
         header: Column(
           children: [
             controls,
-            SectionHeader(selected.name, count: feed.matches.length),
+            _sourceHeader(selected, feed),
           ],
         ),
         itemCount: feed.matches.length,
@@ -322,7 +361,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
           key: ObjectKey(feed),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionHeader(source.name, count: hits.length),
+            _sourceHeader(source, feed),
             for (final hit in hits.take(3)) _tile(hit, ShelfLayout.list),
             if (hits.length > 3)
               TextButton(

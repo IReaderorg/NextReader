@@ -4,13 +4,25 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app_services.dart';
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../downloads/download_services.dart';
 import '../../security/security_controller.dart';
+import '../domain/registry.dart';
 import '../domain/source.dart';
+import '../domain/wasm_backend.dart';
 import 'book_web_view.dart';
+import 'challenge/webview_challenge_page.dart';
 import 'shared.dart' show SourceIssueLabel, SourceMessage;
+
+typedef _BookSite = ({
+  BookPageTarget target,
+  SourceRegistry registry,
+  InstalledSource? shown,
+  SourceBookSiteAccess backend,
+});
 
 /// The linked book action is the only entry. Never start a browser from build,
 /// a challenge request, a resumed session or a remote browser fallback.
@@ -19,14 +31,40 @@ Future<bool> showBookWebPage(
   required BookPageTarget target,
   required String title,
   required VoidCallback onCommitted,
+  bool preview = false,
+  bool Function()? stillCurrent,
 }) async {
   final security = SecurityScope.maybeOf(context);
-  if (security?.sealed == true || ModalRoute.of(context)?.isCurrent != true) {
+  if (security?.sealed == true ||
+      ModalRoute.of(context)?.isCurrent != true ||
+      stillCurrent?.call() == false) {
     return false;
   }
   final owner = AppServicesScope.maybeOf(context);
-  final open = owner?.openBookWebView;
-  if (owner == null || open == null) {
+  final open = preview ? owner?.openBookPreview : owner?.openBookWebView;
+  final reading = ReadingScope.maybeOf(context);
+  if (reading?.incognito == true) {
+    notify(context, context.l10n.pluginPrivacy);
+    return false;
+  }
+  final downloads = context
+      .getInheritedWidgetOfExactType<DownloadScope>()
+      ?.downloads;
+  final registry = downloads?.registry;
+  final Object? backend = registry?.repository;
+  final _BookSite? site =
+      !preview &&
+          open == null &&
+          registry != null &&
+          backend is SourceBookSiteAccess
+      ? (
+          target: target,
+          registry: registry,
+          shown: registry.find(target.sourceId),
+          backend: backend,
+        )
+      : null;
+  if (open == null && site == null) {
     notify(context, context.l10n.bookWebUnsupported);
     return false;
   }
@@ -35,33 +73,50 @@ Future<bool> showBookWebPage(
   bool active() =>
       security?.sealed != true &&
       security?.coverSession == session &&
-      security?.session.adultLocked == adultLocked;
+      security?.session.adultLocked == adultLocked &&
+      reading?.incognito != true &&
+      stillCurrent?.call() != false;
   final saved = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => _BookWebPage(
         title: title,
-        open: () => open(target),
+        open: open == null ? null : () => open(target),
+        preview: preview,
+        site: site,
         active: (context) =>
             active() &&
             identical(AppServicesScope.maybeOf(context), owner) &&
-            identical(SecurityScope.maybeOf(context), security),
+            identical(SecurityScope.maybeOf(context), security) &&
+            identical(ReadingScope.maybeOf(context), reading) &&
+            identical(
+              context
+                  .dependOnInheritedWidgetOfExactType<DownloadScope>()
+                  ?.downloads,
+              downloads,
+            ),
         committed: onCommitted,
       ),
     ),
   );
-  return saved == true && active();
+  // Continue on a plain visit only closes the browser. It is never approval
+  // to apply a capture, alter a chapter list or move a reader's position.
+  return site == null && saved == true && active();
 }
 
 class _BookWebPage extends StatefulWidget {
   const _BookWebPage({
     required this.title,
     required this.open,
+    required this.preview,
+    required this.site,
     required this.active,
     required this.committed,
   });
   final String title;
-  final Future<BookWebView> Function() open;
+  final Future<BookWebView> Function()? open;
+  final bool preview;
+  final _BookSite? site;
   final bool Function(BuildContext) active;
   final VoidCallback committed;
 
@@ -82,6 +137,9 @@ class _BookWebPageState extends State<_BookWebPage> {
   BookPageReview? _review;
   int _request = 0;
   bool _applying = false;
+  StreamController<void>? _siteChanges;
+  StreamSubscription<void>? _installationChanges;
+  InstalledSource? _selected;
 
   bool get _active =>
       mounted &&
@@ -106,6 +164,14 @@ class _BookWebPageState extends State<_BookWebPage> {
   void _close({bool notifying = false}) {
     _closed = true;
     _request++;
+    final changes = _siteChanges;
+    _siteChanges = null;
+    if (changes != null) {
+      changes.add(null);
+      unawaited(changes.close());
+    }
+    unawaited(_installationChanges?.cancel());
+    _installationChanges = null;
     final web = _web;
     _web = null;
     _surface = null;
@@ -128,14 +194,22 @@ class _BookWebPageState extends State<_BookWebPage> {
   }
 
   Future<void> _open() async {
-    if (!_active || _opening || _web != null) return;
+    if (!_active || _opening || _surface != null) return;
     _opening = true;
     if (_issue != null) setState(() => _issue = null);
     try {
-      final web = await widget.open();
+      if (widget.site case final site?) {
+        await _openSite(site);
+        return;
+      }
+      final web = await widget.open!();
       if (!_active) {
         web.dispose();
         return;
+      }
+      if ((web is BookSnapshotView) != widget.preview) {
+        web.dispose();
+        throw const SourceFailure(SourceIssue.nativeVerification);
       }
       web.addListener(_changed);
       setState(() {
@@ -149,6 +223,63 @@ class _BookWebPageState extends State<_BookWebPage> {
     } finally {
       _opening = false;
     }
+  }
+
+  Future<void> _openSite(_BookSite site) async {
+    final registry = site.registry;
+    final target = site.target;
+    await registry.load();
+    if (!mounted || !_active) return;
+    final entry = registry.find(target.sourceId);
+    if (entry == null || !entry.enabled || entry.source.extractorOnly) {
+      throw const SourceFailure(SourceIssue.disabled);
+    }
+    // A retry cannot silently adopt a replacement module or a new grant.
+    final shown = _selected ?? site.shown;
+    if (shown != null && !identical(shown, entry)) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    _selected = entry;
+    final url = target.bookUrl;
+    try {
+      if (url.hasFragment ||
+          url.authority.contains('@') ||
+          sourceUrl(url.toString()) != url ||
+          !entry.source.effectiveOrigins.contains(url.origin)) {
+        throw const SourceFailure(SourceIssue.origin);
+      }
+    } on FormatException {
+      throw const SourceFailure(SourceIssue.origin);
+    }
+
+    final changes = _siteChanges ??= StreamController<void>.broadcast(
+      sync: true,
+    );
+    bool current() =>
+        _active && identical(registry.find(target.sourceId), entry);
+    _installationChanges ??= registry.changes.listen((_) {
+      if (mounted && !_closed && !current()) setState(_close);
+    });
+    final visit = await site.backend.visitBookSite(
+      entry.source,
+      target,
+      labels: sourceSiteLabels(context),
+      current: current,
+      changes: changes.stream,
+    );
+    if (!mounted || !current()) return;
+    if (visit != SiteVisit.nativeBrowser) {
+      // The server already presented the isolated WebView2 window.
+      Navigator.of(context).pop(false);
+      return;
+    }
+    setState(() {
+      _surface = WebViewChallengePage.site(
+        origin: url,
+        current: current,
+        changes: changes.stream,
+      );
+    });
   }
 
   String? get _readyPage {
@@ -296,6 +427,7 @@ class _BookWebPageState extends State<_BookWebPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.site != null && _surface != null) return _surface!;
     final labels = context.l10n;
     final colors = Theme.of(context).colorScheme;
     final value = _web?.value;

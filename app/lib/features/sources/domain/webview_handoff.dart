@@ -11,6 +11,7 @@ class HarvestedCookie {
     required this.domain,
     this.path = '/',
     this.secure = true,
+    this.expiresAtUnix,
   });
 
   final String name;
@@ -18,6 +19,7 @@ class HarvestedCookie {
   final String domain;
   final String path;
   final bool secure;
+  final int? expiresAtUnix;
 }
 
 /// Marker the Rust source host embeds in errors when a WASM source calls its
@@ -33,25 +35,89 @@ class WebViewChallengeRequest {
     this.timeoutMs,
     this.readScope,
     this.sessionOnly = false,
-  });
+  }) : apiOrigin = null;
+
+  const WebViewChallengeRequest._verification({
+    required this.url,
+    required this.readScope,
+    required this.apiOrigin,
+  }) : sessionOnly = true,
+       waitSelector = null,
+       timeoutMs = null;
 
   final String url;
   final String? waitSelector;
   final int? timeoutMs;
   final String? readScope;
+  /// Set only by a scoped host receipt. Never taken from a guest marker.
+  final String? apiOrigin;
+
+  static final _verificationReceipt = RegExp(
+    r'^verify1\.([0-9a-f]{32})\.[0-9a-f]{32}\|([^|]+)$',
+  );
+  static final _label = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
+
+  /// Defense at the native boundary. Rust still approves the target and
+  /// checks the installation, current read, and grants before using cookies.
+  static bool validApiOrigin(Uri site, String value) {
+    if (value.length > 280 ||
+        !site.isScheme('https') ||
+        site.host.isEmpty ||
+        site.host.contains('%') ||
+        site.userInfo.isNotEmpty ||
+        site.hasFragment) {
+      return false;
+    }
+    final api = Uri.tryParse(value);
+    if (api == null ||
+        !api.isScheme('https') ||
+        api.host.isEmpty ||
+        api.port != site.port ||
+        api.port < 1 ||
+        api.port > 65535 ||
+        api.origin != value) {
+      return false;
+    }
+    if (site.origin == value) return true;
+    final suffix = '.${site.host}';
+    return api.host.endsWith(suffix) &&
+        _label.hasMatch(api.host.substring(0, api.host.length - suffix.length));
+  }
+
+  String? _verifiedOrigin(String receipt) {
+    if (readScope == null || receipt.length > 360) return null;
+    final match = _verificationReceipt.firstMatch(receipt);
+    if (match == null || match[1] != readScope) return null;
+    final target = match[2]!;
+    if (apiOrigin != null && apiOrigin != target) return null;
+    final site = Uri.tryParse(url);
+    return site != null && validApiOrigin(site, target) ? target : null;
+  }
 
   /// Only a matching Rust-issued receipt can authorize automatic HTML delivery.
   /// Explicit site visits never use this path to deliver content.
-  bool matchesRead(String receipt) =>
-      readScope != null &&
-      receipt.startsWith('read1.$readScope.') &&
-      receipt.length == 'read1.$readScope.'.length + 32;
+  bool matchesRead(String receipt) {
+    if (receipt.startsWith('verify1')) return _verifiedOrigin(receipt) != null;
+    return apiOrigin == null &&
+        readScope != null &&
+        receipt.startsWith('read1.$readScope.') &&
+        receipt.length == 'read1.$readScope.'.length + 32;
+  }
 
   /// Set only by the trusted receipt returned after the host checks approval.
   /// A guest cannot select a cookie handoff using its own challenge payload.
   final bool sessionOnly;
 
   WebViewChallengeRequest forReceipt(String receipt) {
+    if (receipt.startsWith('verify1')) {
+      final target = _verifiedOrigin(receipt);
+      if (target == null) throw const FormatException();
+      return WebViewChallengeRequest._verification(
+        url: url,
+        readScope: readScope,
+        apiOrigin: target,
+      );
+    }
     if (!receipt.startsWith('session1.')) return this;
     return WebViewChallengeRequest(url: url, sessionOnly: true);
   }

@@ -23,6 +23,12 @@
     "fa": "باز کردن صفحهٔ کتاب",
     "ar": "فتح صفحة الكتاب"
   },
+  "book.webLoadPreview": {
+    "en": "Fetch book page preview",
+    "es": "Obtener vista previa de la página del libro",
+    "fa": "دریافت پیش‌نمایش صفحهٔ کتاب",
+    "ar": "جلب معاينة صفحة الكتاب"
+  },
   "book.webSnapshot": {
     "en": "Saved preview of the public book page",
     "es": "Vista previa guardada de la página pública del libro",
