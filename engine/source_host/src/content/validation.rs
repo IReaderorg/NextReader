@@ -208,7 +208,7 @@ pub fn image_origin_for_review(segment: &Segment) -> Result<Option<String>, Stri
 
 /// A scoped resolver can nominate direct media for a *later* origin review.
 /// No catalog, follow-up request or metadata resource may ride along with it.
-fn provider_selection(req: &Request, reply: &Response) -> Result<(), String> {
+fn provider_selection(req: &Request, reply: &Response, editions: bool) -> Result<(), String> {
     if super::playback_provider_key(&req.work_key).is_none()
         || req.cursor.is_some()
         || req.part_key.is_some()
@@ -221,9 +221,7 @@ fn provider_selection(req: &Request, reply: &Response) -> Result<(), String> {
     let [part] = work.parts.as_slice() else {
         return Err(INVALID.into());
     };
-    let [segment] = part.segments.as_slice() else {
-        return Err(INVALID.into());
-    };
+    let max_segments = if editions { 3 } else { 1 };
     if !matches!(
         (work.kind.as_str(), part.kind.as_str()),
         ("movie" | "anime", "movie") | ("series" | "anime", "episode")
@@ -234,11 +232,15 @@ fn provider_selection(req: &Request, reply: &Response) -> Result<(), String> {
         || !work.collections.is_empty()
         || !work.metadata.is_empty()
         || !part.metadata.is_empty()
-        || segment.kind != "video"
-        || !segment.metadata.is_empty()
-        || !segment.markers.is_empty()
-        || !segment.transcript.is_empty()
-        || !(1..=64).contains(&segment.tracks.len())
+        || !(1..=max_segments).contains(&part.segments.len())
+        || part.segments.iter().any(|segment| {
+            segment.kind != "video"
+                || !segment.metadata.is_empty()
+                || !segment.markers.is_empty()
+                || !segment.transcript.is_empty()
+                || segment.tracks.is_empty()
+        })
+        || part.segments.iter().map(|s| s.tracks.len()).sum::<usize>() > 64
     {
         return Err(INVALID.into());
     }
@@ -250,7 +252,7 @@ fn provider_selection(req: &Request, reply: &Response) -> Result<(), String> {
         }
         return Ok(());
     }
-    for track in &segment.tracks {
+    for track in part.segments.iter().flat_map(|segment| &segment.tracks) {
         if !matches!(track.kind.as_str(), "video" | "subtitle")
             || track.deferred_key.is_some()
             || track.cast
@@ -285,9 +287,10 @@ pub(super) fn response(
     lookup: super::Lookup,
 ) -> Result<(), String> {
     let work = &reply.work;
-    let provider = lookup == super::Lookup::Provider;
+    let provider = lookup.provider();
+    let editions = lookup == super::Lookup::Editions;
     if provider {
-        provider_selection(req, reply)?;
+        provider_selection(req, reply, editions)?;
     }
     if lookup == super::Lookup::Extractor {
         crate::dependencies::delegation(
@@ -448,7 +451,7 @@ pub(super) fn response(
                 }
                 check_track(track, policy, provider || pending.is_some())?;
                 if track.expires_at.is_some_and(|n| n <= now) {
-                    if !matches!(lookup, super::Lookup::Provider | super::Lookup::Extractor)
+                    if (!provider && lookup != super::Lookup::Extractor)
                         || !matches!(segment.kind.as_str(), "video" | "audio")
                         || track.deferred_key.is_some()
                     {
@@ -481,7 +484,19 @@ pub(super) fn response(
             if segment.tracks.len() != before
                 && !segment.tracks.iter().any(|t| t.kind == segment.kind)
             {
-                return Err(EXPIRED.into());
+                if !editions {
+                    return Err(EXPIRED.into());
+                }
+                // Never attach orphaned captions to another cut or language.
+                segment.tracks.clear();
+            }
+        }
+        if editions {
+            for part in &mut reply.work.parts {
+                part.segments.retain(|segment| !segment.tracks.is_empty());
+                if part.segments.is_empty() {
+                    return Err(EXPIRED.into());
+                }
             }
         }
     }

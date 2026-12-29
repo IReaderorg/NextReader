@@ -61,7 +61,7 @@ pub(crate) fn require_routing(
     if enabled {
         return Ok(());
     }
-    let selected = matches!(lookup, Lookup::Provider | Lookup::Extractor);
+    let selected = lookup.provider() || lookup == Lookup::Extractor;
     for handle in reply
         .work
         .parts

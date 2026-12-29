@@ -1226,6 +1226,60 @@ fn an_audio_choice_after_a_video_only_extractor_page_stays_selectable() {
 }
 
 #[test]
+fn selecting_a_server_edition_keeps_its_video_and_own_captions_after_reordering() {
+    let track = Track {
+        kind: "video".into(),
+        label: "Server".into(),
+        deferred_key: Some("links.v1.builtin.example.steps.anime.many.kitsu.42.2".into()),
+        ..Track::default()
+    };
+    let entry = describe("b".repeat(64), &[], &track, None, None).expect("server");
+    let segment = Segment::default();
+    let original = || OriginalTrack {
+        rights: &entry,
+        segment: &segment,
+        guide: None,
+        service: None,
+        forwarded: false,
+    };
+    let page = |reverse: bool| {
+        move |_, _: Option<String>| {
+            let mut groups = serde_json::json!([
+                {"key":"sub","kind":"video","tracks":[
+                    {"key":"sub.v","kind":"video","label":"HD","url":"https://media.test/a.mp4"},
+                    {"key":"sub.c","kind":"subtitle","label":"English","language":"en","url":"https://media.test/a.vtt"}
+                ]},
+                {"key":"dub","kind":"video","tracks":[
+                    {"key":"dub.v","kind":"video","label":"HD","url":"https://media.test/b.mp4"},
+                    {"key":"dub.c","kind":"subtitle","label":"French","language":"fr","url":"https://media.test/b.vtt"}
+                ]}
+            ]);
+            if reverse {
+                groups.as_array_mut().expect("two groups").reverse();
+            }
+            Ok(serde_json::from_value(serde_json::json!({
+                "kind":"content","version":1,
+                "work":{"key":"opaque","kind":"anime","title":"Show","parts":[{
+                    "key":"selection","kind":"episode","title":"Episode","segments":groups
+                }]}
+            })).expect("edition page"))
+        }
+    };
+    let mut out = VideoQualityPage::default();
+    extract_choice("r", original(), &entry.id, Some((0, &mut out)), page(false))
+        .expect("preview").expect("sub");
+    assert_eq!(out.choices.len(), 2);
+    assert_eq!(out.choices[0].subtitles, ["en"]);
+    assert_eq!(out.choices[1].subtitles, ["fr"]);
+    let selected = extract_choice("r", original(), &out.choices[1].id, None, page(true))
+        .expect("resolve").expect("selected dub");
+    assert_eq!(selected.choice.url, "https://media.test/b.mp4");
+    assert_eq!(selected.choice.subtitles.len(), 1);
+    assert_eq!(selected.choice.subtitles[0].url, "https://media.test/b.vtt");
+    assert!(!selected.quality.download_allowed);
+}
+
+#[test]
 fn a_cached_expired_mirror_never_blocks_or_substitutes_another_quality() {
     let track = Track {
         kind: "video".into(),

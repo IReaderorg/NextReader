@@ -1113,11 +1113,17 @@ impl WasmSourceHost {
             return Err("source.unsupported".into());
         }
         let provider = matches!(&access, Some(PlaybackAccess::Provider { .. }));
+        let steps = provider && enabled(crate::capabilities::PLAYBACK_STEPS)
+            && playback::step_handle(&request.work_key);
         let lookup = if provider {
             if !enabled(crate::capabilities::PLAYBACK_PROVIDERS) {
                 return Err("source.unsupported".into());
             }
-            content::Lookup::Provider
+            if steps && enabled(crate::capabilities::PLAYBACK_EDITIONS) {
+                content::Lookup::Editions
+            } else {
+                content::Lookup::Provider
+            }
         } else if enabled(crate::capabilities::PLAYBACK_PROVIDERS)
             && content::playback_provider_key(&request.work_key).is_some()
         {
@@ -1250,8 +1256,6 @@ impl WasmSourceHost {
                             resolver.access = Some(Arc::new(session.clone()));
                         }
                     }
-                    let steps = enabled(crate::capabilities::PLAYBACK_STEPS)
-                        && playback::step_handle(&request.work_key);
                     resolver.transport = playback::provider(
                         Arc::clone(&resolver.transport),
                         &ctx.policy,

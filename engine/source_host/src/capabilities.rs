@@ -16,6 +16,8 @@ pub const EXTRACTOR_ROUTING: &str = "host.extractor_routing";
 pub const PLAYBACK_CONTEXT: &str = "host.playback_context";
 /// Selected, bounded same-origin GET sequences. Never enables a new origin.
 pub const PLAYBACK_STEPS: &str = "host.playback_steps";
+/// Keep captions local to the selected rendition group, within one response.
+pub const PLAYBACK_EDITIONS: &str = "host.playback_editions";
 /// Explicit, default-off catalog switches during a reviewed playback index only.
 pub const PLAYBACK_SWITCHES: &str = "host.playback_switches";
 /// Volatile guest cursors within a single host-driven playback index walk.
@@ -60,6 +62,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     (PLAYBACK_PROVIDERS, 1),
     (PLAYBACK_CONTEXT, 1),
     (PLAYBACK_STEPS, 1),
+    (PLAYBACK_EDITIONS, 1),
     (PLAYBACK_SWITCHES, 1),
     (INDEX_CONTINUATIONS, 1),
     (PLAYBACK_EXCHANGE, 1),
@@ -121,6 +124,7 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
         ],
         (PLAYBACK_PROVIDERS | PLAYBACK_SWITCHES, 1) => &[(PLAYBACK_SERVICES, 1)],
         (PLAYBACK_CONTEXT | PLAYBACK_STEPS, 1) => &[(PLAYBACK_PROVIDERS, 1)],
+        (PLAYBACK_EDITIONS, 1) => &[(PLAYBACK_STEPS, 1)],
         (PLAYBACK_EXCHANGE, 1) => &[
             (PLAYBACK_CONTEXT, 1),
             ("host.http.write", 1),

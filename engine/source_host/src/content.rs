@@ -247,6 +247,8 @@ pub(crate) enum Lookup {
     // Selected explicitly by the runtime after reviewing the provider scope.
     // A handle alone cannot change the authority of an ordinary extractor.
     Provider,
+    // Selected, negotiated multi-step provider. No extra network privileges.
+    Editions,
     Offline { illustrated: bool, playback: bool },
     ResolveIllustrated,
     ResolvePlayback,
@@ -286,6 +288,10 @@ pub fn playback_provider_key(handle: &str) -> Option<&str> {
 }
 
 impl Lookup {
+    pub(crate) fn provider(self) -> bool {
+        matches!(self, Self::Provider | Self::Editions)
+    }
+
     pub(crate) fn extractor(request: &Request) -> Result<Self, String> {
         if request.part_key.is_some()
             || request.asset_key.is_some()
@@ -345,6 +351,60 @@ fn provider_handles_have_a_bounded_key_and_a_separate_opaque_selection() {
     ] {
         assert_eq!(parse(handle), None);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn grouped_renditions_require_negotiation_and_keep_the_original_track_budget() {
+    use serde_json::{Value, json};
+
+    let req = Request {
+        work_key: "links.v1.builtin.example.steps.anime.many.kitsu.42.2".into(),
+        ..Request::default()
+    };
+    let policy = crate::policy::NetworkPolicy::strict(Vec::new());
+    let check = |segments: Vec<Value>, lookup| {
+        let page = json!({
+            "kind":"content", "version":VERSION,
+            "work":{"key":req.work_key,"kind":"anime","title":"Title","parts":[{
+                "key":"selection","kind":"episode","title":"Episode","segments":segments
+            }]}
+        });
+        checked_response(page.to_string().as_bytes(), &req, &policy, lookup)
+    };
+    let named = |prefix: &str| json!({
+        "key":prefix, "kind":"video","tracks":[
+            {"key":format!("{prefix}.video"),"kind":"video","label":"HD","url":"https://cdn.test/v.m3u8"},
+            {"key":format!("{prefix}.caption"),"kind":"subtitle","label":"EN","url":"https://cc.test/v.vtt"}
+        ]
+    });
+    let groups = || vec![named("sub"), named("dub")];
+    assert!(check(groups(), Lookup::Provider).is_err());
+    assert!(check(groups(), Lookup::Editions).is_ok());
+    let mut four = groups();
+    four.extend([named("east"), named("west")]);
+    assert!(check(four, Lookup::Editions).is_err());
+    let mut too_many = groups();
+    let tracks = too_many[1]["tracks"].as_array_mut().unwrap();
+    for n in 0..61 {
+        tracks.push(json!({"key":format!("m{n}"),"kind":"video","label":"HD","url":"https://cdn.test/v.mp4"}));
+    }
+    assert!(check(too_many, Lookup::Editions).is_err());
+    for (field, value) in [
+        ("url", json!("https://127.0.0.1/hidden.mp4")),
+        ("key", json!("sub.video")),
+        ("download", json!(true)),
+        ("cast", json!(true)),
+    ] {
+        let mut wrong = groups();
+        wrong[1]["tracks"][0][field] = value;
+        assert!(check(wrong, Lookup::Editions).is_err());
+    }
+    let mut expired = groups();
+    expired[0]["tracks"][0]["expires_at"] = json!(1);
+    let result = check(expired, Lookup::Editions).expect("unexpired dub");
+    assert_eq!(result.work.parts[0].segments.len(), 1);
+    assert_eq!(result.work.parts[0].segments[0].key, "dub");
 }
 
 #[cfg(test)]
