@@ -311,6 +311,27 @@ impl Schema {
         Ok(())
     }
 
+    /// Only directly edited, opt-in switches from this schema version may
+    /// influence a playback index. Do not import aliases, legacy guest writes,
+    /// other preferences, credentials, service slots or configuration text.
+    pub fn playback_switches(&self, stored: &Settings) -> Settings {
+        let mut selected = Settings::new();
+        for field in &self.items {
+            if field.kind != "switch"
+                || !field.key.strip_prefix("catalog.").is_some_and(valid_name)
+                || field.when.is_some()
+                || field.defaults != ["false"]
+            {
+                continue;
+            }
+            let slot = format!("{PREFIX}{}.{}", self.version, field.key);
+            if stored.get(&slot).is_some_and(|value| value == "true") {
+                selected.insert(slot, "true".into());
+            }
+        }
+        selected
+    }
+
     // Only the active version's resolved, non-secret values reach the guest.
     pub(crate) fn project(&self, saved: &Settings) -> Result<Settings, String> {
         let mut result = saved.clone();
@@ -342,4 +363,44 @@ impl Schema {
             }
         }
     }
+}
+
+#[test]
+fn index_switches_require_explicit_versioned_boolean_opt_in() {
+    let switch = |key: &str| Field {
+        key: key.into(),
+        kind: "switch".into(),
+        label: "Optional lookup".into(),
+        defaults: vec!["false".into()],
+        ..Default::default()
+    };
+    let schema = Schema {
+        version: 2,
+        items: vec![
+            switch("catalog.identities"),
+            switch("playback.provider"),
+            Field { kind: "text".into(), ..switch("catalog.note") },
+            Field { defaults: vec!["true".into()], ..switch("catalog.automatic") },
+            Field {
+                when: Some(Condition { key: "catalog.identities".into(), equals: "true".into() }),
+                ..switch("catalog.hidden")
+            },
+        ],
+    };
+    let mut saved: Settings = [
+        ("catalog.identities", "true"),
+        ("@reader.1.catalog.identities", "true"),
+        ("@reader.2.catalog.note", "true"),
+        ("@reader.2.catalog.hidden", "true"),
+        ("@reader.2.catalog.automatic", "true"),
+        ("@reader.2.playback.provider", "true"),
+        ("@reader.2.catalog.identities", "invalid"),
+    ].into_iter().map(|(k,v)| (k.to_owned(), v.to_owned())).collect();
+    assert!(schema.playback_switches(&saved).is_empty());
+    schema.edit(&mut saved, "catalog.identities", &["true".into()]).expect("opt in");
+    let filtered = schema.playback_switches(&saved);
+    assert_eq!(filtered, Settings::from([("@reader.2.catalog.identities".into(), "true".into())]));
+    assert_eq!(schema.project(&filtered).expect("project")["catalog.identities"], "true");
+    schema.edit(&mut saved, "catalog.identities", &["false".into()]).expect("opt out");
+    assert!(schema.playback_switches(&saved).is_empty());
 }

@@ -8,7 +8,7 @@ use super::{
 use omnira_source_host::{
     capabilities::{
         ILLUSTRATED_LANGUAGE, Negotiation, PLAYBACK_CONTEXT, PLAYBACK_EXCHANGE, PLAYBACK_PROVIDERS,
-        PLAYBACK_SERVICES,
+        PLAYBACK_SERVICES, PLAYBACK_SWITCHES,
     },
     media::ManifestReview,
     repository::{SourceFeatures, approve_manifest_origins},
@@ -106,8 +106,19 @@ pub fn inspect(
                 .iter()
                 .any(|entry| entry.id == name && entry.version == 1)
         };
+        // Schema inspection can execute guest code. Complete it before
+        // taking the settings lock, and only for installations that opt in.
+        let schema = if supports(PLAYBACK_SWITCHES) {
+            host().for_source(&snapshot.grant.source_id)?.preferences(
+                &snapshot.wasm,
+                &SourceContext::new(snapshot.grant.policy.clone()),
+            )?
+        } else {
+            None
+        };
         snapshot.grant.attach_services(
             selection,
+            schema.as_deref(),
             supports(PLAYBACK_PROVIDERS),
             supports(PLAYBACK_CONTEXT),
             supports(PLAYBACK_EXCHANGE),

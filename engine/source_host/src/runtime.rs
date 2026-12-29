@@ -1092,6 +1092,7 @@ impl WasmSourceHost {
             webview: None,
             ..self.clone()
         };
+        let index_settings = &ctx.settings;
         let mut ctx = SourceContext::for_resolution(
             ctx.policy.clone(),
             Arc::clone(&ctx.cancelled),
@@ -1156,6 +1157,14 @@ impl WasmSourceHost {
         } else {
             return Err("source.permission".into());
         };
+        // The CLI and installed reader use the same boundary. A server
+        // selection or extractor must never inherit catalog preferences.
+        if matches!(lookup, content::Lookup::ResolvePlaybackServices)
+            && enabled(crate::capabilities::PLAYBACK_SWITCHES)
+            && let Some(schema) = self.schema(&module, &digest, &ctx)?
+        {
+            ctx.settings = schema.playback_switches(index_settings);
+        }
         let response_policy = ctx.policy.clone();
         if let Some(access) = access {
             if !enabled(crate::capabilities::PLAYBACK_SERVICES) || features.extractor_only() {

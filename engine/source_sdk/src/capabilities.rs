@@ -73,6 +73,9 @@ pub const PLAYBACK_CONTEXT: Feature = Feature::new("host.playback_context", 1);
 /// only when needed and use `builtin.<provider>.steps.<selection>` handles
 /// only when supported. This never grants an origin, cookies or a POST.
 pub const PLAYBACK_STEPS: Feature = Feature::new("host.playback_steps", 1);
+/// Enables explicit, default-off `catalog.*` switches during a reviewed index.
+/// Requires source.playback_services v1. It never changes request permissions.
+pub const PLAYBACK_SWITCHES: Feature = Feature::new("host.playback_switches", 1);
 /// One anonymous bootstrap and approved same-origin JSON POST using HTTP v2.
 pub const PLAYBACK_EXCHANGE: Feature = Feature::new("host.playback_exchange", 1);
 pub const PLAYBACK_INDEX: Feature =

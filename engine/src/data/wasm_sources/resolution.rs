@@ -36,6 +36,7 @@ enum Playback {
     Delegated(Box<Grant>),
     Index {
         services: Vec<Service>,
+        switches: std::collections::BTreeMap<String, String>,
         providers: bool,
         context: bool,
         exchange: bool,
@@ -151,6 +152,7 @@ impl Grant {
     fn attach_services(
         &mut self,
         selection: &WasmSourceSelection,
+        schema: Option<&omnira_source_host::preferences::Schema>,
         providers: bool,
         context: bool,
         exchange: bool,
@@ -165,6 +167,7 @@ impl Grant {
             .map_err(|_| STALE)?;
         self.playback = Playback::Index {
             services: playback_services::configured(&data, &self.profile, selection),
+            switches: schema.map(|s| s.playback_switches(&data)).unwrap_or_default(),
             providers,
             context,
             exchange,
@@ -263,6 +266,7 @@ impl Grant {
             providers,
             context,
             exchange,
+            ..
         } = &self.playback
         else {
             return Ok(None);
@@ -384,7 +388,8 @@ impl Grant {
         let started = Instant::now();
         cap_resolution(&mut ctx, deadline, started)?;
         let result = match (&self.playback, playback_index) {
-            (Playback::Index { services, .. }, Some(snapshot)) => {
+            (Playback::Index { services, switches, .. }, Some(snapshot)) => {
+                ctx.settings.clone_from(switches);
                 let names: Vec<_> = services
                     .iter()
                     .map(|s| (s.slot, s.origin.as_str()))
@@ -573,7 +578,7 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
     );
     // A legacy installation's opaque link keeps its old interpretation.
     owner
-        .attach_services(&selection, false, false, false)
+        .attach_services(&selection, None, false, false, false)
         .expect("legacy services");
     assert!(
         owner
@@ -582,7 +587,7 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
             .is_none()
     );
     owner
-        .attach_services(&selection, true, false, false)
+        .attach_services(&selection, None, true, false, false)
         .expect("provider services");
     assert!(owner.playback_service(handle, None).is_err());
     let mut chosen = owner
