@@ -237,6 +237,7 @@ impl Flight {
             return Err(DENIED.into());
         }
         let grant = grants.entry(site.clone()).or_insert_with(|| Grant {
+            bearer_generation: Arc::new(()),
             since: Instant::now(),
             writes: false,
             events: false,
@@ -255,7 +256,7 @@ impl Flight {
             return Err(STALE.into());
         }
         // Do not renew independent cookie, write or event grants.
-        grant.retire_browser_session();
+        grant.retire_bearer();
         grant.bearer = Zeroizing::new(String::new());
         grant.replacement = Zeroizing::new(String::new());
         grant.account = Some(session);
@@ -426,7 +427,7 @@ pub fn forget(
     if let Some(grant) = grants().get_mut(&target.site)
         && grant.account.take().is_some()
     {
-        grant.retire_browser_session();
+        grant.retire_bearer();
     }
     Ok(())
 }

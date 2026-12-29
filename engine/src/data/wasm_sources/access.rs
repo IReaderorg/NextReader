@@ -33,6 +33,9 @@ struct Website {
 }
 
 struct Grant {
+    // A request retains only this allocation, never the grant or its secrets.
+    // A later login has a distinct identity even if it uses identical bytes.
+    bearer_generation: Arc<()>,
     since: Instant,
     writes: bool,
     events: bool,
@@ -45,6 +48,11 @@ struct Grant {
 }
 
 impl Grant {
+    fn retire_bearer(&mut self) {
+        self.bearer_generation = Arc::new(());
+        self.retire_browser_session();
+    }
+
     fn retire_browser_session(&mut self) {
         if self.interactive {
             self.jar = Some(Arc::new(Mutex::new(CookieJar::new())));
@@ -269,6 +277,7 @@ pub fn review(
             grants.insert(
                 target,
                 Grant {
+                    bearer_generation: Arc::new(()),
                     account,
                     since: Instant::now(),
                     writes: input.writes,
@@ -375,21 +384,94 @@ impl Access for Profile {
     }
 
     fn bearer(&self, id: &str, sha: &str, origin: &str, refresh: bool) -> Option<String> {
+        self.request_bearer(id, sha, origin, refresh, &mut None)
+    }
+
+    fn request_bearer(
+        &self,
+        id: &str,
+        sha: &str,
+        origin: &str,
+        refresh: bool,
+        generation: &mut Option<Arc<()>>,
+    ) -> Option<String> {
         let mut grants = grants();
         let entry = grants.get_mut(&website(&self.0, id, sha, origin))?;
-        if let Some(account) = &entry.account {
-            // Renewal is a separate, explicit reader action. A guest cannot
-            // turn an unauthorized response into a refresh-token request.
-            return if refresh { None } else { account.bearer() };
+        // The comparison and the one-shot replacement must be atomic. A
+        // late 401 must never consume a more recent approval's replacement.
+        if generation.as_ref().is_some_and(|prior| !Arc::ptr_eq(prior, &entry.bearer_generation)) {
+            return None;
         }
-        if refresh {
-            if entry.replacement.is_empty() {
+        let value = if let Some(account) = &entry.account {
+            // Device renewal still requires an explicit reader action.
+            if refresh {
                 return None;
             }
-            entry.bearer = std::mem::take(&mut entry.replacement);
-            entry.retire_browser_session();
+            account.bearer()?
+        } else {
+            if refresh {
+                if entry.replacement.is_empty() {
+                    return None;
+                }
+                entry.bearer = std::mem::take(&mut entry.replacement);
+                entry.retire_bearer();
+            }
+            if entry.bearer.is_empty() {
+                return None;
+            }
+            entry.bearer.to_string()
+        };
+        *generation = Some(entry.bearer_generation.clone());
+        Some(value)
+    }
+}
+
+#[cfg(test)]
+mod bearer_generation_cases {
+    use super::*;
+
+    fn fixture() -> Grant {
+        Grant {
+            bearer_generation: Arc::new(()),
+            since: Instant::now(),
+            writes: false,
+            events: false,
+            sockets: false,
+            jar: None,
+            interactive: false,
+            bearer: Zeroizing::new("synthetic".to_owned()),
+            replacement: Zeroizing::new("synthetic".to_owned()),
+            account: None,
         }
-        (!entry.bearer.is_empty()).then(|| entry.bearer.to_string())
+    }
+
+    #[test]
+    fn reapproval_and_identical_refresh_invalidate_old_operations() {
+        const ORIGIN: &str = "https://publisher.test";
+        let profile = Profile("synthetic-bearer-profile".into());
+        let site = website(&profile.0, "example", "digest", ORIGIN);
+        let read = |refresh, generation: &mut Option<Arc<()>>| {
+            profile.request_bearer("example", "digest", ORIGIN, refresh, generation)
+        };
+        let mut old = None;
+        assert!(read(false, &mut old).is_none());
+        grants().insert(site.clone(), fixture());
+        assert!(read(false, &mut old).is_some());
+
+        grants().remove(&site);
+        grants().insert(site.clone(), fixture());
+        assert!(read(false, &mut old).is_none());
+        assert!(read(true, &mut old).is_none());
+
+        let mut current = None;
+        assert!(read(false, &mut current).is_some());
+        let mut sibling = current.clone();
+        assert!(read(true, &mut current).is_some());
+        assert!(read(false, &mut sibling).is_none());
+        assert!(read(false, &mut current).is_some());
+        assert!(read(true, &mut current).is_none());
+        grants().remove(&site);
+        assert!(read(false, &mut current).is_none());
     }
 }
 

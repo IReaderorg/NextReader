@@ -83,6 +83,24 @@ pub trait Access: Send + Sync {
         None
     }
 
+    /// Pin a host-only grant across this operation, its retries and any
+    /// one-shot replacement. A versioned owner compares the pin under its
+    /// grant lock before returning a token or consuming a replacement.
+    /// Existing access implementations retain their original behavior.
+    fn request_bearer(
+        &self,
+        source_id: &str,
+        sha256: &str,
+        origin: &str,
+        refresh: bool,
+        generation: &mut Option<Arc<()>>,
+    ) -> Option<String> {
+        if generation.is_some() {
+            return None;
+        }
+        self.bearer(source_id, sha256, origin, refresh)
+    }
+
     fn foreground(&self) -> bool {
         false
     }
@@ -185,6 +203,7 @@ impl Execution<'_> {
         url: &Url,
         origin: &str,
         refresh: bool,
+        generation: &mut Option<Arc<()>>,
         session: Option<&session::Session>,
     ) -> Result<Approved, String> {
         let mut headers = req.headers.clone();
@@ -201,7 +220,7 @@ impl Execution<'_> {
         }
         if req.bearer {
             let token = zeroize::Zeroizing::new(
-                access.bearer(source, digest, origin, refresh).ok_or(AUTH)?
+                access.request_bearer(source, digest, origin, refresh, generation).ok_or(AUTH)?
             );
             if token.is_empty()
                 || token.len() > 4096
@@ -281,6 +300,7 @@ impl Execution<'_> {
         let mut retries = 0;
         let mut refreshed = false;
         let mut refresh = false;
+        let mut generation = None;
         loop {
             if *self.requests >= self.limits.max_requests {
                 return Err(LIMIT.into());
@@ -298,7 +318,9 @@ impl Execution<'_> {
                     .map_err(|_| PERMISSION)?;
             }
             remaining(deadline, self.cancelled)?;
-            let mut approved = self.approve(&req, &url, &origin, refresh, session.as_deref())?;
+            let mut approved = self.approve(
+                &req, &url, &origin, refresh, &mut generation, session.as_deref(),
+            )?;
             // A session_get already has its own transaction spanning both calls.
             let update = if session.is_none() {
                 approved.jar.as_ref().cloned().map(session::JarUpdate::begin).transpose()?
@@ -306,6 +328,11 @@ impl Execution<'_> {
                 None
             };
             refresh = false;
+            // A cookie lookup or jar snapshot may have waited for a different
+            // login. Recheck pinned bearer grants before using those headers.
+            if generation.is_some() {
+                self.confirm_access(&req, &url, &origin, &approved, &generation)?;
+            }
             let result = self.transport.send_controlled(&ControlledRequest {
                 url: &url,
                 method: &req.method,
@@ -317,7 +344,7 @@ impl Execution<'_> {
             });
             remaining(deadline, self.cancelled)?;
             if session.is_none() {
-                self.confirm_access(&req, &url, &origin, &approved)?;
+                self.confirm_access(&req, &url, &origin, &approved, &generation)?;
             }
             let mut response = match result {
                 Ok(response) => response,
@@ -410,7 +437,7 @@ impl Execution<'_> {
                 approved.jar = Some(live);
             }
             remaining(deadline, self.cancelled)?;
-            self.confirm_access(&req, &url, &origin, &approved)?;
+            self.confirm_access(&req, &url, &origin, &approved, &generation)?;
             if let Some(update) = update {
                 update.commit(approved.jar.as_ref().ok_or(PERMISSION)?)?;
             }
@@ -513,6 +540,114 @@ mod credential_return_cases {
                 Some(if cookies { PERMISSION } else { AUTH }));
             assert!(window.logged_out.load(Ordering::Acquire));
             assert!(window.cookies.lock().expect("jar").is_empty());
+        }
+    }
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Change {
+        DuringRead,
+        BeforeRefresh,
+        DuringRefreshedRead,
+        NoChange,
+    }
+
+    struct Reissued {
+        when: Change,
+        generation: Mutex<Arc<()>>,
+        sent: std::sync::atomic::AtomicUsize,
+        replacement_used: AtomicBool,
+    }
+
+    impl Access for Reissued {
+        fn bearer(&self, _: &str, _: &str, _: &str, _: bool) -> Option<String> {
+            Some("synthetic".to_owned())
+        }
+
+        fn request_bearer(
+            &self, id: &str, digest: &str, origin: &str, refresh: bool,
+            pin: &mut Option<Arc<()>>,
+        ) -> Option<String> {
+            let mut live = self.generation.lock().ok()?;
+            if refresh && self.when == Change::BeforeRefresh {
+                // A different approval won while the scheduler waited.
+                *live = Arc::new(());
+            }
+            if pin.as_ref().is_some_and(|previous| !Arc::ptr_eq(previous, &live)) {
+                return None;
+            }
+            if refresh {
+                assert!(pin.is_some());
+                assert!(!self.replacement_used.swap(true, Ordering::AcqRel));
+                *live = Arc::new(());
+            }
+            *pin = Some(Arc::clone(&live));
+            self.bearer(id, digest, origin, refresh)
+        }
+    }
+
+    impl HttpTransport for Reissued {
+        fn offline_replay(&self) -> bool {
+            true
+        }
+
+        fn send_once(
+            &self, _: &Url, _: &str, _: &[(String, String)], _: Option<&[u8]>,
+            _: Duration, _: usize,
+        ) -> Result<RawHttpResponse, String> {
+            let first = self.sent.fetch_add(1, Ordering::AcqRel) == 0;
+            let challenge = first && self.when != Change::DuringRead;
+            if !challenge && self.when != Change::NoChange {
+                *self.generation.lock().expect("generation") = Arc::new(());
+            }
+            Ok(RawHttpResponse {
+                status: if challenge { 401 } else { 200 },
+                headers: vec![],
+                body: b"fixture".to_vec(),
+            })
+        }
+    }
+
+    #[test]
+    fn identical_bearers_do_not_transfer_a_request_to_a_new_grant() {
+        let features = negotiate([("host.http", 2), ("host.http.bearer", 1)]
+            .into_iter().map(|(id, version)| Capability { id: id.into(), version, required: false })
+            .collect()).expect("features");
+        let wire = serde_json::json!({
+            "op": "request", "version": 2,
+            "request": { "url": format!("{SITE}/book"), "bearer": true }
+        }).to_string();
+        for (when, sends, replaced) in [
+            (Change::DuringRead, 1, false),
+            (Change::BeforeRefresh, 1, false),
+            (Change::DuringRefreshedRead, 2, true),
+            (Change::NoChange, 2, true),
+        ] {
+            let window = Reissued {
+                when,
+                generation: Mutex::new(Arc::new(())),
+                sent: std::sync::atomic::AtomicUsize::new(0),
+                replacement_used: AtomicBool::new(false),
+            };
+            let mut requests = 0;
+            let mut execution = Execution {
+                contract: &Contract::new("fixture".into(), Some("digest"), &features),
+                access: Some(&window),
+                transport: &window,
+                schedule: &Schedule::default(),
+                policy: &NetworkPolicy::strict(vec![SITE.into()]),
+                limits: &ExecutionLimits::default(),
+                started: Instant::now(),
+                cancelled: &AtomicBool::new(false),
+                requests: &mut requests,
+            };
+            let result = execution.dispatch(wire.as_bytes());
+            if when == Change::NoChange {
+                assert!(result.is_ok());
+            } else {
+                assert_eq!(result.err().as_deref(), Some(AUTH));
+            }
+            assert_eq!(window.sent.load(Ordering::Acquire), sends);
+            assert_eq!(window.replacement_used.load(Ordering::Acquire), replaced);
         }
     }
 

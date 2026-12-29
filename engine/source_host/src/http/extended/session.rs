@@ -264,6 +264,7 @@ impl Execution<'_> {
         url: &Url,
         origin: &str,
         approved: &super::Approved,
+        generation: &Option<Arc<()>>,
     ) -> Result<(), String> {
         if !(req.bearer || req.cookies || req.write()) {
             return Ok(());
@@ -277,16 +278,6 @@ impl Execution<'_> {
         let sent = |key: &str| approved.headers.iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(key))
             .map(|(_, value)| value.as_str());
-        if req.bearer {
-            let current = zeroize::Zeroizing::new(
-                access.bearer(source, digest, origin, false).ok_or(AUTH)?
-            );
-            if sent("authorization").and_then(|value| value.strip_prefix("Bearer "))
-                != Some(current.as_str())
-            {
-                return Err(AUTH.into());
-            }
-        }
         if req.cookies {
             let live = access.cookies(source, digest, origin).ok_or(PERMISSION)?;
             if !approved.jar.as_ref().is_some_and(|jar| Arc::ptr_eq(jar, &live)) {
@@ -295,6 +286,26 @@ impl Execution<'_> {
             let current = live.lock().map_err(|_| AUTH)?.cookie_header(url)
                 .map(zeroize::Zeroizing::new);
             if sent("cookie") != current.as_ref().map(|value| value.as_str()) {
+                return Err(AUTH.into());
+            }
+        }
+        if req.bearer {
+            // This read must never advance the request to a newer generation.
+            // In particular a late response cannot adopt a new login even if
+            // its bearer text is identical to the previous login's.
+            let mut current_generation = generation.clone();
+            let current = zeroize::Zeroizing::new(
+                access.request_bearer(source, digest, origin, false, &mut current_generation)
+                    .ok_or(AUTH)?
+            );
+            match (generation, &current_generation) {
+                (None, None) => {}
+                (Some(first), Some(now)) if Arc::ptr_eq(first, now) => {}
+                _ => return Err(AUTH.into()),
+            }
+            if sent("authorization").and_then(|value| value.strip_prefix("Bearer "))
+                != Some(current.as_str())
+            {
                 return Err(AUTH.into());
             }
         }
