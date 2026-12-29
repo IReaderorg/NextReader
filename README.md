@@ -1,100 +1,174 @@
-# Omnira
+<p align="center">
+  <img src="app/assets/mark.png" width="88" height="88" alt="Omnira logo">
+</p>
 
-[App repository](https://github.com/IReaderorg/Omnira) · [Sources and plugins](https://github.com/IReaderorg/Omnira-sources)
+<h1 align="center">Omnira</h1>
 
-Omnira is a Flutter and Rust migration of [IReader](https://github.com/IReaderorg/IReader). The Android and Windows apps can import books, install supported sources, read offline, track progress and narrate chapters. Migration is in progress. Check [feature coverage](PARITY.md) before switching libraries.
+<p align="center">
+  <strong>An offline reader for novels, ebooks and comics.</strong><br>
+  Bring your own books, listen to chapters and pick up where you left off.
+</p>
 
-Omnira uses the Android package `dev.omnira.app` and a separate library profile. Keep a backup before changing installations.
+<p align="center">
+  <img src="docs/media/platforms.svg" width="218" height="28" alt="Android and Windows">
+</p>
 
-See [signed GitHub releases](docs/engineering/signed-releases.md) to verify downloads or prepare a release draft.
+<p align="center">
+  <a href="#get-started">Get started</a> ·
+  <a href="#install-sources">Install sources</a> ·
+  <a href="#run-the-app">Build</a> ·
+  <a href="docs/engineering/cli-reference.md">CLI guide</a>
+</p>
 
-IReader has its own installation and storage. Keep your original books and IReader backups until you have checked your restored collection in Omnira.
+<p align="center">
+  <a href="docs/media/library.png"><img src="docs/media/library.png" width="23.5%" alt="Library grid with four illustrated sample books and unread and downloaded chapter counts"></a>
+  <a href="docs/media/book.png"><img src="docs/media/book.png" width="23.5%" alt="The Night Ferry by Nora Vale with eight chapters available offline"></a>
+  <a href="docs/media/appearance.png"><img src="docs/media/appearance.png" width="23.5%" alt="Reading preferences with a Lora font preview and scroll, page and infinite modes"></a>
+  <a href="docs/media/night.png"><img src="docs/media/night.png" width="23.5%" alt="The Last Crossing in Night Focus with chapter, playback and auto-scroll controls"></a>
+</p>
+
+<p align="center">
+  <a href="docs/media/omnira-tour.mp4"><strong>From the library to Night Focus</strong> (17-second MP4)</a><br>
+  Flutter previews with sample books. Select a screenshot to enlarge it.
+</p>
+
+## Get started
+
+Omnira is an independent Flutter and Rust port of [IReader](https://github.com/IReaderorg/IReader). Your library lives on your device. Reading local books requires no account, source repository or internet connection.
+
+**Migration is in progress.** Check [feature coverage](PARITY.md) and [release readiness](docs/engineering/production-readiness.md) before moving your library. Keep your original books and backups until you have checked the restored collection.
+
+Visit [GitHub Releases](https://github.com/IReaderorg/Omnira/releases) for published builds. When available, choose the Android ARM64 APK or portable Windows x64 ZIP and [verify the download](docs/engineering/signed-releases.md#verify-a-download) before installing. You can also [run the app from source](#run-the-app).
+
+### Open your first book
+
+1. Complete [setup](docs/onboarding.md). Choose a backup folder or use app storage. Cloud and [community services](docs/community.md) are optional.
+2. Open **Library → ⋮ → Import a file**. Choose an EPUB, CBZ, TXT, Markdown or [supported PDF](docs/pdf.md). For TXT and Markdown, use UTF-8 or UTF-16 with a byte order mark.
+3. Open the book and choose **Start reading**. Tap the middle of the page to show or hide the controls.
+4. To try the look shown above, open **Settings → Reader** in the chapter, swipe through **Reading Presets** and choose **Night Focus**.
+
+### Bring your library
+
+Omnira uses its own profile and Android package, `dev.omnira.app`. If you are moving from IReader, download the chapters you want offline before exporting. Include chapter content, metadata and history. A metadata-only backup cannot restore missing text.
+
+Open **More → Backup and restore → Restore backup**, select a [supported IReader backup](docs/legacy-import.md) or an [Omnira `.nrb` file](docs/backup.md) and review the preview before applying it.
+
+> [!IMPORTANT]
+> Omnira backups are **unencrypted** and can include book text, history, highlights and private notes. Keep them private. [App Lock](docs/privacy.md) limits access through the app. It leaves the database and exported files unencrypted.
+
+## Reading and listening
+
+| To do this | Start here |
+| --- | --- |
+| Organize a collection | Long-press a book in [Library](docs/library.md) to select several titles, change categories or mark chapters as read. Switch between a grid, covers and a list under **Display**. |
+| Adjust the page | In [reader settings](docs/reader.md), change spacing, margins and colors, or import a trusted TTF or OTF font. **Infinite** scrolls across chapters already on the device. |
+| Annotate a passage | Enable **Selectable Mode**, then long-press text to highlight it or add a note. [Highlights and notes](docs/backup.md#highlights-and-notes) travel with your backup. |
+| Listen from a paragraph | Tap the headphones in the reader, select a paragraph and press **Play**. The [listening player](docs/speech.md) offers voice controls, a sleep timer and its own layout. |
+| Change the language | Use **More → App Language** for the [interface](docs/localization.md). **More → Text & translation** manages [local text rules and translation](docs/translation.md). Translating a chapter sends its text to your chosen service after confirmation. |
+| Track reading time | Open **More → Reading Hub** for [daily goals, badges and reading or listening time](docs/reading-insights.md). The profile works offline. |
 
 ## Install sources
 
-Open **Sources → More source options (⋮) → Add repository**. Enter a name such as **Omnira Sources** and paste the catalog URL below.
+Omnira ships without built-in sources or repositories. Skip this section if you only read local files.
 
-```text
-https://raw.githubusercontent.com/IReaderorg/Omnira-sources/repo/index.min.json
-```
+1. Open **Sources → More source options (⋮) → Add repository**.
+2. Enter a name such as **Omnira Sources** and paste the [catalog](https://github.com/IReaderorg/Omnira-sources) address.
 
-Save the repository, open **Available** and choose **Review repository**. Select **Install** next to a source and review the permissions it requests. For a trusted local package, choose **More source options (⋮) → Add source / .wasm file**.
+   ```text
+   https://raw.githubusercontent.com/IReaderorg/Omnira-sources/repo/index.min.json
+   ```
+
+3. Choose **Save repository → Available → Review repository**. With multiple repositories, use **Refresh repositories** and review each destination.
+4. Choose **Install** next to a source and review its requested permissions. For a trusted local package, use **More source options → Add source / .wasm file**.
+
+Publisher-marked 18+ entries are hidden by default. [Security & Privacy](docs/privacy.md) explains **Show NSFW Content** and **Adult Content Lock**. Hiding a source leaves previously saved books on the device.
+
+### Keep chapters offline
+
+**Add to library** saves a linked book’s table of contents. Choose **Download all** or select individual chapters to save the text. Check for **Offline** beside a chapter before disconnecting.
+
+- Use **More → Downloads** to pause, retry or cancel jobs. Resume pending downloads after restarting the app or restoring a backup. Removing a downloaded copy preserves bookmarks and reading progress.
+- Choose **Update** on a book or **Refresh** in Library or Updates to check for new chapters. Omnira appends new chapters and preserves the order of saved ones.
+- For a failing source, long-press its entry and select **Source report & recovery**. Review the report before sharing it. **More → Diagnostics** offers a [read-only library check](docs/web-server.md#diagnostics).
 
 ## Run the app
 
-Use Flutter 3.50.3 with Dart 3.14.3 and a Rust installation managed by rustup. [The engine toolchain](engine/rust-toolchain.toml) pins Rust and its targets (including `wasm32-unknown-unknown` for building external sources). Windows needs Visual Studio with Desktop development with C++, the Windows SDK and CMake (no C++ ATL required—secure storage uses a native Win32 DPAPI vault). Android needs the Android SDK, the NDK selected by Flutter and a compatible Java installation. This project was tested with JDK 21.
+The [Flutter app](app/) handles presentation and interaction. The [Rust engine](engine/) owns imports, SQLite storage, offline downloads and the WebAssembly source sandbox. The [command-line client](docs/engineering/cli-reference.md) can run the engine without Flutter.
 
-Run these commands from the repository root in PowerShell.
+### Windows development setup
+
+Use Flutter **3.50.3** with Dart **3.14.3**, Python **3.11+** and rustup with the [pinned Rust toolchain](engine/rust-toolchain.toml). Install Visual Studio with **Desktop development with C++**, the Windows SDK and CMake. Android builds also need the Android SDK, Flutter’s selected NDK and a compatible JDK. The project uses JDK 21 for testing.
+
+Run these commands in PowerShell. The Chrome preview uses an in-memory library that resets on reload.
+
+```powershell
+git clone https://github.com/IReaderorg/Omnira.git
+cd Omnira
+./tool/dev.ps1 doctor
+./tool/dev.ps1 preview
+```
+
+For persistent storage, stop the preview and choose a target from the repository root.
+
+| Target | Command |
+| --- | --- |
+| Native Flutter app on Windows | `./tool/dev.ps1 windows` |
+| Windows desktop window with WebView2 | `./tool/dev.ps1 app` |
+| [Browser with the Rust engine](docs/web-server.md) | `./tool/dev.ps1 serve`, then open <http://127.0.0.1:8787> |
+| Android device | Run `flutter devices`, then `./tool/dev.ps1 android -Device <id>` |
+| Android ARM64 debug APK | `./tool/dev.ps1 apk` |
+
+Both `serve` and `app` use your regular library by default. For an isolated browser session, use `./tool/dev.ps1 serve -DataDir "$PWD/.local/demo"`. With the server running, start `./tool/dev.ps1 web` in a second terminal for hot reload.
+
+### Test changes
 
 | Task | Command |
 | --- | --- |
-| Check the local SDKs | `./tool/dev.ps1 doctor` |
-| Install and use the [headless Rust CLI](docs/engineering/cli-reference.md) | `python -B tool/dev.py cli dev diagnostics --json` |
-| Create a disposable [development fixture](docs/engineering/fixtures.md) | `omnira dev fixture create --books 1000` |
-| Measure [engine performance](docs/engineering/benchmarking.md) | `./tool/dev.ps1 benchmark` or `python -B tool/dev.py benchmark` |
-| Reserve a [parallel workspace](docs/engineering/workspaces.md) | `./tool/dev.ps1 workspace -Status` |
-| Preview an [integration queue](docs/engineering/integration-queue.md) | `./tool/dev.ps1 queue -Plan -Manifest .local/tasks.json` |
-| Inspect local [verification timings](docs/engineering/dev-metrics.md) | `python -B tool/dev.py metrics bottlenecks --json` |
-| Check [warm tools](docs/engineering/warm-tools.md) | `python -B tool/dev.py warm status --resource web --resource gradle` |
+| Preview checks for changed files | `./tool/dev.ps1 verify -Changed -DryRun` |
+| Test a feature and related contracts | `./tool/dev.ps1 verify -Feature downloads` |
+| Run the first-book widget test | `./tool/dev.ps1 test -TestPath test/widget_test.dart` |
+| Check Rust, formatting, Flutter analysis and widget tests | `./tool/dev.ps1 check` |
+| Test the native bridge on Windows | `./tool/dev.ps1 native` |
+| Run the full Windows and web suite | `./tool/dev.ps1 verify -Full` |
+
+> [!WARNING]
+> For Android integration tests, use **`./tool/dev.ps1 native -Device <id>`** on an authorized test device. It checks and installs the separate `dev.omnira.app.probe` package. Running `flutter test -d <android-id>` directly can uninstall the reader and delete its library during cleanup.
+
+<details>
+<summary>Developer tools, build cache and bridge generation</summary>
+
+| Task | Command |
+| --- | --- |
 | Open the [component playground](docs/engineering/playground.md) | `./tool/dev.ps1 playground -Device chrome -Story reader` |
-| Measure [static web transfers](docs/engineering/web-transfer.md) on your local preview | `python -B tool/web_transfer.py --port 8787 --json` |
+| Run [CLI diagnostics](docs/engineering/cli-reference.md) | `python -B tool/dev.py cli dev diagnostics --json` |
+| Create a [disposable library](docs/engineering/fixtures.md) with the CLI on PATH | `omnira dev fixture create --books 1000` |
 | Replay a [synthetic case](docs/engineering/reproductions.md) | `omnira dev reproduce <id> --dry-run` |
-| Explain the checks for local edits | `./tool/dev.ps1 verify -Changed -DryRun` or `python -B tool/dev.py verify --changed --dry-run` |
-| Check one feature and related contracts | `./tool/dev.ps1 verify -Feature downloads` |
-| Run the full suite including Windows and web | `./tool/dev.ps1 verify -Full` and optionally `-Device <android-id>` |
-| Run Omnira as a native Windows app (web UI in a desktop window) | `./tool/dev.ps1 app` |
-| Run the web UI against the real Rust engine | `./tool/dev.ps1 serve` then open <http://127.0.0.1:8787> |
-| Check whether the web build is reusable | `./tool/dev.ps1 cache -Status -Json` or `python -B tool/dev.py cache status --json` |
-| Hot reload web screens against the server | `./tool/dev.ps1 web` (with `serve` running) |
-| Iterate on screens with the in-memory preview | `./tool/dev.ps1 preview` |
-| Open your Windows library | `./tool/dev.ps1 windows` |
-| Start on a specific phone | `./tool/dev.ps1 android -Device <id>` after `flutter devices` |
-| Run a single widget test | `./tool/dev.ps1 test -TestPath test/widget_test.dart` |
-| Check the engine, formatting, imports, analyzer and widget tests | `./tool/dev.ps1 check` |
-| Test the real Dart-to-Rust library on Windows | `./tool/dev.ps1 native` |
-| Run the same integration tests on a connected Android device or emulator | `./tool/dev.ps1 native -Device <android-id>` using the ID from `flutter devices` |
-| Build a debug Android ARM64 APK | `./tool/dev.ps1 apk` |
+| Run [benchmarks](docs/engineering/benchmarking.md) | `./tool/dev.ps1 benchmark` |
+| Inspect [test timings](docs/engineering/dev-metrics.md) | `python -B tool/dev.py metrics bottlenecks --json` |
+| Check [warm tools](docs/engineering/warm-tools.md) | `python -B tool/dev.py warm status --resource web --resource gradle` |
+| Measure [web transfers](docs/engineering/web-transfer.md) | `python -B tool/web_transfer.py --port 8787 --json` |
+| Inspect [parallel workspaces](docs/engineering/workspaces.md) | `./tool/dev.ps1 workspace -Status` |
+| Preview the [integration queue](docs/engineering/integration-queue.md) | `./tool/dev.ps1 queue -Plan -Manifest .local/tasks.json` |
 
-For parallel or serial verification see the [resource policy and measurements](docs/engineering/smart-tests.md#parallel-checks).
+The server and WebView2 launchers reuse a validated web build. Inspect it with `./tool/dev.ps1 cache -Status -Json`. Use `./tool/dev.ps1 cache -Invalidate` after editing dependencies directly in the SDK or Pub cache. Use `-SkipWebBuild` only with a current validated build. Run builds that share an output directory one at a time.
 
-For Android integration tests always use `./tool/dev.ps1 native -Device <id>`. The launcher verifies the built APK with Android SDK build-tools and installs the separate `dev.omnira.app.probe` package. A direct `flutter test -d <android-id>` can pick up the reader package from a previous build and uninstall it during cleanup, including its library.
+After changing the typed Rust API, run `./tool/dev.ps1 generate` with `flutter_rust_bridge_codegen` 2.13.0, cargo-expand and libclang installed. See the [application contract audit](docs/engineering/application-contracts.md).
 
-The debug integration probe can light the display to draw synthetic content over the lock screen. It has no launcher or deep links and does not unlock the device. Run it on an authorized test device. The host closes the identified test process after the run. Register integration cases with `testWidgets` so their failures count towards the Android result.
+</details>
 
-`./tool/dev.ps1 app` runs `omnira-server` as a native Windows window: it builds the Flutter web UI, hosts it in an embedded WebView2 window, and still talks to the Rust engine over loopback HTTP. In this mode Cloudflare/WAF verification opens a native verification window and retries the source call automatically. `./tool/dev.ps1 serve` starts the same server headlessly and serves the UI and API on one origin for browsers and tests using your normal data directory, so installed WASM sources and your library are visible in the browser. See [Web UI with the local engine server](docs/web-server.md) for options and API details. The in-memory preview discards its books on reload. The app builds the Rust library with a Flutter build hook. Most changes to screens need only hot reload. After changing the typed API, use `flutter_rust_bridge_codegen` 2.13.0, cargo-expand and libclang with `./tool/dev.ps1 generate`.
+## Contributing
 
-## Bring your library
+Start with the [architecture](ARCHITECTURE.md), [design guide](DESIGN.md) and [project instructions](AGENTS.md). Pick a workflow from the [migration plan](MIGRATION.md), reproduce it with sample data and run the [affected checks](docs/engineering/smart-tests.md). When [reporting a problem](https://github.com/IReaderorg/Omnira/issues), include the platform, version and steps to reproduce. Omit private books, backups and credentials.
 
-- In **Library**, open the overflow menu and choose **Import a file**. Choose EPUB, CBZ, TXT, Markdown or a [supported PDF](docs/pdf.md). TXT and Markdown accept UTF-8 and UTF-16 with a byte order mark.
-- In **More → Backup and restore**, choose **Restore backup**. Inspect the preview before applying. You can import a [supported IReader backup](docs/legacy-import.md) or an [Omnira .nrb backup](docs/backup.md). Backups are unencrypted.
-- Omnira ships without built-in sources or repositories. See [Install sources](#install-sources) for setup and [External Rust WebAssembly Sources](docs/wasm-sources.md) for the ABI v1 contract, `index.json` schema, security boundaries, and local CLI testing.
-- Entries marked 18+ are hidden by default. **More → Settings → Security & Privacy → Show NSFW Content** controls discovery and network access for these sources. Labels come from the publisher. Hiding a source does not erase previously saved books. Enable [Adult Content Lock](docs/privacy.md) to require a separate PIN or password check during each session.
+- **App development** · [Feature coverage](PARITY.md) · [Reference inventory](inventory.tsv) · [Roadmap](docs/engineering/productivity-roadmap.md) · [Engineering log](docs/engineering/progress.md)
+- **Extensions** · [WebAssembly source contract](docs/wasm-sources.md) · [Rust SDK](engine/source_sdk/) · [Sources and plugins](https://github.com/IReaderorg/Omnira-sources)
+- **Automation** · [Source and download commands](docs/engineering/source-cli.md) · [Library updates](docs/engineering/update-cli.md) · [Isolated profiles](docs/engineering/fixtures.md)
 
-See [affected-test selection](docs/engineering/smart-tests.md) for scopes, JSON reports and comparison against a full run. See the [productivity roadmap](docs/engineering/productivity-roadmap.md) and [engineering log](docs/engineering/progress.md) for current tooling and platform coverage.
+## License and credits
 
-The development tooling uses Python 3.11 or later. `serve` and `app` reuse an unchanged release web build after checking the locked package configuration, Flutter and Dart versions, project sources, assets and build outputs. `./tool/dev.ps1 cache -Invalidate` removes only the owned validation record and forces a fresh build on the next launch. Run this after editing dependencies directly in the SDK or Pub cache. Keep shared output builds serialized. Use `-SkipWebBuild` only when an existing validated build is required.
+Omnira is licensed under the [Apache License 2.0](LICENSE). Its interface adapts [IReader](https://github.com/IReaderorg/IReader) and elements of Iris UI Kit. See the [third-party notices](NOTICE.md) and [bundled font licenses](app/assets/fonts/).
 
-## Privacy and reading preferences
-
-Use [Security & Privacy](docs/privacy.md) to set a PIN, a password, optional device authentication, a timeout or screenshot protection. Use [Typography](docs/reader.md) to import a trusted TTF or OTF file. The [listening player](docs/speech.md) can use a separate layout, jump to a chapter or switch between available text variants.
-
-## Sources, downloads and reading
-
-For terminal use see [installed sources and download jobs](docs/engineering/source-cli.md) and [linked library updates](docs/engineering/update-cli.md). Choose an isolated profile for experiments. The CLI asks for explicit network consent and leaves interactive source challenges to the graphical app.
-
-1. In **Sources**, open a book from an enabled extension. **Add to library** saves the table of contents. Choose **Download all** or select individual chapters to keep offline. Reading a missing linked chapter fetches it from the enabled source and stores it on this device.
-2. Open **More → Downloads** to pause, resume, retry or cancel work. The Rust worker can finish while you read or leave the screen, as long as the app or server process remains active. After a restart or a backup restore, resume pending downloads explicitly. Removing an offline copy preserves the bookmark and reading progress.
-3. Use **Update** on a book or **Refresh** in Library or Updates to check linked books. The app matches chapters by URL and appends new chapters. Previously saved chapters never move when a source changes its ordering.
-4. Use **More → App Language** to choose one of the [language packs](docs/localization.md). Untranslated text falls back to English.
-5. Use **More → Text & translation** or the reader menu for [filters, replacements, glossary and opt-in translation](docs/translation.md). Translating a chapter sends its text to your configured service only after confirmation. [Library backups](docs/backup.md#reading-rules) include your rules and notes. Server settings stay on this device.
-6. Use **More → Community Hub** for [profiles, community content and sharing](docs/community.md). The library remains usable offline. Check the project and audience before publishing.
-7. Open **More → Reading Hub** to see how your [offline profile, badges and daily goals](docs/reading-insights.md) change as you read or listen.
-8. Use **More → Diagnostics** to inspect library counts or run a [read-only integrity check](docs/web-server.md#diagnostics). To review an installed package, press and hold its entry in **Sources** and choose **Source report & recovery**. Review the report before sharing it.
-
-## Work on the migration
-
-Use [agent guidance](AGENTS.md), [architecture](ARCHITECTURE.md), [IReader design mapping](DESIGN.md), the [migration plan](MIGRATION.md) and the [reference inventory](inventory.tsv). Keep production data out of fixtures and use the original screens and defaults as acceptance criteria.
-
-## Credits
-
-The user interface ports portions of IReader and its adaptations of Iris UI Kit. See [notices](NOTICE.md), [Apache 2.0](LICENSE) and the bundled font notices.
+<p align="center">
+  <img src="app/assets/mira/reading_spectacles.webp" width="92" alt="Mira reading a book"><br>
+  <a href="#omnira">Back to top</a>
+</p>
