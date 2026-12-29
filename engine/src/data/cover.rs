@@ -163,26 +163,37 @@ fn thumbnail_png(image: DynamicImage) -> Result<Vec<u8>, ImageFailure> {
     bounded_png(reduced.into_rgba8(), MAX_RASTER_BYTES)
 }
 
-/// Keep linked covers compatible with older clients. WebP is a transport
-/// format only. Decode a bounded still and retain PNG pixels, never metadata.
+/// Source artwork can use more formats than the library. Decode one still
+/// under the shared budget. Only JPEG and static PNG can be stored as-is.
 pub(super) fn source_cover(bytes: Vec<u8>, preview: bool) -> Result<Vec<u8>, String> {
+    use ImageFailure::{Invalid, Limit, Unavailable};
     if bytes.len() > MAX_RASTER_BYTES {
-        return Err(ImageFailure::Limit.cover());
+        return Err(Limit.cover());
     }
-    if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-        return with_artwork(&bytes, |image| {
-            if preview {
-                thumbnail_png(image)
-            } else {
-                bounded_png(image.into_rgba8(), MAX_RASTER_BYTES)
-            }
-        })
-        .map_err(ImageFailure::cover);
+    if !omnira_source_host::http::is_cover_image(&bytes) {
+        return Err(Invalid.cover());
     }
-    if preview {
-        thumbnail(&bytes)
+    let _guard = DECODE.lock().map_err(|_| Unavailable.cover())?;
+    let limits = raster_limits(4096);
+    let (image, keep) = if matches!(cover_media(&bytes), Some(("png" | "jpg", _))) {
+        decode_standard(&bytes, limits, true).map_err(ImageFailure::cover)?
     } else {
+        let mut reader = image::ImageReader::new(Cursor::new(&bytes))
+            .with_guessed_format()
+            .map_err(|_| Invalid.cover())?;
+        reader.limits(limits.clone());
+        let decoder = reader.into_decoder().map_err(|_| Invalid.cover())?;
+        (
+            decode(decoder, limits, true).map_err(ImageFailure::cover)?,
+            false,
+        )
+    };
+    if preview {
+        thumbnail_png(image).map_err(ImageFailure::cover)
+    } else if keep {
         Ok(bytes)
+    } else {
+        bounded_png(image.into_rgba8(), MAX_RASTER_BYTES).map_err(ImageFailure::cover)
     }
 }
 
@@ -252,6 +263,14 @@ pub(super) fn with_scan_pixels<T>(
     consume(image)
 }
 
+fn raster_limits(max_height: u32) -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(max_height);
+    limits.max_alloc = Some(MAX_DECODED * 2);
+    limits
+}
+
 fn raster<T>(
     bytes: &[u8],
     orient: bool,
@@ -259,22 +278,44 @@ fn raster<T>(
     max_height: u32,
     consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,
 ) -> Result<T, ImageFailure> {
-    use ImageFailure::{Input, Invalid, Limit, Unavailable};
+    use ImageFailure::{Input, Invalid, Unavailable};
     if bytes.is_empty() || bytes.len() > (if artwork { 10 * MIB } else { MAX_RASTER_BYTES }) {
         return Err(Input);
     }
     let _guard = DECODE.lock().map_err(|_| Unavailable)?;
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(4096);
-    limits.max_image_height = Some(max_height);
-    limits.max_alloc = Some(MAX_DECODED * 2);
+    let limits = raster_limits(max_height);
+    let image = if artwork && bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        let decoder =
+            image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).map_err(|_| Invalid)?;
+        if decoder.has_animation() {
+            return Err(Invalid);
+        }
+        decode(decoder, limits, orient)?
+    } else {
+        let (image, still) = decode_standard(bytes, limits, orient)?;
+        if !still {
+            return Err(Invalid);
+        }
+        image
+    };
+    consume(image)
+}
+
+// Only source covers may use the default image of an animated PNG.
+fn decode_standard(
+    bytes: &[u8],
+    limits: Limits,
+    orient: bool,
+) -> Result<(DynamicImage, bool), ImageFailure> {
+    use ImageFailure::{Invalid, Limit};
     let input = Cursor::new(bytes);
-    let image = match cover_media(bytes) {
+    match cover_media(bytes) {
         Some(("jpg", _)) if bytes.ends_with(&[0xff, 0xd9]) => decode(
             JpegDecoder::new(input).map_err(|_| Invalid)?,
             limits,
             orient,
-        ),
+        )
+        .map(|image| (image, true)),
         Some(("png", _)) if bytes.ends_with(b"\0\0\0\0IEND\xaeB\x60\x82") => {
             let decoder = PngDecoder::with_limits(input, limits.clone()).map_err(|error| {
                 if matches!(error, image::ImageError::Limits(_)) {
@@ -283,21 +324,11 @@ fn raster<T>(
                     Invalid
                 }
             })?;
-            if decoder.is_apng().map_err(|_| Invalid)? {
-                return Err(Invalid);
-            }
-            decode(decoder, limits, orient)
-        }
-        _ if artwork && bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") => {
-            let decoder = image::codecs::webp::WebPDecoder::new(input).map_err(|_| Invalid)?;
-            if decoder.has_animation() {
-                return Err(Invalid);
-            }
-            decode(decoder, limits, orient)
+            let animated = decoder.is_apng().map_err(|_| Invalid)?;
+            decode(decoder, limits, orient).map(|image| (image, !animated))
         }
         _ => Err(Invalid),
-    }?;
-    consume(image)
+    }
 }
 
 /// Bound the encoder even for incompressible data. A small illustration

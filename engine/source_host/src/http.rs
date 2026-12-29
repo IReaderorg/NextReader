@@ -832,7 +832,7 @@ impl<'a> HttpBroker<'a> {
                 ("User-Agent".into(), DEFAULT_USER_AGENT.into()),
                 (
                     "Accept".into(),
-                    "image/webp,image/png,image/jpeg,image/gif,*/*;q=0.5".into(),
+                    "image/webp,image/png,image/jpeg,image/gif,image/apng,image/bmp,image/tiff,image/x-icon,*/*;q=0.1".into(),
                 ),
                 ("Accept-Language".into(), DEFAULT_LANGUAGE.into()),
             ];
@@ -866,10 +866,8 @@ impl<'a> HttpBroker<'a> {
             if raw.status < 200 || raw.status >= 300 {
                 return Err(format!("cover request failed with HTTP {}", raw.status));
             }
-            if !is_supported_image(&raw.body) {
-                return Err(
-                    "cover payload is not a supported JPEG, PNG, GIF, or WebP image".into(),
-                );
+            if !is_cover_image(&raw.body) {
+                return Err("cover payload is not a supported raster image".into());
             }
             return Ok(raw.body);
         }
@@ -902,12 +900,14 @@ fn decode_text(bytes: &[u8], content_type: Option<&str>) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-fn is_supported_image(bytes: &[u8]) -> bool {
-    let is_jpeg = bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
-    let is_png = bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
-    let is_gif = bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a");
-    let is_webp = bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP";
-    is_jpeg || is_png || is_gif || is_webp
+/// Sniff bytes, not filename extensions or server-provided MIME types.
+/// The reader still has to decode the image under its allocation limits.
+pub fn is_cover_image(bytes: &[u8]) -> bool {
+    use image::ImageFormat::*;
+    matches!(
+        image::guess_format(bytes),
+        Ok(Jpeg | Png | Gif | WebP | Bmp | Ico | Tiff | Pnm | Qoi | Farbfeld)
+    )
 }
 
 #[cfg(test)]

@@ -34,8 +34,13 @@ request.
 
 Two engine workers share at most 32 waiting clients, including duplicate
 requests. The wait limit is 12 seconds. The source host accepts at most 4 MiB
-per image. The shared decoder checks JPEG and still PNG dimensions and
-decoded memory, then emits at most 360 by 540 pixels. The cache keeps up to
+per image. The reader checks the bytes of JPEG, PNG, WebP, GIF, BMP, ICO,
+TIFF, PNM, QOI and farbfeld covers even when the URL has no extension.
+Previews use a single still, including the default image of an animated PNG.
+The reader stores other formats as PNG to keep saved covers compatible with
+older clients. It does not render SVG, AVIF, HEIC or JPEG XL covers.
+The decoder limits each dimension to 4096 pixels and the decoded surface to
+16 MiB, then emits at most 360 by 540 pixels. The cache keeps up to
 48 thumbnails, 1 MiB each and 4 MiB combined, evicting least recently used
 entries. Entries expire after five minutes, checked on lookup. Source
 changes invalidate requests in the current process. The key includes the

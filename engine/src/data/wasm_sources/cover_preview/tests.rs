@@ -292,6 +292,64 @@ fn cover_trace_distinguishes_transfer_from_cache_hit_and_hides_location() {
 }
 
 #[test]
+fn browse_accepts_raster_covers_by_content_and_saves_only_still_pixels() {
+    let fixture = Fixture::new();
+    for format in [
+        image::ImageFormat::Bmp,
+        image::ImageFormat::Gif,
+        image::ImageFormat::Ico,
+        image::ImageFormat::Tiff,
+        image::ImageFormat::Qoi,
+        image::ImageFormat::Pnm,
+        image::ImageFormat::Farbfeld,
+    ] {
+        let mut raw = Cursor::new(Vec::new());
+        let image = match format {
+            image::ImageFormat::Farbfeld => image::DynamicImage::new_rgba16(32, 48),
+            image::ImageFormat::Pnm => image::DynamicImage::new_rgb8(32, 48),
+            _ => image::DynamicImage::new_rgba8(32, 48),
+        };
+        image.write_to(&mut raw, format).unwrap();
+        let transport = Transport(&|| response(raw.get_ref().clone()));
+        let req = fixture.request(&transport);
+        let preview = cache::Cache::default()
+            .preview(&req, "db")
+            .unwrap()
+            .unwrap();
+        let full = crate::data::cover::source_cover(raw.into_inner(), false).unwrap();
+        for bytes in [preview.as_ref(), full.as_slice()] {
+            assert!(bytes.starts_with(b"\x89PNG"), "{format:?}");
+            crate::data::cover::validate_remote(bytes).unwrap();
+            let decoded = image::load_from_memory(bytes).unwrap();
+            assert_eq!((decoded.width(), decoded.height()), (32, 48));
+        }
+    }
+}
+
+#[test]
+fn animated_gif_uses_only_the_first_frame_and_rejects_excess_dimensions() {
+    use crate::data::cover::source_cover;
+    let mut raw = Vec::new();
+    {
+        let mut encoder = image::codecs::gif::GifEncoder::new(&mut raw);
+        for color in [[255, 0, 0, 255], [0, 255, 0, 255]] {
+            let pixels = image::RgbaImage::from_pixel(4, 5, image::Rgba(color));
+            encoder.encode_frame(image::Frame::new(pixels)).unwrap();
+        }
+    }
+    for preview in [true, false] {
+        let still = source_cover(raw.clone(), preview).unwrap();
+        let pixels = image::load_from_memory(&still).unwrap().into_rgba8();
+        assert_eq!(pixels.get_pixel(0, 0).0, [255, 0, 0, 255]);
+    }
+    raw[6..8].copy_from_slice(&4097_u16.to_le_bytes());
+    assert!(source_cover(raw, true).is_err());
+    for invalid in [b"BM".as_slice(), b"GIF89a", b"<svg/>", b"<html>"] {
+        assert!(source_cover(invalid.to_vec(), true).is_err());
+    }
+}
+
+#[test]
 fn still_webp_is_decoded_for_browse_without_exposing_the_original_file() {
     let fixture = Fixture::new();
     let mut raw = Cursor::new(Vec::new());
