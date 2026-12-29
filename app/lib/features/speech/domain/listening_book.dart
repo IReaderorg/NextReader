@@ -5,8 +5,17 @@ import '../../translation/domain/saved_translation.dart';
 import 'listening_catalog.dart';
 import 'speech.dart';
 
-/// The player can move only between locally available chapters. Opening the
-/// player must not fetch data, reapply rules, or request a translation.
+typedef ChapterFetcher = Future<ChapterInfo?> Function(
+  int index,
+  ChapterInfo expected, {
+  required bool Function() active,
+  required bool Function() whilePresented,
+});
+
+/// The player can move between locally available chapters and, on explicit
+/// user selection, fetch an uncached linked chapter into local storage.
+/// Opening the player must not fetch data, reapply rules, or request a
+/// translation.
 final class ListeningBook {
   ListeningBook({
     required this.book,
@@ -20,6 +29,7 @@ final class ListeningBook {
     required this.read,
     required this.prepare,
     required this.register,
+    this.fetchChapter,
     Chapter? prepared,
     bool? readTranslatedAloud,
     this.saved,
@@ -73,6 +83,7 @@ final class ListeningBook {
   final Future<Chapter> Function(int index) read;
   final Future<String> Function(String text) prepare;
   final void Function(Narration, int index) register;
+  final ChapterFetcher? fetchChapter;
   late final Narration opened;
 
   bool get isTranslated => _active.readingTranslation;
@@ -289,6 +300,58 @@ final class ListeningBook {
       index < chapterCount &&
       row.available &&
       (!isTranslated || saved != null || index == this.index + _active.offset);
+
+  bool get canFetchRemote =>
+      fetchChapter != null && book.sourceId != null && !isTranslated;
+
+  /// Explicit chapter selection can also fetch uncached linked chapters.
+  bool canSelectLoaded(int index, ChapterInfo row) =>
+      index >= 0 &&
+      index < chapterCount &&
+      (canOpenLoaded(index, row) || (canFetchRemote && !row.available));
+
+  bool canSelect(int offset) {
+    final target = index + offset;
+    final row = heading(target);
+    return row != null && canSelectLoaded(target, row);
+  }
+
+  bool needsFetch(int offset) {
+    final target = index + offset;
+    final row = heading(target);
+    return row != null && !row.available && canFetchRemote;
+  }
+
+  /// Fetch an uncached linked chapter on explicit user navigation and update
+  /// the shared catalog once it is stored locally.
+  Future<bool> ensureAvailable(
+    int offset, {
+    required bool Function() active,
+    required bool Function() whilePresented,
+  }) async {
+    final target = index + offset;
+    if (!active() || target < 0 || target >= chapterCount) return false;
+    final row =
+        heading(target) ?? await catalog.headingAt(target, current: active);
+    if (!active() || row == null) return false;
+    if (row.available) return true;
+    final fetcher = fetchChapter;
+    if (fetcher == null || !canFetchRemote) return false;
+    final fresh = await fetcher(
+      target,
+      row,
+      active: active,
+      whilePresented: whilePresented,
+    );
+    if (!active() ||
+        fresh == null ||
+        !fresh.available ||
+        fresh.title != row.title) {
+      return false;
+    }
+    catalog.markAvailable(target, fresh);
+    return true;
+  }
 
   bool available(int offset) {
     final target = index + offset;

@@ -11,12 +11,15 @@ import '../../../design/reading_bottom_bar.dart' show readingTopBarShape;
 import '../../../design/theme.dart' show Space;
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
+import '../../downloads/download_services.dart' show DownloadScope;
 import '../../library/domain/library.dart';
 import '../../library/domain/notebook.dart' show TextHit, TextResults;
 import '../../library/presentation/chapter_drawer.dart';
 import '../../reader/domain/reader_options.dart';
 import '../../reader/display.dart';
 import '../../security/security_controller.dart';
+import '../../sources/domain/source.dart' show SourceFailure, SourceIssue;
+import '../../sources/source_labels.dart';
 import '../../statistics/reading_activity.dart';
 import '../../translation/translation.dart';
 import '../domain/listening_book.dart';
@@ -110,6 +113,11 @@ Future<void> showListeningPlayer(
     if (!context.mounted || !opening()) return;
   }
   final sessions = StatisticsScope.of(context);
+  final downloads = DownloadScope.maybeOf(context);
+  final canFetchRemote =
+      book.sourceId != null &&
+      downloads != null &&
+      identical(downloads.library, library);
   final source = ListeningBook(
     catalog: catalog,
     book: book,
@@ -130,6 +138,22 @@ Future<void> showListeningPlayer(
     prepare: (text) => applyReadingRules(bookId: book.id, text: text),
     register: (narration, index) =>
         sessions?.register(narration, (bookId: book.id, index: index)),
+    fetchChapter: !canFetchRemote
+        ? null
+        : (target, expected, {required active, required whilePresented}) async {
+            await downloads.readNow(
+              book.id,
+              target,
+              active,
+              whilePresented: whilePresented,
+              missing: SourceIssue.backupMissing,
+              expectedSourceId: book.sourceId,
+              expectedTitle: expected.title,
+              checkedHeading: expected,
+            );
+            if (!active()) return null;
+            return library.headingAt(book.id, target);
+          },
   );
   // A bilingual projection or unsaved preview may have no corresponding
   // single narration. Never reuse its offset in a different edition.
@@ -979,16 +1003,24 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   // compare-and-switch until it reports the accepted chapter.
   bool get _retarget => _jumpTarget != null && !_controls.active;
 
+  bool _canFetchJump(int target) =>
+      target != _controls.offset &&
+      widget.loadNextChapter != null &&
+      widget.book?.needsFetch(target) == true;
+
   bool _canSelect(int target) =>
       _latest != null &&
       !_streamFailed &&
       (!_busy || _retarget) &&
-      (_controls.canJump(target) || (_retarget && target == _controls.offset));
+      (_controls.canJump(target) ||
+          _canFetchJump(target) ||
+          (_retarget && target == _controls.offset));
 
   void _selectChapter(int target, {String? rejoinId}) {
     if (!_present || !_canSelect(target) || target == _jumpTarget) return;
     final permitted = _permission();
     if (!permitted()) return;
+    final route = ModalRoute.of(context);
     final initial = ++_jumpRevision;
     if (_retarget) {
       setState(() => _jumpTarget = target);
@@ -1040,14 +1072,38 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 server.offline ||
                 book != null &&
                     identical(speechServers.forBook(book.book.id), server);
+            bool fetchPresented() =>
+                unchanged() && authorized() && route?.isActive != false;
+            bool fetchActive() =>
+                fetchPresented() &&
+                route?.isCurrent != false &&
+                WidgetsBinding.instance.lifecycleState ==
+                    AppLifecycleState.resumed;
             // Check again after local loading, before the existing guarded
             // switch. Once accepted, let the new chapter bind its own queue.
             bool allowed() => identical(anchor, _controls.selected)
-                ? _present && unchanged() && authorized()
+                ? (_present || fetchActive()) && unchanged() && authorized()
                 : current();
             try {
+              if (book != null && book.needsFetch(next)) {
+                final ready = await book.ensureAvailable(
+                  next,
+                  active: fetchActive,
+                  whilePresented: fetchPresented,
+                );
+                if (!ready) {
+                  if (fetchActive()) throw PlaybackFailure.unavailable;
+                  if (request == _jumpRevision || _controls.active) return;
+                  continue;
+                }
+              }
               await _controls.jump(next, permitted: allowed);
             } catch (error) {
+              if (error is SourceFailure &&
+                  error.issue == SourceIssue.cancelled) {
+                if (request == _jumpRevision || _controls.active) return;
+                continue;
+              }
               if (unchanged()) {
                 final retryable =
                     error != PlaybackFailure.stale &&
@@ -1055,7 +1111,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                     error is! ArgumentError &&
                     error is! SynthesisFailure &&
                     error is! ListeningSaveFailure &&
-                    _controls.canJump(next) &&
+                    (error is! SourceFailure || error.issue.canRetry) &&
+                    (_controls.canJump(next) || _canFetchJump(next)) &&
                     authorized();
                 _failedJump = (
                   title: title,
@@ -1521,6 +1578,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _failure = (labels) => labels.speechPreference;
     } on SynthesisFailure catch (error) {
       _failure = error.issue.message;
+    } on SourceFailure catch (error) {
+      if (error.issue != SourceIssue.cancelled) {
+        _failure = error.issue.label;
+      }
     } on PlatformException {
       _failure = (labels) => labels.speechUnavailable;
     } on ArgumentError {
@@ -1754,7 +1815,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         return;
       }
       if (reviewed != null) {
-        if (!book.canOpenLoaded(index, reviewed)) return;
+        if (!book.canSelectLoaded(index, reviewed)) return;
         book.catalog.remember(index, reviewed);
       }
       final offset = index - book.index;
@@ -1785,7 +1846,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         !_fromReader &&
         book.index + target >= 0 &&
         book.index + target < book.chapterCount &&
-        !book.available(target);
+        !book.canSelect(target);
 
     VoidCallback? jump(int direction) {
       final target = chapterCursor + direction;
@@ -1913,9 +1974,9 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 window: window,
                 loadAll: window == null ? null : expandChapters,
                 canOpen: window == null
-                    ? (i) => book.available(i - book.index)
+                    ? (i) => book.canSelect(i - book.index)
                     : null,
-                canOpenLoaded: book.canOpenLoaded,
+                canOpenLoaded: book.canSelectLoaded,
                 onSelect: canPick ? pickChapter : null,
                 onSelectLoaded: window != null && canPick ? pickChapter : null,
               ),

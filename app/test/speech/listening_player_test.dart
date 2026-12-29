@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/chapter_body.dart';
 import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/sources/domain/source.dart'
+    show SourceFailure, SourceIssue;
 import 'package:omnira/features/speech/data/listening_store.dart';
 import 'package:omnira/features/speech/domain/listening_book.dart';
 import 'package:omnira/features/speech/domain/narration_sequence.dart';
@@ -389,6 +391,134 @@ void main() {
       expect(loads, [3]);
       expect(speech.starts, 0);
       expect(tester.widget<ChapterBody>(find.byType(ChapterBody)).text, 'DAY');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'chapter drawer fetches and opens uncached linked chapters and retries transient failures',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = ListeningPreferences(LocalListeningStore());
+      await prefs.load();
+      const linked = Book(
+        id: 7,
+        title: 'Online Novel',
+        author: '',
+        count: 3,
+        sourceId: 'org.omnira.demo',
+      );
+      final fetched = <int>[];
+      var failOnce = true;
+      final texts = <int, Chapter>{
+        0: (title: 'Cached One', text: 'Local opening'),
+      };
+      final source = ListeningBook(
+        book: linked,
+        index: 0,
+        chapters: const [
+          (
+            title: 'Cached One',
+            available: true,
+            bookmarked: false,
+            wasRead: false,
+            addedAt: 0,
+            uploadedAtMs: null,
+          ),
+          (
+            title: 'Remote Two',
+            available: false,
+            bookmarked: false,
+            wasRead: false,
+            addedAt: 0,
+            uploadedAtMs: null,
+          ),
+          (
+            title: 'Remote Three',
+            available: false,
+            bookmarked: false,
+            wasRead: false,
+            addedAt: 0,
+            uploadedAtMs: null,
+          ),
+        ],
+        original: texts[0]!,
+        displayed: texts[0]!,
+        translated: null,
+        showOriginal: true,
+        read: (index) async {
+          loads.add(index);
+          return texts[index]!;
+        },
+        prepare: (text) async => text,
+        register: (narration, index) => registered.add(index),
+        fetchChapter:
+            (
+              index,
+              expected, {
+              required active,
+              required whilePresented,
+            }) async {
+              fetched.add(index);
+              if (failOnce) {
+                failOnce = false;
+                throw const SourceFailure(SourceIssue.network);
+              }
+              texts[index] = (
+                title: expected.title,
+                text: 'Downloaded body for ${expected.title}',
+              );
+              return (
+                title: expected.title,
+                available: true,
+                bookmarked: expected.bookmarked,
+                wasRead: expected.wasRead,
+                addedAt: expected.addedAt,
+                uploadedAtMs: expected.uploadedAtMs,
+              );
+            },
+      );
+      // Automatic playback stays strictly local while drawer selection allows online chapters.
+      expect(source.available(1), isFalse);
+      expect(source.canSelect(1), isTrue);
+
+      final speech = TestSpeech(stream: Stream.value(const SpeechState()));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SpeechSheet(
+            chapter: source.opened,
+            book: source,
+            settings: ReadingPreferences(null),
+            repository: speech,
+            preferences: prefs,
+            loadNextChapter: source.load,
+            chapterAvailable: source.available,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Content'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remote Two'));
+      await tester.pumpAndSettle();
+
+      // First attempt fails with a retryable network error.
+      expect(fetched, [1]);
+      final labels = tester.element(find.byType(SpeechSheet)).l10n;
+      expect(find.text(labels.downloadNetwork), findsOneWidget);
+      expect(find.text(labels.retry), findsOneWidget);
+
+      await tester.tap(find.text(labels.retry));
+      await tester.pumpAndSettle();
+
+      expect(fetched, [1, 1]);
+      expect(loads, [1]);
+      expect(source.available(1), isTrue);
+      expect(
+        tester.widget<ChapterBody>(find.byType(ChapterBody)).text,
+        'Downloaded body for Remote Two',
+      );
       expect(tester.takeException(), isNull);
     },
   );
