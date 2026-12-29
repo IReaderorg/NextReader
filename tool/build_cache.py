@@ -140,7 +140,9 @@ def maintain(root):
             low = shutil.disk_usage(root).free < LOW_SPACE
             state = directory(root, ".local", "verification")
             stamp = state / (name + (".low-space" if low else ".daily"))
-            if plain(stamp) and 0 <= now - stamp.stat().st_mtime < (3600 if low else DAY):
+            # Windows can report a freshly closed file slightly ahead of the
+            # process clock. Larger jumps must not postpone cleanup indefinitely.
+            if plain(stamp) and -1 < now - stamp.stat().st_mtime < (3600 if low else DAY):
                 continue
             with reserve(root, [name]) as acquired:
                 if acquired:

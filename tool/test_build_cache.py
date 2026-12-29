@@ -117,6 +117,18 @@ class BuildCacheTest(unittest.TestCase):
         build_cache.maintain(self.root)
         self.idle.assert_called_once()
 
+    def test_cache_stamp_handles_subsecond_filesystem_skew_only(self):
+        now = int(time.time())
+        stamp = self.root / ".local/verification/flutter.daily"
+        self.write(stamp)
+        with patch("build_cache.time.time", return_value=now):
+            os.utime(stamp, (now + 0.25, now + 0.25))
+            build_cache.maintain(self.root)
+            self.idle.assert_not_called()
+            os.utime(stamp, (now + 60, now + 60))
+            build_cache.maintain(self.root)
+            self.idle.assert_called_once()
+
     def test_portable_commands_only_prune_before_real_builds(self):
         with (patch("verification.cli.ROOT", self.root), patch("dev.ROOT", self.root),
               patch("verification.cli.report_for", return_value={"status": "planned"}),
