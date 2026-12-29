@@ -21,7 +21,7 @@ For an independent crate, install the [published SDK](https://crates.io/crates/o
 with the same version as the source workspace.
 
 ```sh
-cargo add omnira_source_sdk@=0.1.1
+cargo add omnira_source_sdk@=0.1.2
 ```
 
 Keep the SDK version and Cargo lock together. With the [pinned toolchain](https://github.com/IReaderorg/Omnira-sources/blob/main/rust-toolchain.toml), WASM target
@@ -110,12 +110,25 @@ the existing wire types. Do not require an app checkout or repin to a local path
 - With `host.extractor_routing`, use [by_host](src/templates_extractor.rs)
   for an exact public HTTPS origin and an opaque key. A declared dependency
   constrains the candidate set. Primary origin wins, then dedicated extractor.
-  Equal ranks fail closed. A selected built-in uses
+  Without a negotiated menu, equally ranked entries cannot be auto-selected.
+  A selected built-in uses
   [playback::handoff](src/templates_playback.rs) with its movie, series or
   anime edition. A dedicated extractor can call `extractor::delegate` for
   another step, or `respond` for terminal links. Each online hop has
   its own review. The four-step limit, cancellation and the narrowest rights
   along the chain apply. Keep existing explicit ID references for older hosts.
+- For multiple eligible players on the same episode, negotiate
+  `host.extractor_choices` with `host.extractor_routing`. Pass stable groups
+  to `templates::extractor::discovered` with `Routing::negotiated()` and
+  current host time. Include `host.playback_editions` for separate editions.
+  Each selection has its own rights, expiry and installation. Keep direct
+  renditions and captions with their original group. Older clients can use
+  a single unambiguous handoff or an available direct track. Never silently
+  substitute an expired or different choice.
+- Use `templates::identity::Target` to match an exact public identifier,
+  part and edition. Cross-catalog translation requires an explicit mapping.
+  Parse a bounded public JSON object or array using `templates::embedded`
+  functions `document`, `assigned` and `at`. These helpers execute no script.
 - With `host.playback_context`, attach a [PlaybackContext](src/content/playback.rs)
   to a built-in provider at index time. A type preference, language tag,
   same-origin referrer after a successful lookup and a temporary approved
