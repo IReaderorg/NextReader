@@ -1,10 +1,16 @@
 # Omnira 1.0 release handoff
 
-**28 December 2026 · focused playback checks recorded · release approval pending**
+**29 December 2026 · implementation and integration underway · release approval pending**
 
-The [Omnira 1.0 cleanup and performance pass](docs/engineering/productivity-roadmap.md#cleanup-and-performance) and the subsequent draft repairs are integrated. Measurements and release approval remain open. Repair only existing sources. Do not create ports, activate drafts, sign, publish, distribute or push. Preserve [device isolation](AGENTS.md) and keep private opt-in configuration separate. Never contact production Supabase.
+The [cleanup and performance pass](docs/engineering/productivity-roadmap.md#cleanup-and-performance) and initial source repairs are integrated. Keep the prior release snapshots intact. Preserve [device isolation](AGENTS.md) and private opt-in configuration. Never contact production Supabase. No public index, upload, distribution or push.
 
-### Shared video work · focused checks only
+### Active source integration
+
+The app has local coding checkpoints for same-episode installed extractor choices (`217d36db`), separate extractor request context (`2f693b3c`) and illustrated chapter membership hints (`0730822a`). Source main includes the regional reader (`9496d4e8`), explicit season-zero selection (`a43f9e5e`), the inherited English packages (`bf563c80`, `bfdb5160`) and mixed Arabic and GMR player choices (`a8e130fd`). All are unverified. The public guest SDK pin stays at 0.1.1. See the [compatibility table](docs/engineering/source-compatibility.md) and the external source checkout’s `MIGRATIONS.md`.
+
+Finish merging the Cloudstream and Mihon queues and shared factories before starting checks. Keep unfinished ports inactive. At the combined freeze reconcile locks, then exercise exact compiled guests with the CLI first. Cover an episode with two eligible installations, direct siblings, partial failure, expiry, replacement and revocation. Use fresh isolated Omnira profiles for permitted movie and episode playback, captions and rendered chapter pages. Require advancing playback or visible pages before counting a source as working. Finish every platform and release gate on the final inputs. The v7 preview advanced on two Internet Archive fallback selections. That evidence does not cover VaPlayer, the newer v8 build or newly ported servers.
+
+### Earlier shared video work · focused checks only
 
 Engine `f74d4b4f`, player `2a1688ca` and Omnira-sources `b92cd429` are local. See [playback evidence](docs/engineering/progress.md#2026-12-28-utc-playback-and-extractor-integration) and the source checkout’s `MIGRATIONS.md`. The Windows web player showed advancing C3TV and ARD video, captions, adaptive quality and resume. Keep all 22 drafts inactive. CineStream v6 is still a preview. VaPlayer failed at HTTP 404 before a playlist on two films and a pilot. Require provider authorization and a playable film and episode before revisiting it. Verify the same compiled guests in a disposable profile and repeat the stock Chrome runner check with a fixed SDK. Device playback, signing and the remaining release gates stay open.
 
