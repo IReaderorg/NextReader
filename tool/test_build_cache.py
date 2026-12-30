@@ -211,4 +211,3 @@ class BuildCacheTest(unittest.TestCase):
         if os.name != "nt":
             self.skipTest("Windows-specific process check")
         self.assertIsInstance(build_cache._flutter_idle(), bool)
-
