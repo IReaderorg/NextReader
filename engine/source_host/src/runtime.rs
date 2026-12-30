@@ -32,7 +32,9 @@ mod projection;
 mod snapshot;
 pub use library_keys::illustrated_path;
 pub use omnira_source_sdk::content::{PlaybackContext, PlaybackExchange};
-pub use playback::PlaybackSession;
+pub use playback::{
+    PlaybackSession, STEP_LIMIT as PLAYBACK_STEP_LIMIT, step_handle as playback_step_handle,
+};
 pub use snapshot::PlaybackIndexSnapshot;
 mod variants;
 

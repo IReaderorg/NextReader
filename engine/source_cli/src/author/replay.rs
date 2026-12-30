@@ -7,7 +7,7 @@ mod operations;
 mod playback;
 
 use super::{Options, Result, manifest};
-use omnira_source_host::capabilities::{Negotiation, PLAYBACK_PROVIDERS};
+use omnira_source_host::capabilities::{Negotiation, PLAYBACK_PROVIDERS, PLAYBACK_STEPS};
 use omnira_source_host::http::{HttpTransport, RawHttpResponse, Url};
 use omnira_source_host::policy::NetworkPolicy;
 use omnira_source_host::protocol::{HostHttpResponse, HostWebViewRequest};
@@ -280,6 +280,17 @@ impl Sandbox {
                 .any(|c| c.id == PLAYBACK_PROVIDERS && c.version == 1)
         {
             return Err("playbackProvider requires a negotiated source.playback_providers v1");
+        }
+        if cases
+            .iter()
+            .any(|case| case.request.provider() && case.replies.len() > 2)
+            && !contract
+                .features
+                .enabled
+                .iter()
+                .any(|c| c.id == PLAYBACK_STEPS && c.version == 1)
+        {
+            return Err("multi-step provider replay requires negotiated host.playback_steps v1");
         }
         if cases.iter().any(|case| {
             // The separately reviewed provider fixture has one public origin

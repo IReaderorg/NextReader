@@ -7,7 +7,9 @@ use omnira_source_host::http::{Url, redirect_target};
 use omnira_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use omnira_source_host::protocol::{HostWebViewRequest, SourceRequest};
 use omnira_source_host::repository::is_valid_source_id;
-use omnira_source_host::runtime::{guest_code, playback_provider_title};
+use omnira_source_host::runtime::{
+    PLAYBACK_STEP_LIMIT, guest_code, playback_provider_title, playback_step_handle,
+};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};
 use std::path::Path;
@@ -501,7 +503,15 @@ fn provider(
             );
         }
     };
-    if replies.len() > 2
+    // The guest features are negotiated when the replay session opens. Only
+    // the explicit anonymous sequence can request a larger fixture budget.
+    let extended = replies.len() > 2;
+    let mut visited = BTreeSet::new();
+    if extended
+        && (!playback_step_handle(&request.work_key)
+            || temporary
+            || exchange.is_some()
+            || replies.len() > PLAYBACK_STEP_LIMIT as usize)
         || replies.iter().enumerate().any(|(i, reply)| {
             let post = exchange.is_some() && i == 1;
             let target_mismatch = exchange.as_ref().is_some_and(|(paths, allowed)| {
@@ -514,6 +524,7 @@ fn provider(
                         })
             });
             &reply.origin != origin
+                || extended && !visited.insert(reply.url.as_str())
                 || target_mismatch
                 || reply.method != if post { "POST" } else { "GET" }
                 || temporary && !approve_cookies
@@ -540,7 +551,7 @@ fn provider(
         return Err(if exchange.is_some() {
             "exchange fixtures require a reviewed bootstrap then POST on one origin with a synthetic original credential"
         } else {
-            "use at most two GET replies at the selected origin. Only a separately approved temporary jar can use setSession"
+            "use two GETs or fewer, or up to four distinct anonymous GETs for a negotiated steps handle on one origin. Only a separately approved temporary jar can use setSession"
         });
     }
     Ok(Command::Resolve(Resolution::Provider {

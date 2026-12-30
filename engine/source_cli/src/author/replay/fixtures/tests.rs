@@ -8,6 +8,41 @@ use serde_json::{Value, json};
 const URL: &str = "https://catalog.example.test/books?page=2";
 
 #[test]
+fn only_anonymous_step_handles_can_replay_four_distinct_requests() {
+    const BASE: &str = "https://catalog.example.test";
+    let accepted = |target: &str, paths: &[&str], session: bool| {
+        let mut row = json!({
+            "playbackProvider": "filmtest",
+            "request": {"op":"resolve", "version":1,
+                "work_key":format!("links.v1.builtin.filmtest.{target}")}
+        });
+        if session {
+            row["playbackContext"] = json!({"cookies":"temporary"});
+            row["approveCookies"] = json!(true);
+        }
+        let command = super::Command::parse(&row["request"]).expect("resolve request");
+        let replies = paths
+            .iter()
+            .map(|s| {
+                response(&json!({"url":format!("{BASE}/{s}"),"body":"[]"})).expect("synthetic page")
+            })
+            .collect();
+        super::provider(&row, command, &[BASE.into()], &replies).is_ok()
+    };
+    let pages = ["find", "article", "season", "episode", "extra"];
+    assert!(accepted("steps.series.1.3", &pages[..4], false));
+    assert!(!accepted("steps.series.1.3", &pages, false));
+    assert!(!accepted("series.1.3", &pages[..3], false));
+    assert!(!accepted("steps.series.1.3", &pages[..3], true));
+    assert!(!accepted(
+        "steps.series.1.3",
+        &["find", "article", "find"],
+        false
+    ));
+    assert!(accepted("series.1.3", &pages[..2], true));
+}
+
+#[test]
 fn playback_index_accepts_only_distinct_reviewed_service_slots() {
     use super::Command;
     let mut index = json!({"op":"resolve", "version":1, "role":"playback_index",

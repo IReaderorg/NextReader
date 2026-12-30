@@ -41,9 +41,12 @@ enum Resources {
     Provider(Option<Mutex<Vec<String>>>),
 }
 
-pub(super) const STEP_LIMIT: u32 = 4;
+/// Maximum distinct anonymous GETs in a negotiated playback sequence.
+pub const STEP_LIMIT: u32 = 4;
 
-pub(super) fn step_handle(handle: &str) -> bool {
+/// Identifies the step form of an already validated provider selection.
+/// The caller must also negotiate host.playback_steps before using it.
+pub fn step_handle(handle: &str) -> bool {
     // The caller already validated the provider key. Treat an old opaque
     // selection as opaque unless the guest opted into the feature.
     handle
