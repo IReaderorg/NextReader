@@ -4,10 +4,11 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import release
@@ -38,21 +39,90 @@ class Release(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.check_tag(tag, "version: 1.2.3+5")
 
-    def test_windows_archive_includes_runtime_and_excludes_build_files(self):
-        for path in ("omnira.exe", "omnira_engine.dll", "flutter_windows.dll", "data/app.so",
-                     "THIRD_PARTY_NOTICES.txt", "lib.lib", "app.pdb", "private.jks"):
+    def _windows_runtime(self):
+        runtime = {
+            "omnira.exe", "omnira_engine.dll", "flutter_windows.dll", "data/app.so",
+            "THIRD_PARTY_NOTICES.txt", "data/icudtl.dat", "WebView2Loader.dll",
+            "flutter_inappwebview_windows_plugin.dll", "local_auth_windows_plugin.dll",
+            "url_launcher_windows_plugin.dll", "data/flutter_assets/NOTICES.Z",
+            "data/flutter_assets/AssetManifest.bin", "data/flutter_assets/FontManifest.json",
+            "data/flutter_assets/NativeAssetsManifest.json", "data/flutter_assets/assets/mark.png",
+        }
+        for path in runtime | {"lib.lib", "app.pdb", "private.jks"}:
             target = self.root / path
-            target.parent.mkdir(exist_ok=True)
+            target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b"test")
+        return runtime
+
+    def test_windows_archive_includes_runtime_and_excludes_build_files(self):
+        runtime = self._windows_runtime()
         archive = self.root / "app.zip"
         release.windows(self.root, archive)
         with ZipFile(archive) as bundle:
-            self.assertEqual(set(bundle.namelist()), {
-                "omnira.exe", "omnira_engine.dll", "flutter_windows.dll", "data/app.so",
-                "THIRD_PARTY_NOTICES.txt", "LICENSE", "NOTICE.md"})
+            self.assertEqual(set(bundle.namelist()), runtime | {"LICENSE", "NOTICE.md"})
+            self.assertIsNone(bundle.testzip())
         (self.root / "data/app.so").unlink()
         with self.assertRaises(ValueError):
             release.windows(self.root, self.root / "broken.zip")
+
+    def test_windows_rejects_unusable_runtime(self):
+        self._windows_runtime()
+        archive = self.root / "app.zip"
+        for name in ("data/icudtl.dat", "WebView2Loader.dll",
+                     "data/flutter_assets/NativeAssetsManifest.json", "omnira_engine.dll"):
+            with self.subTest(name=name):
+                path = self.root / name
+                path.write_bytes(b"")
+                with self.assertRaises(ValueError):
+                    release.windows(self.root, archive)
+                self.assertFalse(archive.exists())
+                path.write_bytes(b"test")
+
+    def test_windows_refuses_private_data_and_linked_inputs(self):
+        self._windows_runtime()
+        archive = self.root / "app.zip"
+        for name in ("vault.dpapi", "library.sqlite3-wal", "snapshot.DB", "credentials.json",
+                     "cache.sqlite-shm", "reader.pfx", "demo.wasm", "omni.log",
+                     "TEST_ASSETS/demo", "verification/test.json", "fixtures/novel.txt",
+                     "source.dll", "hidden.exe", "nested.pdb", "app.windows-x64.symbols"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir=self.root / "data") as tmp:
+                path = Path(tmp) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"private")
+                with self.assertRaises(ValueError):
+                    release.windows(self.root, archive)
+                self.assertFalse(archive.exists())
+        # Link creation is privileged on some Windows hosts. Exercise the
+        # file metadata the OS returns without following any link.
+        original = Path.lstat
+        for target, nlink, flags in (("app.so", 2, 0), ("data", 1, stat.FILE_ATTRIBUTE_REPARSE_POINT)):
+            def linked(path):
+                info = original(path)
+                if path.name == target:
+                    return Mock(st_mode=info.st_mode, st_nlink=nlink, st_size=info.st_size,
+                                st_file_attributes=flags)
+                return info
+            with self.subTest(target=target), patch.object(Path, "lstat", linked):
+                with self.assertRaises(ValueError):
+                    release.windows(self.root, archive)
+                self.assertFalse(archive.exists())
+        with patch.object(Path, "home", return_value=self.root):
+            (self.root / "data/app.so").write_bytes(str(self.root).encode("utf-16le"))
+            with self.assertRaises(ValueError):
+                release.windows(self.root, archive)
+        self.assertFalse(archive.exists())
+
+    def test_windows_never_leaves_or_replaces_partial_release(self):
+        self._windows_runtime()
+        archive = self.root / "app.zip"
+        with patch.object(ZipFile, "write", side_effect=OSError("simulated write error")):
+            with self.assertRaises(OSError):
+                release.windows(self.root, archive)
+        self.assertFalse(archive.exists())
+        archive.write_bytes(b"prior")
+        with self.assertRaises(FileExistsError):
+            release.windows(self.root, archive)
+        self.assertEqual(archive.read_bytes(), b"prior")
 
     def test_android_requires_all_credentials_before_invoking_build_tools(self):
         with patch.dict("os.environ", {}, clear=True):

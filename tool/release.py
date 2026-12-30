@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -110,23 +111,84 @@ def release_tag(ref, requested, manifest):
     return tag
 
 
-def windows(folder, archive):
-    required = {"omnira.exe", "flutter_windows.dll", "omnira_engine.dll",
-                "data/app.so", "THIRD_PARTY_NOTICES.txt"}
-    files = {path.name: path for path in folder.iterdir()
-             if path.is_file() and (path.name in required or path.suffix == ".dll"
-                                    or path.name == "native_assets.json")}
-    files.update({path.relative_to(folder).as_posix(): path
-                  for path in (folder / "data").rglob("*") if path.is_file()})
-    if not required.issubset(files):
-        raise ValueError(f"Missing Windows runtime files: {required - files.keys()}")
-    files.update({name: ROOT / name for name in ("LICENSE", "NOTICE.md")})
-    with ZipFile(archive, "x", ZIP_DEFLATED) as bundle:
-        for name, path in sorted(files.items()):
-            if (path.suffix.lower() in {".pdb", ".lib", ".jks", ".keystore", ".pfx", ".pem", ".db"}
-                    or {"fixtures", "integration_test", "playground"}.intersection(Path(name).parts)):
+_WINDOWS_RUNTIME = {
+    "omnira.exe", "flutter_windows.dll", "omnira_engine.dll", "THIRD_PARTY_NOTICES.txt",
+    "WebView2Loader.dll", "flutter_inappwebview_windows_plugin.dll",
+    "url_launcher_windows_plugin.dll", "local_auth_windows_plugin.dll",
+    "data/app.so", "data/icudtl.dat", "data/flutter_assets/NOTICES.Z",
+    "data/flutter_assets/NativeAssetsManifest.json", "data/flutter_assets/FontManifest.json",
+    "data/flutter_assets/AssetManifest.bin",
+}
+
+
+def _windows_files(folder):
+    # Inspect a directory before walking it. On Windows a junction can point
+    # outside the bundle even when is_symlink() is false.
+    def inspect(path):
+        info = path.lstat()
+        if (stat.S_ISLNK(info.st_mode) or
+                getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError("Linked Windows release input")
+        return info
+
+    pending = [folder]
+    files = {}
+    while pending:
+        directory = pending.pop()
+        if not stat.S_ISDIR(inspect(directory).st_mode):
+            raise ValueError("Invalid Windows runtime directory")
+        for path in directory.iterdir():
+            if (directory == folder and path.name not in _WINDOWS_RUNTIME
+                    and path.name not in {"data", "native_assets.json"} and path.suffix != ".dll"):
+                continue
+            info = inspect(path)
+            name = path.relative_to(folder).as_posix()
+            leaf = path.name.casefold()
+            if (leaf.startswith(".") or "\\" in leaf or ":" in leaf or leaf.endswith((" ", "."))
+                    or leaf in {"tests", "test", "integration_test", "playground", "debug",
+                                "vault.json", "credentials.json", "cookies.txt", "key.properties"}
+                    or re.search(r"(?:^|[._-])(?:verification|fixtures?|test[_-]?(?:assets|data))(?:$|[._-])", leaf)
+                    or re.search(r"\.(?:pdb|symbols|lib|jks|keystore|pfx|pem|key|p12|dpapi|dmp|log|env|"
+                                 r"wasm(?:\.gz)?|(?:db|sqlite3?)(?:-wal|-shm|-journal)?)$", leaf)
+                    or (directory != folder and path.suffix.lower() in {".exe", ".dll"})):
                 raise ValueError("Unexpected development or private file in Windows assets")
-            bundle.write(path, name)
+            if stat.S_ISDIR(info.st_mode) and (directory != folder or name == "data"):
+                pending.append(path)
+            elif (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                  or (name in _WINDOWS_RUNTIME and not info.st_size)):
+                raise ValueError("Invalid Windows runtime file")
+            else:
+                files[name] = path
+    if not _WINDOWS_RUNTIME.issubset(files):
+        raise ValueError(f"Missing Windows runtime files: {_WINDOWS_RUNTIME - files.keys()}")
+    for name in ("LICENSE", "NOTICE.md"):
+        path = ROOT / name
+        info = inspect(path)
+        if not stat.S_ISREG(info.st_mode) or not info.st_size:
+            raise ValueError("Invalid release notice")
+        files[name] = path
+    return files
+
+
+def windows(folder, archive):
+    from cli_package import _publish, check_binary_paths
+
+    if os.path.lexists(archive):
+        raise FileExistsError("Choose a fresh Windows archive")
+    files = _windows_files(folder)
+    with tempfile.TemporaryDirectory(dir=archive.parent) as temp:
+        staged = Path(temp) / archive.name
+        with ZipFile(staged, "x", ZIP_DEFLATED) as bundle:
+            for name, path in sorted(files.items()):
+                bundle.write(path, name)
+        with ZipFile(staged) as bundle:
+            if sorted(bundle.namelist()) != sorted(files) or bundle.testzip() is not None:
+                raise ValueError("Invalid Windows release archive")
+            for name, path in files.items():
+                if path.suffix.lower() in {".dll", ".exe", ".so"}:
+                    with bundle.open(name) as stream:
+                        check_binary_paths(stream, (Path.home(),))
+        _publish(staged, archive)
 
 
 def digest(path):
