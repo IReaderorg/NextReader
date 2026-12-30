@@ -7,7 +7,7 @@ mod progress;
 mod provider;
 mod snapshot;
 mod storage;
-pub(super) use storage::has_links;
+pub(super) use storage::{before_book_restore, has_links};
 mod sync;
 pub(super) use manifest::{import_manifest, sync_manifest};
 pub use progress::{review_progress, send_progress};

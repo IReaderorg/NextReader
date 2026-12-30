@@ -139,8 +139,21 @@ fn protected_tracking_migration_recovers_siblings_and_never_resurrects_sign_out(
     let server = TestServer::start();
     let addr = server.addr();
     let path = server.data_dir().join("vault.json");
+    // Only an existing local book can own the migrated tracker binding.
+    // The second legacy row points at an absent book and must stay private.
+    let book = rpc_ok(
+        addr,
+        "save_book",
+        json!({
+            "title":"A Winter Passage","author":"A. River",
+            "chapters":[{"title":"Departure","text":"The river froze."}]
+        }),
+    );
+    let id = book["id"].as_u64().expect("saved book");
+    let missing = id + 1;
     let legacy = json!({"provider":"aniList","token":"private-tracker-test-000001","id":"8","name":"Reader","books":[
-        {"book":9,"id":"11","title":"A Winter Passage","total":10,"auto":true,"reading":{"chapter":2,"status":"reading","score":6}}
+        {"book":id,"id":"11","title":"A Winter Passage","total":10,"auto":true,"reading":{"chapter":2,"status":"reading","score":6}},
+        {"book":missing,"id":"12","title":"Absent title","total":10,"auto":true,"reading":{"chapter":1,"status":"reading","score":4}}
     ]});
     let old = json!({"omnira_lock":{"pin":"keep"},"omnira_tracking":{
         "omnira.tracking.v1.aniList":legacy.to_string(),
@@ -159,9 +172,13 @@ fn protected_tracking_migration_recovers_siblings_and_never_resurrects_sign_out(
         .expect("json")
     };
     assert_eq!(file(), old);
-    let accounts = rpc_ok(addr, "tracking_accounts", json!({"bookId":9}));
+    let accounts = rpc_ok(addr, "tracking_accounts", json!({"bookId":id}));
     assert_eq!(accounts[0]["connected"], true);
     assert_eq!(accounts[0]["link"]["title"]["title"], "A Winter Passage");
+    let orphan = rpc_ok(addr, "tracking_accounts", json!({"bookId":missing}));
+    assert_eq!(orphan[0]["connected"], true);
+    assert!(orphan[0]["link"].is_null());
+    assert!(!orphan.to_string().contains("Absent title"));
     assert_eq!(accounts[2]["unreadable"], true);
     assert!(!accounts.to_string().contains("private-tracker-test"));
     assert_eq!(

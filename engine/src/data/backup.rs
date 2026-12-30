@@ -1866,6 +1866,9 @@ fn merge(
         annotations += marks.len();
         report.unavailable += chapters.iter().filter(|c| !c.available).count() as u32;
         if apply {
+            if report.added == 1 {
+                super::tracking::before_book_restore(conn)?;
+            }
             let id =
                 insert(conn, &book, &chapters, &marks, &backup.collections).map_err(db_error)?;
             if let Some(metadata) = book.imported_details()? {

@@ -8,6 +8,7 @@ use crate::{
 };
 use TrackIssue::{Busy, Stale, Storage};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::collections::{HashMap, HashSet};
 use zeroize::Zeroizing;
 
 fn library(db: &str) -> Result<SqliteLibrary> {
@@ -22,7 +23,7 @@ pub(super) struct Row {
     retry_import: bool,
 }
 
-pub(super) fn read_in(conn: &Connection, tracker: Tracker) -> Result<Row> {
+fn read_sealed(conn: &Connection, tracker: Tracker) -> Result<Row> {
     let value = conn
         .query_row(
             "SELECT revision, CASE WHEN sealed IS NULL THEN NULL
@@ -63,6 +64,50 @@ pub(super) fn read_in(conn: &Connection, tracker: Tracker) -> Result<Row> {
     })
 }
 
+fn book_ids(state: &Snapshot) -> Result<String> {
+    serde_json::to_string(&state.linked_ids().collect::<Vec<_>>()).map_err(|_| Storage)
+}
+
+fn missing_books(conn: &Connection, state: &Snapshot) -> Result<HashSet<u32>> {
+    if state.linked_ids().next().is_none() {
+        return Ok(HashSet::new());
+    }
+    conn.prepare_cached(
+        "SELECT wanted.value FROM json_each(?1) wanted WHERE NOT EXISTS
+             (SELECT 1 FROM books WHERE books.id=wanted.value)",
+    )
+    .map_err(|_| Storage)?
+    .query_map([book_ids(state)?], |r| r.get::<_, u32>(0))
+    .map_err(|_| Storage)?
+    .collect::<rusqlite::Result<HashSet<_>>>()
+    .map_err(|_| Storage)
+}
+
+// Older sealed snapshots may have been migrated before absent links were
+// separated. Persist the first observed absence under the same revision and
+// reservation checks as a manifest update. No title or ID guessing on retry.
+pub(super) fn read_in(conn: &Connection, tracker: Tracker) -> Result<Row> {
+    let mut row = read_sealed(conn, tracker)?;
+    let Ok(Some(state)) = &mut row.snapshot else {
+        return Ok(row);
+    };
+    let missing = missing_books(conn, state)?;
+    if !missing.is_empty() {
+        state.detach(&missing);
+        let tx = conn
+            .is_autocommit()
+            .then(|| conn.unchecked_transaction())
+            .transpose()
+            .map_err(|_| Storage)?;
+        append_manifest(conn, state, &row.revision)?;
+        row.revision = revision(conn, tracker)?;
+        if let Some(tx) = tx {
+            tx.commit().map_err(|_| Storage)?;
+        }
+    }
+    Ok(row)
+}
+
 /// The caller owns the transaction covering the entire manifest. A pending
 /// interactive operation keeps its reservation and wins over an import.
 pub(super) fn append_manifest(conn: &Connection, state: &Snapshot, expected: &str) -> Result<()> {
@@ -84,9 +129,67 @@ pub(super) fn append_manifest(conn: &Connection, state: &Snapshot, expected: &st
     if changed != 1 {
         return Err(Stale);
     }
-    let saved = read_in(conn, state.provider)?;
+    let saved = read_sealed(conn, state.provider)?;
     if saved.revision != next || saved.snapshot?.as_ref() != Some(state) {
         return Err(Storage);
+    }
+    Ok(())
+}
+
+// The platform vault may arrive after one or more imports. Remember the last
+// eligible original book key once in the profile-only import ledger. SQLite
+// assigns strictly greater AUTOINCREMENT IDs to all subsequent additions.
+// Neither the archive nor a tracker-supplied number can move this boundary.
+const LEGACY_BOOK_KEYS: &str = "tracking.legacyBookKeys.v1";
+
+fn last_legacy_book(conn: &Connection) -> Result<Option<u32>> {
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT CASE WHEN octet_length(original_key) BETWEEN 1 AND 10 THEN original_key END
+         FROM feature_imports WHERE name=?1 LIMIT 2",
+        )
+        .map_err(|_| Storage)?;
+    let mut rows = stmt.query([LEGACY_BOOK_KEYS]).map_err(|_| Storage)?;
+    let Some(row) = rows.next().map_err(|_| Storage)? else {
+        return Ok(None);
+    };
+    let key: String = row.get(0).map_err(|_| Storage)?;
+    let id: u32 = key.parse().map_err(|_| Storage)?;
+    if key != id.to_string() || rows.next().map_err(|_| Storage)?.is_some() {
+        return Err(Storage);
+    }
+    Ok(Some(id))
+}
+
+/// Called once per restore that actually allocates books, in the same write
+/// transaction. A preview, a duplicate or a rolled-back import owns no IDs.
+pub(in crate::data) fn before_book_restore(conn: &Connection) -> Result<(), String> {
+    if conn.is_autocommit() {
+        return Err("profile.storage".into());
+    }
+    if last_legacy_book(conn)
+        .map_err(|_| "profile.storage")?
+        .is_none()
+    {
+        let last: u32 = conn
+            .query_row("SELECT coalesce(max(id),0) FROM books", [], |r| r.get(0))
+            .map_err(|_| "profile.storage")?;
+        conn.execute(
+            "INSERT INTO feature_imports(name,original_key) VALUES(?1,?2)",
+            params![LEGACY_BOOK_KEYS, last],
+        )
+        .map_err(|_| "profile.storage")?;
+    }
+    for tracker in Tracker::ALL {
+        // read_in seals absent bindings as held. A pending vault retry has
+        // no ciphertext yet and will instead use the original book limit.
+        let row = read_in(conn, tracker).map_err(|err| match err {
+            Busy | Stale => "profile.busy",
+            _ => "profile.storage",
+        })?;
+        if !row.retry_import && row.snapshot.is_err() {
+            return Err("profile.storage".into());
+        }
     }
     Ok(())
 }
@@ -96,7 +199,7 @@ pub(super) fn append_manifest(conn: &Connection, state: &Snapshot, expected: &st
 pub(in crate::data) fn has_links(conn: &Connection) -> std::result::Result<bool, String> {
     credentials::require_unlocked(conn).map_err(|_| "tracking.storage")?;
     for tracker in Tracker::ALL {
-        let account = read_in(conn, tracker)
+        let account = read_sealed(conn, tracker)
             .and_then(|row| row.snapshot)
             .map_err(TrackIssue::public)?;
         if account.is_some_and(|snapshot| snapshot.count() != 0) {
@@ -131,6 +234,29 @@ pub(super) fn scan<T>(
     Ok(results)
 }
 
+// The legacy vault has only local numbers. Keep the observed editions in
+// memory until commit, without putting digests in the private wire format.
+type Editions = HashMap<u32, (Vec<u8>, i64)>;
+
+fn editions(conn: &Connection, state: &Snapshot) -> Result<Editions> {
+    conn.prepare_cached(
+        "SELECT b.id, CASE WHEN octet_length(b.digest)=32 THEN b.digest END, b.link_revision
+         FROM json_each(?1) wanted JOIN books b ON b.id=wanted.value",
+    )
+    .map_err(|_| Storage)?
+    .query_map([book_ids(state)?], |row| {
+        Ok((row.get(0)?, (row.get(1)?, row.get(2)?)))
+    })
+    .map_err(|_| Storage)?
+    .collect::<rusqlite::Result<Editions>>()
+    .map_err(|_| Storage)
+}
+
+enum Approval<'a> {
+    Automatic(u32, &'a str),
+    Import(&'a Editions),
+}
+
 pub(super) struct Operation<'a> {
     db: &'a str,
     tracker: Tracker,
@@ -140,12 +266,35 @@ pub(super) struct Operation<'a> {
 
 impl<'a> Operation<'a> {
     pub fn begin(db: &'a str, tracker: Tracker, expected: Option<&str>) -> Result<(Self, Row)> {
+        Self::reserve(db, tracker, expected, None).map(|(op, row, _)| (op, row))
+    }
+
+    fn reserve(
+        db: &'a str,
+        tracker: Tracker,
+        expected: Option<&str>,
+        incoming: Option<&Snapshot>,
+    ) -> Result<(Self, Row, Editions)> {
         let mut library = library(db)?;
         let conn = library.connection();
         credentials::require_unlocked(conn).map_err(|_| Storage)?;
+        // Finish any private legacy repair before taking the reservation it
+        // must respect. Recheck the observed revision under the write lock.
+        let row = read_in(conn, tracker)?;
+        let mut observed = match incoming {
+            Some(state) if row.revision.is_empty() || row.retry_import => editions(conn, state)?,
+            _ => Editions::new(),
+        };
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| Storage)?;
+        // An approved restore can commit between observing editions and
+        // reserving the provider. Read the boundary under the writer lock.
+        if !observed.is_empty()
+            && let Some(last) = last_legacy_book(&tx)?
+        {
+            observed.retain(|&id, _| id <= last);
+        }
         let owner = tx
             .query_row(
                 "INSERT INTO tracker_operations(provider,owner,deadline)
@@ -158,8 +307,9 @@ impl<'a> Operation<'a> {
             .optional()
             .map_err(|_| Storage)?
             .ok_or(Busy)?;
+        credentials::require_unlocked(&tx).map_err(|_| Storage)?;
         let revision = revision(&tx, tracker)?;
-        if expected.is_some_and(|id| id != revision) {
+        if row.revision != revision || expected.is_some_and(|id| id != revision) {
             return Err(Stale);
         }
         tx.commit().map_err(|_| Storage)?;
@@ -169,11 +319,7 @@ impl<'a> Operation<'a> {
             owner,
             revision,
         };
-        let row = read_in(conn, tracker)?;
-        if row.revision != operation.revision {
-            return Err(Stale);
-        }
-        Ok((operation, row))
+        Ok((operation, row, observed))
     }
 
     pub(super) fn check(&self, conn: &Connection) -> Result<()> {
@@ -204,14 +350,15 @@ impl<'a> Operation<'a> {
         book: u32,
         key: &str,
     ) -> Result<()> {
-        self.write(Some(state), false, Some((book, key))).map(drop)
+        self.write(Some(state), false, Some(Approval::Automatic(book, key)))
+            .map(drop)
     }
 
     fn write(
         &self,
         state: Option<&Snapshot>,
         unreadable: bool,
-        automatic: Option<(u32, &str)>,
+        approval: Option<Approval<'_>>,
     ) -> Result<String> {
         let mut library = library(self.db)?;
         let conn = library.connection();
@@ -233,7 +380,7 @@ impl<'a> Operation<'a> {
             "INSERT INTO tracker_accounts(provider,revision,sealed,unreadable) VALUES(?1,?2,?3,?4)
              ON CONFLICT(provider) DO UPDATE SET revision=excluded.revision,sealed=excluded.sealed,unreadable=excluded.unreadable",
             params![self.tracker.key(),next,sealed,unreadable]).map_err(|_|Storage)?;
-        let saved = read_in(&tx, self.tracker)?;
+        let saved = read_sealed(&tx, self.tracker)?;
         if saved.revision != next
             || saved.retry_import != unreadable
             || (!unreadable && saved.snapshot?.as_ref() != state)
@@ -243,11 +390,20 @@ impl<'a> Operation<'a> {
         // The provider reservation does not exclude an edition change or a
         // local progress edit while sealing the account. Bind consent to the
         // book in the same transaction that makes the grant durable.
-        if let Some((book, key)) = automatic {
+        if let Some(approval) = approval {
             credentials::require_unlocked(&tx).map_err(|_| Storage)?;
-            let current = super::sync::send_book_in(&tx, book)?;
-            if current.review_key.as_deref() != Some(key) {
-                return Err(Stale);
+            match approval {
+                Approval::Automatic(book, key) => {
+                    let current = super::sync::send_book_in(&tx, book)?;
+                    if current.review_key.as_deref() != Some(key) {
+                        return Err(Stale);
+                    }
+                }
+                Approval::Import(observed) => {
+                    if editions(&tx, state.ok_or(Stale)?)? != *observed {
+                        return Err(Stale);
+                    }
+                }
             }
         }
         tx.commit().map_err(|_| Storage)?;
@@ -279,20 +435,26 @@ impl Drop for Operation<'_> {
 
 pub(super) fn import(db: &str, tracker: Tracker, legacy: String) -> Result<bool> {
     let legacy = Zeroizing::new(legacy);
-    let (operation, row) = Operation::begin(db, tracker, None)?;
+    let incoming = Snapshot::decode_legacy(tracker, &legacy);
+    let (operation, row, observed) = Operation::reserve(db, tracker, None, incoming.as_ref().ok())?;
     if !row.revision.is_empty() && !row.retry_import {
         return Ok(match row.snapshot {
             Ok(None) => true,
-            Ok(Some(saved)) => Snapshot::decode(tracker, &legacy).is_ok_and(|value| value == saved),
+            Ok(Some(saved)) => incoming.is_ok_and(|value| saved.matches_legacy(value)),
             Err(_) => false,
         });
     }
-    let Ok(state) = Snapshot::decode(tracker, &legacy) else {
+    let Ok(mut state) = incoming else {
         if !row.retry_import {
             operation.write(None, true, None)?;
         }
         return Ok(false);
     };
-    operation.save(Some(&state))?;
+    let missing = state
+        .linked_ids()
+        .filter(|id| !observed.contains_key(id))
+        .collect();
+    state.detach(&missing);
+    operation.write(Some(&state), false, Some(Approval::Import(&observed)))?;
     Ok(true)
 }

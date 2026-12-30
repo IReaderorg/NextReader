@@ -622,6 +622,9 @@ pub(super) fn merge_legacy(
     // DDL and all records share the same writer reservation.
     let (report, additions) = plan(txn, backup).map_err(db_error)?;
     if apply && !additions.is_empty() {
+        if report.added != 0 {
+            super::tracking::before_book_restore(txn)?;
+        }
         txn.execute_batch(LEGACY_SCHEMA).map_err(db_error)?;
         let mut source = txn.prepare(INSERT_SOURCE_BOOK).map_err(db_error)?;
         let total = additions.iter().map(|b| b.chapters.len() as u64).sum();

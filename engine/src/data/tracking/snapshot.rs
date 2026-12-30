@@ -1,5 +1,7 @@
-//! The v1 envelope keeps the former per-provider vault payload intact. It
-//! authenticates the provider and revision separately via the device codec.
+//! The device codec authenticates the provider and revision. Keep the v1
+//! payload for active links. An absent book uses `held` instead of `book`,
+//! retaining the whole record without growing a near-limit snapshot. Older
+//! strict readers reject this private extension rather than activating it.
 use super::{Result, http, provider};
 use crate::domain::tracking::{Reading, TrackIssue, Tracker, TrackerTitle, TrackingLink};
 use serde::{Deserialize, Serialize};
@@ -30,7 +32,10 @@ impl Drop for Snapshot {
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Binding {
-    book: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    book: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held: Option<u32>,
     pub id: String,
     title: String,
     total: i32,
@@ -89,33 +94,52 @@ impl Snapshot {
         self.books.len() as i32
     }
 
+    pub fn detach(&mut self, missing: &HashSet<u32>) {
+        for row in &mut self.books {
+            if row.book.is_some_and(|id| missing.contains(&id)) {
+                row.held = row.book.take();
+            }
+        }
+    }
+
+    pub fn matches_legacy(&self, mut candidate: Self) -> bool {
+        // A retry compares the exact saved payload, never the set of book
+        // numbers currently in use. A later insertion cannot claim a grant.
+        for (stored, incoming) in self.books.iter().zip(&mut candidate.books) {
+            if stored.held.is_some() {
+                incoming.held = incoming.book.take();
+            }
+        }
+        self == &candidate
+    }
+
     pub fn linked_ids(&self) -> impl Iterator<Item = u32> + '_ {
-        self.books.iter().map(|binding| binding.book)
+        self.books.iter().filter_map(|binding| binding.book)
     }
 
     pub fn links(&self) -> impl Iterator<Item = (u32, TrackingLink)> + '_ {
         self.books
             .iter()
-            .map(|binding| (binding.book, binding.link()))
+            .filter_map(|binding| Some((binding.book?, binding.link())))
     }
 
     pub fn link(&self, id: u32) -> Option<TrackingLink> {
         self.books
             .iter()
-            .find(|row| row.book == id)
+            .find(|row| row.book == Some(id))
             .map(Binding::link)
     }
 
     pub fn shares_title(&self, book: u32, title_id: &str) -> bool {
         self.books
             .iter()
-            .any(|row| row.book != book && row.id == title_id)
+            .any(|row| row.book.is_some_and(|id| id != book) && row.id == title_id)
     }
 
     pub fn binding(&mut self, id: u32) -> Result<&mut Binding> {
         self.books
             .iter_mut()
-            .find(|row| row.book == id)
+            .find(|row| row.book == Some(id))
             .ok_or(TrackIssue::Stale)
     }
 
@@ -124,7 +148,8 @@ impl Snapshot {
             return Err(TrackIssue::Storage);
         }
         self.books.push(Binding {
-            book,
+            book: Some(book),
+            held: None,
             id: title.id,
             title: title.title,
             total: title.chapters,
@@ -138,10 +163,18 @@ impl Snapshot {
         let index = self
             .books
             .iter()
-            .position(|row| row.book == id)
+            .position(|row| row.book == Some(id))
             .ok_or(TrackIssue::Stale)?;
         self.books.swap_remove(index);
         Ok(())
+    }
+
+    pub fn decode_legacy(tracker: Tracker, raw: &str) -> Result<Self> {
+        let state = Self::decode(tracker, raw)?;
+        if state.books.iter().any(|row| row.held.is_some()) {
+            return Err(TrackIssue::Storage);
+        }
+        Ok(state)
     }
 
     pub fn decode(tracker: Tracker, raw: &str) -> Result<Self> {
@@ -166,8 +199,14 @@ impl Snapshot {
         }
         let mut seen = HashSet::with_capacity(state.books.len());
         for row in &mut state.books {
-            if row.book == 0
-                || !seen.insert(row.book)
+            // An explicit new link may use a number retained by an inert row.
+            // It has its own provider lookup, reading and automatic consent.
+            let valid = match (row.book, row.held) {
+                (Some(id), None) => id != 0 && seen.insert(id),
+                (None, Some(id)) => id != 0,
+                _ => false,
+            };
+            if !valid
                 || !provider::valid_id(&row.id)
                 || !(0..=1_000_000).contains(&row.total)
                 || row.reading.is_some_and(|r| !r.valid(tracker))
