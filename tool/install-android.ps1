@@ -128,7 +128,7 @@ try {
     # prevents a concurrent build from replacing it between those two steps.
     $reader = [IO.File]::OpenRead((Resolve-Path -LiteralPath $apk).Path)
     try {
-        & "$PSScriptRoot/check-android-package.ps1" -Apk $apk -Probe:([bool]$ProbeId)
+        & "$PSScriptRoot/check-android-package.ps1" -Apk $apk -Probe:([bool]$ProbeId) -DebugBuild:(!$ProbeId -and $ProbeMode -eq 'debug')
         adb -s $Device install --no-streaming -r -t $apk
         if ($LASTEXITCODE) { throw 'Android install failed. No uninstall was attempted.' }
     } finally {

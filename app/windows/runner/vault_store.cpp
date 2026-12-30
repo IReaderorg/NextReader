@@ -203,7 +203,11 @@ fs::path VaultStore::DefaultFile() {
   if (SUCCEEDED(result) && local) folder = local;
   CoTaskMemFree(local);
   if (folder.empty()) return {};
+#ifdef _DEBUG
+  return folder / L"dev.omnira" / L"Omnira Debug" / L"vault.dpapi";
+#else
   return folder / L"dev.omnira" / L"Omnira" / L"vault.dpapi";
+#endif
 }
 
 VaultStore::VaultStore(fs::path file) : file_(std::move(file)) {}

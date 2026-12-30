@@ -99,6 +99,10 @@ android {
                     else -> ".probe"
                 }
                 manifestPlaceholders["readerLabel"] = "Omnira tests"
+            } else if (!renderProbe && !startupProbe) {
+                // Keep debug installs side-by-side with production dev.omnira.app.
+                applicationIdSuffix = ".debug"
+                manifestPlaceholders["readerLabel"] = "Omnira Debug"
             }
         }
         release {

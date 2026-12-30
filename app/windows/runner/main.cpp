@@ -36,7 +36,12 @@ static int RunOmnira() {
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"Omnira", origin, size)) {
+#ifdef _DEBUG
+  constexpr wchar_t kWindowTitle[] = L"Omnira Debug";
+#else
+  constexpr wchar_t kWindowTitle[] = L"Omnira";
+#endif
+  if (!window.Create(kWindowTitle, origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

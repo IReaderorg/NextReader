@@ -344,8 +344,8 @@ try {
         android {
             if (!$Device) { throw 'Choose a device with flutter devices, then pass -Device <id>.' }
             & "$PSScriptRoot/install-android.ps1" -Device $Device -CommunityDefaults:$useCommunityDefaults
-            Invoke-ReaderTool adb @('-s',$Device,'shell','am','start','-W','-n','dev.omnira.app/.MainActivity')
-            Invoke-ReaderTool flutter @('attach','-d',$Device,'--app-id','dev.omnira.app')
+            Invoke-ReaderTool adb @('-s',$Device,'shell','am','start','-W','-n','dev.omnira.app.debug/dev.omnira.app.MainActivity')
+            Invoke-ReaderTool flutter @('attach','-d',$Device,'--app-id','dev.omnira.app.debug')
         }
         test { Invoke-ReaderTool flutter @('test','--no-pub','--concurrency=1','--reporter','expanded',$TestPath) }
         native {

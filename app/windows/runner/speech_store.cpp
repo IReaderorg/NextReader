@@ -175,7 +175,11 @@ fs::path SpeechStore::LocalFile() {
   if (SUCCEEDED(result)) folder = local;
   CoTaskMemFree(local);
   if (folder.empty()) return {};
+#ifdef _DEBUG
+  return folder / L"dev.omnira" / L"Omnira Debug" / L"narration.v1";
+#else
   return folder / L"dev.omnira" / L"Omnira" / L"narration.v1";
+#endif
 }
 
 SpeechStore::SpeechStore(fs::path file) : file_(std::move(file)) {

@@ -90,13 +90,25 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "dev.omnira" "\0"
+#ifdef _DEBUG
+            VALUE "FileDescription", "Omnira Debug" "\0"
+#else
             VALUE "FileDescription", "Omnira" "\0"
+#endif
             VALUE "FileVersion", VERSION_AS_STRING "\0"
+#ifdef _DEBUG
+            VALUE "InternalName", "Omnira Debug" "\0"
+#else
             VALUE "InternalName", "Omnira" "\0"
+#endif
             VALUE "LegalCopyright", "Copyright (C) 2026 dev.omnira. All rights reserved." "\0"
             VALUE "OriginalFilename", "omnira.exe" "\0"
             // path_provider uses CompanyName and ProductName for existing libraries.
+#ifdef _DEBUG
+            VALUE "ProductName", "Omnira Debug" "\0"
+#else
             VALUE "ProductName", "Omnira" "\0"
+#endif
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

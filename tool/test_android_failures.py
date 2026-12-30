@@ -81,6 +81,14 @@ class AndroidLauncher(unittest.TestCase):
                 env["ANDROID_HOME"] = sdk
                 self.assertIn(b"Cannot read APK identity", inspect())
 
+            for conflict in (["-DebugBuild", "-Arm64Release"], ["-DebugBuild", "-Probe"]):
+                result = subprocess.run(
+                    [SHELL, "-NoProfile", "-NonInteractive", "-File",
+                     ROOT / "tool/check-android-package.ps1", "-Apk", apk, *conflict],
+                    env=env, capture_output=True, timeout=30)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"Select only one valid probe identity", result.stderr)
+
     def test_only_the_shell_launched_synthetic_activity_can_light_the_display(self):
         source = ROOT / "app" / "android" / "app" / "src"
         android = "{http://schemas.android.com/apk/res/android}"

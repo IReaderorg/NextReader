@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)] [string] $Apk,
+    [switch] $DebugBuild,
     [switch] $Probe,
     [switch] $Startup,
     [switch] $Arm64Release,
@@ -12,6 +13,7 @@ $ErrorActionPreference = 'Stop'
 # Inspect the actual artifact immediately before installation. Flutter reuses
 # app-debug.apk for the reader, the integration listener and standalone tests.
 if (($Arm64Release -and $ReleaseAbi) -or
+    ($DebugBuild -and ($Arm64Release -or $ReleaseAbi -or $Probe -or $Startup -or $Worker)) -or
     (($Arm64Release -or $ReleaseAbi) -and ($Probe -or $Startup -or $Worker)) -or
     ($Probe -and $Startup) -or ($Worker -and ($Probe -or $Startup)) -or
     ($Worker -and $ProbeId -cnotmatch '^[a-f0-9]{32}$') -or (!$Worker -and $ProbeId)) {
@@ -22,6 +24,7 @@ $expected = if ($Worker -eq 'download') { 'dev.omnira.app.probe.jobs' }
     elseif ($Worker -eq 'speech') { 'dev.omnira.app.probe.voice' }
     elseif ($Startup) { 'dev.omnira.app.probe.startup' }
     elseif ($Probe) { 'dev.omnira.app.probe' }
+    elseif ($DebugBuild) { 'dev.omnira.app.debug' }
     else { 'dev.omnira.app' }
 # Inspecting an APK needs build-tools only. Use adb as an optional SDK hint.
 $roots = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT)
@@ -48,6 +51,9 @@ if ($LASTEXITCODE) { throw 'Cannot read APK identity. Nothing installed.' }
 $packageLine = @($badging | Where-Object { $_ -match '^package: ' })
 if ($packageLine.Count -ne 1 -or $packageLine[0] -cnotmatch "^package: name='([^']+)'" -or $Matches[1] -cne $expected) {
     throw "Expected $expected. Refusing to install a different APK."
+}
+if ($DebugBuild -and $badging -cnotcontains 'application-debuggable') {
+    throw 'Expected a debuggable APK for dev.omnira.app.debug.'
 }
 if ($releaseTarget) {
     if ($badging -contains 'application-debuggable' -or
