@@ -47,7 +47,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final first = find.byKey(const ValueKey(1));
+    // The resume header and the grid can both show the same book.
+    Finder gridTile(int id) => find.byWidgetPredicate(
+      (widget) => widget is ShelfTile && widget.key == ValueKey(id),
+      skipOffstage: false,
+    );
+    final first = gridTile(1);
     final position = Scrollable.of(tester.element(first)).position;
     final start = tester.getRect(first);
     final stride = start.height + Space.shelfRow;
@@ -65,7 +70,7 @@ void main() {
         }
         for (var column = 0; column < columns; column++) {
           final item = row * columns + column + 1;
-          final tile = find.byKey(ValueKey(item), skipOffstage: false);
+          final tile = gridTile(item);
           expect(tester.getTopLeft(tile).dy, closeTo(top, .001));
         }
       }
@@ -126,7 +131,7 @@ void main() {
       await moving;
       await tester.pump();
       checkVisible();
-      await tester.tap(find.byKey(const ValueKey(18)).hitTestable());
+      await tester.tap(gridTile(18).hitTestable());
       expect(opened, 18);
     }
 
@@ -134,7 +139,7 @@ void main() {
     await tester.pump();
     checkVisible();
     final target = 15 * columns + 1;
-    await tester.tap(find.byKey(ValueKey(target)).hitTestable());
+    await tester.tap(gridTile(target).hitTestable());
     expect(opened, target);
   }
 
