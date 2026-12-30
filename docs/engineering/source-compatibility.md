@@ -4,6 +4,14 @@ The [source platform plan](universal-sources.md) keeps these modules as compatib
 
 These checks use existing compiled Rust guests. The application ships no modules or repository locations. Run the tests on controlled inputs before interpreting a successful manifest check as broader compatibility.
 
+## SDK 0.1.3
+
+Source revision [f6f553d3](https://github.com/IReaderorg/Omnira-sources/commit/f6f553d3c914cfad383f380a38cb99d03cc78586) carries the 1,721 version corrections identified by the initial catalog comparison. All 1,761 identities remain in the same repository. The main index contains 424 entries including both declared extractor dependencies. English, Asia and world indexes contain 451, 441 and 445 entries. A new preflight checks dependency placement and ranges alongside the existing 500-entry cap.
+
+The local locked workspace passed 3,737 native tests, strict WASM Clippy and 109 tooling tests. The CLI replayed 740 cases on raw modules and again on optimized packages across 75 crates covering 99 release identities and 13 templates. The pre-review MangaDex denial ran separately on its historical bytes. The current guest requests origin review for the same input. Extractor validation compares the declared media types in order while keeping extractor-only entries out of browsing. Release artifacts and live behavior need separate evidence.
+
+The packaged Test Source v4 and FreeWebNovel v3 passed installation, saved-data upgrade from v3 and v2 respectively, offline reopen, rollback and artwork checks. Both historical ABI 1 guest pairs passed their separate host, upgrade and artwork checks. These comparisons preserve the original IDs.
+
 ## SDK 0.1.2
 
 [The published package](https://crates.io/crates/omnira_source_sdk/0.1.2) matches the reviewed archive from `47c7b064` (41 files, 62,584 bytes, SHA-256 `09b56b6aaa46d293a25dd6c5a975f914f69ca556f438c66694a7bf74e33d10dc`). Formatting, strict Clippy, WASM compilation, 39 SDK tests and Cargo package verification passed. Keep the SDK version independent of ABI 1 and guest versions.
@@ -30,7 +38,9 @@ The established ABI 1 novel contract is frozen. The source reference is `Omnira-
 
 Keep existing compiled guests runnable and existing Rust sources buildable without edits. Preserve `Source`, `protocol`, `export_source!`, struct literals, the original imports and wire formats, and novel listing, search, details, chapter and content behavior. Keep the factory optional, with independent overrides and delegation. Preserve source and item identity, grants, preferences, downloads and reading progress through upgrades and rollback.
 
-The host selects the ABI 1 namespace before linking. The original `nextreader_host` imports and `nextreader_*` exports remain a single family. New guests use `omnira_host` and `omnira_*` together. Never rewrite a compiled guest, alias a source ID or carry permissions between IDs. With the preserved original pair, run `OMNIRA_TEST_RELEASE=historical-1` and `historical-2` for the corresponding raw modules, same-ID upgrades and packaged icons. `current-only` runs the Omnira v3/v2 modules without a comparison. `current` upgrade checks require genuine Omnira v1 originals.
+The host selects the ABI 1 namespace before linking. The original `nextreader_host` imports and `nextreader_*` exports remain a single family. New guests use `omnira_host` and `omnira_*` together. Never rewrite a compiled guest, alias a source ID or carry permissions between IDs. With the preserved original pair, run `OMNIRA_TEST_RELEASE=historical-1` and `historical-2` for the corresponding raw modules, same-ID upgrades and packaged icons.
+
+Use `OMNIRA_TEST_RELEASE=previous-to-current` for Test Source v3 → v4 and FreeWebNovel v2 → v3. Point `OMNIRA_ORIGINAL_WASM_DIR` at the prior raw modules, `OMNIRA_TEST_WASM_DIR` at their successors and `OMNIRA_TEST_REPO` at the packaged pair. The `previous` and `current` upgrade checks still require genuine Omnira v1 originals. The host's `current-only` mode runs the v4/v3 candidates without a baseline comparison.
 
 Add features through optional, versioned capabilities. Omission retains legacy behavior. A breaking change requires a separate major contract, migration guidance and continued ABI 1 support. Before accepting changes, exercise direct SDK builds and both compiled reference guests against old and new hosts, including offline reopen and rollback. Defer bulk migrations using provisional features until their compatibility checks pass.
 

@@ -1,6 +1,8 @@
 //! Run the same public host operations against two compiled ABI 1 modules.
 //! No fixture has a network fallback. Keep guest bytes and headers out of panics.
-use super::{BOOK, DETAILS, Pages, expect_challenge, expect_code, filter, verified_fixture};
+use super::{
+    BOOK, DETAILS, Pages, Release, expect_challenge, expect_code, filter, verified_fixture,
+};
 use omnira_source_host::{
     cookies::CookieJar,
     http::{HttpBroker, HttpTransport, RawHttpResponse},
@@ -190,12 +192,12 @@ impl<'a> Guest<'a> {
 struct Pair<'a>(Guest<'a>, Guest<'a>);
 
 impl<'a> Pair<'a> {
-    fn open(original: &'a [u8], candidate: &'a [u8], release: u32) -> (Self, String) {
+    fn open(original: &'a [u8], candidate: &'a [u8], release: Release) -> (Self, String) {
         let mut pair = Self(Guest::new(original), Guest::new(candidate));
         let manifest = pair.0.manifest();
         let replacement = pair.1.manifest();
         pair.compare_state(0);
-        super::expect_manifest(&manifest, &replacement, release);
+        release.expect_change(&manifest, &replacement);
         pair.ok(0, |h, w, c| h.listings(w, c));
         pair.ok(0, |h, w, c| h.filters(w, c));
         (pair, manifest.base_urls[0].clone())
@@ -211,7 +213,7 @@ impl<'a> Pair<'a> {
         let expected = action(&a.host, a.wasm, &mut a.ctx);
         let got = action(&b.host, b.wasm, &mut b.ctx);
         self.compare_state(calls);
-        assert!(expected == got, "v1 result or error changed");
+        assert!(expected == got, "baseline result or error changed");
         expected
     }
 
@@ -248,7 +250,7 @@ impl<'a> Pair<'a> {
     ) -> T {
         match self.compare(calls, action) {
             Ok(result) => result,
-            Err(_) => panic!("expected successful v1 operation"),
+            Err(_) => panic!("expected successful baseline operation"),
         }
     }
 
@@ -259,13 +261,13 @@ impl<'a> Pair<'a> {
         action: impl Fn(&WasmSourceHost, &[u8], &mut SourceContext) -> Result<T, String>,
     ) -> String {
         match self.compare(calls, action) {
-            Ok(_) => panic!("expected v1 error"),
+            Ok(_) => panic!("expected baseline error"),
             Err(error) => error,
         }
     }
 }
 
-pub(super) fn catalog(original: &[u8], candidate: &[u8], release: u32) {
+pub(super) fn catalog(original: &[u8], candidate: &[u8], release: Release) {
     let (mut pair, _) = Pair::open(original, candidate, release);
     let mut books = vec![];
     for listing in ["popular", "latest"] {
@@ -335,7 +337,7 @@ pub(super) fn catalog(original: &[u8], candidate: &[u8], release: u32) {
     );
 }
 
-pub(super) fn novels(original: &[u8], candidate: &[u8], release: u32) {
+pub(super) fn novels(original: &[u8], candidate: &[u8], release: Release) {
     let (mut pair, origin) = Pair::open(original, candidate, release);
     let korean = |h: &WasmSourceHost, w: &[u8], c: &mut SourceContext| {
         h.book_list(w, "latest", 1, filter("region", "Korean"), c)

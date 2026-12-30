@@ -1,8 +1,8 @@
-//! Both guests use ABI 1. Compare release 1 with release 1 unless the candidate
-//! is explicitly selected with OMNIRA_TEST_RELEASE=2 or current (3 and 2).
-//! historical-1 and historical-2 use the original NextReader pairs end to end.
-//! Every comparison requires same-identity v1 originals. Installation uses an
-//! empty origin policy and catalog execution uses the socket-free transport below.
+//! ABI 1 comparisons use same-ID v1 originals unless previous-to-current
+//! selects the exact Omnira v3/v2 pair for the v4/v3 upgrade. historical-1
+//! and historical-2 use NextReader identities end to end. The standalone
+//! current-only host check cannot substitute for an installation comparison.
+use super::versions::{self, selected_release};
 use super::{LinkedChapter, LinkedDetails, PathBuf, WasmSourceHost, api, read_module};
 use omnira_engine::data::wasm_sources::{WasmInstalledSource, WasmSourceSelection};
 use omnira_engine::domain::annotations::AnnotationDraft;
@@ -28,9 +28,9 @@ struct Guest {
 }
 
 const TEST: Guest = Guest {
-    id: "org.omnira.testsource",
+    id: versions::TEST_ID,
     origin: "https://testsource.omnira.dev",
-    file: "source_en_testsource.wasm",
+    file: versions::TEST_FILE,
     book: "/book/lanterns-of-the-salt-sea",
     first: [
         "/chapter/lanterns-of-the-salt-sea/1",
@@ -39,20 +39,20 @@ const TEST: Guest = Guest {
     count: 5,
 };
 const HTML: Guest = Guest {
-    id: "org.omnira.en.freewebnovel",
+    id: versions::HTML_ID,
     origin: "https://freewebnovel.com",
-    file: "source_en_freewebnovel.wasm",
+    file: versions::HTML_FILE,
     book: "/novel/7",
     first: ["/chapter/1", "/chapter/2"],
     count: 2,
 };
 const HISTORICAL_TEST: Guest = Guest {
-    id: "org.nextreader.testsource",
+    id: versions::OLD_TEST_ID,
     origin: "https://testsource.nextreader.dev",
     ..TEST
 };
 const HISTORICAL_HTML: Guest = Guest {
-    id: "org.nextreader.en.freewebnovel",
+    id: versions::OLD_HTML_ID,
     ..HTML
 };
 
@@ -201,21 +201,21 @@ const OFFLINE: &str = "Sample offline chapter.";
 const SETTING: &str = "upgrade-test-order";
 
 fn exercise(guest: Guest, other: Guest) {
-    let historical = |release| {
-        if guest.file == TEST.file {
-            (HISTORICAL_TEST, HISTORICAL_HTML, release)
-        } else {
-            (HISTORICAL_HTML, HISTORICAL_TEST, release)
-        }
+    let selection = std::env::var_os("OMNIRA_TEST_RELEASE");
+    let select = |file| {
+        selected_release(selection.as_deref(), file)
+        .expect("expected OMNIRA_TEST_RELEASE unset, 2, previous, current, previous-to-current, historical-1 or historical-2")
     };
-    let (guest, other, release) = match std::env::var("OMNIRA_TEST_RELEASE").as_deref() {
-        Err(std::env::VarError::NotPresent) => (guest, other, 1),
-        Ok("2") => (guest, other, 2),
-        Ok("current") => (guest, other, if guest.file == TEST.file { 3 } else { 2 }),
-        Ok("historical-1") => historical(1),
-        Ok("historical-2") => historical(2),
-        _ => panic!("expected OMNIRA_TEST_RELEASE unset, 2, current, historical-1 or historical-2"),
+    let release = select(guest.file);
+    let peer_release = select(other.file);
+    let (guest, other) = match release.id {
+        versions::OLD_TEST_ID => (HISTORICAL_TEST, HISTORICAL_HTML),
+        versions::OLD_HTML_ID => (HISTORICAL_HTML, HISTORICAL_TEST),
+        _ => (guest, other),
     };
+    assert_eq!((guest.id, other.id), (release.id, peer_release.id));
+    let baseline = release.baseline.expect("current-only cannot test upgrades");
+    let peer_baseline = peer_release.baseline.expect("pinned peer required");
     let original = load("OMNIRA_ORIGINAL_WASM_DIR", guest);
     let replacement = load("OMNIRA_TEST_WASM_DIR", guest);
     let peer_bytes = load("OMNIRA_ORIGINAL_WASM_DIR", other);
@@ -223,24 +223,10 @@ fn exercise(guest: Guest, other: Guest) {
         Arc::new(Documents),
         Arc::new(WebViewChallengeCache::default()),
     );
-    let manifest = inspect(&host, guest, &original, 1);
-    let peer_manifest = inspect(&host, other, &peer_bytes, 1);
-    let candidate = inspect(&host, guest, &replacement, release);
-    let mut expected_manifest = manifest.clone();
-    expected_manifest.version = release;
-    if release == 3 {
-        assert_eq!(manifest.id, TEST.id);
-        assert_eq!(
-            manifest.description,
-            "Offline-friendly dummy Rust WASM source for testing NextReader."
-        );
-        expected_manifest.description =
-            "Offline-friendly dummy Rust WASM source for testing Omnira.".into();
-    }
-    assert!(
-        candidate == expected_manifest,
-        "unexpected manifest or grant change"
-    );
+    let manifest = inspect(&host, guest, &original, baseline);
+    let peer_manifest = inspect(&host, other, &peer_bytes, peer_baseline);
+    let candidate = inspect(&host, guest, &replacement, release.version);
+    release.expect_change(&manifest, &candidate);
 
     let profile = tempfile::tempdir().expect("private library");
     let db = profile
@@ -370,10 +356,8 @@ fn exercise(guest: Guest, other: Guest) {
     verify(&dir, &before, &original);
     let current = install(&dir, &replacement, &candidate);
     let mut expected = before.clone();
-    expected.version = release;
-    if release == 3 {
-        expected.description = expected_manifest.description;
-    }
+    expected.version = release.version;
+    expected.description = candidate.description.clone();
     expected.sha256 = sha256_hex(&replacement);
     assert!(current == expected, "unexpected installed source change");
     verify(&dir, &current, &replacement);
@@ -416,7 +400,7 @@ fn exercise(guest: Guest, other: Guest) {
         assert!(fs::read(path).expect("unchanged registry") == registry);
         api::release_idle_library(db.clone());
     };
-    let rollback = if release == 1 {
+    let rollback = if release.version == 1 {
         let negative = profile.path().join("newer");
         let shadow = negative.to_string_lossy().into_owned();
         let (mut newer, _) = setup(&shadow, &replacement);
@@ -438,7 +422,7 @@ fn exercise(guest: Guest, other: Guest) {
         };
         let reviewed = api::wasm_source_rollback_candidate(dir.clone(), selection.clone())
             .expect("review rollback")
-            .expect("retained release 1");
+            .expect("retained pinned original");
         assert!(reviewed == before);
         let denied =
             api::wasm_source_rollback(dir.clone(), selection.clone(), reviewed.clone(), false)
@@ -446,7 +430,7 @@ fn exercise(guest: Guest, other: Guest) {
         assert_eq!(denied, "source.permission");
         verify(&dir, &current, &replacement);
         api::wasm_source_rollback(dir.clone(), selection, reviewed, true)
-            .expect("approved rollback to release 1")
+            .expect("approved rollback to pinned original")
     };
     assert!(rollback == before);
     api::release_idle_library(db.clone());

@@ -195,10 +195,13 @@ fn packaged_artwork_reopens_and_tracks_the_installed_module() {
     use omnira_source_host::repository::{WasmVerification, read_module};
     let (id, version) = match std::env::var("OMNIRA_TEST_RELEASE").as_deref() {
         Err(std::env::VarError::NotPresent) => (ID, 1),
-        Ok("2" | "current") => (ID, 2),
+        Ok("2" | "previous") => (ID, 2),
+        Ok("current" | "previous-to-current") => (ID, 3),
         Ok("historical-1") => ("org.nextreader.en.freewebnovel", 1),
         Ok("historical-2") => ("org.nextreader.en.freewebnovel", 2),
-        _ => panic!("expected OMNIRA_TEST_RELEASE unset, 2, current, historical-1 or historical-2"),
+        _ => panic!(
+            "expected OMNIRA_TEST_RELEASE unset, 2, previous, current, previous-to-current, historical-1 or historical-2"
+        ),
     };
     let root =
         PathBuf::from(std::env::var_os("OMNIRA_TEST_REPO").expect("private package directory"));

@@ -10,6 +10,8 @@ use std::path::PathBuf;
 
 #[path = "wasm_api/upgrade.rs"]
 mod upgrade;
+#[path = "../source_host/tests/external_modules/versions.rs"]
+mod versions;
 
 #[test]
 #[ignore = "requires an existing staged test-source repository in OMNIRA_TEST_REPO"]
@@ -21,7 +23,10 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
         "expected an absolute repository directory"
     );
     let index_path = repo.join("index.min.json");
-    let wasm_path = repo.join("wasm/org.omnira.testsource.wasm");
+    let selection = std::env::var_os("OMNIRA_TEST_RELEASE");
+    let expected = versions::selected_release(selection.as_deref(), versions::TEST_FILE)
+        .expect("select a known Test Source release");
+    let wasm_path = repo.join("wasm").join(format!("{}.wasm", expected.id));
 
     // 1. Validate the selected repository locally without fetching from a URL.
     let mut index_bytes = vec![];
@@ -38,8 +43,11 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
     let entry = parsed
         .sources
         .iter()
-        .find(|s| s.id == "org.omnira.testsource")
+        .find(|s| s.id == expected.id)
         .expect("testsource entry in index");
+    if selection.is_some() {
+        assert_eq!(entry.version, expected.version);
+    }
 
     // 2. Verify SHA-256 matches compiled .wasm and inspect inside zero-network wasmi sandbox.
     let wasm_bytes = read_module(&wasm_path).expect("required compiled guest");
@@ -75,7 +83,7 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
         entry.cover_origins.clone(),
     )
     .expect("install testsource");
-    assert_eq!(installed.id, "org.omnira.testsource");
+    assert_eq!(installed.id, expected.id);
     assert_eq!(
         api::wasm_list_sources(sources_dir.clone())
             .expect("list")
