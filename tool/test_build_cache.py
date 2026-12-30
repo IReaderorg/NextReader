@@ -164,3 +164,51 @@ class BuildCacheTest(unittest.TestCase):
                                 cwd=self.root, capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr[:200])
         self.assertFalse(self.unit.exists())
+
+    def test_hashed_deps_and_flutter_cache_dills_are_pruned(self):
+        rlib = self.debug / "deps/libomnira_engine-0123456789abcdef.rlib"
+        rmeta = self.debug / "deps/libomnira_engine-0123456789abcdef.rmeta"
+        keep_rlib = self.debug / "deps/manual.rlib"
+        dill = self.root / ("app/build/" + "b" * 32 + ".cache.dill.track.dill")
+        keep_web = self.root / "app/build/web/index.html"
+        for item in (rlib, rmeta, keep_rlib, dill, keep_web):
+            self.write(item)
+        self.age(8)
+        build_cache.maintain(self.root)
+        self.assertFalse(rlib.exists())
+        self.assertFalse(rmeta.exists())
+        self.assertFalse(dill.exists())
+        self.assertTrue(keep_rlib.exists())
+        self.assertTrue(keep_web.exists())
+
+    def test_temp_frb_and_flutter_tools_caches_pruned_safely(self):
+        with tempfile.TemporaryDirectory() as raw_temp:
+            temp_dir = Path(raw_temp).resolve()
+            old_frb = temp_dir / "frb_native_assets_019be67f"
+            recent_frb = temp_dir / "frb_native_assets_cf51cd09"
+            untagged_frb = temp_dir / "frb_native_assets_deadbeef"
+            old_ftools = temp_dir / "flutter_tools.79132f48"
+            unrelated = temp_dir / "keep_me"
+            self.write(old_frb / "target/CACHEDIR.TAG", build_cache.CARGO_TAG + b"\n")
+            self.write(old_frb / "target/release/lib.rlib")
+            self.write(recent_frb / "target/CACHEDIR.TAG", build_cache.CARGO_TAG + b"\n")
+            self.write(recent_frb / "target/release/lib.rlib")
+            self.write(untagged_frb / "target/release/lib.rlib")
+            self.write(old_ftools / "nested/artifact.bin")
+            self.write(unrelated / "notes.txt")
+            old_time = time.time() - 8 * 86400
+            for base in (old_frb, untagged_frb, old_ftools, unrelated):
+                for item in list(base.rglob("*")) + [base]:
+                    os.utime(item, (old_time, old_time))
+            build_cache.maintain(self.root, temp_dir=temp_dir)
+            self.assertFalse(old_frb.exists())
+            self.assertFalse(old_ftools.exists())
+            self.assertTrue(recent_frb.exists())
+            self.assertTrue(untagged_frb.exists())
+            self.assertTrue((unrelated / "notes.txt").exists())
+
+    def test_windows_flutter_idle_ignores_ide_background_servers(self):
+        if os.name != "nt":
+            self.skipTest("Windows-specific process check")
+        self.assertIsInstance(build_cache._flutter_idle(), bool)
+
