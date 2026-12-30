@@ -283,19 +283,27 @@ pub fn is_cacheable_response(resp: &HostHttpResponse) -> bool {
 
 /// Detects Cloudflare / DDoS-Guard interstitials so they are never mistakenly cached.
 pub fn is_challenge_interstitial(resp: &HostHttpResponse) -> bool {
-    let has_cf_header = resp.headers.iter().any(|(k, v)| {
+    challenge(resp.status, resp.headers.iter(), &resp.body)
+}
+
+pub(crate) fn challenge<'a>(
+    status: u16,
+    mut headers: impl Iterator<Item = (&'a String, &'a String)>,
+    body: &str,
+) -> bool {
+    let has_cf_header = headers.any(|(k, v)| {
         k.eq_ignore_ascii_case("cf-mitigated") && v.to_ascii_lowercase().contains("challenge")
     });
     if has_cf_header {
         return true;
     }
-    if matches!(resp.status, 403 | 503) {
-        return resp.body.contains("challenges.cloudflare.com")
-            || resp.body.contains("Just a moment")
-            || resp.body.contains("cf-turnstile");
+    if matches!(status, 403 | 503) {
+        return body.contains("challenges.cloudflare.com")
+            || body.contains("Just a moment")
+            || body.contains("cf-turnstile");
     }
-    resp.body.contains("challenges.cloudflare.com/turnstile")
-        || resp.body.contains("<title>Just a moment...</title>")
+    body.contains("challenges.cloudflare.com/turnstile")
+        || body.contains("<title>Just a moment...</title>")
 }
 
 pub fn normalize_cache_url(raw: &str) -> String {

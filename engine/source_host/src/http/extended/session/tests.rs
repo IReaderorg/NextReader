@@ -154,6 +154,7 @@ impl Offline {
             started: Instant::now(),
             cancelled: &AtomicBool::new(false),
             requests: &mut requests,
+            read_retries: &mut 0,
         };
         let response = exec.dispatch(wire.to_string().as_bytes())?;
         serde_json::to_string(&response).map_err(|_| INVALID.into())

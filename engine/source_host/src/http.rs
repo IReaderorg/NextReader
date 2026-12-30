@@ -43,7 +43,9 @@ pub fn record_http_status(status: u16) {
 
 mod extended;
 mod request;
+mod retry;
 pub(crate) use request::REQUEST_DEFAULTS;
+pub(crate) use retry::{READ_RETRIES, ReadRetry};
 mod schedule;
 mod websocket;
 
@@ -696,7 +698,25 @@ impl<'a> HttpBroker<'a> {
     }
 
     pub fn execute(&mut self, req: &HostHttpRequest) -> Result<HostHttpResponse, String> {
+        self.execute_read(req, None)
+    }
+
+    pub(crate) fn execute_read(
+        &mut self,
+        req: &HostHttpRequest,
+        mut reader: Option<ReadRetry<'_>>,
+    ) -> Result<HostHttpResponse, String> {
         let mut current_method = req.method.to_ascii_uppercase();
+        // A redirect from a write must never turn a write into a retried read.
+        if !matches!(current_method.as_str(), "GET" | "HEAD")
+            || req.body.is_some()
+            || req
+                .headers
+                .keys()
+                .any(|name| name.eq_ignore_ascii_case("authorization"))
+        {
+            reader = None;
+        }
         if !matches!(current_method.as_str(), "GET" | "POST" | "PUT" | "HEAD")
             || req.headers.iter().any(|(name, value)| {
                 name.eq_ignore_ascii_case("upgrade")
@@ -752,14 +772,18 @@ impl<'a> HttpBroker<'a> {
                 out_headers.push(("Cookie".into(), cookie_hdr));
             }
 
-            let raw = self.transport.send_once(
-                &current_url,
-                &current_method,
-                &out_headers,
-                current_body.as_deref(),
-                self.timeout,
-                self.max_bytes,
-            )?;
+            let raw = if let Some(reader) = reader.as_mut() {
+                reader.send(self, &current_url, &current_method, &out_headers)?
+            } else {
+                self.transport.send_once(
+                    &current_url,
+                    &current_method,
+                    &out_headers,
+                    current_body.as_deref(),
+                    self.timeout,
+                    self.max_bytes,
+                )?
+            };
 
             if original_scope && req.use_cookies {
                 for (name, val) in &raw.headers {

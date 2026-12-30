@@ -1,7 +1,8 @@
 //! Negotiated ABI 1 HTTP operations. No response uses the legacy URL cache.
 //! Authorities and credentials live on a profile-scoped app handle only.
 use super::request::{CHUNK, Request};
-use super::schedule::{Schedule, pause, remaining};
+use super::retry::{self, Failure};
+use super::schedule::{Schedule, remaining};
 use super::{ControlledRequest, HttpTransport, RawHttpResponse};
 use crate::capabilities::Negotiation;
 use crate::cookies::CookieJar;
@@ -187,6 +188,7 @@ pub(crate) struct Execution<'a> {
     pub started: Instant,
     pub cancelled: &'a AtomicBool,
     pub requests: &'a mut u32,
+    pub read_retries: &'a mut u8,
 }
 
 struct Approved {
@@ -371,6 +373,31 @@ impl Execution<'_> {
             if session.is_none() {
                 self.confirm_access(&req, &url, &origin, &approved, &generation)?;
             }
+            if result.as_ref().is_ok_and(|response| {
+                response.body.len() > max_bytes || response.headers.len() > 96
+            }) {
+                return Err(LIMIT.into());
+            }
+            let failure = retry::failure(&result)?;
+            if let Failure::Limited(seconds) = failure {
+                permit.cooldown(seconds);
+                return Err(RATE_LIMITED.into());
+            }
+            drop(permit);
+            if matches!(failure, Failure::Transient)
+                && !req.write()
+                && session.is_none()
+                && *self.requests < self.limits.max_requests
+                && retry::wait(
+                    &mut retries,
+                    req.retries,
+                    self.read_retries,
+                    deadline,
+                    self.cancelled,
+                )?
+            {
+                continue;
+            }
             let mut response = match result {
                 Ok(response) => response,
                 Err(error)
@@ -389,23 +416,8 @@ impl Execution<'_> {
                 {
                     return Err(error);
                 }
-                Err(_) if retries < req.retries => {
-                    drop(permit);
-                    retries += 1;
-                    pause(backoff(retries), deadline, self.cancelled)?;
-                    continue;
-                }
                 Err(_) => return Err(UNAVAILABLE.into()),
             };
-            if response.body.len() > max_bytes || response.headers.len() > 96 {
-                return Err(LIMIT.into());
-            }
-            let retry_after = header(&response, "retry-after")?;
-            if response.status == 429 || (response.status == 503 && retry_after.is_some()) {
-                permit.cooldown(retry_after.and_then(|s| s.parse().ok()).unwrap_or(60));
-                return Err(RATE_LIMITED.into());
-            }
-            drop(permit);
             if matches!(response.status, 401 | 419)
                 && let Some(step) = session.as_deref()
             {
@@ -420,11 +432,6 @@ impl Execution<'_> {
                 401 | 407 => return Err(AUTH.into()),
                 403 => return Err(PERMISSION.into()),
                 451 => return Err("source.region".into()),
-                408 | 502..=504 if retries < req.retries => {
-                    retries += 1;
-                    pause(backoff(retries), deadline, self.cancelled)?;
-                    continue;
-                }
                 301 | 302 | 303 | 307 | 308 if req.cookies || req.bearer => return Err(AUTH.into()),
                 301 | 302 | 303 | 307 | 308 if req.redirects => {
                     if redirects.len()
@@ -488,10 +495,6 @@ pub(super) fn header<'a>(
         return Err(INVALID.into());
     }
     Ok(value)
-}
-
-fn backoff(attempt: u8) -> Duration {
-    Duration::from_millis(if attempt == 1 { 150 } else { 450 })
 }
 
 #[cfg(test)]
@@ -574,6 +577,7 @@ mod credential_return_cases {
                 started: Instant::now(),
                 cancelled: &AtomicBool::new(false),
                 requests: &mut requests,
+                read_retries: &mut 0,
             };
             let wire = serde_json::json!({
                 "op": "request", "version": 2,
@@ -705,6 +709,7 @@ mod credential_return_cases {
                 started: Instant::now(),
                 cancelled: &AtomicBool::new(false),
                 requests: &mut requests,
+                read_retries: &mut 0,
             };
             let result = execution.dispatch(wire.as_bytes());
             if when == Change::Unchanged {

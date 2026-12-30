@@ -632,6 +632,81 @@ impl WebViewFetcher for MockWebView {
 }
 
 #[test]
+fn foreground_reader_recovers_each_http_get_without_replaying_cached_reads() {
+    use omnira_source_host::http::{Access, HttpTransport, RawHttpResponse, Url};
+    use std::sync::atomic::AtomicUsize;
+    use std::time::Duration;
+
+    #[derive(Default)]
+    struct Reads(AtomicUsize);
+    impl Access for Reads {
+        fn foreground(&self) -> bool {
+            true
+        }
+    }
+    impl HttpTransport for Reads {
+        fn offline_replay(&self) -> bool {
+            true
+        }
+
+        fn send_once(
+            &self,
+            url: &Url,
+            method: &str,
+            _: &[(String, String)],
+            body: Option<&[u8]>,
+            _: Duration,
+            _: usize,
+        ) -> Result<RawHttpResponse, String> {
+            assert_eq!(method, "GET");
+            assert!(body.is_none());
+            let (status, text) = match (self.0.fetch_add(1, Ordering::Relaxed), url.path()) {
+                (0, "/book/starlight") => return Err("source.network".into()),
+                (1, "/book/starlight") => (200, "<h1 class='title'>Recovered</h1>"),
+                (2, "/book/starlight/chapters") => (502, ""),
+                (3, "/book/starlight/chapters") => (
+                    200,
+                    "<ul class='chapters'><li><a href='/chapter/1'>One</a></li></ul>",
+                ),
+                (4, "/chapter/1") => (503, ""),
+                (5, "/chapter/1") => (200, "<div id='chapter-body'><p>Saved text.</p></div>"),
+                _ => panic!("unexpected additional read"),
+            };
+            Ok(RawHttpResponse {
+                status,
+                headers: vec![("cache-control".into(), "public, max-age=300".into())],
+                body: text.as_bytes().to_vec(),
+            })
+        }
+    }
+
+    let wasm = load_fixture_wasm();
+    let reads = Arc::new(Reads::default());
+    let host = WasmSourceHost::new(reads.clone(), Arc::new(MockWebView))
+        .with_http_access(reads.clone())
+        .for_source("test.fixture.novel")
+        .expect("fixture");
+    let origin = "https://fixture.example.test";
+    let mut ctx = SourceContext::new(NetworkPolicy::strict(vec![origin.to_owned()]));
+    ctx.settings.insert("base_url".into(), origin.to_owned());
+    for _ in 0..2 {
+        let details = host
+            .book_details(&wasm, "/book/starlight", &mut ctx)
+            .expect("details");
+        assert_eq!(details.title, "Recovered");
+        let page = host
+            .chapters(&wasm, "/book/starlight", Some(1), &mut ctx)
+            .expect("chapters");
+        assert_eq!(page.chapters.len(), 1);
+        let content = host
+            .chapter_content(&wasm, "/chapter/1", &mut ctx)
+            .expect("chapter");
+        assert!(matches!(&content[0], ChapterPageContent::Text { text } if text == "Saved text."));
+    }
+    assert_eq!(reads.0.load(Ordering::Relaxed), 6);
+}
+
+#[test]
 fn executes_real_compiled_wasm_against_live_http_server() {
     let wasm = load_fixture_wasm();
     let server = LocalTestServer::start();

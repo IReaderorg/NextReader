@@ -151,6 +151,7 @@ impl Page {
         transport: &dyn HttpTransport,
         req: &HostHttpRequest,
         fields: &Fields,
+        retry: Option<crate::http::ReadRetry<'_>>,
     ) -> Result<HostHttpResponse, String> {
         ctx.check_alive(started)?;
         fields.validate_request(req)?;
@@ -169,7 +170,7 @@ impl Page {
             cancelled: Arc::clone(&ctx.cancelled),
             expires: OnceLock::new(),
         };
-        let mut response = ctx.fetch(req, &observed, started)?;
+        let mut response = ctx.broker(&observed, started).execute_read(req, retry)?;
         ctx.check_alive(started)?;
         let eligible = observed.expires.get().is_some()
             && response.final_url == req.url
@@ -398,7 +399,7 @@ mod tests {
         req.allow_redirects = false;
         let input = json!({"input":{"paths":[path]}}).to_string();
         let fields = Fields::parse(input.as_bytes(), 2)?;
-        page.read(ctx, Instant::now(), fixture, &req, &fields)
+        page.read(ctx, Instant::now(), fixture, &req, &fields, None)
     }
 
     #[test]

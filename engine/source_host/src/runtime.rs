@@ -284,19 +284,16 @@ pub struct SourceContext {
 }
 
 impl SourceContext {
-    fn fetch(
-        &mut self,
-        req: &HostHttpRequest,
-        transport: &dyn HttpTransport,
+    fn broker<'a>(
+        &'a mut self,
+        transport: &'a dyn HttpTransport,
         started_at: Instant,
-    ) -> Result<omnira_source_sdk::protocol::HostHttpResponse, String> {
-        HttpBroker::new(transport, &self.policy, &mut self.cookies)
-            .with_limits(
-                self.limits.deadline.saturating_sub(started_at.elapsed()),
-                self.limits.max_response_bytes,
-                self.limits.max_redirects,
-            )
-            .execute(req)
+    ) -> HttpBroker<'a> {
+        HttpBroker::new(transport, &self.policy, &mut self.cookies).with_limits(
+            self.limits.deadline.saturating_sub(started_at.elapsed()),
+            self.limits.max_response_bytes,
+            self.limits.max_redirects,
+        )
     }
 
     fn check_alive(&self, started_at: Instant) -> Result<(), String> {
@@ -400,6 +397,7 @@ struct CallState<'a> {
     html: HtmlTable,
     projection: Option<projection::Fields>,
     requests_made: u32,
+    read_retries: u8,
     started_at: Instant,
 }
 
@@ -546,6 +544,7 @@ pub struct WasmSourceHost {
     source_id: Option<Arc<str>>,
     index_page: Option<snapshot::Page>,
     library_keys: bool,
+    foreground_read: bool,
 }
 
 impl Default for WasmSourceHost {
@@ -572,6 +571,7 @@ impl WasmSourceHost {
             source_id: None,
             index_page: None,
             library_keys: false,
+            foreground_read: false,
         }
     }
 
@@ -1056,7 +1056,17 @@ impl WasmSourceHost {
             .and_then(|o| library_keys::guest(request, o));
         let request = guest.as_ref().unwrap_or(request);
         ctx.http_cache.start_read(request)?;
-        let bytes = self.invoke_active(module, digest, request, ctx, MAX_GUEST_PAYLOAD);
+        // Only active, installed reader commands get a fallback budget.
+        // Background downloads already have resumable, job-level recovery.
+        let mut active = self.clone();
+        active.foreground_read = matches!(
+            request,
+            SourceRequest::BookDetails { .. }
+                | SourceRequest::Chapters { .. }
+                | SourceRequest::ChapterContent { .. }
+        ) && self.source_id.is_some()
+            && self.access.as_deref().is_some_and(http::Access::foreground);
+        let bytes = active.invoke_active(module, digest, request, ctx, MAX_GUEST_PAYLOAD);
         ctx.http_cache.end_read();
         let mut response: SourceResponse =
             serde_json::from_slice(&bytes?).map_err(|_| INVALID_RESPONSE)?;
@@ -1677,6 +1687,11 @@ impl WasmSourceHost {
             html: HtmlTable::new(),
             projection: None,
             requests_made: 0,
+            read_retries: if self.foreground_read {
+                http::READ_RETRIES
+            } else {
+                0
+            },
             started_at,
         };
 
@@ -2026,6 +2041,7 @@ fn extended_request(state: &mut CallState<'_>, bytes: &[u8]) -> Result<http::Rep
         started: state.started_at,
         cancelled: &state.ctx.cancelled,
         requests: &mut state.requests_made,
+        read_retries: &mut state.read_retries,
     };
     execution.dispatch(bytes)
 }
@@ -2159,6 +2175,15 @@ fn register_host_imports(
                             ));
                         }
                         state.requests_made += 1;
+                        let cancelled = Arc::clone(&state.ctx.cancelled);
+                        let retry = state.host.foreground_read.then_some(http::ReadRetry {
+                            schedule: &state.host.schedule,
+                            cancelled: &cancelled,
+                            deadline: state.started_at + state.ctx.limits.deadline,
+                            requests: &mut state.requests_made,
+                            max_requests: state.ctx.limits.max_requests,
+                            budget: &mut state.read_retries,
+                        });
                         // Only reviewed, anonymous projected index requests
                         // can reuse a read. They still consume the page budget.
                         if let Some(page) = &state.host.index_page
@@ -2170,9 +2195,13 @@ fn register_host_imports(
                                 state.transport,
                                 &req,
                                 &fields,
+                                retry,
                             );
                         }
-                        let resp = state.ctx.fetch(&req, state.transport, state.started_at)?;
+                        let resp = state
+                            .ctx
+                            .broker(state.transport, state.started_at)
+                            .execute_read(&req, retry)?;
                         // A login or a redirect can rotate the cookie jar. A
                         // cached handshake must never stand in for signing in.
                         if !state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)? {
