@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 import zipfile
 from unittest.mock import patch
@@ -23,6 +24,15 @@ from verification.scopes import FEATURES
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class NativeAssetTargets(unittest.TestCase):
+    def test_flutter_test_hosts_are_declared_for_the_rust_hook(self):
+        with (ROOT / "engine/rust-toolchain.toml").open("rb") as file:
+            targets = tomllib.load(file)["toolchain"]["targets"]
+        for host in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"):
+            with self.subTest(host=host):
+                self.assertIn(host, targets)
 
 
 class Discovery(unittest.TestCase):
