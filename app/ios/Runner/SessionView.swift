@@ -174,15 +174,17 @@ final class SessionView: NSObject, FlutterPlatformView, WKNavigationDelegate, WK
       guard !publicCapture, !render || Self.requestedPage(page, approved: approved)
       else { return result(Self.invalid) }
       browser.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-        guard current() else { return result(Self.invalid) }
-        result(Self.applicable(cookies, to: page))
+        guard current(), let rows = Self.applicable(cookies, to: page) else { return result(Self.invalid) }
+        result(rows)
       }
     default: result(FlutterMethodNotImplemented)
     }
   }
 
-  static func applicable(_ cookies: [HTTPCookie], to page: URL) -> [[String: Any]] {
-    guard page.scheme == "https", let host = page.host?.lowercased() else { return [] }
+  // An empty store is valid for a rendered page. Reject an over-limit capture
+  // through the channel so Dart cannot submit the page with its cookies lost.
+  static func applicable(_ cookies: [HTTPCookie], to page: URL) -> [[String: Any]]? {
+    guard page.scheme == "https", let host = page.host?.lowercased() else { return nil }
     let path = URLComponents(url: page, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? ""
     let target = path.isEmpty ? "/" : path
     var rows = [[String: Any]]()
@@ -192,7 +194,7 @@ final class SessionView: NSObject, FlutterPlatformView, WKNavigationDelegate, WK
       guard (domain == host || domain == "." + host), scope.hasPrefix("/"),
             (target == scope || target.hasPrefix(scope.hasSuffix("/") ? scope : scope + "/")),
             cookie.expiresDate.map({ $0 > Date() }) ?? true else { continue }
-      if rows.count >= 128 || cookie.name.utf8.count + cookie.value.utf8.count > 8192 { return [] }
+      if rows.count >= 128 || cookie.name.utf8.count + cookie.value.utf8.count > 8192 { return nil }
       var row: [String: Any] = [
         "name": cookie.name, "value": cookie.value, "domain": domain,
         "path": scope, "secure": cookie.isSecure

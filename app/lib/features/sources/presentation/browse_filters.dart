@@ -55,6 +55,13 @@ class _BrowseFilterSheetState extends State<BrowseFilterSheet> {
     _offered = _choices();
   }
 
+  void _retryChoices() {
+    if (!mounted || !widget.authorized()) return;
+    setState(() {
+      _offered = _choices();
+    });
+  }
+
   Future<List<CatalogField>> _choices() async {
     final catalog = widget.catalog;
     if (catalog is! FilteredCatalog || !widget.authorized()) return const [];
@@ -182,12 +189,11 @@ class _BrowseFilterSheetState extends State<BrowseFilterSheet> {
                 SourceMessage(s.catalogChanged)
               else if (snapshot.hasError)
                 SourceRecovery(
+                  key: ObjectKey(_offered),
                   issue: SourceFailure.reason(snapshot.error),
                   source: widget.source,
                   registry: widget.registry,
-                  retry: () => setState(() {
-                    _offered = _choices();
-                  }),
+                  retry: _retryChoices,
                 )
               else if (fields.isNotEmpty) ...[
                 Text(s.catalogFilterHint),

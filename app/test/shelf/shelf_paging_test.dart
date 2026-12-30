@@ -29,6 +29,7 @@ class _ObservedShelf extends PreviewLibrary {
   int fullReads = 0;
   int queries = 0;
   int staleReads = 0;
+  int failedReads = 0;
   Completer<void>? holdPage;
   int? rejectCategory;
   List<List<int>> pages = [];
@@ -54,6 +55,10 @@ class _ObservedShelf extends PreviewLibrary {
   @override
   Future<List<Book>> shelfPage(List<int> ids) {
     pages.add(ids);
+    if (failedReads > 0) {
+      failedReads--;
+      throw StateError('private page error');
+    }
     if (staleReads > 0) {
       staleReads--;
       throw const StaleShelf();
@@ -398,6 +403,33 @@ void main() {
     expect(find.text('Wild Orchard'), findsOneWidget);
   });
 
+  testWidgets('retry after overlapping failures reads only the latest search', (
+    tester,
+  ) async {
+    final library = _ObservedShelf();
+    await tester.pumpWidget(Omnira(library: library));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Search library'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'old');
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.enterText(find.byType(TextField), 'Orchard');
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(library.searches, ['old']);
+    library.rejectCategory = 0;
+    library.waiting.completeError(StateError('superseded search'));
+    await tester.pumpAndSettle();
+    expect(find.text('An Atlas of Rain'), findsNothing);
+    expect(find.textContaining('superseded search'), findsNothing);
+    expect(find.textContaining('internal'), findsNothing);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(library.searches, ['old', 'Orchard']);
+    expect(find.text('Wild Orchard'), findsOneWidget);
+    expect(find.text('An Atlas of Rain'), findsNothing);
+    expect(library.fullReads, 0);
+  });
+
   testWidgets(
     'a page result fills waiting slots without rebuilding visible books',
     (tester) async {
@@ -471,6 +503,82 @@ void main() {
       expect(find.byType(ShelfTile), findsWidgets);
       expect(library.fullReads, 0);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a failed later page retries without dropping the shelf', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final library = _ObservedShelf.large()..failedReads = 1;
+    await tester.pumpWidget(Omnira(library: library));
+    await tester.pumpAndSettle();
+    final viewport = find.byType(BookViewport);
+    final scroll = find.descendant(
+      of: viewport,
+      matching: find.byType(Scrollable),
+    );
+    final position = tester.state<ScrollableState>(scroll.first).position;
+    Finder row(int id) =>
+        find.byWidgetPredicate((w) => w is ShelfTile && w.book.id == id);
+    final columns = Space.gridColumns(
+      tester.getSize(viewport).width,
+      tester.widget<BookViewport>(viewport).columns,
+    );
+    final stride =
+        tester.getTopLeft(row(columns + 1)).dy - tester.getTopLeft(row(1)).dy;
+    final offset = ((ShelfPages.size - 2) ~/ columns) * stride;
+    position.jumpTo(offset);
+    await tester.pumpAndSettle();
+    expect(row(63), findsOneWidget);
+    expect(row(65), findsNothing);
+    expect(find.textContaining('private page error'), findsNothing);
+    expect(library.pages, hasLength(1));
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsNothing);
+    expect(row(65), findsOneWidget);
+    expect(position.pixels, closeTo(offset, 1));
+    expect(library.queries, 1);
+    expect(library.pages, hasLength(2));
+    expect(library.pages.last, library.pages.first);
+    expect(library.fullReads, 0);
+  });
+
+  test(
+    'retired shelves share two page reads and wake only the latest',
+    () async {
+      final library = _ObservedShelf.large();
+      final result = await library.queryShelf(ShelfView());
+      final reads = ShelfPageReads();
+      final gate = Completer<void>();
+      final calls = <int>[];
+      ShelfPages? window;
+      for (var i = 0; i < 6; i++) {
+        window?.dispose();
+        window = ShelfPages(
+          result,
+          reads: reads,
+          load: (ids) async {
+            calls.add(i);
+            await gate.future;
+            if (i == 0) throw const StaleShelf();
+            return library.shelfPage(ids);
+          },
+          failed: (_) => fail('Retired page reached the current shelf'),
+        );
+        window.at(64);
+        window.at(128);
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(calls, [0, 0]);
+      gate.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, [0, 0, 5, 5]);
+      expect(window!.at(128)?.id, result.ids[128]);
+      window.dispose();
     },
   );
 

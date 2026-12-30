@@ -15,6 +15,19 @@ fn cancelled_restore_never_commits_and_a_fresh_review_can_retry()
     let picked = std::path::Path::new(&path);
     let id = "ca".repeat(16);
     let preview = PreparedRestore::path(picked)?.preview(&db)?;
+    let waiting = PreparedRestore::path(picked)?;
+    let cancelled = job::run(&db, &id, || {
+        api::restore_backup_status(db.clone(), id.clone(), true)?;
+        assert!(matches!(
+            waiting.confirm(&db, &preview.preview_id),
+            Err(code) if code == "restore.cancelled"
+        ));
+        Ok(())
+    });
+    assert_eq!(
+        cancelled.expect_err("cancelled confirmation"),
+        "restore.cancelled"
+    );
     let prepared = PreparedRestore::path(picked)?.confirm(&db, &preview.preview_id)?;
     let result = job::run(&db, &id, || {
         api::restore_backup_status(db.clone(), id.clone(), true)?;
@@ -24,6 +37,7 @@ fn cancelled_restore_never_commits_and_a_fresh_review_can_retry()
         result.expect_err("cancelled before commit"),
         "restore.cancelled"
     );
+    assert!(!std::path::Path::new(&db).exists());
     assert!(api::list_books(db.clone())?.is_empty());
     assert_eq!(
         api::restore_backup_status(db.clone(), id.clone(), false)?,

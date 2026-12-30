@@ -330,6 +330,39 @@ void main() {
     expect(restart, findsNothing);
   });
 
+  testWidgets('a legacy selection expires on an identical replacement job', (
+    tester,
+  ) async {
+    final jobs = [
+      DownloadJob(
+        bookId: book.id,
+        title: book.title,
+        total: book.count,
+        completed: 0,
+        state: DownloadState.paused,
+      ),
+    ];
+    store.response = DownloadSnapshot(revision: 1, jobs: jobs);
+    await mount(tester, const Locale('en'));
+    final s = tester.element(find.byType(DownloadsPage)).l10n;
+    await tester.tap(find.byTooltip(s.downloadActions));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(s.selectAll));
+    await tester.pumpAndSettle();
+    final selection = find.text(s.downloadSelectionCount(s.formatNumber(1)));
+    expect(selection, findsOneWidget);
+    await service.queue.load();
+    await tester.pumpAndSettle();
+    expect(selection, findsOneWidget);
+    store.response = DownloadSnapshot(revision: 3, jobs: jobs);
+    await service.queue.load();
+    await tester.pumpAndSettle();
+    expect(selection, findsNothing);
+    expect(find.text(book.title), findsOneWidget);
+    expect(store.actions, isEmpty);
+    expect(store.starts, 0);
+  });
+
   testWidgets(
     'select all pauses and resumes only the two matching queue jobs',
     (tester) async {

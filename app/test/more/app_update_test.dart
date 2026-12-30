@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _Releases implements AppUpdates {
   final checks = <String>[];
+  Completer<void>? pending;
 
   @override
   Future<StableRelease> check(
@@ -19,6 +20,7 @@ class _Releases implements AppUpdates {
   }) async {
     expect(approved, isTrue);
     checks.add(installed);
+    await pending?.future;
     return (
       version: '2.0.0',
       notes: 'Release notes fixture',
@@ -177,6 +179,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(s.install), findsNothing);
     expect(find.text(s.download), findsNothing);
+    expect(find.text(s.cancelled), findsOneWidget);
+    expect(find.text(s.updaterCancelled), findsNothing);
+    expect(find.text(s.updaterDownloadAndroid), findsNothing);
     expect(transfer.installs, 0);
     expect(
       (await SharedPreferences.getInstance()).getBool('appUpdater.v1'),
@@ -337,6 +342,10 @@ void main() {
       final s = await _start(tester, prefs, updates, installer, manual: true);
       await _tap(tester, s.checkForUpdates);
       await tester.pumpAndSettle();
+      expect(updates.checks, isEmpty);
+      expect(find.text(s.appUpdateConsent), findsOneWidget);
+      await _tap(tester, s.continueAction);
+      await tester.pumpAndSettle();
       expect(updates.checks, ['1.4.0']);
       expect(prefs.appUpdater, isFalse);
       expect(find.text(s.updaterIos), findsOneWidget);
@@ -345,6 +354,110 @@ void main() {
       expect(installer.downloads, isEmpty);
     },
   );
+
+  testWidgets('dismissing one-time consent never contacts the service', (
+    tester,
+  ) async {
+    final prefs = await _preferences({'appUpdateNotices.v1': false});
+    final updates = _Releases();
+    final s = await _start(tester, prefs, updates, _Installer(), manual: true);
+    await _tap(tester, s.checkForUpdates);
+    await tester.pumpAndSettle();
+    expect(updates.checks, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(updates.checks, isEmpty);
+    await _tap(tester, s.checkForUpdates);
+    await tester.pumpAndSettle();
+    await _tap(tester, s.continueAction);
+    await tester.pumpAndSettle();
+    await _tap(tester, s.close);
+    await tester.pumpAndSettle();
+    await _tap(tester, s.checkForUpdates);
+    await tester.pumpAndSettle();
+    await _tap(tester, s.cancel);
+    await tester.pumpAndSettle();
+    expect(updates.checks, ['1.4.0']);
+    expect(prefs.appUpdateNotices, isFalse);
+    expect(await prefs.reserveReleaseCheck(), isTrue);
+  });
+
+  testWidgets('About joins a pending launch check without a second prompt', (
+    tester,
+  ) async {
+    final updates = _Releases()..pending = Completer<void>();
+    final installer = _Installer();
+    final s = await _start(tester, await _preferences(), updates, installer);
+    expect(updates.checks, ['1.4.0']);
+    unawaited(
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push<void>(
+            MaterialPageRoute(
+              builder: (_) => AboutPage(updates: updates, installer: installer),
+            ),
+          ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, s.checkForUpdates);
+    await tester.pumpAndSettle();
+    expect(updates.checks, ['1.4.0']);
+    updates.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await _tap(tester, s.close);
+    await tester.pumpAndSettle();
+    await _tap(tester, s.checkForUpdates);
+    await tester.pumpAndSettle();
+    expect(updates.checks, ['1.4.0', '1.4.0']);
+    expect(installer.downloads, isEmpty);
+  });
+
+  testWidgets('a backgrounded About check cannot surface a late offer', (
+    tester,
+  ) async {
+    final updates = _Releases()..pending = Completer<void>();
+    final s = await _start(
+      tester,
+      await _preferences(),
+      updates,
+      _Installer(),
+      manual: true,
+    );
+    await _tap(tester, s.checkForUpdates);
+    await tester.pumpAndSettle();
+    expect(updates.checks, hasLength(1));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    updates.pending!.complete();
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text(s.appUpdateVersions('1.4.0', '2.0.0')), findsNothing);
+    await _tap(tester, s.checkForUpdates);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  testWidgets('opting out during an About check suppresses its result', (
+    tester,
+  ) async {
+    final prefs = await _preferences();
+    final updates = _Releases()..pending = Completer<void>();
+    final s = await _start(tester, prefs, updates, _Installer(), manual: true);
+    await _tap(tester, s.checkForUpdates);
+    await tester.pumpAndSettle();
+    expect(updates.checks, hasLength(1));
+    await prefs.saveAppUpdater(false, notices: false);
+    updates.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text(s.appUpdateVersions('1.4.0', '2.0.0')), findsNothing);
+    await _tap(tester, s.checkForUpdates);
+    await tester.pumpAndSettle();
+    expect(find.text(s.appUpdateConsent), findsOneWidget);
+    expect(updates.checks, hasLength(1));
+  });
 
   testWidgets('a large RTL notice opens on a narrow phone and skip persists', (
     tester,

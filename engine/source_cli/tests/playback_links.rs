@@ -24,10 +24,10 @@ fn replies(provider: bool) -> Vec<u8> {
 }
 
 fn with_exports(provider: bool, exports: &[u8]) -> Vec<u8> {
-    with_content(provider, exports, None)
+    with_content(provider.then_some(BUILTIN), exports, None)
 }
 
-fn with_content(provider: bool, exports: &[u8], content: Option<Value>) -> Vec<u8> {
+fn with_content(selection: Option<&str>, exports: &[u8], content: Option<Value>) -> Vec<u8> {
     // The import-free ABI 1 reply table used by wasm_sources/video/content.rs.
     // Fixture Novel does not expose selected servers. This guest dispatches
     // by operation initial and cannot issue an HTTP or WebView request.
@@ -57,7 +57,7 @@ fn with_content(provider: bool, exports: &[u8], content: Option<Value>) -> Vec<u
             }]
         }]}
     });
-    if provider {
+    if let Some(selection) = selection {
         for id in [
             "source.playback_index",
             "source.preferences",
@@ -75,7 +75,7 @@ fn with_content(provider: bool, exports: &[u8], content: Option<Value>) -> Vec<u
             .as_array_mut()
             .expect("capabilities")
             .push(json!({"id":"host.http","version":2,"required":true}));
-        selected["work"]["key"] = json!(BUILTIN);
+        selected["work"]["key"] = json!(selection);
         selected["next_cursor"] = Value::Null;
         selected["work"]["parts"][0]["segments"][0]["tracks"] = json!([
             {"key":"stream","kind":"video","label":"private rendition",
@@ -172,7 +172,7 @@ fn direct_media_probe_reports_only_the_reviewed_host_without_opening_video() {
     });
     fs::write(
         fixture.0.join("direct.wasm"),
-        with_content(false, EXPORTS, Some(content)),
+        with_content(None, EXPORTS, Some(content)),
     )
     .expect("write the direct media fixture");
     // No guest HTTP imports or media consent. The descriptors are local.
@@ -556,18 +556,12 @@ fn selected_server_replay_scopes_each_grant_and_redacts_the_result() {
     }
 }
 
-#[test]
-fn provider_replay_binds_approval_and_returns_only_trace_counters() {
-    let dir = std::env::temp_dir().join(format!("omnira-provider-replay-{}", std::process::id()));
-    fs::create_dir(&dir).expect("exclusive fixture directory");
-    let fixture = Fixture(dir);
-    fs::write(fixture.0.join("guest.wasm"), replies(true)).expect("provider");
-    fs::write(fixture.0.join("legacy.wasm"), module()).expect("links only");
-    let run = |module: &str, cases: Value, trace: bool| {
+impl Fixture {
+    fn replay(&self, module: &str, cases: Value, trace: bool) -> std::process::Output {
         let suite = json!({"version":1,"source":ID,"cases":cases});
-        fs::write(fixture.0.join("cases.json"), suite.to_string()).expect("cases");
+        fs::write(self.0.join("cases.json"), suite.to_string()).expect("cases");
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_omnira-source"));
-        cmd.current_dir(&fixture.0)
+        cmd.current_dir(&self.0)
             .args(["test", module, "--cases", "cases.json"]);
         if trace {
             cmd.arg("--trace");
@@ -577,6 +571,8 @@ fn provider_replay_binds_approval_and_returns_only_trace_counters() {
             let report = String::from_utf8_lossy(data);
             for private in [
                 "filmtest",
+                "links.v1.svc.",
+                "manifest.json",
                 "private-selection",
                 "private title",
                 "example.test",
@@ -592,7 +588,65 @@ fn provider_replay_binds_approval_and_returns_only_trace_counters() {
             }
         }
         out
-    };
+    }
+}
+
+#[test]
+fn stream_service_replay_keeps_the_success_between_denied_selections() {
+    const KEY: &str = "links.v1.svc.2.series.tt0000001.2.3";
+    const VIDEO: &str = "https://stream.example.test";
+    const WORDS: &str = "https://words.example.test";
+    let dir = std::env::temp_dir().join(format!("omnira-service-replay-{}", std::process::id()));
+    fs::create_dir(&dir).expect("exclusive fixture directory");
+    let fixture = Fixture(dir);
+    fs::write(
+        fixture.0.join("guest.wasm"),
+        with_content(Some(KEY), EXPORTS, None),
+    )
+    .expect("service");
+    let request = json!({"op":"resolve","version":1,"role":"stream_provider",
+        "work_key":KEY,"slot":2,"manifest":format!("{PROVIDER}/public/manifest.json")});
+    let mut cases = json!([
+        {"name":"wrongFirstOrigin","request":request,"grants":[VIDEO,PROVIDER,WORDS],
+         "expectError":"source.permission"},
+        {"name":"selected","request":request,"grants":[PROVIDER,VIDEO,WORDS],
+         "expect":{"kind":"content","work":{"key":KEY,"parts":[{"segments":[{"tracks":[
+            {"key":"stream"},{"key":"second"},{"key":"words","language":"en"}]}]}]}}},
+        {"name":"noCaptionGrant","request":request,"grants":[PROVIDER,VIDEO],
+         "expectError":"source.permission"}
+    ]);
+    let out = fixture.replay("guest.wasm", cases.clone(), true);
+    assert!(out.status.success());
+    let report: Value = serde_json::from_slice(&out.stdout).expect("trace");
+    assert_eq!(report["passed"], 3);
+    let results = &report["cases"];
+    assert_eq!(results[0]["playback"]["outcome"], "permissionDenied");
+    let selected = &results[1]["playback"];
+    assert_eq!(selected["stage"], "stream_provider");
+    assert_eq!(selected["qualityCandidates"], 2);
+    assert_eq!(selected["hlsHints"], 1);
+    assert_eq!(selected["captionCandidates"], 1);
+    assert_eq!(results[2]["playback"]["outcome"], "permissionDenied");
+
+    // An unexpected denial must fail the run without hiding the next choice.
+    cases[0]["expectError"] = json!("source.stale");
+    let partial = fixture.replay("guest.wasm", cases, true);
+    assert!(!partial.status.success());
+    let report: Value = serde_json::from_slice(&partial.stdout).expect("partial trace");
+    assert_eq!(report["failed"], 1);
+    assert_eq!(report["cases"][0]["failure"], "unexpectedError");
+    assert_eq!(report["cases"][1]["playback"], *selected);
+    assert_eq!(report["cases"][2]["passed"], true);
+}
+
+#[test]
+fn provider_replay_binds_approval_and_returns_only_trace_counters() {
+    let dir = std::env::temp_dir().join(format!("omnira-provider-replay-{}", std::process::id()));
+    fs::create_dir(&dir).expect("exclusive fixture directory");
+    let fixture = Fixture(dir);
+    fs::write(fixture.0.join("guest.wasm"), replies(true)).expect("provider");
+    fs::write(fixture.0.join("legacy.wasm"), module()).expect("links only");
+    let run = |module: &str, cases: Value, trace: bool| fixture.replay(module, cases, trace);
     let approved = json!({
         "name":"approved","request":{"op":"resolve","version":1,"work_key":BUILTIN},
         "grants":[PROVIDER],"playbackProvider":"filmtest","playbackTitle":"private title",

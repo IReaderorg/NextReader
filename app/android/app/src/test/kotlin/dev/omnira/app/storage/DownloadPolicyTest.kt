@@ -196,6 +196,36 @@ class DownloadPolicyTest {
     }
 
     @Test
+    fun operationPermissionChecksItsOwnChannelAndSurvivesLibraryDisable() {
+        var enabled = false
+        val replies = mutableListOf<Boolean>()
+        val callbacks = mutableListOf<(Boolean) -> Unit>()
+        val prompts = NotificationPrompts({ deliver ->
+            callbacks.add(deliver)
+            val release: () -> Unit = {}
+            release
+        }) { error("unrelated download channel") }
+        fun ask() = checkNotNull(prompts.operation({ enabled }) { value, error ->
+            assertNull(error)
+            replies.add(value)
+        }).prompt()
+
+        ask()
+        callbacks.single()(true)
+        assertEquals(listOf(false), replies)
+        enabled = true
+        ask()
+        prompts.cancel(library = true)
+        prompts.cancel(library = false)
+        assertEquals(1, replies.size)
+        callbacks.last()(true)
+        ask()
+        prompts.stop()
+        callbacks.last()(true)
+        assertEquals(listOf(false, true, false), replies)
+    }
+
+    @Test
     fun immediateResultStillReleasesOnceAndDistinguishesSavedPolicyFromPermission() {
         var released = 0
         val replies = mutableListOf<Boolean>()
@@ -306,6 +336,58 @@ class DownloadPolicyTest {
         assertThrows(IllegalArgumentException::class.java) {
             DownloadPolicy.from(update, off) { 19 }
         }
+    }
+
+    @Test
+    fun alertEditRetainsBackoffAndRecoversOnlyAfterRestoringItsOwnSchedule() {
+        val current = DownloadPolicy.from(request, null) { 18 }
+        val edited = current.copy(complete = true)
+        val events = mutableListOf<String>()
+        val failure = IllegalStateException("replacement failed")
+        val caught = assertThrows(IllegalStateException::class.java) {
+            edited.applyEdit(current, restore = { events.add("restore") }, recover = {
+                events.add("recover")
+                error("still unavailable")
+            }) { replace ->
+                assertFalse(replace)
+                assertNull(edited.wakeMode(listOf(setOf(current.constraintTag))))
+                events.add("withdraw")
+                throw failure
+            }
+        }
+        assertSame(failure, caught)
+        assertEquals(listOf("withdraw", "restore", "recover"), events)
+        events.clear()
+        edited.applyEdit(current, { fail() }, { events.add("unexpected") }) { replace ->
+            assertFalse(replace)
+            assertEquals(ExistingWorkPolicy.APPEND_OR_REPLACE, edited.wakeMode(emptyList()))
+        }
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun failedApprovalConstraintOrStorageChangesNeverWakeTheOldSelection() {
+        val current = DownloadPolicy.from(request, null) { 18 }
+        var wakes = 0
+        for (policy in listOf(
+            current.copy(epoch = 0), current.copy(epoch = 19), current.copy(wifi = false),
+            current.copy(charging = true), current.copy(battery = false),
+        )) {
+            var restored = false
+            assertThrows(IllegalStateException::class.java) {
+                policy.applyEdit(current, { restored = true }, { wakes++ }) { replace ->
+                    assertTrue(replace)
+                    error("scheduler unavailable")
+                }
+            }
+            assertTrue(restored)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            current.copy(progress = false).applyEdit(current, { error("storage") }, { wakes++ }) {
+                error("scheduler unavailable")
+            }
+        }
+        assertEquals(0, wakes)
     }
 
     @Test

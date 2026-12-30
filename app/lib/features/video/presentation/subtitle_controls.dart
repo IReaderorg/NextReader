@@ -353,7 +353,6 @@ class SubtitleControls extends ChangeNotifier {
       return;
     }
     final attempt = ++_automatic;
-    final tracks = _view.trackChanges.value;
     bool valid() =>
         !_disposed &&
         !_manual &&
@@ -364,26 +363,33 @@ class SubtitleControls extends ChangeNotifier {
     final source = lease == null || _failedSourceTrack != null
         ? null
         : initialTrack ?? _match(preferred, strings, languages);
-    final embedded = source == null
-        ? await _view.trackNames(preferLanguage: true)
-        : const <String>[];
-    bool eligible() =>
-        valid() && (source != null || tracks == _view.trackChanges.value);
-    if (!eligible()) return;
-    final index = source ?? _match(preferred, strings, embedded);
-    if (index == null) return;
-    _loadingAutomatic = true;
-    try {
-      await _load(
-        selecting: eligible,
-        lease: lease,
-        index: source ?? -3 - index,
-        alternativeName: source == null
-            ? embedded[index]
-            : sourceCaptionLabels(strings, languages)[index],
-      );
-    } finally {
-      if (attempt == _automatic) _loadingAutomatic = false;
+    // Track notifications during a cue read are coalesced by _working.
+    // Re-match the settled native list if that read lost its slot. Never
+    // repeat a source request, a failed stable read or a manual choice.
+    while (valid() && _cues.isEmpty && !_working) {
+      final tracks = _view.trackChanges.value;
+      final embedded = source == null
+          ? await _view.trackNames(preferLanguage: true)
+          : const <String>[];
+      bool eligible() =>
+          valid() && (source != null || tracks == _view.trackChanges.value);
+      if (!eligible()) return;
+      final index = source ?? _match(preferred, strings, embedded);
+      if (index == null) return;
+      _loadingAutomatic = true;
+      try {
+        await _load(
+          selecting: eligible,
+          lease: lease,
+          index: source ?? -3 - index,
+          alternativeName: source == null
+              ? embedded[index]
+              : sourceCaptionLabels(strings, languages)[index],
+        );
+      } finally {
+        if (attempt == _automatic) _loadingAutomatic = false;
+      }
+      if (source != null || tracks == _view.trackChanges.value) return;
     }
   }
 

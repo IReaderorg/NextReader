@@ -73,9 +73,21 @@ struct RunnerTests {
       cookie("sibling", domain: "api.library.example", path: "/"),
       cookie("mismatch", domain: "library.example", path: "/pag"),
     ]
-    let result = SessionView.applicable(cookies, to: current)
+    let result = try #require(SessionView.applicable(cookies, to: current))
     #expect(result.count == 1)
     #expect(result.first?["name"] as? String == "visible")
     #expect(result.first?["domain"] as? String == "library.example")
+  }
+
+  @Test func cookieOverflowIsDistinctFromAnEmptyStore() throws {
+    let page = try #require(URL(string: "https://library.example/"))
+    let cookies = try (0...128).map { index in
+      try #require(HTTPCookie(properties: [
+        .name: "item-\(index)", .value: "sample", .domain: "library.example", .path: "/"
+      ]))
+    }
+    #expect(SessionView.applicable([], to: page)?.count == 0)
+    #expect(SessionView.applicable(Array(cookies.prefix(128)), to: page)?.count == 128)
+    #expect(SessionView.applicable(cookies, to: page) == nil)
   }
 }

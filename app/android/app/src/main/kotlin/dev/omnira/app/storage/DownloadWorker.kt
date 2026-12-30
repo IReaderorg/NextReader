@@ -157,8 +157,11 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
                     policy == DownloadSchedule.policy(applicationContext)
                 ) {
                     alerts.complete(policy, run)
-                } else alerts.clearProgress()
+                }
             }
+            // A failed final policy read must still release the progress slot.
+            // A delivered completion already relinquished it.
+            alerts.clearProgress()
             DownloadSchedule.active.release(run)
         }
     }

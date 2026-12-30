@@ -290,6 +290,10 @@ class _ChapterPreview extends _OnlinePictures
     implements SelectedIllustratedSource {
   _ChapterPreview() : super(testSource.base.origin);
 
+  final checks = <bool Function()>[];
+  int cancellations = 0;
+  IllustratedProgress? progress;
+
   @override
   IllustratedRequest<OpenIllustrations> openIllustratedChapter(
     Source source,
@@ -309,14 +313,21 @@ class _ChapterPreview extends _OnlinePictures
         return (plan: null, progress: null, cached: false);
       }
       expect(approvedOrigins, [origin]);
+      checks.add(current);
       final plan = await illustratedPlan(
         source,
         book,
         chapter.url.pathSegments.last,
       );
-      return (plan: plan, progress: null, cached: false);
+      return (
+        plan: plan,
+        progress: privateReading ? null : progress,
+        cached: false,
+      );
     }(),
-    cancel: () async {},
+    cancel: () async {
+      cancellations++;
+    },
   );
 
   @override
@@ -412,6 +423,65 @@ class _RotatingPictures extends _OnlinePictures implements IllustratedLookup {
   ) async {}
 }
 
+Future<
+  ({ReadingPreferences settings, PreviewLibrary library, int Function() index})
+>
+_preview(
+  WidgetTester tester,
+  _ChapterPreview backend, {
+  bool private = false,
+}) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  final registry = SourceRegistry(backend);
+  await registry.install([testSource], null);
+  final settings = ReadingPreferences(null);
+  addTearDown(settings.dispose);
+  await settings.update(incognito: private);
+  await settings.saveImageReadingMode('ltr');
+  final catalog = TestCatalog();
+  final library = PreviewLibrary(empty: true);
+  final downloads = SourceLibrary(library, registry, catalog, QueueProbe());
+  addTearDown(downloads.dispose);
+  final chapters = [
+    for (final chapter in _OnlinePictures.chapters)
+      (
+        title: chapter.title,
+        url: testSource.base.resolve(chapter.key),
+        uploadedAtMs: null,
+      ),
+  ];
+  final visit = IllustratedVisit();
+  var index = 0;
+  await tester.pumpWidget(
+    SecurityScope(
+      controller: await protectedShelf(),
+      child: ReadingScope(
+        preferences: settings,
+        child: DownloadScope(
+          downloads: downloads,
+          child: localizedFeature(
+            StatefulBuilder(
+              builder: (_, update) => previewIllustratedChapter(
+                registry: registry,
+                source: testSource,
+                book: catalog.book,
+                chapters: chapters,
+                index: index,
+                visit: visit,
+                onSelected: (next) => update(() => index = next),
+                onDownload: () => fail('No download was requested'),
+                onText: () => fail('No text fallback was requested'),
+              )!,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (settings: settings, library: library, index: () => index);
+}
+
 void main() {
   test(
     'a reopened preview records one visible visit at the same page',
@@ -473,63 +543,9 @@ void main() {
     testWidgets(
       'unsaved chapter return uses the page key only in a normal visit (private $private, rendered $rendered)',
       (tester) async {
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        );
         final backend = _ChapterPreview()
           ..firstPages = ['first', 'middle', 'last'];
-        final registry = SourceRegistry(backend);
-        await registry.install([testSource], null);
-        final settings = ReadingPreferences(null);
-        addTearDown(settings.dispose);
-        await settings.update(incognito: private);
-        await settings.saveImageReadingMode('ltr');
-        final catalog = TestCatalog();
-        final library = PreviewLibrary(empty: true);
-        final downloads = SourceLibrary(
-          library,
-          registry,
-          catalog,
-          QueueProbe(),
-        );
-        addTearDown(downloads.dispose);
-        final chapters = [
-          for (final chapter in _OnlinePictures.chapters)
-            (
-              title: chapter.title,
-              url: testSource.base.resolve(chapter.key),
-              uploadedAtMs: null,
-            ),
-        ];
-        final visit = IllustratedVisit();
-        var index = 0;
-        await tester.pumpWidget(
-          SecurityScope(
-            controller: await protectedShelf(),
-            child: ReadingScope(
-              preferences: settings,
-              child: DownloadScope(
-                downloads: downloads,
-                child: localizedFeature(
-                  StatefulBuilder(
-                    builder: (_, update) => previewIllustratedChapter(
-                      registry: registry,
-                      source: testSource,
-                      book: catalog.book,
-                      chapters: chapters,
-                      index: index,
-                      visit: visit,
-                      onSelected: (next) => update(() => index = next),
-                      onDownload: () => fail('No download was requested'),
-                      onText: () => fail('No text fallback was requested'),
-                    )!,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
+        final visit = await _preview(tester, backend, private: private);
         final viewer = _viewer(tester);
         viewer.onProgress(.5);
         // Report the page outcome without depending on platform codec timing.
@@ -542,19 +558,140 @@ void main() {
         );
         viewer.onBoundary(ReadingAction.forward);
         await tester.pumpAndSettle();
-        expect(index, 1);
+        expect(visit.index(), 1);
         backend.firstPages = ['new', 'first', 'middle', 'last'];
         _viewer(tester).onBoundary(ReadingAction.backward);
         await tester.pumpAndSettle();
-        expect(index, 0);
+        expect(visit.index(), 0);
         expect(
           _viewer(tester).initialFraction,
           !private && rendered ? 2 / 3 : 0,
         );
-        expect(await library.books(), isEmpty);
+        if (!private && rendered) {
+          // Turn again before the restored picture reaches its first frame.
+          final restored = _viewer(tester);
+          final prior = restored.pictures;
+          prior.requests.onPageStatus!(
+            prior.index,
+            2,
+            prior.images.revision,
+            false,
+          );
+          restored.onBoundary(ReadingAction.forward);
+          await tester.pumpAndSettle();
+          _viewer(tester).onBoundary(ReadingAction.backward);
+          await tester.pumpAndSettle();
+          expect(_viewer(tester).initialFraction, 2 / 3);
+        }
+        expect(await visit.library.books(), isEmpty);
       },
     );
   }
+
+  testWidgets('a cancelled illustrated refresh cannot retire its replacement', (
+    tester,
+  ) async {
+    final backend = _ChapterPreview();
+    await _preview(tester, backend);
+    final refresh = find.byTooltip(
+      tester.element(find.byType(ImageChapterViewer)).l10n.refresh,
+    );
+    final previous = backend.nextPlan = Completer<void>();
+    await tester.tap(refresh);
+    await tester.pump();
+    expect(backend.checks, hasLength(2));
+    final stale = backend.checks.last;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(backend.cancellations, 1);
+    final latest = backend.nextPlan = Completer<void>();
+    await tester.tap(refresh);
+    await tester.pump();
+    expect(backend.checks, hasLength(3));
+    expect(stale(), isFalse);
+    expect(backend.checks.last(), isTrue);
+    previous.completeError(StateError('cancelled request'));
+    await tester.pump();
+    expect(backend.checks.last(), isTrue);
+    expect(refresh, findsNothing);
+    backend.firstPages = ['one', 'two'];
+    latest.complete();
+    await tester.pumpAndSettle();
+    expect(_viewer(tester).pictures.images.items, hasLength(2));
+    expect(backend.cancellations, 1);
+  });
+
+  for (final retirePrivacy in [false, true]) {
+    testWidgets(
+      'only a confirmed picture survives a pending turn (change privacy $retirePrivacy)',
+      (tester) async {
+        final saved = <String>[];
+        final backend = _ChapterPreview()
+          ..firstPages = ['first', 'middle', 'last']
+          ..progress = IllustratedProgress(
+            revision: 0,
+            resume: null,
+            bookmarks: const [],
+            visitOnly: true,
+            save: (revision, change, chapter, page, offset) async {
+              saved.add(page);
+              return revision + 1;
+            },
+          );
+        final visit = await _preview(tester, backend);
+        saved.clear();
+        final viewer = _viewer(tester);
+        final pictures = viewer.pictures;
+        void report(int page, bool ready) => pictures.requests.onPageStatus!(
+          pictures.index,
+          page,
+          pictures.images.revision,
+          ready,
+        );
+        viewer.onProgress(.5);
+        report(1, true);
+        viewer.onProgress(1);
+        report(2, false);
+        if (retirePrivacy) {
+          await visit.settings.update(incognito: true);
+          await visit.settings.update(incognito: false);
+          report(2, true);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        expect(saved, retirePrivacy ? isEmpty : ['middle']);
+        expect(await visit.library.books(), isEmpty);
+      },
+    );
+  }
+
+  testWidgets('a fast opposite turn cancels the first or last page animation', (
+    tester,
+  ) async {
+    final library = _Library([for (var n = 0; n < 6; n++) _image(n, 0)]);
+    await _open(
+      tester,
+      library,
+      imageOptions: const ReaderOptions(transitions: true),
+    );
+    final viewer = tester.state<ImageChapterViewerState>(
+      find.byType(ImageChapterViewer),
+    );
+    viewer.step(true);
+    viewer.step(false);
+    await tester.pumpAndSettle();
+    expect(_pages(tester).value, 0);
+    expect(library.calls.map((read) => read.$3), everyElement(lessThan(3)));
+    viewer.seek(1);
+    await tester.pumpAndSettle();
+    viewer.step(false);
+    viewer.step(true);
+    await tester.pumpAndSettle();
+    expect(_pages(tester).value, 1);
+    expect(find.byType(ImageChapterViewer), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'online illustrated index loads chapters and images directly without website approval prompts',

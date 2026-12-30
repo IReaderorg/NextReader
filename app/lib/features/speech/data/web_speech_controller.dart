@@ -387,6 +387,8 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
       }
     }
     if (_chapter != null) _resumeOffsets.remove(_resumeKey(_chapter!));
+    // Retire the final utterance just as Stop does for interrupted speech.
+    _generation++;
     _finishChapter();
     if (_usingServer) _server?.release();
     _cancelSleepTimer();
@@ -453,11 +455,18 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
     await _speakCurrent();
   }
 
+  // Idle and failed sessions keep an ID for resume or retry. A delayed
+  // control for that ID must not overwrite the saved passage or queue.
+  bool get _active =>
+      _phase != SpeechPhase.idle && _phase != SpeechPhase.failed;
+
   @override
   Future<bool> seekTo(String id, int offset) async {
     final chapter = _chapter;
     final passages = _passages;
-    if (chapter == null || passages == null || chapter.id != id) return false;
+    if (!_active || chapter == null || passages == null || chapter.id != id) {
+      return false;
+    }
     final target = _rangeAt(passages, offset);
     if (target == null) return false;
     _range = target;
@@ -472,14 +481,14 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
 
   @override
   Future<void> enqueue(String afterId, Narration? chapter) async {
-    if (_chapter?.id != afterId) return;
+    if (!_active || _chapter?.id != afterId) return;
     if (_usingServer && _server?.stage(afterId, chapter) != true) return;
     _queued = chapter;
   }
 
   @override
   Future<bool> switchChapter(String afterId, Narration chapter) async {
-    if (_chapter?.id != afterId) return false;
+    if (!_active || _chapter?.id != afterId) return false;
     final passages = SpeechPassages(chapter.text);
     final first = passages.first;
     if (first == null) return false;
@@ -529,6 +538,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
         _serverIssue = null;
         _emit();
       case SpeechAction.previous:
+        if (!_active) return;
         final passages = _passages;
         final range = _range;
         if (passages == null || range == null) return;
@@ -542,6 +552,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
           _emit();
         }
       case SpeechAction.next:
+        if (!_active) return;
         final passages = _passages;
         final range = _range;
         if (passages == null || range == null) return;

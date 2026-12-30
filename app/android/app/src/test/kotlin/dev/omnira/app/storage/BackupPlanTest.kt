@@ -1,5 +1,6 @@
 package dev.omnira.app.storage
 
+import android.content.Intent
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
@@ -14,6 +15,35 @@ class BackupPlanTest {
         "hours" to 24, "maximum" to 2, "covers" to false,
     )
     private val plan = BackupPlan.create(job, device, input)
+
+    @Test fun temporarySelectionCannotAddPersistentAccessAndRetryTakesOnlyMissingFlags() {
+        val temporary = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val durable = temporary or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        for (held in 0..3) {
+            val key = "temporary-$held"
+            val first = PendingFolderGrant(key)
+            val taken = mutableListOf<Int>()
+            val released = mutableListOf<Int>()
+            fun select(grant: PendingFolderGrant, flags: Int) = grant.persist(
+                missing = { BackupFolders.missingAccess(held, flags) },
+                take = { if (it != 0) taken.add(it) },
+                release = { released.add(it) },
+            )
+            if (held == temporary) select(first, temporary)
+            else assertThrows(IllegalArgumentException::class.java) { select(first, temporary) }
+            first.cancel()
+            assertTrue(taken.isEmpty())
+            assertTrue(released.isEmpty())
+
+            val next = PendingFolderGrant(key)
+            select(next, durable)
+            next.cancel()
+            val missing = temporary and held.inv()
+            val expected = if (missing == 0) emptyList() else listOf(missing)
+            assertEquals(expected, taken)
+            assertEquals(expected, released)
+        }
+    }
 
     @Test fun retiringPickerReleasesOnlyItsNewAccessBeforeAnotherOwnerCanClaimTheTree() {
         val first = PendingFolderGrant("tree")

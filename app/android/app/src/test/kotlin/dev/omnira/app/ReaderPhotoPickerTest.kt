@@ -38,7 +38,7 @@ class ReaderPhotoPickerTest {
     private fun start() = picker.pick { bytes, error -> replies.add(bytes to error) }
 
     @Test fun replacedChooserCannotDeliverToTheNextDocumentOrBookRequest() {
-        for (kind in listOf("document", "books")) {
+        for (kind in listOf("document", "books", "folder")) {
             val old = ReaderDocumentResult<String>(kind)
             val fresh = ReaderDocumentResult<String>(kind)
             assertNotEquals(old.key, fresh.key)
@@ -284,6 +284,89 @@ class ReaderPhotoPickerTest {
         picker.cancelBackup(id)
         worker.drain()
         main.drain()
+        assertEquals(null to null, replies.single())
+        assertTrue(folder.root.listFiles()!!.isEmpty())
+    }
+
+    @Test fun advertisedBackupSizesAreCheckedAsLongsBeforeCopyingAnyBytes() {
+        for ((suffix, limitMiB) in listOf("backup" to 2048L, "nrb" to 128L)) {
+            var closed = false
+            backup()
+            picker.read({}, { folder.newFile("input.$suffix") }, { limitMiB * 1024 * 1024 + 1 }) {
+                object : InputStream() {
+                    override fun read(): Int = throw AssertionError("Oversized provider was read")
+                    override fun close() { closed = true }
+                }
+            }
+            worker.drain()
+            main.drain()
+            assertTrue(closed)
+            assertEquals(null to "restore.limit", replies.last())
+            assertTrue(folder.root.listFiles()!!.isEmpty())
+        }
+    }
+
+    @Test fun prematureEndOrGrowthCannotProduceAReviewedBackupAndAnExactRetrySucceeds() {
+        val content = byteArrayOf(1, 2, 3)
+        for (size in listOf(4L, 2L)) {
+            backup()
+            picker.read({}, { folder.newFile("input.nrb") }, { size }) { content.inputStream() }
+            worker.drain()
+            main.drain()
+            assertEquals(null to "restore.storage", replies.last())
+            assertTrue(folder.root.listFiles()!!.isEmpty())
+        }
+        backup()
+        picker.read({}, { folder.newFile("input.nrb") }, { 3L }) { content.inputStream() }
+        worker.drain()
+        main.drain()
+        val path = replies.last().first as String
+        assertNull(replies.last().second)
+        assertArrayEquals(content, File(path).readBytes())
+        picker.release(path)
+        worker.drain()
+        assertTrue(folder.root.listFiles()!!.isEmpty())
+    }
+
+    @Test fun partialTextIsNotImportedAndDoesNotPoisonTheFollowingBook() {
+        picker.pickBooks({}) { value, issue -> replies.add(value to issue) }
+        picker.selectedBooks(2) { index ->
+            picker.book!!.name = "item.txt"
+            picker.read({}, { folder.newFile("book.upload") }, { 4L }) {
+                ByteArray(if (index == 0) 2 else 4).inputStream()
+            }
+        }
+        val token = (replies.single().first as Map<*, *>)["token"] as String
+        picker.stageBook(token, 0) { value, issue -> replies.add(value to issue) }
+        worker.drain()
+        main.drain()
+        assertEquals(null to "book.storage", replies.last())
+        assertTrue(folder.root.listFiles()!!.isEmpty())
+        picker.stageBook(token, 1) { value, issue -> replies.add(value to issue) }
+        worker.drain()
+        main.drain()
+        val book = replies.last().first as Map<*, *>
+        assertEquals("item.txt", book["name"])
+        assertEquals(4L, File(book["path"] as String).length())
+        picker.endBooks(token) { _, issue -> assertNull(issue) }
+        worker.drain()
+        main.drain()
+        assertTrue(folder.root.listFiles()!!.isEmpty())
+    }
+
+    @Test fun cancellationWhileOpeningDoesNotQueryOrStageTheLateDocument() {
+        val id = "ab".repeat(16)
+        var closed = false
+        picker.pickBackup(id) { path, issue -> replies.add(path to issue) }
+        picker.read({}, { throw AssertionError("Cancelled selection staged") }) {
+            picker.cancelBackup(id)
+            object : ByteArrayInputStream(byteArrayOf(1)) {
+                override fun close() { closed = true }
+            }
+        }
+        worker.drain()
+        main.drain()
+        assertTrue(closed)
         assertEquals(null to null, replies.single())
         assertTrue(folder.root.listFiles()!!.isEmpty())
     }

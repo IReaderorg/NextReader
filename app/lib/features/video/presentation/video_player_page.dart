@@ -319,6 +319,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     }
     _captions.addListener(_captionState);
     _controls.trackChanges.addListener(_autoCaptions);
+    if (widget.lease == null && supportsFloatingVideoOverlay) {
+      _controls.hudState.addListener(_localMediaChanged);
+    }
     _controls.sleep.addListener(_sleepChanged);
     _redirectChanges = widget.redirectAccess?.changes.listen((_) {
       if (!mounted || _leaving || _retired || _authorized) return;
@@ -330,6 +333,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       });
       unawaited(_release());
     });
+  }
+
+  // Only the transition between the local picker and its video changes
+  // pointer ownership. Keep decoder layout out of routine progress updates.
+  bool _hasLocalMedia = false;
+
+  void _localMediaChanged() {
+    final hasMedia = _controls.hudState.value.hasMedia;
+    if (_hasLocalMedia != hasMedia) setState(() => _hasLocalMedia = hasMedia);
   }
 
   void _sleepChanged() {
@@ -2286,6 +2298,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     _retireActions();
     _renewal?.cancel();
     _controls.trackChanges.removeListener(_autoCaptions);
+    _controls.hudState.removeListener(_localMediaChanged);
     _controls.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _captions.removeListener(_captionState);
@@ -2500,37 +2513,34 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                       onNextEpisode: nextEpisodeLabel != null
                           ? () => _playerAction('nextEpisode')
                           : null,
-                      surface: ValueListenableBuilder<VideoHudState>(
-                        valueListenable: _controls.hudState,
-                        builder: (_, hud, _) => VideoSurface(
-                          address: _lease?.address,
-                          markers: markers,
-                          nextEpisodeLabel: nextEpisodeLabel,
-                          theater: wide,
-                          hasOptions: _selected,
-                          hasCaptions: _showingCaptions,
-                          busy: _sharing || _switching || _leaving,
-                          flutterUi: true,
-                          passThroughPointers:
-                              supportsFloatingVideoOverlay &&
-                              (_lease != null || hud.hasMedia),
-                          onAction: _playerAction,
-                          resumeMs: _resumeMs,
-                          live: _edition?.live ?? false,
-                          progressPending: _opening && _canRemember,
-                          onProgress: _progress == null ? null : _remember,
-                          format: _edition?.format,
-                          seekable: _edition?.seekable ?? true,
-                          controls: _controls,
-                          onItem: _item,
-                          onSeek: _captions.seek,
-                          onFailedStream: _failedStream,
-                          onUnavailable: () {
-                            if (!mounted || _unavailable) return;
-                            setState(() => _unavailable = true);
-                            unawaited(_release());
-                          },
-                        ),
+                      surface: VideoSurface(
+                        address: _lease?.address,
+                        markers: markers,
+                        nextEpisodeLabel: nextEpisodeLabel,
+                        theater: wide,
+                        hasOptions: _selected,
+                        hasCaptions: _showingCaptions,
+                        busy: _sharing || _switching || _leaving,
+                        flutterUi: true,
+                        passThroughPointers:
+                            supportsFloatingVideoOverlay &&
+                            (_lease != null || _hasLocalMedia),
+                        onAction: _playerAction,
+                        resumeMs: _resumeMs,
+                        live: _edition?.live ?? false,
+                        progressPending: _opening && _canRemember,
+                        onProgress: _progress == null ? null : _remember,
+                        format: _edition?.format,
+                        seekable: _edition?.seekable ?? true,
+                        controls: _controls,
+                        onItem: _item,
+                        onSeek: _captions.seek,
+                        onFailedStream: _failedStream,
+                        onUnavailable: () {
+                          if (!mounted || _unavailable) return;
+                          setState(() => _unavailable = true);
+                          unawaited(_release());
+                        },
                       ),
                     ),
                   ),

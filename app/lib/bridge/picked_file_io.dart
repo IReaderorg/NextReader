@@ -62,20 +62,39 @@ Future<T> withPickedFile<T>(
     if (expected != null && expected > limit) throw RestoreIssue.limit;
     var total = 0;
     int? reported;
-    await documentChunks(file, current)
-        .map<List<int>>((part) {
-          total += part.length;
-          if (total > limit) {
-            if (snapshot) throw RestoreIssue.limit;
-            throw pickedBookTooLarge;
-          }
-          if (backupProgress != null && expected != null && total < expected) {
-            final percent = total * 100 ~/ expected;
-            if (reported != percent) backupProgress(reported = percent);
-          }
-          return part;
-        })
-        .pipe(copy.openWrite());
+    final chunks = documentChunks(file, current).map<List<int>>((part) {
+      total += part.length;
+      if (total > limit) {
+        if (snapshot) throw RestoreIssue.limit;
+        throw pickedBookTooLarge;
+      }
+      if (backupProgress != null && expected != null && total < expected) {
+        final percent = total * 100 ~/ expected;
+        if (reported != percent) backupProgress(reported = percent);
+      }
+      return part;
+    });
+    if (snapshot) {
+      // A failing file sink can signal its error while close is still pending.
+      // Release the handle before deleting even an interrupted private copy.
+      final output = await copy.open(mode: FileMode.write);
+      var complete = false;
+      try {
+        await for (final chunk in chunks) {
+          await output.writeFrom(chunk);
+        }
+        complete = true;
+      } finally {
+        try {
+          await output.close();
+        } on FileSystemException {
+          // Only a previously successful copy can fail for the first time here.
+          if (complete) rethrow;
+        }
+      }
+    } else {
+      await chunks.pipe(copy.openWrite());
+    }
     finishDocumentRead(current, expected, total);
     // The last chunk can fill the volume. Only a closed, complete snapshot
     // may report 100%, and the callback can itself cancel the selection.

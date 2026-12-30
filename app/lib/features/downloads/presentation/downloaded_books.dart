@@ -77,32 +77,48 @@ class _DownloadedBooksState extends State<_DownloadedBooks> {
     }
     final session = _session;
     final library = widget.owner.service.library;
+    void failed(Object _) {
+      if (!mounted || _session != session) return;
+      // Retire the failed window before another pending page can start.
+      _pages?.dispose();
+      setState(() {
+        _pages = null;
+        _failed = true;
+      });
+    }
+
     _refreshing = true;
     try {
       do {
         _again = false;
-        final snapshot = await library.queryShelf(
-          _filter,
-          search: '',
-          limit: ShelfPages.size,
-        );
+        final ShelfSnapshot snapshot;
+        try {
+          snapshot = await library.queryShelf(
+            _filter,
+            search: '',
+            limit: ShelfPages.size,
+          );
+        } catch (_) {
+          if (!mounted || _session != session) return;
+          if (_again) continue;
+          rethrow;
+        }
         if (!mounted || _session != session) return;
+        // A newer refresh is waiting. Keep the loaded pages until its result
+        // arrives instead of reloading the same viewport for an old snapshot.
+        if (_again) continue;
         _pages?.dispose();
         setState(() {
           _failed = false;
           _pages = ShelfPages(
             snapshot,
             load: library.shelfPage,
-            failed: (_) {
-              if (mounted && _session == session) {
-                setState(() => _failed = true);
-              }
-            },
+            failed: failed,
           );
         });
       } while (_again);
-    } catch (_) {
-      if (mounted && _session == session) setState(() => _failed = true);
+    } catch (error) {
+      failed(error);
     } finally {
       if (_session == session) _refreshing = false;
     }
@@ -110,6 +126,7 @@ class _DownloadedBooksState extends State<_DownloadedBooks> {
 
   Future<void> _open(Book shown) async {
     final session = _session;
+    final window = _pages;
     final owner = widget.owner;
     final open = context
         .getInheritedWidgetOfExactType<DownloadScope>()
@@ -117,6 +134,7 @@ class _DownloadedBooksState extends State<_DownloadedBooks> {
     bool current() =>
         mounted &&
         _session == session &&
+        _pages != null &&
         widget.visible &&
         owner.current() &&
         context.getInheritedWidgetOfExactType<DownloadScope>()?.onOpenBook ==
@@ -131,6 +149,13 @@ class _DownloadedBooksState extends State<_DownloadedBooks> {
         current: current,
         open: (book, stillCurrent) async {
           if (!mounted || !stillCurrent()) return;
+          // An older lookup can finish after the latest downloaded shelf
+          // removed this ID. A refresh of another book need not cancel a tap.
+          if (!identical(window, _pages) &&
+              _pages?.snapshot.ids.contains(shown.id) != true) {
+            notify(context, context.l10n.downloadChanged);
+            return;
+          }
           if ((book.downloaded ?? 0) <= 0 ||
               book.title != shown.title ||
               book.sourceId != shown.sourceId ||

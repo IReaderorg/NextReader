@@ -18,29 +18,52 @@ import 'picked_document_fixture.dart';
 // Drain the large native test without storing 128 MiB. The small cases below
 // exercise the actual snapshot, including cleanup after an interrupted stream.
 class _DiscardFile extends Fake implements File {
-  _DiscardFile(this.path, {this.onClose});
-  final void Function()? onClose;
+  _DiscardFile(this.path, {this.onClose, this.onWrite});
+  final FutureOr<void> Function()? onClose;
+  final void Function()? onWrite;
 
   @override
   final String path;
 
   @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async {
+    expect(mode, FileMode.write);
+    return _SnapshotHandle(onWrite, onClose);
+  }
+
+  @override
   IOSink openWrite({
     FileMode mode = FileMode.write,
     Encoding encoding = utf8,
-  }) => _DiscardSink(onClose);
+  }) => _DiscardSink();
+}
+
+class _SnapshotHandle extends Fake implements RandomAccessFile {
+  _SnapshotHandle(this.onWrite, this.onClose);
+  final void Function()? onWrite;
+  final FutureOr<void> Function()? onClose;
+
+  @override
+  Future<RandomAccessFile> writeFrom(
+    List<int> buffer, [
+    int start = 0,
+    int? end,
+  ]) async {
+    onWrite?.call();
+    return this;
+  }
+
+  @override
+  Future<void> close() async {
+    await onClose?.call();
+  }
 }
 
 class _DiscardSink extends Fake implements IOSink {
-  _DiscardSink(this.onClose);
-  final void Function()? onClose;
-
   @override
   Future<void> addStream(Stream<List<int>> stream) => stream.drain<void>();
   @override
-  Future<void> close() async {
-    onClose?.call();
-  }
+  Future<void> close() async {}
 }
 
 void main() {
@@ -183,6 +206,88 @@ void main() {
       },
     );
   }
+
+  test(
+    'a failed snapshot write closes the handle before private cleanup',
+    () async {
+      var writes = 0;
+      var closes = 0;
+      var cancelled = false;
+      final progress = <int?>[];
+      Stream<Uint8List> content() async* {
+        try {
+          yield Uint8List(3);
+          yield Uint8List(3);
+          fail('Read past the rejected final slice');
+        } finally {
+          cancelled = true;
+        }
+      }
+
+      await expectLater(
+        IOOverrides.runZoned(
+          () => native.withPickedFile<void>(
+            PickedDocumentFixture(content(), size: 6),
+            snapshot: true,
+            backupProgress: progress.add,
+            local: (_) async => fail('Partial snapshot reached review'),
+            bytes: (_, _) async => fail('Unexpected upload'),
+          ),
+          createFile: (path) => _DiscardFile(
+            path,
+            onWrite: () {
+              if (++writes == 2) {
+                throw const FileSystemException(
+                  'full',
+                  '',
+                  OSError('full', 28),
+                );
+              }
+            },
+            onClose: () async {
+              expect(await Directory(path).parent.exists(), isTrue);
+              closes++;
+            },
+          ),
+        ),
+        throwsA(same(RestoreIssue.storage)),
+      );
+      expect(writes, 2);
+      expect(cancelled, isTrue);
+      expect(closes, 1);
+      expect(progress, isNot(contains(100)));
+      expect(await root.list().isEmpty, isTrue);
+    },
+  );
+
+  test('late close failure cannot replace a cancelled backup read', () async {
+    var active = true;
+    var closes = 0;
+    await expectLater(
+      IOOverrides.runZoned(
+        () => native.withPickedFile<void>(
+          PickedDocumentFixture(
+            Stream.fromIterable([Uint8List(2), Uint8List(2)]),
+          ),
+          snapshot: true,
+          current: () => active,
+          local: (_) async => fail('Cancelled snapshot reached review'),
+          bytes: (_, _) async => fail('Unexpected upload'),
+        ),
+        createFile: (path) => _DiscardFile(
+          path,
+          onWrite: () => active = false,
+          onClose: () {
+            closes++;
+            throw const FileSystemException('aborted');
+          },
+        ),
+      ),
+      throwsA(isA<web.DocumentReadCancelled>()),
+    );
+    expect(closes, 1);
+    expect(await root.list().isEmpty, isTrue);
+  });
 
   test(
     'staging directory or final write failure allows a clean retry',

@@ -164,6 +164,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
   );
   final _scroll = ScrollController();
   late final BrowseFeed _feed;
+  late final Map<String, InstalledSource?> _installations;
   late final StreamSubscription<void> _changes;
   late bool _searching;
   @override
@@ -215,6 +216,12 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
   void initState() {
     super.initState();
     catalogSession.addListener(_permissionChanged);
+    // Reinstalling a module can reuse the Source object. Only the original
+    // installation owns this feed, its pending pages and any retry.
+    _installations = {
+      for (final source in widget.sources)
+        source.id: _downloads.registry.find(source.id),
+    };
     _feed = BrowseFeed(
       widget.sources,
       FindBooks(_downloads.catalog),
@@ -241,7 +248,10 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
   bool _allowed(Source source) {
     if (!mounted || widget.draft?.active() == false) return false;
     final item = _downloads.registry.find(source.id);
-    return item != null && item.enabled && identical(item.source, source);
+    return item != null &&
+        item.enabled &&
+        identical(item, _installations[source.id]) &&
+        identical(item.source, source);
   }
 
   @override
@@ -275,17 +285,30 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
       (widget.sources.length == 1 ||
           _feed.errors.every((problem) => problem.issue.canRetry));
 
+  bool get _canResume =>
+      mounted &&
+      _canRefresh &&
+      widget.sources.every(_allowed) &&
+      ModalRoute.isCurrentOf(context) == true &&
+      SecurityScope.maybeOf(context)?.sealed != true;
+
   Future<void> _refresh() async {
-    if (!mounted ||
-        !_canRefresh ||
-        !widget.sources.every(_allowed) ||
-        ModalRoute.isCurrentOf(context) != true ||
-        SecurityScope.maybeOf(context)?.sealed == true) {
-      return;
-    }
+    if (!_canResume) return;
     // The input can contain a new, private draft. Only repeat the submitted
     // query. BrowseFeed retains its order and filters on a query-only restart.
     await _load(query: _feed.query, keepSource: true);
+  }
+
+  Future<void> _retryPage() async {
+    if (!_canResume ||
+        widget.sources.length != 1 ||
+        !_feed.more ||
+        _feed.errors.isEmpty) {
+      return;
+    }
+    // A failed single-source read leaves the feed on the failed page.
+    // Continue that cursor with its submitted query, order and filters.
+    await _load();
   }
 
   Future<void> _load({
@@ -602,7 +625,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                   : context.l10n.safeSourceProblem(name, reason);
             })
             .join('\n'),
-        retry: _refresh,
+        retry: widget.sources.length == 1 ? _retryPage : _refresh,
       );
     } else if (_feed.errors.isNotEmpty) {
       // Do not replay a global search against blocked or rate-limited sources.
@@ -611,11 +634,12 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
         children: [
           for (final problem in _feed.errors.take(3))
             SourceRecovery(
+              key: widget.sources.length == 1 ? ObjectKey(_feed.errors) : null,
               issue: problem.issue,
               name: problem.name,
               registry: _downloads.registry,
               source: problem.source,
-              retry: widget.sources.length == 1 ? _refresh : null,
+              retry: widget.sources.length == 1 ? _retryPage : null,
             ),
         ],
       );

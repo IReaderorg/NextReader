@@ -9,6 +9,7 @@ import 'package:omnira/features/sources/domain/browse_feed.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/use_cases.dart';
 import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/wasm_backend.dart';
 import 'package:omnira/features/sources/presentation/browse_page.dart';
 import 'package:omnira/features/sources/presentation/details_page.dart';
 import 'package:omnira/l10n/app_strings.dart';
@@ -42,6 +43,7 @@ class _Filtered extends _Ordered implements FilteredCatalog {
   bool changed = false;
   bool noResults = false;
   SourceIssue? browseFailure;
+  SourceIssue? secondPageFailure;
   Object? failure;
   Completer<CatalogPage>? delay;
   bool Function()? obsolete;
@@ -91,6 +93,9 @@ class _Filtered extends _Ordered implements FilteredCatalog {
       );
     }
     requests.add((query, page, order, choices));
+    if (page == 2 && secondPageFailure != null) {
+      throw SourceFailure(secondPageFailure!);
+    }
     obsolete = cancelled;
     if (delay case final blocked?) return blocked.future;
     return (
@@ -106,12 +111,31 @@ class _Filtered extends _Ordered implements FilteredCatalog {
   }
 }
 
+class _Site extends Store implements SourceSiteAccess {
+  int visits = 0;
+
+  @override
+  Future<SiteVisit> visitSite(
+    Source source, {
+    required bool recoverSession,
+    required SiteLabels labels,
+    required bool Function() current,
+    required Stream<void> changes,
+  }) async {
+    expect(source, same(testSource));
+    expect(recoverSession && current(), isTrue);
+    visits++;
+    return SiteVisit.completed;
+  }
+}
+
 Future<SourceRegistry> _browse(
   WidgetTester tester,
   _Filtered catalog, {
   String language = 'es',
+  Store? store,
 }) async {
-  final registry = SourceRegistry(Store());
+  final registry = SourceRegistry(store ?? Store());
   await registry.install([testSource], null);
   final linked = SourceLibrary(
     PreviewLibrary(empty: true),
@@ -137,6 +161,66 @@ Future<SourceRegistry> _browse(
 }
 
 void main() {
+  testWidgets('reinstalling the same source retires a failed catalog', (
+    tester,
+  ) async {
+    final catalog = _Filtered()..browseFailure = SourceIssue.timeout;
+    final registry = await _browse(tester, catalog);
+    final s = tester.element(find.byType(BrowsePage)).l10n;
+    expect(find.text(s.tryAgain), findsOneWidget);
+    final prior = registry.find(testSource.id);
+    await registry.install([testSource], null);
+    await tester.pumpAndSettle();
+    expect(registry.find(testSource.id), isNot(same(prior)));
+    expect(find.text(s.catalogChanged), findsOneWidget);
+    expect(find.text(s.tryAgain), findsNothing);
+    expect(catalog.pages, [(testSource.id, 1)]);
+  });
+
+  for (final issue in [SourceIssue.timeout, SourceIssue.verificationRequired]) {
+    testWidgets(
+      '$issue resumes the failed filtered page and keeps prior books',
+      (tester) async {
+        final catalog = _Filtered()..secondPageFailure = issue;
+        final site = _Site();
+        await _browse(tester, catalog, store: site);
+        final s = tester.element(find.byType(BrowsePage)).l10n;
+        await tapVisible(tester, find.text(s.filter));
+        await tapVisible(tester, find.text(s.catalogFilterDefault).first);
+        await tapVisible(tester, find.text('تاریخی').last);
+        await tapVisible(tester, find.widgetWithText(ListTile, s.latest));
+        await tapVisible(tester, find.text(s.apply));
+        await tapVisible(tester, find.byTooltip(s.search));
+        await tester.enterText(find.byType(TextField), 'Ocean');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+        expect(catalog.requests.map((r) => r.$2), [1, 1, 2]);
+        expect(find.text('Filtered 1'), findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'Private draft');
+        final blocked = catalog.delay = Completer<CatalogPage>();
+        catalog.secondPageFailure = null;
+        if (issue == SourceIssue.verificationRequired) {
+          await tester.tap(find.text(s.sourceOpenSite));
+        } else {
+          await tester.tap(find.text(s.tryAgain));
+          await tester.tap(find.text(s.tryAgain));
+        }
+        await tester.pump();
+        expect(site.visits, issue == SourceIssue.verificationRequired ? 1 : 0);
+        expect(find.text('Filtered 1'), findsOneWidget);
+        expect(catalog.requests.map((r) => r.$2), [1, 1, 2, 2]);
+        expect(catalog.requests.last.$1, 'Ocean');
+        expect(catalog.requests.last.$3, SourceOrder.latest);
+        expect(catalog.requests.last.$4, {'genre': 'تاریخی'});
+        blocked.complete((books: [catalog.book], hasNext: false));
+        await tester.pumpAndSettle();
+        expect(find.text('Filtered 1'), findsOneWidget);
+        expect(find.text('Waves'), findsOneWidget);
+        expect(catalog.requests, hasLength(4));
+      },
+    );
+  }
+
   for (final width in [320.0, 1100.0]) {
     testWidgets(
       'Refresh is available on empty, error, verification and loaded pages at $width',

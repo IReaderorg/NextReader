@@ -449,6 +449,50 @@ void main() {
     },
   );
 
+  testWidgets('a replacement job with the same totals retires the old row', (
+    tester,
+  ) async {
+    const job = DownloadJob(
+      bookId: 2,
+      title: 'Tide',
+      total: 1,
+      completed: 0,
+      state: DownloadState.queued,
+    );
+    final store = PendingQueueProbe()
+      ..response = const DownloadSnapshot(revision: 1, jobs: [job])
+      ..lookup = () async => {7};
+    library = _Updates(queue: store)
+      ..customPages = {
+        const ActivityFilter.all(): [
+          for (final index in [7, 2])
+            (
+              bookId: 2,
+              index: index,
+              time: 1000.0 + index,
+              title: 'Chapter $index',
+              available: false,
+              wasRead: false,
+            ),
+        ],
+      };
+    final s = await library.show(tester);
+    final download = find.byTooltip(s.download);
+    await tester.tap(download.first);
+    await tester.pumpAndSettle();
+    expect(download, findsOneWidget);
+    // The first job left the queue between observations.
+    store.response = const DownloadSnapshot(revision: 3, jobs: [job]);
+    store.lookup = () async => {2};
+    await tester.tap(download);
+    await tester.pumpAndSettle();
+    expect(store.adds.map((entry) => entry.$2.single), [7, 2]);
+    expect(store.reads, [2, 2]);
+    expect(download, findsOneWidget);
+    expect(library.changes, 1);
+    expect(store.actions, isEmpty);
+  });
+
   testWidgets('Updates retires a finished chapter while its book still runs', (
     tester,
   ) async {

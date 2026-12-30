@@ -65,6 +65,47 @@ fn playback_index_accepts_only_distinct_reviewed_service_slots() {
 }
 
 #[test]
+fn service_replay_binds_each_role_to_its_exact_slot() {
+    use super::Command;
+    let mut request = json!({"op":"resolve","version":1,"role":"stream_provider","slot":2,
+        "manifest":"https://service.test/public/manifest.json",
+        "work_key":"links.v1.svc.2.series.tt0000001.2.3"});
+    let stream = Command::parse(&request).expect("explicit service selection");
+    assert!(stream.scoped_grants() && !stream.provider());
+    assert!(
+        super::provider(
+            &json!({"playbackProvider":"other"}),
+            stream,
+            &[],
+            &Default::default()
+        )
+        .is_err()
+    );
+    for key in [
+        "links.v1.svc.1.series.tt0000001.2.3",
+        "links.v1.builtin.other.id",
+        "links.v1.svc.2.subtitles.movie.tt0000001",
+    ] {
+        let mut wrong = request.clone();
+        wrong["work_key"] = json!(key);
+        assert!(Command::parse(&wrong).is_err());
+    }
+    for field in ["services", "part_key", "asset_key", "cursor"] {
+        let mut extra = request.clone();
+        extra[field] = json!("other");
+        assert!(Command::parse(&extra).is_err());
+    }
+    request["role"] = json!("subtitle_provider");
+    assert!(Command::parse(&request).is_err());
+    request["work_key"] = json!("links.v1.svc.2.subtitles.movie.tt0000001");
+    assert!(
+        Command::parse(&request)
+            .expect("subtitle selection")
+            .scoped_grants()
+    );
+}
+
+#[test]
 fn index_fixtures_accept_only_declared_opt_in_switches() {
     use super::super::access::Preferences;
     use omnira_source_host::preferences::{Field, Schema};

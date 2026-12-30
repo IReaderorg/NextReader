@@ -143,7 +143,10 @@ internal class ReaderPhotoPicker(
         if (reading == null) finish(null, issue)
     }
 
-    fun read(cancelProvider: () -> Unit, createSnapshot: (() -> File)? = null, open: () -> InputStream) {
+    fun read(
+        cancelProvider: () -> Unit, createSnapshot: (() -> File)? = null,
+        expectedSize: () -> Long? = { null }, open: () -> InputStream,
+    ) {
         if (reply == null || reading != null || selectingBooks) return
         val task = Read(cancelProvider)
         val archive = backup
@@ -157,23 +160,27 @@ internal class ReaderPhotoPicker(
                 val (value, issue) = try {
                     if (task.cancelled) null to null else open().use { input ->
                         task.stream = input
+                        if (task.cancelled) return@use null to null
                         if (archive) {
                             val file = checkNotNull(createSnapshot).invoke()
                             val entry = files.inspect(file)
                             check(entry.size == 0L)
                             val owned = Snapshot(file, entry.key)
                             copy = owned
+                            if (task.cancelled) return@use null to null
                             val limitMiB = when {
                                 choice == null && file.extension == "backup" -> 2048L
                                 choice?.name?.substringAfterLast('.')?.lowercase() in listOf("pdf", "txt", "md") -> 32L
                                 else -> 128L
                             }
+                            val expected = expectedSize()
                             val failure = file.outputStream().use {
-                                bounded(task, input, it, limitMiB * 1024 * 1024)
+                                bounded(task, input, it, limitMiB * 1024 * 1024, expected)
                             }
                             if (failure == null && !task.cancelled) {
                                 val written = files.inspect(file)
                                 check(written.key == entry.key && written.size > 0)
+                                check(expected == null || written.size == expected)
                                 owned.size = written.size
                             }
                             file.path to failure
@@ -253,14 +260,24 @@ internal class ReaderPhotoPicker(
         }
     }
 
-    private fun bounded(task: Read, input: InputStream, output: OutputStream, limit: Long): String? {
+    private fun bounded(
+        task: Read, input: InputStream, output: OutputStream, limit: Long, expected: Long? = null,
+    ): String? {
+        if (expected != null && expected > limit) return "limit"
+        val ceiling = expected ?: limit
+        if (ceiling <= 0) return "invalid"
         val chunk = ByteArray(64 * 1024)
-        var left = limit
+        var left = ceiling
         while (!task.cancelled) {
             val n = input.read(chunk, 0, minOf(chunk.size.toLong(), left + 1).toInt())
-            if (n < 0) return if (left == limit) "invalid" else null
+            if (task.cancelled) return null
+            if (n < 0) return when {
+                expected != null && left != 0L -> "storage"
+                left == ceiling -> "invalid"
+                else -> null
+            }
             if (n == 0) return "storage"
-            if (n > left) return "limit"
+            if (n > left) return if (ceiling == limit) "limit" else "storage"
             output.write(chunk, 0, n)
             left -= n
         }

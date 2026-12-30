@@ -2,6 +2,7 @@ package dev.omnira.app
 
 import android.content.ContentResolver
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.os.CancellationSignal
 import android.provider.OpenableColumns
@@ -83,9 +84,15 @@ internal class ReaderPhotoChannel(
         }
         val signal = CancellationSignal()
         val book = picker.book
-        picker.read(signal::cancel, { reviewFile(uri, signal, book) }) {
+        // Both callbacks run on the same picker worker. Prefer the opened
+        // asset's own range; streamed documents can report a size by query.
+        var expectedSize: Long? = null
+        picker.read(signal::cancel, {
+            reviewFile(uri, signal, book) { if (expectedSize == null) expectedSize = it }
+        }, { expectedSize }) {
             val file = resolver.openAssetFileDescriptor(uri, "r", signal) ?: throw IOException()
             try {
+                expectedSize = file.length.takeIf { it >= 0L }
                 file.createInputStream()
             } catch (failure: Exception) {
                 file.close()
@@ -96,10 +103,15 @@ internal class ReaderPhotoChannel(
 
     private fun reviewFile(
         uri: Uri, signal: CancellationSignal, book: ReaderPhotoPicker.BookChoice?,
+        reportSize: (Long) -> Unit,
     ): File {
-        val columns = arrayOf(OpenableColumns.DISPLAY_NAME)
+        val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
         val name = resolver.query(uri, columns, null, null, null, signal)?.use { row ->
             check(row.moveToFirst() && row.isLast)
+            val size = row.getColumnIndex(OpenableColumns.SIZE)
+            if (size >= 0 && row.getType(size) == Cursor.FIELD_TYPE_INTEGER) {
+                row.getLong(size).takeIf { it > 0 }?.let(reportSize)
+            }
             row.getString(row.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
         }
         require(!name.isNullOrBlank())
@@ -111,6 +123,7 @@ internal class ReaderPhotoChannel(
             book.name = name
             ".upload"
         } else ReaderPhotoPicker.reviewSuffix(name)
+        signal.throwIfCanceled()
         val cache = File(AndroidBackupStage.prepare(context.cacheDir))
         return File.createTempFile("omnira-review-", suffix, cache)
     }

@@ -16,6 +16,16 @@ class _AppUpdateTileState extends State<_AppUpdateTile> {
 
   Future<void> _check() async {
     if (_busy) return;
+    final prefs = ReadingScope.maybeOf(context);
+    final askOnce = !_automaticChecksAllowed(prefs);
+    bool current() =>
+        mounted &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        SecurityScope.maybeOf(context)?.sealed != true &&
+        identical(ReadingScope.maybeOf(context), prefs) &&
+        (askOnce || _automaticChecksAllowed(prefs));
+    if (!current()) return;
     setState(() {
       _busy = true;
       _latest = null;
@@ -23,22 +33,32 @@ class _AppUpdateTileState extends State<_AppUpdateTile> {
     StableRelease? release;
     ReleaseIssue? issue;
     try {
+      if (askOnce) {
+        final s = context.l10n;
+        final approved = await confirmReaderAction(
+          context,
+          s.checkForUpdates,
+          s.appUpdateConsent,
+          action: s.continueAction,
+        );
+        if (!approved || !current()) return;
+      }
       _installed = await widget.installer.installedVersion(
         AboutPage.appVersion,
       );
-      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
-      release = await widget.updates.check(_installed, approved: true);
+      if (!current()) return;
+      release = await _approvedCheck(prefs, widget.updates, _installed);
     } on ReleaseIssue catch (failure) {
       issue = failure;
     } finally {
       if (mounted) {
         setState(() {
           _busy = false;
-          _latest = release?.version;
+          if (current()) _latest = release?.version;
         });
       }
     }
-    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    if (!mounted || !current()) return;
     await _releaseDialog(
       context,
       release,

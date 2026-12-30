@@ -1092,6 +1092,53 @@ void main() {
     expect(library.writes, isEmpty);
   });
 
+  testWidgets('a privacy round trip revokes an unsaved download approval', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final library = _Local();
+    final catalog = _LongChapter();
+    final queue = QueueProbe();
+    await _show(tester, library, catalog, queue: queue);
+    final s = tester.element(find.byType(DetailsPage)).l10n;
+    final settings = tester
+        .widget<ReadingScope>(find.byType(ReadingScope))
+        .notifier!;
+    await tapVisible(tester, find.text('Summer').first);
+    await tapVisible(tester, find.byTooltip(s.catalogDownload(1)));
+    final approve = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithText(FilledButton, s.addToLibrary),
+    );
+    final gate = Completer<void>();
+    final before = library.checks;
+    library.pendingLookup = gate.future;
+    await tester.tap(approve);
+    await tester.pump();
+    expect(library.checks, before + 1);
+    await settings.update(incognito: true);
+    await settings.update(incognito: false);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(library.saves, 0);
+    expect(await library.books(), isEmpty);
+    expect(queue.adds, isEmpty);
+    expect(find.byType(DetailsPage), findsOneWidget);
+
+    // A new tap after returning from the background owns its own approval.
+    await tapVisible(tester, find.text('Summer').first);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byTooltip(s.catalogDownload(1)));
+    await tapVisible(tester, approve);
+    expect(library.saves, 1);
+    expect(queue.adds.single.$1, (await library.books()).single.id);
+    expect(queue.adds.single.$2, [0]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('an unsaved turn cannot open a chapter in the background', (
     tester,
   ) async {

@@ -11,6 +11,7 @@ import 'package:omnira/features/sources/domain/source_video.dart';
 import 'package:omnira/features/video/presentation/mx_player_overlay.dart';
 import 'package:omnira/features/video/presentation/subtitle_controls.dart';
 import 'package:omnira/features/video/presentation/video_player_page.dart';
+import 'package:omnira/features/video/presentation/video_surface.dart';
 import 'package:omnira/features/video/presentation/video_surface_io.dart';
 import 'package:omnira/l10n/app_strings.dart';
 
@@ -93,6 +94,129 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 
 void main() {
   _fallbackCases();
+
+  testWidgets('a slow frame commits only the last drag on the same item', (
+    tester,
+  ) async {
+    final seeks = <int>[];
+    final surface = await _attach(tester, const VideoPlayerPage.local(), (cmd) {
+      if (cmd['action'] == 'seek') seeks.add(cmd['value'] as int);
+    });
+    surface.onItem();
+    surface.onText('hud:{"hm":true,"p":9000,"d":100000,"lf":2}');
+    await tester.pump();
+    final s = tester.element(find.byType(MxVideoPlayerShell)).l10n;
+    final bar = tester.getRect(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == s.playerPosition,
+      ),
+    );
+    Offset at(double fraction) =>
+        Offset(bar.left + bar.width * fraction, bar.center.dy);
+    Future<TestGesture> drag() async {
+      final gesture = await tester.startGesture(at(.1));
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(seeks, isEmpty);
+      await gesture.moveTo(at(.4));
+      await gesture.moveTo(at(.8));
+      return gesture;
+    }
+
+    final first = await drag();
+    // No paint between the last movement and release.
+    await first.up();
+    expect(seeks, [80000]);
+    seeks.clear();
+    await tester.pump();
+    final cancelled = await drag();
+    await cancelled.cancel();
+    await tester.pump();
+    expect(seeks, isEmpty);
+    expect(find.text('00:09'), findsOneWidget);
+
+    final changed = await drag();
+    surface.onItem();
+    await changed.up();
+    await tester.pump();
+    expect(seeks, isEmpty);
+    final interrupted = await drag();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await interrupted.up();
+    await tester.pump();
+    expect(seeks, isEmpty);
+    await tester.tapAt(at(.25));
+    await tester.pump();
+    expect(seeks, [25000]);
+    seeks.clear();
+    final resizing = await drag();
+    addTearDown(tester.view.resetPhysicalSize);
+    tester.view.physicalSize = tester.view.physicalSize.flipped;
+    await resizing.up();
+    await tester.pump();
+    expect(seeks, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'resumed playback hides controls without rebuilding the surface',
+    (tester) async {
+      final decoder = await _attach(
+        tester,
+        const VideoPlayerPage.local(),
+        (_) {},
+      );
+      decoder.onItem();
+      void sample(int at, bool playing) =>
+          decoder.onText('hud:{"hm":true,"pl":$playing,"d":100000,"p":$at}');
+      sample(1000, true);
+      await tester.pump();
+      VideoSurface surface() =>
+          tester.widget<VideoSurface>(find.byType(VideoSurface));
+      final playing = surface();
+      for (final at in [2000, 3000, 4000]) {
+        sample(at, true);
+        await tester.pump();
+        expect(surface(), same(playing));
+      }
+      expect(find.text('00:04'), findsOneWidget);
+      sample(4000, false);
+      await tester.pump();
+      sample(4000, true);
+      await tester.pump();
+      final pause = find.byIcon(Icons.pause_rounded).hitTestable();
+      expect(pause, findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(pause, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets('a speed choice cannot carry over to a replacement item', (
+    tester,
+  ) async {
+    final rates = <Object?>[];
+    final decoder = await _attach(tester, const VideoPlayerPage.local(), (cmd) {
+      if (cmd['action'] == 'setSpeed') rates.add(cmd['value']);
+    });
+    void pick() {
+      decoder.onItem();
+      decoder.onText('hud:{"hm":true,"lf":2,"sr":true,"r":1}');
+    }
+
+    pick();
+    await _settle(tester);
+    await _tap(tester, find.text('1.0×'));
+    pick();
+    await _tap(tester, find.text('1.5×'));
+    expect(rates, isEmpty);
+    await _tap(tester, find.text('1.0×'));
+    await _tap(tester, find.text('1.5×'));
+    expect(rates, [1.5]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('track sheets act only on the still-current decoder and menu', (
     tester,

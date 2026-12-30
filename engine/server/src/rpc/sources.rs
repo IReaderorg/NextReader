@@ -492,6 +492,7 @@ mod tests {
         Confirm,
         Close,
         CancelDuringReturn,
+        CancelWithWindowError,
         NoCookies,
         VisitOnly,
     }
@@ -532,6 +533,10 @@ mod tests {
                 Answer::Close => return Ok(SiteOutcome::Closed),
                 Answer::VisitOnly => return Ok(SiteOutcome::Continued),
                 Answer::CancelDuringReturn => request.cancelled.store(true, Ordering::Release),
+                Answer::CancelWithWindowError => {
+                    request.cancelled.store(true, Ordering::Release);
+                    return Err("source.unavailable".into());
+                }
                 Answer::Confirm | Answer::NoCookies => {}
             }
             Ok(SiteOutcome::SignedIn {
@@ -736,6 +741,7 @@ mod tests {
             for (answer, expected) in [
                 (Answer::Close, "source.cancelled"),
                 (Answer::CancelDuringReturn, "source.cancelled"),
+                (Answer::CancelWithWindowError, "source.cancelled"),
                 (Answer::NoCookies, "source.verification"),
                 (Answer::VisitOnly, "source.verification"),
             ] {

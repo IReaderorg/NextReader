@@ -216,6 +216,32 @@ void main() {
     },
   );
 
+  testWidgets('Close discards a pending Fetch for a scoped read', (
+    tester,
+  ) async {
+    const id = '0123456789abcdef0123456789abcdef';
+    final prompt = const WebViewChallengeRequest(
+      url: '$_origin/catalog?q=sample&page=2',
+      readScope: id,
+    ).forReceipt('read1.$id.$id');
+    final (web, result) = await _signIn(tester, prompt: prompt);
+    final labels = tester.element(find.byType(WebViewChallengePage)).l10n;
+    final pending = web.capture = Completer<String>();
+    await tester.tap(find.text(labels.sourceFetchPage));
+    await tester.pump();
+    expect(web.captures, 1);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    expect(await result, isNull);
+    pending.complete(web.html);
+    await tester.pumpAndSettle();
+    expect(web.disposed, isTrue);
+    expect(web.cookieReads, 0);
+    expect(web.captures, 1);
+    expect(find.text('Previous screen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'only a matching host receipt selects manual rendered-page delivery',
     () {

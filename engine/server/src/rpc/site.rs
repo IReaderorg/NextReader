@@ -21,6 +21,27 @@ fn approved_root(selection: &WasmSourceSelection, raw: &str) -> Result<String, S
     Ok(origin)
 }
 
+/// Both a foreground read and an explicitly resumed job need the isolated
+/// Fetch window. A document receipt never authorizes a cookie transfer.
+pub(super) fn fetch_document(
+    solver: &dyn super::ChallengeSolver,
+    cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    request: &ChallengeRequest,
+    labels: Option<SiteLabels>,
+) -> Result<Option<SolvedChallenge>, String> {
+    super::check_visit(cancelled)?;
+    let result = solver.solve_scoped_labeled(request.clone(), cancelled.clone(), labels);
+    super::check_visit(cancelled)?;
+    let Some(mut page) = result? else {
+        return Ok(None);
+    };
+    page.cookies.clear();
+    if page.html.trim().is_empty() {
+        return Err("source.verification".into());
+    }
+    Ok(Some(page))
+}
+
 /// Only host-issued login/verification receipts take this route. Never
 /// capture a login form or return its document to a source.
 pub(super) fn complete_session(
@@ -45,14 +66,17 @@ pub(super) fn complete_session(
             labels.consent.push_str(api);
         }
     }
-    match solver.visit(SiteRequest {
+    super::check_visit(cancelled)?;
+    let outcome = solver.visit(SiteRequest {
         origin,
         url: request.url.clone(),
         labels,
         sign_in: true,
         capture: None,
         cancelled: cancelled.clone(),
-    })? {
+    });
+    super::check_visit(cancelled)?;
+    match outcome? {
         SiteOutcome::Closed => Err("source.cancelled".into()),
         SiteOutcome::SignedIn { final_url, cookies } if !cookies.is_empty() => {
             Ok(SolvedChallenge {
@@ -212,6 +236,9 @@ pub(super) fn dispatch(
             }
         }
     }
+    if cancelled() {
+        return Ok(closed());
+    }
     let outcome = solver.visit(SiteRequest {
         origin: origin.clone(),
         url: url.clone(),
@@ -223,11 +250,11 @@ pub(super) fn dispatch(
             timeout_ms: None,
         }),
         cancelled: lease.cancelled.clone(),
-    })?;
+    });
     if cancelled() {
         return Ok(closed());
     }
-    match (outcome, receipt) {
+    match (outcome?, receipt) {
         (SiteOutcome::Closed, _) => Ok(closed()),
         (result @ (SiteOutcome::Continued | SiteOutcome::Captured { .. }), None) => {
             let _guard = lock(&state.source_lock);

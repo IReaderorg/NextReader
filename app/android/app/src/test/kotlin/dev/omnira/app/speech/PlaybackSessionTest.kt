@@ -250,6 +250,32 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun clearingResumeBeforeServiceDeliveryRetiresOnlyThatAcceptedStart() {
+        val starts = PlaybackStarts()
+        val saved = PlaybackSession(chapter.copy(offset = 4)).bookmark
+        starts.submit(chapter) {}
+        val pending = requireNotNull(starts.pending)
+        pending.playWhenReady = false
+        pending.forgetPosition()
+
+        val current = requireNotNull(starts.take(pending.requestId))
+            .open(saved, ready = true, focus = FocusPolicy())
+        assertEquals("paused", current.phase)
+        assertEquals(0, current.bookmark.offset)
+        current.resume()
+        val part = requireNotNull(current.next())
+        assertEquals("One sentence.", part.text)
+        assertTrue(current.mark(part.id, 4))
+        current.pause()
+        assertNull(current.checkpoint(afterFailure = false))
+        assertNull(current.checkpoint(afterFailure = true))
+
+        starts.submit(chapter.copy(offset = 4)) {}
+        val next = requireNotNull(starts.pending).open(null, ready = true, focus = FocusPolicy())
+        assertEquals(4, next.checkpoint(afterFailure = false)?.offset)
+    }
+
+    @Test
     fun clearingResumeDoesNotStopPlaybackOrSaveAgainOnPause() {
         val session = PlaybackSession(chapter).apply { ready = true }
         val first = requireNotNull(session.next())

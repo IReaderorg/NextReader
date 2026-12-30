@@ -94,6 +94,9 @@ internal object SpeechHost {
     }
 
     fun erasePosition(prefs: SharedPreferences) {
+        // Acknowledged starts can still be waiting for onStartCommand.
+        pending?.forgetPosition()
+        service?.forgetPosition()
         positionsReady = false
         positions = ListeningPositions()
         legacy = null
@@ -272,7 +275,6 @@ internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamH
                 "pause" -> SpeechHost.setPlaying(false)
                 "resume" -> SpeechHost.setPlaying(true)
                 "clearResume" -> {
-                    service?.forgetPosition()
                     SpeechHost.erasePosition(prefs)
                     SpeechHost.publish()
                 }

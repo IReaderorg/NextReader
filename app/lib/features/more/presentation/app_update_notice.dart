@@ -1,5 +1,45 @@
 part of 'info_pages.dart';
 
+bool _automaticChecksAllowed(ReadingPreferences? prefs) =>
+    prefs != null &&
+    prefs.appUpdater &&
+    prefs.appUpdateNotices &&
+    !prefs.incognito;
+
+// About is a separate route. Join only an in-flight request for the same
+// settings owner, service and build. A later explicit retry must be fresh.
+final _releaseChecks =
+    Expando<
+      ({AppUpdates service, String installed, Future<StableRelease> result})
+    >();
+
+Future<StableRelease> _approvedCheck(
+  ReadingPreferences? prefs,
+  AppUpdates service,
+  String installed,
+) async {
+  if (prefs == null) return service.check(installed, approved: true);
+  final pending = _releaseChecks[prefs];
+  if (pending != null &&
+      identical(pending.service, service) &&
+      pending.installed == installed) {
+    return pending.result;
+  }
+  final result = service.check(installed, approved: true);
+  _releaseChecks[prefs] = (
+    service: service,
+    installed: installed,
+    result: result,
+  );
+  try {
+    return await result;
+  } finally {
+    if (identical(_releaseChecks[prefs]?.result, result)) {
+      _releaseChecks[prefs] = null;
+    }
+  }
+}
+
 class AppUpdateSettings extends StatelessWidget {
   const AppUpdateSettings({super.key});
 
@@ -83,12 +123,7 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice>
     final secure = SecurityScope.maybeOf(context);
     final current = ModalRoute.isCurrentOf(context) == true;
     final eligible =
-        current &&
-        prefs != null &&
-        prefs.appUpdater &&
-        prefs.appUpdateNotices &&
-        !prefs.incognito &&
-        secure?.sealed != true;
+        current && _automaticChecksAllowed(prefs) && secure?.sealed != true;
     if (identical(_owner, prefs) && _eligible == eligible) return;
     _owner = prefs;
     _eligible = eligible;
@@ -122,11 +157,7 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice>
     if (!mounted || revision != _revision || !_visible || !_eligible) {
       return false;
     }
-    final prefs = _owner;
-    return prefs != null &&
-        prefs.appUpdater &&
-        prefs.appUpdateNotices &&
-        !prefs.incognito &&
+    return _automaticChecksAllowed(_owner) &&
         context
                 .getInheritedWidgetOfExactType<SecurityScope>()
                 ?.notifier
@@ -141,7 +172,7 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice>
       if (!await prefs.reserveReleaseCheck() || !_allowed(revision)) return;
       installed = await widget.installer.installedVersion(AboutPage.appVersion);
       if (!_allowed(revision)) return;
-      release = await widget.updates.check(installed, approved: true);
+      release = await _approvedCheck(prefs, widget.updates, installed);
     } catch (_) {
       // Automatic checks stay quiet offline. About offers a manual retry.
       return;

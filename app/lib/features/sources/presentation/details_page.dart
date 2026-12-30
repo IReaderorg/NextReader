@@ -69,7 +69,11 @@ class DetailsPage extends StatefulWidget {
   State<DetailsPage> createState() => _DetailsPageState();
 }
 
-typedef _PreviewResult = ({CatalogLink? link, RemoteChapter? download});
+typedef _PreviewResult = ({
+  CatalogLink? link,
+  RemoteChapter? download,
+  int session,
+});
 
 enum _LibraryEdit { favorite, remove }
 
@@ -422,7 +426,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     }
     final snapshot = _snapshot;
     final visit = view.visit;
-    final session = _readerSession;
+    var session = _readerSession;
     final active = catalogSelection(context, visit.source).current;
     bool currentRoute() =>
         mounted &&
@@ -529,12 +533,11 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
             ),
           ),
         );
-        if (!mounted ||
-            !identical(snapshot, _snapshot) ||
-            !active() ||
-            selected == null) {
-          return;
-        }
+        if (selected == null) return;
+        // A new tap in the reader after resume owns a new session. Keep
+        // that same approval through the dialog and final membership check.
+        session = selected.session;
+        if (!mounted || !currentRoute()) return;
         current = selected.link;
         if (selected.download case final requested?) save = [requested];
       }
@@ -552,7 +555,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           chapter: resume
               ? (current.book.finished ? 0 : current.book.chapter)
               : current.ordinal,
-          stillCurrent: () => active() && identical(snapshot, _snapshot),
+          stillCurrent: currentRoute,
         );
         return;
       }
@@ -572,11 +575,9 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           view.details!.book.title,
           action: s.addToLibrary,
         );
-        if (!add || !mounted || !identical(snapshot, _snapshot) || !active()) {
-          return;
-        }
+        if (!add || !mounted || !currentRoute()) return;
         await visit.confirm(view.link);
-        if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
+        if (!mounted || !currentRoute()) return;
       }
       await widget.onSave(
         visit.source,
@@ -1265,6 +1266,7 @@ class _LiveChapterState extends State<_LiveChapter> {
         Navigator.of(context).pop<_PreviewResult>((
           link: current,
           download: download ? widget.chapters[index] : null,
+          session: session,
         ));
         return;
       }

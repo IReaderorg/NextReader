@@ -9,6 +9,62 @@ import org.junit.Test
 
 class OperationNotificationsTest {
     @Test
+    fun permissionLossAndFailedReplacementsRetireOnlyTheirOwnProgress() {
+        var allowed = true
+        val cleared = mutableListOf<Int>()
+        val posts = OperationPosts({ allowed }) { cleared.add(it) }
+        val library = OperationNotificationSpec.notificationId("background_library")
+        val backup = OperationNotificationSpec.notificationId("background_backup")
+        assertTrue(posts.replace(library, ongoing = true) { true })
+        assertTrue(posts.replace(backup, ongoing = true) { true })
+        allowed = false
+        var attempted = false
+        assertFalse(posts.replace(library, ongoing = false) { attempted = true; true })
+        assertFalse(attempted)
+        assertEquals(listOf(library), cleared)
+        allowed = true
+        assertFalse(posts.replace(backup, ongoing = true) { throw SecurityException() })
+        assertEquals(listOf(library, backup), cleared)
+
+        assertTrue(posts.replace(library, ongoing = true) { true })
+        assertFalse(posts.replace(library, ongoing = false) {
+            allowed = false // The channel was blocked during notification IPC.
+            true
+        })
+        assertEquals(listOf(library, backup, library), cleared)
+        posts.clearOngoing()
+        assertEquals(3, cleared.size)
+    }
+
+    @Test
+    fun aDeliveredCompletionSurvivesDetachAndASuppressedReplacement() {
+        val cleared = mutableListOf<Int>()
+        val posts = OperationPosts({ true }) { cleared.add(it) }
+        val id = OperationNotificationSpec.notificationId("downloads")
+        assertTrue(posts.replace(id, ongoing = true) { true })
+        assertTrue(posts.replace(id, ongoing = false) { true })
+        assertFalse(posts.replace(id, ongoing = true) { false })
+        posts.clearOngoing()
+        assertTrue(cleared.isEmpty())
+    }
+
+    @Test
+    fun notificationLossEndsAPausedOccurrenceWithoutResumingOrBlockingOtherRuns() {
+        val actions = WorkerActions()
+        val attempt = actions.token
+        assertTrue(actions.canContinue { error("running without notifications is supported") })
+        assertTrue(actions.act(attempt, "pause"))
+        assertTrue(actions.canContinue { true })
+        assertFalse(actions.canContinue { false })
+        assertTrue(actions.paused)
+        assertFalse(actions.current(attempt))
+        assertFalse(actions.publish(attempt))
+        val next = WorkerActions()
+        assertFalse(next.act(actions.token, "resume"))
+        assertTrue(next.canContinue { false })
+    }
+
+    @Test
     fun receiverRoutesUseThePostedTaskAndPhaseBeforeChangingAWorker() {
         val spec = OperationNotificationSpec
         val worker = WorkerActions()

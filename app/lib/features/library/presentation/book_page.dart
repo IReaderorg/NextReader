@@ -2519,24 +2519,26 @@ class _BookPageState extends State<BookPage> {
             });
           }
         case 'favorite':
-          final session = _transferGuard();
-          if (!session()) return;
+          if (!owner()) return;
           final library = widget.library;
           final id = book.id;
-          final source = data;
           final wanted = !book.favorite;
+          bool canShowFavorite() {
+            if (currentAction()) return true;
+            // The write can commit while Details is covered. Re-read this
+            // book on return without replaying the toggle or its old result.
+            if (mounted &&
+                widget.book.id == id &&
+                identical(widget.library, library)) {
+              _refreshOnReturn(chaptersOnly: true);
+            }
+            return false;
+          }
+
           await library.favorite(id, wanted);
-          if (!session()) return;
-          if (!identical(source, data)) {
-            _refresh(chaptersOnly: true);
-            return;
-          }
+          if (!canShowFavorite()) return;
           final latest = (await library.shelfPage([id])).single;
-          if (!mounted || !session()) return;
-          if (!identical(source, data)) {
-            _refresh(chaptersOnly: true);
-            return;
-          }
+          if (!mounted || !canShowFavorite()) return;
           if (latest.id != id || latest.favorite != wanted) {
             notify(context, context.l10n.shelfRefreshBookFailed);
             _refresh(chaptersOnly: true);

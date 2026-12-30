@@ -28,6 +28,11 @@ internal class PendingPlayback(val chapter: Chapter) {
     val requestId = UUID.randomUUID().toString()
     var playWhenReady = true
     private var queued: Chapter? = null
+    private var positionCleared = false
+
+    fun forgetPosition() {
+        positionCleared = true
+    }
 
     fun snapshot() = mapOf(
         "id" to chapter.id,
@@ -41,7 +46,8 @@ internal class PendingPlayback(val chapter: Chapter) {
     }
 
     fun open(saved: PlaybackSession.Bookmark?, ready: Boolean, focus: FocusPolicy): PlaybackSession {
-        val session = PlaybackSession(chapter, saved)
+        val session = PlaybackSession(chapter, saved.takeUnless { positionCleared })
+        if (positionCleared) session.forgetPosition()
         session.ready = ready
         session.enqueue(chapter.id, queued)
         if (!playWhenReady || !focus.requestPlay()) session.pause()

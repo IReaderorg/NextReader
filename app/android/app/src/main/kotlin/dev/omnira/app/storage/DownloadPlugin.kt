@@ -21,22 +21,37 @@ internal class NotificationPrompts(
     private val allowed: () -> Boolean,
 ) {
     private var pending: Request? = null
+    enum class Target { DOWNLOAD, LIBRARY, OPERATION }
 
-    fun begin(library: Boolean, reply: (Boolean, String?) -> Unit): Request? {
+    private fun target(library: Boolean) = if (library) Target.LIBRARY else Target.DOWNLOAD
+
+    fun begin(library: Boolean, reply: (Boolean, String?) -> Unit): Request? =
+        reserve(Request(target(library), allowed, reply))
+
+    // The operations channel is independent of either scheduling policy.
+    fun operation(channelAllowed: () -> Boolean, reply: (Boolean, String?) -> Unit): Request? =
+        reserve(Request(Target.OPERATION, channelAllowed, reply))
+
+    private fun reserve(request: Request): Request? {
         if (pending != null) return null
-        return Request(library, reply).also { pending = it }
+        return request.also { pending = it }
     }
 
     fun cancel(library: Boolean? = null) {
         val request = pending ?: return
-        if (library == null || library == request.library) request.finish(false)
+        if (library == null || target(library) == request.target) request.finish(false)
     }
 
     fun stop() {
         pending?.stop()
     }
 
-    inner class Request(val library: Boolean, private var reply: ((Boolean, String?) -> Unit)?) {
+    inner class Request(
+        val target: Target,
+        private val channelAllowed: () -> Boolean,
+        private var reply: ((Boolean, String?) -> Unit)?,
+    ) {
+        private val savedDownloadPolicy = target == Target.DOWNLOAD
         private var unregister: (() -> Unit)? = null
         private var stopped = false
 
@@ -44,7 +59,7 @@ internal class NotificationPrompts(
             stopped = true
             // Retire a permission request, but don't roll back a saved download
             // policy. If its command is still queued, wait for the real result.
-            if (library || unregister != null) finish(!library)
+            if (!savedDownloadPolicy || unregister != null) finish(savedDownloadPolicy)
         }
 
         fun finish(value: Boolean, error: String? = null) {
@@ -57,9 +72,9 @@ internal class NotificationPrompts(
             // Retire the reply before either platform call can fail or reenter.
             // A successful policy save says nothing about OS authorization.
             val released = release == null || unregisterActivityResult(release)
-            val accepted = if (library && value && release != null) {
+            val accepted = if (!savedDownloadPolicy && value && release != null) {
                 try {
-                    released && allowed()
+                    released && channelAllowed()
                 } catch (_: Exception) {
                     false
                 }
@@ -69,19 +84,18 @@ internal class NotificationPrompts(
 
         fun prompt() {
             if (pending !== this) return
-            // The download policy was already saved. Only a library permission
-            // request needs an affirmative OS result and an enabled channel.
-            if (stopped) return finish(!library)
+            // A saved download policy remains valid even on permission denial.
+            if (stopped) return finish(savedDownloadPolicy)
             var immediate: Boolean? = null
             val release = try {
                 launch { granted ->
                     if (pending === this) {
                         if (unregister == null) immediate = immediate ?: granted
-                        else finish(!library || granted)
+                        else finish(savedDownloadPolicy || granted)
                     }
                 }
             } catch (_: Exception) {
-                finish(!library)
+                finish(savedDownloadPolicy)
                 return
             }
             if (pending !== this) {
@@ -89,7 +103,7 @@ internal class NotificationPrompts(
                 return
             }
             unregister = release
-            if (stopped) finish(!library) else immediate?.let { finish(!library || it) }
+            if (stopped) finish(savedDownloadPolicy) else immediate?.let { finish(savedDownloadPolicy || it) }
         }
     }
 }
@@ -173,7 +187,7 @@ internal class DownloadPlugin(
                         result.success(operations.allowed())
                         return@setMethodCallHandler
                     }
-                    val permissionRequest = prompts.begin(library = true) { value, error ->
+                    val permissionRequest = prompts.operation(operations::allowed) { value, error ->
                         if (error == null) result.success(value) else result.success(false)
                     }
                     if (permissionRequest == null) {

@@ -1159,16 +1159,95 @@ mod tests {
         assert_eq!(manifest_origins(&bases).expect("origins")[0], selected[0]);
     }
 
+    fn fixture_novel_wasm() -> Vec<u8> {
+        fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm"
+        ))
+        .expect("compiled fixture")
+    }
+
+    #[test]
+    fn rendered_fetch_cannot_replace_the_session_or_drop_an_earlier_page() {
+        use crate::cookies::StoredCookie;
+        use omnira_source_sdk::protocol::{HostHttpResponse, SourceRequest};
+        use std::time::Duration;
+
+        let profile = tempfile::tempdir().expect("isolated profile");
+        let installer = SourceInstaller::new(profile.path());
+        let origin = "https://fixture.example.test";
+        let bytes = fixture_novel_wasm();
+        let installed = installer
+            .install_wasm(
+                &WasmSourceHost::default(),
+                &bytes,
+                None,
+                vec![origin.into()],
+                vec![],
+                None,
+            )
+            .expect("fixture");
+        let id = &installed.id;
+        let first = format!("{origin}/catalog?page=1");
+        let second = format!("{origin}/catalog?page=2");
+        let response = |url: &str, body: &str| HostHttpResponse {
+            status: 200,
+            headers: BTreeMap::new(),
+            final_url: url.into(),
+            body: body.into(),
+        };
+        let search = SourceRequest::Search {
+            query: "sea".into(),
+            page: 2,
+            filters: vec![],
+        };
+        let mut cache = installer.load_http_cache(id);
+        cache.put_url(
+            &first,
+            &response(&first, "previous"),
+            Duration::from_secs(90),
+        );
+        cache.wait_for_page(&search, &second).expect("interrupt");
+        installer
+            .save_http_cache(id, &cache)
+            .expect("persist selection");
+        let unexpected = StoredCookie {
+            name: "session".into(),
+            value: "synthetic".into(),
+            domain: "fixture.example.test".into(),
+            path: "/".into(),
+            secure: true,
+            expires_at_unix: None,
+        };
+        installer
+            .store_verified_page(
+                id,
+                &second,
+                &response(&second, "selected"),
+                vec![unexpected],
+                || Ok(()),
+            )
+            .expect("document only");
+        assert!(installer.load_cookies(id).is_empty());
+        let mut reopened = installer.load_http_cache(id);
+        assert_eq!(
+            reopened.get_url(&first).expect("earlier page").body,
+            "previous"
+        );
+        assert!(reopened.get_url(&second).is_none());
+        reopened.start_read(&search).expect("same selection");
+        assert_eq!(
+            reopened.get_url(&second).expect("selected page").body,
+            "selected"
+        );
+    }
+
     #[test]
     fn reviewed_set_update_accepts_only_the_same_primary_origin_with_a_root_slash() {
         let tmp = tempfile::tempdir().expect("temporary profile");
         let installer = SourceInstaller::new(tmp.path());
         let host = WasmSourceHost::default();
-        let mut bytes = fs::read(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm"
-        ))
-        .expect("compiled fixture");
+        let mut bytes = fixture_novel_wasm();
         let repo = "https://repository.example.test/index.json";
         let old = installer
             .install_wasm(

@@ -81,6 +81,7 @@ final class _QueueWindow {
   // A legacy selection must not become cancellable if a later review
   // discovers token support for a different book.
   final _reviewedIds = <int>{};
+  int _legacySelectionRevision = -1;
   Future<void>? _watchRead;
   Future<void>? _activeLoad;
   bool _loading = false, _scrolling = false;
@@ -229,6 +230,14 @@ final class _QueueWindow {
   void _publish({bool rebuild = false}) {
     if (_disposed) return;
     final next = service.queue.jobs;
+    // An ID alone cannot distinguish an identical replacement job. A running
+    // batch checks each revision itself as its own commands advance the queue.
+    if (_reviewedIds.length < view.selection.count &&
+        _legacySelectionRevision != service.queue.revision &&
+        progress.value?.finished != false) {
+      view.selection.indices.retainAll(_reviewedIds);
+      rebuild = true;
+    }
     final changed = view.changed(_jobs, next);
     if (rebuild || changed) {
       view.rebuild(next, previous: _jobs);
@@ -427,6 +436,8 @@ final class _QueueWindow {
         _selectedControls.addAll(controls);
         if (service.queue.supportsReviewedControls) {
           _reviewedIds.addAll(controls.keys);
+        } else {
+          _legacySelectionRevision = snapshot.revision;
         }
         view.selection.indices.addAll(controls.keys);
       }),
@@ -950,17 +961,21 @@ final class _QueueWindow {
       final page = await service.library.shelfPage(requested);
       if (!needed()) return;
       if (page.length != requested.length) throw const StaleShelf();
-      for (var i = 0; i < requested.length; i++) {
-        if (page[i].id != requested[i]) throw const StaleShelf();
-      }
       final mounted = {
         for (final slot in _slots)
           if (slot.job case final job?) job.bookId: job.title,
       };
+      // Validate the whole batch before publishing any cover. A stale title
+      // on the last row must not seed the retry with earlier, older summaries.
+      for (var i = 0; i < requested.length; i++) {
+        final book = page[i];
+        final title = mounted[book.id];
+        if (book.id != requested[i] || (title != null && title != book.title)) {
+          throw const StaleShelf();
+        }
+      }
       for (final book in page) {
-        if (!mounted.containsKey(book.id)) continue;
-        if (mounted[book.id] != book.title) throw const StaleShelf();
-        _cacheBook(book);
+        if (mounted.containsKey(book.id)) _cacheBook(book);
       }
       for (final slot in _slots) {
         if (slot.needsBook) slot.update();

@@ -20,10 +20,11 @@ pub(super) const CATALOG_BUDGET: &str =
 pub(super) enum Resolution {
     Automatic(content::Request),
     PlaybackIndex(content::Request, Vec<(u8, String)>),
-    SubtitleProvider {
+    SelectedService {
         request: content::Request,
         slot: u8,
         manifest: String,
+        subtitles_only: bool,
     },
     Provider {
         request: content::Request,
@@ -78,7 +79,12 @@ impl Command {
                     .ok_or(BAD)?;
                 Ok(Self::ReaderChapter(key.to_owned()))
             }
-            "resolve" if value["role"] == "subtitle_provider" => {
+            "resolve"
+                if matches!(
+                    value["role"].as_str(),
+                    Some("subtitle_provider" | "stream_provider")
+                ) =>
+            {
                 if version != Some(1)
                     || !fields(
                         value,
@@ -97,16 +103,23 @@ impl Command {
                     .ok_or(BAD)?;
                 let request: content::Request =
                     serde_json::from_value(value.clone()).map_err(|_| BAD)?;
-                if !request
+                let target = request
                     .work_key
-                    .starts_with(&format!("links.v1.svc.{slot}.subtitles."))
+                    .strip_prefix(&format!("links.v1.svc.{slot}."))
+                    .ok_or(BAD)?;
+                // The host validates the public coordinates and manifest path.
+                // Never let a stream fixture select a subtitle-only invocation.
+                let subtitles_only = value["role"] == "subtitle_provider";
+                if subtitles_only != target.starts_with("subtitles.")
+                    || !subtitles_only && !content::playback_handle(&request.work_key)
                 {
                     return Err(BAD);
                 }
-                Ok(Self::Resolve(Resolution::SubtitleProvider {
+                Ok(Self::Resolve(Resolution::SelectedService {
                     request,
                     slot,
                     manifest: manifest.into(),
+                    subtitles_only,
                 }))
             }
             "resolve" if value.get("role").is_some() => {
@@ -257,7 +270,7 @@ impl Command {
     }
 
     pub(super) fn scoped_grants(&self) -> bool {
-        self.provider() || matches!(self, Self::Resolve(Resolution::SubtitleProvider { .. }))
+        self.provider() || matches!(self, Self::Resolve(Resolution::SelectedService { .. }))
     }
 
     pub(super) fn provider(&self) -> bool {
@@ -355,10 +368,11 @@ impl Command {
                     &session
                 )?)
             }
-            Self::Resolve(Resolution::SubtitleProvider {
+            Self::Resolve(Resolution::SelectedService {
                 request,
                 slot,
                 manifest,
+                ..
             }) => {
                 json!(host.resolve_playback_service(
                     wasm,

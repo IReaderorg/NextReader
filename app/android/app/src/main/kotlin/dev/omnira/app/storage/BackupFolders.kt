@@ -33,11 +33,11 @@ internal fun stopScheduledWork(method: String, disableLibrary: () -> Unit, revok
 internal class PendingFolderGrant(private val key: String) {
     private var rollback: (() -> Unit)? = null
 
-    fun persist(missing: () -> Int, take: () -> Unit, release: (Int) -> Unit) {
+    fun persist(missing: () -> Int, take: (Int) -> Unit, release: (Int) -> Unit) {
         check(owners.putIfAbsent(key, this) == null)
         val added = missing()
         if (added != 0) rollback = { release(added) }
-        take()
+        take(added)
     }
 
     // Reserve before dispatch. Activity teardown drains queued worker calls,
@@ -85,7 +85,10 @@ internal class PendingFolderGrant(private val key: String) {
 }
 
 /** App-private data stays private. A document tree is used only for explicit exports. */
-internal class BackupFolders(private val activity: Activity, messenger: BinaryMessenger) {
+internal class BackupFolders(
+    private val activity: Activity, messenger: BinaryMessenger,
+    private val launch: (Intent, (Int, Intent?) -> Unit) -> Unit,
+) {
     private val channel = MethodChannel(messenger, "dev.omnira.app/folders")
     private val resolver = activity.applicationContext.contentResolver
     private val documents = BackupDocuments(resolver, ::granted)
@@ -165,7 +168,6 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun pick(result: MethodChannel.Result) {
         if (picker != null) {
             result.error("busy", "Finish choosing the previous folder first.", null)
@@ -173,24 +175,23 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
         }
         picker = result
         try {
-            activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
                 addFlags(ACCESS or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-            }, REQUEST)
+            }, ::handle)
         } catch (_: Exception) {
             picker = null
             result.error("picker", "No folder picker is available.", null)
         }
     }
 
-    fun handle(request: Int, status: Int, data: Intent?): Boolean {
-        if (request != REQUEST) return false
-        val result = picker ?: return true
-        if (reviewing != null) return true
+    private fun handle(status: Int, data: Intent?) {
+        val result = picker ?: return
+        if (closed || reviewing != null) return
         val uri = data?.data
         if (status != Activity.RESULT_OK || uri == null) {
             picker = null
             result.success(null)
-            return true
+            return
         }
         val grant = PendingFolderGrant(uri.toString())
         reviewing = grant
@@ -198,19 +199,21 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
             val selection = try {
                 check(!closed)
                 val selected = tree(uri.toString())
+                // A nested document URI would be resolved as its parent tree.
+                require(!selected.authority.isNullOrBlank() && selected.pathSegments.size == 2)
                 require(data.flags and ACCESS == ACCESS)
                 val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_FLAGS)
                 val label = resolver.query(backupRoot(selected), columns, null, null, null)?.use { row ->
-                    require(row.moveToFirst() && row.getString(1) == Document.MIME_TYPE_DIR)
+                    require(row.moveToFirst() && row.isLast && row.getString(1) == Document.MIME_TYPE_DIR)
                     require(row.getInt(2) and Document.FLAG_DIR_SUPPORTS_CREATE != 0)
                     row.getString(0)?.trim()?.take(180)
                 }
                 require(!label.isNullOrBlank())
                 check(!closed)
                 grant.persist(
-                    missing = { ACCESS and access(selected).inv() },
-                    take = {
-                        resolver.takePersistableUriPermission(selected, ACCESS)
+                    missing = { missingAccess(access(selected), data.flags) },
+                    take = { added ->
+                        if (added != 0) resolver.takePersistableUriPermission(selected, added)
                         require(granted(selected))
                     },
                     release = { resolver.releasePersistableUriPermission(selected, it) },
@@ -232,7 +235,6 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
             }
             if (!queued) grant.cancel()
         }
-        return true
     }
 
     private fun tree(value: String?) = Uri.parse(requireNotNull(value)).also {
@@ -271,7 +273,12 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
     }
 
     companion object {
-        private const val REQUEST = 0x4e42
         private const val ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+        fun missingAccess(held: Int, flags: Int): Int {
+            val added = ACCESS and held.inv()
+            require(added == 0 || flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0)
+            return added
+        }
     }
 }

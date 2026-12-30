@@ -223,6 +223,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unavailable_input_is_storage_but_malformed_compression_is_invalid() {
+        let dir = tempfile::tempdir().expect("private scratch");
+        let path = dir.path().join("incoming");
+        let mut input = File::create(&path).expect("write-only input");
+        input.write_all(b"bad").expect("nonempty input");
+        assert_eq!(
+            snapshot(input, &mut Sha256::new(), Some(dir.path())).expect_err("unreadable input"),
+            STORAGE
+        );
+        let input = File::open(path).expect("restore read access");
+        let copy = snapshot(input, &mut Sha256::new(), Some(dir.path())).expect("retry snapshot");
+        let decoder = flate2::bufread::GzDecoder::new(std::io::BufReader::new(copy));
+        let stage = Stage::new(Some(dir.path()), false);
+        assert_eq!(
+            stage
+                .copy(decoder, stage.limit())
+                .expect_err("invalid gzip"),
+            INVALID
+        );
+    }
+
+    #[test]
     fn a_short_or_full_scratch_disk_never_returns_a_partial_snapshot() {
         let occupied = tempfile::NamedTempFile::new().expect("occupied scratch");
         let mut stage = Stage::new(Some(occupied.path()), false);

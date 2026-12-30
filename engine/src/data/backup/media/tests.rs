@@ -239,3 +239,188 @@ fn pre_visit_schema_preview_applies_after_upgrade_and_exports_no_private_visits(
     assert_eq!(counts, (0, 0, 1));
     evict_path(&db);
 }
+
+#[test]
+fn reviewed_restore_preserves_local_history_through_v56_upgrade_and_v57_replay() {
+    let dir = tempfile::tempdir().expect("fixture");
+    let read = archive(dir.path(), |s| {
+        save(s.connection(), SOURCE);
+        save(s.connection(), OTHER);
+        saved::insert_in(s.connection(), SOURCE, MOVIE, "Archive", "movie").expect("archive movie");
+    });
+    for version in [56, 57] {
+        let db = dir
+            .path()
+            .join(format!("v{version}.db"))
+            .display()
+            .to_string();
+        let mut local = SqliteLibrary::open(&db).expect("local history");
+        let conn = local.connection();
+        visit(conn, SOURCE, "c");
+        let movie = saved::insert_in(conn, SOURCE, MOVIE, "Local", "movie").expect("local movie");
+        let digest = (version == 57).then(|| "b".repeat(64));
+        conn.execute(
+            "INSERT INTO media_positions VALUES(?1,3,8000,3400)",
+            ["a".repeat(64)],
+        )
+        .expect("local playback");
+        conn.execute(
+            "INSERT INTO saved_media_activity(book_id,updated_ms,episode,part_digest)
+             VALUES(?1,12000,?2,?3)",
+            params![movie, "a".repeat(64), digest],
+        )
+        .expect("saved playback owner");
+        if version == 56 {
+            conn.execute_batch(
+                "ALTER TABLE saved_media_activity DROP COLUMN part_digest;
+                 PRAGMA user_version=56;",
+            )
+            .expect("recreate pre-digest schema");
+        }
+        drop(local);
+        evict_path(&db);
+
+        let preview = read().preview(&db).expect("review before migration");
+        let earlier = read()
+            .confirm(&db, &preview.preview_id)
+            .expect("second approval");
+        let report = checked(&read, &db);
+        assert_eq!(notice(&report, RestoreNoticeKind::ExistingMedia), 2);
+        assert_eq!(notice(&report, RestoreNoticeKind::SavedMedia), 1);
+        assert_eq!(notice(&report, RestoreNoticeKind::IllustratedResume), 1);
+        assert_eq!(
+            earlier.apply().expect_err("changed owners"),
+            "restore.stale"
+        );
+        evict_path(&db);
+        let repeated = checked(&read, &db);
+        assert_eq!(notice(&repeated, RestoreNoticeKind::SavedMedia), 0);
+        assert_eq!(notice(&repeated, RestoreNoticeKind::IllustratedResume), 0);
+        let conn = Connection::open(&db).expect("reopen after retry");
+        let playback: (String, u64, u64, Option<String>) = conn
+            .query_row(
+                "SELECT m.title,a.updated_ms,p.position_ms,a.part_digest
+                 FROM saved_media_activity a JOIN saved_media m ON m.id=a.book_id
+                 JOIN media_positions p USING(episode) WHERE a.book_id=?",
+                [movie],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .expect("original playback retained");
+        assert_eq!(playback, ("Local".to_owned(), 12000, 3400, digest));
+        let counts: (u32, u32, u32) = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM media_visits WHERE page=4 AND updated_ms=2000),
+                        (SELECT count(*) FROM saved_media WHERE book_url=?1 AND source_id=?2),
+                        (SELECT count(*) FROM saved_media_activity)",
+                params![WORK, OTHER],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .expect("only the distinct owner was imported");
+        assert_eq!(counts, (1, 1, 1));
+        evict_path(&db);
+    }
+}
+
+#[test]
+fn one_remaining_slot_never_commits_a_partial_media_restore() {
+    let dir = tempfile::tempdir().expect("fixture");
+    let db = dir.path().join("capacity.db").display().to_string();
+    let read = archive(dir.path(), |s| {
+        save(s.connection(), SOURCE);
+        save(s.connection(), OTHER);
+    });
+    let mut local = SqliteLibrary::open(&db).expect("destination");
+    let conn = local.connection();
+    conn.execute(
+        "WITH RECURSIVE slots(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM slots WHERE n<?1)
+         INSERT INTO saved_media(source_id,book_url,title,kind,search_title)
+         SELECT 'example.local','https://works.example.org/'||n,'Local','comic','local' FROM slots",
+        [saved::MAX_SAVED - 1],
+    )
+    .expect("leave one slot");
+    assert_eq!(
+        read().preview(&db).expect_err("two entries cannot fit"),
+        LIMIT
+    );
+    assert_eq!(
+        read().merge(&db, true).expect_err("atomic legacy apply"),
+        LIMIT
+    );
+    assert_eq!(
+        conn.query_row(
+            "SELECT (SELECT count(*) FROM saved_media)+(SELECT count(*) FROM media_illustrated_positions)",
+            [],
+            |r| r.get::<_, usize>(0),
+        )
+        .expect("neither the first title nor its page remains"),
+        saved::MAX_SAVED - 1
+    );
+    visit(conn, SOURCE, "c");
+    let report = checked(&read, &db);
+    assert_eq!(notice(&report, RestoreNoticeKind::ExistingMedia), 1);
+    assert_eq!(notice(&report, RestoreNoticeKind::SavedMedia), 1);
+    assert_eq!(notice(&report, RestoreNoticeKind::IllustratedResume), 1);
+    assert_eq!(
+        notice(&checked(&read, &db), RestoreNoticeKind::SavedMedia),
+        0
+    );
+    drop(local);
+    evict_path(&db);
+}
+
+#[test]
+fn a_late_media_write_failure_is_storage_and_rolls_back_before_retry() {
+    let dir = tempfile::tempdir().expect("fixture");
+    let db = dir.path().join("retry.db").display().to_string();
+    let read = archive(dir.path(), |s| {
+        save(s.connection(), SOURCE);
+        save(s.connection(), OTHER);
+    });
+    let mut local = SqliteLibrary::open(&db).expect("destination");
+    let conn = local.connection();
+    visit(conn, "example.local", "a");
+    for (table, when) in [
+        ("saved_media", "NEW.source_id='example.other'"),
+        (
+            "media_illustrated_positions",
+            "(SELECT source_id FROM saved_media WHERE id=NEW.book_id)='example.other'",
+        ),
+    ] {
+        let preview = read().preview(&db).expect("review");
+        let approved = read().confirm(&db, &preview.preview_id).expect("approve");
+        conn.execute_batch(&format!(
+            "CREATE TRIGGER stop_write BEFORE INSERT ON {table}
+             WHEN {when} BEGIN SELECT RAISE(ABORT,'storage unavailable'); END;"
+        ))
+        .expect("inject a late write failure");
+        let error = approved
+            .apply()
+            .expect_err("second owner cannot be written");
+        assert_eq!(
+            crate::data::restore::checked_error(error),
+            "profile.storage"
+        );
+        let counts: (u32, u32, u32) = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM saved_media),
+                        (SELECT count(*) FROM media_illustrated_positions),
+                        (SELECT count(*) FROM media_visits WHERE page=4)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .expect("inspect rollback");
+        assert_eq!(counts, (0, 0, 1));
+        conn.execute_batch("DROP TRIGGER stop_write")
+            .expect("release storage");
+    }
+    assert_eq!(
+        notice(&checked(&read, &db), RestoreNoticeKind::SavedMedia),
+        2
+    );
+    assert_eq!(
+        notice(&checked(&read, &db), RestoreNoticeKind::SavedMedia),
+        0
+    );
+    drop(local);
+    evict_path(&db);
+}

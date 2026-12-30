@@ -93,6 +93,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
 
   // Interactive scrubbing state.
   double? _scrubMs;
+  bool Function()? _scrubSession, _panSession;
 
   // Touch gesture state (floating overlay mode).
   _GestureAxis? _gestureAxis;
@@ -175,6 +176,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
 
   @override
   void didChangeMetrics() {
+    _cancelGestures();
     final supported = VideoOrientation.supported(context);
     if (supported == _canRotate) return;
     setState(() => _canRotate = supported);
@@ -183,7 +185,11 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _syncOrientation(resumed: true);
+    if (state == AppLifecycleState.resumed) {
+      _syncOrientation(resumed: true);
+    } else if (!videoPageFocused) {
+      _cancelGestures();
+    }
   }
 
   @override
@@ -192,6 +198,9 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
     if (!identical(oldWidget.controls, widget.controls)) {
       oldWidget.controls.hudState.removeListener(_onHudState);
       _hud.addListener(_onHudState);
+    }
+    if (widget.busy || !identical(oldWidget.controls, widget.controls)) {
+      _cancelGestures();
     }
     if (oldWidget.hasCaptions && !widget.hasCaptions) {
       widget.controls.setCaptionInset(0);
@@ -215,9 +224,11 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
   void _onHudState() {
     final s = _hud.value;
     if (widget.local) _syncOrientation();
-    if (!s.playing || s.ended || s.hasError) {
+    final stopped = !s.playing || s.ended || s.hasError;
+    if (stopped || s.buffering) {
       _hudTimer?.cancel();
-      if (!_locked && !_hudVisible && mounted) {
+      _hudTimer = null;
+      if (stopped && !_locked && !_hudVisible && mounted) {
         setState(() => _hudVisible = true);
       }
     } else if (_hudVisible && _hudTimer == null) {
@@ -359,9 +370,52 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
     });
   }
 
+  bool Function() _captureInteraction() {
+    final controls = widget.controls;
+    final current = controls.captureTrackSession();
+    return () =>
+        mounted &&
+        identical(controls, widget.controls) &&
+        current() &&
+        !widget.busy &&
+        _onStage &&
+        !_locked &&
+        videoPageFocused &&
+        ModalRoute.isCurrentOf(context) != false;
+  }
+
+  bool _canSeek(bool Function()? current) =>
+      current?.call() == true &&
+      _hud.value.seekable &&
+      !_hud.value.live &&
+      !_hud.value.hasError;
+
+  void _cancelGestures() {
+    if (_scrubSession == null && _panSession == null) return;
+    setState(() {
+      _scrubSession = _panSession = null;
+      _scrubMs = null;
+      _dragTargetPosMs = null;
+      _dragStart = null;
+      _gestureAxis = null;
+    });
+    _scheduleHide();
+  }
+
+  void _finishScrub() {
+    // The last movement and pointer-up can both precede the next paint.
+    final target = _scrubMs;
+    final current = _scrubSession;
+    _cancelGestures();
+    if (target != null && _canSeek(current)) {
+      unawaited(widget.controls.seekTo(target.round()));
+    }
+  }
+
   void _onPanStart(DragStartDetails details, Size size) {
     if (_locked || widget.busy) return;
     final hud = _hud.value;
+    _panSession = _captureInteraction();
     _dragStart = details.localPosition;
     _gestureAxis = null;
     _dragStartPosMs = hud.positionMs;
@@ -408,33 +462,32 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
 
   void _onPanEnd(DragEndDetails _) {
     final target = _dragTargetPosMs;
-    final wasHorizontal = _gestureAxis == _GestureAxis.horizontal;
-    _gestureAxis = null;
-    _dragStart = null;
-    if (wasHorizontal && target != null) {
-      setState(() => _dragTargetPosMs = null);
+    final current = _panSession;
+    _cancelGestures();
+    if (target != null && _canSeek(current)) {
       unawaited(widget.controls.seekTo(target));
     }
   }
 
   Future<void> _openSpeedSheet() async {
     _hudTimer?.cancel();
-    final current = _hud.value.speed;
+    final current = _captureInteraction();
     final s = context.l10n;
     final chosen = await sheet<double>(
       context,
-      _MxSpeedSheet(initial: current, rates: _rates, title: s.speed),
+      _MxSpeedSheet(initial: _hud.value.speed, rates: _rates, title: s.speed),
     );
-    if (chosen != null && mounted) {
+    if (chosen != null && mounted) await WidgetsBinding.instance.endOfFrame;
+    if (mounted) _scheduleHide();
+    if (chosen != null && current() && _hud.value.supportsSpeed) {
       unawaited(widget.controls.setSpeed(chosen));
     }
-    if (mounted) _scheduleHide();
   }
 
   Future<void> _openTrackSheet({required bool audio}) async {
     _hudTimer?.cancel();
     final controls = widget.controls;
-    final current = controls.captureTrackSession();
+    final current = _captureInteraction();
     final hud = _hud.value;
     final items = audio ? hud.audioTracks : hud.qualities;
     final s = context.l10n;
@@ -450,17 +503,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
     // deliberately ignores track changes while it is covered.
     if (chosen != null && mounted) await WidgetsBinding.instance.endOfFrame;
     if (mounted) _scheduleHide();
-    if (!mounted ||
-        chosen == null ||
-        !identical(controls, widget.controls) ||
-        !current() ||
-        widget.busy ||
-        !_onStage ||
-        _locked ||
-        !videoPageFocused ||
-        ModalRoute.isCurrentOf(context) == false) {
-      return;
-    }
+    if (!mounted || chosen == null || !current()) return;
     final latest = audio ? _hud.value.audioTracks : _hud.value.qualities;
     if (!listEquals(items, latest) ||
         latest.where((track) => track.id == chosen).length != 1) {
@@ -610,24 +653,28 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                 // 2. Full-stage gesture detector (tap, double-tap ±10s, swipes).
                 if (!awaitingLocalPick)
                   Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _toggleHud,
-                      onDoubleTapDown: (details) {
-                        final third = size.width / 3;
-                        if (details.localPosition.dx < third) {
-                          _triggerDoubleTapSeek(-1);
-                        } else if (details.localPosition.dx > third * 2) {
-                          _triggerDoubleTapSeek(1);
-                        } else if (!_locked) {
-                          unawaited(widget.controls.togglePlayback());
-                          _wakeHud();
-                        }
-                      },
-                      onDoubleTap: () {},
-                      onPanStart: (d) => _onPanStart(d, size),
-                      onPanUpdate: (d) => _onPanUpdate(d, size),
-                      onPanEnd: _onPanEnd,
+                    child: Listener(
+                      onPointerCancel: (_) => _cancelGestures(),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _toggleHud,
+                        onDoubleTapDown: (details) {
+                          final third = size.width / 3;
+                          if (details.localPosition.dx < third) {
+                            _triggerDoubleTapSeek(-1);
+                          } else if (details.localPosition.dx > third * 2) {
+                            _triggerDoubleTapSeek(1);
+                          } else if (!_locked && !widget.busy) {
+                            unawaited(widget.controls.togglePlayback());
+                            _wakeHud();
+                          }
+                        },
+                        onDoubleTap: () {},
+                        onPanStart: (d) => _onPanStart(d, size),
+                        onPanUpdate: (d) => _onPanUpdate(d, size),
+                        onPanEnd: _onPanEnd,
+                        onPanCancel: _cancelGestures,
+                      ),
                     ),
                   ),
 
@@ -1271,16 +1318,19 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                               markers: widget.markers,
                               accent: primary,
                               enabled: canSeek,
+                              dragging: _scrubMs != null,
                               onChangeStart: (v) {
                                 _hudTimer?.cancel();
+                                _scrubSession = _captureInteraction();
                                 setState(() => _scrubMs = v);
                               },
-                              onChanged: (v) => setState(() => _scrubMs = v),
-                              onChangeEnd: (v) {
-                                setState(() => _scrubMs = null);
-                                unawaited(widget.controls.seekTo(v.round()));
-                                _scheduleHide();
+                              onChanged: (v) {
+                                if (_scrubSession != null) {
+                                  setState(() => _scrubMs = v);
+                                }
                               },
+                              onChangeEnd: _finishScrub,
+                              onCancel: _cancelGestures,
                             ),
                     ),
                     const SizedBox(width: Space.sm),
@@ -1538,7 +1588,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
   }
 }
 
-class _MxSeekBar extends StatefulWidget {
+class _MxSeekBar extends StatelessWidget {
   const _MxSeekBar({
     required this.positionMs,
     required this.bufferedMs,
@@ -1546,6 +1596,8 @@ class _MxSeekBar extends StatefulWidget {
     required this.markers,
     required this.accent,
     required this.enabled,
+    required this.dragging,
+    required this.onCancel,
     required this.onChangeStart,
     required this.onChanged,
     required this.onChangeEnd,
@@ -1559,26 +1611,20 @@ class _MxSeekBar extends StatefulWidget {
   final bool enabled;
   final ValueChanged<double> onChangeStart;
   final ValueChanged<double> onChanged;
-  final ValueChanged<double> onChangeEnd;
-
-  @override
-  State<_MxSeekBar> createState() => _MxSeekBarState();
-}
-
-class _MxSeekBarState extends State<_MxSeekBar> {
-  bool _dragging = false;
+  final VoidCallback onChangeEnd, onCancel;
+  final bool dragging;
 
   double _valueFor(Offset local, double width) {
-    if (width <= 0 || widget.durationMs <= 0) return 0;
+    if (width <= 0 || durationMs <= 0) return 0;
     final frac = (local.dx / width).clamp(0.0, 1.0);
-    return frac * widget.durationMs;
+    return frac * durationMs;
   }
 
   @override
   Widget build(BuildContext context) {
-    final dur = widget.durationMs;
-    final played = dur > 0 ? (widget.positionMs / dur).clamp(0.0, 1.0) : 0.0;
-    final buffered = dur > 0 ? (widget.bufferedMs / dur).clamp(0.0, 1.0) : 0.0;
+    final dur = durationMs;
+    final played = dur > 0 ? (positionMs / dur).clamp(0.0, 1.0) : 0.0;
+    final buffered = dur > 0 ? (bufferedMs / dur).clamp(0.0, 1.0) : 0.0;
 
     return Semantics(
       slider: true,
@@ -1586,41 +1632,36 @@ class _MxSeekBarState extends State<_MxSeekBar> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: widget.enabled
-                ? (d) {
-                    setState(() => _dragging = true);
-                    widget.onChangeStart(_valueFor(d.localPosition, width));
-                  }
-                : null,
-            onHorizontalDragUpdate: widget.enabled
-                ? (d) => widget.onChanged(_valueFor(d.localPosition, width))
-                : null,
-            onHorizontalDragEnd: widget.enabled
-                ? (_) {
-                    setState(() => _dragging = false);
-                    widget.onChangeEnd(widget.positionMs.toDouble());
-                  }
-                : null,
-            onTapDown: widget.enabled
-                ? (d) {
-                    final v = _valueFor(d.localPosition, width);
-                    widget.onChangeStart(v);
-                    widget.onChangeEnd(v);
-                  }
-                : null,
-            child: SizedBox(
-              height: 36,
-              child: CustomPaint(
-                painter: _MxSeekBarPainter(
-                  played: played,
-                  buffered: buffered,
-                  durationMs: dur,
-                  markers: widget.markers,
-                  accent: widget.accent,
-                  dragging: _dragging,
-                  enabled: widget.enabled,
+          return Listener(
+            onPointerCancel: (_) => onCancel(),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: enabled
+                  ? (d) => onChangeStart(_valueFor(d.localPosition, width))
+                  : null,
+              onHorizontalDragUpdate: enabled
+                  ? (d) => onChanged(_valueFor(d.localPosition, width))
+                  : null,
+              onHorizontalDragEnd: enabled ? (_) => onChangeEnd() : null,
+              onHorizontalDragCancel: enabled ? onCancel : null,
+              onTapUp: enabled
+                  ? (d) {
+                      onChangeStart(_valueFor(d.localPosition, width));
+                      onChangeEnd();
+                    }
+                  : null,
+              child: SizedBox(
+                height: 36,
+                child: CustomPaint(
+                  painter: _MxSeekBarPainter(
+                    played: played,
+                    buffered: buffered,
+                    durationMs: dur,
+                    markers: markers,
+                    accent: accent,
+                    dragging: dragging,
+                    enabled: enabled,
+                  ),
                 ),
               ),
             ),

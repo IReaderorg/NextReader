@@ -12,7 +12,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.omnira.app.MainActivity
 import dev.omnira.app.R
-import java.util.Collections
 
 internal object OperationNotificationSpec {
     const val COMMAND = "dev.omnira.app.operation.CONTROL"
@@ -113,6 +112,34 @@ internal object OperationNotificationSpec {
     }
 }
 
+// A denied or failed replacement must retire the old controls, while a prior
+// completion still belongs to the user until a new post actually succeeds.
+internal class OperationPosts(
+    private val allowed: () -> Boolean,
+    private val cancel: (Int) -> Unit,
+) {
+    private val active = mutableSetOf<Int>()
+
+    @Synchronized
+    fun replace(id: Int, ongoing: Boolean, deliver: () -> Boolean): Boolean {
+        val posted = runCatching { allowed() && deliver() }.getOrDefault(false)
+        if (!posted || !allowed()) {
+            if (posted || id in active) clear(id)
+            return false
+        }
+        if (ongoing) active.add(id) else active.remove(id)
+        return true
+    }
+
+    @Synchronized
+    fun clear(id: Int) {
+        runCatching { cancel(id) }.onSuccess { active.remove(id) }
+    }
+
+    @Synchronized
+    fun clearOngoing() = active.toList().forEach(::clear)
+}
+
 /**
  * Privacy-safe OS notifications for foreground and background long operations.
  * Callers supply only localized generic labels and numeric counts — never book
@@ -120,7 +147,7 @@ internal object OperationNotificationSpec {
  */
 internal class OperationNotifications(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
-    private val ongoingIds = Collections.synchronizedSet(mutableSetOf<Int>())
+    private val posts = OperationPosts(::allowed) { manager.cancel(it) }
 
     fun allowed(): Boolean = runCatching {
         manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
@@ -144,27 +171,16 @@ internal class OperationNotifications(private val context: Context) {
     ): Boolean {
         val safeId = OperationNotificationSpec.sanitizeText(id, 64) ?: return false
         val notifId = OperationNotificationSpec.notificationId(safeId)
-        if (status == "cancelled") {
-            clearById(notifId)
+        if (status == "cancelled" || (!notifyOnFinish && (status == "completed" || status == "failed"))) {
+            posts.clear(notifId)
             return true
         }
-        val safeTitle = OperationNotificationSpec.sanitizeText(title) ?: return false
         val safeDetail = OperationNotificationSpec.sanitizeText(detail)
         val safeChannel = OperationNotificationSpec.sanitizeText(channelName, 64) ?: "Operations"
-
-        if (status == "completed" || status == "failed") {
-            ongoingIds.remove(notifId)
-            if (!notifyOnFinish) {
-                clearById(notifId)
-                return true
-            }
-        }
-        if (!allowed()) {
-            if (status == "running" || status == "paused") clearById(notifId)
-            return false
-        }
-
-        return runCatching {
+        val buttons = OperationNotificationSpec.buttons(status, controlId, actions)
+        val ongoing = status == "running" || (status == "paused" && buttons.isNotEmpty())
+        return posts.replace(notifId, ongoing) {
+            val safeTitle = OperationNotificationSpec.sanitizeText(title) ?: return@replace false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 manager.createNotificationChannel(
                     NotificationChannel(
@@ -190,7 +206,6 @@ internal class OperationNotifications(private val context: Context) {
             if (safeDetail != null) {
                 builder.setContentText(safeDetail)
             }
-            val buttons = OperationNotificationSpec.buttons(status, controlId, actions)
             for ((command, label) in buttons) {
                 // Android ignores extras when it compares PendingIntents. The
                 // data URI is opaque and changes with each task and phase.
@@ -216,7 +231,6 @@ internal class OperationNotifications(private val context: Context) {
                         .setAutoCancel(false)
                         .setProgress(range.max, range.current, range.indeterminate)
                         .setTimeoutAfter(300_000L)
-                    ongoingIds.add(notifId)
                 }
                 "paused" -> {
                     val range = OperationNotificationSpec.normalizeProgress(
@@ -231,10 +245,7 @@ internal class OperationNotifications(private val context: Context) {
                         .setProgress(range.max, range.current, range.indeterminate)
                     // This paused action has no owner once its Flutter engine
                     // detaches. Dismiss stale controls with running alerts.
-                    if (buttons.isEmpty()) ongoingIds.remove(notifId) else {
-                        ongoingIds.add(notifId)
-                        builder.setTimeoutAfter(300_000L)
-                    }
+                    if (ongoing) builder.setTimeoutAfter(300_000L)
                 }
                 else -> {
                     builder
@@ -242,33 +253,24 @@ internal class OperationNotifications(private val context: Context) {
                         .setOngoing(false)
                         .setAutoCancel(true)
                         .setProgress(0, 0, false)
-                    ongoingIds.remove(notifId)
                 }
             }
-            if (!allowed()) return@runCatching false
+            if (!allowed()) return@replace false
             manager.notify(notifId, builder.build())
             true
-        }.getOrDefault(false)
+        }
     }
 
     fun clear(id: String) {
         val safeId = OperationNotificationSpec.sanitizeText(id, 64) ?: return
-        clearById(OperationNotificationSpec.notificationId(safeId))
+        posts.clear(OperationNotificationSpec.notificationId(safeId))
     }
 
-    fun clearOngoing() {
-        val ids = synchronized(ongoingIds) { ongoingIds.toList() }
-        for (notifId in ids) clearById(notifId)
-    }
+    fun clearOngoing() = posts.clearOngoing()
 
     fun clearAll() {
         for (offset in 0 until OperationNotificationSpec.SLOT_COUNT) {
-            clearById(OperationNotificationSpec.BASE_ID + offset)
+            posts.clear(OperationNotificationSpec.BASE_ID + offset)
         }
-    }
-
-    private fun clearById(notifId: Int) {
-        ongoingIds.remove(notifId)
-        runCatching { manager.cancel(notifId) }
     }
 }

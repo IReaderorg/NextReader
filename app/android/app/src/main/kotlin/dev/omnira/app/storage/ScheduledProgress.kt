@@ -35,6 +35,10 @@ internal class WorkerActions {
 
     fun current(expected: String): Boolean = expected == token && !paused && !cancelled
 
+    // A paused occurrence can wait only while it still has a resume control.
+    // Leave it paused so the worker skips just this run and never auto-resumes.
+    fun canContinue(hasResume: () -> Boolean): Boolean = !cancelled && (!paused || hasResume())
+
     @Synchronized
     fun publish(expected: String): Boolean {
         if (publishing || !current(expected)) return false
@@ -113,14 +117,26 @@ internal class ScheduledProgress(
         val tap = OperationNotificationSpec.tap(intent) ?: return
         if (tap.id != id || !actions.act(tap.token, tap.command)) return
         if (paused || cancelled) runCatching { interrupt() }
-        if (cancelled) notifications.clear(id) else render()
+        if (cancelled) {
+            showing = false
+            notifications.clear(id)
+        } else render()
         wake.release()
+    }
+
+    // Serialize with onReceive so we see the result of the paused replacement.
+    @Synchronized
+    private fun canWait(): Boolean {
+        if (actions.canContinue { showing && notifications.allowed() }) return true
+        showing = false
+        return false
     }
 
     fun ready(allowed: () -> Boolean): Boolean {
         while (!cancelled && allowed()) {
             attempt = actions.token
             if (current) return true
+            if (!canWait()) return false
             wake.tryAcquire(1L, TimeUnit.SECONDS)
         }
         return false
@@ -136,7 +152,7 @@ internal class ScheduledProgress(
     @Synchronized
     fun close() {
         if (listening) runCatching { context.unregisterReceiver(this) }
-        if (showing) notifications.clear(id)
+        notifications.clearOngoing()
         listening = false
         showing = false
     }

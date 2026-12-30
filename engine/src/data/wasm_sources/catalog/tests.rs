@@ -1,6 +1,8 @@
 use super::*;
 use omnira_source_sdk::protocol::{ChapterItem, ChapterPage};
 
+mod recovery;
+
 #[test]
 fn linked_illustrated_work_and_chapter_reopen_with_their_original_guest_keys() {
     use super::super::illustrated::work_key;

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
+import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -213,11 +214,11 @@ open class MainActivity : FlutterFragmentActivity() {
             "dev.omnira.app/translation",
         ).also { it.setMethodCallHandler(DeviceTranslation::handle) }
         folders?.close()
-        folders = BackupFolders(this, flutterEngine.dartExecutor.binaryMessenger)
         detachPickers?.invoke()
         photos?.close()
         val document = ReaderDocumentResult<Uri?>("document")
         val books = ReaderDocumentResult<List<Uri>>("books")
+        val folder = ReaderDocumentResult<ActivityResult>("folder")
         // Register inside the chooser's existing failure boundary. A failed
         // registration can retry without leaving a half-attached engine.
         val photoDocument = lazy(LazyThreadSafetyMode.NONE) {
@@ -230,12 +231,23 @@ open class MainActivity : FlutterFragmentActivity() {
                 books.key, ActivityResultContracts.OpenMultipleDocuments(),
             ) { books.deliver(it) }
         }
+        val folderDocument = lazy(LazyThreadSafetyMode.NONE) {
+            activityResultRegistry.register(
+                folder.key, ActivityResultContracts.StartActivityForResult(),
+            ) { folder.deliver(it) }
+        }
         detachPickers = {
+            folder.detach()
             detachReaderPickers(
                 document, books,
                 { if (photoDocument.isInitialized()) photoDocument.value.unregister() },
                 { if (bookDocuments.isInitialized()) bookDocuments.value.unregister() },
             )
+            unregisterActivityResult { if (folderDocument.isInitialized()) folderDocument.value.unregister() }
+        }
+        folders = BackupFolders(this, flutterEngine.dartExecutor.binaryMessenger) { intent, receive ->
+            check(readerResumed && hasWindowFocus() && !isFinishing && !isDestroyed)
+            folder.launch({ receive(it.resultCode, it.data) }) { folderDocument.value.launch(intent) }
         }
         lateinit var owner: ReaderPhotoChannel
         owner = ReaderPhotoChannel(
@@ -345,13 +357,6 @@ open class MainActivity : FlutterFragmentActivity() {
         val channel = deepLinks?.takeIf { readerLinks.listening }
         val uri = readerLinks.receive(intent.action, intent.dataString, channel != null) ?: return
         channel?.invokeMethod("onDeepLink", uri)
-    }
-
-    @Deprecated("Flutter activity result dispatch")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (folders?.handle(requestCode, resultCode, data) != true) {
-            super.onActivityResult(requestCode, resultCode, data)
-        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

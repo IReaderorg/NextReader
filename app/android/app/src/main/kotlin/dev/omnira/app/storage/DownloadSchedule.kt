@@ -26,6 +26,26 @@ internal fun DownloadPolicy.wakeMode(waiting: List<Set<String>>): ExistingWorkPo
     else -> ExistingWorkPolicy.REPLACE
 }
 
+// An alert edit can interrupt a running slice, but must not reset the backoff
+// of an already queued successor. If the edit fails, reconcile only after a
+// durable rollback and only for the same approval and transfer constraints.
+internal inline fun DownloadPolicy.applyEdit(
+    previous: DownloadPolicy?,
+    restore: () -> Unit,
+    recover: () -> Unit,
+    edit: (replace: Boolean) -> Unit,
+) {
+    val sameSchedule = enabled && previous != null && epoch == previous.epoch &&
+        constraintTag == previous.constraintTag
+    try {
+        edit(!sameSchedule)
+    } catch (failure: Exception) {
+        restore()
+        if (sameSchedule) runCatching(recover)
+        throw failure
+    }
+}
+
 // A cold worker can fail to open a profile awaiting foreground migration.
 // Let a failed PENDING read reach DownloadWorker's bounded fallback. Only
 // charge a failed slice against a confirmed, still-owned queue.
@@ -196,24 +216,21 @@ internal object DownloadSchedule {
         if (next.enabled && old?.enabled != true) {
             check(control(context, next, NativeDownloads.CAN_ENABLE))
         }
-        try {
+        next.applyEdit(old, restore = { save(context, old) }, recover = { recover(context) }) { replace ->
             if (old?.enabled == true) {
                 val id = active.withdraw(sameApproval = old.epoch == next.epoch)
                 if (id > 0) NativeDownloads.interrupt(id)
                 if (!next.enabled) control(context, old, NativeDownloads.REVOKE)
             }
             save(context, next)
-            if (!next.enabled || !next.progress) DownloadNotifications(context).clearPaused()
             if (old?.enabled == true) {
                 if (next.enabled && control(context, next, NativeDownloads.PENDING)) {
-                    enqueue(context, next, replace = true)
+                    enqueue(context, next, replace = replace)
                 } else {
                     cancel(context)
                 }
             }
-        } catch (failure: Exception) {
-            save(context, old)
-            throw failure
+            if (!next.enabled || !next.progress) DownloadNotifications(context).clearPaused()
         }
     }
 

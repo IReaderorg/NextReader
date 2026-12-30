@@ -80,15 +80,52 @@ Future<void> resumeLastVisit(
       .getInheritedWidgetOfExactType<ReadingScope>()
       ?.notifier;
   final private = reading?.incognito;
+  // The same preference object can enter and leave private mode while the
+  // latest visit is being resolved. That lookup belongs to the old session.
+  var retired = false;
+  void privacyChanged() {
+    if (reading?.incognito != private) retired = true;
+  }
+
   bool active() =>
+      !retired &&
       context.mounted &&
       current() &&
       reading?.incognito == private &&
+      identical(
+        context.getInheritedWidgetOfExactType<ReadingScope>()?.notifier,
+        reading,
+      ) &&
       identical(
         context.getInheritedWidgetOfExactType<DownloadScope>()?.downloads,
         downloads,
       );
   if (!active()) return;
+  reading?.addListener(privacyChanged);
+  try {
+    await _openLatestActivity(
+      context,
+      library: library,
+      downloads: downloads,
+      active: active,
+      open: open,
+      onMediaReturn: onMediaReturn,
+      onSave: onSave,
+    );
+  } finally {
+    reading?.removeListener(privacyChanged);
+  }
+}
+
+Future<void> _openLatestActivity(
+  BuildContext context, {
+  required LibraryRepository library,
+  required SourceLibrary? downloads,
+  required bool Function() active,
+  required OpenChapter open,
+  required VoidCallback onMediaReturn,
+  SaveSelection? onSave,
+}) async {
   final Object media = library;
   if (media is LibraryMediaQueries && identical(downloads?.library, library)) {
     final access = savedMediaAccess(context, watchReading: false);
@@ -1187,6 +1224,15 @@ class ActivityPageState extends State<ActivityPage> {
     if (!current() || queue.revision != revision || queue.issue != null) {
       return 0;
     }
+    // A cancelled job can be replaced between polls with identical counts.
+    // This read covers every pending chapter of the book, including prior taps.
+    final before = _queued.length;
+    if (remaining case final chapters?) {
+      _queued.removeWhere(
+        (row) => row.$1 == bookId && !chapters.contains(row.$2),
+      );
+    }
+    final retired = _queued.length != before;
     var count = 0;
     for (final index in requested) {
       if (remaining != null && !remaining.contains(index)) continue;
@@ -1195,6 +1241,10 @@ class ActivityPageState extends State<ActivityPage> {
     if (count > 0) {
       if (pending != null) _trackedJobs[bookId] = (job, revision);
       _changes ??= queue.changes.listen((_) => _queueChanged(queue));
+      if (retired && !_busy) widget.onChanged();
+    } else if (retired && !_queued.any((row) => row.$1 == bookId)) {
+      _trackedJobs.remove(bookId);
+      if (_queued.isEmpty) _stopWatching();
     }
     return count;
   }

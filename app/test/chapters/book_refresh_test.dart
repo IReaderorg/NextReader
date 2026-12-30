@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/library/presentation/book_header.dart';
@@ -10,10 +12,12 @@ class _ScopedLibrary extends ChapterLibrary {
   final List<List<int>> requested = [];
   int fullReads = 0;
   bool rejectFavorite = false;
+  Completer<void>? pendingFavorite;
 
   @override
   Future<void> favorite(int id, bool value) async {
     if (rejectFavorite) throw StateError('private test failure');
+    if (pendingFavorite case final gate?) await gate.future;
     await super.favorite(id, value);
   }
 
@@ -69,6 +73,50 @@ void main() {
     expect((await library.books()).single.id, book.id);
     expect(find.byTooltip(s.bookFavorite), findsOneWidget);
   });
+
+  testWidgets(
+    'returning to compact details reflects a covered favorite write',
+    (tester) async {
+      final gate = Completer<void>();
+      final library = _ScopedLibrary()..pendingFavorite = gate;
+      final book = await library.saveBook('Open book', 'Author', [
+        (title: 'Intro', text: 'One'),
+      ]);
+      await openBook(
+        tester,
+        library,
+        book,
+        size: const Size(320, 800),
+        scale: 1.4,
+      );
+      final context = tester.element(find.byType(BookHeader));
+      final s = context.l10n;
+      final navigator = Navigator.of(context);
+      await press(tester, find.byTooltip(s.bookActions));
+      await press(tester, find.text(s.bookFavorite));
+      unawaited(
+        navigator.push<void>(
+          MaterialPageRoute(
+            builder: (_) => const Scaffold(body: Text('Covering route')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Covering route'), findsOneWidget);
+      expect(library.requested, isEmpty);
+      navigator.pop();
+      await tester.pumpAndSettle();
+      await press(tester, find.byTooltip(s.bookActions));
+      expect(find.text(s.bookUnfavorite), findsOneWidget);
+      expect(library.requested, [
+        [book.id],
+      ]);
+      expect(library.fullReads, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('changing a favorite refreshes only the open book', (
     tester,

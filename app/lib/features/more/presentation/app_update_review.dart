@@ -37,8 +37,7 @@ class _UpdateReviewState extends State<_UpdateReview> {
 
   bool get _autoAllowed {
     final owner = widget.preferences;
-    return owner == null ||
-        (owner.appUpdater && owner.appUpdateNotices && !owner.incognito);
+    return owner == null || _automaticChecksAllowed(owner);
   }
 
   bool get _current =>
@@ -185,7 +184,7 @@ class _UpdateReviewState extends State<_UpdateReview> {
       PackageIssue.exists => s.updaterExists,
       PackageIssue.permission => s.updaterPermission,
       PackageIssue.busy => s.updaterBusy,
-      PackageIssue.cancelled => s.updaterCancelled,
+      PackageIssue.cancelled => _eligible ? s.updaterCancelled : s.cancelled,
       PackageIssue.network => s.appUpdateOffline,
       PackageIssue.missing => s.updaterMissingPackage,
       PackageIssue.limited => s.appUpdateLimited,
@@ -194,6 +193,11 @@ class _UpdateReviewState extends State<_UpdateReview> {
       PackageIssue.dismissed || null => null,
     };
     if (error != null) return error;
+    if (!_eligible &&
+        _step == _InstallStep.review &&
+        _canInstall(widget.installer.target)) {
+      return null;
+    }
     return switch (_step) {
       _InstallStep.review => switch (widget.installer.target) {
         InstallTarget.android => s.updaterDownloadAndroid,

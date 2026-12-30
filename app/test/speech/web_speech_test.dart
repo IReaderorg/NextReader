@@ -136,6 +136,66 @@ void main() {
     },
   );
 
+  for (final end in ['stop', 'completion', 'failure']) {
+    test(
+      'late listening controls cannot change the cursor after $end',
+      () async {
+        final driver = _FakeDriver(voices: sampleVoices);
+        final states = <SpeechState>[];
+        final controller = WebSpeechController(driver, onState: states.add);
+        addTearDown(controller.dispose);
+        final second = chapter1.text.indexOf('Second');
+        final third = chapter1.text.indexOf('Third');
+        await controller.play(
+          chapter1,
+          offset: end == 'completion' ? third : second,
+        );
+        final last = driver.calls.single;
+        switch (end) {
+          case 'stop':
+            await controller.command(SpeechAction.stop);
+          case 'completion':
+            last.onEnd();
+          case 'failure':
+            last.onError('interrupted');
+        }
+
+        // A hardware command or a delayed chapter load can still carry the
+        // retained resume ID before the player receives the terminal report.
+        final terminal = states.last;
+        expect(terminal.chapterId, chapter1.id);
+        expect(terminal.hasPosition, end != 'completion');
+        await controller.command(SpeechAction.previous);
+        await controller.command(SpeechAction.next);
+        expect(await controller.seekTo(chapter1.id, 0), isFalse);
+        expect(await controller.switchChapter(chapter1.id, chapter2), isFalse);
+        expect(states.last, same(terminal));
+
+        await controller.play(chapter1);
+        expect(
+          driver.calls.last.text,
+          end == 'completion' ? 'First paragraph.' : 'Second paragraph.',
+        );
+      },
+    );
+  }
+
+  test('late driver events cannot revive a completed chapter', () async {
+    final driver = _FakeDriver(voices: sampleVoices);
+    final states = <SpeechState>[];
+    final controller = WebSpeechController(driver, onState: states.add);
+    addTearDown(controller.dispose);
+    await controller.play(chapter1, offset: chapter1.text.indexOf('Third'));
+    final last = driver.calls.single;
+    last.onEnd();
+    final finished = states.last;
+    expect(finished.phase, SpeechPhase.idle);
+    last.onStart();
+    last.onError('late');
+    last.onEnd();
+    expect(states.last, same(finished));
+  });
+
   test('private narration retires on stop and completion, not pause', () async {
     final driver = _FakeDriver(voices: sampleVoices);
     final controller = WebSpeechController(driver);

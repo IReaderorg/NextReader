@@ -39,7 +39,13 @@ fn stage(command: &Command, features: &Negotiation, value: Option<&Value>) -> Op
             Some("catalogMarker")
         }
         Command::Resolve(Resolution::PlaybackIndex(..)) => Some("playbackIndex"),
-        Command::Resolve(Resolution::SubtitleProvider { .. }) => Some("subtitle_provider"),
+        Command::Resolve(Resolution::SelectedService { subtitles_only, .. }) => {
+            Some(if *subtitles_only {
+                "subtitle_provider"
+            } else {
+                "stream_provider"
+            })
+        }
         Command::Resolve(Resolution::Provider { .. }) => Some("provider"),
         Command::Resolve(Resolution::Automatic(req))
             if enabled(content::PLAYBACK_LINKS_ID) && content::playback_handle(&req.work_key) =>

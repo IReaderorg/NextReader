@@ -95,10 +95,13 @@ class SourceRecovery extends StatelessWidget {
       case SourceIssue.verificationRequired:
         if (item.source.website == null) return null;
         return SourceSiteButton(
+          key: ValueKey(issue),
           registry: owner,
           source: item.source,
           recoverSession: issue != SourceIssue.subscription,
-          retry: _retry(context),
+          // SourceSiteButton already guards the route, selection and session.
+          // A fresh wrapper on each rebuild would retire the same operation.
+          retry: retry,
           showLabel: true,
         );
       case SourceIssue.contentUnavailable when onPlaybackSettingsClosed != null:

@@ -36,6 +36,9 @@ If needed, add the printed crate path to [workspace].members before refreshing C
 Test and run are offline. Without cases they exercise the manifest, listings and filters.
   For source.playback_links v1, use resolve with work_key links.v1.<stable-key> and optional cursor.
   Omit role, part_key and asset_key. The playback_index role selects a catalog.
+  For a reviewed service use role stream_provider or subtitle_provider, slot 1 or 2,
+  its manifest URL and matching links.v1.svc.<slot>.<target> work_key. Put the
+  service origin first in grants, followed only by approved media origins.
   Grant only synthetic fixture origins. Add --trace for redacted request counts and status.
   For one built-in provider use playbackProvider with a matching links.v1.builtin handle,
   one explicit grant, optional playbackTitle and optional playbackContext.

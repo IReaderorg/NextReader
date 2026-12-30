@@ -3237,22 +3237,25 @@ fn verify_challenge(
         let receipt = begin_legacy_webview(&state.sources_dir(), source_id, marker)?;
         (selected, receipt)
     };
-    let Some(solved) = solver.solve(&request).ok().flatten() else {
+    // Downloads and comparisons resume a host-bound document. Windows
+    // supplies its own Fetch labels when there is no foreground widget.
+    still_current()?;
+    let result = site::fetch_document(solver, &Default::default(), &request, None);
+    still_current()?;
+    let Ok(Some(solved)) = result else {
         return Ok(false);
     };
-    match store_verified_page(
+    let stored = store_verified_page(
         state,
         &selected,
         &request,
         solved,
         receipt,
         PageOwner::Job(&still_current),
-    ) {
-        Ok(()) => Ok(true),
-        // Preserve the owning job's stale error on cancellation. Other
-        // storage failures remain an unsuccessful verification.
-        Err(_) => still_current().map(|()| false),
-    }
+    );
+    // A job can also be superseded while the verified page is being stored.
+    still_current()?;
+    Ok(stored.is_ok())
 }
 
 enum PageOwner<'a> {
@@ -3371,8 +3374,10 @@ fn retry_with_challenge(
                 labels.ok_or("source.authentication")?,
                 api.as_deref(),
             )?
+        } else if rendered {
+            site::fetch_document(solver, cancelled, &request, labels)?.ok_or("source.cancelled")?
         } else {
-            if review.is_some() && !rendered {
+            if review.is_some() {
                 return Err("source.conflict".into());
             }
             solver
@@ -3380,8 +3385,9 @@ fn retry_with_challenge(
                 .ok_or("source.cancelled")?
         };
         active()?;
-        store(&request, solved)?;
+        let stored = store(&request, solved);
         active()?;
+        stored?;
         result = run();
         if rendered || session.is_some() {
             active()?;
@@ -3498,6 +3504,99 @@ mod tests {
             self.calls.lock().expect("calls lock").push(request.clone());
             self.outcome.lock().expect("outcome lock").clone()
         }
+    }
+
+    #[test]
+    fn scoped_job_fetch_uses_the_document_window_and_never_returns_credentials() {
+        struct DocumentWindow;
+        impl ChallengeSolver for DocumentWindow {
+            fn solve(&self, _: &ChallengeRequest) -> Result<Option<SolvedChallenge>, String> {
+                panic!("a reviewed job must not use legacy cookie capture")
+            }
+
+            fn solve_scoped_labeled(
+                &self,
+                request: ChallengeRequest,
+                cancelled: std::sync::Arc<AtomicBool>,
+                labels: Option<crate::challenge::SiteLabels>,
+            ) -> Result<Option<SolvedChallenge>, String> {
+                assert!(labels.is_none());
+                assert!(!cancelled.load(Ordering::Acquire));
+                assert_eq!(request.wait_selector.as_deref(), Some("#chapter-body"));
+                // A platform return is untrusted even for a document-only job.
+                let mut page = solved_page();
+                page.final_url = request.url;
+                Ok(Some(page))
+            }
+        }
+        let url = "https://example.org/chapter?edition=es";
+        let request = parse_challenge(&marker_error(url)).expect("request");
+        let page = site::fetch_document(&DocumentWindow, &Default::default(), &request, None)
+            .expect("approved Fetch")
+            .expect("document");
+        assert_eq!(page.final_url, url);
+        assert_eq!(page.html, solved_page().html);
+        assert!(page.cookies.is_empty());
+    }
+
+    #[test]
+    fn closed_or_empty_document_cannot_resume_a_job() {
+        let request = parse_challenge(&marker_error("https://example.org/sort/most-popular"))
+            .expect("request");
+        let closed = FakeSolver::returning(Ok(None));
+        assert_eq!(
+            site::fetch_document(&closed, &Default::default(), &request, None),
+            Ok(None)
+        );
+        let mut empty = solved_page();
+        empty.html = "  ".into();
+        let solver = FakeSolver::returning(Ok(Some(empty)));
+        assert_eq!(
+            site::fetch_document(&solver, &Default::default(), &request, None).unwrap_err(),
+            "source.verification"
+        );
+        assert_eq!((closed.calls().len(), solver.calls().len()), (1, 1));
+    }
+
+    #[test]
+    fn stale_window_or_store_failure_never_surfaces_as_a_retryable_error() {
+        struct LateError;
+        impl ChallengeSolver for LateError {
+            fn solve(&self, _: &ChallengeRequest) -> Result<Option<SolvedChallenge>, String> {
+                panic!("must use cancellable capture")
+            }
+            fn solve_current(
+                &self,
+                _: &ChallengeRequest,
+                cancelled: std::sync::Arc<AtomicBool>,
+            ) -> Result<Option<SolvedChallenge>, String> {
+                cancelled.store(true, Ordering::Release);
+                Err("source.unavailable".into())
+            }
+        }
+        let request = parse_challenge(&marker_error("https://example.org/book")).expect("request");
+        assert_eq!(
+            site::fetch_document(&LateError, &Default::default(), &request, None).unwrap_err(),
+            "source.cancelled"
+        );
+        let flag = std::sync::Arc::new(AtomicBool::new(false));
+        let solver = FakeSolver::returning(Ok(Some(solved_page())));
+        let mut runs = 0;
+        let result = retry_with_challenge(
+            &solver,
+            &flag,
+            None,
+            || {
+                runs += 1;
+                Err(marker_error("https://example.org/sort/most-popular"))
+            },
+            |_, _| {
+                flag.store(true, Ordering::Release);
+                Err("source.unavailable".into())
+            },
+        );
+        assert_eq!(result.unwrap_err(), "source.cancelled");
+        assert_eq!((runs, solver.calls().len()), (1, 1));
     }
 
     #[test]

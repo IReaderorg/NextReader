@@ -138,7 +138,7 @@ internal class DownloadNotifications(
     // The run owner checks this on both sides of notify(). Reuse the fresh
     // window, without opening the profile again or stopping the actual work.
     private val running = {
-        workerRunning() && runCatching { window.stillAllowed(::minute) }.getOrDefault(false)
+        workerRunning() && allowed() && runCatching { window.stillAllowed(::minute) }.getOrDefault(false)
     }
 
     fun clearLibrary() {

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/source.dart';
 import 'package:omnira/features/sources/domain/wasm_backend.dart';
+import 'package:omnira/features/sources/presentation/source_recovery.dart';
 import 'package:omnira/features/sources/presentation/source_site.dart';
 
 import '../downloads/source_library_test.dart' show Store;
@@ -60,6 +61,39 @@ Future<void> _mountSite(
 }
 
 void main() {
+  for (final result in [SiteVisit.completed, SiteVisit.cancelled]) {
+    testWidgets('unchanged recovery survives a rebuild and respects $result', (
+      tester,
+    ) async {
+      final visits = _Visits();
+      final registry = SourceRegistry(visits);
+      await registry.install([testSource], null);
+      var retries = 0;
+      void retry() => retries++;
+      Widget recovery() => localizedFeature(
+        Scaffold(
+          body: SourceRecovery(
+            issue: SourceIssue.verificationRequired,
+            registry: registry,
+            source: testSource,
+            retry: retry,
+          ),
+        ),
+        language: 'es',
+      );
+      await tester.pumpWidget(recovery());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.public_rounded));
+      await tester.pump();
+      await tester.pumpWidget(recovery());
+      expect(visits.cancelled, isFalse);
+      visits.result.complete(result);
+      await tester.pumpAndSettle();
+      expect(visits.opens, 1);
+      expect(retries, result == SiteVisit.completed ? 1 : 0);
+    });
+  }
+
   testWidgets('a pending visit cannot retry a replacement request', (
     tester,
   ) async {

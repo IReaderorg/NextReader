@@ -15,6 +15,9 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
   final _queued = <BrowseFeed>{};
   final _running = <BrowseFeed>{};
   final _feeds = <Source, BrowseFeed>{};
+  // Sibling feeds can finish while a source's recovery window is open.
+  // Keep its callback bound to the same submitted feed across those builds.
+  final _retryFeed = <Source, VoidCallback>{};
   late final StreamSubscription<void> _changes;
   SecurityController? _security;
   ReadingPreferences? _settings;
@@ -106,6 +109,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
       feed.close();
     }
     _feeds.clear();
+    _retryFeed.clear();
     _queued.clear();
     _selected = null;
     _review = null;
@@ -240,6 +244,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
       searchOnly: true,
     );
     _feeds[source] = feed;
+    _retryFeed[source] = () => _next(source, feed);
     _queued.add(feed);
   }
 
@@ -312,11 +317,12 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
     }
     if (feed.errors.isNotEmpty) {
       return SourceRecovery(
+        key: ObjectKey(feed.errors),
         issue: feed.errors.first.issue,
         registry: _downloads.registry,
         source: source,
         name: source.name,
-        retry: () => _next(source, feed),
+        retry: _retryFeed[source],
       );
     }
     if (feed.matches.isEmpty) {

@@ -405,6 +405,38 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a History lookup cannot outlive a round trip through private mode',
+    (tester) async {
+      final settings = _preferences();
+      final library = _Shelf();
+      await _mount(tester, library, settings, history: true);
+      final context = tester.element(find.byType(ActivityPage));
+      final s = context.l10n;
+      final pending = resumeLastVisit(
+        context,
+        library: library,
+        current: () => true,
+        open: (_, _) async => fail('No chapter should open'),
+        onMediaReturn: () =>
+            fail('The retired lookup must not refresh History'),
+      );
+      expect(library.queries.last, ('latest', '', null, 1));
+      await settings.update(incognito: true);
+      await tester.pumpAndSettle();
+      await settings.update(incognito: false);
+      await tester.pumpAndSettle();
+      library.delayed.complete((
+        items: [_row(63, 'Island', missing: true)],
+        hasMore: false,
+        resume: null,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text(s.savedMediaMissing), findsNothing);
+      await pending;
+    },
+  );
+
   testWidgets('latest unsaved visit reviews only its exact catalog chapter', (
     tester,
   ) async {

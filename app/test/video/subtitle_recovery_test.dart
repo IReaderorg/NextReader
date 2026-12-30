@@ -24,6 +24,15 @@ class _Decoder extends VideoControls {
   final installed = <List<SubtitleCue>>[];
   List<String> languages = const [];
   final slots = <int>[];
+  Completer<List<String>>? pendingSlot;
+  @override
+  final ValueNotifier<int> trackChanges = ValueNotifier<int>(0);
+
+  @override
+  void dispose() {
+    trackChanges.dispose();
+    super.dispose();
+  }
 
   @override
   Future<List<String>> trackNames({bool preferLanguage = false}) async =>
@@ -32,6 +41,7 @@ class _Decoder extends VideoControls {
   @override
   Future<List<String>> embedded(int slot) async {
     slots.add(slot);
+    if (pendingSlot case final pending?) return pending.future;
     return ['text'];
   }
 
@@ -669,6 +679,42 @@ void main() {
       expect(session.reader.attempts, isEmpty);
       expect(session.controls.cues, _local);
       await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'embedded track bursts resolve the latest slot after a slow read',
+    (tester) async {
+      final session = _Session();
+      final s = await session.show(tester);
+      final delayed = Completer<List<String>>();
+      session.view.pendingSlot = delayed;
+      session.view.languages = ['en', 'es'];
+      Future<void> select() => session.controls.autoSelect(
+        preferred: 'es',
+        strings: s,
+        lease: session.lease,
+        languages: const ['de'],
+        current: () => true,
+      );
+      final first = select();
+      await tester.pump();
+      expect(session.view.slots, [1]);
+      for (final tracks in [
+        ['fr', 'en', 'es'],
+        ['es', 'en'],
+      ]) {
+        session.view.languages = tracks;
+        session.view.trackChanges.value++;
+        await select();
+      }
+      session.view.pendingSlot = null;
+      delayed.complete(['obsolete']);
+      await first;
+      await tester.pumpAndSettle();
+      expect(session.view.slots, [1, 0]);
+      expect(session.view.installed, [_local]);
+      expect(session.reader.attempts, isEmpty);
     },
   );
 
