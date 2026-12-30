@@ -123,6 +123,13 @@ internal class SourceSessionPage private constructor(
         return host == browseBaseHost || host.endsWith(".$browseBaseHost")
     }
 
+    /** Upgrade a same-site http:// redirect to https:// when the upgraded URL is permitted. */
+    fun upgradeHttpRedirect(url: String?, now: Long): String? {
+        if (url == null || !url.startsWith("http://", ignoreCase = true)) return null
+        val upgraded = "https://" + url.substring(7)
+        return upgraded.takeIf { permits(it, now) }
+    }
+
     fun sameResource(expected: String, actual: String?): Boolean {
         if (originOf(expected) != origin || originOf(actual) != origin || actual == null) return false
         val from = URI(expected)

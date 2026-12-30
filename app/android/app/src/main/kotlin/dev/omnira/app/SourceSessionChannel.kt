@@ -2,6 +2,7 @@ package dev.omnira.app
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.pm.ApplicationInfo
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -11,11 +12,13 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.net.http.SslError
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock.elapsedRealtime
 import android.text.TextUtils
+import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -28,6 +31,7 @@ import android.webkit.ClientCertRequest
 import android.webkit.CookieManager
 import android.webkit.HttpAuthHandler
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -151,6 +155,30 @@ internal class SourceSessionChannel(
         private var backButton: ImageButton? = null
         private var forwardButton: ImageButton? = null
         private var progressBar: ProgressBar? = null
+        private var errorOverlay: LinearLayout? = null
+        private var errorText: TextView? = null
+        private var initialUrl: String = ""
+        private var startedTargetLoad = false
+        private var retriedBlankLoad = false
+        private val upgradedRedirects = mutableSetOf<String>()
+        private val debugBuild = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+        private fun debugLog(event: String) {
+            if (debugBuild) Log.d("OmniraWeb", event)
+        }
+
+        private fun showErrorOverlay(message: String) {
+            main.post {
+                errorText?.text = message
+                errorOverlay?.visibility = View.VISIBLE
+            }
+        }
+
+        private fun hideErrorOverlay() {
+            main.post {
+                errorOverlay?.visibility = View.GONE
+            }
+        }
 
         private fun enableAction(enabled: Boolean) {
             actionButton?.isEnabled = enabled
@@ -183,6 +211,10 @@ internal class SourceSessionChannel(
         }
 
         fun show(url: String, title: String, confirm: String, cancel: String, backLabel: String?, reloadLabel: String?, userAgent: String?, toolbar: Map<*, *>?) {
+            initialUrl = url
+            startedTargetLoad = false
+            retriedBlankLoad = false
+            upgradedRedirects.clear()
             val view = object : WebView(activity) {
                 override fun onDraw(canvas: Canvas) {
                     super.onDraw(canvas)
@@ -213,7 +245,10 @@ internal class SourceSessionChannel(
                 clearEphemeralDefault(view)
                 CookieManager.getInstance()
             }
-            cookies.setAcceptThirdPartyCookies(view, false)
+            cookies.setAcceptCookie(true)
+            // Allow third-party cookies in browse/publicCapture modes (no cookies ever leave
+            // the browser in these modes) so Cloudflare Turnstile and CDN widgets work.
+            cookies.setAcceptThirdPartyCookies(view, browsing || publicCapture)
             view.isSaveEnabled = false
             view.isSaveFromParentEnabled = false
             if (Build.VERSION.SDK_INT >= 26) view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
@@ -222,7 +257,12 @@ internal class SourceSessionChannel(
                 // A site visit cannot hand off cookies, HTML or script output.
                 // Keep the existing form-only policy for an approved sign-in.
                 javaScriptEnabled = browsing || resource != null || page.apiOrigin != null
-                if (resource != null && userAgent != null) userAgentString = userAgent
+                if (resource != null && userAgent != null) {
+                    userAgentString = userAgent
+                } else if (browsing || publicCapture) {
+                    // Remove the WebView "; wv)" token so Cloudflare/WAF pages treat it as a normal mobile browser.
+                    userAgentString = userAgentString.replace("; wv)", ")")
+                }
                 domStorageEnabled = browsing || resource != null
                 loadWithOverviewMode = true
                 useWideViewPort = true
@@ -301,12 +341,13 @@ internal class SourceSessionChannel(
             fun reload() {
                 if (web !== view || !resumed() || !view.hasWindowFocus()) return
                 val target = view.url
-                if (target != null && !page.permits(target, elapsedRealtime())) {
-                    navigating()
+                hideErrorOverlay()
+                upgradedRedirects.clear()
+                navigating()
+                if (target.isNullOrBlank() || target == "about:blank" || !page.permits(target, elapsedRealtime())) {
                     view.loadUrl(url)
                     return
                 }
-                navigating()
                 view.reload()
             }
 
@@ -377,6 +418,40 @@ internal class SourceSessionChannel(
                 // Full-height WebView container with explicit floating Fetch pill
                 val content = FrameLayout(activity)
                 content.addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+
+                // Visible inline error state so failed loads never appear as a blank white screen.
+                val errMsg = TextView(activity).apply {
+                    setTextColor(ink)
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setPadding(dp(24), dp(12), dp(24), dp(16))
+                }
+                errorText = errMsg
+                val retryBg = GradientDrawable().apply {
+                    cornerRadius = dp(20).toFloat()
+                    setColor(primaryColor)
+                }
+                val retryBtn = Button(activity).apply {
+                    text = resolvedReload
+                    isAllCaps = false
+                    setTextColor(onPrimaryColor)
+                    background = retryBg
+                    setPadding(dp(24), dp(8), dp(24), dp(8))
+                    setOnClickListener {
+                        hideErrorOverlay()
+                        reload()
+                    }
+                }
+                val overlay = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setBackgroundColor(surfaceColor)
+                    visibility = View.GONE
+                    addView(errMsg, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    addView(retryBtn, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                errorOverlay = overlay
+                content.addView(overlay, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 
                 if (browsing || publicCapture) {
                     // Explicit user-triggered Fetch pill overlaid outside the page DOM.
@@ -567,7 +642,12 @@ internal class SourceSessionChannel(
             if (page.expires) {
                 main.postDelayed({ finish() }, SourceSessionPage.TIMEOUT_MS)
             }
-            view.loadUrl(url)
+            debugLog("loadUrl start browsing=$browsing publicCapture=$publicCapture assigned=$assigned")
+            view.post {
+                if (web === view && !startedTargetLoad) {
+                    view.loadUrl(url)
+                }
+            }
         }
 
         private fun clearEphemeralDefault(view: WebView?) {
@@ -653,13 +733,27 @@ internal class SourceSessionChannel(
             if (web !== view) return true
             val targetUrl = request.url.toString()
             if (request.isForMainFrame) {
-                if (page.permits(targetUrl, elapsedRealtime())) {
+                val now = elapsedRealtime()
+                if (page.permits(targetUrl, now)) {
                     val sameDocAnchor = '#' in targetUrl &&
                         targetUrl.substringBefore('#') == view.url?.substringBefore('#')
                     if (!sameDocAnchor) navigating()
                     return false
                 }
-                if (!browsing && !publicCapture) abort()
+                val upgraded = if (browsing || publicCapture) page.upgradeHttpRedirect(targetUrl, now) else null
+                if (upgraded != null && upgradedRedirects.add(upgraded)) {
+                    debugLog("upgraded http redirect to https host=${request.url.host} path=${request.url.path}")
+                    navigating()
+                    view.post { if (web === view) view.loadUrl(upgraded) }
+                    return true
+                }
+                debugLog("blocked override mainFrame scheme=${request.url.scheme} host=${request.url.host} path=${request.url.path}")
+                if (browsing || publicCapture) {
+                    progressBar?.visibility = View.GONE
+                    showErrorOverlay("Blocked redirect to ${request.url.scheme ?: "unknown"}://${request.url.host ?: "unknown"}")
+                } else {
+                    abort()
+                }
                 return true
             }
             return !SourceSessionPage.isPublicHttps(targetUrl)
@@ -671,7 +765,12 @@ internal class SourceSessionChannel(
             if (request.isForMainFrame) {
                 if ((method == "GET" || method == "POST") &&
                     page.permits(targetUrl, elapsedRealtime())) return null
-                if (!browsing && !publicCapture) abort()
+                debugLog("blocked mainFrame method=$method host=${request.url.host}")
+                if (browsing || publicCapture) {
+                    showErrorOverlay("Redirected outside ${page.origin} (${request.url.host ?: "unknown"})")
+                } else {
+                    abort()
+                }
                 return WebResourceResponse(
                     "text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(byteArrayOf()),
                 )
@@ -680,9 +779,22 @@ internal class SourceSessionChannel(
             // while blocking cleartext HTTP, file/content schemes and local/private hosts.
             if ((method == "GET" || method == "POST" || method == "HEAD" || method == "OPTIONS") &&
                 SourceSessionPage.isPublicHttps(targetUrl)) return null
+            debugLog("blocked subresource method=$method scheme=${request.url.scheme} host=${request.url.host}")
             return WebResourceResponse(
                 "text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(byteArrayOf()),
             )
+        }
+
+        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+            debugLog("onReceivedSslError primaryError=${error.primaryError}")
+            handler.cancel()
+            progressBar?.visibility = View.GONE
+            if (browsing || publicCapture) {
+                navigating()
+                showErrorOverlay("SSL error (${error.primaryError})")
+            } else {
+                abort()
+            }
         }
 
         override fun onReceivedClientCertRequest(view: WebView, request: ClientCertRequest) {
@@ -697,27 +809,39 @@ internal class SourceSessionChannel(
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
+            val desc = error.description?.toString().orEmpty()
+            debugLog("onReceivedError code=${error.errorCode} desc=$desc")
             progressBar?.visibility = View.GONE
             if (browsing || publicCapture) {
                 navigating()
                 updateHistory(view)
+                showErrorOverlay(if (desc.isNotBlank()) desc else "Connection error (${error.errorCode})")
             } else {
                 abort()
             }
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, error: WebResourceResponse) {
+            if (request.isForMainFrame) {
+                debugLog("onReceivedHttpError status=${error.statusCode} host=${request.url.host}")
+            }
             // Let a human handle an interstitial. The host still rejects a
             // challenge response or a submission for a different resource.
             if (request.isForMainFrame && !browsing && resource == null && page.apiOrigin == null) abort()
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            debugLog("onRenderProcessGone didCrash=${detail.didCrash()}")
             abort()
             return true
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            val permitted = page.permits(url, elapsedRealtime())
+            debugLog("onPageStarted permitted=$permitted isBlank=${url == "about:blank"}")
+            if (url == "about:blank" && !startedTargetLoad) return
+            if (permitted) startedTargetLoad = true
+            hideErrorOverlay()
             enableAction(false)
             afterDraw = null
             progressBar?.visibility = View.VISIBLE
@@ -727,8 +851,24 @@ internal class SourceSessionChannel(
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
+            if ((url.isNullOrBlank() || url == "about:blank") && !startedTargetLoad) {
+                debugLog("onPageFinished initial about:blank retried=$retriedBlankLoad")
+                if (!retriedBlankLoad && initialUrl.isNotEmpty()) {
+                    retriedBlankLoad = true
+                    view.post {
+                        if (web === view && !startedTargetLoad) {
+                            view.loadUrl(initialUrl)
+                        }
+                    }
+                }
+                return
+            }
+            val permitted = page.permits(url, elapsedRealtime())
+            val finUri = android.net.Uri.parse(url ?: "")
+            val curUri = android.net.Uri.parse(view.url ?: "")
+            debugLog("onPageFinished permitted=$permitted sameUrl=${url == view.url} finScheme=${finUri.scheme} finHost=${finUri.host} curScheme=${curUri.scheme} curHost=${curUri.host}")
             progressBar?.visibility = View.GONE
-            if (!page.permits(url, elapsedRealtime())) {
+            if (!permitted) {
                 if (browsing || publicCapture) {
                     navigating()
                     updateHistory(view)
@@ -741,9 +881,12 @@ internal class SourceSessionChannel(
             try {
                 view.postVisualStateCallback(step, object : WebView.VisualStateCallback() {
                     override fun onComplete(requestId: Long) {
+                        debugLog("visualStateComplete req=$requestId step=$step")
                         if (web !== view || requestId != step) return
                         afterDraw = {
-                            if (web === view && url == view.url && page.painted(requestId, url, elapsedRealtime())) {
+                            val painted = page.painted(requestId, url, elapsedRealtime())
+                            debugLog("afterDraw painted=$painted")
+                            if (web === view && url == view.url && painted) {
                                 enableAction(resource == null || page.sameResource(resource, url))
                                 updateHistory(view)
                             }

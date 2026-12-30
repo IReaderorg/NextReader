@@ -274,5 +274,17 @@ class SourceSessionPageTest {
         assertTrue(wwwStart.permits("https://books.example.test/novel/1", 10))
         assertTrue(wwwStart.permits("https://m.books.example.test/novel/1", 10))
         assertFalse(wwwStart.permits("https://example.test/", 10))
+
+        assertEquals(
+            "https://books.example.test/home",
+            page.upgradeHttpRedirect("http://books.example.test/home", 10),
+        )
+        assertEquals(
+            "https://www.books.example.test/home",
+            page.upgradeHttpRedirect("http://www.books.example.test/home", 10),
+        )
+        assertNull(page.upgradeHttpRedirect("https://books.example.test/home", 10))
+        assertNull(page.upgradeHttpRedirect("http://evil.example.test/home", 10))
+        assertNull(page.upgradeHttpRedirect("http://127.0.0.1/home", 10))
     }
 }
