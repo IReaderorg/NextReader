@@ -493,6 +493,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                                     SourceSiteButton(
                                       source: widget.sources.single,
                                       registry: _downloads.registry,
+                                      retry: _refresh,
                                     ),
                                   if (!_globalSearch && !compactToolbar)
                                     IconButton(
@@ -538,6 +539,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                                             child: SourceSiteButton(
                                               source: widget.sources.single,
                                               registry: _downloads.registry,
+                                              retry: _refresh,
                                               showLabel: true,
                                             ),
                                           ),

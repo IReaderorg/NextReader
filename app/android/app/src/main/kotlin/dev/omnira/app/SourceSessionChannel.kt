@@ -1,25 +1,34 @@
 package dev.omnira.app
 
 import android.app.Activity
-import android.app.AlertDialog
-import android.content.DialogInterface
+import android.app.Dialog
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock.elapsedRealtime
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.ClientCertRequest
 import android.webkit.CookieManager
 import android.webkit.HttpAuthHandler
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -30,7 +39,9 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.webkit.CookieManagerCompat
 import androidx.webkit.ProfileStore
@@ -43,7 +54,7 @@ import java.util.UUID
 import org.json.JSONObject
 import org.json.JSONTokener
 
-/** A user-requested native form, separate from the reader's ordinary WebViews. */
+/** A user-requested full-screen native WebView, separate from the reader's ordinary WebViews. */
 internal class SourceSessionChannel(
     private val activity: Activity,
     messenger: BinaryMessenger,
@@ -74,7 +85,13 @@ internal class SourceSessionChannel(
             if (apiOrigin != null && (apiOrigin !is String || browsing || rendered)) {
                 return@setMethodCallHandler result.error("invalid", null, null)
             }
-            val page = SourceSessionPage.open(url, elapsedRealtime(), apiOrigin = apiOrigin as? String)
+            val page = SourceSessionPage.open(
+                url,
+                elapsedRealtime(),
+                apiOrigin = apiOrigin as? String,
+                expires = !browsing,
+                allowSubdomains = browsing,
+            )
             val title = label("title")
             val confirm = label("confirm")
             val cancel = label("cancel")
@@ -127,17 +144,17 @@ internal class SourceSessionChannel(
         private val name = "omnira-session-" + UUID.randomUUID()
         private var assigned = false
         private var web: WebView? = null
-        private var dialog: AlertDialog? = null
+        private var dialog: Dialog? = null
         private var step = 0L
         private var afterDraw: (() -> Unit)? = null
-        private var fetchButton: ImageButton? = null
+        private var actionButton: View? = null
         private var backButton: ImageButton? = null
         private var forwardButton: ImageButton? = null
-        private val button: View? get() = fetchButton ?: dialog?.getButton(DialogInterface.BUTTON_POSITIVE)
+        private var progressBar: ProgressBar? = null
 
         private fun enableAction(enabled: Boolean) {
-            button?.isEnabled = enabled
-            fetchButton?.alpha = if (enabled) 1f else 0.38f
+            actionButton?.isEnabled = enabled
+            actionButton?.alpha = if (enabled) 1f else 0.45f
         }
 
         private fun updateHistory(view: WebView) {
@@ -207,131 +224,314 @@ internal class SourceSessionChannel(
                 javaScriptEnabled = browsing || resource != null || page.apiOrigin != null
                 if (resource != null && userAgent != null) userAgentString = userAgent
                 domStorageEnabled = browsing || resource != null
+                loadWithOverviewMode = true
+                useWideViewPort = true
+                builtInZoomControls = true
+                displayZoomControls = false
                 javaScriptCanOpenWindowsAutomatically = false
                 allowContentAccess = false
                 allowFileAccess = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                cacheMode = WebSettings.LOAD_NO_CACHE
+                cacheMode = if (browsing || publicCapture) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_NO_CACHE
                 setGeolocationEnabled(false)
                 setSupportMultipleWindows(false)
             }
             view.webViewClient = this
-            view.setDownloadListener { _, _, _, _, _ -> abort() }
+            view.webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(webView: WebView?, newProgress: Int) {
+                    if (web !== webView) return
+                    val bar = progressBar ?: return
+                    if (newProgress >= 100) {
+                        bar.visibility = View.GONE
+                    } else {
+                        bar.visibility = View.VISIBLE
+                        bar.progress = newProgress.coerceIn(5, 99)
+                    }
+                }
+            }
+            view.setDownloadListener { _, _, _, _, _ ->
+                if (!browsing && !publicCapture) abort()
+            }
+
+            fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
+            fun color(key: String, fallback: Int) = (toolbar?.get(key) as? Number)?.toInt() ?: fallback
+            val surfaceColor = color("surface", Color.WHITE)
+            val ink = color("ink", Color.BLACK)
+            val pillColor = color("pill", 0xFFE8EAED.toInt())
+            val primaryColor = color("primary", 0xFF1A73E8.toInt())
+            val onPrimaryColor = color("onPrimary", Color.WHITE)
+            val dividerColor = (ink and 0x00ffffff) or 0x1F000000
+
             val displayOrigins = listOfNotNull(page.origin, page.apiOrigin).distinct().joinToString("\n")
             val origin = TextView(activity).apply {
                 text = displayOrigins
                 textDirection = View.TEXT_DIRECTION_LTR
                 textAlignment = View.TEXT_ALIGNMENT_CENTER
+                setTextColor(ink)
+                textSize = 13f
+                maxLines = if ('\n' in displayOrigins) 2 else 1
+                ellipsize = TextUtils.TruncateAt.END
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(20).toFloat()
+                    setColor(pillColor)
+                }
+                setPadding(dp(12), dp(7), dp(12), dp(7))
             }
-            val forwardLabel = (toolbar?.get("forward") as? String)?.takeIf { it.length in 1..256 }
-            val compact = (browsing || publicCapture) && backLabel != null &&
-                forwardLabel != null && reloadLabel != null
-            fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
-            fun color(key: String, fallback: Int) = (toolbar?.get(key) as? Number)?.toInt() ?: fallback
-            val ink = color("ink", origin.currentTextColor)
-            fun icon(label: String, image: Int, action: () -> Unit) = ImageButton(activity).apply {
+            val forwardLabel = (toolbar?.get("forward") as? String)?.takeIf { it.length in 1..256 } ?: ">"
+            val resolvedBack = backLabel ?: cancel
+            val resolvedReload = reloadLabel ?: "Reload"
+
+            fun icon(label: String, image: Int, sizeDp: Int = 44, action: () -> Unit) = ImageButton(activity).apply {
                 contentDescription = label
                 if (Build.VERSION.SDK_INT >= 26) tooltipText = label
                 setImageResource(image)
                 setColorFilter(ink)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
                 filterTouchesWhenObscured = true
-                background = RippleDrawable(android.content.res.ColorStateList.valueOf(
-                    (ink and 0x00ffffff) or 0x20000000), null, null)
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+                background = RippleDrawable(
+                    ColorStateList.valueOf((ink and 0x00ffffff) or 0x20000000),
+                    null,
+                    null,
+                )
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(48))
                 setOnClickListener { action() }
             }
+
             fun reload() {
-                if (web !== view || !resumed() || !view.hasWindowFocus() ||
-                    !page.permits(view.url, elapsedRealtime())) return
+                if (web !== view || !resumed() || !view.hasWindowFocus()) return
+                val target = view.url
+                if (target != null && !page.permits(target, elapsedRealtime())) {
+                    navigating()
+                    view.loadUrl(url)
+                    return
+                }
                 navigating()
                 view.reload()
             }
+
             val body = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                setBackgroundColor(surfaceColor)
+                setOnApplyWindowInsetsListener { root, insets ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val bars = insets.getInsets(
+                            WindowInsets.Type.systemBars() or
+                                WindowInsets.Type.displayCutout() or
+                                WindowInsets.Type.ime(),
+                        )
+                        root.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        root.setPadding(
+                            insets.systemWindowInsetLeft,
+                            insets.systemWindowInsetTop,
+                            insets.systemWindowInsetRight,
+                            insets.systemWindowInsetBottom,
+                        )
+                    }
+                    insets
+                }
+
+                // Single-row top browser bar: Close, Back, Forward, Origin pill, Reload
                 val actions = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    gravity = android.view.Gravity.CENTER_VERTICAL
-                    if (compact) {
-                        setBackgroundColor(color("surface", android.graphics.Color.WHITE))
-                        setPadding(0, dp(4), 0, dp(4))
-                        addView(icon(cancel, R.drawable.web_close) { finish() })
-                        backButton = icon(checkNotNull(backLabel), R.drawable.web_back) { move() }
-                        forwardButton = icon(checkNotNull(forwardLabel), R.drawable.web_forward) { move(true) }
-                        addView(backButton)
-                        addView(forwardButton)
-                        updateHistory(view)
-                        origin.setTextColor(ink)
-                        origin.textSize = 14f
-                        origin.background = GradientDrawable().apply {
-                            cornerRadius = dp(20).toFloat()
-                            setColor(color("pill", android.graphics.Color.LTGRAY))
-                        }
-                        origin.setPadding(dp(10), dp(6), dp(10), dp(6))
-                    }
-                    addView(origin, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    if (compact) addView(icon(checkNotNull(reloadLabel), R.drawable.web_reload, ::reload))
-                    else if (reloadLabel != null) addView(Button(activity).apply {
-                        text = reloadLabel
-                        isAllCaps = false
-                        filterTouchesWhenObscured = true
-                        setOnClickListener { reload() }
-                    })
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundColor(surfaceColor)
+                    setPadding(dp(2), dp(2), dp(2), dp(2))
+                    addView(icon(cancel, R.drawable.web_close, 44) { finish() })
+                    backButton = icon(resolvedBack, R.drawable.web_back, 40) { move(false) }
+                    forwardButton = icon(forwardLabel, R.drawable.web_forward, 40) { move(true) }
+                    addView(backButton)
+                    addView(forwardButton)
+                    updateHistory(view)
+                    addView(
+                        origin,
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            marginStart = dp(4)
+                            marginEnd = dp(4)
+                        },
+                    )
+                    addView(icon(resolvedReload, R.drawable.web_reload, 44, ::reload))
                 }
                 addView(actions, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+                // Thin page-load progress indicator
+                val progress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = 10
+                    progressTintList = ColorStateList.valueOf(primaryColor)
+                    progressBackgroundTintList = ColorStateList.valueOf(dividerColor)
+                    visibility = View.VISIBLE
+                }
+                progressBar = progress
+                addView(progress, ViewGroup.LayoutParams.MATCH_PARENT, dp(3))
+
+                // Subtle 1dp divider
+                addView(
+                    View(activity).apply { setBackgroundColor(dividerColor) },
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(1),
+                )
+
+                // Full-height WebView container with explicit floating Fetch pill
                 val content = FrameLayout(activity)
                 content.addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                if (compact && publicCapture && toolbar?.get("chapter") != true) {
-                    // Keep the action outside the untrusted page and its JavaScript.
-                    fetchButton = ImageButton(activity).apply {
-                        setImageResource(R.drawable.web_fetch)
-                        setColorFilter(color("onPrimary", android.graphics.Color.WHITE))
+
+                if (browsing || publicCapture) {
+                    // Explicit user-triggered Fetch pill overlaid outside the page DOM.
+                    val pillBg = GradientDrawable().apply {
+                        cornerRadius = dp(24).toFloat()
+                        setColor(primaryColor)
+                    }
+                    val ripple = RippleDrawable(
+                        ColorStateList.valueOf((onPrimaryColor and 0x00ffffff) or 0x33000000),
+                        pillBg,
+                        pillBg,
+                    )
+                    val fetchPill = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        isClickable = true
+                        isFocusable = true
+                        filterTouchesWhenObscured = true
                         contentDescription = confirm
                         if (Build.VERSION.SDK_INT >= 26) tooltipText = confirm
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.OVAL
-                            setColor(color("primary", android.graphics.Color.DKGRAY))
-                        }
+                        background = ripple
                         elevation = dp(6).toFloat()
+                        minimumHeight = dp(48)
+                        setPadding(dp(16), dp(10), dp(18), dp(10))
+                        addView(
+                            ImageView(activity).apply {
+                                setImageResource(R.drawable.web_fetch)
+                                setColorFilter(onPrimaryColor)
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                            },
+                            LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+                                marginEnd = dp(8)
+                            },
+                        )
+                        addView(
+                            TextView(activity).apply {
+                                text = confirm
+                                setTextColor(onPrimaryColor)
+                                textSize = 14f
+                                typeface = Typeface.DEFAULT_BOLD
+                                maxLines = 1
+                                ellipsize = TextUtils.TruncateAt.END
+                                maxWidth = dp(200)
+                            },
+                            LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ),
+                        )
                     }
-                    content.addView(fetchButton, FrameLayout.LayoutParams(dp(56), dp(56),
-                        android.view.Gravity.BOTTOM or android.view.Gravity.END).apply {
-                        marginEnd = dp(16)
-                        bottomMargin = dp(16)
-                    })
+                    actionButton = fetchPill
+                    content.addView(
+                        fetchPill,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            Gravity.BOTTOM or Gravity.END,
+                        ).apply {
+                            marginEnd = dp(16)
+                            bottomMargin = dp(16)
+                        },
+                    )
                 }
+
                 addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            }
-            val prompt = AlertDialog.Builder(activity)
-                .setView(body)
-                .apply {
-                    if (!compact) {
-                        setTitle(title)
-                        if (backLabel != null) setNeutralButton(backLabel, null)
-                        setNegativeButton(cancel) { _, _ -> finish() }
+
+                if (!browsing && !publicCapture) {
+                    // Explicit consent/action footer for sign-in and verification handoff.
+                    addView(
+                        View(activity).apply { setBackgroundColor(dividerColor) },
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(1),
+                    )
+                    val footer = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setBackgroundColor(surfaceColor)
+                        setPadding(dp(16), dp(10), dp(16), dp(12))
+                        addView(
+                            TextView(activity).apply {
+                                text = title
+                                setTextColor((ink and 0x00ffffff) or 0xBF000000.toInt())
+                                textSize = 12f
+                                maxLines = 2
+                                ellipsize = TextUtils.TruncateAt.END
+                            },
+                            LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ).apply {
+                                bottomMargin = dp(8)
+                            },
+                        )
+                        val btnBg = GradientDrawable().apply {
+                            cornerRadius = dp(24).toFloat()
+                            setColor(primaryColor)
+                        }
+                        val confirmBtn = Button(activity).apply {
+                            text = confirm
+                            isAllCaps = false
+                            setTextColor(onPrimaryColor)
+                            textSize = 14f
+                            typeface = Typeface.DEFAULT_BOLD
+                            filterTouchesWhenObscured = true
+                            background = RippleDrawable(
+                                ColorStateList.valueOf((onPrimaryColor and 0x00ffffff) or 0x33000000),
+                                btnBg,
+                                btnBg,
+                            )
+                        }
+                        actionButton = confirmBtn
+                        addView(confirmBtn, ViewGroup.LayoutParams.MATCH_PARENT, dp(48))
                     }
-                    if (fetchButton == null) setPositiveButton(confirm, null)
+                    addView(footer, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
-                .setOnCancelListener { finish() }
-                .create()
+            }
+
+            val prompt = Dialog(activity, R.style.NormalTheme).apply {
+                requestWindowFeature(Window.FEATURE_NO_TITLE)
+                setContentView(
+                    body,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                setCancelable(true)
+                setOnCancelListener { finish() }
+                setOnDismissListener { finish() }
+                setOnKeyListener { _, key, event ->
+                    key == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP &&
+                        !event.isCanceled && move()
+                }
+            }
             dialog = prompt
             val window = checkNotNull(prompt.window)
-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            prompt.setOnDismissListener { finish() }
-            prompt.setOnKeyListener { _, key, event ->
-                key == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP &&
-                    !event.isCanceled && move()
+            if (!browsing && !publicCapture) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            window.setBackgroundDrawable(ColorDrawable(surfaceColor))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val r = Color.red(surfaceColor)
+                val g = Color.green(surfaceColor)
+                val b = Color.blue(surfaceColor)
+                val lightSurface = (0.299 * r + 0.587 * g + 0.114 * b) > 140
+                val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                window.insetsController?.setSystemBarsAppearance(if (lightSurface) mask else 0, mask)
             }
             prompt.show()
-            prompt.getButton(DialogInterface.BUTTON_NEUTRAL)?.apply {
-                isEnabled = false
-                filterTouchesWhenObscured = true
-                setOnClickListener { move() }
-            }
             window.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            body.requestApplyInsets()
             enableAction(false)
-            checkNotNull(button).apply {
+
+            checkNotNull(actionButton).apply {
                 filterTouchesWhenObscured = true
                 setOnClickListener {
                     fun visible(): Boolean {
@@ -364,7 +564,9 @@ internal class SourceSessionChannel(
                     }
                 }
             }
-            main.postDelayed({ finish() }, SourceSessionPage.TIMEOUT_MS)
+            if (page.expires) {
+                main.postDelayed({ finish() }, SourceSessionPage.TIMEOUT_MS)
+            }
             view.loadUrl(url)
         }
 
@@ -449,18 +651,35 @@ internal class SourceSessionChannel(
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (web !== view) return true
-            if (page.permits(request.url.toString(), elapsedRealtime())) {
-                if (request.isForMainFrame) navigating()
-                return false
+            val targetUrl = request.url.toString()
+            if (request.isForMainFrame) {
+                if (page.permits(targetUrl, elapsedRealtime())) {
+                    val sameDocAnchor = '#' in targetUrl &&
+                        targetUrl.substringBefore('#') == view.url?.substringBefore('#')
+                    if (!sameDocAnchor) navigating()
+                    return false
+                }
+                if (!browsing && !publicCapture) abort()
+                return true
             }
-            if (request.isForMainFrame && !browsing) abort()
-            return true
+            return !SourceSessionPage.isPublicHttps(targetUrl)
         }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-            if ((request.method == "GET" || request.method == "POST") &&
-                page.permits(request.url.toString(), elapsedRealtime())) return null
-            if (request.isForMainFrame) abort()
+            val targetUrl = request.url.toString()
+            val method = request.method
+            if (request.isForMainFrame) {
+                if ((method == "GET" || method == "POST") &&
+                    page.permits(targetUrl, elapsedRealtime())) return null
+                if (!browsing && !publicCapture) abort()
+                return WebResourceResponse(
+                    "text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(byteArrayOf()),
+                )
+            }
+            // Allow public HTTPS subresources (CSS, JS, images, fonts, challenge scripts)
+            // while blocking cleartext HTTP, file/content schemes and local/private hosts.
+            if ((method == "GET" || method == "POST" || method == "HEAD" || method == "OPTIONS") &&
+                SourceSessionPage.isPublicHttps(targetUrl)) return null
             return WebResourceResponse(
                 "text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(byteArrayOf()),
             )
@@ -477,7 +696,14 @@ internal class SourceSessionChannel(
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (request.isForMainFrame) abort()
+            if (!request.isForMainFrame) return
+            progressBar?.visibility = View.GONE
+            if (browsing || publicCapture) {
+                navigating()
+                updateHistory(view)
+            } else {
+                abort()
+            }
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, error: WebResourceResponse) {
@@ -494,12 +720,24 @@ internal class SourceSessionChannel(
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             enableAction(false)
             afterDraw = null
+            progressBar?.visibility = View.VISIBLE
+            progressBar?.progress = 15
+            updateHistory(view)
             step = page.started(url, elapsedRealtime()) ?: return abort()
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
-            if (!page.permits(url, elapsedRealtime())) return abort()
+            progressBar?.visibility = View.GONE
+            if (!page.permits(url, elapsedRealtime())) {
+                if (browsing || publicCapture) {
+                    navigating()
+                    updateHistory(view)
+                    return
+                }
+                return abort()
+            }
             if (web !== view || url != view.url) return
+            updateHistory(view)
             try {
                 view.postVisualStateCallback(step, object : WebView.VisualStateCallback() {
                     override fun onComplete(requestId: Long) {
@@ -508,14 +746,13 @@ internal class SourceSessionChannel(
                             if (web === view && url == view.url && page.painted(requestId, url, elapsedRealtime())) {
                                 enableAction(resource == null || page.sameResource(resource, url))
                                 updateHistory(view)
-                                dialog?.getButton(DialogInterface.BUTTON_NEUTRAL)?.isEnabled = view.canGoBack()
                             }
                         }
                         view.invalidate()
                     }
                 })
             } catch (_: RuntimeException) {
-                abort()
+                if (browsing || publicCapture) navigating() else abort()
             }
         }
 

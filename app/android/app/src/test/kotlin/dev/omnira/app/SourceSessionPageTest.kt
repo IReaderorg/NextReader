@@ -216,4 +216,63 @@ class SourceSessionPageTest {
             assertNull(page.confirm(target, true, 3) { invalid })
         }
     }
+
+    @Test
+    fun publicHttpsSubresourcesAllowCdnsAndBlockLocalOrCleartext() {
+        for (allowed in listOf(
+            "https://cdn.books.example.test/app.css",
+            "https://challenges.cloudflare.com/turnstile/v0/api.js",
+            "https://static.example.org/icons.svg#arrow",
+        )) {
+            assertTrue(allowed, SourceSessionPage.isPublicHttps(allowed))
+        }
+        for (blocked in listOf(
+            null,
+            "",
+            "http://cdn.books.example.test/app.css",
+            "file:///etc/hosts",
+            "content://dev.omnira.app/file",
+            "https://127.0.0.1/secret",
+            "https://[::1]/secret",
+            "https://localhost/secret",
+            "https://router.local/secret",
+            "https://user@cdn.books.example.test/app.css",
+        )) {
+            assertFalse(blocked.toString(), SourceSessionPage.isPublicHttps(blocked))
+        }
+    }
+
+    @Test
+    fun browseModeAllowsSameSiteSubdomainsAnchorsAndNeverAutoExpires() {
+        val page = SourceSessionPage.open(
+            "https://books.example.test/home",
+            0,
+            expires = false,
+            allowSubdomains = true,
+        )!!
+        assertFalse(page.expires)
+        assertFalse(page.expired(SourceSessionPage.TIMEOUT_MS * 100))
+        assertTrue(page.permits("https://books.example.test/novel/1#chapters", SourceSessionPage.TIMEOUT_MS * 100))
+        assertTrue(page.permits("https://www.books.example.test/novel/1", 10))
+        assertTrue(page.permits("https://m.books.example.test/ch/2", 10))
+        for (blocked in listOf(
+            "https://books.example.test.evil.test/",
+            "https://otherbooks.example.test/",
+            "https://example.test/",
+            "https://books.example.test:8443/novel/1",
+            "http://books.example.test/novel/1",
+        )) {
+            assertFalse(blocked, page.permits(blocked, 10))
+        }
+
+        val wwwStart = SourceSessionPage.open(
+            "https://www.books.example.test/",
+            0,
+            expires = false,
+            allowSubdomains = true,
+        )!!
+        assertTrue(wwwStart.permits("https://books.example.test/novel/1", 10))
+        assertTrue(wwwStart.permits("https://m.books.example.test/novel/1", 10))
+        assertFalse(wwwStart.permits("https://example.test/", 10))
+    }
 }

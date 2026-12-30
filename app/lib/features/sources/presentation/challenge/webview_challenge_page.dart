@@ -338,7 +338,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
               ? await openAndroidSite(
                   approved,
                   title: s.sourceOpenSite,
-                  confirm: labels.confirm,
+                  confirm: labels.fetch,
                   cancel: labels.close,
                   visit: visit,
                   back: labels.back,

@@ -10,13 +10,31 @@ import java.util.TimeZone
 
 /** One approved HTTPS origin. Rust still owns the grant, receipt and final import. */
 internal class SourceSessionPage private constructor(
-    val origin: String, private val opened: Long, val apiOrigin: String?,
+    val origin: String,
+    private val opened: Long,
+    val apiOrigin: String?,
+    val expires: Boolean,
+    private val allowSubdomains: Boolean,
 ) {
+    private val browseBaseHost: String by lazy {
+        URI(origin).host.lowercase().removePrefix("www.")
+    }
+    private val originPort: Int by lazy {
+        val port = URI(origin).port
+        if (port == -1) 443 else port
+    }
+
     companion object {
         const val TIMEOUT_MS = 180_000L
         private val local = listOf(".localhost", ".local", ".internal", ".home", ".home.arpa", ".lan", ".onion")
 
-        fun open(url: String?, now: Long, apiOrigin: String? = null): SourceSessionPage? {
+        fun open(
+            url: String?,
+            now: Long,
+            apiOrigin: String? = null,
+            expires: Boolean = true,
+            allowSubdomains: Boolean = false,
+        ): SourceSessionPage? {
             val origin = originOf(url) ?: return null
             if (apiOrigin != null) {
                 if (apiOrigin != originOf(apiOrigin)) return null
@@ -28,7 +46,13 @@ internal class SourceSessionPage private constructor(
             }
             // A reviewed API is a recipient only. The WebView remains confined
             // to the displayed site, including on Back and redirects.
-            return SourceSessionPage(origin, now, apiOrigin)
+            return SourceSessionPage(origin, now, apiOrigin, expires, allowSubdomains)
+        }
+
+        /** Public HTTPS check for subresources (CSS, JS, images, fonts, challenge frames). */
+        fun isPublicHttps(url: String?): Boolean {
+            if (url == null) return false
+            return originOf(url.substringBefore('#')) != null
         }
 
         /** Convert CookieManager.getCookie() output into host-only Set-Cookie lines when GET_COOKIE_INFO is unavailable. */
@@ -85,10 +109,19 @@ internal class SourceSessionPage private constructor(
     private var loading: String? = null
     private var ready = false
 
-    fun expired(now: Long) = now - opened !in 0L until TIMEOUT_MS
+    fun expired(now: Long) = expires && now - opened !in 0L until TIMEOUT_MS
 
-    fun permits(url: String?, now: Long): Boolean =
-        !revoked && !expired(now) && originOf(url) == origin
+    fun permits(url: String?, now: Long): Boolean {
+        if (revoked || expired(now) || url == null) return false
+        if (!allowSubdomains) return originOf(url) == origin
+        val candidateOrigin = originOf(url.substringBefore('#')) ?: return false
+        if (candidateOrigin == origin) return true
+        val uri = try { URI(candidateOrigin) } catch (_: URISyntaxException) { return false }
+        val host = uri.host?.lowercase() ?: return false
+        val port = if (uri.port == -1) 443 else uri.port
+        if (port != originPort || '.' !in browseBaseHost) return false
+        return host == browseBaseHost || host.endsWith(".$browseBaseHost")
+    }
 
     fun sameResource(expected: String, actual: String?): Boolean {
         if (originOf(expected) != origin || originOf(actual) != origin || actual == null) return false
