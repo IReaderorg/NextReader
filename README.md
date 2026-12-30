@@ -5,8 +5,8 @@
 <h1 align="center">Omnira</h1>
 
 <p align="center">
-  <strong>Official offline reader for novels, ebooks, comics and video.</strong><br>
-  Bring your own books, listen to chapters and pick up where you left off.
+  <strong>Official offline reader &amp; player for novels, ebooks, manga, manhwa, comics, movies and series.</strong><br>
+  Bring your own library, listen to chapters, watch episodes and pick up where you left off.
 </p>
 
 <p align="center">
@@ -23,8 +23,9 @@
   <a href="#install"><strong>Install</strong></a> ·
   <a href="https://github.com/IReaderorg/Omnira/releases/latest">GitHub Releases</a> ·
   <a href="#get-started">Get started</a> ·
-  <a href="#install-sources">Install sources</a> ·
-  <a href="#run-the-app">Build</a> ·
+  <a href="#install-sources">Sources</a> ·
+  <a href="#contributing">Contribute</a> ·
+  <a href="#disclaimer">Disclaimer</a> ·
   <a href="docs/engineering/cli-reference.md">CLI guide</a>
 </p>
 
@@ -42,7 +43,7 @@
 
 ## Install
 
-Omnira is now **official** and ready for daily use on Android and Windows. Core reading, library management, offline downloads, TTS listening, highlights and notes, backups, IReader migration, and sandboxed WebAssembly sources all work end-to-end.
+Omnira is now **official** and ready for daily use on Android and Windows. It supports **novels, ebooks, manga, manhwa, comics, movies and series** — with local library management, offline downloads, TTS listening, video & subtitle playback, highlights and notes, backups, IReader migration, and sandboxed WebAssembly sources all working end-to-end.
 
 **[Download the latest release on GitHub →](https://github.com/IReaderorg/Omnira/releases/latest)** · [Browse all releases](https://github.com/IReaderorg/Omnira/releases)
 
@@ -186,11 +187,31 @@ After changing the typed Rust API, run `./tool/dev.ps1 generate` with `flutter_r
 
 ## Contributing
 
+Contributions are very welcome — both on the core app and on community sources!
+
 Start with the [architecture](ARCHITECTURE.md), [design guide](DESIGN.md) and [project instructions](AGENTS.md). Pick a workflow from the [migration plan](MIGRATION.md), reproduce it with sample data and run the [affected checks](docs/engineering/smart-tests.md). When [reporting a problem](https://github.com/IReaderorg/Omnira/issues), include the platform, version and steps to reproduce. Omit private books, backups and credentials.
+
+### Help build and maintain sources
+
+Omnira runs external sources as sandboxed Rust-compiled WebAssembly (`.wasm`) modules, and **we are actively looking for developers to help build, fix, and maintain sources** for novels, manga, manhwa, comics, movies, and series.
+
+- Browse existing sources, open issues, or submit a pull request in **[IReaderorg/Omnira-sources](https://github.com/IReaderorg/Omnira-sources)**.
+- Review the [WebAssembly source contract](docs/wasm-sources.md) and the [Rust guest SDK (`engine/source_sdk`)](engine/source_sdk/).
+- Test and debug your `.wasm` modules locally and offline with `omnira-source` before opening a PR.
 
 - **App development** · [Feature coverage](PARITY.md) · [Reference inventory](inventory.tsv) · [Roadmap](docs/engineering/productivity-roadmap.md) · [Engineering log](docs/engineering/progress.md)
 - **Extensions** · [WebAssembly source contract](docs/wasm-sources.md) · [Rust SDK](engine/source_sdk/) · [Sources and plugins](https://github.com/IReaderorg/Omnira-sources)
 - **Automation** · [Source and download commands](docs/engineering/source-cli.md) · [Library updates](docs/engineering/update-cli.md) · [Isolated profiles](docs/engineering/fixtures.md)
+
+## Disclaimer
+
+> [!NOTE]
+> **Omnira does not provide, host, bundle, or distribute any content of any kind.**
+
+- Omnira is strictly a local reader, media player, and sandboxed WebAssembly source host. The application ships with **no built-in sources, repositories, books, manga, manhwa, comics, movies, series, or streams**.
+- The Omnira project and its developers have **no affiliation** with any third-party websites, repositories, or content providers, and do not control or endorse any external sources added by users.
+- Users are solely responsible for any local files, third-party repositories, or `.wasm` sources they choose to import or install, and for complying with all applicable laws in their jurisdiction.
+- **DMCA & copyright inquiries:** Because Omnira does not host, store, index, or supply any third-party media or content, Omnira cannot take down external content and is not responsible for how users obtain content. Any DMCA or copyright takedown notices regarding third-party media must be directed to the actual hosting provider or website operator.
 
 ## License and credits
 
