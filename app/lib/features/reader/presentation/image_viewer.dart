@@ -442,6 +442,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       widget.size.width < widget.size.height;
   bool _pageToolBusy = false;
   int? _turnTarget;
+  int _turnGeneration = 0;
   late ScrollController _scroll;
   _Strip? _strip;
   bool _stripRtl = false;
@@ -1864,8 +1865,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       return;
     }
     final current = _location.value;
-    if (forward ? current.end : current.start) {
-      if (_turnTarget != null) return;
+    // Before the first animation frame the old page can still be at a
+    // chapter edge. Resolve a reverse turn against the requested spread.
+    if (_turnTarget == null && (forward ? current.end : current.start)) {
       if (strip != null && _needsLayout) {
         // The estimated final panel can grow when the crop or split lands.
         // Let it settle before accepting a new chapter gesture.
@@ -1909,6 +1911,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           !_zoomed &&
           !_splitMode &&
           _fit == _PageFit.contain) {
+        final generation = ++_turnGeneration;
         unawaited(
           controller
               .animateToPage(
@@ -1917,7 +1920,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                 curve: Curves.easeOutCubic,
               )
               .whenComplete(() {
-                if (mounted && controller == _scroll && _turnTarget == next) {
+                if (mounted &&
+                    controller == _scroll &&
+                    generation == _turnGeneration) {
                   _turnTarget = null;
                 }
               }),

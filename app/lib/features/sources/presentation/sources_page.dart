@@ -53,6 +53,13 @@ class SourcesPage extends StatefulWidget {
   State<SourcesPage> createState() => _SourcesPageState();
 }
 
+typedef _InstalledRows = ({
+  Record key,
+  List<InstalledSource> allEntries,
+  bool paused,
+  List<Object> rows,
+});
+
 class _SourcesPageState extends State<SourcesPage> {
   SourcePinsStore get _pinsStore => widget.pinsStore ?? sourcePins;
   SourceRegistry get _registry => widget.registry ?? sourceRegistry;
@@ -80,6 +87,7 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   Future<void> _init({bool retry = false}) async {
+    _rows = null;
     final request = ++_request;
     final before = _registry.entries;
     final load = retry ? _registry.reload() : _registry.load();
@@ -385,15 +393,31 @@ class _SourcesPageState extends State<SourcesPage> {
     ),
   );
 
-  Widget _content(BuildContext context) {
-    final s = context.l10n;
-    final theme = Theme.of(context);
+  // Registry, health and pin snapshots are replaced on change. Retain only
+  // the current grouping and build tiles against live state in the viewport.
+  _InstalledRows? _rows;
+
+  _InstalledRows _visibleRows(AppStrings s, String query) {
     final discover = widget.discover;
-    final query = widget.searchQuery.trim().toLowerCase();
+    final key = (
+      s,
+      _registry.entries,
+      discover,
+      _health,
+      _filters,
+      _pinned,
+      _lastUsed,
+      query,
+    );
+    final cached = _rows;
+    if (cached != null && cached.key == key) return cached;
+
     // Keep saved pins intact across an upgrade or rollback. The same
     // catalog filter applies to last used, pinned and language sections.
     final allEntries = discover
-        ? _registry.entries.where((item) => !item.source.extractorOnly)
+        ? _registry.entries
+              .where((item) => !item.source.extractorOnly)
+              .toList(growable: false)
         : _registry.entries;
     final entries = [
       for (final item in allEntries)
@@ -412,6 +436,58 @@ class _SourcesPageState extends State<SourcesPage> {
                 item.source.base.host.toLowerCase().contains(query)))
           item,
     ];
+    final lastUsedEntry = _lastUsed == null
+        ? null
+        : entries
+              .where((e) => e.enabled && e.source.id == _lastUsed)
+              .cast<InstalledSource?>()
+              .firstOrNull;
+    final pinnedEntries = [
+      for (final e in entries)
+        if (e.enabled && _pinned.contains(e.source.id)) e,
+    ];
+    final byLanguage = <String, List<InstalledSource>>{};
+    for (final e in entries) {
+      final group = s.sourceInstallLanguage(e.source.language);
+      byLanguage.putIfAbsent(group, () => []).add(e);
+    }
+    final langKeys = byLanguage.keys.toList()..sort();
+
+    // A viewport lays out the first child of every sliver to estimate its
+    // extent. Keep headers and sources in one lazy list, even for many languages.
+    final rows = <Object>[
+      if (discover && lastUsedEntry != null) ...[
+        (s.sourceHubLastUsed, 1),
+        lastUsedEntry,
+      ],
+      if (discover && pinnedEntries.isNotEmpty) ...[
+        (s.sourceHubPinned, pinnedEntries.length),
+        ...pinnedEntries,
+      ],
+      for (final lang in langKeys) ...[
+        (lang, byLanguage[lang]!.length),
+        ...byLanguage[lang]!,
+      ],
+    ];
+    return _rows = (
+      key: key,
+      allEntries: allEntries,
+      paused:
+          discover &&
+          entries.isNotEmpty &&
+          !allEntries.any((item) => item.enabled),
+      rows: rows,
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    final s = context.l10n;
+    final theme = Theme.of(context);
+    final discover = widget.discover;
+    final query = widget.searchQuery.trim().toLowerCase();
+    final data = _visibleRows(s, query);
+    final allEntries = data.allEntries;
+    final rows = data.rows;
     final filters = SourceFilterButton(
       registry: _registry,
       value: _filters,
@@ -460,23 +536,6 @@ class _SourcesPageState extends State<SourcesPage> {
       );
     }
     final colors = theme.colorScheme;
-    final lastUsedEntry = _lastUsed == null
-        ? null
-        : entries
-              .where((e) => e.enabled && e.source.id == _lastUsed)
-              .cast<InstalledSource?>()
-              .firstOrNull;
-    final pinnedEntries = [
-      for (final e in entries)
-        if (e.enabled && _pinned.contains(e.source.id)) e,
-    ];
-    final byLanguage = <String, List<InstalledSource>>{};
-    for (final e in entries) {
-      final group = s.sourceInstallLanguage(e.source.language);
-      byLanguage.putIfAbsent(group, () => []).add(e);
-    }
-    final langKeys = byLanguage.keys.toList()..sort();
-
     Widget sourceRow(InstalledSource item) {
       final source = item.source;
       final browse = discover && item.enabled;
@@ -504,22 +563,6 @@ class _SourcesPageState extends State<SourcesPage> {
       );
     }
 
-    // A viewport lays out the first child of every sliver to estimate its
-    // extent. Keep headers and sources in one lazy list, even for many languages.
-    final rows = <Object>[
-      if (discover && lastUsedEntry != null) ...[
-        (s.sourceHubLastUsed, 1),
-        lastUsedEntry,
-      ],
-      if (discover && pinnedEntries.isNotEmpty) ...[
-        (s.sourceHubPinned, pinnedEntries.length),
-        ...pinnedEntries,
-      ],
-      for (final lang in langKeys) ...[
-        (lang, byLanguage[lang]!.length),
-        ...byLanguage[lang]!,
-      ],
-    ];
     return CustomScrollView(
       key: PageStorageKey(('installed', discover)),
       slivers: [
@@ -543,11 +586,9 @@ class _SourcesPageState extends State<SourcesPage> {
                       : add,
                 ),
               ),
-              if (discover &&
-                  entries.isNotEmpty &&
-                  !allEntries.any((item) => item.enabled))
+              if (data.paused)
                 Text(s.sourceHubPausedHint, style: theme.textTheme.bodyMedium),
-              if (entries.isEmpty && (query.isNotEmpty || _filters.active))
+              if (rows.isEmpty && (query.isNotEmpty || _filters.active))
                 SourceListEmpty(
                   _filters.active
                       ? s.noMatchesFound

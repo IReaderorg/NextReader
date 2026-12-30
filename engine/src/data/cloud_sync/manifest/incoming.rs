@@ -211,11 +211,10 @@ fn progress(
     let Some((stamp, ordinal, position)) = latest else {
         return Ok(0);
     };
+    // A queued snapshot owns this position even before its first upload
+    // or after a failed attempt. Replacing it would invalidate the retry.
     let conflict: bool = conn
-        .prepare_cached(
-            "SELECT EXISTS(SELECT 1 FROM cloud_changes WHERE book_id=?1 AND
-         (remote_updated IS NOT NULL OR keep_local=1))",
-        )
+        .prepare_cached("SELECT EXISTS(SELECT 1 FROM cloud_changes WHERE book_id=?1)")
         .map_err(storage)?
         .query_row([book.id], |r| r.get(0))
         .map_err(storage)?;

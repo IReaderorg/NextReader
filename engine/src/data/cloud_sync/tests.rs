@@ -477,6 +477,59 @@ fn assert_conflict_held(db: &str, id: &str, revision: i64) {
 }
 
 #[test]
+fn recapturing_a_changed_book_refreshes_only_its_owners_side_of_the_conflict() {
+    let (_dir, db, book) = library();
+    configure(&db, ORIGIN);
+    let (id, original) = pending_conflict(&db);
+    let conn = Connection::open(&db).expect("open");
+    conn.execute(
+        "UPDATE books SET chapter=1,progress=0.6,last_read=55 WHERE id=?1",
+        [book],
+    )
+    .expect("keep reading after the conflict");
+    let changed = status(&db).expect("reload");
+    assert_ne!(changed.revision, original);
+    assert_eq!(
+        resolve(&db, id.clone(), CloudChoice::Remote, changed.revision)
+            .expect_err("old selection cannot overwrite a new position"),
+        STALE
+    );
+
+    configure(&db, "https://other.supabase.co");
+    let other = snapshot(&db);
+    assert!(other.conflicts.is_empty() && other.queue.is_empty());
+    configure(&db, ORIGIN);
+    let before = status(&db).expect("original account");
+    assert_eq!(before.conflicts[0].local_progress, Some(0.25));
+
+    let fresh = enqueue_snapshot(&db, before.revision).expect("review both positions again");
+    assert!(fresh.queue.is_empty());
+    assert_eq!(fresh.conflicts.len(), 1);
+    let conflict = &fresh.conflicts[0];
+    assert_eq!(conflict.id, id);
+    assert_eq!(conflict.local_chapter, Some(1));
+    assert_eq!(conflict.local_progress, Some(0.6));
+    assert_eq!(conflict.remote_chapter, Some(0));
+    assert_eq!(conflict.remote_progress, Some(0.75));
+    assert_eq!(
+        resolve(&db, id.clone(), CloudChoice::Remote, before.revision).expect_err("stale review"),
+        STALE
+    );
+    let position = || {
+        conn.query_row(
+            "SELECT chapter,progress FROM books WHERE id=?1",
+            [book],
+            |r| Ok((r.get::<_, u32>(0)?, r.get::<_, f64>(1)?)),
+        )
+        .expect("read position")
+    };
+    assert_eq!(position(), (1, 0.6));
+    let done = resolve(&db, id, CloudChoice::Remote, fresh.revision).expect("fresh decision");
+    assert!(done.conflicts.is_empty() && done.queue.is_empty());
+    assert_eq!(position(), (0, 0.75));
+}
+
+#[test]
 fn conflict_resolution_requires_the_original_reading_project() {
     let (_dir, db, _) = library();
     configure(&db, ORIGIN);

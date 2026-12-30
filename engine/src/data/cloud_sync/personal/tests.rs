@@ -64,6 +64,126 @@ fn old_profile_defaults_keep_content_and_automation_private() {
     );
 }
 
+#[cfg(not(target_os = "windows"))]
+fn unlock_fixture(db: &str) -> String {
+    use credentials::device;
+    let slot = device::slot(db).expect("private test vault");
+    device::unlock(db, device::create(db).expect("new test key")).expect("unlock");
+    slot
+}
+
+#[test]
+fn drive_sign_out_invalidates_a_fetched_manifest_before_local_apply() {
+    use crate::data::{cloud_sync, drive};
+
+    let (_dir, db, _) = super::super::tests::library();
+    #[cfg(not(target_os = "windows"))]
+    let slot = unlock_fixture(&db);
+    let revision = cloud_sync::revision(&db).expect("cloud state");
+    let grant = drive::save_token(&db, "synthetic-access", None, revision).expect("test grant");
+    let initial = status(&db).expect("personal state");
+    let chosen = activate(&db, initial.revision, PersonalProvider::Drive).expect("select Drive");
+    let lease = Lease::enter(&db).expect("start sync");
+    let local = transaction(&db, Deferred, |conn| read(conn, Some(chosen.revision)))
+        .expect("capture grant");
+    let commit_guard = || transaction(&db, Immediate, |conn| guard(conn, &local, None, &lease));
+    commit_guard().expect("same grant");
+    let signed_out = drive::disconnect(&db, grant.revision).expect("disconnect Drive");
+    assert_eq!(status(&db).expect("settings").revision, chosen.revision);
+    assert_eq!(commit_guard().expect_err("disconnected grant"), CHANGED);
+    drive::save_token(&db, "another-grant", None, signed_out.revision).expect("new grant");
+    assert_eq!(commit_guard().expect_err("replacement grant"), CHANGED);
+    #[cfg(not(target_os = "windows"))]
+    credentials::device::release_slot(&slot);
+}
+
+#[test]
+fn tracker_connected_during_fetch_cannot_inherit_unreviewed_links() {
+    use crate::data::service_fixture::{self, provider, provider_with};
+    use crate::domain::tracking::Tracker;
+
+    let (_dir, db, book) = super::super::tests::library();
+    #[cfg(not(target_os = "windows"))]
+    let slot = unlock_fixture(&db);
+    let origin = "https://fixture.supabase.co";
+    let session: ProjectSession = serde_json::from_value(json!({
+        "projectUrl":origin,"accessToken":"fixture-only","userId":"synthetic"
+    }))
+    .expect("synthetic session");
+    let first = status(&db).expect("initial state");
+    let (signed, key) = transaction(&db, Immediate, |conn| {
+        conn.execute("UPDATE books SET favorite=1 WHERE id=?1", [book])
+            .expect("favorite");
+        let signed = replace(
+            conn,
+            first.revision,
+            origin,
+            "sb_publishable_test_fixture",
+            None,
+            Some(&session),
+        )?;
+        Ok((signed, manifest::book_key(conn, book)?))
+    })
+    .expect("prepare sync");
+    let prefs = PersonalSelection {
+        books: false,
+        chapters: false,
+        progress: false,
+        tracking: true,
+        ..PersonalSelection::default()
+    };
+    let state = select(&db, signed.revision, prefs, origin.into()).expect("enable tracking sync");
+    let response = json!([{"updated_at":1,"manifest":{"version":1,"tracking":[{
+        "bookGlobalId":key,"siteId":2,"mediaId":21,"title":"Fixture title"
+    }]}}])
+    .to_string();
+    let sync = || {
+        run(
+            &db,
+            state.revision,
+            origin.into(),
+            PersonalTrigger::Manual,
+            false,
+            None,
+        )
+    };
+    let tracker = Tracker::AniList;
+    let other = db.clone();
+    let (outcome, requests) = provider_with(
+        origin,
+        vec![service_fixture::json(&response)],
+        move || {
+            let account = json!({"provider":"aniList","token":"synthetic-tracker-session",
+                "id":"8","name":"Reader","books":[]});
+            assert!(
+                tracking::import(&other, tracker, account.to_string()).expect("connect tracker")
+            );
+        },
+        sync,
+    );
+    assert!(matches!(outcome, Err(code) if code == CHANGED));
+    assert_eq!(requests.len(), 1);
+    let account = || {
+        tracking::accounts(&db, Some(book))
+            .expect("read tracker")
+            .into_iter()
+            .find(|a| a.tracker == tracker)
+            .expect("AniList")
+    };
+    let current = account();
+    assert!(current.connected && current.link.is_none());
+    assert_eq!(
+        status(&db).expect("no acknowledgement").revision,
+        state.revision
+    );
+    let (retry, _) = provider(origin, vec![service_fixture::json(&response)], sync);
+    assert_eq!(retry.expect("fresh sync").applied, 1);
+    let link = account().link.expect("reviewable imported link");
+    assert!(!link.automatic && link.last.is_none());
+    #[cfg(not(target_os = "windows"))]
+    credentials::device::release_slot(&slot);
+}
+
 #[test]
 fn preserves_unknown_fields_and_merges_membership_and_chapter_flags_once() {
     let remote = json!({

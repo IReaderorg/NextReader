@@ -186,6 +186,49 @@ fn linked_identity_and_exact_chapter_required_even_if_book_title_matches() {
 }
 
 #[test]
+fn pending_and_failed_progress_hold_the_local_position_until_the_queue_is_released() {
+    use crate::data::cloud_sync;
+
+    let (_dir, mut conn, id) = fixture();
+    let db = conn.path().expect("fixture path").to_owned();
+    let initial = cloud_sync::load(&db, "test".into()).expect("local device");
+    let queued = cloud_sync::enqueue_snapshot(&db, initial.revision).expect("queue current page");
+    assert_eq!(queued.queue.len(), 1);
+    let prefs = PersonalSelection::default();
+    let mut remote = project(&conn, &prefs).expect("project local edition");
+    remote["chapters"][0]["bookmark"] = json!(true);
+    remote["progress"][0]["lastRead"] = json!(60_000);
+    remote["progress"][0]["progress"] = json!(0.9);
+
+    for failed in [false, true] {
+        if failed {
+            conn.execute(
+                "UPDATE cloud_changes SET attempts=1,failure='network' WHERE book_id=?",
+                [id],
+            )
+            .expect("retain failed upload");
+        }
+        let before = cloud_sync::status(&db).expect("pending selection");
+        assert_eq!(
+            import(&mut conn, &remote, &prefs).expect_err("pending local write"),
+            CONFLICT
+        );
+        assert_eq!(position(&conn, id), (0, 0.25, 42_000));
+        assert_eq!(
+            project(&conn, &prefs).expect("rollback")["chapters"][0]["bookmark"],
+            false
+        );
+        let after = cloud_sync::status(&db).expect("inspect retry");
+        assert_eq!(after.queue, before.queue);
+        assert_eq!(after.revision, before.revision);
+    }
+    cloud_sync::reset(&db, queued.revision).expect("explicitly clear queued sync");
+    assert_eq!(import(&mut conn, &remote, &prefs).expect("retry"), 2);
+    assert_eq!(position(&conn, id), (0, 0.9, 60_000));
+    assert_eq!(import(&mut conn, &remote, &prefs).expect("repeat"), 0);
+}
+
+#[test]
 fn old_manifest_progress_uses_newest_available_chapter_and_is_repeatable() {
     let (_dir, mut conn, id) = fixture();
     let prefs = PersonalSelection::default();

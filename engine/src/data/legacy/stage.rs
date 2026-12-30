@@ -107,7 +107,7 @@ impl Stage {
         max: u64,
     ) -> Result<(SpooledTempFile, u64), String> {
         let mut file = temporary(self.scratch.as_deref());
-        let size = copy_bounded(reader, &mut file, max, |_, _| job::check())?;
+        let size = copy_bounded(reader, &mut file, max, INVALID, |_, _| job::check())?;
         file.rewind().map_err(|_| STORAGE)?;
         Ok((file, size))
     }
@@ -117,12 +117,13 @@ fn copy_bounded(
     mut reader: impl Read,
     mut output: impl Write,
     limit: u64,
+    read_error: &'static str,
     mut visit: impl FnMut(&[u8], u64) -> Result<(), String>,
 ) -> Result<u64, String> {
     let mut buffer = vec![0; 64 * 1024];
     let mut done = 0;
     loop {
-        let n = reader.read(&mut buffer).map_err(|_| INVALID)?;
+        let n = reader.read(&mut buffer).map_err(|_| read_error)?;
         if n == 0 {
             return Ok(done);
         }
@@ -151,7 +152,8 @@ pub(super) fn snapshot(
     }
     input.rewind().map_err(|_| STORAGE)?;
     let mut snapshot = temporary(scratch);
-    let copied = copy_bounded(input, &mut snapshot, info.len(), |chunk, done| {
+    // This is the original file. Only the later decoder can reject its contents.
+    let copied = copy_bounded(input, &mut snapshot, info.len(), STORAGE, |chunk, done| {
         job::progress(1, 25, done, info.len())?;
         digest.update(chunk);
         Ok(())
@@ -263,17 +265,29 @@ mod tests {
         );
 
         let mut small = [0; 5];
-        let error = copy_bounded(&b"longer than five"[..], &mut small[..], 64, |_, _| Ok(()))
-            .expect_err("partial transfer");
+        let error = copy_bounded(
+            &b"longer than five"[..],
+            &mut small[..],
+            64,
+            INVALID,
+            |_, _| Ok(()),
+        )
+        .expect_err("partial transfer");
         assert_eq!(error, "transfer.storage");
         let mut bytes = Vec::new();
-        let error = copy_bounded(&[0; 128 * 1024][..], &mut bytes, 256 * 1024, |_, n| {
-            if n > 64 * 1024 {
-                Err("restore.cancelled".into())
-            } else {
-                Ok(())
-            }
-        })
+        let error = copy_bounded(
+            &[0; 128 * 1024][..],
+            &mut bytes,
+            256 * 1024,
+            INVALID,
+            |_, n| {
+                if n > 64 * 1024 {
+                    Err("restore.cancelled".into())
+                } else {
+                    Ok(())
+                }
+            },
+        )
         .expect_err("partial transfer");
         assert_eq!(bytes.len(), 64 * 1024);
         assert_eq!(error, "restore.cancelled");

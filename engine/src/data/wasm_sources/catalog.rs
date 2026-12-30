@@ -198,6 +198,27 @@ enum Access<'a> {
     Recovery(&'a WasmSourceSelection, &'a super::jobs::Job),
 }
 
+/// A failed catalog may retain cacheable reads, never edits to the session.
+/// Called under the publication guard after verifying the original snapshot.
+fn can_keep_responses(
+    installer: &SourceInstaller,
+    source_id: &str,
+    context: &omnira_source_host::runtime::SourceContext,
+) -> bool {
+    if context.http_cache.is_empty()
+        || !installer
+            .checked_settings(source_id)
+            .is_ok_and(|settings| settings == context.settings)
+    {
+        return false;
+    }
+    let stored = installer.load_cookies(source_id);
+    matches!(
+        (serde_json::to_vec(&stored), serde_json::to_vec(&context.cookies)),
+        (Ok(before), Ok(after)) if before == after
+    )
+}
+
 fn with_catalog<R>(
     dir: &str,
     source_id: &str,
@@ -212,17 +233,24 @@ fn with_catalog<R>(
     ) -> Result<R, String>,
 ) -> Result<R, String> {
     let started = Instant::now();
-    let checkpoint = || -> Result<Duration, String> {
+    let remaining = || {
+        MAX_DURATION
+            .checked_sub(started.elapsed())
+            .ok_or("catalog.timeout")
+    };
+    let checkpoint = || -> Result<(), String> {
         if cancelled() {
             return Err("catalog.cancelled".into());
         }
-        MAX_DURATION
-            .checked_sub(started.elapsed())
-            .ok_or_else(|| "catalog.timeout".into())
+        remaining()?;
+        Ok(())
     };
     checkpoint()?;
     check_key(book_key)?;
     let allow_adult = matches!(access, Access::Interactive(_));
+    let foreground_job = allow_adult
+        .then(|| super::jobs::Job::start_catalog(dir, source_id))
+        .transpose()?;
     let installer = SourceInstaller::new(dir);
     let (mut session, bytes, mut context) = {
         let _guard = source_guard();
@@ -235,6 +263,9 @@ fn with_catalog<R>(
         }
         installer.catalog_session(source_id, Some(expected_sha256), allow_adult)?
     };
+    if let Some(job) = &foreground_job {
+        context.cancelled = job.0.clone();
+    }
     // A linked book is bound to the installation's primary origin. Interactive
     // browsing also supports opaque guest keys and uses the host's HTTP policy.
     if let Access::Linked(expected) | Access::Refresh(_, _, expected) = access {
@@ -265,12 +296,14 @@ fn with_catalog<R>(
         host().for_source(source_id)?
     };
     let per_call = context.limits.deadline;
+    let mut reading_chapters = false;
     let result = trace_scope::measure(dir, Layer::Source, "source_catalog", || {
         let before = || -> Result<Duration, String> {
-            let remaining = checkpoint()?;
+            checkpoint()?;
             let _guard = source_guard();
             session.verify(&installer, false)?;
-            Ok(per_call.min(remaining))
+            // Guard contention and revalidation also spend the read budget.
+            Ok(per_call.min(remaining()?))
         };
         let mut browsing_cache = None;
         let batch = match access {
@@ -325,6 +358,7 @@ fn with_catalog<R>(
         }
         let execute = |request| {
             context.limits.deadline = before()?;
+            reading_chapters = matches!(request, SourceRequest::Chapters { .. });
             let reply = runtime.execute_prepared(&module, &request, &mut context);
             reply.map_err(|error| execution_error(&error, session.origins(), allow_adult))
         };
@@ -341,7 +375,12 @@ fn with_catalog<R>(
     // No installation lock is held during guest execution or callbacks. Once
     // revalidated, keep edits, uninstalls and source replacement out of commit.
     let _guard = source_write_guard();
-    if session.verify(&installer, false).is_ok() {
+    if context.cancelled.load(std::sync::atomic::Ordering::Acquire) {
+        return Err("catalog.cancelled".into());
+    }
+    remaining()?;
+    let current = session.verify(&installer, false).is_ok();
+    if current {
         super::health::record(
             dir,
             source_id,
@@ -364,6 +403,19 @@ fn with_catalog<R>(
         Err(error) => {
             if error.starts_with(omnira_source_host::webview::WEBVIEW_REQUIRED_MARKER) {
                 session.finish(&installer, &context)?;
+            } else if current
+                && foreground_job.is_some()
+                && reading_chapters
+                && matches!(
+                    error.as_str(),
+                    "source.network" | "source.timeout" | "source.rate_limited"
+                )
+                && can_keep_responses(&installer, source_id, &context)
+            {
+                // Keep only host-approved GETs for an explicit retry. Never
+                // publish a partial catalog, cookies or guest setting changes.
+                // finish rechecks the installation and honors concurrent clears.
+                let _ = session.finish(&installer, &context);
             }
             Err(error)
         }

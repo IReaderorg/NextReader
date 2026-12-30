@@ -35,7 +35,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
   List<InstalledSource>? _installations;
 
   @override
-  Object? _review;
+  _SearchReview? _review;
   @override
   bool get _globalSearch => true;
   @override
@@ -48,14 +48,26 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
       _settings?.incognito != _private ||
       !identical(DownloadScope.of(context), _downloads);
 
-  @override
-  bool _allowed(Source source) =>
+  bool get _reviewActive =>
       !_expired &&
       !_private &&
+      identical(_installations, _downloads.registry.entries);
+
+  bool _allowsRating(bool adult) =>
+      (!adult || _security?.session.adultLocked != true) &&
+      _downloads.registry.allows(adult);
+
+  @override
+  bool _allowed(Source source) =>
+      _reviewActive &&
       _feeds.containsKey(source) &&
-      identical(_installations, _downloads.registry.entries) &&
-      (!source.adult || _security?.session.adultLocked != true) &&
-      _downloads.registry.allows(source.adult);
+      _allowsRating(source.adult);
+
+  List<Source> get _visibleSources {
+    final review = _review;
+    if (review == null || !_reviewActive) return const [];
+    return _allowsRating(true) ? review.all : review.general;
+  }
 
   @override
   void initState() {
@@ -86,7 +98,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
         _session != owner?.coverSession ||
         _private != settings?.incognito ||
         owner?.sealed == true ||
-        owner?.session.adultLocked == true && _feeds.keys.any((s) => s.adult)) {
+        owner?.session.adultLocked == true && _review?.hasAdult == true) {
       _clear();
     }
     _security = owner;
@@ -221,13 +233,13 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
       }
       setState(() {
         _stop();
-        _review = Object();
         _changed = false;
         _online = true;
         _installations = entries;
         for (final source in selected) {
           _queueFirstPage(source);
         }
+        _review = _SearchReview(_feeds.keys);
         _pump();
       });
     } finally {
@@ -269,9 +281,16 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
       }
     } finally {
       _running.remove(feed);
-      if (mounted) setState(_pump);
+      // A retired feed can free a slot for a newly approved search, but its
+      // reply has no effect on a replacement local query.
+      if (mounted && (_queued.isNotEmpty || _currentFeed(feed))) {
+        setState(_pump);
+      }
     }
   }
+
+  bool _currentFeed(BrowseFeed feed) =>
+      identical(_feeds[feed.sources.single], feed);
 
   bool _pending(BrowseFeed feed) =>
       _queued.contains(feed) || _running.contains(feed);
@@ -336,7 +355,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
   }
 
   Widget _onlineResults(AppStrings s) {
-    final sources = _feeds.keys.where(_allowed).toList();
+    final sources = _visibleSources;
     final controls = _controls(s, const [], null, sources: sources);
     final selected = _selected ?? sources.singleOrNull;
     if (selected != null && _allowed(selected)) {
@@ -385,7 +404,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
     LibraryMode? active, {
     List<Source> sources = const [],
   }) {
-    final pending = _feeds.values.any(_pending);
+    final pending = _queued.isNotEmpty || _running.any(_currentFeed);
     Widget choice(
       String label, {
       required bool selected,
@@ -615,15 +634,26 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
   }
 }
 
+// One identity per approved submission. Paging and retries replace feeds,
+// never the selected providers. Permissions are evaluated on every use.
+class _SearchReview {
+  _SearchReview(Iterable<Source> sources) : all = List.unmodifiable(sources);
+
+  final List<Source> all;
+  late final general = all.where((s) => !s.adult).toList(growable: false);
+  bool get hasAdult => general.length != all.length;
+}
+
 class _SearchConsent extends StatefulWidget {
-  const _SearchConsent({
+  _SearchConsent({
     required this.query,
     required this.sources,
     required this.selected,
     required this.valid,
     required this.changes,
-  });
+  }) : restricted = sources.any((s) => s.adult);
 
+  final bool restricted;
   final String query;
   final List<Source> sources;
   final Set<Source> selected;
@@ -643,7 +673,7 @@ class _SearchConsentState extends State<_SearchConsent> {
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
     final sources = widget.sources;
-    final restricted = sources.any((s) => s.adult);
+    final restricted = widget.restricted;
     bool current() =>
         security?.sealed != true &&
         (!restricted || security?.session.adultLocked != true) &&

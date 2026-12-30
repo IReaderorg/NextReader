@@ -300,6 +300,7 @@ class LibraryShelfState extends State<LibraryShelf> {
   List<int> get scope => _pages?.snapshot.ids ?? const [];
   List<ShelfTab> _tabs = const [];
   bool _categoriesEdited = false;
+  var _pageReads = ShelfPageReads();
   ShelfPages? _pages;
   SecurityController? _security;
   int? _coverSession;
@@ -420,6 +421,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     if (replaced || preferencesChanged) _chosenMode = null;
     _adoptModes();
     if (replaced) {
+      _pageReads = ShelfPageReads();
       _tabs = const [];
       _categoriesEdited = false;
       _resetSelection();
@@ -676,7 +678,13 @@ class LibraryShelfState extends State<LibraryShelf> {
           _downloadIssue = null;
         }
       }
-      _pages = ShelfPages(result, load: library.shelfPage, failed: failed);
+      _pages = ShelfPages(
+        result,
+        reads: _pageReads,
+        load: library.shelfPage,
+        failed: failed,
+        retryPageFailures: true,
+      );
       widget.returnCache?.clear();
       _cacheEpoch = widget.returnCache?._epoch;
     });
@@ -1465,6 +1473,29 @@ class LibraryShelfState extends State<LibraryShelf> {
               ],
             ),
           ),
+          if (_pages case final pages?)
+            ValueListenableBuilder<bool>(
+              valueListenable: pages.needsRetry,
+              builder: (_, retry, _) => !retry
+                  ? const SizedBox.shrink()
+                  : Semantics(
+                      liveRegion: true,
+                      child: ListTile(
+                        title: Text(strings.shelfLoadFailed),
+                        trailing: TextButton(
+                          onPressed: busy
+                              ? null
+                              : () {
+                                  if (identical(pages, _pages) &&
+                                      _active(request)) {
+                                    pages.retryFailed();
+                                  }
+                                },
+                          child: Text(strings.retry),
+                        ),
+                      ),
+                    ),
+            ),
           if (selection.active && _downloadIssue != null)
             Semantics(
               liveRegion: true,

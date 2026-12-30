@@ -297,7 +297,7 @@ fn reviewed_restore_preserves_local_history_through_v56_upgrade_and_v57_replay()
         assert_eq!(notice(&repeated, RestoreNoticeKind::SavedMedia), 0);
         assert_eq!(notice(&repeated, RestoreNoticeKind::IllustratedResume), 0);
         let conn = Connection::open(&db).expect("reopen after retry");
-        let playback: (String, u64, u64, Option<String>) = conn
+        let playback: (String, i64, i64, Option<String>) = conn
             .query_row(
                 "SELECT m.title,a.updated_ms,p.position_ms,a.part_digest
                  FROM saved_media_activity a JOIN saved_media m ON m.id=a.book_id
@@ -323,6 +323,7 @@ fn reviewed_restore_preserves_local_history_through_v56_upgrade_and_v57_replay()
 
 #[test]
 fn one_remaining_slot_never_commits_a_partial_media_restore() {
+    let occupied = i64::try_from(saved::MAX_SAVED - 1).expect("SQLite row count");
     let dir = tempfile::tempdir().expect("fixture");
     let db = dir.path().join("capacity.db").display().to_string();
     let read = archive(dir.path(), |s| {
@@ -335,7 +336,7 @@ fn one_remaining_slot_never_commits_a_partial_media_restore() {
         "WITH RECURSIVE slots(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM slots WHERE n<?1)
          INSERT INTO saved_media(source_id,book_url,title,kind,search_title)
          SELECT 'example.local','https://works.example.org/'||n,'Local','comic','local' FROM slots",
-        [saved::MAX_SAVED - 1],
+        [occupied],
     )
     .expect("leave one slot");
     assert_eq!(
@@ -350,10 +351,10 @@ fn one_remaining_slot_never_commits_a_partial_media_restore() {
         conn.query_row(
             "SELECT (SELECT count(*) FROM saved_media)+(SELECT count(*) FROM media_illustrated_positions)",
             [],
-            |r| r.get::<_, usize>(0),
+            |r| r.get::<_, i64>(0),
         )
         .expect("neither the first title nor its page remains"),
-        saved::MAX_SAVED - 1
+        occupied
     );
     visit(conn, SOURCE, "c");
     let report = checked(&read, &db);

@@ -364,6 +364,16 @@ fn current_link(conn: &Connection, id: u32) -> Result<Option<[u8; 32]>, String> 
         .map_err(db_error)
 }
 
+// These two local writers report SQLite errors through the source adapter.
+// A full destination must not make a validated archive look malformed.
+fn media_write_error(code: String) -> &'static str {
+    match code.as_str() {
+        "source.unavailable" => "profile.storage",
+        "source.limit" => LIMIT,
+        _ => INVALID,
+    }
+}
+
 impl Archive {
     pub(super) fn merge(
         self,
@@ -422,7 +432,7 @@ impl Archive {
                                 &title.title,
                                 &title.kind,
                             )
-                            .map_err(|_| INVALID)?,
+                            .map_err(media_write_error)?,
                         )
                     } else {
                         None
@@ -444,13 +454,7 @@ impl Archive {
             };
             let (added, count) =
                 progress::restore_positions(ledger, conn, id, &work.key, &work.positions, apply)
-                    .map_err(|code| {
-                        if code == "source.limit" {
-                            LIMIT
-                        } else {
-                            INVALID
-                        }
-                    })?;
+                    .map_err(media_write_error)?;
             resumes += u32::from(added);
             marks += count as u32;
         }

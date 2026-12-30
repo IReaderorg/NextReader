@@ -333,7 +333,90 @@ Future<(_FakeBackend, SourceRegistry, List<WasmRepoEntry>)> _mountUpdates(
   return (backend, registry, updates);
 }
 
+final class _ObservedEntry extends WasmRepoEntry {
+  _ObservedEntry(int i)
+    : super(
+        id: 'fixture.$i',
+        name: 'Fixture $i',
+        language: 'en',
+        version: 1,
+        abi: 1,
+        adult: i == 1760,
+        origins: const ['https://fixture.example.org'],
+        coverOrigins: const [],
+        wasmUrl: 'https://fixture.example.org/$i.wasm',
+        sha256: 'a' * 64,
+      );
+
+  int inspections = 0;
+
+  @override
+  bool get requiresAdultAccess {
+    inspections++;
+    return super.requiresAdultAccess;
+  }
+}
+
 void main() {
+  testWidgets(
+    'available sources reuse a reviewed list until the query changes',
+    (tester) async {
+      final backend = _FakeBackend();
+      final registry = SourceRegistry(backend);
+      await registry.setShowAdult(true);
+      final pin = RepositoryPin(
+        name: 'Fixtures',
+        url: 'https://fixture.example.org/index.json',
+      );
+      final directory = RepositoryDirectory(
+        _MemoryRepoStore([pin]),
+        fetchIndex: backend.fetchRepositoryIndex,
+      );
+      final entries = List.generate(1761, _ObservedEntry.new);
+      final index = WasmRepoIndex(
+        repoVersion: 1,
+        name: pin.name,
+        sources: entries,
+      );
+      final reviewed = [
+        for (final entry in entries)
+          AvailableSourceItem(repository: pin, index: index, entry: entry),
+      ];
+      Future<void> showQuery(String query) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppStrings.delegates,
+            supportedLocales: AppStrings.supportedLocales,
+            home: Scaffold(
+              body: AvailableSourcesView(
+                directory: directory,
+                registry: registry,
+                backend: backend,
+                initialCatalog: reviewed,
+                searchQuery: query,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await showQuery('Fixture');
+      expect(find.text(entries.last.name), findsNothing);
+      final reads = entries.last.inspections;
+      expect(reads, greaterThan(0));
+      await showQuery(' FIXTURE ');
+      expect(entries.last.inspections, reads);
+      await showQuery(entries.last.name);
+      expect(find.text(entries.last.name), findsOneWidget);
+      expect(entries.last.inspections, greaterThan(reads));
+      registry.restrictAdult(true);
+      await tester.pumpAndSettle();
+      expect(find.text(entries.last.name), findsNothing);
+      expect(backend.fetches, isEmpty);
+    },
+  );
+
   group('split repository reviews', () {
     final root = Uri.https('catalog.example.org', '/index.json');
     final child = root.resolve('comics/index.json');

@@ -25,6 +25,13 @@ class ShelfWindow {
   }
 }
 
+/// A shelf can replace its snapshot before the bridge finishes earlier reads.
+/// The two slots belong to the shelf, not to each successive category or query.
+final class ShelfPageReads {
+  int _active = 0;
+  ShelfPages? _waiting;
+}
+
 /// A viewport owns one ordered ID snapshot. A fling can visit many indices
 /// in one frame, so schedule only the latest missing pages after layout.
 final class ShelfPages extends ShelfWindow {
@@ -33,13 +40,21 @@ final class ShelfPages extends ShelfWindow {
     required this.load,
     this.changed,
     required this.failed,
-  }) : super._(snapshot, {});
+    this.retryPageFailures = false,
+    ShelfPageReads? reads,
+  }) : _reads = reads ?? ShelfPageReads(),
+       super._(snapshot, {});
 
   static const size = 64;
   static const _retain = 4;
   final Future<List<Book>> Function(List<int>) load;
   final void Function()? changed;
   final void Function(Object) failed;
+  final ShelfPageReads _reads;
+  final bool retryPageFailures;
+  final _failed = <int>{};
+  final _needsRetry = ValueNotifier(false);
+  ValueListenable<bool> get needsRetry => _needsRetry;
   final _pending = <int>{};
   final _running = <int>{};
   final _waiting = <int, _PageArrival>{};
@@ -48,6 +63,14 @@ final class ShelfPages extends ShelfWindow {
   bool _disposed = false;
 
   ShelfWindow freeze() => ShelfWindow._(snapshot, Map.of(_pages));
+
+  void retryFailed() {
+    if (_disposed || _failed.isEmpty) return;
+    _pending.addAll(_failed);
+    _failed.clear();
+    _needsRetry.value = false;
+    _drain();
+  }
 
   /// Only placeholders for this page need rebuilding when it arrives.
   /// All rows share a single notification, released after delivery.
@@ -69,7 +92,10 @@ final class ShelfPages extends ShelfWindow {
       }
       return page[index - start];
     }
-    if (!_disposed && !_running.contains(start) && _pending.add(start)) {
+    if (!_disposed &&
+        !_failed.contains(start) &&
+        !_running.contains(start) &&
+        _pending.add(start)) {
       if (_pending.length > _retain) _trimPending();
       if (!_queued) {
         _queued = true;
@@ -92,10 +118,15 @@ final class ShelfPages extends ShelfWindow {
   void _drain() {
     _queued = false;
     if (_pending.length > _retain) _trimPending();
-    while (!_disposed && _pending.isNotEmpty && _running.length < 2) {
+    while (!_disposed && _pending.isNotEmpty) {
+      if (_reads._active >= 2) {
+        _reads._waiting = this;
+        return;
+      }
       final start = _pending.last;
       _pending.remove(start);
       if (_discardDetached(start)) continue;
+      _reads._active++;
       _running.add(start);
       unawaited(_load(start));
     }
@@ -130,15 +161,29 @@ final class ShelfPages extends ShelfWindow {
       _waiting.remove(start)?.value = result;
       changed?.call();
     } catch (error) {
-      if (!_disposed && !_discardDetached(start)) failed(error);
+      if (_disposed || _discardDetached(start)) return;
+      if (retryPageFailures && error is! StaleShelf) {
+        _failed.removeWhere(_discardDetached);
+        _failed.add(start);
+        _needsRetry.value = true;
+      } else {
+        failed(error);
+      }
     } finally {
       _running.remove(start);
-      _drain();
+      _reads._active--;
+      final waiting = _reads._waiting;
+      _reads._waiting = null;
+      waiting?._drain();
     }
   }
 
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
+    if (identical(_reads._waiting, this)) _reads._waiting = null;
+    _failed.clear();
+    _needsRetry.dispose();
     _pending.clear();
     for (final signal in _waiting.values) {
       signal.dispose();

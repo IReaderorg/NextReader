@@ -171,7 +171,51 @@ InstalledSource _observed(
   enabled,
 );
 
+final class _ObservedSource extends Source {
+  _ObservedSource(int i)
+    : super(
+        id: 'fixture.$i',
+        name: 'Fixture $i',
+        base: testSource.base,
+        language: 'en',
+        version: 1,
+      );
+
+  int inspections = 0;
+
+  @override
+  String get language {
+    inspections++;
+    return super.language;
+  }
+}
+
 void main() {
+  testWidgets('installed sources reuse filtered rows until the query changes', (
+    tester,
+  ) async {
+    final sources = List.generate(1761, _ObservedSource.new);
+    final store = _Installed()
+      ..entries = [
+        for (final source in sources) InstalledSource(source, null, true),
+      ];
+    final registry = SourceRegistry(store);
+    await _page(tester, registry, discover: true, query: 'Fixture');
+    expect(find.text(sources.last.name), findsNothing);
+    final reads = sources.last.inspections;
+    expect(reads, greaterThan(0));
+
+    await _page(tester, registry, discover: true, query: ' FIXTURE ');
+    expect(sources.last.inspections, reads);
+    await _page(tester, registry, discover: true, query: sources.last.name);
+    expect(find.text(sources.last.name), findsOneWidget);
+    expect(sources.last.inspections, greaterThan(reads));
+    store.entries.removeLast();
+    await registry.reload();
+    await tester.pumpAndSettle();
+    expect(find.text(sources.last.name), findsNothing);
+  });
+
   testWidgets('installed language headers are built near the viewport', (
     tester,
   ) async {

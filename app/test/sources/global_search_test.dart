@@ -13,6 +13,8 @@ import 'package:omnira/features/security/security_controller.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/source.dart';
 import 'package:omnira/features/sources/presentation/browse_page.dart';
+import 'package:omnira/features/sources/presentation/shared.dart'
+    show SourceBody;
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/preview.dart';
 import 'package:omnira/settings.dart';
@@ -39,6 +41,24 @@ Source _source(
   adult: adult,
   supportedTypes: types,
 );
+
+final class _ObservedProvider extends Source {
+  _ObservedProvider()
+    : super(
+        id: 'zz.fixture',
+        name: 'ZZ Fixture',
+        base: testSource.base,
+        language: 'en',
+        version: 1,
+      );
+
+  int inspections = 0;
+  @override
+  bool get adult {
+    inspections++;
+    return super.adult;
+  }
+}
 
 class _Catalog extends TestCatalog implements FilteredCatalog {
   final requests = <(String, String, int)>[];
@@ -350,14 +370,54 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Orchard');
       await tester.pump(const Duration(milliseconds: 220));
       expect(catalog.cancellations.single(), isTrue);
+      await tester.pumpAndSettle();
+      final local = tester.widget<SourceBody>(find.byType(SourceBody));
       catalog.ready.complete();
       await tester.pumpAndSettle();
+      expect(tester.widget<SourceBody>(find.byType(SourceBody)), same(local));
       expect(_tile('Wild Orchard'), findsOneWidget);
       expect(_tile('shelf result 1'), findsNothing);
       expect(catalog.requests, [(testSource.id, 'Atlas', 1)]);
       expect(find.text(s.globalSearchOnline), findsOneWidget);
     },
   );
+
+  testWidgets('opening one provider does not rescan the approved catalog', (
+    tester,
+  ) async {
+    final registry = SourceRegistry(Store());
+    final last = _ObservedProvider();
+    final sources = [
+      for (var i = 0; i < 1760; i++) _source('fixture.$i'),
+      last,
+    ];
+    await registry.install(sources, null);
+    final catalog = _Catalog()..blocked.addAll(sources.map((s) => s.id));
+    final s = await _open(tester, registry, catalog);
+    await _press(tester, find.text(s.globalSearchOnline));
+    final consentReads = last.inspections;
+    await _press(tester, find.text(s.deselectAll));
+    await _press(tester, find.text(s.selectAll));
+    expect(last.inspections, consentReads);
+    expect(catalog.requests, isEmpty);
+    await _press(
+      tester,
+      find.text(s.readerSourceCount(s.globalSearchOnline, sources.length)),
+    );
+    expect(catalog.requests, hasLength(3));
+    final before = last.inspections;
+    await _press(
+      tester,
+      find.widgetWithText(ChoiceChip, catalog.requests.first.$1),
+    );
+    expect(last.inspections, before);
+    expect(catalog.requests, hasLength(3));
+    await _press(tester, find.byTooltip(s.globalSearchStop));
+    catalog.ready.complete();
+    await tester.pumpAndSettle();
+    expect(catalog.requests, hasLength(3));
+    expect(_tile('An Atlas of Rain'), findsOneWidget);
+  });
 
   testWidgets(
     'revoking one installation cancels the batch and discards late hits',

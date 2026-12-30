@@ -86,6 +86,37 @@ fn archive(mut file: File) -> Result<ZipArchive<File>, String> {
     Ok(zip)
 }
 
+// The signed filename selects the x64 archive. Check the machine of the
+// staged Windows images too, before publishing a potentially mixed build.
+fn check_x64(file: &mut File, length: u64) -> Result<(), String> {
+    const AMD64: u16 = 0x8664;
+    const PE32_PLUS: u16 = 0x20b;
+    if length < 64 {
+        return Err(INVALID.into());
+    }
+    file.rewind().map_err(|_| STORAGE)?;
+    let mut dos = [0; 64];
+    file.read_exact(&mut dos).map_err(|_| STORAGE)?;
+    let offset = u64::from(u32::from_le_bytes([dos[60], dos[61], dos[62], dos[63]]));
+    // PE signature, 20-byte COFF header and optional-header magic.
+    let mut pe = [0; 26];
+    if &dos[..2] != b"MZ" || offset < 64 || offset + pe.len() as u64 > length {
+        return Err(INVALID.into());
+    }
+    file.seek(SeekFrom::Start(offset)).map_err(|_| STORAGE)?;
+    file.read_exact(&mut pe).map_err(|_| STORAGE)?;
+    let optional = u64::from(u16::from_le_bytes([pe[20], pe[21]]));
+    if &pe[..4] != b"PE\0\0"
+        || u16::from_le_bytes([pe[4], pe[5]]) != AMD64
+        || optional < 2
+        || offset + 24 + optional > length
+        || u16::from_le_bytes([pe[24], pe[25]]) != PE32_PLUS
+    {
+        return Err(INVALID.into());
+    }
+    Ok(())
+}
+
 pub(super) fn install(
     file: File,
     selected: &str,
@@ -148,9 +179,15 @@ pub(super) fn install(
         remaining = remaining.checked_sub(length).ok_or(INVALID)?;
         let path = staging.path().join(name);
         fs::create_dir_all(path.parent().ok_or(INVALID)?).map_err(|_| STORAGE)?;
-        let mut out =
-            ownership::open_single(&path, OpenOptions::new().write(true).create_new(true))
-                .map_err(|_| STORAGE)?;
+        let windows_image = name == "omnira.exe" || (!name.contains('/') && name.ends_with(".dll"));
+        let mut out = ownership::open_single(
+            &path,
+            OpenOptions::new()
+                .read(windows_image)
+                .write(true)
+                .create_new(true),
+        )
+        .map_err(|_| STORAGE)?;
         let mut pending = length;
         loop {
             active()?;
@@ -165,6 +202,9 @@ pub(super) fn install(
             return Err(INVALID.into());
         }
         out.sync_data().map_err(|_| STORAGE)?;
+        if windows_image {
+            check_x64(&mut out, length)?;
+        }
     }
     if REQUIRED
         .iter()

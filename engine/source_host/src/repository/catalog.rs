@@ -193,8 +193,13 @@ impl SourceInstaller {
             }
             .into());
         }
-        for cookie in cookies {
-            context.cookies.insert(cookie);
+        // Fetch approves only a document for the interrupted command. A
+        // browser return cannot upgrade that approval to a session change
+        // or evict prior catalog pages by rotating the cookie fingerprint.
+        if interrupted.is_none() {
+            for cookie in cookies {
+                context.cookies.insert(cookie);
+            }
         }
         let changed = cache.bind_cookies(&mut context.cookies)?;
         let retained = if let Some(operation) = interrupted {

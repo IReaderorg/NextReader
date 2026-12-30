@@ -43,6 +43,7 @@ struct Local {
     shared: Option<[u8; 32]>,
     baseline: Option<PersonalReader>,
     drive_scope: Option<[u8; 32]>,
+    drive_stamp: Option<[u8; 32]>,
     dav: Option<Vec<u8>>,
 }
 
@@ -112,6 +113,11 @@ fn read(conn: &Connection, expected: Option<i64>) -> Result<Local, String> {
         PersonalProvider::WebDav => (web_dav_url.clone(), dav.is_some()),
         PersonalProvider::Disabled => (String::new(), false),
     };
+    let drive_stamp = if provider == PersonalProvider::Drive && connected {
+        credentials::stamp_in(conn, credentials::KEYS[0]).map_err(|_| ACCOUNT)?
+    } else {
+        None
+    };
     let status = PersonalStatus {
         provider,
         has_drive: drive_scope.is_some(),
@@ -134,6 +140,7 @@ fn read(conn: &Connection, expected: Option<i64>) -> Result<Local, String> {
         shared,
         baseline,
         drive_scope,
+        drive_stamp,
         dav,
         project: SyncProjectInput {
             project: SyncProject::Single,
@@ -466,6 +473,15 @@ fn guard(
     lease.check()?;
     check(conn, local.status.revision)?;
     credentials::require_unlocked(conn).map_err(|_| ACCOUNT)?;
+    // Drive sign-out changes the shared vault, not the personal settings
+    // revision. Check the same grant inside the transaction applying the reply.
+    if local.status.provider == PersonalProvider::Drive
+        && (local.drive_stamp.is_none()
+            || credentials::stamp_in(conn, credentials::KEYS[0]).map_err(|_| ACCOUNT)?
+                != local.drive_stamp)
+    {
+        return Err(CHANGED.into());
+    }
     let Some(session) = session else {
         return Ok(());
     };
@@ -483,16 +499,30 @@ fn guard(
     Ok(())
 }
 
-fn capture(conn: &Connection, selection: &PersonalSelection) -> Result<Value, String> {
+#[derive(PartialEq)]
+struct Capture {
+    document: Value,
+    // Local guards only. Never include account revisions in the manifest.
+    tracker_revisions: Vec<String>,
+}
+
+fn capture(conn: &Connection, selection: &PersonalSelection) -> Result<Capture, String> {
     let mut document = manifest::project(conn, selection)?;
-    if selection.tracking {
-        let rows = tracking::sync_manifest(conn, |book| manifest::book_key(conn, book))?;
+    let tracker_revisions = if selection.tracking {
+        let (rows, revisions) =
+            tracking::sync_manifest(conn, |book| manifest::book_key(conn, book))?;
         document["tracking"] = Value::Array(rows);
-    }
+        revisions
+    } else {
+        Vec::new()
+    };
     if serde_json::to_vec(&document).map_err(|_| INVALID)?.len() > MAX {
         return Err(LIMIT.into());
     }
-    Ok(document)
+    Ok(Capture {
+        document,
+        tracker_revisions,
+    })
 }
 
 fn import_links(conn: &Connection, remote: &Value) -> Result<u32, String> {
@@ -803,10 +833,14 @@ pub fn run(
     lease.check()?;
     let mut existing = client.fetch()?;
     lease.check()?;
-    let (mut combined, settings) =
-        merge::combine(&existing.document, outgoing.clone(), reader, local.baseline)?;
+    let (mut combined, settings) = merge::combine(
+        &existing.document,
+        outgoing.document.clone(),
+        reader,
+        local.baseline,
+    )?;
     let marks = bookmarks
-        .map(|base| base.plan(&outgoing, &existing.document, &mut combined))
+        .map(|base| base.plan(&outgoing.document, &existing.document, &mut combined))
         .transpose()?;
     let input_still_current = |conn: &Connection| -> Result<(), String> {
         guard(conn, &local, client.session(), &lease)?;

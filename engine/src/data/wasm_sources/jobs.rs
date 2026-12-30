@@ -62,11 +62,23 @@ impl Job {
         operation_id: &str,
     ) -> Result<Self, String> {
         let key = operation(dir, selection, operation_id)?;
+        Self::start_source(dir, &selection.source_id, key)
+    }
+
+    /// Catalog callers have no operation ID. Give each invocation its own
+    /// lifetime while still letting profile pause and source revocation stop it.
+    pub(super) fn start_catalog(dir: &str, source_id: &str) -> Result<Self, String> {
+        let mut nonce = [0; 16];
+        getrandom::fill(&mut nonce).map_err(|_| STALE)?;
+        Self::start_source(dir, source_id, sha256_hex(&nonce))
+    }
+
+    fn start_source(dir: &str, source_id: &str, key: String) -> Result<Self, String> {
         Self::register(
             key,
             Some(Scope {
                 profile: sha256_hex(dir.as_bytes()),
-                owner: sha256_hex(selection.source_id.as_bytes()),
+                owner: sha256_hex(source_id.as_bytes()),
                 extractors: Vec::new(),
             }),
         )

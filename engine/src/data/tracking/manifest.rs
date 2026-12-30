@@ -44,11 +44,15 @@ fn public_title(title: &str) -> bool {
 pub(in crate::data) fn sync_manifest(
     conn: &Connection,
     mut key: impl FnMut(u32) -> Result<String, String>,
-) -> Result<Vec<Value>, String> {
+) -> Result<(Vec<Value>, Vec<String>), String> {
     credentials::require_unlocked(conn).map_err(|_| "personal.storage")?;
     let mut items = Vec::new();
+    let mut revisions = Vec::with_capacity(SITES.len());
     for (site, tracker) in SITES {
         let row = storage::read_in(conn, tracker).map_err(issue)?;
+        // A disconnected account and one without exportable links look
+        // identical on the wire, but only one can accept an incoming link.
+        revisions.push(row.revision);
         let Some(account) = row.snapshot.map_err(issue)? else {
             continue;
         };
@@ -93,7 +97,7 @@ pub(in crate::data) fn sync_manifest(
             }));
         }
     }
-    Ok(items)
+    Ok((items, revisions))
 }
 
 pub(in crate::data) fn import_manifest(

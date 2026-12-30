@@ -278,6 +278,8 @@ impl PreparedRestore {
     pub fn confirm(self, db: &str, expected: &str) -> Result<ApprovedRestore, String> {
         validate_preview_id(expected)?;
         inspect_target(db, |txn| self.verify(txn, db, expected))?;
+        // Stop here before the server takes its preferences migration lock.
+        job::check()?;
         Ok(ApprovedRestore {
             input: self,
             db: db.to_owned(),
@@ -321,6 +323,9 @@ impl PreparedRestore {
     }
 
     fn commit(self, db: &str, expected: Option<&str>) -> Result<RestoreReport, String> {
+        // Cancellation can arrive after confirmation while waiting for the writer.
+        // Opening the library may already create or migrate its schema.
+        job::check()?;
         if let Archive::Portable(snapshot) = &self.archive {
             snapshot.migrate_before_merge(db)?;
         }

@@ -133,6 +133,14 @@ class AvailableSourcesView extends StatefulWidget {
   State<AvailableSourcesView> createState() => _AvailableSourcesViewState();
 }
 
+typedef _AvailableRows = ({
+  Record key,
+  Set<String> languages,
+  int hidden,
+  List<AvailableSourceItem> updates,
+  List<Object> rows,
+});
+
 class _AvailableSourcesViewState extends State<AvailableSourcesView> {
   RepositoryDirectory get _directory => widget.directory ?? sourceRepositories;
   SourceRegistry get _registry => widget.registry ?? sourceRegistry;
@@ -461,7 +469,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           catalog.every((item) => _directory.active(item.repository));
       setState(() {
         if (restored) {
-          _items = catalog;
+          _items = List.unmodifiable(catalog);
           _reviewed = true;
         }
         _loading = false;
@@ -792,6 +800,87 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     }
   }
 
+  // The enabled and stale sets come from the pin and warning snapshots.
+  // Cache one projection only. Row actions and batch checks remain live.
+  _AvailableRows? _rows;
+
+  _AvailableRows _visibleRows(
+    AppStrings s,
+    String query,
+    Set<RepositoryPin> enabledPins,
+    Set<RepositoryPin> stalePins,
+  ) {
+    final key = (
+      s,
+      _registry.entries,
+      _registry.allows(true),
+      _directory.pins,
+      _items,
+      _warnings,
+      _filters,
+      query,
+    );
+    final cached = _rows;
+    if (cached != null && cached.key == key) return cached;
+
+    final languages = <String>{};
+    var hidden = 0;
+    final updates = <AvailableSourceItem>[];
+    final byLanguage = <String, List<AvailableSourceItem>>{};
+    for (final item in _items) {
+      if (!enabledPins.contains(item.repository)) continue;
+      final entry = item.entry;
+      if (!_registry.allows(entry.requiresAdultAccess)) {
+        hidden++;
+        continue;
+      }
+      languages.add(entry.language);
+      if (query.isNotEmpty &&
+          !entry.name.toLowerCase().contains(query) &&
+          !entry.language.toLowerCase().contains(query) &&
+          !entry.id.toLowerCase().contains(query)) {
+        continue;
+      }
+      final current = _registry.find(entry.id);
+      final update =
+          !stalePins.contains(item.repository) &&
+          FindRepositoryUpdates.eligible(item.repository.url, entry, current);
+      // A conflicting package from a different repository is neither
+      // this installation nor a new install. Keep it reviewable in All.
+      final status = current == null
+          ? SourceListStatus.notInstalled
+          : current.repository != item.repository.url
+          ? null
+          : update
+          ? SourceListStatus.update
+          : SourceListStatus.installed;
+      if (!_filters.matches(entry.supportedTypes, entry.language, status)) {
+        continue;
+      }
+      if (update) {
+        updates.add(item);
+        continue;
+      }
+      byLanguage
+          .putIfAbsent(s.sourceInstallLanguage(entry.language), () => [])
+          .add(item);
+    }
+    final langKeys = byLanguage.keys.toList()..sort();
+    final rows = <Object>[
+      for (final lang in langKeys) ...[
+        (lang, byLanguage[lang]!.length),
+        ...byLanguage[lang]!,
+      ],
+    ];
+    return _rows = (
+      key: key,
+      languages: languages,
+      hidden: hidden,
+      updates: updates,
+      rows: rows,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -824,59 +913,16 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           for (final pin in enabledPins)
             if (_reviewed && pin.partial && !stalePins.contains(pin)) pin,
         };
-        final languages = <String>{};
-        var hidden = 0;
-        final updates = <AvailableSourceItem>[];
-        final byLanguage = <String, List<AvailableSourceItem>>{};
-        for (final item in _items) {
-          if (!enabledPins.contains(item.repository)) continue;
-          final entry = item.entry;
-          if (!_registry.allows(entry.requiresAdultAccess)) {
-            hidden++;
-            continue;
-          }
-          languages.add(entry.language);
-          if (query.isNotEmpty &&
-              !entry.name.toLowerCase().contains(query) &&
-              !entry.language.toLowerCase().contains(query) &&
-              !entry.id.toLowerCase().contains(query)) {
-            continue;
-          }
-          final current = _registry.find(entry.id);
-          final update =
-              !stalePins.contains(item.repository) &&
-              FindRepositoryUpdates.eligible(
-                item.repository.url,
-                entry,
-                current,
-              );
-          // A conflicting package from a different repository is neither
-          // this installation nor a new install. Keep it reviewable in All.
-          final status = current == null
-              ? SourceListStatus.notInstalled
-              : current.repository != item.repository.url
-              ? null
-              : update
-              ? SourceListStatus.update
-              : SourceListStatus.installed;
-          if (!_filters.matches(entry.supportedTypes, entry.language, status)) {
-            continue;
-          }
-          if (update) {
-            updates.add(item);
-            continue;
-          }
-          byLanguage
-              .putIfAbsent(s.sourceInstallLanguage(entry.language), () => [])
-              .add(item);
-        }
+        final data = _visibleRows(s, query, enabledPins, stalePins);
+        final languages = data.languages;
+        final updates = data.updates;
+        final hidden = data.hidden;
         final batch = _rejected.isEmpty
             ? updates
             : updates.where((item) => !_rejected.containsKey(item)).toList();
         final separate = batch.any(
           (item) => item.entry.dependencyPlan.isNotEmpty,
         );
-        final langKeys = byLanguage.keys.toList()..sort();
 
         Widget row(AvailableSourceItem item) {
           final entry = item.entry;
@@ -1239,7 +1285,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               child: Text(s.sourceInstallHidden(hidden)),
             ),
           if (_reviewed &&
-              byLanguage.isEmpty &&
+              data.rows.isEmpty &&
               updates.isEmpty &&
               !_loading &&
               !_directoryFailed &&
@@ -1268,14 +1314,6 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 ),
               ),
           ],
-          for (final lang in langKeys) ...[
-            SectionHeader(
-              lang,
-              count: byLanguage[lang]!.length,
-              color: colors.primary,
-            ),
-            ...byLanguage[lang]!,
-          ],
         ];
         final list = RefreshIndicator(
           onRefresh: _directoryFailed ? _load : _refresh,
@@ -1283,10 +1321,15 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             key: const PageStorageKey('available-sources'),
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 4, 16, Space.section),
-            itemCount: rows.length,
+            itemCount: rows.length + data.rows.length,
             itemBuilder: (_, i) {
-              final item = rows[i];
-              return item is AvailableSourceItem ? row(item) : item as Widget;
+              final item = i < rows.length
+                  ? rows[i]
+                  : data.rows[i - rows.length];
+              if (item is AvailableSourceItem) return row(item);
+              if (item is Widget) return item;
+              final (label, count) = item as (String, int);
+              return SectionHeader(label, count: count, color: colors.primary);
             },
           ),
         );

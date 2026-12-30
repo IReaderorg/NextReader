@@ -52,7 +52,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   String? _reopenChapter;
   bool _cachedOnly = false;
   bool _queueing = false;
-  bool _renewing = false;
+  Object? _renewal;
+  bool get _renewing => _renewal != null;
   bool get _needsReview =>
       widget.selection.index.token != null && _resolved == null;
   bool get _loading =>
@@ -104,7 +105,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   ChapterIllustrations? _pictures;
   SourceIssue? _issue;
   IllustratedProgress? _progress;
-  IllustratedPosition? _restoring;
+  IllustratedPosition? _restoring, _rendered;
   Map<String, IllustratedPosition>? _previewPages;
   List<bool>? _marks;
   Timer? _checkpoint;
@@ -246,6 +247,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     _restoring = null;
     _previewPages?.clear();
     _previewPages = null;
+    _rendered = null;
     _loaded.clear();
     _cancelRequest();
     _owner.close(_plan);
@@ -313,9 +315,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     // Progress and pre-indexed chapter plans have no native cancel handle.
     // Invalidate their delivery too, without retiring an approved viewer.
     if (!mounted) return;
-    if (_renewing && _cancelLookup != null) {
+    if (_renewing) {
       _cancelRequest();
-      setState(() => _renewing = false);
+      setState(() => _renewal = null);
       if (_dirty) _schedule();
       return;
     }
@@ -382,35 +384,39 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final backend = _owner.backend as SelectedIllustratedSource;
     final old = _plan;
     final renewing = old != null;
-    if (_cancelLookup != null || !_canLookup(_revision)) return;
+    if (_renewing || _cancelLookup != null || !_canLookup(_revision)) return;
     final revision = renewing ? _revision : ++_revision;
-    if (!renewing) {
+    // A refresh keeps the displayed plan's page revision. Give the lookup
+    // its own identity before waiting for the outgoing checkpoint.
+    final renewal = renewing ? Object() : null;
+    bool owns() => revision == _revision && identical(renewal, _renewal);
+    bool current() =>
+        owns() && _canLookup(revision) && (!renewing || old == _plan);
+    if (renewing) {
+      setState(() => _renewal = renewal);
+    } else {
       // A chapter switch mounts this child before the outgoing one disposes.
       // Let it publish its final checkpoint before reading the work revision.
       await Future<void>.value();
-      if (!_canLookup(revision)) return;
+      if (!current()) return;
     }
     final prior = visit.checkpoint;
     if (prior != null) {
       await prior;
-      if (!_canLookup(revision)) return;
+      if (!current()) return;
       if (identical(visit.checkpoint, prior)) visit.checkpoint = null;
     }
     if (renewing) {
-      _flush(leaving: true);
+      // Keep any unpainted destination dirty for the refreshed plan.
+      if (_loaded.contains(_location(old).page)) _flush(leaving: true);
       final pending = _progress?.pending;
       if (pending != null) await pending;
-      if (!_canLookup(revision) || old != _plan || _renewing) return;
+      if (!current()) return;
     }
     final origins = _owner.index.origins;
     final private = _private != false || _security == null;
-    bool current() =>
-        _canLookup(revision) && (!renewing || _renewing && old == _plan);
-    if (!_canLookup(revision)) return;
     if (online) visit.metadata = origins;
     try {
-      // A backend may check its guard synchronously, before the first await.
-      if (renewing) _renewing = true;
       final request = backend.openIllustratedChapter(
         _owner.source,
         _owner.book.url,
@@ -427,14 +433,13 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       );
       setState(() {
         _issue = null;
-        _renewing = renewing;
         _cancelLookup = request.cancel;
       });
       final result = await request.result;
       final plan = result.plan;
-      if (!current() || !identical(_cancelLookup, request.cancel)) {
+      if (!current()) {
         _owner.close(plan);
-        if (mounted && identical(_cancelLookup, request.cancel)) _interrupt();
+        if (mounted && owns()) _interrupt();
         return;
       }
       _cancelLookup = null;
@@ -464,7 +469,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       }
       setState(() {
         _cachedOnly = result.cached;
-        _renewing = false;
+        _renewal = null;
         _lookingUp = false;
         _pictures = null;
         _plan = plan;
@@ -484,11 +489,11 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         notify(context, context.l10n.imageReaderPositionMoved);
       }
     } catch (error) {
-      if (!_authorized || revision != _revision) return;
+      if (!_authorized || !owns()) return;
       final reason = SourceFailure.reason(error);
       setState(() {
         _cancelLookup = null;
-        _renewing = false;
+        _renewal = null;
         if (!renewing) _issue = reason;
       });
       if (renewing && mounted) {
@@ -669,13 +674,23 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     }
   }
 
+  // A turn can move the indicator before the new image has a frame.
+  // Keep the previous confirmed page for exit, never for a bookmark.
+  IllustratedPosition _exitPosition(IllustratedPlan plan) {
+    final position = _location(plan);
+    return _loaded.contains(position.page) ? position : _rendered ?? position;
+  }
+
   void _schedule() {
     if (_progress?.writable != true || _expired) return;
     _dirty = true;
     // Retain the intent while waiting for the visible page's first frame.
     // Neighboring pages can finish in any order.
     final plan = _plan;
-    if (plan == null || !_loaded.contains(_location(plan).page)) return;
+    if (plan == null || _positionMoved) return;
+    final position = _location(plan);
+    if (!_loaded.contains(position.page)) return;
+    _rendered = position;
     _checkpoint ??= Timer(const Duration(milliseconds: 1200), _flush);
   }
 
@@ -687,10 +702,10 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       _schedule();
       return;
     }
-    unawaited(_save(IllustratedChange.resume));
+    unawaited(_save(IllustratedChange.resume, leaving: leaving));
   }
 
-  Future<void> _save(IllustratedChange change) async {
+  Future<void> _save(IllustratedChange change, {bool leaving = false}) async {
     final progress = _progress;
     final plan = _plan;
     final settings = _settings;
@@ -705,12 +720,15 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       return;
     }
     final explicit = change != IllustratedChange.resume;
-    final position = _location(
-      plan,
-      exposed: explicit && !_readingStory
-          ? _viewer.currentState?.visiblePage()
-          : null,
-    );
+    if (!explicit && _positionMoved) return;
+    final position = leaving
+        ? _exitPosition(plan)
+        : _location(
+            plan,
+            exposed: explicit && !_readingStory
+                ? _viewer.currentState?.visiblePage()
+                : null,
+          );
     if (!_loaded.contains(position.page)) {
       if (explicit) notify(context, context.l10n.readerBookmarkFailed);
       return;
@@ -773,7 +791,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         plan != null &&
         !_positionMoved &&
         _authorized) {
-      final anchor = _location(plan);
+      final anchor = _exitPosition(plan);
       if (anchor.chapterKey.isNotEmpty &&
           anchor.pageKey.isNotEmpty &&
           _loaded.contains(anchor.page)) {
@@ -785,6 +803,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         }
       }
     }
+    _rendered = null;
     _loaded.clear();
     _bookmarkReady.value = false;
     _storyStorage = null;
@@ -909,12 +928,12 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   void _activate(IllustratedPlan plan) {
-    // Consume a temporary return point only after a successful lookup.
-    // A newly saved work has its own authoritative checkpoints.
-    if (_progress == null || _progress!.visitOnly) {
-      _previewPages?.remove(plan.chapter.key);
-    } else {
+    // A fast return can retire the plan before the restored page paints.
+    // Keep the previous visit anchor until a new frame replaces it.
+    if (_progress != null && !_progress!.visitOnly) {
       _previewPages?.clear();
+    } else if (_positionMoved) {
+      _previewPages?.remove(plan.chapter.key);
     }
     if (plan.pages.any(
       (page) => page.beforeText.isNotEmpty || page.afterText.isNotEmpty,
@@ -1062,6 +1081,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         _checkpoint?.cancel();
         _checkpoint = null;
         _dirty = false;
+        _rendered = null;
         _loaded.clear();
         _bookmarkReady.value = false;
         // A replacement plan may reorder pages or change direction. Keep

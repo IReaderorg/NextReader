@@ -267,6 +267,27 @@ pub(super) fn presentation(
     Ok((queue, conflicts))
 }
 
+fn refresh_local(conn: &Connection, id: &str, local: &Version) -> Result<(), String> {
+    let updated = conn
+        .prepare_cached(
+            "UPDATE cloud_changes SET local_summary=?1,local_updated=?2,local_chapter=?3,
+             local_progress=?4 WHERE id=?5",
+        )
+        .map_err(db_error)?
+        .execute(params![
+            local.summary,
+            local.stamp,
+            local.chapter,
+            local.progress,
+            id
+        ])
+        .map_err(db_error)?;
+    if updated != 1 {
+        return Err(STALE.into());
+    }
+    Ok(())
+}
+
 pub(super) fn enqueue(conn: &Connection, scope: &[u8; 32]) -> Result<(), String> {
     let mut selected = conn
         .prepare_cached(
@@ -301,15 +322,23 @@ pub(super) fn enqueue(conn: &Connection, scope: &[u8; 32]) -> Result<(), String>
         "INSERT INTO cloud_changes(kind,entity_id,book_id,local_summary,local_updated,local_chapter,local_progress,scope)
          VALUES('book',?1,?2,?3,?4,?5,?6,?7)"
     ).map_err(db_error)?;
+    let mut subject = None;
     for book in books {
         let (entity, local) = position(conn, book)?;
         if let Some(prior) = current.get(&book) {
-            // A fresh snapshot does not silently discard an unresolved conflict.
-            if !prior.pending()
-                || (prior.local == local
-                    && entity == prior.entity_id
-                    && prior.scope.as_ref() == Some(scope))
-            {
+            let same_owner = entity == prior.entity_id && prior.scope.as_ref() == Some(scope);
+            if !prior.pending() {
+                // Re-capture can update the local side for a fresh review.
+                // Keep the remote version and the unresolved decision intact.
+                if same_owner && prior.local != local {
+                    let active = subject.get_or_insert_with(|| account::conflict_scope(conn).ok());
+                    if active.as_ref() == Some(scope) {
+                        refresh_local(conn, &prior.id, &local)?;
+                    }
+                }
+                continue;
+            }
+            if same_owner && prior.local == local {
                 continue;
             }
             conn.execute("DELETE FROM cloud_changes WHERE book_id=?1", [book])
@@ -348,18 +377,7 @@ pub(super) fn resolve(conn: &Connection, id: &str, choice: CloudChoice) -> Resul
                 if key != change.entity_id {
                     return Err(STALE.into());
                 }
-                conn.execute(
-                    "UPDATE cloud_changes SET local_summary=?1,local_updated=?2,local_chapter=?3,
-                    local_progress=?4 WHERE id=?5",
-                    params![
-                        local.summary,
-                        local.stamp,
-                        local.chapter,
-                        local.progress,
-                        id
-                    ],
-                )
-                .map_err(db_error)?;
+                refresh_local(conn, id, &local)?;
             }
             conn.execute(
                 "UPDATE cloud_changes SET keep_local=1,attempts=0,failure=NULL WHERE id=?1",
