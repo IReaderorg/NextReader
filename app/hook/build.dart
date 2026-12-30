@@ -5,10 +5,28 @@ import 'package:flutter_rust_bridge_hooks/flutter_rust_bridge_hooks.dart';
 
 void main(List<String> args) async {
   await build(args, (input, output) async {
-    final cargo = ['--locked', '--jobs=3'];
+    final env = Platform.environment;
+    final jobsEnv = env['CARGO_BUILD_JOBS']?.trim();
+    final jobs = jobsEnv != null && RegExp(r'^[1-9][0-9]*$').hasMatch(jobsEnv)
+        ? jobsEnv
+        : '3';
+    final cargo = ['--locked', '--jobs=$jobs'];
     final environment = <String, String>{};
+    if (Platform.isMacOS) {
+      final config = input.json['config'];
+      final extensions = config is Map ? config['extensions'] : null;
+      final codeAssets = extensions is Map ? extensions['code_assets'] : null;
+      if (codeAssets is Map && codeAssets['target_os'] == 'ios') {
+        final ios = codeAssets['ios'];
+        final targetVersion = ios is Map ? ios['target_version'] : null;
+        final configured = env['IPHONEOS_DEPLOYMENT_TARGET']?.trim();
+        environment['IPHONEOS_DEPLOYMENT_TARGET'] =
+            (configured != null && configured.isNotEmpty)
+            ? configured
+            : (targetVersion is int ? '$targetVersion.0' : '15.0');
+      }
+    }
     if (input.config.linkingEnabled) {
-      final env = Platform.environment;
       final home = env[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
       final roots = {
         if (home != null && home.isNotEmpty) home: 'home',

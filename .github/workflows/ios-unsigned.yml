@@ -2,18 +2,29 @@ name: Unsigned Omnira iOS device build
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner image (macos-15 avoids macos-26 queue delays)"
+        required: false
+        default: "macos-15"
+        type: choice
+        options:
+          - macos-15
+          - macos-26
 
 permissions:
   contents: read
 
 jobs:
   unsigned-device:
-    runs-on: macos-26
-    timeout-minutes: 80
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 60
     env:
       RUSTUP_TOOLCHAIN: "1.98.1"
       IPHONEOS_DEPLOYMENT_TARGET: "15.0"
       FLUTTER_SUPPRESS_ANALYTICS: "true"
+      CARGO_BUILD_JOBS: "4"
+      CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -24,11 +35,27 @@ jobs:
         with:
           flutter-version: '3.50.3'
           channel: stable
+          cache: true
+          cache-path: '${{ runner.temp }}/flutter-sdk'
+          pub-cache-path: '${{ runner.temp }}/pub-cache'
       - name: Install the iPhoneOS Rust target
         run: |
           xcodebuild -version
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --no-self-update --profile minimal --target aarch64-apple-ios
-          cargo fetch --manifest-path engine/Cargo.toml --locked --target aarch64-apple-ios
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/omnira-ios-target" >> "$GITHUB_ENV"
+      - name: Cache Cargo registry, iOS Rust target and SwiftPM packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ${{ runner.temp }}/omnira-ios-target/release
+            ${{ runner.temp }}/omnira-ios-target/aarch64-apple-ios/release
+            ~/Library/Caches/org.swift.swiftpm
+          key: ios-unsigned-${{ runner.os }}-${{ runner.arch }}-${{ inputs.runner || 'macos-15' }}-${{ hashFiles('engine/rust-toolchain.toml', 'app/hook/build.dart', 'engine/Cargo.lock', 'engine/**/Cargo.toml', 'app/pubspec.lock') }}
+          restore-keys: ios-unsigned-${{ runner.os }}-${{ runner.arch }}-${{ inputs.runner || 'macos-15' }}-${{ hashFiles('engine/rust-toolchain.toml', 'app/hook/build.dart') }}-
+      - name: Fetch locked Cargo dependencies
+        run: cargo fetch --manifest-path engine/Cargo.toml --locked --target aarch64-apple-ios
       - name: Build and check the unsigned arm64 device payload
         working-directory: app
         run: |

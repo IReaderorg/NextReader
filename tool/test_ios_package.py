@@ -251,6 +251,15 @@ class DevicePackageTests(unittest.TestCase):
                     ios_package.device_architectures(shim)
         with patch('subprocess.check_output', return_value=legacy), self.assertRaises(ValueError):
             ios_package.device_architectures(self.app / 'Runner')
+        engine_legacy = '      cmd LC_VERSION_MIN_IPHONEOS\n  cmdsize 16\n  version 10.0\n      sdk 26.0\n'
+        expected = '@rpath/libomnira_engine.framework/libomnira_engine'
+        with patch('subprocess.check_output', side_effect=[
+            engine_legacy, 'arm64\n', f'libomnira_engine:\n{expected}\n'
+        ]):
+            self.assertEqual(ios_package.device_architectures(self.engine), 'arm64')
+        with patch('subprocess.check_output', return_value=engine_legacy.replace('10.0', '15.1')), \
+                self.assertRaises(ValueError):
+            ios_package.device_architectures(self.engine)
 
     def test_span_universal_input_only_packages_a_rechecked_arm64_device_slice(self):
         shim = self.app / 'Frameworks/libswiftCompatibilitySpan.dylib'

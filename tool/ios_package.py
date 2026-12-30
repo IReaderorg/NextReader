@@ -80,9 +80,11 @@ def check_device_build(path, arch=None):
     platforms = re.findall(r'^[ \t]*platform[ \t]+(\S+)', result, re.MULTILINE)
     minimum = re.findall(r'^[ \t]*minos[ \t]+(\S+)', result, re.MULTILINE)
     commands = re.findall(r'^[ \t]*cmd[ \t]+(LC_\S+)', result, re.MULTILINE)
-    # Older back-deployment images encode the platform in the command
-    # itself. Never infer it from the library name or from the SDK version.
-    if (path.name == SPAN_SHIM and commands == ['LC_VERSION_MIN_IPHONEOS']
+    # Older back-deployment images (and Rust/ld64 links with legacy min-version
+    # flags) encode the iPhoneOS platform in LC_VERSION_MIN_IPHONEOS itself.
+    # Never infer the platform from the library name or from the SDK version.
+    if (path.name in (SPAN_SHIM, *ENGINE_NAMES)
+            and commands == ['LC_VERSION_MIN_IPHONEOS']
             and not platforms and not minimum):
         platforms = ['IOS']
         minimum = re.findall(r'^[ \t]*version[ \t]+(\S+)', result, re.MULTILINE)

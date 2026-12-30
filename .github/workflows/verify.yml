@@ -13,20 +13,16 @@ concurrency:
   group: "omnira-${{ github.ref }}"
   cancel-in-progress: true
 
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+  CARGO_BUILD_JOBS: "4"
+
 jobs:
-  verify:
-    name: "Verify ${{ matrix.target }}"
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [desktop, android]
-    runs-on: ${{ matrix.target == 'android' && 'ubuntu-24.04' || 'windows-latest' }}
-    defaults:
-      run:
-        shell: pwsh
-    timeout-minutes: ${{ matrix.target == 'desktop' && 120 || 60 }}
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "0"
+  tooling:
+    name: "Verify tooling & l10n"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -34,19 +30,129 @@ jobs:
           # Pull requests and multi-commit pushes need the actual comparison base.
           fetch-depth: 0
       - name: Check dependency direction and interface translations
-        if: "matrix.target == 'desktop'"
         env:
           ARCHITECTURE_BASE: "${{ github.event.pull_request.base.sha || (github.ref_type == 'branch' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || 'HEAD^' }}"
         run: |
-          python -B tool/architecture_test.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -B tool/architecture.py --base "$env:ARCHITECTURE_BASE"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -B -m unittest discover -s tool -p 'test_*.py'
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -B -m unittest discover -s tool/l10n -p test_import.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -B tool/l10n/import_catalog.py --local-only --check
+          python3 -B tool/architecture_test.py
+          python3 -B tool/architecture.py --base "$ARCHITECTURE_BASE"
+          python3 -B -m unittest discover -s tool -p 'test_*.py'
+          python3 -B -m unittest discover -s tool/l10n -p test_import.py
+          python3 -B tool/l10n/import_catalog.py --local-only --check
+
+  rust:
+    name: "Verify Rust"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Set up pinned Rust toolchain
+        run: |
+          rust=$(python3 -c 'import tomllib; print(tomllib.load(open("engine/rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$rust" --profile minimal --no-self-update \
+            --component rustfmt,clippy --target wasm32-unknown-unknown
+          echo "RUSTUP_TOOLCHAIN=$rust" >> "$GITHUB_ENV"
+      - name: Cache Cargo registry and workspace target
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            engine/target
+            engine/source_examples/fixture_novel/target
+          key: rust-verify-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engine/rust-toolchain.toml', 'engine/Cargo.lock', 'engine/**/Cargo.toml', 'engine/source_examples/fixture_novel/Cargo.lock') }}
+          restore-keys: rust-verify-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engine/rust-toolchain.toml') }}-
+      - name: Build controlled WASM before tests
+        working-directory: engine
+        run: cargo build --manifest-path source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --locked --release
+      - name: Check Rust formatting, tests and clippy
+        working-directory: engine
+        run: |
+          cargo fmt --all -- --check
+          cargo test --workspace --locked
+          cargo clippy --workspace --locked --all-targets -- -D warnings
+      - name: Check mutual TLS and DNS-dependent source verification
+        working-directory: engine
+        run: |
+          cargo build --locked -p omnira_server
+          python3 -B ../tool/test_lan.py target/debug/omnira-server
+          # The public DNS preflight stays separate from offline tests.
+          cargo test --locked -p omnira_server --test server download_worker_opens_verification -- --ignored
+
+  flutter:
+    name: "Verify Flutter & Web"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+          cache-path: '${{ runner.temp }}/flutter-sdk'
+          pub-cache-path: '${{ runner.temp }}/pub-cache'
+      - name: Format, analyze and test Flutter
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed lib hook test integration_test
+          flutter analyze --no-pub
+          flutter test --no-pub --concurrency=4 --reporter expanded
+      - name: Build web preview
+        working-directory: app
+        run: flutter build web --debug --no-pub --no-wasm-dry-run
+
+  windows:
+    name: "Verify Windows native"
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Configure Windows Cargo target directory
+        run: Add-Content -Path $env:GITHUB_ENV -Value "CARGO_TARGET_DIR=$env:RUNNER_TEMP\omnira-win-target"
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+          cache-path: '${{ runner.temp }}/flutter-sdk'
+          pub-cache-path: '${{ runner.temp }}/pub-cache'
+      - name: Cache Cargo registry and Windows native target
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ${{ runner.temp }}/omnira-win-target
+          key: win-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engine/rust-toolchain.toml', 'app/hook/build.dart', 'engine/Cargo.lock', 'engine/**/Cargo.toml') }}
+          restore-keys: win-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engine/rust-toolchain.toml', 'app/hook/build.dart') }}-
+      - name: Test native library on Windows
+        run: ./tool/dev.ps1 native
+
+  android:
+    name: "Verify Android (${{ matrix.abi }})"
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: pwsh
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: ${{ fromJSON(github.ref == 'refs/heads/main' && '["arm64-v8a","armeabi-v7a","x86_64"]' || '["arm64-v8a"]') }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4
         with:
           flutter-version: '3.50.3'
@@ -55,44 +161,17 @@ jobs:
           # Keep Kotlin plugin sources and Gradle outputs on the checkout drive.
           cache-path: '${{ runner.temp }}/flutter-sdk'
           pub-cache-path: '${{ runner.temp }}/pub-cache'
-      - name: Build controlled WASM before tests
-        if: "matrix.target == 'desktop'"
-        working-directory: engine
-        run: cargo build --manifest-path source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --locked --release --jobs 3
-      - name: Verify engine, boundaries, widget tests and formatting
-        if: "matrix.target == 'desktop'"
-        run: ./tool/dev.ps1 check
-      - name: Test native library on Windows
-        if: "matrix.target == 'desktop'"
-        run: ./tool/dev.ps1 native
-      - name: Check mutual TLS and DNS-dependent source verification
-        if: "matrix.target == 'desktop'"
-        run: |
-          Set-Location engine
-          cargo build --locked -p omnira_server --jobs 3
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -B ../tool/test_lan.py target/debug/omnira-server.exe
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          # The public DNS preflight stays separate from offline tests.
-          cargo test --locked -p omnira_server --test server download_worker_opens_verification -- --ignored
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Build web preview
-        if: "matrix.target == 'desktop'"
-        working-directory: app
-        run: flutter build web --debug --no-pub --no-wasm-dry-run
       - uses: ./.github/actions/android-build-cache
-        if: "matrix.target == 'android'"
         with:
-          abi: ${{ github.ref == 'refs/heads/main' && 'all' || 'arm64-v8a' }}
-      - name: Build Android and warm all release ABIs on main
-        if: "matrix.target == 'android'"
+          abi: ${{ matrix.abi }}
+      - name: Build Android ${{ matrix.abi }} APK
         run: |
           if ($env:GITHUB_REF -eq 'refs/heads/main') {
-            ./tool/dev.ps1 apk -SplitPerAbi
+            ./tool/dev.ps1 apk -SplitPerAbi -ApkAbi ${{ matrix.abi }}
           } else {
             ./tool/dev.ps1 apk
           }
       - name: Android playback tests
-        if: "matrix.target == 'android'"
+        if: matrix.abi == 'arm64-v8a'
         working-directory: app/android
         run: ./gradlew :app:testDebugUnitTest --no-daemon
