@@ -215,7 +215,7 @@ Omnira runs external sources as sandboxed Rust-compiled WebAssembly (`.wasm`) mo
 
 ## License and credits
 
-Omnira is licensed under the [Apache License 2.0](LICENSE). Its interface adapts [IReader](https://github.com/IReaderorg/IReader) and elements of Iris UI Kit. See the [third-party notices](NOTICE.md) and [bundled font licenses](app/assets/fonts/).
+Omnira is licensed under the [Apache License 2.0](LICENSE). Its interface adapts [IReader](https://github.com/IReaderorg/IReader). See the [third-party notices](NOTICE.md) and [bundled font licenses](app/assets/fonts/).
 
 <p align="center">
   <img src="app/assets/mira/reading_spectacles.webp" width="92" alt="Mira reading a book"><br>
