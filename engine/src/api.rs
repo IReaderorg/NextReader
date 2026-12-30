@@ -1522,16 +1522,9 @@ pub fn wasm_source_public_site(
 ) -> Result<(), String> {
     match (book_id, revision, chapter_index) {
         (Some(book_id), Some(revision), Some(index)) => {
-            let window =
-                linked_chapter_window(db, book_id, vec![index])?.ok_or("source.conflict")?;
-            if window.revision != revision
-                || window.source_id != selection.source_id
-                || window.ordinals.as_slice() != [index]
-                || window.chapters.len() != 1
-                || window.chapters[0].url != page_url
-            {
-                return Err("source.conflict".into());
-            }
+            wasm_sources::chapter_capture::check_link(
+                &db, &selection, book_id, revision, index, &page_url,
+            )?;
         }
         (Some(book_id), Some(revision), None) => {
             selection.source_book_site_visit(&db, &dir, book_id, revision, &page_url)?;
@@ -1542,6 +1535,40 @@ pub fn wasm_source_public_site(
     }
     selection.source_public_page_visit(&dir, &page_url)?;
     Ok(())
+}
+
+/// Native-only. A chapter gesture is scoped separately from a browser visit,
+/// book review, HTTP cache or authentication return.
+pub fn wasm_chapter_page_begin_capture(
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_id: u32,
+    revision: u32,
+    chapter_index: u32,
+    chapter_url: String,
+) -> Result<Option<String>, String> {
+    wasm_sources::chapter_capture::begin(
+        &db,
+        &dir,
+        selection,
+        book_id,
+        revision,
+        chapter_index,
+        chapter_url,
+    )
+}
+
+/// None discards the outstanding receipt on dismissal. The desktop server
+/// calls this internally; there is no RPC accepting client-provided HTML.
+pub fn wasm_chapter_page_finish_capture(
+    db: String,
+    dir: String,
+    receipt: String,
+    final_url: String,
+    html: Option<String>,
+) -> Result<Option<String>, String> {
+    wasm_sources::chapter_capture::finish(&db, &dir, &receipt, &final_url, html)
 }
 
 /// Native-only. A server client never submits browser HTML. The local WebView2

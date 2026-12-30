@@ -41,6 +41,7 @@ pub mod saved;
 mod update_tests;
 pub mod video;
 
+pub(crate) use browser::chapter as chapter_capture;
 pub use browser::{
     VerifiedSourcePage, source_begin_webview, source_begin_webview_read,
     source_cache_webview_checked, source_cache_webview_if_current,

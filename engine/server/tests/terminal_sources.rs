@@ -304,6 +304,59 @@ fn terminal_queue_uses_the_owned_database_and_requires_explicit_consent_to_start
     );
 }
 
+#[test]
+fn explicit_chapter_capture_requires_the_saved_target_and_never_exports_html() {
+    struct Chapter;
+    impl ChallengeSolver for Chapter {
+        fn solve(&self, _: &ChallengeRequest) -> Result<Option<SolvedChallenge>, String> {
+            panic!("chapter fetch must not enter sign-in")
+        }
+
+        fn visit(&self, request: SiteRequest) -> Result<SiteOutcome, String> {
+            assert!(!request.sign_in);
+            assert_eq!(request.capture.expect("chapter capture").url, request.url);
+            assert_eq!(request.labels.confirm, "Fetch Chapter Content");
+            Ok(SiteOutcome::Captured {
+                final_url: request.url,
+                html: r#"<html><body><p>Outside the chapter</p><article id="chapter-body"><p>Approved text</p><p>Second paragraph</p></article><form><input value="private"></form></body></html>"#.into(),
+            })
+        }
+    }
+
+    let temp = tempfile::tempdir().expect("profile");
+    let state =
+        ServerState::with_challenge(ServerConfig::new(temp.path()), Some(Arc::new(Chapter)))
+            .expect("local server");
+    let row = rpc::terminal(&state, "wasm_install_from_bytes", &install_args()).expect("install");
+    let id = linked_fixture(&state);
+    let window = api::linked_chapter_window(state.db_path(), id, vec![0])
+        .expect("saved link")
+        .expect("chapter");
+    let mut params = json!({
+        "selection":{"sourceId":ID,"expectedSha256":row["sha256"],
+            "expectedOrigins":[ORIGIN],"expectedCoverOrigins":[]},
+        "origin": ORIGIN, "recoverSession":false,
+        "labels":{"back":"Back","reload":"Reload","close":"Close","confirm":"Continue","consent":"Allow"},
+        "chapterFetchLabel":"Fetch Chapter Content",
+        "book":{"bookId":id,"revision":window.revision,"bookUrl":BOOK},
+        "visit":format!("{:032x}", 32)
+    });
+    let open = |p: &Value| rpc::dispatch(&state, "wasm_open_source_site", p);
+    assert!(open(&params).is_err());
+    params["chapterIndex"] = 0.into();
+    params["page"] = BOOK.into();
+    assert_eq!(open(&params).expect_err("wrong URL"), "source.conflict");
+    params["page"] = format!("{ORIGIN}/1").into();
+    assert_eq!(
+        open(&params).expect("chapter fetch"),
+        json!({"chapterText":"Approved text\n\nSecond paragraph"})
+    );
+    let installer = SourceInstaller::new(state.sources_dir());
+    assert!(installer.load_cookies(ID).is_empty());
+    assert!(installer.load_http_cache(ID).is_empty());
+    api::release_idle_library(state.db_path());
+}
+
 // The fixture's csr-challenge path invokes only the host WebView import. An
 // address literal avoids DNS and the test solver never opens a browser.
 const CHALLENGE_ORIGIN: &str = "https://93.184.216.34";
@@ -354,7 +407,10 @@ fn desktop_visits_open_the_reviewed_browse_book_and_chapter_urls_without_capture
     let chapter = format!("{ORIGIN}/1");
     params["chapterIndex"] = 0.into();
     params["page"] = chapter.clone().into();
-    assert!(open(&params, 3).is_err(), "a chapter cannot request Fetch");
+    assert!(
+        open(&params, 3).is_err(),
+        "a chapter cannot use the book capture path"
+    );
     params
         .as_object_mut()
         .expect("request")

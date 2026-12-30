@@ -103,9 +103,19 @@ pub(super) fn is_local(state: &ServerState) -> bool {
 struct PendingPage<'a> {
     state: &'a ServerState,
     ticket: Option<omnira_engine::data::wasm_sources::WasmBookPageSnapshot>,
+    chapter: Option<String>,
 }
 impl Drop for PendingPage<'_> {
     fn drop(&mut self) {
+        if let Some(receipt) = self.chapter.take() {
+            let _ = api::wasm_chapter_page_finish_capture(
+                self.state.db_path(),
+                self.state.sources_dir(),
+                receipt,
+                String::new(),
+                None,
+            );
+        }
         if let Some(ticket) = self.ticket.take() {
             let _ = api::wasm_book_page_close(
                 self.state.db_path(),
@@ -155,10 +165,12 @@ pub(super) fn dispatch(
         .map(|_| super::u32_of(params, "chapterIndex"))
         .transpose()?;
     let fetch = super::opt_string(params, "fetchLabel")?;
+    let chapter_fetch = super::opt_string(params, "chapterFetchLabel")?;
     if (recover && (saved.is_some() || page.is_some()))
         || (chapter.is_some() && (saved.is_none() || page.is_none()))
         || (saved.is_some() && page.is_some() && chapter.is_none())
         || (fetch.is_some() && (saved.is_none() || chapter.is_some()))
+        || (chapter_fetch.is_some() && chapter.is_none())
         || saved.is_some_and(|book| book.len() != 3)
     {
         return Err(DENIED.into());
@@ -219,17 +231,30 @@ pub(super) fn dispatch(
     let mut capture = PendingPage {
         state,
         ticket: None,
+        chapter: None,
     };
-    if let (Some(fetch), Some(book)) = (fetch, saved) {
-        capture.ticket = api::wasm_book_page_begin_capture(
-            state.db_path(),
-            dir.clone(),
-            selection.clone(),
-            super::u32_of(book, "bookId")?,
-            super::u32_of(book, "revision")?,
-            url.clone(),
-        )?;
-        if capture.ticket.is_some() {
+    if let (Some(fetch), Some(book)) = (fetch.or(chapter_fetch), saved) {
+        if let Some(index) = chapter {
+            capture.chapter = api::wasm_chapter_page_begin_capture(
+                state.db_path(),
+                dir.clone(),
+                selection.clone(),
+                super::u32_of(book, "bookId")?,
+                super::u32_of(book, "revision")?,
+                index,
+                url.clone(),
+            )?;
+        } else {
+            capture.ticket = api::wasm_book_page_begin_capture(
+                state.db_path(),
+                dir.clone(),
+                selection.clone(),
+                super::u32_of(book, "bookId")?,
+                super::u32_of(book, "revision")?,
+                url.clone(),
+            )?;
+        }
+        if capture.ticket.is_some() || capture.chapter.is_some() {
             labels.confirm = fetch;
             if !labels.valid() {
                 return Err(DENIED.into());
@@ -244,10 +269,12 @@ pub(super) fn dispatch(
         url: url.clone(),
         labels,
         sign_in: receipt.is_some(),
-        capture: capture.ticket.as_ref().map(|_| ChallengeRequest {
-            url: url.clone(),
-            wait_selector: None,
-            timeout_ms: None,
+        capture: (capture.ticket.is_some() || capture.chapter.is_some()).then(|| {
+            ChallengeRequest {
+                url: url.clone(),
+                wait_selector: None,
+                timeout_ms: None,
+            }
         }),
         cancelled: lease.cancelled.clone(),
     });
@@ -271,6 +298,23 @@ pub(super) fn dispatch(
                 return Ok(closed());
             }
             if let SiteOutcome::Captured { final_url, html } = result {
+                if let Some(token) = capture.chapter.take() {
+                    // Guest execution runs without the server lock. The receipt
+                    // revalidates the linked target and grants before and after.
+                    drop(_guard);
+                    let text = api::wasm_chapter_page_finish_capture(
+                        state.db_path(),
+                        dir.clone(),
+                        token,
+                        final_url,
+                        Some(html),
+                    )?
+                    .ok_or(DENIED)?;
+                    if cancelled() {
+                        return Ok(closed());
+                    }
+                    return Ok(serde_json::json!({"chapterText":text}));
+                }
                 let ticket = capture.ticket.as_ref().ok_or(DENIED)?;
                 let snapshot = api::wasm_book_page_finish_capture(
                     state.db_path(),

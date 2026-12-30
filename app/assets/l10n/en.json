@@ -984,6 +984,7 @@
   "book.webActions": "Fetch Actions",
   "book.webDetails": "Fetch Book Details",
   "book.webDetailsHint": "Review the details on this page before updating the book.",
+  "book.webChapterContent": "Fetch Chapter Content",
   "book.webChapters": "Fetch All Chapters",
   "book.webChaptersHint": "Review the complete chapter list. Download chapter text separately.",
   "book.webUnavailable": "This source cannot update a book from the current page.",

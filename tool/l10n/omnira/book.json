@@ -65,6 +65,11 @@
     "fa": "پیش از به‌روزرسانی کتاب، مشخصات این صفحه را بررسی کنید.",
     "ar": "راجع تفاصيل هذه الصفحة قبل تحديث الكتاب."
   },
+  "book.webChapterContent": {
+    "en": "Fetch Chapter Content",
+    "es": "Obtener contenido del capítulo",
+    "ar": "جلب محتوى الفصل"
+  },
   "book.webChapters": {
     "en": "Fetch All Chapters",
     "es": "Obtener todos los capítulos",

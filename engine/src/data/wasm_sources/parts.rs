@@ -158,6 +158,32 @@ fn plan(pages: Vec<WasmChapterPageContent>) -> Result<(String, Vec<Reference>), 
     Ok((text, images))
 }
 
+/// Manual chapter capture cannot fetch missing image assets or install a
+/// partial mixed chapter. Return only the guest's plain, bounded prose.
+pub(super) fn captured_text(
+    url: &str,
+    mut pages: Vec<WasmChapterPageContent>,
+) -> Result<String, String> {
+    if pages.len() > MAX_PARTS {
+        return Err("source.limit".into());
+    }
+    for page in &mut pages {
+        if page.kind == "image_url" {
+            return Err("source.unsupported".into());
+        }
+        if let Some(html) = page.html.take().filter(|html| !html.trim().is_empty()) {
+            let (_, lines) = omnira_source_host::page::Document::review_plain(url, &html)?;
+            page.kind = "text".into();
+            page.text = Some(lines.join("\n\n"));
+        }
+    }
+    let (text, _) = plan(pages).map_err(|error| match error {
+        Failure::Limit => "source.limit",
+        _ => "source.invalid_response",
+    })?;
+    Ok(text)
+}
+
 #[cfg(feature = "cli-dev")]
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]

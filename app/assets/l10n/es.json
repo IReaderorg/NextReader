@@ -984,6 +984,7 @@
   "book.webActions": "Opciones de obtención",
   "book.webDetails": "Obtener detalles del libro",
   "book.webDetailsHint": "Revisa los detalles de esta página antes de actualizar el libro.",
+  "book.webChapterContent": "Obtener contenido del capítulo",
   "book.webChapters": "Obtener todos los capítulos",
   "book.webChaptersHint": "Revisa la lista completa de capítulos. El texto se descarga por separado.",
   "book.webUnavailable": "Esta fuente no puede actualizar un libro desde la página actual.",

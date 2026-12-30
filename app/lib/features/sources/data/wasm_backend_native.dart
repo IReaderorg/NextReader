@@ -391,6 +391,7 @@ final class NativeWasmBackend
     BookPageTarget? book,
     int? chapterIndex,
     BookSiteFetch? fetch,
+    ChapterSiteFetch? chapterFetch,
     required SiteLabels labels,
     required bool Function() current,
     required Stream<void> changes,
@@ -400,6 +401,8 @@ final class NativeWasmBackend
                 chapterIndex == null && url != book.bookUrl)) ||
         (chapterIndex != null && (book == null || chapterIndex < 0)) ||
         (fetch != null && (book == null || chapterIndex != null)) ||
+        (chapterFetch != null &&
+            (chapterIndex == null || source.illustratedOnly || source.adult)) ||
         url.scheme != 'https' ||
         url.host.isEmpty ||
         url.userInfo.isNotEmpty ||
@@ -428,8 +431,9 @@ final class NativeWasmBackend
         book: book,
         page: book == null || chapterIndex != null ? url : null,
         chapterIndex: chapterIndex,
-        fetchLabel: fetch?.label,
-        open: fetch?.open,
+        fetchLabel: chapterFetch?.label ?? fetch?.label,
+        open: chapterFetch?.open ?? fetch?.open,
+        chapterReceived: chapterFetch?.received,
         received: fetch == null
             ? null
             : (result) => fetch.received(
@@ -441,6 +445,9 @@ final class NativeWasmBackend
         changes: changes,
       );
       if (!active() || reply == 'closed') return SiteVisit.cancelled;
+      if (reply == 'chapterFetched' && chapterFetch != null) {
+        return SiteVisit.chapterFetched;
+      }
       if (!kIsWeb && reply == 'native') return SiteVisit.nativeBrowser;
       return reply == 'continued' ? SiteVisit.completed : SiteVisit.cancelled;
     } catch (error, stack) {

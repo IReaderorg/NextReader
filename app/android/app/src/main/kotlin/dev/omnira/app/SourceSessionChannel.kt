@@ -263,7 +263,7 @@ internal class SourceSessionChannel(
                 addView(actions, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 val content = FrameLayout(activity)
                 content.addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                if (compact && publicCapture) {
+                if (compact && publicCapture && toolbar?.get("chapter") != true) {
                     // Keep the action outside the untrusted page and its JavaScript.
                     fetchButton = ImageButton(activity).apply {
                         setImageResource(R.drawable.web_fetch)

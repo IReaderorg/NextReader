@@ -14,6 +14,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use zeroize::Zeroize;
 
+pub(crate) mod chapter;
 #[cfg(test)]
 mod receipt_tests;
 mod session;
@@ -25,6 +26,7 @@ const CAPACITY: usize = 64;
 const CONFLICT: &str = "source.conflict";
 
 enum BrowserSession {
+    Chapter(Box<chapter::Target>),
     Account(Ticket),
     Verification {
         origin: String,
@@ -66,6 +68,7 @@ impl Receipts {
         // Keep all 128 random bits. Registry membership alone grants delivery.
         let token = u128::from_be_bytes(bytes);
         let key = match (&session, scope) {
+            (Some(BrowserSession::Chapter(_)), _) => format!("chapter1.{token:032x}"),
             (Some(BrowserSession::Account(_)), _) => format!("session1.{token:032x}"),
             (Some(BrowserSession::Verification { origin, .. }), Some(id)) => {
                 format!("verify1.{id}.{token:032x}|{origin}")
@@ -290,6 +293,9 @@ pub fn source_cache_webview_if_current(
 ) -> Result<(), String> {
     // Consume on the first attempt, even if a caller swaps the source or URL.
     let pending = registry()?.take(receipt, Instant::now())?;
+    if matches!(&pending.session, Some(BrowserSession::Chapter(_))) {
+        return Err("source.permission".into());
+    }
     let _guard = source_write_guard();
     if !active() {
         return Err("source.cancelled".into());

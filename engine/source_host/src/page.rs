@@ -200,6 +200,17 @@ impl Document {
         ))
     }
 
+    /// A captured chapter is a single in-memory response for the guest.
+    /// Only a Document which has passed the public-page scrubber can be used.
+    pub(crate) fn into_chapter(self) -> omnira_source_sdk::protocol::HostHttpResponse {
+        omnira_source_sdk::protocol::HostHttpResponse {
+            status: 200,
+            final_url: self.url,
+            body: self.markup,
+            headers: [("content-type".into(), "text/html; charset=utf-8".into())].into(),
+        }
+    }
+
     pub(crate) fn command(
         &self,
         key: &str,

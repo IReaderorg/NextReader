@@ -48,13 +48,15 @@ class WebViewChallengePage extends StatefulWidget {
     this.current,
     this.changes,
   }) : visitOnly = false,
-       _bookCapture = false;
+       _bookCapture = false,
+       chapterCapture = false;
 
   /// Only an explicit press on the selected public book can return content.
   /// No verification polling, account state or cookies participate.
   WebViewChallengePage.publicPage({
     super.key,
     required Uri url,
+    this.chapterCapture = false,
     required this.current,
     required this.changes,
     this.openWebView,
@@ -74,13 +76,15 @@ class WebViewChallengePage extends StatefulWidget {
   }) : request = WebViewChallengeRequest(url: origin.toString()),
        userAgent = '',
        visitOnly = true,
-       _bookCapture = false;
+       _bookCapture = false,
+       chapterCapture = false;
 
   final WebViewChallengeRequest request;
   final String userAgent;
   final ChallengeWebViewOpener? openWebView;
   final bool visitOnly;
   final bool _bookCapture;
+  final bool chapterCapture;
   bool get manualCapture => _bookCapture || request.renderedRead;
   final bool Function()? current;
   final Stream<void>? changes;
@@ -321,6 +325,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
           final scheme = Theme.of(context).colorScheme;
           final toolbar = <String, Object>{
             'forward': s.bookWebForward,
+            'chapter': widget.chapterCapture,
             'surface': scheme.surface.toARGB32(),
             'ink': scheme.onSurface.toARGB32(),
             'pill': scheme.surfaceContainerHigh.toARGB32(),
@@ -359,7 +364,9 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                   confirm: widget.request.renderedRead
                       ? labels.fetch
                       : widget.manualCapture
-                      ? s.bookWebActions
+                      ? (widget.chapterCapture
+                            ? s.bookWebChapterContent
+                            : s.bookWebActions)
                       : labels.confirm,
                   cancel: s.cancel,
                   visit: visit,
@@ -693,7 +700,9 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
         widget.request.renderedRead
             ? s.sourceFetchPage
             : widget.manualCapture
-            ? s.bookWebActions
+            ? (widget.chapterCapture
+                  ? s.bookWebChapterContent
+                  : s.bookWebActions)
             : s.continueAction,
       ),
     );
@@ -701,15 +710,31 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     final floatingFetch = compact && widget._bookCapture;
     final scaffold = Scaffold(
       floatingActionButton: floatingFetch && !busy
-          ? FloatingActionButton(
-              heroTag: null,
-              shape: const CircleBorder(),
-              backgroundColor: theme.colorScheme.primary,
-              foregroundColor: theme.colorScheme.onPrimary,
-              tooltip: s.bookWebActions,
-              onPressed: _proceed,
-              child: const Icon(Icons.bookmark_add_outlined),
-            )
+          ? widget.chapterCapture
+                ? FloatingActionButton.extended(
+                    heroTag: null,
+                    onPressed: _proceed,
+                    icon: const Icon(Icons.file_download_outlined),
+                    label: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * .58,
+                      ),
+                      child: Text(
+                        s.bookWebChapterContent,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                : FloatingActionButton(
+                    heroTag: null,
+                    shape: const CircleBorder(),
+                    backgroundColor: theme.colorScheme.primary,
+                    foregroundColor: theme.colorScheme.onPrimary,
+                    tooltip: s.bookWebActions,
+                    onPressed: _proceed,
+                    child: const Icon(Icons.bookmark_add_outlined),
+                  )
           : null,
       appBar: compact
           ? null

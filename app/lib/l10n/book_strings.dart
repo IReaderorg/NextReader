@@ -40,6 +40,8 @@ extension BookStrings on AppStrings {
     'book.webDetailsHint',
     'Review the details on this page before updating the book.',
   );
+  String get bookWebChapterContent =>
+      _text('book.webChapterContent', 'Fetch Chapter Content');
   String get bookWebChapters => _text('book.webChapters', 'Fetch All Chapters');
   String get bookWebChaptersHint => _text(
     'book.webChaptersHint',

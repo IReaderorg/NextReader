@@ -122,6 +122,7 @@ Future<(_FakeChallengeWebView, Future<WebViewChallengeSolution?>)> _signIn(
   WidgetTester tester, {
   WebViewChallengeRequest? prompt,
   Uri? publicPage,
+  bool chapterCapture = false,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   final navigator = GlobalKey<NavigatorState>();
@@ -164,6 +165,7 @@ Future<(_FakeChallengeWebView, Future<WebViewChallengeSolution?>)> _signIn(
       builder: (_) => publicPage != null
           ? WebViewChallengePage.publicPage(
               url: publicPage,
+              chapterCapture: chapterCapture,
               openWebView: open,
               current: () => true,
               changes: const Stream<void>.empty(),
@@ -277,6 +279,37 @@ void main() {
       }
     },
   );
+  testWidgets(
+    'chapter fetch needs a gesture on the selected page and returns no cookies',
+    (tester) async {
+      final target = Uri.parse('$_origin/work/1/chapter/2');
+      final (web, result) = await _signIn(
+        tester,
+        publicPage: target,
+        chapterCapture: true,
+      );
+      final labels = tester.element(find.byType(WebViewChallengePage)).l10n;
+      final action = find.text(labels.bookWebChapterContent);
+      expect(action, findsOneWidget);
+      expect(find.byTooltip(labels.bookWebActions), findsNothing);
+      expect(web.captures, 0);
+      web.location = '$_origin/work/1/chapter/3';
+      web.onPageChanged();
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(web.captures, 0);
+      web.location = target.toString();
+      web.onPageChanged();
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      final selected = await result;
+      expect(selected?.finalUrl, target.toString());
+      expect(selected?.html, web.html);
+      expect(selected?.cookies, isEmpty);
+      expect(web.cookieReads, 0);
+    },
+  );
+
   testWidgets('public book fetch waits for a press and never reads cookies', (
     tester,
   ) async {

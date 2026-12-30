@@ -981,6 +981,7 @@
   "book.webActions": "خيارات الجلب",
   "book.webDetails": "جلب تفاصيل الكتاب",
   "book.webDetailsHint": "راجع تفاصيل هذه الصفحة قبل تحديث الكتاب.",
+  "book.webChapterContent": "جلب محتوى الفصل",
   "book.webChapters": "جلب كل الفصول",
   "book.webChaptersHint": "راجع قائمة الفصول الكاملة. يُنزّل نص الفصول بشكل منفصل.",
   "book.webUnavailable": "لا يمكن لهذا المصدر تحديث كتاب من الصفحة الحالية.",

@@ -1416,7 +1416,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             notify(context, context.l10n.catalogChanged);
             return;
           }
-          await showBookWebPage(
+          final saved = await showBookWebPage(
             context,
             title: chapter.title,
             chapter: (index: currentChapter, url: chapter.url),
@@ -1435,6 +1435,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
             onCommitted: () => owner.forget(bookId),
           );
+          if (saved &&
+              mounted &&
+              !closing &&
+              revision == generation &&
+              index == currentChapter &&
+              ModalRoute.isCurrentOf(context) == true) {
+            await _open(currentChapter, localOnly: true);
+          }
         } catch (_) {
           if (mounted && _security?.sealed != true && revision == generation) {
             notify(context, context.l10n.sourceHubLoadFailed);

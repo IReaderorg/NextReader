@@ -61,7 +61,7 @@ fn token() -> Result<String, String> {
     Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
 }
 
-fn scope(db: &str, dir: &str) -> [u8; 32] {
+pub(super) fn scope(db: &str, dir: &str) -> [u8; 32] {
     Sha256::new()
         .chain_update((db.len() as u64).to_le_bytes())
         .chain_update(db)

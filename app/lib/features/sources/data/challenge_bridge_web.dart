@@ -76,6 +76,7 @@ Future<String> visitServerSite(
   String? fetchLabel,
   Future<WebViewChallengeSolution?> Function()? open,
   void Function(WasmBookPageSnapshot)? received,
+  void Function(String text)? chapterReceived,
   required SiteLabels labels,
   required bool Function() current,
   required Stream<void> changes,
@@ -104,7 +105,8 @@ Future<String> visitServerSite(
       'labels': _strings(labels),
       'page': ?page?.toString(),
       'chapterIndex': ?chapterIndex,
-      'fetchLabel': ?fetchLabel,
+      if (chapterIndex == null) 'fetchLabel': ?fetchLabel,
+      if (chapterIndex != null) 'chapterFetchLabel': ?fetchLabel,
       if (book != null)
         'book': {
           'bookId': book.bookId,
@@ -126,6 +128,17 @@ Future<String> visitServerSite(
       return 'continued';
     }
     if (revoked || !current()) return 'closed';
+    if (chapterIndex != null &&
+        fetchLabel != null &&
+        chapterReceived != null &&
+        reply is Map &&
+        reply.length == 1 &&
+        reply['chapterText'] is String) {
+      final text = reply['chapterText'] as String;
+      if (text.isEmpty) throw const FormatException();
+      chapterReceived(text);
+      return 'chapterFetched';
+    }
     if (reply == 'signedIn' && recoverSession) return 'signedIn';
     if (reply == 'continued' || reply == 'closed') return reply as String;
     throw const FormatException();

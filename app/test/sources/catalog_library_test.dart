@@ -281,6 +281,7 @@ class _ChapterVisits extends _MediaStore
 class _ReaderSites extends Store
     implements SourcePageSiteAccess, SourceBookSiteAccess {
   final visits = <(Uri, BookPageTarget?, int?, bool, bool)>[];
+  String? chapterLabel;
 
   @override
   Future<SiteVisit> visitPage(
@@ -289,10 +290,12 @@ class _ReaderSites extends Store
     BookPageTarget? book,
     int? chapterIndex,
     BookSiteFetch? fetch,
+    ChapterSiteFetch? chapterFetch,
     required SiteLabels labels,
     required bool Function() current,
     required Stream<void> changes,
   }) async {
+    chapterLabel = chapterFetch?.label;
     visits.add((page, book, chapterIndex, current(), fetch != null));
     return SiteVisit.completed;
   }
@@ -502,6 +505,48 @@ Future<SourceLibrary> _show(
 }
 
 void main() {
+  testWidgets(
+    'manual chapter fetch stores missing text but previews an existing copy',
+    (tester) async {
+      final library = _Local();
+      final catalog = _LongChapter();
+      final book = await _seed(library, catalog);
+      final service = await _show(tester, library, catalog);
+      final source = service.registry.find(testSource.id)!.source;
+      library.writes.clear();
+      catalog.calls.clear();
+      String? preview;
+      Future<void> fetch(int index, int revision) => service.readNow(
+        book.id,
+        index,
+        () => true,
+        expectedSourceId: source.id,
+        renderedChapter: (
+          source: source,
+          revision: revision,
+          url: catalog.chapters[index].url,
+          text: 'The rendered chapter text',
+          preview: (text) => preview = text,
+        ),
+      );
+      await fetch(2, 0);
+      expect(catalog.calls, isEmpty, reason: 'Never fetch again after explicit capture');
+      expect(preview, 'The rendered chapter text');
+      expect(library.writes, isEmpty);
+      preview = null;
+      await expectLater(fetch(1, 1), throwsA(isA<SourceFailure>()));
+      expect(library.writes, isEmpty);
+      await fetch(1, 0);
+      expect(preview, isNull);
+      expect(library.writes.single, (book.id, 1, catalog.chapters[1].url));
+      expect((await library.headingAt(book.id, 1))!.available, isTrue);
+      expect(catalog.calls, isEmpty);
+      await fetch(1, 0);
+      expect(preview, 'The rendered chapter text');
+      expect(library.writes, hasLength(1));
+    },
+  );
+
   testWidgets(
     'history keeps the exact unsaved chapter through the main reader action',
     (tester) async {
@@ -958,6 +1003,7 @@ void main() {
         sourceId: testSource.id,
         bookUrl: catalog.book.url,
       );
+      expect(store.chapterLabel, s.bookWebChapterContent);
       expect(store.visits.single, (
         catalog.chapters[2].url,
         target,

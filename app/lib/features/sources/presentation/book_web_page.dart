@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app_services.dart';
-import '../../../design/chapter_body.dart' show ReadingScope;
+import '../../../design/chapter_body.dart' show ChapterBody, ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -260,6 +260,7 @@ class _BookWebPageState extends State<_BookWebPage> {
           fullscreenDialog: true,
           builder: (_) => WebViewChallengePage.publicPage(
             url: url,
+            chapterCapture: widget.site?.chapter != null,
             current: current,
             changes: changes,
           ),
@@ -308,6 +309,7 @@ class _BookWebPageState extends State<_BookWebPage> {
     final backend = site.backend;
     final labels = sourceSiteLabels(context);
     final SiteVisit visit;
+    String? chapterText;
     ({PublicBookPagePort port, PublicBookPage page})? result;
     if (backend is SourcePageSiteAccess) {
       visit = await (backend as SourcePageSiteAccess).visitPage(
@@ -315,6 +317,16 @@ class _BookWebPageState extends State<_BookWebPage> {
         url,
         book: target,
         chapterIndex: site.chapter?.index,
+        chapterFetch:
+            site.chapter != null &&
+                !entry.source.illustratedOnly &&
+                !entry.source.adult
+            ? (
+                label: context.l10n.bookWebChapterContent,
+                open: () => _capture(url, current, changes.stream),
+                received: (text) => chapterText = text,
+              )
+            : null,
         labels: labels,
         current: current,
         changes: changes.stream,
@@ -337,6 +349,47 @@ class _BookWebPageState extends State<_BookWebPage> {
         current: current,
         changes: changes.stream,
       );
+    }
+    if (visit == SiteVisit.chapterFetched && current()) {
+      final chapter = site.chapter;
+      if (chapter == null || !mounted) return;
+      final text = chapterText;
+      if (text == null || text.isEmpty) {
+        throw const SourceFailure(SourceIssue.invalidResponse);
+      }
+      final downloads = DownloadScope.of(context);
+      String? preview;
+      await downloads.readNow(
+        target.bookId,
+        chapter.index,
+        current,
+        expectedSourceId: target.sourceId,
+        renderedChapter: (
+          source: entry.source,
+          revision: target.revision,
+          url: chapter.url,
+          text: text,
+          preview: (value) => preview = value,
+        ),
+      );
+      if (!mounted || !current()) return;
+      if (preview case final String text) {
+        setState(() {
+          _surface = Scaffold(
+            appBar: AppBar(title: Text(widget.title)),
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.lg),
+                child: ChapterBody(text: text),
+              ),
+            ),
+          );
+        });
+      } else {
+        widget.committed();
+        Navigator.of(context).pop(true);
+      }
+      return;
     }
     if (result case final fetched?) {
       if (!mounted ||

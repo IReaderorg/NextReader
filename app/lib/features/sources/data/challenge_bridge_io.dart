@@ -29,6 +29,7 @@ Future<String> visitServerSite(
   String? fetchLabel,
   Future<WebViewChallengeSolution?> Function()? open,
   void Function(WasmBookPageSnapshot)? received,
+  void Function(String text)? chapterReceived,
   required SiteLabels labels,
   required bool Function() current,
   required Stream<void> changes,
@@ -38,6 +39,56 @@ Future<String> visitServerSite(
   }
   final db = await EngineDatabase().path;
   if (!current()) return 'closed';
+  if (chapterIndex != null &&
+      book != null &&
+      fetchLabel != null &&
+      open != null &&
+      chapterReceived != null) {
+    final receipt = await api.wasmChapterPageBeginCapture(
+      db: db,
+      dir: directory,
+      selection: selection,
+      chapterUrl: site.toString(),
+      bookId: book.bookId,
+      revision: book.revision,
+      chapterIndex: chapterIndex,
+    );
+    if (receipt == null) return current() ? 'native' : 'closed';
+    var consumed = false;
+    try {
+      if (!current()) return 'closed';
+      final reply = await open();
+      if (!current() || reply == null) return 'closed';
+      if (reply.cookies.isNotEmpty ||
+          reply.finalUrl != site.toString() ||
+          reply.html.isEmpty ||
+          reply.html.length > 1024 * 1024) {
+        throw const FormatException();
+      }
+      consumed = true;
+      final text = await api.wasmChapterPageFinishCapture(
+        db: db,
+        dir: directory,
+        receipt: receipt,
+        finalUrl: reply.finalUrl,
+        html: reply.html,
+      );
+      if (!current()) return 'closed';
+      if (text == null || text.isEmpty) throw const FormatException();
+      chapterReceived(text);
+      return 'chapterFetched';
+    } finally {
+      if (!consumed) {
+        await api.wasmChapterPageFinishCapture(
+          db: db,
+          dir: directory,
+          receipt: receipt,
+          finalUrl: site.toString(),
+          html: null,
+        );
+      }
+    }
+  }
   if (fetchLabel == null ||
       book == null ||
       open == null ||

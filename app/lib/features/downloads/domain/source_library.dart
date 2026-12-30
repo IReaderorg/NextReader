@@ -421,6 +421,8 @@ class SourceLibrary {
     String? expectedSourceId,
     String? expectedTitle,
     ChapterInfo? checkedHeading,
+    ({Source source, int revision, Uri url, String text, void Function(String) preview})?
+    renderedChapter,
     ({Source source, int revision, Uri chapter})? prose,
     Future<bool> Function(ActiveBookLink, Source, RemoteChapter)? openPages,
   }) async {
@@ -437,7 +439,7 @@ class SourceLibrary {
     if (expectedTitle != null && heading.title != expectedTitle) {
       throw const SourceFailure(SourceIssue.changed);
     }
-    if (heading.available) return;
+    if (heading.available && renderedChapter == null) return;
     final link = await chapterLinks(id, [index]);
     if (!active()) return;
     if (link == null) throw SourceFailure(missing ?? SourceIssue.noLink);
@@ -456,6 +458,31 @@ class SourceLibrary {
     if (!active()) return;
     if (_disposed || generation != _libraryGeneration) throw _missingSource;
     final entry = _authorized(link.sourceId, chapter.url);
+    if (renderedChapter != null &&
+        (!identical(entry.source, renderedChapter.source) ||
+            link.revision != renderedChapter.revision ||
+            chapter.url != renderedChapter.url ||
+            entry.source.adult ||
+            entry.source.illustratedOnly)) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    if (renderedChapter != null) {
+      // This is already the guest's parsed, reviewed response. A second
+      // catalog call could fetch different text or start a login challenge.
+      final text = renderedChapter.text;
+      if (text.trim().isEmpty) {
+        throw const SourceFailure(SourceIssue.invalidResponse);
+      }
+      _recheck(entry, chapter.url);
+      if (heading.available) {
+        renderedChapter.preview(text);
+      } else {
+        // The SQLite owner checks the revision, ordinal, URL and existing
+        // availability in the same transaction as the write.
+        await library.storeLinked(id, link.revision, index, chapter.url, text);
+      }
+      return;
+    }
     Future<void> showPages() async {
       if (openPages == null) {
         throw const SourceFailure(SourceIssue.illustratedChapter);

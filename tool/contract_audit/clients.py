@@ -42,6 +42,7 @@ def _private(name):
         # The desktop server opens its own WebView and captures on a local
         # toolbar gesture. HTTP clients may not submit HTML or grant a visit.
         "wasm_source_public_site", "wasm_book_page_begin_capture", "wasm_book_page_finish_capture",
+        "wasm_chapter_page_begin_capture", "wasm_chapter_page_finish_capture",
         "speech_discover_authenticated",
         "personal_sync_web_dav_url", "personal_sync_web_dav",
         "webdav_source", "webdav_target", "webdav_upload", "webdav_preview", "webdav_finish",

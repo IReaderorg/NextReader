@@ -17,7 +17,7 @@ abstract interface class SourceSessionControls {
 
 /// A platform may complete a site visit itself, or request an isolated
 /// native browsing route. Only the host can authorize a session return.
-enum SiteVisit { nativeBrowser, cancelled, completed }
+enum SiteVisit { nativeBrowser, cancelled, completed, chapterFetched }
 
 typedef SiteLabels = ({
   String back,
@@ -58,6 +58,12 @@ typedef BookSiteFetch = ({
   void Function(PublicBookPagePort port, PublicBookPage page) received,
 });
 
+typedef ChapterSiteFetch = ({
+  String label,
+  Future<WebViewChallengeSolution?> Function() open,
+  void Function(String text) received,
+});
+
 abstract interface class SourcePageSiteAccess {
   Future<SiteVisit> visitPage(
     Source source,
@@ -65,6 +71,7 @@ abstract interface class SourcePageSiteAccess {
     BookPageTarget? book,
     int? chapterIndex,
     BookSiteFetch? fetch,
+    ChapterSiteFetch? chapterFetch,
     required SiteLabels labels,
     required bool Function() current,
     required Stream<void> changes,

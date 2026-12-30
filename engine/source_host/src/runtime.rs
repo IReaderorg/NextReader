@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use wasmi::errors::LimiterError;
 use wasmi::{Caller, Config, Engine, Linker, Module, ResourceLimiter, Store};
 
+mod chapter;
 mod library_keys;
 mod playback;
 mod projection;
@@ -595,6 +596,7 @@ pub struct WasmSourceHost {
     schedule: Arc<http::Schedule>,
     source_id: Option<Arc<str>>,
     index_page: Option<snapshot::Page>,
+    chapter_page: Option<Arc<chapter::Capture>>,
     library_keys: bool,
     foreground_read: bool,
 }
@@ -622,6 +624,7 @@ impl WasmSourceHost {
             schedule: Arc::new(http::Schedule::default()),
             source_id: None,
             index_page: None,
+            chapter_page: None,
             library_keys: false,
             foreground_read: false,
         }
@@ -2201,6 +2204,15 @@ fn register_host_imports(
                         let req: HostHttpRequest =
                             serde_json::from_slice(&req_bytes).map_err(|_| INVALID_RESPONSE)?;
                         let state = caller.data_mut();
+                        if let Some(capture) = state.host.chapter_page.as_deref() {
+                            if projection.is_some()
+                                || !req.method.eq_ignore_ascii_case("GET")
+                                || req.body.as_deref().is_some_and(|s| !s.is_empty())
+                            {
+                                return Err("source.permission".into());
+                            }
+                            return capture.read(&req.url, &state.ctx.policy);
+                        }
                         // A v2 guest must use the scoped request envelope.
                         // Falling back to ABI 1 would expose legacy cookies,
                         // bypass write review and skip rate limits.
@@ -2303,6 +2315,9 @@ fn register_host_imports(
                         let state = caller.data_mut();
                         // A reviewed session may never read cached pages or cookies
                         // from the legacy browser, even if its contract was skipped.
+                        if let Some(capture) = state.host.chapter_page.as_deref() {
+                            return capture.read(&req.url, &state.ctx.policy);
+                        }
                         if state.http_contract()?.isolated_browser {
                             return Err("source.permission".into());
                         }
