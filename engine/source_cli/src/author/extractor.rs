@@ -135,6 +135,7 @@ fn modules(
         return Err(LIMIT.into());
     }
     out["moduleCount"] = rows.len().into();
+    let plan_stage = out["stage"].take();
     out["stage"] = "catalog".into();
     let host = replay::Sandbox::default().host;
     let mut remaining = 64 * 1024 * 1024;
@@ -175,7 +176,8 @@ fn modules(
         )?);
     }
     out["moduleIndex"] = Value::Null;
-    out["stage"] = "install".into();
+    // The caller still has to validate the selected route and origin grants.
+    out["stage"] = plan_stage;
     Ok((host, modules))
 }
 
@@ -317,6 +319,7 @@ fn select(
     let reference = plan["reference"].as_str().ok_or(INVALID)?;
     let (host, modules) = modules(catalog, id, path, &plan, out)?;
     let route = taps(&plan, &modules[1..])?;
+    out["stage"] = "install".into();
     let (selected, stage) = probe::extractor_path(reference, work, &route, |installer| {
         let installed = install(installer, &host, &modules)?;
         out["stage"] = if chain { "chain" } else { "selection" }.into();

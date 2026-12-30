@@ -420,6 +420,21 @@ fn chain_binds_the_catalog_reference_and_the_terminal_grant() {
 }
 
 #[test]
+fn invalid_route_is_reported_before_install_without_disclosing_the_choice() {
+    let f = Fixture::new("route-plan");
+    f.work(HOST);
+    let modules = [f.offline("end", film())];
+    for route in [
+        json!([{"module":1,"label":"Private label"}]),
+        json!([{"module":0},{"module":0,"label":"Private label"}]),
+    ] {
+        let report = f.invoke_path(HOST, &modules, Some("source.invalid"), true, Some(route));
+        assert_eq!(report["stage"], "plan");
+        assert!(report["moduleIndex"].is_null());
+    }
+}
+
+#[test]
 fn one_episode_exposes_a_menu_and_follows_only_the_named_mirror() {
     let f = Fixture::new("choices");
     f.work(HOST);
