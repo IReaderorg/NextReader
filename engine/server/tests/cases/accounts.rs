@@ -50,6 +50,8 @@ fn sync_settings_reject_stale_writes_and_keep_keys_out_of_views() {
 
 #[test]
 fn tracking_rpc_is_typed_and_does_not_expose_the_legacy_vault() {
+    use omnira_engine::api;
+
     let server = TestServer::start();
     let addr = server.addr();
     let raw = json!({"namespace":"omnira_tracking","key":"omnira.tracking.v1.aniList","value":"private-token"});
@@ -57,6 +59,20 @@ fn tracking_rpc_is_typed_and_does_not_expose_the_legacy_vault() {
         assert_eq!(rpc_err(addr, method, raw.clone()), "tracking.rejected");
     }
     assert_eq!(rpc(addr, "tracking_import", raw)["ok"], false);
+    // Only the native host can provision the test vault. Keep keys out of RPC.
+    #[cfg(not(windows))]
+    assert_eq!(
+        rpc_err(addr, "tracking_accounts", json!({})),
+        "tracking.storage"
+    );
+    let db = server
+        .data_dir()
+        .join("library.sqlite3")
+        .display()
+        .to_string();
+    api::device_vault_slot(db.clone()).expect("test vault slot");
+    let key = api::device_vault_create(db.clone()).expect("test vault key");
+    api::device_vault_unlock(db, key).expect("unlock test vault");
     let rows = rpc_ok(addr, "tracking_accounts", json!({"db":"ignored"}));
     assert_eq!(rows.as_array().expect("trackers").len(), 5);
     assert_eq!(rows[0]["tracker"], "aniList");
