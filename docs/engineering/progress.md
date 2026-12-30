@@ -1,5 +1,7 @@
 # Engineering progress and resume point
 
+The [v3 source catalog](source-compatibility.md#sdk-013) retained the published SDK 0.1.3, all IDs and grants. Local app `187fbc10` filters captions by the selected or inherited video edition while retaining shared tracks. Both regression cases failed before the fix. The 89 focused engine tests, Rust formatting, strict engine, CLI and host Clippy, and 28 contract checks passed. Recheck mixed-edition playback on the isolated client.
+
 **30 December · release integration.** Use the [handoff](../../RELEASE_HANDOFF.md#current-integration) for platform checks and [SDK 0.1.3 evidence](source-compatibility.md#sdk-013) for package versions. The six earlier CineStream failures were resolved in v13. All 153 native tests passed, and the CLI replayed 199 cases on each of the raw and optimized builds. The current Archive preset reached HTTP 206 for Big Buck Bunny and Pioneer One S1E1 after approved redirects. Player verification is separate.
 
 Local app commits `214798d0` and `0b0f6e2e` cover extractor validation and independent ABI 1 upgrade fixtures. The combined engine ran 1,640 automated tests. The optional suites ran separately, including the historical guest pairs. In five alternating debug runs against 500 synthetic books with 100 chapters each, refresh selection reduced 1,000 reads to four and serialized 77,180 bytes instead of 8,585,882. Median read time went from 1,346,907 to 12,085 µs. Measure real startup, navigation and frame times on hardware separately.
