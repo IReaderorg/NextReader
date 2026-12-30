@@ -95,13 +95,21 @@ jobs:
           cache: true
           cache-path: '${{ runner.temp }}/flutter-sdk'
           pub-cache-path: '${{ runner.temp }}/pub-cache'
-      - name: Format, analyze and test Flutter
+      - name: Format, analyze and test portable Flutter suites
         working-directory: app
+        env:
+          # The Rust bridge also opens the hook-built library by soname.
+          LD_LIBRARY_PATH: ${{ github.workspace }}/app/build/native_assets/linux
         run: |
           flutter pub get --enforce-lockfile
           dart format --output=none --set-exit-if-changed lib hook test integration_test
           flutter analyze --no-pub
-          flutter test --no-pub --concurrency=4 --reporter expanded
+          # The unfiltered Windows run below owns pixel-exact Windows goldens
+          # and the native player surface (no Linux WebView implementation).
+          mapfile -d '' suites < <(find test -name '*_test.dart' \
+            ! -path test/playground/visual_test.dart \
+            ! -path test/video/video_surface_test.dart -print0)
+          flutter test --no-pub --concurrency=4 --reporter expanded "${suites[@]}"
       - name: Build web preview
         working-directory: app
         run: flutter build web --debug --no-pub --no-wasm-dry-run
@@ -135,6 +143,12 @@ jobs:
             ${{ runner.temp }}/omnira-win-target
           key: win-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engine/rust-toolchain.toml', 'app/hook/build.dart', 'engine/Cargo.lock', 'engine/**/Cargo.toml') }}
           restore-keys: win-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engine/rust-toolchain.toml', 'app/hook/build.dart') }}-
+      - name: Run the complete Flutter suite including native video and visual baselines
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          flutter test --no-pub --concurrency=4 --reporter expanded
       - name: Test native library on Windows
         run: ./tool/dev.ps1 native
 
