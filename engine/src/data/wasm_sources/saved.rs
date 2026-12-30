@@ -10,6 +10,7 @@ use crate::data::sqlite::SqliteLibrary;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 pub mod shelf;
+pub mod visits;
 
 const DENIED: &str = "source.permission";
 const INVALID: &str = "source.invalid_response";
@@ -200,7 +201,10 @@ pub fn save(
         &description.title,
         &description.kind,
     )?;
-    if let Some(key) = &description.episode {
+    let adopted = visits::adopt_media(&tx, id, &selection.source_id, url)?;
+    if adopted.is_none()
+        && let Some(key) = &description.episode
+    {
         // Saving a title is not a playback visit. A zero timestamp exposes
         // its exact existing position without restoring cleared recents.
         tx.execute(
@@ -217,7 +221,7 @@ pub fn save(
         book_url: url.to_owned(),
         title: description.title,
         kind: description.kind,
-        position_revision: 0,
+        position_revision: adopted.unwrap_or(0),
     })
 }
 

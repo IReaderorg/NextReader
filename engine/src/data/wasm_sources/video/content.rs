@@ -337,6 +337,45 @@ fn direct_caption_scope_uses_reviewed_origins_without_lending_them_to_an_extract
 }
 
 #[test]
+fn mixed_editions_keep_shared_captions_and_reindex_downloads_for_the_selected_video() {
+    let source = NetworkPolicy::strict(vec!["https://media.test".into()]);
+    let segment: Segment = serde_json::from_value(serde_json::json!({
+        "key":"main","kind":"video","tracks":[
+            {"key":"a","kind":"video","label":"HD","edition":"sub","url":"https://media.test/a.mp4","download":true},
+            {"key":"b","kind":"video","label":"HD","edition":"dub","url":"https://media.test/b.mp4","download":true},
+            {"key":"c","kind":"video","label":"HD","url":"https://media.test/c.mp4","download":true},
+            {"key":"sub","kind":"subtitle","label":"English","language":"en","edition":"sub","url":"https://media.test/sub.vtt","download":true},
+            {"key":"common","kind":"subtitle","label":"French","language":"fr","url":"https://media.test/shared.vtt"},
+            {"key":"dub","kind":"subtitle","label":"English","language":"en","edition":"dub","url":"https://media.test/dub.vtt","download":true}
+        ]
+    })).expect("mixed segment");
+    let select = |index: usize| {
+        let video = &segment.tracks[index];
+        playable(
+            video.key.clone(),
+            &segment,
+            video,
+            None,
+            None,
+            CaptionScope::Source(&source),
+        )
+        .expect("playable")
+    };
+    let sub = select(0);
+    assert_eq!(sub.quality.subtitles, ["en", "fr"]);
+    assert_eq!(sub.quality.subtitle_downloads, [0]);
+    assert_eq!(sub.choice.subtitles[0].url, "https://media.test/sub.vtt");
+    let dub = select(1);
+    assert_eq!(dub.quality.subtitles, ["fr", "en"]);
+    assert_eq!(dub.quality.subtitle_downloads, [1]);
+    assert_eq!(dub.choice.subtitles[1].url, "https://media.test/dub.vtt");
+    assert_eq!(dub.captions.len(), 2);
+    let untagged = select(2);
+    assert_eq!(untagged.quality.subtitles, ["fr"]);
+    assert!(untagged.quality.subtitle_downloads.is_empty());
+}
+
+#[test]
 fn caption_variants_have_safe_display_titles_and_stable_languages_and_indices() {
     let video = Track {
         key: "hd".into(),
@@ -412,6 +451,8 @@ type Picked = (Selected, Option<Grant>);
 /// The original work owns progress and any separately declared subtitle
 /// tracks, including when a different provider resolves the video bytes.
 pub(super) struct Episode {
+    pub work_title: String,
+    pub work_kind: String,
     pub subtitle_handles: Vec<String>,
     pub progress: String,
     pub part_key: String,
@@ -853,6 +894,8 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                 return Err(INVALID.into());
                             }
                             progress = Some(Episode {
+                                work_title: work.title.clone(),
+                                work_kind: work.kind.clone(),
                                 subtitle_handles: super::super::attachments::subtitle_handles(part),
                                 progress: super::position_key(
                                     &grant.source_id,
@@ -1282,10 +1325,11 @@ fn fixture_module(
 #[test]
 fn explicit_save_keeps_the_exact_unsaved_film_position_without_a_new_visit() {
     use crate::data::{
-        sqlite::evict_path,
+        sqlite::{SqliteLibrary, evict_path},
         video_playback::{self, progress},
-        wasm_sources::{WasmSourceSelection, identity, saved},
+        wasm_sources::{WasmSourceSelection, identity, saved, saved::visits::history},
     };
+    use crate::domain::activity::ActivityRepository;
     use crate::domain::video::VideoPosition;
     let (root, _reset) = offline_profile();
     let dir = root.path().to_str().expect("UTF-8 source profile");
@@ -1342,6 +1386,26 @@ fn explicit_save_keeps_the_exact_unsaved_film_position_without_a_new_visit() {
         .expect("save progress before adding to library");
     video_playback::close(&ticket).expect("close initial playback");
     evict_path(db);
+    let preview = history::page(db, "", None, 1, true).expect("read the unsaved watch history");
+    assert_eq!(preview.items.len(), 1);
+    let visit = &preview.items[0];
+    assert_eq!(visit.title, "Edition");
+    assert_eq!(visit.progress, Some(0.375));
+    let keys = ["replacement".into(), "episode".into()];
+    let target = history::target(db, dir, &selection, &visit.token, &keys)
+        .expect("locate the exact episode");
+    assert_eq!(target.book_url, book);
+    assert!(target.video && target.saved_id.is_none());
+    assert_eq!(target.episode_index, Some(1));
+    let duplicate = ["episode".into(), "episode".into()];
+    assert!(
+        history::target(db, dir, &selection, &visit.token, &duplicate)
+            .expect("resolve the film without guessing a duplicate episode")
+            .episode_index
+            .is_none()
+    );
+    let second = WasmSourceSelection::from(&other);
+    assert!(history::target(db, dir, &second, &visit.token, &[]).is_err());
     let review = saved::review(db, dir, &selection, &book)
         .expect("review the first film")
         .expect("film can be saved");
@@ -1353,9 +1417,13 @@ fn explicit_save_keeps_the_exact_unsaved_film_position_without_a_new_visit() {
             .items
             .is_empty()
     );
+    SqliteLibrary::open(db)
+        .expect("open the existing library")
+        .clear_history(None)
+        .expect("clear the watch history");
+    assert!(history::target(db, dir, &selection, &visit.token, &[]).is_err());
     let first =
         saved::save(db, dir, &selection, &book, &review, true).expect("save the reviewed film");
-    let second = WasmSourceSelection::from(&other);
     let review = saved::review(db, dir, &second, &book)
         .expect("review the other provider")
         .expect("second film can be saved");
@@ -1457,6 +1525,18 @@ fn short_movie_records_a_visit_without_a_resume_and_reopens_a_later_checkpoint()
     let history = saved::shelf::page(db, "history", "", None, 1).expect("load film visits");
     assert_eq!(history.items[0].media.id, id);
     assert!(!history.has_more);
+    let visits = &saved::visits::history::page(db, "", None, 1, true)
+        .expect("read saved playback from History")
+        .items;
+    let token = &visits[0].token;
+    let locate = |keys: &[String]| {
+        saved::visits::history::target(db, dir, &selection, token, keys)
+            .expect("resolve saved playback from the reviewed episode list")
+            .episode_index
+    };
+    assert_eq!(locate(&["other".into(), "episode".into()]), Some(1));
+    assert_eq!(locate(&["episode".into(), "episode".into()]), None);
+    assert_eq!(locate(&["other".into()]), None);
     assert!(
         saved::shelf::page(db, "movies", "", None, 1)
             .expect("inspect the completed shelf")
@@ -1838,6 +1918,55 @@ fn an_audio_choice_after_a_video_only_extractor_page_stays_selectable() {
         .expect("selected audio");
     assert_eq!(selected.quality.id, audio.id);
     assert!(!selected.quality.download_allowed);
+}
+
+#[test]
+fn forwarded_edition_scopes_both_preview_and_playback_unless_the_video_specifies_its_own() {
+    let track = Track {
+        kind: "video".into(),
+        label: "Server".into(),
+        edition: Some("dub".into()),
+        deferred_key: Some("extract/test.fixture.video/a".into()),
+        ..Default::default()
+    };
+    let entry = describe("a".repeat(64), &[], &track, None, None).expect("server");
+    let segment = Segment::default();
+    let original = || OriginalTrack {
+        rights: &entry,
+        segment: &segment,
+        guide: None,
+        service: None,
+        forwarded: true,
+    };
+    let page = |_, _: Option<String>| {
+        Ok(serde_json::from_value(serde_json::json!({
+            "kind":"content","version":1,
+            "work":{"key":"opaque","kind":"anime","title":"Show","parts":[{
+                "key":"selection","kind":"episode","title":"Episode","segments":[{
+                    "key":"main","kind":"video","tracks":[
+                        {"key":"a","kind":"video","label":"HD","url":"https://media.test/a.mp4"},
+                        {"key":"b","kind":"video","label":"HD","edition":"sub","url":"https://media.test/b.mp4"},
+                        {"key":"dub","kind":"subtitle","label":"French","language":"fr","edition":"dub","url":"https://media.test/dub.vtt"},
+                        {"key":"sub","kind":"subtitle","label":"English","language":"en","edition":"sub","url":"https://media.test/sub.vtt"}
+                    ]
+                }]
+            }]}
+        })).expect("mixed page"))
+    };
+    let mut out = VideoQualityPage::default();
+    let first = extract_choice("r", original(), &entry.id, Some((0, &mut out)), page)
+        .expect("preview")
+        .expect("first video");
+    assert_eq!(out.choices.len(), 2);
+    assert_eq!(out.choices[0].subtitles, ["fr"]);
+    assert_eq!(out.choices[1].subtitles, ["en"]);
+    assert_eq!(first.choice.subtitles.len(), 1);
+    assert_eq!(first.choice.subtitles[0].url, "https://media.test/dub.vtt");
+    let second = extract_choice("r", original(), &out.choices[1].id, None, page)
+        .expect("resolve")
+        .expect("second video");
+    assert_eq!(second.choice.subtitles.len(), 1);
+    assert_eq!(second.choice.subtitles[0].url, "https://media.test/sub.vtt");
 }
 
 #[test]

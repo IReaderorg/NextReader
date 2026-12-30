@@ -794,6 +794,11 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::delete_category(db(), u32_of(params, "category")?)?)
         }
+        "restore_backup_status" => encode(api::restore_backup_status(
+            db(),
+            string(params, "operationId")?,
+            bool_of(params, "cancel")?,
+        )?),
         "restore_backup" => {
             let path = string(params, "path")?;
             let apply = bool_of(params, "apply")?;
@@ -1951,6 +1956,31 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             string(params, "search")?,
             opt_u32(params, "before")?,
             u32_of(params, "limit")?,
+        )?),
+        "wasm_media_visits" => encode(api::wasm_media_visits(
+            db(),
+            string(params, "search")?,
+            opt_string(params, "before")?,
+            u32_of(params, "limit")?,
+            bool_of(params, "latest")?,
+        )?),
+        "wasm_media_visit_target" => encode(api::wasm_media_visit_target(
+            db(),
+            dir(),
+            typed(params, "selection")?,
+            string(params, "token")?,
+            typed(params, "episodeKeys")?,
+        )?),
+        "wasm_media_visit_remove" => encode(api::wasm_media_visit_remove(
+            db(),
+            string(params, "token")?,
+            bool_of(params, "consent")?,
+        )?),
+        "wasm_illustrated_visit" => encode(api::wasm_illustrated_visit(
+            db(),
+            dir(),
+            typed(params, "selection")?,
+            typed(params, "request")?,
         )?),
         "wasm_saved_media_cache_artwork" => encode(api::wasm_saved_media_cache_artwork(
             db(),
@@ -3316,6 +3346,13 @@ fn retry_with_challenge(
             return Err("source.verification".into());
         }
         let labels = review.and_then(|review| review.labels.clone());
+        let rendered = review.is_some_and(|review| {
+            review
+                .receipt
+                .borrow()
+                .as_deref()
+                .is_some_and(|key| key.starts_with("read1."))
+        });
         let session = review.and_then(|review| {
             let binding = review.receipt.borrow();
             let key = binding.as_deref()?;
@@ -3335,6 +3372,9 @@ fn retry_with_challenge(
                 api.as_deref(),
             )?
         } else {
+            if review.is_some() && !rendered {
+                return Err("source.conflict".into());
+            }
             solver
                 .solve_scoped_labeled(request.clone(), cancelled.clone(), labels)?
                 .ok_or("source.cancelled")?
@@ -3343,15 +3383,15 @@ fn retry_with_challenge(
         store(&request, solved)?;
         active()?;
         result = run();
-        if let Some(api) = session {
+        if rendered || session.is_some() {
             active()?;
-            // A landing page or a cookie is not proof that the API accepted
-            // the session. Replay the same operation once without reopening.
+            // An accepted document or session permits a single replay of the
+            // same command. A second interruption must not reopen the browser.
             if result
                 .as_ref()
                 .is_err_and(|err| parse_challenge(err).is_some())
             {
-                return Err(if api.is_some() {
+                return Err(if rendered || session.flatten().is_some() {
                     "source.verification"
                 } else {
                     "source.authentication"

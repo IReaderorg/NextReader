@@ -131,6 +131,41 @@ fn fixture(headers: Value) -> Value {
 }
 
 #[test]
+fn origin_date_is_a_bounded_response_only_clock_for_scheduled_content() {
+    let date = "Mon, 01 Jan 2024 00:00:00 GMT";
+    let offline = Offline::default();
+    let reply = response(&fixture(json!({"date":date}))).expect("synthetic server clock");
+    offline.0.lock().expect("state").replies.push_back(reply);
+    let access = NetworkPolicy::strict(vec!["https://catalog.example.test".into()]);
+    let mut jar = CookieJar::new();
+    let page = HttpBroker::new(&offline, &access, &mut jar)
+        .execute(&HostHttpRequest::get(URL.to_owned()))
+        .expect("authorized catalog");
+    assert_eq!(page.headers.get("date").map(String::as_str), Some(date));
+    let state = offline.0.lock().expect("state");
+    assert!(!state.mismatch && state.unused() == 0);
+    assert!(
+        !serde_json::to_string(&state.trace)
+            .expect("trace")
+            .contains(date)
+    );
+    for bad in [
+        "Mon, 31 Feb 2024 00:00:00 GMT",
+        "Mon, 01 Jan 2024 00:00:00 PST",
+        "Mon, 01 Jan 2024 00:00:00 GMT\r\n",
+        "token=synthetic",
+    ] {
+        assert_eq!(
+            response(&fixture(json!({"date":bad}))).err(),
+            Some(RESPONSE)
+        );
+    }
+    let mut data = fixture(json!({}));
+    data["expectRequest"] = json!({"headers":{"date":date}});
+    assert_eq!(response(&data).err(), Some(RESPONSE));
+}
+
+#[test]
 fn redirect_validation_preserves_the_reply_url_and_literal_location() {
     let page = "https://catalog.example.test/e/search/index.php";
     let redirect = |location: &str| {

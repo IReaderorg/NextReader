@@ -7,6 +7,7 @@ import 'package:omnira/design/mira.dart';
 import 'package:omnira/features/downloads/data/download_errors.dart';
 import 'package:omnira/features/downloads/domain/downloads.dart';
 import 'package:omnira/features/downloads/domain/source_library.dart';
+import 'package:omnira/features/downloads/presentation/download_delay.dart';
 import 'package:omnira/features/downloads/download_services.dart';
 import 'package:omnira/features/downloads/presentation/downloads_page.dart';
 import 'package:omnira/features/library/domain/library.dart';
@@ -64,6 +65,79 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('downloaded books reopen after the completed queue disappears', (
+    tester,
+  ) async {
+    final settings = ReadingPreferences(null);
+    addTearDown(settings.dispose);
+    final opened = <int>[];
+    store.response = const DownloadSnapshot(revision: 2);
+    for (var open = 0; open < 2; open++) {
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: settings,
+          child: DownloadScope(
+            downloads: service,
+            onOpenBook: (_, row) async => opened.add(row.id),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              localizationsDelegates: AppStrings.delegates,
+              supportedLocales: AppStrings.supportedLocales,
+              home: const DownloadsPage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final strings = tester.element(find.byType(DownloadsPage)).l10n;
+      expect(find.text(book.title), findsNothing);
+      await tester.tap(find.text(strings.downloaded));
+      await tester.pumpAndSettle();
+      expect(find.text(book.title), findsOneWidget);
+      expect(find.text(strings.bookOfflineStatus(3, 3)), findsOneWidget);
+      await tester.tap(find.text(book.title));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(strings.downloadQueue));
+      await tester.pumpAndSettle();
+      expect(find.text(book.title), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+    expect(opened, [book.id, book.id]);
+    expect(store.actions, isEmpty);
+    expect(store.starts, 0);
+  });
+
+  testWidgets('legacy pacing is unchanged until a valid delay is saved', (
+    tester,
+  ) async {
+    final pacing = _Pacing();
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppStrings.delegates,
+        supportedLocales: AppStrings.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDownloadDelay(context, pacing),
+              child: Text(context.l10n.tuningDownloadDelay),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(TextButton));
+    await tester.pumpAndSettle();
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    expect(slider.min, 500);
+    expect(slider.max, 10000);
+    expect(slider.value, 500);
+    expect(pacing.saved, isNull);
+    final s = tester.element(find.byType(Slider)).l10n;
+    await tester.tap(find.text(s.save));
+    await tester.pumpAndSettle();
+    expect(pacing.saved, (250, 500));
+  });
 
   testWidgets(
     'RTL rows follow the last measured rate without rebuilding titles',
@@ -523,6 +597,19 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+class _Pacing implements DownloadPacing {
+  (int, int)? saved;
+  @override
+  Future<int> delay() async => 250;
+  @override
+  Future<void> setDelay({
+    required int expected,
+    required int milliseconds,
+  }) async {
+    saved = (expected, milliseconds);
+  }
 }
 
 class _QueueLibrary extends PreviewLibrary {

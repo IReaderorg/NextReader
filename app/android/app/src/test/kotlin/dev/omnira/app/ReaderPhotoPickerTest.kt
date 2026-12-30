@@ -275,6 +275,19 @@ class ReaderPhotoPickerTest {
         assertEquals(null to null, replies.last())
     }
 
+    @Test fun onlyTheMatchingForegroundRestoreCanStopTheRead() {
+        val id = "ab".repeat(16)
+        picker.pickBackup(id) { file, error -> replies.add(file to error) }
+        picker.read({}, { folder.newFile("input.backup") }) { error("Stopped before provider open") }
+        picker.cancelBackup("cd".repeat(16))
+        assertTrue(replies.isEmpty())
+        picker.cancelBackup(id)
+        worker.drain()
+        main.drain()
+        assertEquals(null to null, replies.single())
+        assertTrue(folder.root.listFiles()!!.isEmpty())
+    }
+
     @Test fun backupOverflowStopsAtOneExtraByteAndRemovesThePartialSnapshot() {
         val maximum = 128 * 1024 * 1024
         var consumed = 0

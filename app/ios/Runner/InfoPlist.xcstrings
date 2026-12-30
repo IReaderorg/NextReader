@@ -1,0 +1,64 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omnira connects to devices you choose on your local network to transfer books or play media."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omnira se conecta a los dispositivos que elijas en tu red local para transferir libros o reproducir contenido multimedia."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتصل Omnira بالأجهزة التي تختارها على شبكتك المحلية لنقل الكتب أو تشغيل الوسائط."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omnira برای انتقال کتاب یا پخش رسانه به دستگاه‌هایی که در شبکهٔ محلی انتخاب می‌کنید متصل می‌شود."
+          }
+        }
+      }
+    },
+    "NSFaceIDUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Face ID to unlock your Omnira library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa Face ID para desbloquear tu biblioteca de Omnira."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استخدم Face ID لفتح مكتبتك في Omnira."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "برای باز کردن قفل کتابخانهٔ Omnira از Face ID استفاده کنید."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

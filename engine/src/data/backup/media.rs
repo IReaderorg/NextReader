@@ -15,6 +15,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 
+#[cfg(test)]
+mod tests;
+
 const MAX_POSITIONS: usize = 65_536;
 const MAX_OWNERS: usize = MAX_BOOKS + saved::MAX_SAVED;
 
@@ -85,6 +88,35 @@ struct Work {
     positions: Vec<IllustratedPosition>,
 }
 
+impl Work {
+    // Only the reader's explicit Save action may adopt private checkpoints.
+    // A cleared visit still owns its position through the digest. Linked
+    // books restore normally unless an illustrated resume covers the same
+    // chapter. In that case defer its page ledger while keeping the book.
+    fn conflicts(&self, conn: &Connection) -> Result<bool, String> {
+        if let Some(title) = &self.title {
+            conn.prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM media_visits WHERE work_key=?1)
+                     OR EXISTS(SELECT 1 FROM media_visits
+                               WHERE source_id=?2 AND book_url=?3 AND episode IS NOT NULL)",
+            )
+            .map_err(db_error)?
+            .query_row(params![&self.key[..], title.source, title.url], |r| {
+                r.get(0)
+            })
+            .map_err(db_error)
+        } else {
+            let resume = self.positions.first().ok_or(INVALID)?;
+            conn.prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM media_visits WHERE work_key=?1 AND chapter_key=?2)",
+            )
+            .map_err(db_error)?
+            .query_row(params![&self.key[..], resume.chapter_key], |r| r.get(0))
+            .map_err(db_error)
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Archive {
     works: Vec<Work>,
@@ -98,6 +130,13 @@ impl Archive {
     }
 
     pub(super) fn bind(&self, conn: &Connection, guard: &mut Guard) -> Result<(), String> {
+        if self.present() && table_exists(conn, "media_visits").map_err(db_error)? {
+            for work in &self.works {
+                if work.conflicts(conn)? {
+                    guard.media_conflict(&work.key, work.title.is_some())?;
+                }
+            }
+        }
         if self.works.iter().any(|w| w.title.is_some()) {
             guard.scan(
                 conn,
@@ -336,6 +375,7 @@ impl Archive {
         if !self.present() {
             return Ok(());
         }
+        let has_visits = table_exists(conn, "media_visits").map_err(db_error)?;
         let has_media = table_exists(conn, "saved_media").map_err(db_error)?;
         let has_links = table_exists(conn, "linked_books").map_err(db_error)?;
         let has_marks = table_exists(conn, "illustrated_positions").map_err(db_error)?;
@@ -351,6 +391,10 @@ impl Archive {
         };
         let (mut titles, mut kept, mut resumes, mut marks) = (0, 0, 0, 0);
         for work in self.works {
+            if has_visits && work.conflicts(conn)? {
+                kept += 1;
+                continue;
+            }
             let (ledger, id) = if let Some(title) = work.title {
                 let current = if has_media {
                     saved_title(conn, &title)?

@@ -159,7 +159,7 @@ pub fn delay(db: &str) -> Result<u32, String> {
 }
 
 pub fn set_delay(db: &str, expected: u32, milliseconds: u32) -> Result<(), String> {
-    if milliseconds > 10_000 {
+    if !(500..=10_000).contains(&milliseconds) {
         return Err("downloads.invalid".into());
     }
     coordinated_edit(db, || {

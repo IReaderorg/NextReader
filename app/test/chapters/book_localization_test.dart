@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/features/library/presentation/book_header.dart';
 import 'package:omnira/features/library/presentation/chapter_actions/chapter_options.dart';
 import 'package:omnira/l10n/app_strings.dart';
 
@@ -173,9 +174,14 @@ void main() {
     expect(find.text('Sin seguimiento'), findsOneWidget);
     expect(find.byTooltip('Seguimiento'), findsOneWidget);
     expect(find.byTooltip('Añadir a favoritos'), findsOneWidget);
+    const remove = 'Quitar de la biblioteca';
+    expect(
+      find.widgetWithText(RemoveFromLibraryButton, remove),
+      findsOneWidget,
+    );
     await press(tester, find.byTooltip('Acciones del libro'));
     expect(find.text('Buscar en el libro'), findsOneWidget);
-    await press(tester, find.text('Quitar de la biblioteca'));
+    await press(tester, find.widgetWithText(ListTile, remove));
     expect(find.text('¿Quitar de la biblioteca?'), findsOneWidget);
     expect(find.textContaining('«Northwind Log»'), findsOneWidget);
     await press(tester, find.text('Cancelar'));

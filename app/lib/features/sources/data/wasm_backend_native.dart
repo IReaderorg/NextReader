@@ -26,6 +26,7 @@ import '../domain/source_video.dart';
 import '../domain/wasm_backend.dart';
 import '../domain/webview_handoff.dart';
 import 'challenge_bridge.dart';
+import 'engine_book_page.dart';
 import 'chapter_preview.dart';
 import 'source_selection.dart';
 import 'source_errors.dart';
@@ -62,6 +63,7 @@ final class NativeWasmBackend
         SourceRequestControls,
         SourceSiteAccess,
         SourceBookSiteAccess,
+        SourcePageSiteAccess,
         SourcePreferenceStore,
         SourceRollback,
         SourceRollbackSet,
@@ -373,9 +375,31 @@ final class NativeWasmBackend
     required SiteLabels labels,
     required bool Function() current,
     required Stream<void> changes,
+  }) => visitPage(
+    source,
+    target.bookUrl,
+    book: target,
+    labels: labels,
+    current: current,
+    changes: changes,
+  );
+
+  @override
+  Future<SiteVisit> visitPage(
+    Source source,
+    Uri url, {
+    BookPageTarget? book,
+    int? chapterIndex,
+    BookSiteFetch? fetch,
+    required SiteLabels labels,
+    required bool Function() current,
+    required Stream<void> changes,
   }) async {
-    final url = target.bookUrl;
-    if (source.id != target.sourceId ||
+    if ((book != null &&
+            (source.id != book.sourceId ||
+                chapterIndex == null && url != book.bookUrl)) ||
+        (chapterIndex != null && (book == null || chapterIndex < 0)) ||
+        (fetch != null && (book == null || chapterIndex != null)) ||
         url.scheme != 'https' ||
         url.host.isEmpty ||
         url.userInfo.isNotEmpty ||
@@ -396,37 +420,29 @@ final class NativeWasmBackend
     try {
       await _confirmBrowserOwner(source);
       if (!active()) return SiteVisit.cancelled;
-      if (kIsWeb) {
-        final reply = await visitServerSite(
-          wasmSelection(source),
-          url,
-          recoverSession: false,
-          book: target,
-          labels: labels,
-          current: active,
-          changes: changes,
-        );
-        return active() && reply == 'continued'
-            ? SiteVisit.completed
-            : SiteVisit.cancelled;
-      }
-      final links = await api.refreshTargets(
-        db: await EngineDatabase().path,
-        bookIds: [target.bookId],
+      final reply = await visitServerSite(
+        wasmSelection(source),
+        url,
+        recoverSession: false,
+        directory: kIsWeb ? null : await _dir(),
+        book: book,
+        page: book == null || chapterIndex != null ? url : null,
+        chapterIndex: chapterIndex,
+        fetchLabel: fetch?.label,
+        open: fetch?.open,
+        received: fetch == null
+            ? null
+            : (result) => fetch.received(
+                EngineBookPage(plain: true),
+                EngineBookPage.project(result),
+              ),
+        labels: labels,
+        current: active,
+        changes: changes,
       );
-      if (!active()) return SiteVisit.cancelled;
-      if (links.length != 1 ||
-          links.single.bookId != target.bookId ||
-          links.single.revision != target.revision ||
-          links.single.sourceId != target.sourceId ||
-          links.single.bookUrl != url.toString()) {
-        throw const SourceFailure(
-          SourceIssue.changed,
-          operation: SourceOperation.verify,
-        );
-      }
-      await _confirmBrowserOwner(source);
-      return active() ? SiteVisit.nativeBrowser : SiteVisit.cancelled;
+      if (!active() || reply == 'closed') return SiteVisit.cancelled;
+      if (!kIsWeb && reply == 'native') return SiteVisit.nativeBrowser;
+      return reply == 'continued' ? SiteVisit.completed : SiteVisit.cancelled;
     } catch (error, stack) {
       _fail(SourceOperation.verify, error, stack);
     }
@@ -528,6 +544,7 @@ final class NativeWasmBackend
 
     final seen = <String>{};
     var usedSession = false;
+    var resumedRead = false;
     while (true) {
       requireCurrent();
       try {
@@ -549,7 +566,10 @@ final class NativeWasmBackend
           if (!translate) rethrow;
           _fail(operation, error, stack);
         }
-        if (usedSession || seen.length >= 3 || !seen.add(request.url)) {
+        if (usedSession ||
+            resumedRead ||
+            seen.length >= 3 ||
+            !seen.add(request.url)) {
           throw SourceFailure(
             usedSession ? SourceIssue.authentication : SourceIssue.verification,
             operation: SourceOperation.verify,
@@ -563,6 +583,7 @@ final class NativeWasmBackend
             cancelled: stale,
             whilePresented: whilePresented,
           );
+          resumedRead = request.readScope != null;
           await confirmSelection();
         } catch (failure, trace) {
           requireCurrent();
@@ -626,8 +647,14 @@ final class NativeWasmBackend
           operation: SourceOperation.verify,
         );
       }
-      if (prompt.sessionOnly &&
-          (solution.html.isNotEmpty || solution.cookies.isEmpty)) {
+      // Mobile and Rust both check the complete normalized URL before
+      // accepting a document. Never turn an isolated fetch into a sign-in.
+      if (prompt.renderedRead &&
+              (solution.cookies.isNotEmpty ||
+                  solution.html.trim().isEmpty ||
+                  solution.html.length > 2 * 1024 * 1024) ||
+          prompt.sessionOnly &&
+              (solution.html.isNotEmpty || solution.cookies.isEmpty)) {
         throw const SourceFailure(
           SourceIssue.verification,
           operation: SourceOperation.verify,
@@ -1320,6 +1347,7 @@ final class NativeWasmBackend
     Source source,
     Uri book, {
     int? bookId,
+    String? bookTitle,
   }) async {
     try {
       final dir = await _dir();
@@ -1333,7 +1361,17 @@ final class NativeWasmBackend
         bookUrl: url,
         bookId: bookId,
       );
-      if (owner == null) return null;
+      if (owner == null) {
+        if (bookId != null || bookTitle == null || source.adult) return null;
+        return await _illustratedVisit(
+          db,
+          dir,
+          selection,
+          url,
+          bookTitle,
+          null,
+        );
+      }
       final state = owner.progress;
       if (bookId != null && (owner.media || bookId != state.bookId)) {
         throw const SourceFailure(SourceIssue.staleModule);
@@ -1351,6 +1389,77 @@ final class NativeWasmBackend
     }
   }
 
+  /// Read without creating an owner. The first rendered page obtains its
+  /// own visit ID, distinct from both saved media and ordinary book IDs.
+  Future<IllustratedProgress?> _illustratedVisit(
+    String db,
+    String dir,
+    wire.WasmSourceSelection selection,
+    String url,
+    String title,
+    String? chapterUrl,
+  ) async {
+    final session = _accessGeneration;
+    Future<wire.IllustratedProgress?> visit(wire.IllustratedEdit? edit) async {
+      _savedSession(session);
+      final result = await api.wasmIllustratedVisit(
+        db: db,
+        dir: dir,
+        selection: selection,
+        request: wire.WasmIllustratedVisit(
+          bookUrl: url,
+          bookTitle: title,
+          chapterUrl: chapterUrl,
+          recording: true,
+          edit: edit,
+        ),
+      );
+      _savedSession(session);
+      return result;
+    }
+
+    final state = await visit(null);
+    if (state == null) return null;
+    var id = state.bookId;
+    final resume = state.resume;
+    return IllustratedProgress(
+      visitOnly: true,
+      revision: state.revision,
+      resume: resume == null ? null : _position(resume),
+      bookmarks: const [],
+      save: (revision, change, chapter, pageId, offset) async {
+        try {
+          final next = await visit(
+            wire.IllustratedEdit(
+              bookId: id,
+              revision: revision,
+              chapterKey: chapter,
+              pageId: pageId,
+              offset: offset,
+              action: change.name,
+            ),
+          );
+          if (next == null ||
+              next.bookId == 0 ||
+              (id != 0 && id != next.bookId)) {
+            throw const SourceFailure(SourceIssue.staleModule);
+          }
+          id = next.bookId;
+          return next.revision;
+        } catch (error, stack) {
+          _fail(SourceOperation.read, error, stack);
+        }
+      },
+    );
+  }
+
+  IllustratedPosition _position(wire.IllustratedPosition row) => (
+    chapterKey: row.chapterKey,
+    pageKey: row.pageKey,
+    page: row.page,
+    offset: row.offset,
+  );
+
   IllustratedProgress _illustratedPositions(
     wire.IllustratedProgress state,
     String db,
@@ -1360,16 +1469,10 @@ final class NativeWasmBackend
     required bool media,
     bool linked = false,
   }) {
-    IllustratedPosition position(wire.IllustratedPosition row) => (
-      chapterKey: row.chapterKey,
-      pageKey: row.pageKey,
-      page: row.page,
-      offset: row.offset,
-    );
     return IllustratedProgress(
       revision: state.revision,
-      resume: state.resume == null ? null : position(state.resume!),
-      bookmarks: state.bookmarks.map(position).toList(growable: false),
+      resume: state.resume == null ? null : _position(state.resume!),
+      bookmarks: state.bookmarks.map(_position).toList(growable: false),
       confirm: !linked
           ? null
           : (revision, chapter, pageId) async {
@@ -1421,6 +1524,7 @@ final class NativeWasmBackend
     Source source,
     Uri book,
     RemoteChapter chapter, {
+    String? bookTitle,
     required IllustratedLink? link,
     required List<String> approvedOrigins,
     required bool adultConsent,
@@ -1457,23 +1561,50 @@ final class NativeWasmBackend
       if ((result.cached && (privateReading || approvedOrigins.isNotEmpty)) ||
           (plan != null && result.cached != approvedOrigins.isEmpty) ||
           (progress != null &&
-              (progress.bookId != link?.bookId || privateReading))) {
+              (privateReading ||
+                  progress.bookId <= 0 ||
+                  (link == null
+                      ? adultConsent
+                      : progress.bookId != link.bookId)))) {
         if (plan != null) await closeIllustratedPlan(source, book, plan);
         throw const SourceFailure(SourceIssue.invalidResponse);
+      }
+      IllustratedProgress? visit;
+      if (plan != null &&
+          progress == null &&
+          link == null &&
+          !privateReading &&
+          !adultConsent &&
+          !source.adult &&
+          bookTitle != null) {
+        try {
+          active();
+          visit = await _illustratedVisit(
+            db,
+            dir,
+            selection,
+            url,
+            bookTitle,
+            chapter.url.toString(),
+          );
+        } catch (_) {
+          // A history lookup must never strand a valid reading plan. The
+          // request owner still discards it if the selection was cancelled.
+        }
       }
       return (
         plan: plan,
         cached: result.cached,
         progress: progress == null
-            ? null
+            ? visit
             : _illustratedPositions(
                 progress,
                 db,
                 dir,
                 selection,
                 url,
-                media: false,
-                linked: true,
+                media: link == null,
+                linked: link != null,
               ),
       );
     },

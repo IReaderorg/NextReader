@@ -1,7 +1,10 @@
 package dev.omnira.app.storage
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
@@ -104,8 +107,31 @@ internal class DownloadPlugin(
     private val prompts = NotificationPrompts(requestPermission) { DownloadNotifications(context).allowed() }
     private var closed = false
     private var activitySession = 0L
+    private val operationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (closed || intent.action != OperationNotificationSpec.COMMAND) return
+            if (intent.data?.schemeSpecificPart == "queueChanged") {
+                channel.invokeMethod("onDownloadQueueChanged", null)
+                return
+            }
+            val tap = OperationNotificationSpec.tap(intent) ?: return
+            channel.invokeMethod(
+                "onOperationAction",
+                mapOf("id" to tap.id, "controlId" to tap.token, "action" to tap.command),
+            )
+        }
+    }
 
     init {
+        // Only this live Flutter engine can own these transient controls.
+        // Restartable scheduled jobs have a separate, durable receiver.
+        ContextCompat.registerReceiver(
+            context, operationReceiver,
+            IntentFilter(OperationNotificationSpec.COMMAND).apply {
+                addDataScheme(OperationNotificationSpec.SCHEME)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         channel.setMethodCallHandler { call, result ->
             val session = activitySession
             val editor = call.arguments as? Map<*, *>
@@ -125,6 +151,8 @@ internal class DownloadPlugin(
                             total = (payload["total"] as? Number)?.toInt() ?: 0,
                             indeterminate = payload["indeterminate"] as? Boolean ?: true,
                             notifyOnFinish = payload["notifyOnFinish"] as? Boolean ?: true,
+                            controlId = payload["controlId"] as? String,
+                            actions = payload["actions"] as? Map<*, *>,
                         )
                         result.success(shown)
                     }
@@ -170,6 +198,10 @@ internal class DownloadPlugin(
                     when (call.method) {
                         "supportsDownloadScheduling" -> NativeDownloads.available
                         "downloadNotificationsAllowed" -> DownloadNotifications(context).allowed()
+                        "workerNotificationLabels" -> {
+                            ScheduledProgress.localize(context, requireNotNull(editor))
+                            true
+                        }
                         "downloadPolicy" -> DownloadSchedule.policy(context)?.settings()
                             ?: mapOf("backgroundSchedulingApproved" to false)
                         "configureBackgroundPolicy" -> {
@@ -183,7 +215,7 @@ internal class DownloadPlugin(
                             val library = runCatching { LibrarySchedule.recover(context) }
                             downloads.isSuccess && library.isSuccess
                         }
-                        "scheduleDownloadQueue" -> DownloadSchedule.dispatch(context)
+                        "scheduleDownloadQueue" -> DownloadSchedule.dispatch(context, editor?.get("labels") as? Map<*, *>)
                         "librarySchedule" -> LibrarySchedule.load(context)
                         "prepareLibrarySchedule" -> LibrarySchedule.prepare(context, requireNotNull(editor))
                         "requestLibraryNotifications" -> DownloadNotifications(context).allowed()
@@ -235,6 +267,8 @@ internal class DownloadPlugin(
     }
 
     fun close() {
+        if (closed) return
+        context.unregisterReceiver(operationReceiver)
         channel.setMethodCallHandler(null)
         closed = true
         main.removeCallbacksAndMessages(null)

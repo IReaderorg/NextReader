@@ -173,6 +173,8 @@ class ReaderTopBar extends StatelessWidget {
     this.bookmarkBusy = false,
     required this.onActions,
     this.onFind,
+    this.siteAction,
+    this.chapterAction,
     this.counter,
     this.edition,
     this.onEdition,
@@ -185,6 +187,9 @@ class ReaderTopBar extends StatelessWidget {
   final bool bookmarked;
   final bool bookmarkBusy;
   final VoidCallback? onBookmark, onActions, onFind;
+  final Widget? siteAction;
+  // A catalog chapter has no saved identity for bookmarks or the notebook.
+  final Widget? chapterAction;
   final ReaderEdition? edition;
   final ValueChanged<ReaderEdition>? onEdition;
   final VoidCallback? onEditionOpened;
@@ -272,6 +277,7 @@ class ReaderTopBar extends StatelessWidget {
         shadowColor: colors.shadow.withValues(alpha: .4),
         shape: readingTopBarShape(context),
         leading: const BackButton(),
+        leadingWidth: siteAction == null ? null : Space.target,
         titleSpacing: Space.xs,
         title: selected == null || choose == null
             ? caption
@@ -307,55 +313,61 @@ class ReaderTopBar extends StatelessWidget {
                 ),
               ),
         actions: [
+          if (siteAction case final site?)
+            SizedBox.square(dimension: Space.target, child: site),
           if (onFind != null)
             IconButton(
               onPressed: onFind,
               tooltip: s.readerSearchChapter,
               icon: const Icon(Icons.search_rounded),
             ),
-          IconButton(
-            onPressed: bookmarkBusy ? null : onBookmark,
-            tooltip: bookmarkBusy
-                ? s.loading
-                : bookmarked
-                ? s.readerRemoveBookmark
-                : s.readerBookmarkChapter,
-            isSelected: bookmarked,
-            selectedIcon: bookmarkBusy
-                ? null
-                : DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: customBar
-                          ? foreground.withValues(alpha: .16)
-                          : colors.secondaryContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Icon(
-                        Icons.bookmark_rounded,
-                        size: 20,
+          if (chapterAction case final action?)
+            action
+          else ...[
+            IconButton(
+              onPressed: bookmarkBusy ? null : onBookmark,
+              tooltip: bookmarkBusy
+                  ? s.loading
+                  : bookmarked
+                  ? s.readerRemoveBookmark
+                  : s.readerBookmarkChapter,
+              isSelected: bookmarked,
+              selectedIcon: bookmarkBusy
+                  ? null
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
                         color: customBar
-                            ? foreground
-                            : colors.onSecondaryContainer,
+                            ? foreground.withValues(alpha: .16)
+                            : colors.secondaryContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Icon(
+                          Icons.bookmark_rounded,
+                          size: 20,
+                          color: customBar
+                              ? foreground
+                              : colors.onSecondaryContainer,
+                        ),
                       ),
                     ),
-                  ),
-            icon: bookmarkBusy
-                ? Semantics(
-                    liveRegion: true,
-                    child: const SizedBox.square(
-                      dimension: 24,
-                      child: LoadingSpinner(),
-                    ),
-                  )
-                : const Icon(Icons.bookmark_border_rounded),
-          ),
-          IconButton(
-            onPressed: onActions,
-            tooltip: s.readerActions,
-            icon: const Icon(Icons.more_vert_rounded),
-          ),
+              icon: bookmarkBusy
+                  ? Semantics(
+                      liveRegion: true,
+                      child: const SizedBox.square(
+                        dimension: 24,
+                        child: LoadingSpinner(),
+                      ),
+                    )
+                  : const Icon(Icons.bookmark_border_rounded),
+            ),
+            IconButton(
+              onPressed: onActions,
+              tooltip: s.readerActions,
+              icon: const Icon(Icons.more_vert_rounded),
+            ),
+          ],
           const SizedBox(width: Space.xs),
         ],
       ),

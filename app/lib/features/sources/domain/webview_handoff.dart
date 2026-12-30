@@ -35,13 +35,24 @@ class WebViewChallengeRequest {
     this.timeoutMs,
     this.readScope,
     this.sessionOnly = false,
-  }) : apiOrigin = null;
+  }) : apiOrigin = null,
+       renderedRead = false;
+
+  WebViewChallengeRequest._rendered(WebViewChallengeRequest request)
+    : url = request.url,
+      waitSelector = request.waitSelector,
+      timeoutMs = request.timeoutMs,
+      readScope = request.readScope,
+      sessionOnly = false,
+      renderedRead = true,
+      apiOrigin = null;
 
   const WebViewChallengeRequest._verification({
     required this.url,
     required this.readScope,
     required this.apiOrigin,
   }) : sessionOnly = true,
+       renderedRead = false,
        waitSelector = null,
        timeoutMs = null;
 
@@ -95,14 +106,15 @@ class WebViewChallengeRequest {
     return site != null && validApiOrigin(site, target) ? target : null;
   }
 
-  /// Only a matching Rust-issued receipt can authorize automatic HTML delivery.
-  /// Explicit site visits never use this path to deliver content.
+  /// Guest strings never select capture mode. A host receipt binds a single
+  /// user-initiated Fetch to the interrupted command.
+  final bool renderedRead;
+  static final _readReceipt = RegExp(r'^read1\.([0-9a-f]{32})\.[0-9a-f]{32}$');
   bool matchesRead(String receipt) {
     if (receipt.startsWith('verify1')) return _verifiedOrigin(receipt) != null;
-    return apiOrigin == null &&
+    return !sessionOnly &&
         readScope != null &&
-        receipt.startsWith('read1.$readScope.') &&
-        receipt.length == 'read1.$readScope.'.length + 32;
+        _readReceipt.firstMatch(receipt)?[1] == readScope;
   }
 
   /// Set only by the trusted receipt returned after the host checks approval.
@@ -110,6 +122,10 @@ class WebViewChallengeRequest {
   final bool sessionOnly;
 
   WebViewChallengeRequest forReceipt(String receipt) {
+    if (receipt.startsWith('read1')) {
+      if (!matchesRead(receipt)) throw const FormatException();
+      return WebViewChallengeRequest._rendered(this);
+    }
     if (receipt.startsWith('verify1')) {
       final target = _verifiedOrigin(receipt);
       if (target == null) throw const FormatException();

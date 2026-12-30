@@ -1,0 +1,376 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:omnira/design/chapter_body.dart' show ReadingScope;
+import 'package:omnira/features/more/app_updates.dart';
+import 'package:omnira/features/more/presentation/info_pages.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Releases implements AppUpdates {
+  final checks = <String>[];
+
+  @override
+  Future<StableRelease> check(
+    String installed, {
+    required bool approved,
+  }) async {
+    expect(approved, isTrue);
+    checks.add(installed);
+    return (
+      version: '2.0.0',
+      notes: 'Release notes fixture',
+      updateAvailable: true,
+    );
+  }
+}
+
+class _Installer implements AppInstaller {
+  _Installer([this.target = InstallTarget.android]);
+  @override
+  final InstallTarget target;
+  final downloads = <_Transfer>[];
+  int settings = 0;
+
+  @override
+  Future<String> installedVersion(String fallback) async => '1.4.0';
+
+  @override
+  UpdateTransfer start({required String installed, required String version}) {
+    expect(installed, '1.4.0');
+    expect(version, '2.0.0');
+    final download = _Transfer();
+    downloads.add(download);
+    return download;
+  }
+
+  @override
+  Future<void> openSettings() async {
+    settings++;
+  }
+}
+
+class _Transfer implements UpdateTransfer {
+  final verification = Completer<void>();
+  int installs = 0;
+  bool discarded = false;
+  PackageIssue? failure;
+  String? folder;
+
+  @override
+  Future<void> get verified => verification.future;
+
+  @override
+  Future<String?> install({required bool Function() isCurrent}) async {
+    expect(isCurrent(), isTrue);
+    expect(verification.isCompleted, isTrue);
+    expect(discarded, isFalse);
+    installs++;
+    if (failure case final issue?) throw issue;
+    return folder;
+  }
+
+  @override
+  Future<void> discard() async {
+    discarded = true;
+  }
+}
+
+Future<ReadingPreferences> _preferences([
+  Map<String, Object> data = const {},
+]) async {
+  SharedPreferences.setMockInitialValues(data);
+  return ReadingPreferences(
+    await SharedPreferences.getInstance(),
+    restoreFont: false,
+  );
+}
+
+Future<AppStrings> _start(
+  WidgetTester tester,
+  ReadingPreferences prefs,
+  _Releases updates,
+  _Installer installer, {
+  bool manual = false,
+  bool rtl = false,
+}) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await tester.pumpWidget(
+    ReadingScope(
+      preferences: prefs,
+      child: MaterialApp(
+        locale: Locale(rtl ? 'ar' : 'en'),
+        localizationsDelegates: AppStrings.delegates,
+        supportedLocales: AppStrings.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(rtl ? 2 : 1)),
+          child: child!,
+        ),
+        home: manual
+            ? AboutPage(updates: updates, installer: installer)
+            : AppUpdateNotice(
+                updates: updates,
+                installer: installer,
+                child: const Scaffold(),
+              ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return tester.element(find.byType(Scaffold).first).l10n;
+}
+
+Future<void> _tap(WidgetTester tester, String label) async {
+  final button = find.text(label).last;
+  await tester.ensureVisible(button);
+  await tester.pump();
+  await tester.tap(button);
+  await tester.pump();
+}
+
+void main() {
+  testWidgets(
+    'a different Android signing identity leaves only manual recovery',
+    (tester) async {
+      final installer = _Installer();
+      final s = await _start(
+        tester,
+        await _preferences(),
+        _Releases(),
+        installer,
+      );
+      await _tap(tester, s.updaterReview);
+      await tester.pumpAndSettle();
+      await _tap(tester, s.download);
+      final transfer = installer.downloads.single;
+      transfer.verification.complete();
+      await tester.pumpAndSettle();
+      transfer.failure = PackageIssue.incompatible;
+      await _tap(tester, s.install);
+      await tester.pumpAndSettle();
+      expect(find.text(s.updaterIncompatible), findsOneWidget);
+      expect(find.text(s.install), findsNothing);
+      expect(find.text(s.retry), findsNothing);
+      expect(find.text(s.aboutReleases), findsOneWidget);
+      expect(transfer.discarded, isTrue);
+      expect(installer.settings, 0);
+    },
+  );
+
+  testWidgets('turning off checks retires an in-flight automatic update', (
+    tester,
+  ) async {
+    final prefs = await _preferences();
+    final installer = _Installer();
+    final s = await _start(tester, prefs, _Releases(), installer);
+    await _tap(tester, s.updaterReview);
+    await tester.pumpAndSettle();
+    await _tap(tester, s.download);
+    final transfer = installer.downloads.single;
+    await prefs.saveAppUpdater(false, notices: false);
+    await tester.pump();
+    expect(transfer.discarded, isTrue);
+    transfer.verification.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(s.install), findsNothing);
+    expect(find.text(s.download), findsNothing);
+    expect(transfer.installs, 0);
+    expect(
+      (await SharedPreferences.getInstance()).getBool('appUpdater.v1'),
+      isFalse,
+    );
+    await _tap(tester, s.close);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'Windows folder dismissal and collisions never imply a portable install',
+    (tester) async {
+      final installer = _Installer(InstallTarget.windows);
+      final s = await _start(
+        tester,
+        await _preferences(),
+        _Releases(),
+        installer,
+      );
+      await _tap(tester, s.updaterReview);
+      await tester.pumpAndSettle();
+      await _tap(tester, s.download);
+      final transfer = installer.downloads.single;
+      transfer.verification.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(s.updaterInstallWindows), findsOneWidget);
+      transfer.failure = PackageIssue.dismissed;
+      await _tap(tester, s.install);
+      await tester.pumpAndSettle();
+      expect(find.text(s.updaterPortableReady), findsNothing);
+      transfer.failure = PackageIssue.exists;
+      await _tap(tester, s.install);
+      await tester.pumpAndSettle();
+      expect(find.text(s.updaterExists), findsOneWidget);
+      expect(transfer.discarded, isFalse);
+      transfer.failure = null;
+      transfer.folder = 'Omnira-v2.0.0';
+      await _tap(tester, s.install);
+      await tester.pumpAndSettle();
+      expect(find.text(s.updaterPortableReady), findsOneWidget);
+      expect(find.text('Omnira-v2.0.0'), findsOneWidget);
+      expect(transfer.discarded, isTrue);
+      expect(installer.downloads, hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'default launch checks once and a download never installs by itself',
+    (tester) async {
+      final prefs = await _preferences();
+      final updates = _Releases();
+      final installer = _Installer();
+      final s = await _start(tester, prefs, updates, installer);
+      expect(prefs.appUpdater, isTrue);
+      expect(updates.checks, ['1.4.0']);
+      expect(find.text(s.appUpdateAvailable('2.0.0')), findsOneWidget);
+      await _tap(tester, s.updaterReview);
+      await tester.pumpAndSettle();
+      expect(find.text('Release notes fixture'), findsOneWidget);
+      expect(find.text(s.appUpdateVersions('1.4.0', '2.0.0')), findsOneWidget);
+      expect(installer.downloads, isEmpty);
+      expect(find.text(s.install), findsNothing);
+      await _tap(tester, s.download);
+      final transfer = installer.downloads.single;
+      expect(find.text(s.install), findsNothing);
+      transfer.verification.complete();
+      await tester.pumpAndSettle();
+      expect(transfer.installs, 0);
+      transfer.failure = PackageIssue.permission;
+      await _tap(tester, s.install);
+      await tester.pumpAndSettle();
+      expect(find.text(s.updaterPermission), findsOneWidget);
+      expect(installer.settings, 0);
+      await _tap(tester, s.settings);
+      await tester.pumpAndSettle();
+      expect(installer.settings, 1);
+      expect(transfer.installs, 1);
+      transfer.failure = null;
+      await _tap(tester, s.install);
+      await tester.pumpAndSettle();
+      expect(transfer.installs, 2);
+      expect(find.text(s.updaterConfirmAndroid), findsOneWidget);
+      await _tap(tester, s.close);
+      await tester.pumpAndSettle();
+      expect(transfer.discarded, isTrue);
+      expect(updates.checks, hasLength(1));
+      final reopened = ReadingPreferences(
+        await SharedPreferences.getInstance(),
+        restoreFont: false,
+      );
+      expect(await reopened.reserveReleaseCheck(), isFalse);
+    },
+  );
+
+  testWidgets(
+    'opt-outs, invalid preferences, and private browsing suppress automatic checks',
+    (tester) async {
+      for (final data in <Map<String, Object>>[
+        {'appUpdater.v1': false},
+        {'appUpdateNotices.v1': false},
+        {'appUpdater.v1': 'malformed'},
+        {'incognito': true},
+      ]) {
+        final updates = _Releases();
+        final prefs = await _preferences(data);
+        await _start(tester, prefs, updates, _Installer());
+        expect(updates.checks, isEmpty);
+        expect(
+          (await SharedPreferences.getInstance()).containsKey(
+            'appUpdateNextCheck.v1',
+          ),
+          isFalse,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
+  testWidgets(
+    'a failed signature cannot enable install and Back retires a late retry',
+    (tester) async {
+      final installer = _Installer();
+      final s = await _start(
+        tester,
+        await _preferences(),
+        _Releases(),
+        installer,
+      );
+      await _tap(tester, s.updaterReview);
+      await tester.pumpAndSettle();
+      await _tap(tester, s.download);
+      final first = installer.downloads.single;
+      first.verification.completeError(PackageIssue.signature);
+      await tester.pumpAndSettle();
+      expect(find.text(s.updaterUntrusted), findsOneWidget);
+      expect(find.text(s.install), findsNothing);
+      expect(first.discarded, isTrue);
+      await _tap(tester, s.retry);
+      final retry = installer.downloads.last;
+      expect(identical(first, retry), isFalse);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(retry.discarded, isTrue);
+      retry.verification.complete();
+      await tester.pumpAndSettle();
+      expect(retry.installs, 0);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'About keeps explicit checks available on a sideloaded iOS build',
+    (tester) async {
+      final prefs = await _preferences({'appUpdater.v1': false});
+      final installer = _Installer(InstallTarget.ios);
+      final updates = _Releases();
+      final s = await _start(tester, prefs, updates, installer, manual: true);
+      await _tap(tester, s.checkForUpdates);
+      await tester.pumpAndSettle();
+      expect(updates.checks, ['1.4.0']);
+      expect(prefs.appUpdater, isFalse);
+      expect(find.text(s.updaterIos), findsOneWidget);
+      expect(find.text(s.download), findsNothing);
+      expect(find.text(s.install), findsNothing);
+      expect(installer.downloads, isEmpty);
+    },
+  );
+
+  testWidgets('a large RTL notice opens on a narrow phone and skip persists', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final s = await _start(
+      tester,
+      await _preferences(),
+      _Releases(),
+      _Installer(),
+      rtl: true,
+    );
+    await _tap(tester, s.updaterReview);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await _tap(tester, s.updaterSkip);
+    await tester.pumpAndSettle();
+    final prefs = ReadingPreferences(
+      await SharedPreferences.getInstance(),
+      restoreFont: false,
+    );
+    expect(prefs.acceptsRelease('2.0.0'), isFalse);
+    expect(prefs.acceptsRelease('2.0.1'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+}

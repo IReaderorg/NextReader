@@ -78,6 +78,61 @@ Widget _app(Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets('a mobile source fits inline with three full-size actions', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 720);
+    addTearDown(tester.view.reset);
+    final calls = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            child: InstalledSourceTile(
+              name: 'Archive',
+              language: 'en',
+              version: 2,
+              adult: false,
+              enabled: true,
+              discover: true,
+              isPinned: false,
+              togglePin: () => calls.add('pin'),
+              setEnabled: (_) => fail('unexpected activation'),
+              onTap: () => calls.add('open'),
+              onLongPress: () => calls.add('manage'),
+              onRemove: () => calls.add('remove'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tile = find.byType(InstalledSourceTile);
+    expect(MediaQuery.sizeOf(tester.element(tile)).width, 360);
+    expect(tester.getSize(tile).height, lessThan(96));
+    final s = tester.element(tile).l10n;
+    for (final label in [
+      s.sourceHubPin,
+      s.sourceHubRemove,
+      s.sourceManagerActions('Archive'),
+    ]) {
+      final control = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == label,
+      );
+      expect(tester.getSize(control).shortestSide, greaterThanOrEqualTo(48));
+      expect(
+        tester.getRect(control).left,
+        greaterThanOrEqualTo(tester.getRect(find.text('Archive')).right),
+      );
+      await tester.tap(control);
+    }
+    await tester.tap(find.text('Archive'));
+    expect(calls, ['pin', 'remove', 'manage', 'open']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'a cached list child requests repository bytes only on first paint',
     (tester) async {

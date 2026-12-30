@@ -11,35 +11,50 @@ class SourcePackageTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.action,
+    this.actionWidth,
     required this.onTap,
     this.onLongPress,
   });
 
   final Widget leading, title, subtitle;
   final Widget? action;
+
+  /// Known width for icon and switch groups. Text actions vary by locale.
+  final double? actionWidth;
   final VoidCallback? onTap, onLongPress;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final stacked =
-          action != null &&
-          (box.maxWidth < 360 ||
-              MediaQuery.textScalerOf(context).scale(14) > 18);
+      final compact = MediaQuery.sizeOf(context).width < Space.tablet;
+      final font = MediaQuery.textScalerOf(context).scale(14);
+      final gap = !compact
+          ? Space.md
+          : actionWidth == null
+          ? Space.sm
+          : Space.xs;
+      // Leave room for the badge, both gaps and a readable name. Never
+      // shrink the pin, switch, remove or management controls to make it fit.
+      final minimum = compact && actionWidth != null
+          ? Space.target + 2 * (Space.sm + gap) + 6 * font + actionWidth!
+          : 360.0;
+      final stacked = action != null && (box.maxWidth < minimum || font > 18);
       return Padding(
         padding: const EdgeInsets.only(bottom: Space.xs),
         child: ListTile(
           shape: const RoundedRectangleBorder(borderRadius: Space.control),
           tileColor: Theme.of(context).colorScheme.surfaceContainerLow,
           contentPadding: const EdgeInsets.symmetric(horizontal: Space.sm),
-          horizontalTitleGap: Space.md,
-          minVerticalPadding: Space.sm,
+          horizontalTitleGap: gap,
+          minTileHeight: compact ? Space.target + Space.sm : null,
+          minVerticalPadding: compact ? Space.xs : Space.sm,
           leading: leading,
           title: title,
           subtitle: Padding(
             padding: const EdgeInsets.only(top: Space.xs),
             child: stacked
                 ? Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       subtitle,

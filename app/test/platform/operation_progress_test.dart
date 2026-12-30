@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnira/features/platform/domain/operation_progress.dart';
 import 'package:omnira/features/platform/domain/platform_settings.dart';
@@ -35,6 +37,95 @@ final class _FakePort implements OperationNotificationPort {
 }
 
 void main() {
+  test(
+    'notification buttons apply only to the live task and current phase',
+    () async {
+      final port = _FakePort();
+      final tracker = OperationTracker(port);
+      addTearDown(tracker.dispose);
+      final pending = Completer<bool>();
+      final calls = <String>[];
+      final running = OperationControls(
+        pause: (
+          label: 'Pausa',
+          run: () {
+            calls.add('pause');
+            return pending.future;
+          },
+        ),
+        cancel: (
+          label: 'Cancelar',
+          run: () async {
+            calls.add('cancel');
+            return true;
+          },
+        ),
+      );
+      final paused = OperationControls(
+        resume: (
+          label: 'Seguir',
+          run: () async {
+            calls.add('resume');
+            return true;
+          },
+        ),
+      );
+      OperationNotice notice(
+        OperationControls controls,
+        OperationStatus status,
+      ) => OperationNotice(
+        id: 'downloads',
+        kind: OperationKind.download,
+        status: status,
+        channel: 'Descargas',
+        title: 'Descargas',
+        controls: controls,
+      );
+      await tracker.report(notice(running, OperationStatus.running));
+      final payload = port.shown.single.toPayload();
+      expect(payload['actions'], {'pause': 'Pausa', 'cancel': 'Cancelar'});
+      final token = payload['controlId']! as String;
+      expect(await tracker.handleAction('downloads', token, 'resume'), isFalse);
+      final first = tracker.handleAction('downloads', token, 'pause');
+      expect(await tracker.handleAction('downloads', token, 'cancel'), isFalse);
+      pending.complete(true);
+      expect(await first, isTrue);
+      await tracker.report(notice(paused, OperationStatus.paused));
+      expect(await tracker.handleAction('downloads', token, 'pause'), isFalse);
+      final next = port.shown.last.toPayload()['controlId']! as String;
+      expect(await tracker.handleAction('downloads', next, 'resume'), isTrue);
+      await tracker.clear('downloads');
+      expect(await tracker.handleAction('downloads', next, 'resume'), isFalse);
+      expect(calls, ['pause', 'resume']);
+    },
+  );
+
+  test(
+    'a late settings read cannot repost an already cleared operation',
+    () async {
+      final settings = Completer<PlatformAutomationSettings>();
+      final port = _FakePort();
+      final tracker = OperationTracker(
+        port,
+        loadSettings: () => settings.future,
+      );
+      addTearDown(tracker.dispose);
+      final earlier = tracker.report(
+        const OperationNotice(
+          id: 'import',
+          kind: OperationKind.bookImport,
+          status: OperationStatus.running,
+          channel: 'Import',
+          title: 'Import',
+        ),
+      );
+      await tracker.clear('import');
+      settings.complete(const PlatformAutomationSettings());
+      await earlier;
+      expect(port.shown, isEmpty);
+    },
+  );
+
   test('OperationNotice.toPayload clamps counts and flags indeterminate', () {
     const indeterminate = OperationNotice(
       id: 'backup',

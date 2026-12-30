@@ -5,6 +5,7 @@ fn labels() -> SiteLabels {
         back: "Zurück".into(),
         reload: "Neu laden".into(),
         confirm: "Weiter".into(),
+        fetch: Some("Seite abrufen".into()),
         close: "Schließen".into(),
         consent: "Freigabe <nur hier> & jetzt".into(),
     }
@@ -121,5 +122,28 @@ fn continue_returns_only_from_a_finished_page_on_the_reviewed_origin() {
         "about:blank",
     ] {
         assert_eq!(resume_step(requested, address, Some(address)), Resume::Wait);
+    }
+}
+
+#[test]
+fn manual_fetch_is_html_only_and_bound_to_the_exact_selected_book() {
+    let target = "https://example.org/book/1";
+    let page = |url: &str, kind: &str| {
+        serde_json::json!({
+            "url": url, "contentType": kind, "html": "<p>Book</p>", "text":""
+        })
+        .to_string()
+    };
+    assert!(matches!(
+        super::public_page(target, &page(target, "text/html")),
+        Ok(super::SiteOutcome::Captured { .. })
+    ));
+    for invalid in [
+        "pending".to_string(),
+        page(target, "application/json"),
+        page("https://example.org/book/2", "text/html"),
+        page("https://example.org/login", "text/html"),
+    ] {
+        assert!(super::public_page(target, &invalid).is_err());
     }
 }

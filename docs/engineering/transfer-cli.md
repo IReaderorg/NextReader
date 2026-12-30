@@ -163,7 +163,7 @@ Use an existing destination directory and a fresh output filename. The CLI refus
 
 The CLI copies in 128 KiB chunks. It checks sizes and cancellation during transfer and publishes a complete destination atomically. An interrupted copy discards the temporary payload. If a timeout occurs after a write was submitted, check the library or repeat preview before retrying. An in-progress engine transaction can finish independently of the caller. A forced process termination can leave an orphaned temporary directory. The CLI never sweeps arbitrary directories.
 
-The engine limits EPUB input and backups to 128 MiB each, PDF and plain text to 32 MiB each, EPUB expansion to 96 MiB and native backup expansion to 160 MiB. Individual engine parsers may still buffer a bounded document or decoded record set. The file exchange avoids sending entire archives as JSON. Destination staging and the private handoff both require free disk space.
+The engine limits EPUB input and Omnira backups to 128 MiB each, PDF and plain text to 32 MiB each, EPUB expansion to 96 MiB and native backup expansion to 160 MiB. File-based IReader and LNReader imports accept up to 2 GiB, with separate limits of 4 GiB for expanded content, 96 MiB for metadata, 10,000 books and 100,000 chapters. Chapter bodies use temporary storage. Leave room for the selected file, expanded data and SQLite transaction. Preview and apply each check the full archive. The file exchange avoids sending entire archives as JSON.
 
 ## Verification
 

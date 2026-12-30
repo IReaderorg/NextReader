@@ -2,7 +2,9 @@
 //! The remote page has no IPC callback and cannot complete a visit itself.
 use super::cookies;
 use super::imp::{CHALLENGE_TIMEOUT, UserEvent};
-use crate::challenge::{SiteLabels, SiteOutcome, SiteRequest};
+use crate::challenge::{
+    SiteLabels, SiteOutcome, SiteRequest, capture_pending, parse_captured, scoped_capture_script,
+};
 use omnira_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -88,6 +90,7 @@ fn toolbar_action(url: &str, message: &str) -> Option<Action> {
 pub(super) struct Surface {
     pub browser: Browser,
     job: Job,
+    capture: Cell<Option<u64>>,
 }
 
 pub(super) struct Browser {
@@ -154,6 +157,17 @@ fn escape(label: &str) -> String {
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+}
+
+pub(super) fn fallback_labels() -> SiteLabels {
+    SiteLabels {
+        back: "Back".into(),
+        reload: "Reload".into(),
+        close: "Close".into(),
+        confirm: "Continue".into(),
+        fetch: Some("Fetch page".into()),
+        consent: "Use this session for this source only.".into(),
+    }
 }
 
 fn controls(origin: &str, labels: &SiteLabels, sign_in: bool) -> Option<String> {
@@ -246,15 +260,12 @@ impl Surface {
             let _ = reply.send(Ok(SiteOutcome::Closed));
             return None;
         }
-        match Browser::build(
-            target,
-            proxy,
-            job.id,
-            &job.request.url,
-            None,
-            Some(&job.request),
-        ) {
-            Ok(browser) => Some(Self { browser, job }),
+        match Browser::build(target, proxy, job.id, &job.request.url, Some(&job.request)) {
+            Ok(browser) => Some(Self {
+                browser,
+                job,
+                capture: Cell::new(None),
+            }),
             Err(()) => {
                 let _ = reply.send(Err(UNAVAILABLE.into()));
                 None
@@ -269,7 +280,6 @@ impl Browser {
         proxy: &EventLoopProxy<UserEvent>,
         id: u64,
         address: &str,
-        verification: Option<&SiteLabels>,
         visit: Option<&SiteRequest>,
     ) -> Result<Self, ()> {
         if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some() {
@@ -282,17 +292,8 @@ impl Browser {
         }
         let sign_in = visit.is_some_and(|request| request.sign_in);
         // Old desktop clients did not include the localized labels.
-        let fallback = SiteLabels {
-            back: "Back".into(),
-            reload: "Reload".into(),
-            close: "Close".into(),
-            confirm: "Continue".into(),
-            consent: String::new(),
-        };
-        let labels = visit
-            .map(|request| &request.labels)
-            .or(verification)
-            .unwrap_or(&fallback);
+        let fallback = fallback_labels();
+        let labels = visit.map(|request| &request.labels).unwrap_or(&fallback);
         let html = controls(&origin, labels, sign_in).ok_or(())?;
         let window = WindowBuilder::new()
             .with_title(format!("Omnira — {origin}"))
@@ -305,6 +306,8 @@ impl Browser {
             .prefix("omnira-visit-")
             .tempdir()
             .map_err(|_| ())?;
+        let document = Rc::new(RefCell::new(Document::default()));
+        let requested = document.clone();
         let mut toolbar_context = WebContext::new(Some(profile.path().join("controls")));
         let mut page_context = WebContext::new(Some(profile.path().join("site")));
         let (top, body) = bounds(&window, sign_in);
@@ -330,6 +333,11 @@ impl Browser {
                     // A status or cookie callback may already be in the UI queue.
                     if action == Action::Close {
                         close_requested.set(true);
+                    } else if matches!(action, Action::Back | Action::Reload) {
+                        // Supersede script replies that are already queued, even
+                        // if the Back gesture eventually stays on this page.
+                        let mut state = requested.borrow_mut();
+                        state.revision = state.revision.wrapping_add(1);
                     }
                     let _ = channel.send_event(UserEvent::SiteAction { id, action });
                 }
@@ -337,13 +345,12 @@ impl Browser {
             .build_as_child(&window)
             .map_err(|_| ())?;
 
-        let document = Rc::new(RefCell::new(Document::default()));
         let changed = document.clone();
         let loaded = document.clone();
         let expected = origin.clone();
         let builder = WebViewBuilder::new_with_web_context(&mut page_context);
-        // Manual visits (including cookie-only verification) retain the
-        // browser's own user agent and JavaScript. They never run DOM capture.
+        // Keep the default user agent on visits. Only a user-initiated
+        // Fetch on an approved public book can request DOM capture.
         let builder = if visit.is_some() {
             builder
         } else {
@@ -467,7 +474,32 @@ impl Surface {
         self.job.deadline.min(now + Duration::from_millis(300))
     }
 
-    pub fn action(&self, id: u64, action: Action) -> Option<Response> {
+    pub fn captured(&self, id: u64, revision: u64, raw: &str) -> Option<Response> {
+        if id != self.job.id || self.capture.get() != Some(revision) {
+            return None;
+        }
+        self.capture.set(None);
+        if self.expired(Instant::now()) {
+            return Some(Ok(SiteOutcome::Closed));
+        }
+        let expected = &self.job.request.url;
+        if !self.browser.showing(expected) || self.browser.revision() != revision {
+            return None;
+        }
+        if capture_pending(raw) {
+            // Still on a challenge or waiting for the requested selector.
+            // Keep the window open and wait for the next user gesture.
+            return None;
+        }
+        Some(public_page(expected, raw))
+    }
+
+    pub fn action(
+        &self,
+        id: u64,
+        action: Action,
+        proxy: &EventLoopProxy<UserEvent>,
+    ) -> Option<Response> {
         if id != self.job.id {
             return None;
         }
@@ -477,12 +509,42 @@ impl Surface {
         let browser = &self.browser;
         match action {
             Action::Close => return Some(Ok(SiteOutcome::Closed)),
-            Action::Back | Action::Reload => browser.navigate(action),
+            Action::Back | Action::Reload => {
+                // A delayed script completion can arrive before WebView2's
+                // navigation callback. Invalidate it at the toolbar gesture.
+                self.capture.set(None);
+                browser.navigate(action);
+            }
             Action::Continue => {
                 let url = browser.page.url().ok()?;
                 if browser.document.borrow().ready.as_ref() != Some(&url)
                     || !same_origin(&self.job.request.origin, &url)
                 {
+                    return None;
+                }
+                if let Some(request) = &self.job.request.capture {
+                    if self.job.request.sign_in || request.url != self.job.request.url {
+                        return Some(Err("source.permission".into()));
+                    }
+                    if !browser.showing(&request.url) {
+                        browser.continue_request(&request.url);
+                        return None;
+                    }
+                    let revision = browser.revision();
+                    if self.capture.replace(Some(revision)) == Some(revision) {
+                        return None;
+                    }
+                    let script = scoped_capture_script(request);
+                    let proxy = proxy.clone();
+                    if browser
+                        .page
+                        .evaluate_script_with_callback(&script, move |raw| {
+                            let _ = proxy.send_event(UserEvent::SiteCapture { id, revision, raw });
+                        })
+                        .is_err()
+                    {
+                        return Some(Err(UNAVAILABLE.into()));
+                    }
                     return None;
                 }
                 if !self.job.request.sign_in {
@@ -524,17 +586,44 @@ impl Surface {
     }
 }
 
+fn public_page(expected: &str, raw: &str) -> Response {
+    let page = parse_captured(raw).ok_or("page.invalid")?;
+    if page.html.len() > omnira_source_host::page::MAX_BYTES {
+        return Err("page.limit".into());
+    }
+    if page.url != expected
+        || page.content_type != "text/html"
+        || page.html.trim().is_empty()
+        || !page.text.is_empty()
+    {
+        return Err("page.permission".into());
+    }
+    Ok(SiteOutcome::Captured {
+        final_url: page.url,
+        html: page.html,
+    })
+}
+
 pub(super) fn run(proxy: &EventLoopProxy<UserEvent>, request: SiteRequest, id: u64) -> Response {
     let (respond, receiver) = std::sync::mpsc::channel();
+    let timeout = if let Some(page) = &request.capture {
+        page.timeout_ms
+            .map(|ms| Duration::from_millis(ms.into()))
+            .unwrap_or(omnira_source_host::page::REVIEW_LIFETIME)
+            .min(omnira_source_host::page::REVIEW_LIFETIME)
+            .min(CHALLENGE_TIMEOUT)
+    } else {
+        CHALLENGE_TIMEOUT
+    };
     proxy
         .send_event(UserEvent::Visit(Job {
             id,
             request,
             respond,
-            deadline: Instant::now() + CHALLENGE_TIMEOUT,
+            deadline: Instant::now() + timeout,
         }))
         .map_err(|_| UNAVAILABLE.to_string())?;
     receiver
-        .recv_timeout(CHALLENGE_TIMEOUT + Duration::from_secs(5))
+        .recv_timeout(timeout + Duration::from_secs(5))
         .map_err(|_| UNAVAILABLE.to_string())?
 }

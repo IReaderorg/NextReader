@@ -16,7 +16,12 @@ import '../features/library/domain/library.dart'
         RestoreIssue;
 import '../features/reader/domain/reader_backdrop.dart';
 import 'picked_file_upload.dart'
-    show DocumentReadCancelled, maxPickedDocumentBytes, pickedBookTooLarge;
+    show
+        DocumentReadCancelled,
+        maxPickedDocumentBytes,
+        pickedBookTooLarge,
+        isPortableBackupName,
+        withPickedBackupBlob;
 import 'picked_file_io.dart'
     if (dart.library.js_interop) 'picked_file_web.dart';
 
@@ -164,15 +169,23 @@ Future<PickedBooks?> pickLibraryBooks({
   );
 }
 
+Future<void> cancelBackupSelection(String operationId) async {
+  if (_android) await _releaseDocument('cancelBackup', operationId);
+}
+
 /// Keep platform file handles here. Imports can use a path on desktop or
 /// bytes in the browser. A restore always snapshots the approved content.
 Future<T?> pickLibraryDocument<T>({
   required bool backup,
+  String? operationId,
+  bool Function()? current,
+  void Function(int? percent)? backupProgress,
   String? extension,
   required Future<T> Function(String path) local,
   Future<T> Function(String path, String displayName)? stagedBook,
   required Future<T> Function(String name, Uint8List data) bytes,
 }) async {
+  if (backup && current != null && !current()) return null;
   if (_android && !backup && stagedBook != null) {
     // Android's MIME map can omit CBZ. Let the system select a document,
     // copy it on a bounded worker, and give Rust an app-private file handle.
@@ -204,27 +217,48 @@ Future<T?> pickLibraryDocument<T>({
     // enforce the size limit. Review one bounded, app-private copy instead.
     final String? path;
     try {
-      path = await _documents.invokeMethod<String>('pickBackup');
+      path = await _documents.invokeMethod<String>('pickBackup', operationId);
     } on PlatformException catch (error, stack) {
+      if (error.code == 'restore.storage') {
+        Error.throwWithStackTrace(RestoreIssue.storage, stack);
+      }
       if (error.code != 'restore.limit') rethrow;
       Error.throwWithStackTrace(RestoreIssue.limit, stack);
     }
     if (path == null) return null;
     try {
+      if (current != null && !current()) return null;
       return await local(path);
     } finally {
       await _releaseDocument('releaseBackup', path);
     }
   }
+  final blob = kIsWeb && backup && operationId != null;
   final file = await pickInputFile(
     backup
         ? null
         : extension == null
         ? _bookExtensions
         : [extension],
+    keepBackupUri: blob,
   );
   if (file == null) return null;
-  return withPickedFile(file, snapshot: backup, local: local, bytes: bytes);
+  if (blob && !isPortableBackupName(file.name)) {
+    return withPickedBackupBlob(
+      file,
+      current: current,
+      local: local,
+      release: releaseBackupUri,
+    );
+  }
+  return withPickedFile(
+    file,
+    snapshot: backup,
+    current: current,
+    backupProgress: backupProgress,
+    local: local,
+    bytes: bytes,
+  );
 }
 
 Future<Stream<List<int>>?> _pickStream(List<String> extensions) async {

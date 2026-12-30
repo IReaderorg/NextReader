@@ -10,6 +10,7 @@ import 'package:omnira/features/library/domain/library.dart';
 import 'package:omnira/features/library/domain/shelf/shelf_media.dart';
 import 'package:omnira/features/library/domain/shelf/shelf_queries.dart';
 import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
+import 'package:omnira/features/library/presentation/activity_page.dart';
 import 'package:omnira/features/library/presentation/book_tile.dart';
 import 'package:omnira/features/library/presentation/library_modes.dart';
 import 'package:omnira/features/library/presentation/library_resume.dart';
@@ -18,6 +19,7 @@ import 'package:omnira/features/security/security_controller.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/saved_media.dart';
 import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/source_illustrations.dart';
 import 'package:omnira/features/sources/presentation/browse_page.dart';
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/preview.dart';
@@ -74,7 +76,7 @@ LibraryMediaItem _row(int id, String title, {bool missing = false}) => (
 );
 
 class _Shelf extends PreviewLibrary implements LibraryMediaQueries {
-  _Shelf({int? next})
+  _Shelf({int? next, String? sourceId})
     : book = Book(
         id: 7,
         title: 'River',
@@ -83,7 +85,8 @@ class _Shelf extends PreviewLibrary implements LibraryMediaQueries {
         chapter: 1,
         progress: .5,
         lastRead: 50,
-        isLocal: true,
+        isLocal: sourceId == null,
+        sourceId: sourceId,
         nextChapter: next,
       ),
       super(empty: true);
@@ -115,7 +118,7 @@ class _Shelf extends PreviewLibrary implements LibraryMediaQueries {
     int limit = 24,
   }) async {
     queries.add((mode, search, before, limit));
-    if (search == 'slow') return delayed.future;
+    if (search == 'slow' || mode == 'latest') return delayed.future;
     if (search.isNotEmpty || before != null) {
       return (items: [_row(11, 'Orchid')], hasMore: false, resume: null);
     }
@@ -128,6 +131,99 @@ class _Shelf extends PreviewLibrary implements LibraryMediaQueries {
   }
 }
 
+class _OnlineVisits extends _Shelf {
+  _OnlineVisits() : super(sourceId: testSource.id);
+
+  @override
+  Future<List<Book>> shelfPage(List<int> ids) async => [
+    if (ids.contains(book.id)) book,
+  ];
+
+  @override
+  Future<List<ChapterActivity>> activity({
+    required bool history,
+    required int offset,
+    int limit = 60,
+    ActivityFilter filter = const ActivityFilter.all(),
+  }) async => [
+    if (history && offset == 0)
+      (
+        bookId: book.id,
+        index: 3,
+        title: 'Earlier online chapter',
+        time: 10.0,
+        available: false,
+        wasRead: false,
+      ),
+  ];
+}
+
+class _Visits extends _Store implements MediaHistoryStore {
+  _Visits(String id)
+    : row = (
+        token: 'visit-1',
+        sourceId: id,
+        title: 'Waves',
+        kind: 'comic',
+        positionTitle: 'Summer',
+        progress: .375,
+        artwork: null,
+      );
+  final MediaVisit row;
+  final queries = <bool>[];
+  final opened = <String>[];
+  final reviewed = <(String, bool)>[];
+  final removed = <String>[];
+
+  @override
+  Future<MediaVisitPage> mediaVisits({
+    required String search,
+    required int limit,
+    String? before,
+    bool latest = false,
+  }) async {
+    queries.add(latest);
+    expect(before, isNull);
+    expect(search, isEmpty);
+    if (latest) expect(limit, 1);
+    return (items: [if (removed.isEmpty) row], hasMore: false);
+  }
+
+  @override
+  Future<MediaVisitTarget> mediaVisitTarget(
+    Source source,
+    MediaVisit visit, {
+    required bool Function() current,
+    List<String> episodeKeys = const [],
+  }) async {
+    opened.add(visit.token);
+    reviewed.add((source.id, current()));
+    final catalog = TestCatalog();
+    return (
+      book: catalog.book.url,
+      chapter: catalog.chapters.last.url,
+      savedId: null,
+      video: false,
+      episodeIndex: null,
+    );
+  }
+
+  @override
+  Future<void> removeMediaVisit(
+    MediaVisit visit, {
+    required bool Function() approved,
+  }) async {
+    expect(approved(), isTrue);
+    removed.add(visit.token);
+  }
+}
+
+class _PageStore extends Store implements SelectedIllustratedSource {
+  @override
+  Never noSuchMethod(Invocation invocation) =>
+      fail('History must not request a chapter or an image');
+}
+
 Future<SourceRegistry> _mount(
   WidgetTester tester,
   _Shelf library,
@@ -135,6 +231,8 @@ Future<SourceRegistry> _mount(
   String language = 'es',
   double scale = 1,
   Size size = const Size(480, 1100),
+  bool history = false,
+  SourceRegistry? installed,
 }) async {
   // Match the MediaQuery orientation used to choose the saved column count.
   tester.view.devicePixelRatio = 1;
@@ -145,8 +243,8 @@ Future<SourceRegistry> _mount(
     categoryRules: CategoryRulesFixture(library),
   );
   addTearDown(services.dispose);
-  final registry = SourceRegistry(_Store());
-  await registry.install([testSource], null);
+  final registry = installed ?? SourceRegistry(_Store());
+  if (installed == null) await registry.install([testSource], null);
   final downloads = SourceLibrary(
     library,
     registry,
@@ -168,16 +266,29 @@ Future<SourceRegistry> _mount(
               Scaffold(
                 body: ListenableBuilder(
                   listenable: settings,
-                  builder: (_, _) => LibraryShelf(
-                    library: library,
-                    settings: settings,
-                    open: (book, chapter) async {
-                      library.opened.add((book.id, chapter));
-                    },
-                    onImport: () {},
-                    onSources: () {},
-                    onRefresh: () async {},
-                  ),
+                  builder: (_, _) => history
+                      ? ActivityPage(
+                          library: library,
+                          history: true,
+                          onSave: (_, _, _, {existing}) async =>
+                              fail('A visit must not save a book'),
+                          books: [library.book],
+                          open: (book, chapter) async {
+                            library.opened.add((book.id, chapter));
+                          },
+                          onChanged: () {},
+                          onRefresh: () async {},
+                        )
+                      : LibraryShelf(
+                          library: library,
+                          settings: settings,
+                          open: (book, chapter) async {
+                            library.opened.add((book.id, chapter));
+                          },
+                          onImport: () {},
+                          onSources: () {},
+                          onRefresh: () async {},
+                        ),
                 ),
               ),
               language: language,
@@ -211,6 +322,211 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     addTearDown(() => SharedPreferences.setMockInitialValues({}));
   });
+
+  testWidgets(
+    'online manhwa history reopens the visited chapter only while enabled',
+    (tester) async {
+      final library = _OnlineVisits();
+      final registry = SourceRegistry(_PageStore());
+      await registry.install([
+        Source(
+          id: testSource.id,
+          name: testSource.name,
+          base: testSource.base,
+          sha256: testSource.sha256,
+          language: 'ko',
+          version: 1,
+          supportedTypes: const ['manhwa'],
+        ),
+      ], null);
+      await _mount(
+        tester,
+        library,
+        _preferences(),
+        history: true,
+        installed: registry,
+      );
+      final s = tester.element(find.byType(ActivityPage)).l10n;
+      await tapVisible(tester, find.byTooltip(s.resume));
+      expect(library.opened, [(library.book.id, 3)]);
+      await resumeLastVisit(
+        tester.element(find.byType(ActivityPage)),
+        library: library,
+        current: () => true,
+        open: (book, chapter) async => library.opened.add((book.id, chapter)),
+        onMediaReturn: () => fail('An online chapter is not a saved media ID'),
+      );
+      expect(library.opened, [(library.book.id, 3), (library.book.id, 3)]);
+      await registry.enable(testSource.id, false);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(s.resume), findsNothing);
+      await tapVisible(tester, find.text('Earlier online chapter'));
+      expect(library.opened.last, (library.book.id, null));
+    },
+  );
+
+  testWidgets(
+    'History shortcut discards a late visit and offers the current work for review',
+    (tester) async {
+      final settings = _preferences();
+      final library = _Shelf();
+      await _mount(tester, library, settings, history: true);
+      final context = tester.element(find.byType(ActivityPage));
+      final s = context.l10n;
+      var returns = 0;
+      Future<void> resume() => resumeLastVisit(
+        context,
+        library: library,
+        current: () => true,
+        open: (_, _) async => fail('No chapter should open'),
+        onMediaReturn: () => returns++,
+      );
+      final stale = resume();
+      expect(library.queries.last, ('latest', '', null, 1));
+      await settings.update(incognito: true);
+      library.delayed.complete((
+        items: [_row(63, 'Island', missing: true)],
+        hasMore: false,
+        resume: null,
+      ));
+      await stale;
+      await tester.pumpAndSettle();
+      expect(find.text(s.savedMediaMissing), findsNothing);
+      expect(returns, 0);
+      await settings.update(incognito: false);
+      await tester.pumpAndSettle();
+      final active = resume();
+      await tester.pumpAndSettle();
+      expect(find.text(s.savedMediaMissing), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await active;
+      expect(returns, 1);
+    },
+  );
+
+  testWidgets('latest unsaved visit reviews only its exact catalog chapter', (
+    tester,
+  ) async {
+    final store = _Visits(testSource.id);
+    final installed = SourceRegistry(store);
+    await installed.install([testSource], null);
+    final library = _Shelf();
+    await _mount(
+      tester,
+      library,
+      _preferences(),
+      history: true,
+      installed: installed,
+    );
+    final context = tester.element(find.byType(ActivityPage));
+    final s = context.l10n;
+    expect(_tile('Waves'), findsOneWidget);
+    expect(store.opened, isEmpty);
+    expect(library.queries, isEmpty);
+    var returns = 0;
+    final opened = resumeLastVisit(
+      context,
+      library: library,
+      current: () => true,
+      open: (_, _) async => fail('No book should open'),
+      onSave: (_, _, _, {existing}) async => fail('No save was requested'),
+      onMediaReturn: () => returns++,
+    );
+    await tester.pumpAndSettle();
+    expect(store.queries.last, isTrue);
+    expect(store.opened, [store.row.token]);
+    expect(find.text(s.sourceDiscoverSelected), findsNothing);
+    expect(store.reviewed, [(testSource.id, true)]);
+    await tapVisible(tester, find.text(s.continueReading));
+    await tester.pumpAndSettle();
+    expect(store.reviewed, [(testSource.id, true), (testSource.id, true)]);
+    expect(store.opened, [store.row.token, store.row.token]);
+    final selected = find.widgetWithText(ListTile, s.sourceDiscoverSelected);
+    expect(
+      find.descendant(of: selected, matching: find.text('Summer')),
+      findsOneWidget,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await opened;
+    expect(returns, 1);
+    expect(store.removed, isEmpty);
+    expect(library.opened, isEmpty);
+  });
+
+  testWidgets(
+    'unavailable unsaved history hides in private and removes only on approval',
+    (tester) async {
+      final store = _Visits('absent');
+      final settings = _preferences();
+      final library = _Shelf();
+      await _mount(
+        tester,
+        library,
+        settings,
+        history: true,
+        installed: SourceRegistry(store),
+      );
+      final s = tester.element(find.byType(ActivityPage)).l10n;
+      expect(_tile('Waves'), findsOneWidget);
+      final queries = store.queries.length;
+      await settings.update(incognito: true);
+      await tester.pumpAndSettle();
+      expect(_tile('Waves'), findsNothing);
+      expect(store.queries, hasLength(queries));
+      await settings.update(incognito: false);
+      await tester.pumpAndSettle();
+      for (final confirm in [false, true]) {
+        await tapVisible(tester, _tile('Waves'));
+        await tester.pumpAndSettle();
+        expect(find.text(s.savedMediaMissing), findsOneWidget);
+        expect(find.text(s.savedMediaRemove), findsNothing);
+        await tapVisible(tester, find.text(s.activityRemove));
+        await tester.pumpAndSettle();
+        expect(find.text(s.activityRemoveDetail('Waves')), findsOneWidget);
+        expect(store.removed, isEmpty);
+        if (confirm) {
+          await tapVisible(tester, find.text(s.remove));
+        } else {
+          await tester.binding.handlePopRoute();
+        }
+        await tester.pumpAndSettle();
+      }
+      expect(_tile('Waves'), findsNothing);
+      expect(store.removed, [store.row.token]);
+      expect(store.opened, isEmpty);
+      expect(library.queries, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'media-only history pages locally, disappears in private and reopens fresh',
+    (tester) async {
+      final settings = _preferences();
+      final library = _Shelf();
+      await _mount(tester, library, settings, history: true);
+      final s = tester.element(find.byType(ActivityPage)).l10n;
+      expect(library.queries, [('history', '', null, 24)]);
+      expect(_tile('Garden'), findsOneWidget);
+      expect(find.text(s.activityNoHistory), findsNothing);
+      expect(find.byType(LibraryResume), findsNothing);
+      await tapVisible(tester, find.byTooltip(s.nextPage));
+      await tester.pumpAndSettle();
+      expect(library.queries.last, ('history', '', 63, 24));
+      expect(_tile('Orchid'), findsOneWidget);
+      await settings.update(incognito: true);
+      await tester.pumpAndSettle();
+      expect(_tile('Orchid'), findsNothing);
+      expect(library.queries, hasLength(2));
+      await settings.update(incognito: false);
+      await tester.pumpAndSettle();
+      expect(library.queries.last, ('history', '', null, 24));
+      expect(_tile('Garden'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'local search scopes saved media before paging in visible modes',

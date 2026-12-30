@@ -124,6 +124,7 @@ open class MainActivity : FlutterFragmentActivity() {
     private var downloads: DownloadPlugin? = null
     private var photos: ReaderPhotoChannel? = null
     private var sourceSession: SourceSessionChannel? = null
+    private var appUpdates: AppUpdateInstaller? = null
     private var detachPickers: (() -> Unit)? = null
     private lateinit var readerLinks: ReaderDeepLinks
     private val readerKeys = ReaderKeys { display?.invokeMethod("volumeKey", it) }
@@ -277,10 +278,18 @@ open class MainActivity : FlutterFragmentActivity() {
         }
         ReaderShare.register(flutterEngine.dartExecutor.binaryMessenger, this)
         display?.setMethodCallHandler(null)
+        appUpdates?.close()
+        val updater = AppUpdateInstaller(this) {
+            readerResumed && hasWindowFocus() && !isFinishing && !isDestroyed
+        }
+        appUpdates = updater
         display = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.omnira.app/display").apply {
             setMethodCallHandler { call, result ->
                 val on = call.arguments as? Boolean
                 when {
+                    call.method == "appVersion" || call.method == "installAppUpdate" ||
+                        call.method == "cancelAppUpdate" || call.method == "appUpdatePermission" ->
+                        updater.handle(call, result)
                     call.method == "systemAccents" -> result.success(systemAccents())
                     call.method == "openAudioPlayer" || call.method == "openVideoPlayer" ->
                         result.success(openMediaPlayer(call.arguments as? String, call.method == "openAudioPlayer"))
@@ -329,6 +338,7 @@ open class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        appUpdates?.cancel()
         sourceSession?.cancel()
         super.onNewIntent(intent)
         setIntent(intent)
@@ -395,6 +405,7 @@ open class MainActivity : FlutterFragmentActivity() {
 
     override fun onPause() {
         readerResumed = false
+        appUpdates?.cancel()
         sourceSession?.cancel()
         readerImmersive(false)
         readerBrightness.update(null)
@@ -423,6 +434,8 @@ open class MainActivity : FlutterFragmentActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         sourceSession?.close()
         sourceSession = null
+        appUpdates?.close()
+        appUpdates = null
         translation?.setMethodCallHandler(null)
         translation = null
         tracking?.setMethodCallHandler(null)

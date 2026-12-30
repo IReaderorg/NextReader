@@ -284,6 +284,9 @@ fn write_link(
     if refreshing && added > 0 {
         super::statistics::pending::attach(tx, id).map_err(db_error)?;
     }
+    if !refreshing {
+        super::wasm_sources::saved::visits::adopt_link(tx, id, details)?;
+    }
     let book = by_digest(tx, &digest).map_err(db_error)?;
     Ok(RefreshResult { book, added })
 }

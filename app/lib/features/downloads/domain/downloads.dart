@@ -174,6 +174,7 @@ final class DownloadQueue {
   Timer? _timer;
   bool _disposed = false;
   int _startAttempt = 0;
+  int _lastStarted = 0;
   bool _polling = false;
   bool _verifying = false;
   bool _reviewed = false;
@@ -202,12 +203,16 @@ final class DownloadQueue {
 
   Future<void> _poll() async {
     final revision = _snapshot.revision;
+    final started = _lastStarted;
     _polling = true;
     try {
       final next = await _store.poll(revision);
       if (next != null) _observe(next);
     } on DownloadException catch (error) {
-      _failed(revision, error.issue);
+      // Restarting the worker need not advance the durable queue revision.
+      if (started == _lastStarted && _issue == null) {
+        _failed(revision, error.issue);
+      }
     } finally {
       _polling = false;
       _schedule();
@@ -297,7 +302,16 @@ final class DownloadQueue {
     try {
       final started = await _store.work();
       if (attempt == _startAttempt) {
-        _accept(started);
+        _lastStarted = attempt;
+        // A later cancellation can overtake a successful restart. Keep that
+        // newer snapshot and resume polling for the remaining queued work.
+        if (started.revision < revision &&
+            _issue != null &&
+            _stillQueued(started, _snapshot)) {
+          _accept(_snapshot);
+        } else {
+          _accept(started);
+        }
       } else {
         _observe(started);
       }
@@ -398,6 +412,38 @@ final class DownloadQueue {
 
   Future<void> cancel(int bookId) =>
       _apply(_store.control(DownloadAction.cancel, bookId: bookId));
+
+  /// A notification represents just the rows in its displayed phase. Never
+  /// let a delayed tap affect new jobs, failures or another paused selection.
+  Future<void> controlNotice({
+    required int revision,
+    required DownloadState state,
+    required DownloadAction action,
+    required bool Function() current,
+  }) async {
+    if (state == DownloadState.failed ||
+        action == DownloadAction.retryFailed ||
+        (action == DownloadAction.pause && state != DownloadState.queued) ||
+        (action == DownloadAction.resume && state != DownloadState.paused)) {
+      throw const DownloadException(DownloadIssue.invalid);
+    }
+    _requireRevision(revision);
+    final targets = [
+      for (final job in jobs)
+        if (job.state == state) job.bookId,
+    ];
+    if (!current() || targets.isEmpty) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
+    final reviewed = await reviewControls(revision: revision, bookIds: targets);
+    if (!supportsReviewedControls) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
+    for (final command in reviewed.values) {
+      if (!current()) throw const DownloadException(DownloadIssue.stale);
+      await command(action);
+    }
+  }
 
   void _requireRevision(int expected) {
     if (_disposed || expected < 0 || expected != revision) {

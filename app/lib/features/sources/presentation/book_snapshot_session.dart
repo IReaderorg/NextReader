@@ -24,17 +24,21 @@ abstract base class BookSnapshotSession extends ValueNotifier<BookWebStatus>
     operation: SourceOperation.catalog,
   );
 
-  Future<BookWebView> open(BookPageTarget target) async {
+  Future<BookWebView> open(
+    BookPageTarget target, {
+    PublicBookPage? captured,
+  }) async {
     final binding = WidgetsBinding.instance;
     if (_closed ||
         _started ||
         binding.lifecycleState != AppLifecycleState.resumed) {
+      if (captured != null) _release(captured.sessionId);
       throw _changed;
     }
     _started = true;
     binding.addObserver(this);
     try {
-      _install(await _port.open(target));
+      _install(captured ?? await _port.open(target));
       return this;
     } catch (_) {
       dispose();

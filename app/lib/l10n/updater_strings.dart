@@ -21,4 +21,79 @@ extension UpdaterStrings on AppStrings {
     'updater.updaterSaveFailed',
     'Could not save your update preference.',
   );
+  String get updaterReview => _text('updater.updaterReview', 'Review update');
+  String get updaterDownloadAndroid => _text(
+    'updater.updaterDownloadAndroid',
+    'Download the Android update from GitHub. Omnira will verify it before you choose Install.',
+  );
+  String get updaterDownloadWindows => _text(
+    'updater.updaterDownloadWindows',
+    'Download the portable Windows update from GitHub. You can install it in a new folder and keep this copy.',
+  );
+  String get updaterIos => _text(
+    'updater.updaterIos',
+    'iOS requires a signed update. If you installed Omnira yourself, sign the new IPA and install it with the same signing identity and app ID. Keep the existing app to preserve its data.',
+  );
+  String get updaterManual => _text(
+    'updater.updaterManual',
+    'In-app installation is unavailable on this platform. Use your original installation method to update Omnira.',
+  );
+  String get updaterCheckingPackage => _text(
+    'updater.updaterCheckingPackage',
+    'Downloading and verifying the update…',
+  );
+  String get updaterVerified => _text(
+    'updater.updaterVerified',
+    'Signature and file verified. Choose Install to continue with Android. You’ll need to confirm the update there.',
+  );
+  String get updaterInstallWindows => _text(
+    'updater.updaterInstallWindows',
+    'Signature and file verified. Choose Install, then select a local folder for the new portable copy.',
+  );
+  String get updaterPreparing =>
+      _text('updater.updaterPreparing', 'Preparing installation…');
+  String get updaterConfirmAndroid => _text(
+    'updater.updaterConfirmAndroid',
+    'Android opened the installer. If you cancelled, check for updates again to retry.',
+  );
+  String get updaterPortableReady => _text(
+    'updater.updaterPortableReady',
+    'The portable copy is ready. Close this copy, then open omnira.exe in the new folder.',
+  );
+  String get updaterPermission => _text(
+    'updater.updaterPermission',
+    'Android needs permission to install this update. Allow installs from Omnira in Settings, then return and choose Install again.',
+  );
+  String get updaterInstallerFailed => _text(
+    'updater.updaterInstallerFailed',
+    'Could not start the installer. Check available storage and try again.',
+  );
+  String get updaterStorage => _text(
+    'updater.updaterStorage',
+    'Could not save the update. Check free space and write access, then try again.',
+  );
+  String get updaterExists => _text(
+    'updater.updaterExists',
+    'This folder already contains a copy with that name. Choose a different folder to keep both.',
+  );
+  String get updaterUntrusted => _text(
+    'updater.updaterUntrusted',
+    'Omnira couldn’t verify this update. Nothing was installed. Download the official update again.',
+  );
+  String get updaterCancelled => _text(
+    'updater.updaterCancelled',
+    'The download expired or was cancelled. Download it again to continue.',
+  );
+  String get updaterIncompatible => _text(
+    'updater.updaterIncompatible',
+    'This Android package can’t update your installed copy. Keep your app and its data, and use a newer version with the same signing identity.',
+  );
+  String get updaterMissingPackage => _text(
+    'updater.updaterMissingPackage',
+    'This release has no signed update available for this device. Check the release page.',
+  );
+  String get updaterBusy => _text(
+    'updater.updaterBusy',
+    'Another update is in progress. Close it before retrying.',
+  );
 }

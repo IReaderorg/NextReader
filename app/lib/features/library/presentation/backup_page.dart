@@ -59,6 +59,7 @@ final class _BackupSession {
   bool _cancelled = false;
   bool reviewing = false;
   bool approved = false;
+  RestoreProgress? progress;
 
   bool get active => !_cancelled && page.isCurrent && security?.sealed != true;
 
@@ -94,6 +95,9 @@ final class _BackupSession {
 
   void cancel() {
     _cancelled = true;
+    final stop = progress?.cancel;
+    progress = null;
+    if (stop != null) unawaited(stop());
     detach();
     _resume?.complete();
     _resume = null;
@@ -121,6 +125,7 @@ enum _BackupProblem {
   recoverSchedule,
   changed,
   limit,
+  storage,
   restore,
   recover,
   recoverChanged,
@@ -137,6 +142,7 @@ enum _BackupProblem {
     _BackupProblem.recoverSchedule => s.cloudScheduleError,
     _BackupProblem.changed => s.backupPreviewChanged,
     _BackupProblem.limit => s.backupPreviewLimit,
+    _BackupProblem.storage => s.backupRestoreStorage,
     _BackupProblem.restore => s.backupRestoreFailed,
     _BackupProblem.recover =>
       illustrated ? s.backupIllustratedFailed : s.backupRecoverFailed,
@@ -328,6 +334,33 @@ class _BackupPageState extends State<_BackupView> {
 
     final labels = context.l10n;
     var restoreReported = false;
+    OperationControls? controls;
+    void progress(RestoreProgress value) {
+      if (!mounted || review._cancelled || !identical(review, _pending)) return;
+      setState(() => review.progress = value);
+      if (!restoreReported || !review.approved) return;
+      final cancel = value.cancel;
+      if (cancel != null) {
+        controls ??= OperationControls(
+          cancel: (label: labels.cancel, run: cancel),
+        );
+      }
+      unawaited(
+        operationNotifications.report(
+          OperationNotice(
+            id: 'restore',
+            kind: OperationKind.restore,
+            status: OperationStatus.running,
+            channel: labels.backupAndRestore,
+            title: labels.restoreBackup,
+            completed: value.percent,
+            total: value.percent == null ? null : 100,
+            controls: cancel == null ? null : controls,
+          ),
+        ),
+      );
+    }
+
     Future<bool> decide(Future<bool> Function() prompt) async {
       // Dismissing a preview ends the decision for this picker invocation.
       // A repeated callback must not re-open it or approve another plan.
@@ -381,11 +414,12 @@ class _BackupPageState extends State<_BackupView> {
         review.security?.addListener(guardReceipt);
       }
       if (recovery == null) {
-        report = await library.restore(
-          (plan) => decide(
-            () => showBackupPreview(context, plan, onRoute: review.watch),
-          ),
+        Future<bool> approve(BackupReport plan) => decide(
+          () => showBackupPreview(context, plan, onRoute: review.watch),
         );
+        report = library is CancellableBackupRestore
+            ? await library.restoreWithProgress(approve, progress)
+            : await library.restore(approve);
       } else {
         // One archive can offer one decision. Cancellation or failure after
         // opening the selector must never turn into approval for every book.
@@ -576,6 +610,8 @@ class _BackupPageState extends State<_BackupView> {
               : _BackupProblem.restoreSchedule,
         RestoreIssue.illustratedUnsupported =>
           _BackupProblem.illustratedUnsupported,
+        RestoreIssue.storage =>
+          recovering ? _BackupProblem.recover : _BackupProblem.storage,
         RestoreIssue.stale =>
           recovering ? _BackupProblem.recoverChanged : _BackupProblem.changed,
         RestoreIssue.limit =>
@@ -956,6 +992,7 @@ class _BackupPageState extends State<_BackupView> {
       (
         _BackupProblem.changed ||
             _BackupProblem.limit ||
+            _BackupProblem.storage ||
             _BackupProblem.restoreSchedule ||
             _BackupProblem.restore,
         _,
@@ -1211,7 +1248,18 @@ class _BackupPageState extends State<_BackupView> {
                     ),
                   ],
                 ),
-                if (busy && _pending?.reviewing != true)
+                if (_pending case final session?
+                    when !session.reviewing && session.progress != null)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: _RestoreProgressBar(
+                      session.progress!,
+                      applying: session.approved,
+                    ),
+                  )
+                else if (busy && _pending?.reviewing != true)
                   const Positioned(
                     top: 0,
                     left: 0,
@@ -1222,6 +1270,43 @@ class _BackupPageState extends State<_BackupView> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _RestoreProgressBar extends StatelessWidget {
+  const _RestoreProgressBar(this.progress, {required this.applying});
+  final RestoreProgress progress;
+  final bool applying;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final label = applying ? s.backupApplying : s.backupChecking;
+    final n = progress.percent;
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      elevation: 2,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: Space.gutter,
+            child: Row(
+              children: [
+                Expanded(child: Text(label)),
+                if (n != null) Text(s.readerProgressPercent(n)),
+                if (progress.cancel case final cancel?)
+                  TextButton(onPressed: cancel, child: Text(s.cancel)),
+              ],
+            ),
+          ),
+          LinearProgressIndicator(
+            value: n == null ? null : n / 100,
+            semanticsLabel: label,
+          ),
+        ],
       ),
     );
   }

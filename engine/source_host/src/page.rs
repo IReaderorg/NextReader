@@ -8,6 +8,7 @@ use scraper::{Html, Node};
 use std::collections::HashSet;
 
 pub const MAX_BYTES: usize = 1024 * 1024;
+pub const REVIEW_LIFETIME: std::time::Duration = std::time::Duration::from_secs(180);
 const INVALID: &str = "page.invalid";
 const LIMIT: &str = "page.limit";
 const DENIED: &str = "page.permission";
@@ -61,9 +62,37 @@ impl Document {
             match entry.value() {
                 Node::Element(el) => {
                     if el.name() == "input"
-                        && el
+                        && (el
                             .attr("type")
                             .is_some_and(|kind| kind.eq_ignore_ascii_case("password"))
+                            || el.attr("autocomplete").is_some_and(|tokens| {
+                                tokens.split_ascii_whitespace().any(|token| {
+                                    matches!(
+                                        token.to_ascii_lowercase().as_str(),
+                                        "username"
+                                            | "current-password"
+                                            | "new-password"
+                                            | "one-time-code"
+                                    )
+                                })
+                            }))
+                        || (el.name() == "iframe"
+                            && el
+                                .attr("src")
+                                .is_some_and(|url| url.contains("challenges.cloudflare.com")))
+                        || el.attr("id").is_some_and(|id| {
+                            matches!(
+                                id,
+                                "challenge-form"
+                                    | "challenge-running"
+                                    | "challenge-stage"
+                                    | "challenge-error-text"
+                                    | "cf-please-wait"
+                            )
+                        })
+                        || el.attr("class").is_some_and(|s| {
+                            s.split_ascii_whitespace().any(|v| v == "cf-turnstile")
+                        })
                     {
                         return Err(DENIED.into());
                     }
@@ -359,6 +388,11 @@ mod tests {
             "",
             "<script>only</script>",
             "<input type=PASSWORD>book",
+            "<input autocomplete='section-login USERNAME'>book",
+            "<input autocomplete='one-time-code'>book",
+            "<iframe src='https://challenges.cloudflare.com/'>validation</iframe>book",
+            "<span class='notice cf-turnstile'>book</span>",
+            "<div id='challenge-running'>book</div>",
             "<title>Just a moment...</title>book",
             "<div role='main'>Verify you are human</div>",
             "<iframe src='/login'>credentials</iframe>",

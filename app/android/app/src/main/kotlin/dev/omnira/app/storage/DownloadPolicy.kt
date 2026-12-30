@@ -9,13 +9,22 @@ internal data class DownloadLabels(
     val running: String,
     val done: String,
     val pause: String,
+    val paused: String? = null,
+    val resume: String? = null,
+    val cancel: String? = null,
 ) {
     companion object {
         fun from(values: Map<*, *>): DownloadLabels {
             fun label(key: String) = (values[key] as? String)
                 ?.takeIf { it.isNotBlank() && it.length <= 160 }
                 ?: throw IllegalArgumentException("downloads.labels")
-            return DownloadLabels(label("channel"), label("running"), label("done"), label("pause"))
+            // Existing approvals predate the extra buttons. Keep them valid
+            // and refresh labels at the next foreground dispatch.
+            fun optional(key: String) = if (values.containsKey(key)) label(key) else null
+            return DownloadLabels(
+                label("channel"), label("running"), label("done"), label("pause"),
+                optional("paused"), optional("resume"), optional("cancel"),
+            )
         }
     }
 }
@@ -39,6 +48,9 @@ internal class DownloadRuns {
 
     @Synchronized
     fun accepts(id: Long) = id > 0L && active == id && !withdrawn && pausing == 0L
+
+    @Synchronized
+    fun idle() = active == 0L && pausing == 0L
 
     // Notification IPC must not hold the lock used by the Pause receiver.
     // The worker owns the notification slot until its finally block releases it.

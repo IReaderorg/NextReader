@@ -7,6 +7,110 @@ use std::fs;
 const LEGACY: &[u8] = b"\x0a\x16\x08\x01\x12\x02/b\x1a\x03Sky\x7a\x09\x0a\x02/c\x12\x03One";
 
 #[test]
+fn a_large_framed_upload_can_be_cancelled_before_the_rest_arrives() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::time::{Duration, Instant};
+
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = "7c".repeat(16);
+    let metadata = json!({
+        "method": "restore_backup_preview_upload",
+        "params": {"name": "snapshot.backup", "operationId":id}
+    })
+    .to_string();
+    let mut upload = TcpStream::connect(addr).expect("isolated server");
+    upload
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .expect("timeout");
+    write!(
+        upload,
+        "POST /rpc HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/vnd.omnira.document.v1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        4 + metadata.len() + 132 * 1024 * 1024
+    ).expect("frame");
+    upload
+        .write_all(&(metadata.len() as u32).to_be_bytes())
+        .expect("length");
+    upload.write_all(metadata.as_bytes()).expect("metadata");
+    upload.write_all(LEGACY).expect("first block");
+    let status = |id: &str, cancel: bool| {
+        rpc_ok(
+            addr,
+            "restore_backup_status",
+            json!({"operationId":id,"cancel":cancel}),
+        )
+    };
+    let until = Instant::now() + Duration::from_secs(5);
+    while status(&id, false) == 0 {
+        assert!(Instant::now() < until, "upload did not start");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(status(&"7d".repeat(16), true), 0);
+    assert_ne!(status(&id, false), 0);
+    assert_eq!(status(&id, true), 0);
+    upload.write_all(&[1]).expect("wake blocked read");
+    let mut response = String::new();
+    upload.read_to_string(&mut response).expect("cancel reply");
+    let body = response.split_once("\r\n\r\n").expect("header").1;
+    let result: serde_json::Value = serde_json::from_str(body).expect("reply");
+    assert_eq!(result["error"], "restore.cancelled");
+    assert_eq!(status(&id, false), 0);
+}
+
+#[test]
+fn framed_restore_job_rechecks_the_snapshot_and_does_not_accept_web_paths() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = "ab".repeat(16);
+    let upload = |method: &str, params: serde_json::Value, bytes: &[u8]| {
+        let data = json!({"method":method, "params":params}).to_string();
+        let mut raw = format!(
+            "POST /rpc HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/vnd.omnira.document.v1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            4 + data.len() + bytes.len()
+        ).into_bytes();
+        raw.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        raw.extend_from_slice(data.as_bytes());
+        raw.extend_from_slice(bytes);
+        super::send(addr, &raw).json()
+    };
+    let preview = "restore_backup_preview_upload";
+    let apply = "restore_backup_checked_upload";
+    let mut params = json!({"name":"snapshot.backup", "operationId":id});
+    assert_eq!(
+        upload(preview, json!({"path":"private", "operationId":id}), LEGACY)["ok"],
+        false
+    );
+    assert_eq!(
+        upload(
+            preview,
+            json!({"name":"snapshot.backup", "operationId":"bad"}),
+            LEGACY
+        )["ok"],
+        false
+    );
+    let plan = upload(preview, params.clone(), LEGACY);
+    assert_eq!(plan["result"]["report"]["added"], 1);
+    params["previewId"] = plan["result"]["previewId"].clone();
+    let mut changed = LEGACY.to_vec();
+    *changed.last_mut().expect("fixture byte") = b'X';
+    assert_eq!(
+        upload(apply, params.clone(), &changed)["error"],
+        "restore.stale"
+    );
+    assert!(!server.data_dir().join("library.sqlite3").exists());
+    assert_eq!(upload(apply, params, LEGACY)["result"]["added"], 1);
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "restore_backup_status",
+            json!({"operationId":id,"cancel":true})
+        ),
+        0
+    );
+}
+
+#[test]
 fn web_import_never_reuses_previous_upload_slots_or_truncates_file_types() {
     let server = TestServer::start();
     let addr = server.addr();

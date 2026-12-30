@@ -23,6 +23,7 @@ SiteLabels sourceSiteLabels(BuildContext context) {
     close: labels.closeButtonTooltip,
     reload: s.safeVerifyReload,
     confirm: s.continueAction,
+    fetch: s.sourceFetchPage,
     consent: s.sourceSessionConsent,
   );
 }
@@ -33,6 +34,8 @@ typedef ChallengeWebViewOpener = Future<ChallengeWebView> Function({
   required String url,
   required String userAgent,
   required VoidCallback onPageChanged,
+  required bool render,
+  required bool publicCapture,
 });
 
 class WebViewChallengePage extends StatefulWidget {
@@ -43,7 +46,21 @@ class WebViewChallengePage extends StatefulWidget {
     this.openWebView,
     this.current,
     this.changes,
-  }) : visitOnly = false;
+  }) : visitOnly = false,
+       _bookCapture = false;
+
+  /// Only an explicit press on the selected public book can return content.
+  /// No verification polling, account state or cookies participate.
+  WebViewChallengePage.publicPage({
+    super.key,
+    required Uri url,
+    required this.current,
+    required this.changes,
+    this.openWebView,
+  }) : request = WebViewChallengeRequest(url: url.toString()),
+       userAgent = '',
+       visitOnly = false,
+       _bookCapture = true;
 
   /// A host-approved visit can start on a book page. Only the HTTPS origin
   /// is displayed, and the visit never returns cookies or rendered content.
@@ -55,12 +72,15 @@ class WebViewChallengePage extends StatefulWidget {
     this.openWebView,
   }) : request = WebViewChallengeRequest(url: origin.toString()),
        userAgent = '',
-       visitOnly = true;
+       visitOnly = true,
+       _bookCapture = false;
 
   final WebViewChallengeRequest request;
   final String userAgent;
   final ChallengeWebViewOpener? openWebView;
   final bool visitOnly;
+  final bool _bookCapture;
+  bool get manualCapture => _bookCapture || request.renderedRead;
   final bool Function()? current;
   final Stream<void>? changes;
 
@@ -133,6 +153,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   ({bool ready, String reason})? _status;
   Timer? _poll;
   Timer? _validity;
+  Timer? _captureExpiry;
   bool _checking = false;
   bool _manualCheck = false;
   bool _finishing = false;
@@ -146,17 +167,19 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.manualCapture) _captureExpiry = Timer(_timeout, _retire);
     _changes = widget.changes?.listen((_) {
       if (widget.current?.call() == false) _retire();
     });
-    if (widget.current != null && (_isolated || _androidSession)) {
+    if (widget.current != null &&
+        (_isolated || widget.manualCapture || _androidSession)) {
       // A cancelled foreground read may expose only a cancellation predicate.
       // Never poll the site or attempt to interact with a verification control.
       _validity = Timer.periodic(const Duration(milliseconds: 500), (_) {
         if (widget.current?.call() == false) _retire();
       });
     }
-    if (_isolated || _androidSession) {
+    if (_isolated || widget.manualCapture || _androidSession) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_active) {
           unawaited(_open());
@@ -173,6 +196,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   void didUpdateWidget(WebViewChallengePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.visitOnly != widget.visitOnly ||
+        oldWidget.manualCapture != widget.manualCapture ||
         oldWidget.request.url != widget.request.url ||
         oldWidget.request.readScope != widget.request.readScope ||
         oldWidget.request.apiOrigin != widget.request.apiOrigin ||
@@ -193,7 +217,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     _route = ModalRoute.of(context);
     _security = SecurityScope.maybeOf(context);
     if (!_active && !_androidSession) _revision++;
-    if ((_isolated || widget.openWebView == null) &&
+    if ((_isolated || widget.manualCapture || widget.openWebView == null) &&
         (ReadingScope.maybeOf(context)?.incognito == true ||
             _route?.isCurrent != true ||
             previous != null && !identical(previous, _security) ||
@@ -210,7 +234,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     } else if (!_androidSession) {
       _revision++;
     }
-    if ((_isolated || widget.openWebView == null) &&
+    if ((_isolated || widget.manualCapture || widget.openWebView == null) &&
         (state == AppLifecycleState.detached ||
             state == AppLifecycleState.paused ||
             _androidSession && state == AppLifecycleState.hidden)) {
@@ -258,7 +282,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     final session = _isolated;
     final current = _guard();
     try {
-      if (session || _androidSession) {
+      if (session || widget.manualCapture || _androidSession) {
         final approved = _approvedStart;
         if (approved == null || approved.hasFragment) {
           throw UnsupportedError('source.webviewUnavailable');
@@ -284,14 +308,25 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                 )
               : await openAndroidSession(
                   approved,
-                  title: session
+                  title: widget.request.renderedRead
+                      ? s.sourceOpenSite
+                      : widget.manualCapture
+                      ? s.bookWebsite
+                      : session
                       ? s.sourceSessionConsent
                       : s.safeVerifyInstructions,
                   render: !session,
+                  publicCapture: widget.manualCapture,
                   apiOrigin: widget.request.apiOrigin,
                   selector: widget.request.waitSelector,
-                  userAgent: session ? null : widget.userAgent,
-                  confirm: labels.confirm,
+                  userAgent: session || widget.manualCapture
+                      ? null
+                      : widget.userAgent,
+                  confirm: widget.request.renderedRead
+                      ? labels.fetch
+                      : widget.manualCapture
+                      ? s.bookWebActions
+                      : labels.confirm,
                   cancel: s.cancel,
                   visit: visit,
                   back: labels.back,
@@ -327,16 +362,18 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
           return;
         }
       }
-      final opener =
-          widget.openWebView ??
-          (session ? openSessionWebView : openChallengeWebView);
+      void changed() {
+        _document++;
+        _scheduleCheck();
+      }
+
+      final opener = widget.openWebView ?? openChallengeWebView;
       final web = await opener(
         url: widget.request.url,
         userAgent: widget.userAgent,
-        onPageChanged: () {
-          _document++;
-          _scheduleCheck();
-        },
+        onPageChanged: changed,
+        render: !session,
+        publicCapture: widget.manualCapture,
       );
       if (!mounted ||
           _retired ||
@@ -348,7 +385,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
         return;
       }
       setState(() => _webView = web);
-      if (session) return;
+      if (session || widget.manualCapture) return;
       _poll = Timer.periodic(
         const Duration(milliseconds: 1000),
         (_) => _scheduleCheck(),
@@ -369,7 +406,14 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
       _retire();
       return;
     }
-    if (_isolated || !_active || _checking || _finishing || _navigating) return;
+    if (_isolated ||
+        (widget.manualCapture && !_manualCheck) ||
+        !_active ||
+        _checking ||
+        _finishing ||
+        _navigating) {
+      return;
+    }
     unawaited(_check());
   }
 
@@ -406,10 +450,15 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
           _timedOut = true;
         }
       });
-      if (ready && (_manualCheck || (!_timedOut && _problem == null))) {
+      if (widget.manualCapture && !ready) {
+        setState(() => _problem = _BrowserIssue.capture);
+      } else if (ready && (_manualCheck || (!_timedOut && _problem == null))) {
         await _finish();
       }
     } catch (_) {
+      if (widget.manualCapture && current()) {
+        setState(() => _problem = _BrowserIssue.capture);
+      }
       // Transient script errors while the page navigates are ignored.
     } finally {
       _checking = false;
@@ -501,7 +550,9 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
         throw const FormatException();
       }
       if (!current()) return;
-      final cookies = await web.cookies();
+      final cookies = widget.manualCapture
+          ? const <HarvestedCookie>[]
+          : await web.cookies();
       if (!current() || await web.currentUrl() != finalUrl) return;
       if (!mounted || !current()) return;
       Navigator.of(context).pop(
@@ -526,6 +577,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
         // after navigation, but leave failures and interruptions to the user.
         final retry =
             !_isolated &&
+            !widget.manualCapture &&
             !_retriedDocument &&
             document != _document &&
             sameOperation() &&
@@ -549,7 +601,11 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
 
   String _statusText(AppStrings s) {
     if (_problem == _BrowserIssue.reload) return s.safeVerifyReloadFailed;
-    if (_problem == _BrowserIssue.capture) return s.safeVerifyCaptureFailed;
+    if (_problem == _BrowserIssue.capture) {
+      return widget.manualCapture
+          ? s.sourceFetchPending
+          : s.safeVerifyCaptureFailed;
+    }
     if (_isolated) return s.sourceSessionConsent;
     if (_timedOut) return s.safeVerifyTimeout;
     return switch (_status?.reason) {
@@ -568,6 +624,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     unawaited(_changes?.cancel());
     _closeAndroid();
     _validity?.cancel();
+    _captureExpiry?.cancel();
     _poll?.cancel();
     _webView?.dispose();
     super.dispose();
@@ -580,14 +637,26 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     final s = context.l10n;
     if (_retired) return const SizedBox.shrink();
     final signingIn = widget.request.sessionOnly;
-    final visiting = widget.visitOnly;
+    final visiting = widget.visitOnly || widget.manualCapture;
     final labels = MaterialLocalizations.of(context);
     final unsupported = _problem == _BrowserIssue.unsupported;
     final busy = _finishing || _navigating;
     final proceed = FilledButton.icon(
       onPressed: web == null || busy ? null : _proceed,
-      icon: const Icon(Icons.arrow_forward_rounded),
-      label: Text(s.continueAction),
+      icon: Icon(
+        widget.request.renderedRead
+            ? Icons.file_download_outlined
+            : widget.manualCapture
+            ? Icons.bookmark_add_outlined
+            : Icons.arrow_forward_rounded,
+      ),
+      label: Text(
+        widget.request.renderedRead
+            ? s.sourceFetchPage
+            : widget.manualCapture
+            ? s.bookWebActions
+            : s.continueAction,
+      ),
     );
     final scaffold = Scaffold(
       appBar: AppBar(
@@ -605,7 +674,9 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              visiting
+              widget._bookCapture
+                  ? s.bookWebsite
+                  : visiting
                   ? s.sourceOpenSite
                   : signingIn
                   ? s.signIn
@@ -715,7 +786,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                   Space.lg,
                   Space.md,
                 ),
-                child: _isolated && !unsupported
+                child: (_isolated || widget.manualCapture) && !unsupported
                     ? Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [

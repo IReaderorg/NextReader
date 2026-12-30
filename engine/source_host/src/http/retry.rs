@@ -7,7 +7,6 @@ use std::hash::{BuildHasher, RandomState};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 use time::OffsetDateTime;
-use time::format_description::well_known::Rfc2822;
 
 pub(crate) const READ_RETRIES: u8 = 2;
 
@@ -119,8 +118,8 @@ fn retry_after(value: Option<&str>, now: OffsetDateTime) -> u64 {
     if let Ok(seconds) = value.parse::<u64>() {
         return seconds;
     }
-    OffsetDateTime::parse(value, &Rfc2822)
-        .map(|date| (date.unix_timestamp() - now.unix_timestamp()).max(1) as u64)
+    super::http_timestamp(value)
+        .map(|stamp| (stamp - now.unix_timestamp()).max(1) as u64)
         .unwrap_or(60)
 }
 

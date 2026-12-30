@@ -1,5 +1,5 @@
 import '../../../bridge/api_client.dart' as api;
-import '../../../bridge/engine.dart' show ensureEngine;
+import '../../../bridge/engine.dart' show ensureEngine, useTestStores;
 import '../domain/app_updates.dart';
 
 final class EngineAppUpdates implements AppUpdates {
@@ -10,7 +10,7 @@ final class EngineAppUpdates implements AppUpdates {
     String installed, {
     required bool approved,
   }) async {
-    if (!approved) throw ReleaseIssue.consent;
+    if (!approved || useTestStores) throw ReleaseIssue.consent;
     try {
       await ensureEngine();
       final result = await api.checkAppUpdate(

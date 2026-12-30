@@ -419,8 +419,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
                                   source: widget.sources.single,
                                   onSave: widget.onSave,
                                 ),
-                              if (!_globalSearch &&
-                                  MediaQuery.sizeOf(context).width >= 600)
+                              if (!_globalSearch)
                                 SourceSiteButton(
                                   source: widget.sources.single,
                                   registry: _downloads.registry,

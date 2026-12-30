@@ -1,11 +1,21 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:omnira/features/library/presentation/book_header.dart';
 import 'package:omnira/features/library/domain/library.dart';
+import 'package:omnira/l10n/app_strings.dart';
 
 import 'fixtures.dart';
 
 class _ScopedLibrary extends ChapterLibrary {
   final List<List<int>> requested = [];
   int fullReads = 0;
+  bool rejectFavorite = false;
+
+  @override
+  Future<void> favorite(int id, bool value) async {
+    if (rejectFavorite) throw StateError('private test failure');
+    await super.favorite(id, value);
+  }
 
   @override
   Future<List<Book>> books() async {
@@ -21,6 +31,45 @@ class _ScopedLibrary extends ChapterLibrary {
 }
 
 void main() {
+  testWidgets('a failed favorite stays unselected and can be retried', (
+    tester,
+  ) async {
+    final library = _ScopedLibrary()..rejectFavorite = true;
+    final book = await library.saveBook('A title', 'Author', [
+      (title: 'Chapter', text: 'Body'),
+    ]);
+    await openBook(tester, library, book, size: const Size(360, 780));
+    final s = tester.element(find.byType(BookHeader)).l10n;
+    await press(tester, find.byTooltip(s.bookFavorite));
+    expect(find.text(s.shelfUpdateFailed), findsOneWidget);
+    expect(find.textContaining('private test failure'), findsNothing);
+    expect(find.byTooltip(s.bookUnfavorite), findsNothing);
+    library.rejectFavorite = false;
+    await press(tester, find.byTooltip(s.bookFavorite));
+    expect(find.byTooltip(s.bookUnfavorite), findsOneWidget);
+    expect(library.fullReads, 0);
+  });
+
+  testWidgets('phone heart toggles a favorite without removing the book', (
+    tester,
+  ) async {
+    final library = ChapterLibrary();
+    final book = await library.saveBook('A title', 'Author', [
+      (title: 'Chapter', text: 'Body'),
+    ]);
+    await openBook(tester, library, book, size: const Size(360, 780));
+    final s = tester.element(find.byType(BookHeader)).l10n;
+    await press(tester, find.byTooltip(s.bookFavorite));
+    expect((await library.books()).single.favorite, isTrue);
+    await press(tester, find.byTooltip(s.bookUnfavorite));
+    expect((await library.books()).single.favorite, isFalse);
+    await press(tester, find.text(s.bookRemove));
+    expect(find.text(s.bookRemoveBody(book.title)), findsOneWidget);
+    await press(tester, find.text(s.cancel));
+    expect((await library.books()).single.id, book.id);
+    expect(find.byTooltip(s.bookFavorite), findsOneWidget);
+  });
+
   testWidgets('changing a favorite refreshes only the open book', (
     tester,
   ) async {

@@ -53,6 +53,7 @@ class _ActivityTile extends StatefulWidget {
     required this.library,
     required this.stamp,
     required this.history,
+    required this.resumable,
     required this.selecting,
     required this.selected,
     required this.bookmarked,
@@ -69,7 +70,7 @@ class _ActivityTile extends StatefulWidget {
   final ChapterActivity event;
   final LibraryRepository library;
   final String stamp;
-  final bool history, selecting, selected, bookmarked;
+  final bool history, resumable, selecting, selected, bookmarked;
   final List<Widget> actions;
   final FocusNode? focusNode;
   final VoidCallback? onTap, onDetails, onLongPress;
@@ -140,6 +141,7 @@ class _ActivityTileState extends State<_ActivityTile> {
       :library,
       :stamp,
       :history,
+      :resumable,
       :selecting,
       :selected,
       :bookmarked,
@@ -210,7 +212,7 @@ class _ActivityTileState extends State<_ActivityTile> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: type.bodySmall?.copyWith(
-                  color: history && event.available
+                  color: history && resumable
                       ? emphasis
                       : colors.onSurfaceVariant,
                 ),
@@ -224,7 +226,7 @@ class _ActivityTileState extends State<_ActivityTile> {
       color: selected ? colors.secondaryContainer : Colors.transparent,
       child: Semantics(
         selected: selecting ? selected : null,
-        onTapHint: selecting || !event.available
+        onTapHint: selecting || !resumable
             ? detailsLabel
             : strings.activityGoToChapter,
         child: InkWell(

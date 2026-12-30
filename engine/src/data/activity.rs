@@ -593,6 +593,19 @@ fn activity_clear_scope(conn: &Connection, history: bool) -> Result<ActivityClea
             hash.update(revision.to_le_bytes());
             count = count.checked_add(1).ok_or("collection.invalid")?;
         }
+        let mut statement = conn
+            .prepare(
+                "SELECT id,revision,updated_ms FROM media_visits WHERE updated_ms>0 ORDER BY id",
+            )
+            .map_err(db_error)?;
+        let mut rows = statement.query([]).map_err(db_error)?;
+        while let Some(row) = rows.next().map_err(db_error)? {
+            hash.update(b"unsaved-media");
+            for column in 0..3 {
+                hash.update(row.get::<_, i64>(column).map_err(db_error)?.to_le_bytes());
+            }
+            count = count.checked_add(1).ok_or("collection.invalid")?;
+        }
     }
     Ok(ActivityClearPreview {
         history,
@@ -676,6 +689,7 @@ fn clear_visits(conn: &Connection, id: Option<u32>) -> Result<(), String> {
             [],
         )
         .map_err(db_error)?;
+        super::wasm_sources::saved::visits::clear(conn, None)?;
     }
     Ok(())
 }

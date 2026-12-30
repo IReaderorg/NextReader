@@ -22,6 +22,30 @@ part 'personal_captions.dart';
 part 'subtitle_appearance.dart';
 part 'subtitle_options.dart';
 
+/// Preserve the original slot order and labels for matching across servers.
+/// Only the visible choices need localized numbers for blanks and collisions.
+List<String> sourceCaptionLabels(AppStrings s, List<String> tracks) {
+  if (tracks.isEmpty || tracks.length == 1 && tracks.first.trim().isNotEmpty) {
+    return tracks;
+  }
+  final seen = <String>{};
+  final repeated = <String>{};
+  for (final track in tracks) {
+    final name = track.trim();
+    if (name.isEmpty || !seen.add(name)) repeated.add(name);
+  }
+  if (repeated.isEmpty) return tracks;
+  return [
+    for (final (index, track) in tracks.indexed)
+      if (track.trim().isEmpty)
+        s.offlineCaptionTrack(s.formatNumber(index + 1))
+      else if (repeated.contains(track.trim()))
+        s.offlineTrackLabel(s.formatNumber(index + 1), track)
+      else
+        track,
+  ];
+}
+
 enum _Problem {
   local,
   remote,
@@ -259,10 +283,15 @@ class SubtitleControls extends ChangeNotifier {
     final tag = preferred.toLowerCase().replaceAll('_', '-');
     final language = tag.split('-').first;
     final name = strings.languageName(preferred).toLowerCase();
-    int? fallback;
+    int? exact, fallback;
+    var ambiguous = false;
     for (final (index, label) in labels.indexed) {
       final value = label.trim().toLowerCase().replaceAll('_', '-');
-      if (value == tag) return index;
+      if (value == tag) {
+        if (exact != null) return null;
+        exact = index;
+        continue;
+      }
       final code = value.split(' (').first;
       final primary = code.split('-').first;
       final sameLanguage = (_trackLanguages[primary] ?? primary) == language;
@@ -275,10 +304,11 @@ class SubtitleControls extends ChangeNotifier {
       if (value == name ||
           value.startsWith('$name (') ||
           sameLanguage && compatible) {
-        fallback ??= index;
+        ambiguous = fallback != null;
+        fallback = index;
       }
     }
-    return fallback;
+    return exact ?? (ambiguous ? null : fallback);
   }
 
   /// Give the open picker exclusive access to the decoder. An already
@@ -298,12 +328,22 @@ class SubtitleControls extends ChangeNotifier {
   /// Alternative providers always require their own explicit consent.
   Future<void> autoSelect({
     required String preferred,
+    int? initialTrack,
     required AppStrings strings,
     required PlaybackLease? lease,
     required List<String> languages,
     required bool Function() current,
   }) async {
-    if (preferred.isEmpty ||
+    // A choice on Details is scoped to the opened rendition. Never use
+    // its index for a different decoder track or as provider-search consent.
+    if (initialTrack != null &&
+        (lease == null ||
+            initialTrack < 0 ||
+            initialTrack >= languages.length ||
+            _failedSourceTrack != null)) {
+      return;
+    }
+    if ((preferred.isEmpty && initialTrack == null) ||
         _disposed ||
         _manual ||
         _working ||
@@ -323,7 +363,7 @@ class SubtitleControls extends ChangeNotifier {
     if (!valid()) return;
     final source = lease == null || _failedSourceTrack != null
         ? null
-        : _match(preferred, strings, languages);
+        : initialTrack ?? _match(preferred, strings, languages);
     final embedded = source == null
         ? await _view.trackNames(preferLanguage: true)
         : const <String>[];
@@ -338,7 +378,9 @@ class SubtitleControls extends ChangeNotifier {
         selecting: eligible,
         lease: lease,
         index: source ?? -3 - index,
-        alternativeName: source == null ? embedded[index] : languages[index],
+        alternativeName: source == null
+            ? embedded[index]
+            : sourceCaptionLabels(strings, languages)[index],
       );
     } finally {
       if (attempt == _automatic) _loadingAutomatic = false;
@@ -1131,6 +1173,9 @@ class SubtitlePanel extends StatefulWidget {
     final displayId = state._displayId;
     final busy = state._working || state._applyingTranslation || changingFile;
     final loaded = state._cues.isNotEmpty;
+    final sourceLabels = offline
+        ? languages
+        : sourceCaptionLabels(s, languages);
     final selected = state._selectedIndex;
     final tracks = state._view.trackChanges.value;
     final original = state._lastPicked;
@@ -1152,9 +1197,7 @@ class SubtitlePanel extends StatefulWidget {
         selecting: () => selecting() && sourceActive() && available(),
         lease: lease,
         index: index,
-        alternativeName: languages[index].isEmpty
-            ? s.offlineCaptionTrack(s.formatNumber(index + 1))
-            : languages[index],
+        alternativeName: sourceLabels[index],
       );
     }
 
@@ -1422,12 +1465,10 @@ class SubtitlePanel extends StatefulWidget {
                   ),
                 ),
               if (!offline && lease != null)
-                for (final (index, language) in languages.indexed)
+                for (final (index, label) in sourceLabels.indexed)
                   track(
                     icon: Icons.subtitles_outlined,
-                    title: language.isEmpty
-                        ? s.offlineCaptionTrack(s.formatNumber(index + 1))
-                        : language,
+                    title: label,
                     active: state.visible && selected == index,
                     select: () => loadSourceTrack(index),
                   ),

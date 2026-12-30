@@ -1,11 +1,11 @@
 //! Import-only decoder for LNReader backup ZIP archives.
-//! Never executes plugins, installs sources, opens URLs, or writes files.
+//! Never executes plugins, installs sources or opens URLs.
 use super::super::backup::LIMIT;
 use super::super::local::details::normalize_genres;
 use super::super::restore::{RestoreNotice, RestoreNoticeKind};
 use super::{
     Decoded, INVALID, LegacyBackup, LegacyBook, LegacyChapter, MAX_BOOKS, MAX_CHAPTERS,
-    MAX_DATE_MS, MAX_EXPANDED, MAX_FILE_BYTES, bounded_read,
+    MAX_DATE_MS, MAX_EXPANDED, MAX_FILE_BYTES, Stage, StagedText, bounded_read, job, stage,
 };
 use scraper::{ElementRef, Html, Node};
 use serde::Deserialize;
@@ -13,7 +13,7 @@ use serde::de::{self, Deserializer, SeqAccess, Visitor};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::io::Cursor;
+use std::io::{Read, Seek};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use zip::ZipArchive;
@@ -47,7 +47,7 @@ pub(crate) fn lnreader_source_id(plugin_id: &str) -> i64 {
     if neg == -1 { -2 } else { neg }
 }
 
-pub(super) fn is_lnreader_zip(zip: &mut ZipArchive<Cursor<&[u8]>>) -> bool {
+pub(super) fn is_lnreader_zip<R: Read + Seek>(zip: &mut ZipArchive<R>) -> bool {
     if zip.index_for_name("Version.json").is_some() || zip.index_for_name("Category.json").is_some()
     {
         return true;
@@ -464,8 +464,8 @@ pub(crate) fn html_to_text(html: &str) -> Result<Option<String>, String> {
 }
 
 struct ChapterTexts {
-    exact: HashMap<(i64, i64), String>,
-    by_chapter: HashMap<i64, Option<String>>,
+    exact: HashMap<(i64, i64), StagedText>,
+    by_chapter: HashMap<i64, Option<StagedText>>,
 }
 
 impl ChapterTexts {
@@ -476,27 +476,37 @@ impl ChapterTexts {
         }
     }
 
-    fn insert(&mut self, novel_id: i64, chapter_id: i64, text: String) -> Result<(), String> {
+    fn insert(
+        &mut self,
+        stage: &mut Stage,
+        novel_id: i64,
+        chapter_id: i64,
+        text: String,
+    ) -> Result<(), String> {
         if let Some(existing) = self.exact.get(&(novel_id, chapter_id)) {
-            if existing != &text {
+            if existing.read()? != text {
                 return Err("Conflicting chapter content in LNReader backup.".into());
             }
             return Ok(());
         }
+        if self.exact.len() >= MAX_CHAPTERS {
+            return Err(LIMIT.into());
+        }
+        let value = stage.store(text)?;
         match self.by_chapter.get(&chapter_id) {
             None => {
-                self.by_chapter.insert(chapter_id, Some(text.clone()));
+                self.by_chapter.insert(chapter_id, Some(value.clone()));
             }
-            Some(Some(existing)) if existing == &text => {}
+            Some(Some(existing)) if existing.read()? == value.read()? => {}
             Some(_) => {
                 self.by_chapter.insert(chapter_id, None);
             }
         }
-        self.exact.insert((novel_id, chapter_id), text);
+        self.exact.insert((novel_id, chapter_id), value);
         Ok(())
     }
 
-    fn get(&self, novel_id: i64, chapter_id: i64) -> Option<String> {
+    fn get(&self, novel_id: i64, chapter_id: i64) -> Option<StagedText> {
         self.exact
             .get(&(novel_id, chapter_id))
             .cloned()
@@ -504,37 +514,39 @@ impl ChapterTexts {
     }
 }
 
-fn check_zip_eocd(bytes: &[u8], max_entries: usize) -> Result<(), String> {
-    let tail = &bytes[bytes.len().saturating_sub(22 + u16::MAX as usize)..];
-    let directory = tail
-        .windows(22)
-        .rev()
-        .find(|p| p.starts_with(b"PK\x05\x06"))
-        .ok_or("Missing backup ZIP directory.")?;
-    if usize::from(u16::from_le_bytes([directory[10], directory[11]])) > max_entries {
-        return Err(LIMIT.into());
+fn chapter_html(
+    entry: impl Read,
+    budget: &mut u64,
+    texts: &mut ChapterTexts,
+    stage: &mut Stage,
+    novel_id: i64,
+    chapter_id: i64,
+) -> Result<(), String> {
+    let cap = (*budget).min(MAX_CHAPTER_BYTES as u64) as usize;
+    let bytes = bounded_read(entry, cap)?;
+    // Count actual inflation, including markup that is removed later.
+    *budget -= bytes.len() as u64;
+    let html = std::str::from_utf8(&bytes).map_err(|_| "Invalid LNReader chapter UTF-8.")?;
+    if let Some(text) = html_to_text(html)? {
+        texts.insert(stage, novel_id, chapter_id, text)?;
     }
     Ok(())
 }
 
 fn extract_download_zip(
-    raw_zip: &[u8],
-    budget: &mut usize,
+    reader: impl Read,
+    budget: &mut u64,
     texts: &mut ChapterTexts,
+    stage: &mut Stage,
 ) -> Result<(), String> {
-    if raw_zip.is_empty() {
+    let (raw, size) = stage.copy(reader, (*budget).min(MAX_FILE_BYTES as u64))?;
+    if size == 0 {
         return Ok(());
     }
-    if !raw_zip.starts_with(b"PK\x03\x04") {
-        return Err("Invalid LNReader download.zip archive.".into());
-    }
-    check_zip_eocd(raw_zip, MAX_DOWNLOAD_ENTRIES)?;
-    let mut inner =
-        ZipArchive::new(Cursor::new(raw_zip)).map_err(|_| "Invalid LNReader download.zip.")?;
-    if inner.len() > MAX_DOWNLOAD_ENTRIES {
-        return Err(LIMIT.into());
-    }
+    *budget -= size;
+    let mut inner = stage::open_zip(raw, MAX_DOWNLOAD_ENTRIES)?;
     for i in 0..inner.len() {
+        job::check()?;
         let entry = inner
             .by_index(i)
             .map_err(|_| "Missing download.zip entry.")?;
@@ -545,24 +557,22 @@ fn extract_download_zip(
         let Some((novel_id, chapter_id)) = parse_chapter_html_path(&name) else {
             continue;
         };
-        let cap = (*budget).min(MAX_CHAPTER_BYTES);
-        if entry.size() > cap as u64 {
+        if entry.size() > (*budget).min(MAX_CHAPTER_BYTES as u64) {
             return Err(LIMIT.into());
         }
-        let bytes = bounded_read(entry, cap)?;
-        let html = std::str::from_utf8(&bytes).map_err(|_| "Invalid LNReader chapter UTF-8.")?;
-        if let Some(text) = html_to_text(html)? {
-            *budget = budget
-                .checked_sub(text.len())
-                .ok_or_else(|| LIMIT.to_owned())?;
-            texts.insert(novel_id, chapter_id, text)?;
-        }
+        chapter_html(entry, budget, texts, stage, novel_id, chapter_id)?;
     }
     Ok(())
 }
 
-pub(super) fn decode(zip: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Decoded, String> {
+pub(super) fn decode<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    stage: &mut Stage,
+) -> Result<Decoded, String> {
     let mut budget = MAX_EXPANDED;
+    let mut expanded = stage.limit();
+    let mut nested = false;
+    let mut declared_chapters = 0usize;
     let mut novels = Vec::<LnReaderNovel>::new();
     let mut categories = Vec::<LnReaderCategory>::new();
     let mut texts = ChapterTexts::new();
@@ -570,6 +580,7 @@ pub(super) fn decode(zip: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Decoded, Str
     let mut unsupported = false;
 
     for i in 0..zip.len() {
+        job::progress(25, 70, i as u64, zip.len() as u64)?;
         let entry = zip.by_index(i).map_err(|_| "Missing backup ZIP entry.")?;
         if entry.is_dir() {
             continue;
@@ -586,6 +597,7 @@ pub(super) fn decode(zip: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Decoded, Str
             }
             let raw = bounded_read(entry, cap)?;
             budget -= raw.len();
+            expanded = expanded.checked_sub(raw.len() as u64).ok_or(LIMIT)?;
             let text = std::str::from_utf8(&raw).map_err(|_| INVALID)?;
             let parsed: serde_json::Value = serde_json::from_str(text).map_err(|_| INVALID)?;
             if !parsed.is_object() {
@@ -597,6 +609,7 @@ pub(super) fn decode(zip: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Decoded, Str
             }
             let raw = bounded_read(entry, budget)?;
             budget -= raw.len();
+            expanded = expanded.checked_sub(raw.len() as u64).ok_or(LIMIT)?;
             let text = std::str::from_utf8(&raw).map_err(|_| INVALID)?;
             let parsed: Vec<LnReaderCategory> =
                 serde_json::from_str(text).map_err(|_| "Invalid LNReader Category.json.")?;
@@ -611,6 +624,7 @@ pub(super) fn decode(zip: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Decoded, Str
             }
             let raw = bounded_read(entry, cap)?;
             budget -= raw.len();
+            expanded = expanded.checked_sub(raw.len() as u64).ok_or(LIMIT)?;
             let text = std::str::from_utf8(&raw).map_err(|_| INVALID)?;
             let parsed: serde_json::Value =
                 serde_json::from_str(text).map_err(|_| "Invalid LNReader Setting.json.")?;
@@ -618,11 +632,14 @@ pub(super) fn decode(zip: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Decoded, Str
                 excluded_settings = excluded_settings.saturating_add(map.len() as u32);
             }
         } else if trimmed == "download.zip" {
+            if nested {
+                return Err(INVALID.into());
+            }
+            nested = true;
             if entry.size() > MAX_FILE_BYTES as u64 {
                 return Err(LIMIT.into());
             }
-            let raw = bounded_read(entry, MAX_FILE_BYTES)?;
-            extract_download_zip(&raw, &mut budget, &mut texts)?;
+            extract_download_zip(entry, &mut expanded, &mut texts, stage)?;
         } else if is_novel_entry(trimmed) {
             if novels.len() >= MAX_BOOKS {
                 return Err(LIMIT.into());
@@ -632,23 +649,27 @@ pub(super) fn decode(zip: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Decoded, Str
             }
             let raw = bounded_read(entry, budget)?;
             budget -= raw.len();
+            expanded = expanded.checked_sub(raw.len() as u64).ok_or(LIMIT)?;
             let text = std::str::from_utf8(&raw).map_err(|_| INVALID)?;
             let novel: LnReaderNovel =
                 serde_json::from_str(text).map_err(|_| "Invalid LNReader novel JSON.")?;
-            novels.push(novel);
-        } else if let Some((novel_id, chapter_id)) = parse_chapter_html_path(trimmed) {
-            let cap = budget.min(MAX_CHAPTER_BYTES);
-            if entry.size() > cap as u64 {
+            declared_chapters += novel.chapters.len();
+            if declared_chapters > MAX_CHAPTERS {
                 return Err(LIMIT.into());
             }
-            let raw = bounded_read(entry, cap)?;
-            let html = std::str::from_utf8(&raw).map_err(|_| "Invalid LNReader chapter UTF-8.")?;
-            if let Some(text) = html_to_text(html)? {
-                budget = budget
-                    .checked_sub(text.len())
-                    .ok_or_else(|| LIMIT.to_owned())?;
-                texts.insert(novel_id, chapter_id, text)?;
+            novels.push(novel);
+        } else if let Some((novel_id, chapter_id)) = parse_chapter_html_path(trimmed) {
+            if entry.size() > expanded.min(MAX_CHAPTER_BYTES as u64) {
+                return Err(LIMIT.into());
             }
+            chapter_html(
+                entry,
+                &mut expanded,
+                &mut texts,
+                stage,
+                novel_id,
+                chapter_id,
+            )?;
         } else {
             unsupported = true;
         }
@@ -686,6 +707,9 @@ pub(super) fn decode(zip: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Decoded, Str
 
     let mut backup = LegacyBackup::default();
     let mut seen_books = HashSet::new();
+    // The legacy fallback key may match more than one metadata record.
+    // Bound effective database output as well as physical archive bytes.
+    let mut remaining_text = stage.limit();
     let mut total_chapters = 0usize;
     let mut missing = 0usize;
     let mut empty_books = 0u32;
@@ -757,13 +781,16 @@ pub(super) fn decode(zip: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Decoded, Str
             let uploaded_at_ms = parse_date_ms(ch.release_time.as_deref());
             let last_read = parse_date_ms(ch.read_time.as_deref()).unwrap_or(0);
             let text = texts.get(novel.id, ch.id);
-            if text.is_none() {
+            if let Some(body) = &text {
+                remaining_text = remaining_text.checked_sub(body.len as u64).ok_or(LIMIT)?;
+            } else {
                 missing += 1;
             }
             chapters.push(LegacyChapter {
                 key: ch_key,
                 title: ch_title,
-                text,
+                text: None,
+                staged: text,
                 read: !ch.unread,
                 bookmark: ch.bookmark,
                 added_at: 0.0,

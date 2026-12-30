@@ -56,6 +56,8 @@ void main() {
                   required url,
                   required userAgent,
                   required onPageChanged,
+                  required render,
+                  required publicCapture,
                 }) async {
                   calls++;
                   expect(url, request.url);

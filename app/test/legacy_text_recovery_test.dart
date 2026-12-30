@@ -285,7 +285,8 @@ void main() {
       // The lazy list can evict the previous tile at double text scale.
       final restoreTop = await _reveal(tester, s.restoreBackup);
       final recoveryTop = await _reveal(tester, s.backupRecoverText);
-      expect(find.textContaining('IReader (ZIP o Protobuf)'), findsOneWidget);
+      expect(find.text(s.backupRecoverHint), findsOneWidget);
+      expect(s.backupRecoverHint, contains('IReader (ZIP, Protobuf o JSON)'));
       expect(recoveryTop, greaterThan(restoreTop));
       await _tap(tester, s.backupRecoverText);
       await tester.pumpAndSettle();

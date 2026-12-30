@@ -13,7 +13,11 @@ import 'generated/data/restore.dart' as restore_wire;
 import 'generated/domain.dart' as wire;
 import 'generated/domain/storage.dart' as storage_wire;
 import 'picked_file_upload.dart'
-    show backupSnapshotName, maxPickedDocumentBytes;
+    show
+        backupSnapshotName,
+        maxPickedDocumentBytes,
+        maxLegacyBackupBytes,
+        isPortableBackupName;
 
 export 'generated/api.dart';
 
@@ -29,7 +33,11 @@ Future<T> _withTempFile<T>(
   try {
     // The caller can change its byte list while reviewing. Check the actual
     // upload again immediately before staging each preview or checked apply.
-    if (snapshot && bytes.length > maxPickedDocumentBytes) {
+    if (snapshot &&
+        bytes.length >
+            (isPortableBackupName(name)
+                ? maxPickedDocumentBytes
+                : maxLegacyBackupBytes)) {
       throw RestoreIssue.limit;
     }
     final safe = snapshot

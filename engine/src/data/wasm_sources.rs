@@ -1,4 +1,5 @@
 use super::{telemetry::Layer, trace_scope};
+use crate::domain::illustrated::IllustratedEdit;
 use omnira_source_host::cookies::StoredCookie;
 use omnira_source_host::http::{BrowserTransport, HttpTransport};
 use omnira_source_host::media::{PackageTypes, SourceTypes};
@@ -178,6 +179,48 @@ pub struct WasmLibraryMediaPage {
     pub items: Vec<WasmLibraryMediaItem>,
     pub has_more: bool,
     pub resume: Option<WasmLibraryMediaItem>,
+}
+
+/// A revision-bound local visit. No grant, media locator or saved book ID
+/// is exposed when rendering or searching the history page.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmMediaVisit {
+    pub token: String,
+    pub source_id: String,
+    pub title: String,
+    pub kind: String,
+    pub position_title: Option<String>,
+    pub progress: Option<f64>,
+    pub artwork: Option<Vec<u8>>,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmMediaVisits {
+    pub items: Vec<WasmMediaVisit>,
+    pub has_more: bool,
+}
+
+/// Only the checked public catalog address enters the normal source route.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmMediaVisitTarget {
+    pub book_url: String,
+    pub chapter_url: Option<String>,
+    pub episode_index: Option<u32>,
+    pub saved_id: Option<u32>,
+    pub video: bool,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WasmIllustratedVisit {
+    pub book_url: String,
+    pub book_title: String,
+    pub chapter_url: Option<String>,
+    pub recording: bool,
+    pub edit: Option<IllustratedEdit>,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]

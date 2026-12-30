@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
@@ -8,6 +10,7 @@ import '../../../platform/webview_environment_io.dart';
 import '../../domain/webview_handoff.dart';
 import 'challenge_webview_types.dart';
 import 'challenge_session.dart';
+import 'ios_session.dart';
 
 export 'challenge_webview_types.dart';
 
@@ -29,14 +32,19 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
     required this.approved,
     required this.profile,
     required this.render,
+    required this.publicCapture,
   });
 
   final String url;
   final String userAgent;
   final VoidCallback onPageChanged;
-  final IsolatedWebProfile profile;
+  final IsolatedWebProfile? profile;
+  late final IosSession? _ios = defaultTargetPlatform == TargetPlatform.iOS
+      ? IosSession(_notify)
+      : null;
   final Uri approved;
   final bool render;
+  final bool publicCapture;
   InAppWebViewController? _controller;
   bool _disposed = false;
   String? _selector;
@@ -47,11 +55,18 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
 
   @override
   Widget build(BuildContext context) {
+    if (_ios case final ios?) {
+      return ios.build(
+        url,
+        render ? userAgent : null,
+        publicCapture: publicCapture,
+      );
+    }
     return InAppWebView(
-      webViewEnvironment: profile.environment,
+      webViewEnvironment: profile!.environment,
       initialUrlRequest: URLRequest(url: WebUri(url)),
       initialSettings: InAppWebViewSettings(
-        userAgent: render ? userAgent : null,
+        userAgent: render && userAgent.isNotEmpty ? userAgent : null,
         javaScriptEnabled: true,
         javaScriptBridgeEnabled: false,
         incognito: true,
@@ -111,6 +126,7 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
 
   @override
   Future<bool> back() async {
+    if (_ios case final ios?) return await ios.call<bool>('back') == true;
     final controller = await _ready();
     if (!await controller.canGoBack() || _disposed) return false;
     await controller.goBack();
@@ -119,22 +135,34 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
 
   @override
   Future<void> reload() async {
+    if (_ios case final ios?) return ios.call<void>('reload');
     final controller = await _ready();
     await controller.reload();
   }
 
   @override
   Future<String> currentUrl() async {
+    if (_ios case final ios?) {
+      final current = await ios.call<String>('url');
+      if (sessionLocation(current, approved: approved) == null) {
+        throw const FormatException();
+      }
+      return current!;
+    }
     final controller = await _ready();
     final current = await controller.getUrl();
     if (!_allowed(current)) throw const FormatException();
     return current!.rawValue;
   }
 
+  Future<Object?> _evaluate(String script) async {
+    if (_ios case final ios?) return ios.call<String>('evaluate', script);
+    return (await _ready()).evaluateJavascript(source: script);
+  }
+
   @override
   Future<ChallengePageStatus> status({String? waitSelector}) async {
     if (!render) throw UnsupportedError('source.unsupported');
-    final controller = await _ready();
     _selector = waitSelector;
     final selector = jsonEncode(waitSelector);
     final script =
@@ -161,9 +189,7 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
 })()
 ''';
     try {
-      final decoded = _asMap(
-        await controller.evaluateJavascript(source: script),
-      );
+      final decoded = _asMap(await _evaluate(script));
       if (decoded == null) {
         return ChallengePageStatus(
           url: url,
@@ -191,12 +217,9 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
   @override
   Future<String> documentHtml() async {
     if (!render) throw UnsupportedError('source.unsupported');
-    final controller = await _ready();
     // JSON APIs and plain-text endpoints render inside the browser's viewer;
     // their DOM is a generated <pre> wrapper, so submit the raw rendered text.
-    final result = await controller.evaluateJavascript(
-      source:
-          '''
+    final result = await _evaluate('''
 (function () {
   try {
     if (location.href !== new URL(${jsonEncode(url)}).href || document.readyState === 'loading' ||
@@ -209,6 +232,7 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
     }
     var ct = (document.contentType || '').toLowerCase();
     var isHtml = ct === '' || ct.indexOf('html') !== -1;
+    if ($publicCapture && ct !== 'text/html') return '';
     if (!isHtml) {
       var body = document.body;
       var text = body && typeof body.innerText === 'string' ? body.innerText : '';
@@ -222,18 +246,19 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
     return '';
   }
 })()
-''',
-    );
+''');
     return _asString(result);
   }
 
   @override
   Future<List<HarvestedCookie>> cookies() async {
+    if (publicCapture) throw const FormatException();
+    if (_ios case final ios?) return ios.cookies();
     final controller = await _ready();
     final current = await currentUrl();
     if (_disposed) throw const FormatException();
     final manager = CookieManager.instance(
-      webViewEnvironment: profile.environment,
+      webViewEnvironment: profile!.environment,
     );
     final list = await manager.getCookies(
       url: WebUri(current),
@@ -269,7 +294,8 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
     if (_disposed) return;
     _disposed = true;
     _controller = null;
-    unawaited(profile.dispose());
+    _ios?.dispose();
+    unawaited(profile?.dispose());
   }
 }
 
@@ -313,42 +339,25 @@ Future<ChallengeWebView> openChallengeWebView({
   required String url,
   required String userAgent,
   required VoidCallback onPageChanged,
+  required bool render,
+  required bool publicCapture,
 }) async {
-  final approved = Uri.tryParse(url);
-  if (approved == null ||
-      sessionLocation(url, approved: approved) == null ||
-      approved.hasFragment) {
-    throw UnsupportedError('source.webviewUnavailable');
-  }
-  final profile = await IsolatedWebProfile.open();
-  return _InAppChallengeWebView(
-    url: url,
-    userAgent: userAgent,
-    onPageChanged: onPageChanged,
-    approved: approved,
-    profile: profile,
-    render: true,
-  );
-}
-
-Future<ChallengeWebView> openSessionWebView({
-  required String url,
-  required String userAgent,
-  required VoidCallback onPageChanged,
-}) async {
-  // The route has already restricted sign-in to a clean start URL. A plain
-  // visit may carry an approved book query, which stays inside this browser.
   final approved = sessionLocation(url, approved: Uri.tryParse(url));
-  if (approved == null || approved.hasFragment) {
+  if (approved == null ||
+      approved.hasFragment ||
+      publicCapture && (!render || userAgent.isNotEmpty || approved.hasQuery)) {
     throw UnsupportedError('source.webviewUnavailable');
   }
-  final profile = await IsolatedWebProfile.open();
+  final profile = defaultTargetPlatform == TargetPlatform.iOS
+      ? null
+      : await IsolatedWebProfile.open();
   return _InAppChallengeWebView(
     url: url,
     userAgent: userAgent,
     onPageChanged: onPageChanged,
     approved: approved,
     profile: profile,
-    render: false,
+    render: render,
+    publicCapture: publicCapture,
   );
 }

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/downloads/domain/source_library.dart';
 import 'package:omnira/features/downloads/download_services.dart';
+import 'package:omnira/features/reader/presentation/reader_navigation.dart';
 import 'package:omnira/features/sources/domain/browse_feed.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/use_cases.dart';
@@ -407,6 +408,21 @@ void main() {
       await tapVisible(tester, find.text(s.selectChapters));
       await tapVisible(tester, find.text('Summer'));
       await tapVisible(tester, find.text('Descargar 1'));
+      expect(selections, isEmpty);
+      final dialog = find.byType(AlertDialog);
+      final confirm = find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(FilledButton, s.addToLibrary),
+      );
+      expect(confirm, findsOneWidget);
+      await tapVisible(
+        tester,
+        find.descendant(of: dialog, matching: find.text(s.cancel)),
+      );
+      expect(dialog, findsNothing);
+      expect(selections, isEmpty);
+      await tapVisible(tester, find.text('Descargar 1'));
+      await tapVisible(tester, confirm);
       expect(selections, [
         ['Summer'],
       ]);
@@ -415,10 +431,15 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       await tapVisible(tester, find.text('Spring'));
-      expect(find.bySemanticsLabel(RegExp('Capítulo 1 de 2')), findsOneWidget);
+      Finder chapter(String label) => find.descendant(
+        of: find.byType(ReaderNavigationBar),
+        matching: find.bySemanticsLabel(RegExp(label)),
+      );
+      expect(chapter('Capítulo 1 de 2'), findsOneWidget);
       await tapVisible(tester, find.byTooltip(s.nextChapter));
       expect(catalog.calls, ['Spring', 'Summer']);
-      expect(find.bySemanticsLabel(RegExp('Capítulo 2 de 2')), findsOneWidget);
+      expect(chapter('Capítulo 1 de 2'), findsNothing);
+      expect(chapter('Capítulo 2 de 2'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

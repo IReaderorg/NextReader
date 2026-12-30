@@ -54,6 +54,7 @@ final class ServerSynthesis
         SpeechDiscovery {
   String? _pending;
   String? _clipRequest;
+  SpeechDownloadControl? _downloadControl;
   bool? _supportsReview;
 
   @override
@@ -244,7 +245,9 @@ final class ServerSynthesis
     String text,
     void Function(int completed, int total) progress, {
     String? approval,
+    SpeechDownloadControl? control,
   }) => _send('download', (id) async {
+    _downloadControl = control;
     final db = await EngineDatabase().path;
     final destination = encodeSpeechServer(server);
     final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
@@ -290,14 +293,19 @@ final class ServerSynthesis
     }
     final total = plan.length ~/ 2;
     progress(0, total);
-    for (var i = 0; i < plan.length; i += 2) {
-      if (_pending != id) {
+    for (var i = 0; i < plan.length;) {
+      if (control != null) await control.checkpoint();
+      if (_pending != id || control?.cancelled == true) {
         throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
       }
+      if (control?.paused == true) continue;
       final secret = await deviceSpeechKeys.read(server);
-      if (_pending != id) {
+      if (_pending != id || control?.cancelled == true) {
         throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
       }
+      // A pause during the keychain read must not hold a credential across
+      // the pause or let a new synthesis start. Re-read it after resume.
+      if (control?.paused == true) continue;
       final request = _clipRequest = newSpeechToken();
       final clip = text.substring(plan[i], plan[i + 1]);
       if (secret != null) {
@@ -324,6 +332,7 @@ final class ServerSynthesis
         throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
       }
       progress(i ~/ 2 + 1, total);
+      i += 2;
     }
   });
 
@@ -375,6 +384,7 @@ final class ServerSynthesis
           if (_pending == id) {
             _pending = null;
             _clipRequest = null;
+            _downloadControl = null;
           }
         }
       });
@@ -384,6 +394,8 @@ final class ServerSynthesis
     final id = _pending;
     if (id == null) return;
     _pending = null;
+    _downloadControl?.cancel();
+    _downloadControl = null;
     unawaited(_cancel(_clipRequest ?? id));
     _clipRequest = null;
   }

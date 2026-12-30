@@ -308,7 +308,13 @@ pub(super) fn restore(state: &State, file: File, old: bool, mode: RestoreMode) -
         for path, before, after, operation in (
             (RPC, "return document.json(state, params)", "return Ok(Value::Null)", "import_upload"),
             (upload, "stage(reader, limit, Some(length))", "stage(reader, limit, None)", "import_upload"),
-            (upload, "io::copy(&mut source, &mut file)", "io::copy(&mut source, &mut other)", "import_upload"),
+            (upload, ".read(&mut chunk)", ".read(&mut other)", "import_upload"),
+            (upload, "file.write_all(&chunk[..read])", "other.write_all(&chunk[..read])", "import_upload"),
+            (upload, "bytes += read as u64", "bytes += 0", "import_upload"),
+            (upload, "restore::job::upload(bytes, length)?", "()", "restore_backup_job"),
+            (upload, 'params.get("operationId")', 'params.get("bogus")', "restore_backup_job"),
+            (upload, 'id.as_str().ok_or(INVALID)?, run', '"forged", run', "restore_backup_job"),
+            (API, 'PreparedRestore::path(path)?.confirm(&db, &id)?.apply()?', 'other()', "restore_backup_job"),
             (upload, '"previewId" => !permits_review', '"previewId" => false', "storage_clear_books_upload"),
             (upload, "Self::Import => import(state, params, open)", "Self::Import => Ok(Value::Null)", "import_upload"),
             (upload, "local::load_import_file(file, path)", "local::load_import(path)", "import_upload"),
@@ -331,6 +337,31 @@ pub(super) fn restore(state: &State, file: File, old: bool, mode: RestoreMode) -
             with self.subTest(before=before):
                 server, implemented, _ = self.rust_routes(path, before, after)
                 self.assertNotIn(operation, server if operation.endswith("_upload") else implemented)
+
+    def test_restore_job_browser_streams_only_the_selected_blob_and_review(self):
+        root = Path(__file__).resolve().parents[1]
+        files = contracts.sources.read_files(root, [API, DART])
+        signature = contracts.rust.functions(files[API], contracts.Findings())["restore_backup_job"]
+
+        def check(body):
+            findings = contracts.Findings()
+            adapter = contracts.bindings.adapters(body, findings)["restoreBackupJob"]
+            contracts.bindings.compare("restore_backup_job", signature, adapter, findings)
+            return findings.issues
+
+        body = files[DART].split("Future<RestorePreview> restoreBackupJob(", 1)[1]
+        body = "Future<RestorePreview> restoreBackupJob(" + body.split("\nFuture<", 1)[0]
+        self.assertFalse(check(body))
+        for old, replacement in (
+            ("restore_backup_checked_upload", "restore_backup_preview_upload"),
+            ("'name': 'snapshot.backup'", "'name': path"),
+            ("'operationId': operationId", "'operationId': previewId"),
+            ("'previewId': ?previewId", "'previewId': 'other'"),
+            ("baseUrl, path, header", "baseUrl, db, header"),
+        ):
+            with self.subTest(old=old):
+                self.assertIn(old, body)
+                self.assertTrue(check(body.replace(old, replacement)))
 
     def test_http_overloads_and_profile_adapters_require_their_own_branch(self):
         implemented = self.rust_routes()[1]

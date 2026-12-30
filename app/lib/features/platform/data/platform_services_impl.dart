@@ -41,11 +41,11 @@ final class SharedPreferencesPlatformSettingsStore
   }
 }
 
-/// Bridges Android/Windows native deep-link intents and Web URL query links
+/// Bridges native deep-link intents and Web URL query links
 /// into a single broadcast stream of [AppDeepLink] events.
 final class PlatformDeepLinkChannel {
   PlatformDeepLinkChannel() {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (_mobile) {
       _channel.setMethodCallHandler((call) async {
         if (call.method == 'onDeepLink' && call.arguments is String) {
           dispatchRaw(call.arguments as String);
@@ -53,6 +53,11 @@ final class PlatformDeepLinkChannel {
       });
     }
   }
+
+  static bool get _mobile =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   static const _channel = MethodChannel('dev.omnira.app/deep_links');
   final _controller = StreamController<AppDeepLink>.broadcast();
@@ -79,7 +84,7 @@ final class PlatformDeepLinkChannel {
       final parsed = AppDeepLink.parse(Uri.base.toString());
       return parsed.isValid ? parsed : null;
     }
-    if (defaultTargetPlatform == TargetPlatform.android) {
+    if (_mobile) {
       try {
         final raw = await _channel.invokeMethod<String>('initialDeepLink');
         if (raw != null && raw.isNotEmpty) {
@@ -108,6 +113,88 @@ final class PlatformNotificationBridge {
   const PlatformNotificationBridge();
 
   static const _channel = MethodChannel('dev.omnira.app/notifications');
+  static final _downloadChanges = StreamController<void>.broadcast();
+  static OperationActionHandler? _actions;
+  static bool _listening = false;
+  static DownloadAlertLabels? _labels;
+
+  void useNotificationLabels(
+    DownloadAlertLabels labels, {
+    required String pause,
+    required String paused,
+    required String resume,
+    required String cancel,
+    required String backup,
+    required String createBackup,
+    required String updateLibrary,
+  }) {
+    if (!_android || _labels == labels) return;
+    _labels = labels;
+    // WorkManager may start without a Flutter engine. Cache generic action
+    // labels only, independently of notification and schedule approvals.
+    unawaited(
+      _workerLabels({
+        'pause': pause,
+        'paused': paused,
+        'resume': resume,
+        'cancel': cancel,
+        'backup': backup,
+        'createBackup': createBackup,
+        'updateLibrary': updateLibrary,
+      }),
+    );
+  }
+
+  Future<void> _workerLabels(Map<String, String> labels) async {
+    try {
+      await _channel.invokeMethod<void>('workerNotificationLabels', labels);
+    } on PlatformException {
+      // Label storage must not block opening the library.
+    } on MissingPluginException {
+      // Older Android bridges continue using their existing schedule labels.
+    }
+  }
+
+  Map<String, String> _alertLabels(DownloadAlertLabels labels) => {
+    'channel': labels.channel,
+    'running': labels.running,
+    'done': labels.done,
+    'pause': labels.pause,
+    'paused': labels.paused,
+    'resume': labels.resume,
+    'cancel': labels.cancel,
+  };
+
+  Stream<void>? get downloadChanges {
+    if (!_android) return null;
+    _listen();
+    return _downloadChanges.stream;
+  }
+
+  void bindOperationActions(OperationActionHandler? handler) {
+    if (!supportsOperationNotifications) return;
+    _actions = handler;
+    _listen();
+  }
+
+  void _listen() {
+    if (_listening) return;
+    _listening = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onDownloadQueueChanged') {
+        _downloadChanges.add(null);
+        return true;
+      }
+      if (call.method != 'onOperationAction') throw MissingPluginException();
+      final handler = _actions;
+      if (handler == null) return false;
+      return switch (call.arguments) {
+        {'id': String id, 'controlId': String token, 'action': String action} =>
+          await handler(id, token, action),
+        _ => false,
+      };
+    });
+  }
 
   Future<bool> openOsNotificationSettings() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
@@ -190,12 +277,7 @@ final class PlatformNotificationBridge {
               !(previous.backgroundDownloadScheduling &&
                   previous.backgroundSchedulingApproved),
           'requestPermission': requestPermission,
-          'labels': {
-            'channel': labels.channel,
-            'running': labels.running,
-            'done': labels.done,
-            'pause': labels.pause,
-          },
+          'labels': _alertLabels(labels),
         },
       );
       if (accepted != true) throw StateError('platform.schedule');
@@ -209,8 +291,10 @@ final class PlatformNotificationBridge {
   /// failed enrollment or ambiguous reply cannot bypass the saved policy.
   Future<bool> scheduleDownloadQueue() async {
     if (!_android) return false;
+    final labels = _labels;
     final scheduled = await _channel.invokeMethod<bool>(
       'scheduleDownloadQueue',
+      labels == null ? null : {'labels': _alertLabels(labels)},
     );
     if (scheduled == null) throw StateError('platform.schedule');
     return scheduled;
@@ -253,13 +337,20 @@ final class PlatformNotificationBridge {
 }
 
 final class PlatformOperationNotificationPort
-    implements OperationNotificationPort {
+    implements OperationNotificationPort, OperationActionPort {
   const PlatformOperationNotificationPort(this._bridge);
 
   final PlatformNotificationBridge _bridge;
 
   @override
   bool get supported => _bridge.supportsOperationNotifications;
+
+  @override
+  bool get supportsScheduledDownloads => _bridge._android;
+
+  @override
+  void bindActions(OperationActionHandler? handler) =>
+      _bridge.bindOperationActions(handler);
 
   @override
   Future<void> ensurePermission() =>

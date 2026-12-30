@@ -56,6 +56,7 @@ final class VideoHudState {
     this.localIndex = 0,
     this.localTitle = '',
     this.hasMedia = false,
+    this.hasLocalVideo = false,
   });
 
   final int positionMs;
@@ -82,12 +83,14 @@ final class VideoHudState {
   final int localIndex;
   final String localTitle;
   final bool hasMedia;
+  final bool hasLocalVideo;
 }
 
 /// Commands only on explicit actions and subtitle batches. Play/pause, seek,
 /// timing, captions and video decoding all stay inside the platform view.
 class VideoControls {
   Future<void> Function(String)? _send;
+  bool _inputActive = false;
   bool get ready => _send != null;
   final _sleep = ValueNotifier<PlayerSleep>((
     minutes: 0,
@@ -211,6 +214,25 @@ class VideoControls {
   final _shortSide = ValueNotifier<double>(0);
   ValueListenable<double> get captionViewport => _shortSide;
   int _styleRevision = 0;
+  double _captionInset = 0;
+
+  // A fraction of the actual decoder height, independent of WebView scaling.
+  void setCaptionInset(double fraction) {
+    if (!fraction.isFinite ||
+        fraction < 0 ||
+        fraction >= 1 ||
+        fraction == _captionInset) {
+      return;
+    }
+    _captionInset = fraction;
+    _syncCaptionInset();
+  }
+
+  void _syncCaptionInset() {
+    unawaited(
+      _command('captionInset', _captionInset).catchError((Object _) {}),
+    );
+  }
 
   // Seed the first document only. Subsequent attachments reuse the last
   // session choice, even if a preference notification rebuilds the player.
@@ -380,6 +402,20 @@ class VideoControls {
   Completer<bool>? _pending;
   Future<void> Function()? _flush;
 
+  /// A decoder can reuse track IDs for the next file or rendition.
+  bool Function() captureTrackSession() {
+    final send = _send;
+    final sequence = _sequence;
+    final item = _captionItem;
+    return () =>
+        send != null &&
+        identical(send, _send) &&
+        _inputActive &&
+        _pending == null &&
+        sequence == _sequence &&
+        item == _captionItem;
+  }
+
   /// Collect the last decoder sample before the platform view is detached.
   Future<void> flushProgress() async {
     await _flush?.call();
@@ -411,6 +447,14 @@ class VideoControls {
     if (send == null || _pending != null || current?.call() == false) {
       return false;
     }
+    // A cached ticket can arrive before the route that selected it has
+    // uncovered the surface. Never issue a switch to an inactive decoder.
+    if (!_inputActive && videoPageFocused) {
+      final attached = captureTrackSession();
+      await WidgetsBinding.instance.endOfFrame;
+      if (!attached() || current?.call() == false) return false;
+    }
+    if (!_inputActive) return false;
     final result = Completer<bool>();
     _pending = result;
     final sequence = ++_sequence;
@@ -503,6 +547,7 @@ class VideoControls {
         localIndex: numInt(map['li']).clamp(0, 256),
         localTitle: map['ln'] is String ? map['ln'] as String : '',
         hasMedia: map['hm'] == true,
+        hasLocalVideo: map['hm'] == true && map['hv'] == true,
       );
     } catch (_) {
       // Ignore malformed telemetry frames.
@@ -835,6 +880,7 @@ class _VideoSurfaceState extends State<VideoSurface>
 
   void _syncView({bool sections = false}) {
     if (!widget.controls.ready) return;
+    widget.controls._inputActive = _acceptsInput;
     final sequence = widget.controls._playingSequence;
     unawaited(
       widget.controls
@@ -865,7 +911,7 @@ class _VideoSurfaceState extends State<VideoSurface>
                 : widget.nextEpisodeLabel,
             'captions': widget.hasCaptions,
             'busy': widget.busy,
-            'active': _acceptsInput,
+            'active': widget.controls._inputActive,
             'onStage': _onStage && !_background,
             'progress': _trackable,
             if (widget.progressPending && _canResume && sequence != 0)
@@ -1018,6 +1064,7 @@ class _VideoSurfaceState extends State<VideoSurface>
         controls._styling.value = false;
       }
       _syncView(sections: widget.markers.isNotEmpty);
+      if (controls._captionInset > 0) controls._syncCaptionInset();
       controls._syncSleep();
       if (widget.address != null) widget.onItem();
     },

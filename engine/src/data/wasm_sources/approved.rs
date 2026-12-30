@@ -12,14 +12,15 @@ use crate::domain::{
 };
 use omnira_source_host::{
     http::RawHttpResponse,
-    page::{Document, MAX_BYTES},
+    page::{Document, MAX_BYTES, REVIEW_LIFETIME as TTL},
 };
 use omnira_source_sdk::{page::Action, protocol::SourceResponse};
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::Instant;
 use url::Url;
+use zeroize::Zeroizing;
 
 #[cfg(test)]
 mod tests;
@@ -28,7 +29,6 @@ const DENIED: &str = "page.permission";
 const INVALID: &str = "page.invalid";
 const STALE: &str = "page.stale";
 const UNSUPPORTED: &str = "page.unsupported";
-const TTL: Duration = Duration::from_secs(3 * 60);
 const CAPACITY: usize = 4;
 
 pub(crate) struct Selection<'a> {
@@ -80,11 +80,12 @@ struct Session {
     installation: String,
     origin: String,
     actions: Vec<Action>,
-    document: Document,
+    document: OnceLock<Document>,
     state: Mutex<State>,
 }
 
 enum State {
+    AwaitingCapture,
     Idle,
     Parsing,
     Prepared { receipt: String, change: Change },
@@ -136,7 +137,13 @@ impl Session {
         let ctx = SourceContext::new(NetworkPolicy::strict(vec![self.origin.clone()]));
         let result = host()
             .for_source(&target.source_id)?
-            .parse_book_page(&wasm, &target.book_url, &self.document, action, &ctx)
+            .parse_book_page(
+                &wasm,
+                &target.book_url,
+                self.document.get().ok_or(STALE)?,
+                action,
+                &ctx,
+            )
             .map_err(|e| match e.as_str() {
                 "page.unsupported" | "page.permission" | "page.limit" => e,
                 _ => INVALID.into(),
@@ -310,6 +317,39 @@ fn begin(
     plain: bool,
     fetch: impl FnOnce(&Url) -> Result<RawHttpResponse, String>,
 ) -> Result<WasmBookPageSnapshot, String> {
+    start(db, dir, selected, plain, None, |url| fetch(url).map(Some))
+}
+
+/// Capture has no network fallback. A source without the optional page
+/// parser still gets an ordinary visit, with no opportunity to submit HTML.
+pub(crate) fn begin_capture(
+    db: &str,
+    dir: &str,
+    selected: &super::WasmSourceSelection,
+    book_id: u32,
+    revision: u32,
+    book_url: &str,
+) -> Result<Option<WasmBookPageSnapshot>, String> {
+    selected.source_book_site_visit(db, dir, book_id, revision, book_url)?;
+    if book_url.contains('?') {
+        return Ok(None);
+    }
+    let link = Selection::new(book_id, revision, &selected.source_id, book_url);
+    match start(db, dir, link, true, Some(selected), |_| Ok(None)) {
+        Ok(page) => Ok(Some(page)),
+        Err(error) if error == UNSUPPORTED => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn start(
+    db: &str,
+    dir: &str,
+    selected: Selection<'_>,
+    plain: bool,
+    live: Option<&super::WasmSourceSelection>,
+    fetch: impl FnOnce(&Url) -> Result<Option<RawHttpResponse>, String>,
+) -> Result<WasmBookPageSnapshot, String> {
     let (target, digest) = page::snapshot(db, selected.book_id)?;
     if target.revision != selected.revision
         || target.source_id != selected.source_id
@@ -324,6 +364,12 @@ fn begin(
     let origin = url.origin().ascii_serialization();
     let (installation, wasm) = {
         let _guard = source_guard();
+        if let Some(selection) = live {
+            let row = super::selected_install(&SourceInstaller::new(dir), selection)?;
+            if !row.enabled || row.nsfw || row.id != target.source_id {
+                return Err(DENIED.into());
+            }
+        }
         (revision(dir, &target)?, read(dir, &target)?)
     };
     let ctx = SourceContext::new(NetworkPolicy::strict(vec![origin.clone()]));
@@ -347,13 +393,22 @@ fn begin(
             return Err(STALE.into());
         }
     }
-    let html = public_html(fetch(&url)?)?;
-    let (document, display, paragraphs) = if plain {
-        let (doc, lines) = Document::review_plain(url.as_str(), &html)?;
-        (doc, Vec::new(), lines)
-    } else {
-        let (doc, bytes) = Document::review(url.as_str(), &html)?;
-        (doc, bytes, Vec::new())
+    let (document, display, paragraphs, state) = match fetch(&url)? {
+        Some(response) if plain => {
+            let (doc, lines) = Document::review_plain(url.as_str(), &public_html(response)?)?;
+            (OnceLock::from(doc), Vec::new(), lines, State::Idle)
+        }
+        Some(response) => {
+            let (doc, bytes) = Document::review(url.as_str(), &public_html(response)?)?;
+            (OnceLock::from(doc), bytes, Vec::new(), State::Idle)
+        }
+        None if live.is_some() => (
+            OnceLock::new(),
+            Vec::new(),
+            Vec::new(),
+            State::AwaitingCapture,
+        ),
+        None => return Err(INVALID.into()),
     };
     let snapshot = WasmBookPageSnapshot {
         session_id: token()?,
@@ -378,7 +433,7 @@ fn begin(
         origin,
         actions: declared.page_actions,
         document,
-        state: Mutex::new(State::Idle),
+        state: Mutex::new(state),
     });
     session.check(db)?;
     let _guard = source_guard();
@@ -391,6 +446,64 @@ fn begin(
     }
     sessions.push_back(session);
     Ok(snapshot)
+}
+
+/// Consume one exact visible-page submission, never credentials or cookies.
+/// A failed attempt retires the capture. Navigation must start a fresh one.
+pub(crate) fn finish_capture(
+    db: &str,
+    dir: &str,
+    session_id: &str,
+    page_id: &str,
+    final_url: &str,
+    html: String,
+) -> Result<WasmBookPageSnapshot, String> {
+    let body = Zeroizing::new(html);
+    let session = lookup(db, dir, session_id)?;
+    {
+        let mut state = session.state()?;
+        if !matches!(*state, State::AwaitingCapture) || session.page_id != page_id {
+            return Err(STALE.into());
+        }
+        *state = State::Parsing;
+    }
+    let capture = || {
+        if final_url != session.target.book_url || body.is_empty() {
+            return Err(DENIED.into());
+        }
+        session.check(db)?;
+        {
+            let _guard = source_guard();
+            session.authorized(dir)?;
+        }
+        let (document, paragraphs) = Document::review_plain(final_url, &body)?;
+        session.check(db)?;
+        let _guard = source_guard();
+        session.authorized(dir)?;
+        let mut state = session.state()?;
+        if !matches!(*state, State::Parsing) {
+            return Err(STALE.into());
+        }
+        session.document.set(document).map_err(|_| STALE)?;
+        *state = State::Idle;
+        Ok(WasmBookPageSnapshot {
+            session_id: session.session_id.clone(),
+            page_id: session.page_id.clone(),
+            origin: session.origin.clone(),
+            actions: session
+                .actions
+                .iter()
+                .map(|&action| action_name(action).into())
+                .collect(),
+            display: Vec::new(),
+            paragraphs,
+        })
+    };
+    let result = capture();
+    if result.is_err() {
+        let _ = close(db, dir, session_id);
+    }
+    result
 }
 
 pub fn prepare(

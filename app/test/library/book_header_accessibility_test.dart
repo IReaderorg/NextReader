@@ -56,6 +56,59 @@ List<String> _clipboard({bool reject = false}) {
 }
 
 void main() {
+  testWidgets('saved and online artwork share one accessible cover action', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const title = 'جبل الشمال 2026';
+    for (final saved in [false, true]) {
+      await tester.pumpWidget(
+        localizedFeature(
+          Scaffold(
+            body: SingleChildScrollView(
+              child: BookHeader(
+                title: title,
+                author: 'Author',
+                source: 'Source',
+                inLibrary: saved,
+                chapters: 12,
+                read: 3,
+                showBackdrop: true,
+                cover: (width) => SizedBox(
+                  width: width,
+                  height: width * 1.5,
+                  child: const ColoredBox(color: Colors.teal),
+                ),
+              ),
+            ),
+          ),
+          language: 'ar',
+          scale: 2,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final backdrop = find.byType(ImageFiltered);
+      expect(
+        find.descendant(of: backdrop, matching: find.byType(ColoredBox)),
+        findsOneWidget,
+      );
+      final labels = tester.element(find.text(title)).l10n;
+      final preview = find.semantics.byLabel(labels.bookCover);
+      expect(preview.evaluate().single, isSemantics(hasTapAction: true));
+      tester.semantics.tap(preview);
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byTooltip(labels.close));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(_dialogText(tester, title).data, title);
+      await tapVisible(tester, find.text(labels.close));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('saved book actions wrap and keep separate targets in Arabic', (
     tester,
   ) async {

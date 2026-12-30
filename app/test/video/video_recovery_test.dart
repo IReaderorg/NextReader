@@ -4,10 +4,12 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/sources/domain/source_video.dart';
+import 'package:omnira/features/video/presentation/mx_player_overlay.dart';
+import 'package:omnira/features/video/presentation/subtitle_controls.dart';
 import 'package:omnira/features/video/presentation/video_player_page.dart';
 import 'package:omnira/features/video/presentation/video_surface_io.dart';
 import 'package:omnira/l10n/app_strings.dart';
@@ -92,6 +94,214 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 void main() {
   _fallbackCases();
 
+  testWidgets('track sheets act only on the still-current decoder and menu', (
+    tester,
+  ) async {
+    final sent = <String>[];
+    final decoder = await _attach(tester, const VideoPlayerPage.local(), (
+      command,
+    ) {
+      final action = command['action'] as String;
+      if (action == 'view') {
+        final view = command['value'] as Map<String, dynamic>;
+        sent.add(view['active'] == true ? 'active' : 'inactive');
+      } else if (action == 'selectAudio' || action == 'selectQuality') {
+        sent.add(action);
+      }
+    });
+    void hud({String audio = 'Second voice', String quality = '1080p'}) {
+      final payload = jsonEncode({
+        'hm': true,
+        'lf': 2,
+        'ca': 'a0',
+        'as': [
+          ['a0', 'Main voice'],
+          ['a1', audio],
+        ],
+        'cq': 'v0',
+        'qs': [
+          ['v0', '720p'],
+          ['v1', quality],
+        ],
+      });
+      decoder.onText('hud:$payload');
+    }
+
+    decoder.onItem();
+    hud();
+    await _settle(tester);
+    final s = tester.element(find.byType(MxVideoPlayerShell)).l10n;
+    final audio = find.byTooltip(s.videoAudioTrack);
+    await _tap(tester, audio);
+    hud(audio: 'Commentary');
+    await _tap(tester, find.text('Second voice'));
+    expect(sent, isNot(contains('selectAudio')));
+
+    await _tap(tester, find.text('720p'));
+    hud(quality: '480p');
+    await _tap(tester, find.text('1080p'));
+    expect(sent, isNot(contains('selectQuality')));
+
+    await _tap(tester, audio);
+    decoder.onItem();
+    hud(quality: '480p');
+    await _tap(tester, find.text('Second voice'));
+    expect(sent, isNot(contains('selectAudio')));
+
+    await _tap(tester, audio);
+    hud(quality: '480p');
+    sent.clear();
+    await _tap(tester, find.text('Second voice'));
+    expect(sent, ['active', 'selectAudio']);
+    await _tap(tester, find.text('720p'));
+    sent.clear();
+    await _tap(tester, find.text('480p'));
+    expect(sent, ['active', 'selectQuality']);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'a local video turn preserves the live decoder, position and pause control',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.display.size = const Size(412, 860);
+      tester.view.physicalSize = const Size(412, 860);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final orientations = <List<String>>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          orientations.add(List<String>.from(call.arguments as List));
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+        tester.view.resetPhysicalSize();
+        tester.view.display.resetSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final commands = <String>[];
+      final surface = await _attach(
+        tester,
+        const VideoPlayerPage.local(),
+        (command) => commands.add(command['action'] as String),
+      );
+      expect(orientations, isEmpty);
+      surface.onItem();
+      surface.onText('hud:{"lf":2,"hm":true,"hv":false,"pl":true}');
+      await tester.pump();
+      expect(orientations, isEmpty);
+      expect(find.byTooltip('Switch to portrait'), findsNothing);
+      surface.onItem();
+      surface.onText(
+        'hud:{"lf":2,"li":1,"hm":true,"hv":true,"pl":true,"d":93000,"p":38000}',
+      );
+      await tester.pump();
+      expect(orientations.single, [
+        'DeviceOrientation.landscapeLeft',
+        'DeviceOrientation.landscapeRight',
+      ]);
+      final decoder = tester.state(find.byType(PlatformVideoSurface));
+      final controls = tester
+          .widget<MxVideoPlayerShell>(find.byType(MxVideoPlayerShell))
+          .controls;
+      commands.clear();
+      tester.view.physicalSize = const Size(860, 412);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Switch to portrait'));
+      await tester.pump();
+      tester.view.physicalSize = const Size(412, 860);
+      await tester.pump();
+      expect(orientations.last, ['DeviceOrientation.portraitUp']);
+      expect(tester.state(find.byType(PlatformVideoSurface)), same(decoder));
+      expect(controls.hudState.value.positionMs, 38000);
+      expect(controls.hudState.value.playing, isTrue);
+      expect(commands, isEmpty);
+      await tester.tap(find.byIcon(Icons.pause_rounded));
+      await tester.pump();
+      expect(commands, ['toggle']);
+      surface.onItem();
+      surface.onText('hud:{"lf":2,"hm":true,"hv":false}');
+      await tester.pump();
+      expect(orientations.last, isEmpty);
+      expect(find.byTooltip('Switch to landscape'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(orientations, hasLength(3));
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets(
+    'turning preserves the open caption panel until the source is revoked',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.display.size = const Size(412, 860);
+      tester.view.physicalSize = const Size(412, 860);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.display.resetSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final grants = StreamController<void>.broadcast();
+      addTearDown(grants.close);
+      var approved = true;
+      var releases = 0;
+      final stream = _choice('Film', 'first.example.org', expired: true);
+      final commands = <String>[];
+      final surface = await _attach(
+        tester,
+        VideoPlayerPage.source(
+          title: 'Film',
+          edition: stream,
+          editions: [stream],
+          lease: PlaybackLease('synthetic', () async {
+            releases++;
+          }),
+          redirectAccess: (current: () => approved, changes: grants.stream),
+          switchEdition: null,
+          previewEdition: null,
+        ),
+        (message) => commands.add(message['action'] as String),
+      );
+      surface.onText('hud:{"d":93000,"p":38000,"pl":true}');
+      await tester.pump();
+      final s = tester.element(find.byType(VideoPlayerPage)).l10n;
+      final decoder = tester.state(find.byType(PlatformVideoSurface));
+      final controls = tester
+          .widget<MxVideoPlayerShell>(find.byType(MxVideoPlayerShell))
+          .controls;
+      await _tap(tester, find.byTooltip(s.videoCaptions));
+      final panel = tester.state(find.byType(SubtitlePanel));
+      expect(find.text(s.videoCaptionFile), findsOneWidget);
+      commands.clear();
+      tester.view.physicalSize = const Size(860, 412);
+      await _settle(tester);
+      expect(tester.state(find.byType(SubtitlePanel)), same(panel));
+      expect(tester.state(find.byType(PlatformVideoSurface)), same(decoder));
+      expect(controls.hudState.value.positionMs, 38000);
+      expect(controls.hudState.value.playing, isTrue);
+      expect(commands, isNot(contains('quality')));
+      expect(commands, isNot(contains('seek')));
+      expect(releases, 0);
+
+      approved = false;
+      grants.add(null);
+      await _settle(tester);
+      expect(find.byType(SubtitlePanel), findsNothing);
+      expect(find.text(s.videoPermission), findsOneWidget);
+      expect(find.byType(PlatformVideoSurface), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(releases, 1);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
   testWidgets(
     'adaptive playback never labels the peak as the current resolution',
     (tester) async {
@@ -130,6 +340,8 @@ void main() {
       final preview = <(String, bool)>[];
       final opened = <String>[], closed = <String>[];
       var refreshes = 0, swap = 0;
+      var interactive = false;
+      final activeSwaps = <bool>[];
       var options = [initial];
       final surface = await _attach(
         tester,
@@ -166,7 +378,12 @@ void main() {
           },
         ),
         (message) {
+          if (message['action'] == 'view') {
+            interactive =
+                (message['value'] as Map<String, dynamic>)['active'] == true;
+          }
           if (message['action'] == 'quality') {
+            activeSwaps.add(interactive);
             final payload = message['value'] as Map<String, dynamic>;
             expect(payload['seekable'], isTrue);
             expect(payload['keepTrack'], isFalse);
@@ -190,6 +407,7 @@ void main() {
       expect(preview, [('Original', true), ('Alternative', false)]);
       expect(find.byType(AlertDialog), findsNothing);
       expect(opened, [moved.host]);
+      expect(activeSwaps, [true]);
       expect(swap, greaterThan(0));
       expect(closed, isEmpty);
       surface.onStatus(swap);
@@ -215,6 +433,8 @@ void main() {
       final restart = _choice('Linear', 'second.example.org', seekable: false);
       final opened = <String>[];
       var sequence = 0;
+      var interactive = false;
+      final activeSwaps = <bool>[];
       final surface = await _attach(
         tester,
         VideoPlayerPage.source(
@@ -229,7 +449,12 @@ void main() {
           },
         ),
         (message) {
+          if (message['action'] == 'view') {
+            interactive =
+                (message['value'] as Map<String, dynamic>)['active'] == true;
+          }
           if (message['action'] == 'quality') {
+            activeSwaps.add(interactive);
             final payload = message['value'] as Map<String, dynamic>;
             expect(payload['seekable'], isFalse);
             sequence = payload['sequence'] as int;
@@ -258,6 +483,7 @@ void main() {
       await choose();
       await _tap(tester, find.widgetWithText(FilledButton, s.play));
       expect(opened, [restart.id]);
+      expect(activeSwaps, [true]);
       expect(sequence, greaterThan(0));
       surface.onStatus(sequence);
       await _settle(tester);

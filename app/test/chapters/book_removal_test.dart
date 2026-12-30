@@ -160,6 +160,21 @@ Future<void> _prompt(WidgetTester tester, AppStrings s, Book book) async {
 }
 
 void main() {
+  testWidgets('a new favorite must be shown before confirming removal', (
+    tester,
+  ) async {
+    final library = _Library();
+    final s = await library.open(tester);
+    await library.favorite(library.target.id, true);
+    await press(tester, find.byTooltip(s.bookActions));
+    await press(tester, find.widgetWithText(ListTile, s.bookRemove));
+    expect(find.text(s.bookRemoveTitle), findsNothing);
+    expect(find.text(s.bookRemoveChanged), findsOneWidget);
+    expect(library.attempts, isEmpty);
+    expect((await library.books()).single.favorite, isTrue);
+    await library.expectIntact('Original note');
+  });
+
   for (final titleChanged in [true, false]) {
     testWidgets(
       'discard a stale book before removing (renamed: $titleChanged)',
@@ -271,7 +286,10 @@ void main() {
     final remove = find.byTooltip(s.deleteContent);
     final row = find.ancestor(of: remove, matching: find.byType(ListTile));
     await press(tester, row, hold: true);
+    expect(find.byTooltip(s.deselectAll), findsOneWidget);
     await press(tester, remove);
+    expect(store.previews.single.$1, library.target.id);
+    expect(store.previews.single.$2, [0]);
     expect(store.previews.single.$3, 'read-1');
     library.readRevision = 'read-2';
     store.stale = true;
@@ -281,10 +299,19 @@ void main() {
     expect(store.evictions, hasLength(1));
     await library.expectIntact('Original note');
 
+    // The floating warning can cover the restored row's delete button.
+    final warning = find.widgetWithText(SnackBar, s.downloadChanged);
+    await tester.drag(warning, Offset(0, tester.getSize(warning).height));
+    await tester.pumpAndSettle();
+    expect(warning, findsNothing);
+    expect(find.byTooltip(s.deselectAll), findsNothing);
+    expect(row, findsOneWidget);
     store.stale = false;
     await press(tester, remove);
     expect(find.text(s.transferRetain(1)), findsOneWidget);
     expect(store.previews, hasLength(2));
+    expect(store.previews.last.$1, library.target.id);
+    expect(store.previews.last.$2, [0]);
     expect(store.previews.last.$3, 'read-2');
     await press(tester, find.widgetWithText(TextButton, s.cancel));
     expect(store.evictions, hasLength(1));

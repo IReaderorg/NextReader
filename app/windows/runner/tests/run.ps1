@@ -24,8 +24,13 @@ try {
                '/DUNICODE', '/D_UNICODE', '/DNOMINMAX', "/I$runner", "/I$flutter",
                "/I$flutter\cpp_client_wrapper\include")
     # Compile from the working tree so a stale app library can't mask changes.
-    & cl.exe @flags /c "$runner\speech_engine.cpp" "$runner\speech_plugin.cpp" "$runner\speech_store.cpp" "$runner\vault_store.cpp"
-    if ($LASTEXITCODE) { throw 'Failed to compile Windows speech/vault.' }
+    & cl.exe @flags /c "$runner\speech_engine.cpp" "$runner\speech_plugin.cpp" "$runner\speech_store.cpp" "$runner\vault_store.cpp" "$runner\notification_plugin.cpp"
+    if ($LASTEXITCODE) { throw 'Failed to compile Windows speech/vault/notifications.' }
+
+    & cl.exe @flags "$PSScriptRoot\notification_test.cpp" notification_plugin.obj /Fe:notification_test.exe /link $wrapper "$flutter\flutter_windows.dll.lib" user32.lib shell32.lib ole32.lib
+    if ($LASTEXITCODE) { throw 'Failed to compile Windows notification actions.' }
+    & .\notification_test.exe
+    if ($LASTEXITCODE) { throw "Windows notification test failed (exit code $LASTEXITCODE)." }
 
     foreach ($name in 'speech', 'store', 'engine', 'channel') {
         $case = "${name}_test"

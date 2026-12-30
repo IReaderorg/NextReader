@@ -152,6 +152,52 @@ Future<_Details> _details(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a compact chapter keeps separate read and transfer targets', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 680);
+    addTearDown(tester.view.reset);
+    final calls = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChapterRow(
+            index: 1,
+            info: const (
+              title: 'Two',
+              available: false,
+              wasRead: false,
+              bookmarked: false,
+              addedAt: 0.0,
+              uploadedAtMs: null,
+            ),
+            current: false,
+            selected: false,
+            selecting: false,
+            mapped: true,
+            numbersOnly: false,
+            open: () => calls.add('read'),
+            select: () => calls.add('select'),
+            transfer: () => calls.add('transfer'),
+          ),
+        ),
+      ),
+    );
+    final row = _row(1);
+    expect(MediaQuery.sizeOf(tester.element(row)).width, 320);
+    final download = _labels(tester).download;
+    final action = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == download,
+    );
+    expect(tester.getSize(row).height, inInclusiveRange(48, 56));
+    expect(tester.getSize(action).shortestSide, greaterThanOrEqualTo(48));
+    await tester.tap(action);
+    await tester.tap(find.text('Two'));
+    await tester.longPress(find.text('Two'));
+    expect(calls, ['transfer', 'read', 'select']);
+  });
+
   for (final search in [true, false]) {
     testWidgets(
       'Find Current Chapter explains a hidden row and preserves the ${search ? "query" : "filter"}',

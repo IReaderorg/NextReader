@@ -100,6 +100,39 @@ Future<ReleaseCheck> checkAppUpdate({
   approved: approved,
 );
 
+/// Native-only, reviewed release. The engine selects the exact package and
+/// checks its signed digest before making it available to the install step.
+Future<void> appUpdateDownload({
+  required String operationId,
+  required String cacheDir,
+  required String currentVersion,
+  required String version,
+  required bool approved,
+}) => RustLib.instance.api.crateApiAppUpdateDownload(
+  operationId: operationId,
+  cacheDir: cacheDir,
+  currentVersion: currentVersion,
+  version: version,
+  approved: approved,
+);
+
+/// A separate user action. Android receives a private cache basename for its
+/// system installer. Windows creates a new portable folder and returns it.
+Future<String> appUpdateInstall({
+  required String operationId,
+  required String version,
+  required String destination,
+  required bool approved,
+}) => RustLib.instance.api.crateApiAppUpdateInstall(
+  operationId: operationId,
+  version: version,
+  destination: destination,
+  approved: approved,
+);
+
+Future<void> appUpdateDiscard({required String operationId}) =>
+    RustLib.instance.api.crateApiAppUpdateDiscard(operationId: operationId);
+
 Future<List<String>> peerAddresses({
   required String db,
   String? address,
@@ -511,6 +544,30 @@ Future<RestoreReport> restoreBackupChecked({
   db: db,
   path: path,
   previewId: previewId,
+);
+
+/// Native picker only. Browsers stream a document instead of supplying a path.
+Future<RestorePreview> restoreBackupJob({
+  required String db,
+  required String path,
+  required String operationId,
+  String? previewId,
+}) => RustLib.instance.api.crateApiRestoreBackupJob(
+  db: db,
+  path: path,
+  operationId: operationId,
+  previewId: previewId,
+);
+
+/// Poll or cancel only the active legacy file restore for this profile.
+Future<int> restoreBackupStatus({
+  required String db,
+  required String operationId,
+  required bool cancel,
+}) => RustLib.instance.api.crateApiRestoreBackupStatus(
+  db: db,
+  operationId: operationId,
+  cancel: cancel,
 );
 
 /// Review only missing text in the original, unmigrated IReader records.
@@ -1503,6 +1560,60 @@ Future<WasmBookPageSnapshot> wasmBookPageOpen({
   plain: plain,
 );
 
+/// Validate an in-app visit. Only the linked chapter at this exact index can
+/// be opened from a reader. A catalog page is a visit, never a capture grant.
+Future<void> wasmSourcePublicSite({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String pageUrl,
+  int? bookId,
+  int? revision,
+  int? chapterIndex,
+}) => RustLib.instance.api.crateApiWasmSourcePublicSite(
+  db: db,
+  dir: dir,
+  selection: selection,
+  pageUrl: pageUrl,
+  bookId: bookId,
+  revision: revision,
+  chapterIndex: chapterIndex,
+);
+
+/// Native-only. A server client never submits browser HTML. The local WebView2
+/// owner calls these operations internally after the trusted toolbar gesture.
+Future<WasmBookPageSnapshot?> wasmBookPageBeginCapture({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required int bookId,
+  required int revision,
+  required String bookUrl,
+}) => RustLib.instance.api.crateApiWasmBookPageBeginCapture(
+  db: db,
+  dir: dir,
+  selection: selection,
+  bookId: bookId,
+  revision: revision,
+  bookUrl: bookUrl,
+);
+
+Future<WasmBookPageSnapshot> wasmBookPageFinishCapture({
+  required String db,
+  required String dir,
+  required String sessionId,
+  required String pageId,
+  required String finalUrl,
+  required String html,
+}) => RustLib.instance.api.crateApiWasmBookPageFinishCapture(
+  db: db,
+  dir: dir,
+  sessionId: sessionId,
+  pageId: pageId,
+  finalUrl: finalUrl,
+  html: html,
+);
+
 Future<WasmBookPageReview> wasmBookPagePrepare({
   required String db,
   required String dir,
@@ -1659,6 +1770,56 @@ Future<WasmLibraryMediaPage> wasmLibraryMedia({
   search: search,
   before: before,
   limit: limit,
+);
+
+Future<WasmMediaVisits> wasmMediaVisits({
+  required String db,
+  required String search,
+  String? before,
+  required int limit,
+  required bool latest,
+}) => RustLib.instance.api.crateApiWasmMediaVisits(
+  db: db,
+  search: search,
+  before: before,
+  limit: limit,
+  latest: latest,
+);
+
+Future<WasmMediaVisitTarget> wasmMediaVisitTarget({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String token,
+  required List<String> episodeKeys,
+}) => RustLib.instance.api.crateApiWasmMediaVisitTarget(
+  db: db,
+  dir: dir,
+  selection: selection,
+  token: token,
+  episodeKeys: episodeKeys,
+);
+
+Future<void> wasmMediaVisitRemove({
+  required String db,
+  required String token,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmMediaVisitRemove(
+  db: db,
+  token: token,
+  consent: consent,
+);
+
+Future<IllustratedProgress?> wasmIllustratedVisit({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required WasmIllustratedVisit request,
+}) => RustLib.instance.api.crateApiWasmIllustratedVisit(
+  db: db,
+  dir: dir,
+  selection: selection,
+  request: request,
 );
 
 /// Keep a thumbnail already seen in the current source session on an

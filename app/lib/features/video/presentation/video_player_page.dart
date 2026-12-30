@@ -98,6 +98,7 @@ Future<void> showOfflineMedia(
           final route = MaterialPageRoute<bool>(
             builder: (_) => VideoPlayerPage.offline(
               title: item.title,
+              offlineAudioOnly: item.audioOnly,
               offlineSubtitle: item.subtitle,
               offlineTracks: tracks,
               canChooseSaved: canChoose,
@@ -129,10 +130,13 @@ typedef VideoEpisodeOptions = ({
 class VideoPlayerPage extends StatefulWidget {
   const VideoPlayerPage.local({super.key})
     : title = null,
+      _requestedTrack = null,
+      _requestedLabels = null,
       redirectAccess = null,
       episode = null,
       episodeLinks = null,
       episodeOptions = null,
+      offlineAudioOnly = false,
       offlineSubtitle = null,
       offlineTracks = null,
       canChooseSaved = false,
@@ -146,12 +150,15 @@ class VideoPlayerPage extends StatefulWidget {
 
   const VideoPlayerPage.offline({
     super.key,
+    this.offlineAudioOnly = false,
     this.offlineSubtitle,
     this.offlineTracks,
     this.canChooseSaved = false,
     required String this.title,
     required PlaybackLease this.lease,
   }) : episode = null,
+       _requestedTrack = null,
+       _requestedLabels = null,
        redirectAccess = null,
        episodeLinks = null,
        episodeOptions = null,
@@ -164,6 +171,8 @@ class VideoPlayerPage extends StatefulWidget {
 
   const VideoPlayerPage.source({
     super.key,
+    int? initialTrack,
+    List<String>? initialTrackLabels,
     required String this.title,
     this.episode,
     this.episodeLinks,
@@ -176,14 +185,43 @@ class VideoPlayerPage extends StatefulWidget {
     this.expandServer,
     this.redirectAccess,
     required PlaybackLease this.lease,
-  }) : offlineSubtitle = null,
+  }) : _requestedTrack = initialTrack,
+       _requestedLabels = initialTrackLabels,
+       offlineAudioOnly = false,
+       offlineSubtitle = null,
        offlineTracks = null,
        canChooseSaved = false;
 
   final String? title;
+  final int? _requestedTrack;
+  final List<String>? _requestedLabels;
+
+  /// A backup may have won before the player opened. Keep the original
+  /// selection through further switches even if that backup lacks the track.
+  int? get initialTrack =>
+      _requestedLabels == null ? _requestedTrack : _trackFor(edition);
+
+  int? _trackFor(PlaybackEdition? target) {
+    final index = _requestedTrack;
+    if (index == null || index < 0) return index;
+    final original = _requestedLabels ?? edition?.subtitles;
+    if (original == null || index >= original.length || target == null) {
+      return -1;
+    }
+    String normalize(String label) =>
+        label.trim().toLowerCase().replaceAll('_', '-');
+    final label = normalize(original[index]);
+    bool matches(String other) => normalize(other) == label;
+    if (label.isEmpty || original.where(matches).length != 1) return -1;
+    final tracks = target.subtitles;
+    final slot = tracks.indexWhere(matches);
+    return slot >= 0 && tracks.lastIndexWhere(matches) == slot ? slot : -1;
+  }
+
   final OfflineEpisode? episode;
   final VideoEpisodeLinks? episodeLinks;
   final VideoEpisodeOptions? episodeOptions;
+  final bool offlineAudioOnly;
   final String? offlineSubtitle;
   final List<String>? offlineTracks;
   final bool canChooseSaved;
@@ -247,6 +285,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   bool _adjustingCaptions = false;
   int _timeSession = 0;
   ModalRoute<dynamic>? _playerPrompt;
+  ModalRoute<dynamic>? _captionRoute;
   VoidCallback? _dismissRecovery;
 
   bool get _offline => widget.lease != null && widget.edition == null;
@@ -608,6 +647,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   }
 
   Future<void> _release({bool userExit = false}) async {
+    // An open sheet lives above the player route. Retire it with the lease,
+    // not on every interruption (a file picker can background the app).
+    final panel = _captionRoute;
+    _captionRoute = null;
+    if (panel != null) _dismissPrompt(panel);
     _redirect.cancel();
     _renewal?.cancel();
     // Pause before a cancelled decoder swap can restore its play intent.
@@ -647,6 +691,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   void _autoCaptions() {
     final lease = _lease;
     final edition = _edition;
+    final initialTrack =
+        identical(lease, widget.lease) && edition == widget.edition
+        ? widget.initialTrack
+        : widget._trackFor(edition);
     bool current() =>
         _foreground &&
         _selected &&
@@ -662,6 +710,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     unawaited(
       _captions.autoSelect(
         preferred: reading.captionLanguage,
+        initialTrack: initialTrack,
         strings: context.l10n,
         lease: lease,
         languages:
@@ -861,9 +910,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       ValueListenableBuilder<PlaybackTimeline>(
         valueListenable: _timelineState,
         builder: (context, timeline, _) {
-          if (!mounted || !identical(lease, _lease)) {
+          final route = ModalRoute.of(context)!;
+          if (!mounted ||
+              _retired ||
+              _leaving ||
+              _unavailable ||
+              !_authorized ||
+              !identical(lease, _lease)) {
+            _dismissPrompt(route);
             return const SizedBox.shrink();
           }
+          _captionRoute = route;
           return SubtitlePanel(
             controls: _captions,
             lease: lease,
@@ -924,6 +981,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         },
       ),
     );
+    _captionRoute = null;
     if (mounted && _renewPending) _resumeRenewal();
   }
 
@@ -2429,6 +2487,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                       busy: _sharing || _switching || _leaving,
                       theater: wide,
                       local: _lease == null,
+                      audioOnly: edition?.audioOnly ?? widget.offlineAudioOnly,
                       onBack: () => Navigator.of(context).maybePop(),
                       onSubtitles: _selected && !_leaving ? _subtitles : null,
                       onOptions: _selected && !_leaving ? _actions : null,

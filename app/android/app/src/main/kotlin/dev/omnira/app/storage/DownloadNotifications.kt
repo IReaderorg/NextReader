@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.omnira.app.MainActivity
 import dev.omnira.app.R
+import dev.omnira.app.storage.NativeDownloads.Notice
 import java.util.Calendar
 
 /** One worker can reuse a stable window, never a previous clock decision. */
@@ -57,6 +58,8 @@ internal class DownloadNotifications(
         private const val CHANNEL_ID = "omnira_downloads"
         private const val ID = 4102
         private const val LIBRARY_ID = 4103
+        // The old worker may still clear its in-progress slot in finally.
+        private const val PAUSED_ID = 4104
     }
 
     private val manager = NotificationManagerCompat.from(context)
@@ -91,15 +94,30 @@ internal class DownloadNotifications(
         runCatching { if (ongoing() != null) clear() }
     }
 
-    private fun pauseIntent(run: Long) = Intent(context, DownloadPauseReceiver::class.java)
-        .setAction("${context.packageName}.downloads.pause.$run").putExtra("run", run)
+    private fun intent(run: Long, command: Notice) = Intent(context, DownloadPauseReceiver::class.java)
+        .setAction(command.actionFor(context.packageName, run)).putExtra("run", run)
 
-    fun hasPause(run: Long): Boolean {
+    private fun button(policy: DownloadPolicy, run: Long, command: Notice) =
+        PendingIntent.getBroadcast(
+            context, if (command.paused) PAUSED_ID else ID,
+            intent(run, command).putExtra("epoch", policy.epoch), PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    fun hasAction(run: Long, command: Notice): Boolean {
         // Never create a replacement token while authenticating a cold tap.
-        val pause = PendingIntent.getBroadcast(
-            context, ID, pauseIntent(run), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
+        val slot = if (command.paused) PAUSED_ID else ID
+        val posted = PendingIntent.getBroadcast(
+            context, slot, intent(run, command), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
         ) ?: return false
-        return ongoing()?.actions?.any { it.actionIntent == pause } == true
+        val notice = if (command.paused) {
+            context.getSystemService(NotificationManager::class.java)
+                ?.activeNotifications?.firstOrNull { it.id == slot && it.tag == null }?.notification
+        } else ongoing()
+        return notice?.actions?.any { it.actionIntent == posted } == true
+    }
+
+    fun clearPaused() {
+        runCatching { manager.cancel(PAUSED_ID) }
     }
 
     // The Rust profile owns the policy. Android supplies only the local clock.
@@ -139,23 +157,37 @@ internal class DownloadNotifications(
             return
         }
         if (progressVisible) return
-        val pause = PendingIntent.getBroadcast(
-            context, ID,
-            // Extras are ignored when Android matches a PendingIntent.
-            pauseIntent(run).putExtra("epoch", policy.epoch),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
+        val progress = notification(policy.labels.channel)
+            .setContentTitle(policy.labels.running)
+            .setProgress(0, 0, true)
+            .setOngoing(true)
+            // Allow the two-minute native slice and its cleanup to finish.
+            .setTimeoutAfter(180_000L)
+            .addAction(R.drawable.omnira, policy.labels.pause, button(policy, run, Notice.PAUSE))
+        policy.labels.cancel?.let {
+            progress.addAction(R.drawable.omnira, it, button(policy, run, Notice.CANCEL))
+        }
         progressVisible = show(
             ID,
-            notification(policy.labels.channel)
-                .setContentTitle(policy.labels.running)
-                .setProgress(0, 0, true)
-                .setOngoing(true)
-                // Allow the two-minute native slice and its cleanup to finish.
-                .setTimeoutAfter(180_000L)
-                .addAction(R.drawable.omnira, policy.labels.pause, pause),
+            progress,
             run,
         )
+    }
+
+    @SuppressLint("MissingPermission")
+    fun paused(policy: DownloadPolicy, run: Long) {
+        val title = policy.labels.paused ?: return
+        val resume = policy.labels.resume ?: return
+        val cancel = policy.labels.cancel ?: return
+        if (!policy.progress || !canPost()) return
+        val alert = notification(policy.labels.channel)
+            .setContentTitle(title)
+            .addAction(R.drawable.omnira, resume, button(policy, run, Notice.RESUME))
+            .addAction(R.drawable.omnira, cancel, button(policy, run, Notice.CANCEL_PAUSED))
+            .build()
+        if (!canPost(fresh = true)) return
+        manager.notify(PAUSED_ID, alert)
+        if (!running()) clearPaused()
     }
 
     fun complete(policy: DownloadPolicy, run: Long) {
@@ -218,25 +250,45 @@ internal class DownloadNotifications(
     }.getOrDefault(false)
 }
 
-/** Only the live run or its exact surviving notification may pause the queue. */
+internal fun Notice.actionFor(packageName: String, run: Long) = "$packageName.downloads.$key.$run"
+
+internal fun downloadTap(packageName: String, action: String?, run: Long, epoch: Long): Notice? {
+    if (run <= 0 || epoch <= 0) return null
+    return Notice.entries.firstOrNull { it.actionFor(packageName, run) == action }
+}
+
+/** Only the live run or its exact surviving notification can change its jobs. */
 class DownloadPauseReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val run = intent.getLongExtra("run", 0)
         val epoch = intent.getLongExtra("epoch", 0)
-        val live = DownloadSchedule.active.requestPause(run)
+        val command = downloadTap(context.packageName, intent.action, run, epoch) ?: return
+        val live = !command.paused && DownloadSchedule.active.requestPause(run)
         if (live) {
             NativeDownloads.interrupt(run)
-        } else if (epoch <= 0L || !DownloadSchedule.active.reserveInterruptedPause(run)) {
+        } else if (!command.paused && !DownloadSchedule.active.reserveInterruptedPause(run)) {
             return
         }
         val pending = goAsync()
         DownloadSchedule.commands.execute {
             try {
                 runCatching {
-                    DownloadSchedule.pause(context.applicationContext, run, if (live) null else epoch)
+                    val app = context.applicationContext
+                    if (command.paused) {
+                        DownloadSchedule.pausedAction(app, run, epoch, command)
+                    } else {
+                        DownloadSchedule.pause(app, run, if (live) null else epoch, command)
+                    }
                 }
             } finally {
-                DownloadSchedule.active.finishPause(run)
+                if (!command.paused) DownloadSchedule.active.finishPause(run)
+                runCatching {
+                    context.sendBroadcast(
+                        Intent(OperationNotificationSpec.COMMAND)
+                            .setPackage(context.packageName)
+                            .setData(Uri.fromParts(OperationNotificationSpec.SCHEME, "queueChanged", null)),
+                    )
+                }
                 pending.finish()
             }
         }

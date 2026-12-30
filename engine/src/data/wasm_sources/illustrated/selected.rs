@@ -1,7 +1,8 @@
 //! Open exactly the reviewed chapter. Neither catalog ordering nor the text
 //! printed next to a chapter is an identity.
 use super::super::{
-    access, check_linked_origin, jobs::Job, resolution::book, source_chapter_content_checked,
+    access, check_linked_origin, jobs::Job, resolution::book, saved::visits,
+    source_chapter_content_checked,
 };
 use super::{
     DENIED, INVALID, LIMIT, MAX_ORIGINS, Part, Request, STALE, Source, UNSUPPORTED,
@@ -20,13 +21,18 @@ use std::sync::{Arc, Mutex};
 
 const STORAGE: &str = "source.unavailable";
 
+pub(super) struct LinkPosition {
+    pub revision: String,
+    pub visit: Option<visits::ReviewedVisit>,
+}
+
 #[derive(Clone)]
 pub(super) struct Link {
     pub book_id: u32,
     pub ordinal: u32,
     revision: u32,
     chapter_digest: String,
-    pub position: Arc<Mutex<String>>,
+    pub position: Arc<Mutex<LinkPosition>>,
 }
 
 impl Link {
@@ -61,12 +67,13 @@ pub(super) enum Writer {
     Disabled,
     Linked,
     Saved(u32),
+    Visit([u8; 32]),
 }
 
 impl Writer {
     pub(super) fn check(self, media: bool, id: u32) -> Result<(), String> {
         match self {
-            Self::Disabled => Err(DENIED.into()),
+            Self::Disabled | Self::Visit(_) => Err(DENIED.into()),
             Self::Saved(expected) if !media || expected != id => Err(STALE.into()),
             Self::Linked if media => Err(STALE.into()),
             _ => Ok(()),
@@ -120,7 +127,10 @@ fn linked(
         ordinal,
         revision,
         chapter_digest: sha256_hex(request.chapter_url.as_bytes()),
-        position: Arc::new(Mutex::new(position.revision)),
+        position: Arc::new(Mutex::new(LinkPosition {
+            revision: position.revision,
+            visit: None,
+        })),
     };
     link.current(&tx)?;
     let progress = if request.private_reading {
@@ -204,7 +214,11 @@ struct Target<'a> {
 /// Strip only a redundant `?work=<book>` parent marker matching this exact
 /// book. Any other query or fragment stays opaque so distinct legacy chapter
 /// identities never collapse onto one bare path.
-fn chapter_part_key(chapter_url: &str, work: &str, origins: &[String]) -> Option<String> {
+pub(in crate::data::wasm_sources) fn chapter_part_key(
+    chapter_url: &str,
+    work: &str,
+    origins: &[String],
+) -> Option<String> {
     if chapter_url.contains('#') {
         return None;
     }
@@ -316,7 +330,7 @@ pub fn open(
     check_linked_origin(&request.chapter_url, &source.grant.policy.approved_origins)
         .map_err(|_| DENIED)?;
     validate_public_https_url(&request.chapter_url).map_err(|_| DENIED)?;
-    let (link, progress) = linked(db, &source.grant.source_id, request)?;
+    let (link, mut progress) = linked(db, &source.grant.source_id, request)?;
     let location = if request.private_reading || request.adult_consent {
         None
     } else {
@@ -335,6 +349,13 @@ pub fn open(
         // Even private readers must revalidate the current link after resolving
         // a chapter. A valid link by itself cannot authorize a progress write.
         writer: match (&link, &progress) {
+            (None, None)
+                if !request.private_reading
+                    && !request.adult_consent
+                    && visits::public_chapter(&request.book_url, &request.chapter_url) =>
+            {
+                Writer::Visit(linked_digest(&selection.source_id, &request.chapter_url))
+            }
             (_, None) => Writer::Disabled,
             (Some(_), _) => Writer::Linked,
             (None, Some(state)) => Writer::Saved(state.book_id),
@@ -364,6 +385,23 @@ pub fn open(
                 let tx = library.connection().transaction().map_err(|_| STORAGE)?;
                 if let Some(link) = &reading.link {
                     link.current(&tx)?;
+                    if !request.private_reading
+                        && !request.adult_consent
+                        && let Some(state) = progress.as_mut()
+                    {
+                        let visit = visits::review_link(
+                            &tx,
+                            &selection.source_id,
+                            &request.book_url,
+                            &request.chapter_url,
+                            active,
+                            state,
+                        )?;
+                        // The cached plan shares this lock with its writer.
+                        // Release the SQLite snapshot before taking it.
+                        drop(tx);
+                        link.position.lock().map_err(|_| STALE)?.visit = visit;
+                    }
                 } else if let Writer::Saved(id) = reading.writer {
                     progress::owner(
                         &progress::MEDIA,
@@ -450,6 +488,9 @@ mod tests {
         assert!(writer.check(false, id).is_err());
         assert!(writer.check(true, id + 1).is_err());
         assert!(super::Writer::Disabled.check(true, id).is_err());
+        let visitor = super::Writer::Visit(linked_digest(source, &request.chapter_url));
+        assert!(visitor.check(true, id).is_err());
+        assert!(visitor.check(false, id).is_err());
         let resume = state.resume.expect("restore the matched page");
         assert_eq!((resume.page, resume.offset), (6, 750000));
         assert!(

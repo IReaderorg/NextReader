@@ -141,11 +141,23 @@ impl super::WasmSourceSelection {
         {
             return Err(CONFLICT.into());
         }
-        let url = omnira_source_host::policy::validate_public_https_url(&saved.book_url)
+        self.source_public_page_visit(dir, &saved.book_url)
+    }
+
+    pub(crate) fn source_public_page_visit(&self, dir: &str, raw: &str) -> Result<String, String> {
+        let url = omnira_source_host::policy::validate_public_https_url(raw)
             .map_err(|_| "source.permission")?;
+        // Projected guest keys are local identifiers. They can address a
+        // chapter inside the reader, but must never be sent to a website.
+        let page = raw.split_once('?').map_or(raw, |(base, _)| base);
+        if omnira_source_host::runtime::illustrated_path(page, &url.origin().ascii_serialization())
+            .is_some()
+        {
+            return Err("source.unsupported".into());
+        }
         if url.path() == "/"
             || url.fragment().is_some()
-            || url.as_str() != saved.book_url
+            || url.as_str() != raw
             || url.query().is_some_and(|query| {
                 !query
                     .strip_prefix("lang=")
@@ -154,7 +166,7 @@ impl super::WasmSourceSelection {
         {
             return Err("source.permission".into());
         }
-        self.source_site_visit(dir, &saved.book_url, false)
+        self.source_site_visit(dir, raw, false)
     }
 
     /// An explicit visit on the current server profile. The caller supplies

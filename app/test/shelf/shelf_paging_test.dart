@@ -10,6 +10,7 @@ import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/features/library/domain/shelf/shelf_queries.dart';
 import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
 import 'package:omnira/features/library/presentation/book_viewport.dart';
+import 'package:omnira/features/library/presentation/shelf.dart';
 import 'package:omnira/features/library/presentation/shelf_tile.dart';
 import 'package:omnira/features/library/presentation/shelf_pages.dart';
 import 'package:omnira/app.dart';
@@ -89,6 +90,63 @@ List<Book> _books({required bool varied}) => List.generate(
 );
 
 void main() {
+  testWidgets('reader text size does not rebuild the scrolled shelf', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 720);
+    addTearDown(tester.view.reset);
+    final library = _ObservedShelf.large();
+    await tester.pumpWidget(Omnira(library: library));
+    await tester.pumpAndSettle();
+    final settings = tester
+        .widget<LibraryShelf>(find.byType(LibraryShelf))
+        .settings;
+    final viewport = find.byType(BookViewport);
+    await tester.drag(viewport, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    final before = tester.widget<BookViewport>(viewport);
+    final tile = tester.widget<ShelfTile>(find.byType(ShelfTile).first);
+    await settings.update(size: settings.size + 1);
+    await tester.pumpAndSettle();
+    expect(tester.widget<BookViewport>(viewport), same(before));
+    expect(tester.widget<ShelfTile>(find.byType(ShelfTile).first), same(tile));
+    await settings.update(columns: 3);
+    await tester.pumpAndSettle();
+    expect(tester.widget<BookViewport>(viewport).columns, 3);
+    expect(library.queries, 1);
+  });
+
+  testWidgets('private scrolling leaves the regular shelf position intact', (
+    tester,
+  ) async {
+    await tester.pumpWidget(Omnira(library: _ObservedShelf.large()));
+    await tester.pumpAndSettle();
+    final settings = tester
+        .widget<LibraryShelf>(find.byType(LibraryShelf))
+        .settings;
+    ScrollPosition position() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(BookViewport),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    position().jumpTo(1600);
+    await tester.pumpAndSettle();
+    await settings.update(incognito: true);
+    await tester.pumpAndSettle();
+    expect(position().pixels, 0);
+    position().jumpTo(2300);
+    await tester.pumpAndSettle();
+    await settings.update(incognito: false);
+    await tester.pumpAndSettle();
+    expect(position().pixels, closeTo(1600, 1));
+  });
+
   testWidgets('launching Library does not load all book summaries', (
     tester,
   ) async {

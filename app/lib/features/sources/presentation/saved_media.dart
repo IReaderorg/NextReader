@@ -14,9 +14,12 @@ import '../../video/presentation/source_video_action.dart';
 import '../domain/saved_media.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
+import 'details_page.dart';
 import 'saved_media_access.dart';
-import 'shared.dart' show SourceBody, SourceMessage, sourceMessage;
+import 'shared.dart'
+    show SourceBody, SourceIssueLabel, SourceMessage, sourceMessage;
 import 'source_attachments.dart';
+import 'source_site.dart';
 
 /// Only unlinked titles without a usable text catalog reach this action.
 /// The local review decides eligibility independently of the text request.
@@ -72,7 +75,9 @@ class _SaveButton extends StatefulWidget {
 
 class _SaveButtonState extends State<_SaveButton> {
   Future<SavedMediaReview?>? _review;
-  bool _saving = false, _saved = false;
+  bool _saving = false;
+  int? _savedId;
+  bool get _saved => _savedId != null;
 
   bool get _active => mounted && widget.action._live(widget.access);
   bool get _needsSearch =>
@@ -85,7 +90,7 @@ class _SaveButtonState extends State<_SaveButton> {
       match.book.url,
     );
     if (!_active) return null;
-    _saved = value?.savedId != null;
+    _savedId = value?.savedId;
     widget.action.onMembership?.call(_saved);
     return value;
   }
@@ -183,7 +188,7 @@ class _SaveButtonState extends State<_SaveButton> {
       if (saved.sourceId != match.source.id || saved.url != match.book.url) {
         throw const SourceFailure(SourceIssue.changed);
       }
-      _saved = true;
+      _savedId = saved.id;
       if (artwork != null) unawaited(artwork(saved));
       widget.action.onMembership?.call(true);
       if (mounted && _active && route?.isCurrent == true) {
@@ -199,9 +204,61 @@ class _SaveButtonState extends State<_SaveButton> {
     }
   }
 
+  Future<void> _remove(int id, SavedMediaReview review) async {
+    final action = widget.action;
+    final route = ModalRoute.of(context);
+    bool approved() =>
+        _active &&
+        !widget.action.busy &&
+        route?.isCurrent == true &&
+        identical(widget.action.visit, action.visit) &&
+        _savedId == id;
+    if (_saving || !approved()) return;
+    setState(() => _saving = true);
+    try {
+      await action.visit.confirm(null);
+      if (!approved()) return;
+      // The receipt carries an ID, not a position revision. The same local
+      // newest-first page used by the shelf supplies the current revision.
+      // Its exclusive cursor is a u32, so the largest ID starts page one.
+      final page = await widget.access.store.savedMedia(
+        query: '',
+        before: id == 0xffffffff ? null : id + 1,
+      );
+      if (!mounted || !approved()) return;
+      final selected = page.items.firstOrNull;
+      if (selected == null ||
+          selected.id != id ||
+          selected.url != action.match.book.url ||
+          selected.sourceId != action.match.source.id ||
+          selected.title != review.title ||
+          selected.kind != review.kind) {
+        throw const SourceFailure(SourceIssue.changed);
+      }
+      final removed = await _confirmRemoval(
+        context,
+        widget.access,
+        selected,
+        approved,
+      );
+      if (!mounted || !removed || !approved()) return;
+      _savedId = null;
+      _review = null;
+      action.onMembership?.call(false);
+      notify(context, context.l10n.savedMediaRemoved);
+    } catch (error) {
+      if (mounted && approved()) {
+        notify(context, sourceMessage(context.l10n, error));
+        _review = null;
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<SavedMediaReview?>(
-    future: _review ??= _load(),
+    future: _review ??= widget.action.busy ? null : _load(),
     builder: (context, state) {
       if (state.connectionState != ConnectionState.done || !_active) {
         return const SizedBox.shrink();
@@ -219,7 +276,8 @@ class _SaveButtonState extends State<_SaveButton> {
       final review = state.data;
       if (review == null) return const SizedBox.shrink();
       if (_saving) return const LinearProgressIndicator();
-      return FilledButton.tonalIcon(
+      final primary = FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(minimumSize: const Size(0, Space.target)),
         onPressed: widget.action.busy ? null : () => _act(review),
         icon: Icon(
           _saved
@@ -236,8 +294,42 @@ class _SaveButtonState extends State<_SaveButton> {
               : s.savedMediaSave,
         ),
       );
+      final id = _savedId;
+      if (id == null) return primary;
+      return Wrap(
+        spacing: Space.sm,
+        children: [
+          primary,
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, Space.target),
+            ),
+            icon: const Icon(Icons.bookmark_remove_outlined),
+            label: Text(s.savedMediaRemove),
+            onPressed: widget.action.busy ? null : () => _remove(id, review),
+          ),
+        ],
+      );
     },
   );
+}
+
+Future<bool> _confirmRemoval(
+  BuildContext context,
+  SavedMediaAccess access,
+  SavedMedia selected,
+  bool Function() approved,
+) async {
+  final s = context.l10n;
+  final confirmed = await confirmReaderAction(
+    context,
+    s.savedMediaRemove,
+    s.savedMediaConfirm(selected.title),
+    action: s.savedMediaRemove,
+  );
+  if (!confirmed || !approved()) return false;
+  await access.store.removeMedia(selected, approved: approved);
+  return true;
 }
 
 class SavedMediaShelf extends StatelessWidget {
@@ -248,7 +340,11 @@ class SavedMediaShelf extends StatelessWidget {
 
   /// The Library overview shares the normal reader and playback approvals.
   /// Removal stays on the full shelf with its own fresh-page revision check.
-  static Future<void> openItem(BuildContext context, SavedMedia item) async {
+  static Future<void> openItem(
+    BuildContext context,
+    SavedMedia item, {
+    bool Function()? stillCurrent,
+  }) async {
     final access = savedMediaAccess(context, watchReading: false);
     if (access == null || !access.current) return;
     final route = ModalRoute.of(context);
@@ -258,6 +354,7 @@ class SavedMediaShelf extends StatelessWidget {
       // Keep the existing missing-source explanation available offline.
     }
     if (!context.mounted ||
+        stillCurrent?.call() == false ||
         !access.current ||
         route?.isCurrent != true ||
         savedMediaAccess(context, watchReading: false) != access) {
@@ -270,6 +367,70 @@ class SavedMediaShelf extends StatelessWidget {
       access.sourceFor(item.sourceId, item.url),
       allowRemoval: false,
     );
+  }
+
+  static Future<void> openVisit(
+    BuildContext context,
+    MediaVisit visit, {
+    required bool Function() stillCurrent,
+    SaveSelection? onSave,
+  }) async {
+    final access = savedMediaAccess(context, watchReading: false);
+    final Object? store = access?.store;
+    if (access == null || store is! MediaHistoryStore) return;
+    final route = ModalRoute.of(context);
+    bool current() =>
+        context.mounted &&
+        stillCurrent() &&
+        access.current &&
+        route?.isCurrent == true &&
+        savedMediaAccess(context, watchReading: false) == access;
+    if (!current()) return;
+    MediaVisitTarget? target;
+    Source? source;
+    try {
+      await access.registry.load();
+      if (!current()) return;
+      final installed = access.installationFor(visit.sourceId);
+      if (installed != null) {
+        source = installed;
+        target = await store.mediaVisitTarget(
+          installed,
+          visit,
+          current: () =>
+              current() &&
+              identical(access.installationFor(visit.sourceId), installed),
+        );
+      }
+    } catch (_) {
+      // A missing or changed installation cannot prevent local removal.
+    }
+    if (!context.mounted || !current()) return;
+    final remove = await _actions(
+      context,
+      access,
+      null,
+      source,
+      visit: visit,
+      target: target,
+      onSave: onSave,
+    );
+    if (!context.mounted || !current() || remove != true) return;
+    final s = context.l10n;
+    final approved = await confirmReaderAction(
+      context,
+      s.activityRemoveTitle,
+      s.activityRemoveDetail(visit.title),
+      action: s.remove,
+    );
+    if (!approved || !current()) return;
+    try {
+      await store.removeMediaVisit(visit, approved: current);
+    } catch (_) {
+      if (context.mounted && current()) {
+        notify(context, context.l10n.activityFailed);
+      }
+    }
   }
 
   static Future<void> open(BuildContext context) async {
@@ -382,20 +543,18 @@ class _ShelfState extends State<_Shelf> {
       if (selected == null ||
           selected.sourceId != item.sourceId ||
           selected.url != item.url ||
+          selected.title != item.title ||
           selected.kind != item.kind ||
           !approved()) {
         throw const SourceFailure(SourceIssue.changed);
       }
-      final s = context.l10n;
-      final confirmed = await confirmReaderAction(
+      final removed = await _confirmRemoval(
         context,
-        s.savedMediaRemove,
-        s.savedMediaConfirm(selected.title),
-        action: s.savedMediaRemove,
+        access,
+        selected,
+        approved,
       );
-      if (!confirmed || !approved()) return;
-      await access.store.removeMedia(selected, approved: approved);
-      if (!mounted || !active()) return;
+      if (!mounted || !removed || !active()) return;
       if (latest.items.length == 1 && _before.length > 1) _before.removeLast();
       notify(context, context.l10n.savedMediaRemoved);
     } catch (error) {
@@ -566,11 +725,113 @@ class _ShelfState extends State<_Shelf> {
 Future<bool?> _actions(
   BuildContext context,
   SavedMediaAccess access,
-  SavedMedia item,
+  SavedMedia? item,
   Source? source, {
   bool allowRemoval = true,
+  MediaVisit? visit,
+  MediaVisitTarget? target,
+  SaveSelection? onSave,
 }) {
   Future<SavedMediaReview?>? request;
+  final url = item?.url ?? target?.book;
+  final id = item?.id ?? target?.savedId;
+  final title = item?.title ?? visit!.title;
+  final sourceId = item?.sourceId ?? visit!.sourceId;
+  final installation = access.registry.find(sourceId);
+  bool current() =>
+      source != null &&
+      url != null &&
+      identical(installation, access.registry.find(sourceId)) &&
+      identical(source, access.sourceFor(sourceId, url));
+  final BookMatch? match = source == null || url == null
+      ? null
+      : (source: source, book: (title: title, author: '', url: url));
+  Widget site(Source source, Uri page) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: Space.target),
+    child: SourceSiteButton(
+      registry: access.registry,
+      source: source,
+      page: page,
+      showLabel: true,
+    ),
+  );
+
+  var openingChapter = false;
+  SourceIssue? chapterIssue;
+  Future<void> continueChapter(
+    BuildContext sheetContext,
+    StateSetter update,
+  ) async {
+    final Object store = access.store;
+    if (openingChapter ||
+        match == null ||
+        visit == null ||
+        target?.chapter == null ||
+        onSave == null ||
+        store is! MediaHistoryStore) {
+      return;
+    }
+    bool active() =>
+        sheetContext.mounted &&
+        ModalRoute.isCurrentOf(sheetContext) == true &&
+        savedMediaAccess(sheetContext, watchReading: false) == access &&
+        current();
+    if (!active()) return;
+    Future<void> reviewChapter(bool Function() ownsRoute) async {
+      bool valid() => sheetContext.mounted && ownsRoute() && current();
+      if (!valid()) throw const SourceFailure(SourceIssue.cancelled);
+      final latest = await store.mediaVisitTarget(
+        match.source,
+        visit,
+        current: valid,
+      );
+      if (!valid()) throw const SourceFailure(SourceIssue.cancelled);
+      if (latest != target) throw const SourceFailure(SourceIssue.changed);
+    }
+
+    update(() {
+      openingChapter = true;
+      chapterIssue = null;
+    });
+    try {
+      // The visit may have advanced or changed membership under the sheet.
+      await reviewChapter(active);
+      if (!sheetContext.mounted || !active()) return;
+      await Navigator.of(sheetContext).push<void>(
+        MaterialPageRoute(
+          builder: (_) => DetailsPage(
+            match: match,
+            chapterUrl: target!.chapter,
+            reviewHistoryChapter: reviewChapter,
+            onSave: onSave,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (active()) chapterIssue = SourceFailure.reason(error);
+    } finally {
+      if (sheetContext.mounted) update(() => openingChapter = false);
+    }
+  }
+
+  Future<int?> historyEpisode(List<String> keys) async {
+    final Object store = access.store;
+    if (source == null || visit == null || store is! MediaHistoryStore) {
+      return null;
+    }
+    bool valid() => context.mounted && access.current && current();
+    if (!valid()) return null;
+    final result = await store.mediaVisitTarget(
+      source,
+      visit,
+      current: valid,
+      episodeKeys: keys,
+    );
+    return valid() && result.book == url && result.savedId == id
+        ? result.episodeIndex
+        : null;
+  }
+
   return sheet<bool>(
     context,
     StreamBuilder<void>(
@@ -586,53 +847,118 @@ Future<bool?> _actions(
             ),
           );
         }
-        final live = access.sourceFor(item.sourceId, item.url);
-        final (_, kind) = savedMediaKind(s, item.kind);
+        final (_, kind) = savedMediaKind(s, item?.kind ?? visit!.kind);
         return SingleChildScrollView(
           padding: Space.sheet,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(item.title, style: Theme.of(context).textTheme.titleLarge),
+              Text(title, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: Space.xs),
               Text(
                 [
                   kind,
-                  if (source != null && identical(source, live)) source.name,
+                  if (source != null && current()) source.name,
                 ].join(' · '),
               ),
               const SizedBox(height: Space.md),
-              if (source == null || !identical(source, live))
+              if (source == null || url == null || match == null || !current())
                 Text(s.savedMediaMissing)
+              else if (id == null && target != null)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (SourceSiteButton.hasPublicLocation(
+                      target.chapter ?? url,
+                    ))
+                      site(source, target.chapter ?? url),
+                    if (target.video)
+                      SourceVideoAction.forSource(
+                        key: ValueKey((installation, visit?.token)),
+                        match: match,
+                        inline: true,
+                        historyEpisode: historyEpisode,
+                      )
+                    else if (target.chapter == null)
+                      SourceIllustratedAction.forSource(match: match)
+                    else if (onSave != null)
+                      StatefulBuilder(
+                        builder: (context, update) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (chapterIssue case final issue?)
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(issue.label(s)),
+                              ),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, Space.target),
+                              ),
+                              icon: const Icon(Icons.menu_book_rounded),
+                              label: Text(s.continueReading),
+                              onPressed: openingChapter
+                                  ? null
+                                  : () => continueChapter(context, update),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Text(s.savedMediaMissing),
+                  ],
+                )
               else
-                FutureBuilder<SavedMediaReview?>(
-                  future: request ??= access.store.reviewMedia(
-                    source,
-                    item.url,
-                  ),
-                  builder: (context, state) {
-                    if (state.connectionState != ConnectionState.done) {
-                      return const LinearProgressIndicator();
-                    }
-                    if (state.data?.savedId != item.id ||
-                        !identical(
+                StatefulBuilder(
+                  builder: (context, update) =>
+                      FutureBuilder<SavedMediaReview?>(
+                        future: request ??= access.store.reviewMedia(
                           source,
-                          access.sourceFor(item.sourceId, item.url),
-                        )) {
-                      return Text(s.savedMediaMissing);
-                    }
-                    final BookMatch match = (
-                      source: source,
-                      book: (title: item.title, author: '', url: item.url),
-                    );
-                    return Column(
-                      children: [
-                        SourceVideoAction.forSource(match: match),
-                        SourceIllustratedAction.forSource(match: match),
-                        SourceAttachmentAction.forSource(match: match),
-                      ],
-                    );
-                  },
+                          url,
+                        ),
+                        builder: (context, state) {
+                          if (state.connectionState != ConnectionState.done) {
+                            return const LinearProgressIndicator();
+                          }
+                          if (!current()) return Text(s.savedMediaMissing);
+                          if (state.hasError) {
+                            return SourceMessage(
+                              sourceMessage(s, state.error),
+                              retry: () {
+                                if (request != null &&
+                                    current() &&
+                                    ModalRoute.isCurrentOf(context) == true) {
+                                  update(() => request = null);
+                                }
+                              },
+                            );
+                          }
+                          final review = state.data;
+                          if (review == null || review.savedId != id) {
+                            return Text(s.savedMediaMissing);
+                          }
+                          if (review.kind != (item?.kind ?? visit!.kind) ||
+                              review.title != title) {
+                            return Text(s.downloadChanged);
+                          }
+                          return Column(
+                            children: [
+                              if (SourceSiteButton.hasPublicLocation(url))
+                                site(source, url),
+                              SourceVideoAction.forSource(
+                                key: ValueKey((installation, id, visit?.token)),
+                                historyEpisode: visit == null
+                                    ? null
+                                    : historyEpisode,
+                                match: match,
+                                inline: true,
+                              ),
+                              SourceIllustratedAction.forSource(match: match),
+                              SourceAttachmentAction.forSource(match: match),
+                            ],
+                          );
+                        },
+                      ),
                 ),
               const Divider(),
               Wrap(
@@ -641,8 +967,14 @@ Future<bool?> _actions(
                   if (allowRemoval)
                     TextButton.icon(
                       onPressed: () => Navigator.pop(context, true),
-                      icon: const Icon(Icons.bookmark_remove_outlined),
-                      label: Text(s.savedMediaRemove),
+                      icon: Icon(
+                        visit == null
+                            ? Icons.bookmark_remove_outlined
+                            : Icons.history,
+                      ),
+                      label: Text(
+                        visit == null ? s.savedMediaRemove : s.activityRemove,
+                      ),
                     ),
                   TextButton(
                     onPressed: () => Navigator.pop(context),

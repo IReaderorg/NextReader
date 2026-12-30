@@ -105,6 +105,7 @@ class _ImportDialogState extends State<_ImportDialog>
   _ImportPhase _phase = _ImportPhase.running;
   int _next = 0;
   bool _working = false;
+  bool _resumeRequested = false;
   bool _closing = false;
   bool _foreground = true;
   ModalRoute<dynamic>? _route;
@@ -144,7 +145,12 @@ class _ImportDialogState extends State<_ImportDialog>
         _phase = _ImportPhase.pausing;
       }
     });
-    if (!widget.current()) _stop();
+    if (!widget.current()) {
+      _stop();
+    } else if (_resumeRequested && _interactive) {
+      _resumeRequested = false;
+      _resume();
+    }
   }
 
   @override
@@ -163,8 +169,15 @@ class _ImportDialogState extends State<_ImportDialog>
 
   void _stop() {
     if (!mounted || !_active || _stopping) return;
+    _resumeRequested = false;
     setState(() => _phase = _ImportPhase.stopping);
+    unawaited(operationNotifications.clear('import'));
     _launch();
+  }
+
+  void _pause() {
+    if (_phase != _ImportPhase.running || !_current) return;
+    setState(() => _phase = _ImportPhase.pausing);
   }
 
   void _resume() {
@@ -250,13 +263,65 @@ class _ImportDialogState extends State<_ImportDialog>
     final selection = widget.selection;
     final onImported = widget.onImported;
     final labels = mounted ? context.l10n : null;
-    if (labels != null && selection.count > 0) {
+    OperationControls? buttons({required bool paused}) {
+      if (labels == null || _stopping || !_current) return null;
+      return OperationControls(
+        pause: paused || selection.count - _next <= 1
+            ? null
+            : (
+                label: labels.bookFlowImportPauseAfter,
+                run: () async {
+                  if (!_current ||
+                      _phase != _ImportPhase.running ||
+                      selection.count - _next <= 1) {
+                    return false;
+                  }
+                  _pause();
+                  return true;
+                },
+              ),
+        resume: !paused
+            ? null
+            : (
+                label: labels.resume,
+                run: () async {
+                  if (!_current ||
+                      !_paused ||
+                      _working ||
+                      _route?.isCurrent != true ||
+                      _omit.length == _order.length - _next) {
+                    return false;
+                  }
+                  // The document provider stays foreground-only. A notification
+                  // shade can temporarily make the activity inactive.
+                  if (_interactive) {
+                    _resume();
+                  } else {
+                    _resumeRequested = true;
+                  }
+                  return true;
+                },
+              ),
+        cancel: (
+          label: labels.cancel,
+          run: () async {
+            if (!_current || !_active || _stopping) return false;
+            _stop();
+            return true;
+          },
+        ),
+      );
+    }
+
+    final running = buttons(paused: false);
+    if (labels != null && selection.count > 0 && !_stopping && _current) {
       unawaited(
         operationNotifications.report(
           OperationNotice(
             id: 'import',
             kind: OperationKind.bookImport,
             status: OperationStatus.running,
+            controls: running,
             channel: labels.appHomeImportBooks,
             title: labels.appHomeImportBooks,
             completed: _next,
@@ -275,6 +340,7 @@ class _ImportDialogState extends State<_ImportDialog>
                 id: 'import',
                 kind: OperationKind.bookImport,
                 status: OperationStatus.paused,
+                controls: buttons(paused: true),
                 channel: labels.appHomeImportBooks,
                 title: labels.appHomeImportBooks,
                 completed: _next,
@@ -331,13 +397,16 @@ class _ImportDialogState extends State<_ImportDialog>
             : _Outcome.saved,
       );
       setState(() => (book == null ? _failed : _saved).add(result));
-      if (labels != null) {
+      if (labels != null && !_stopping && _next < selection.count) {
         unawaited(
           operationNotifications.report(
             OperationNotice(
               id: 'import',
               kind: OperationKind.bookImport,
               status: OperationStatus.running,
+              controls: selection.count - _next == 1
+                  ? buttons(paused: false)
+                  : running,
               channel: labels.appHomeImportBooks,
               title: labels.appHomeImportBooks,
               detail:
@@ -705,7 +774,7 @@ class _ImportDialogState extends State<_ImportDialog>
                           onPressed: () {
                             if (_interactive &&
                                 _phase == _ImportPhase.running) {
-                              setState(() => _phase = _ImportPhase.pausing);
+                              _pause();
                             }
                           },
                           child: Text(s.bookFlowImportPauseAfter),

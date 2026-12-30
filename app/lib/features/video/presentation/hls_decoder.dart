@@ -31,16 +31,29 @@ function ticketHls(video, base, fail, position, _autoplay, preferred, ready) {
     xhrSetup(xhr) { xhr.withCredentials = false; }
   });
   let closed = false, failed = false;
-  let requested = '', sound = '';
-  const label = t => t.lang || t.name || '';
+  let requested = '', sound = '', wantedAudio = preferred.audioHint;
+  const label = t => [t.lang, t.name && t.name !== t.lang ? t.name : '']
+    .filter(Boolean).join(' · ');
   const currentAudio = () => hls.audioTracks[hls.audioTrack];
   const currentQuality = () => hls.levels[hls.currentLevel];
   const id = (prefix, index) => index >= 0 ? prefix + index : '';
-  function resolve(values, prefix, value, hint, matches) {
-    if (value) return values.findIndex((v, i) => value === id(prefix, i));
+  // aN and vN are menu positions within one playlist, including on renewal
+  // of the same ticket. Only carry a unique description to another list.
+  function resolve(values, hint, matches) {
     if (!hint) return -1;
-    const hits = values.map((v, i) => matches(v, hint) ? i : -1).filter(i => i >= 0);
-    return hits.length === 1 ? hits[0] : -1;
+    const i = values.findIndex(row => matches(row, hint));
+    return i < 0 || values.some((row,j) => i !== j && matches(row, hint)) ? -1 : i;
+  }
+  const language = value => (value || '').trim().toLowerCase().replaceAll('_', '-');
+  const sameAudio = (row,hint) =>
+    language(row.lang) === language(hint.language) &&
+    (row.name || '') === (hint.label || '') &&
+    !!(language(row.lang) || row.name?.trim());
+  const sameQuality = (row,hint) => hint.height > 0 && row.height === hint.height;
+  function audioHint(row) {
+    if (!row) return null;
+    const hint = {language:row.lang || '', label:row.name || ''};
+    return resolve(hls.audioTracks,hint,sameAudio) >= 0 ? hint : null;
   }
   function showing() { return !closed && !failed; }
   function syncAudio() {
@@ -52,22 +65,24 @@ function ticketHls(video, base, fail, position, _autoplay, preferred, ready) {
     sound = id('a',hls.audioTrack);
     audio.value = sound;
   }
+  function restoreAudio() {
+    if (!showing()) return;
+    const a = resolve(hls.audioTracks,wantedAudio,sameAudio);
+    if (a >= 0 && a !== hls.audioTrack) hls.audioTrack = a;
+    syncAudio();
+  }
   hls.on(Hls.Events.MANIFEST_PARSED, () => {
     if (!showing()) return;
     quality.options.length = 1;
     hls.levels.forEach((t,i) => quality.add(
       new Option(t.height ? t.height + 'p' : String(i+1), id('v',i))));
     quality.hidden = hls.levels.length < 2;
-    const q = resolve(hls.levels,'v',preferred.quality,preferred.qualityHint,
-      (t,h) => h.height && t.height === h.height);
+    const q = resolve(hls.levels,preferred.qualityHint,sameQuality);
     if (q >= 0) hls.loadLevel = q;
     quality.value = requested = id('v',q);
-    const a = resolve(hls.audioTracks,'a',preferred.audio,preferred.audioHint,
-      (t,h) => h.language ? t.lang === h.language : t.name === h.label);
-    if (a >= 0) hls.audioTrack = a;
-    syncAudio();
+    restoreAudio();
   });
-  hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, syncAudio);
+  hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, restoreAudio);
   hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => { syncAudio(); if (showing()) ready(); });
   hls.on(Hls.Events.LEVEL_SWITCHED, () => { if (showing()) ready(); });
   hls.on(Hls.Events.ERROR, (_,e) => {
@@ -92,17 +107,20 @@ function ticketHls(video, base, fail, position, _autoplay, preferred, ready) {
       const q = hls.levels.findIndex((_, i) => next.quality === id('v',i));
       const a = hls.audioTracks.findIndex((_, i) => next.audio === id('a',i));
       if ((next.quality && q < 0) || (next.audio && a < 0)) return false;
+      if (a >= 0 && next.audio !== sound) {
+        wantedAudio = audioHint(hls.audioTracks[a]);
+        hls.audioTrack = a;
+      }
       if (next.quality !== requested) hls.nextLevel = q;
       requested = next.quality;
-      if (a >= 0 && next.audio !== sound) hls.audioTrack = a;
       return true;
     },
     preference() {
       const t = currentAudio();
       const q = hls.levels.find((_, i) => requested === id('v',i));
       return {audio:sound, quality:requested,
-        audioHint:t ? {language:t.lang || '', label:t.name || ''} : null,
-        qualityHint:q && q.height ? {height:q.height, label:''} : null};
+        audioHint:wantedAudio || audioHint(t),
+        qualityHint:resolve(hls.levels,q,sameQuality) >= 0 ? {height:q.height, label:''} : null};
     },
     currentChoice() {
       const h = currentQuality()?.height;

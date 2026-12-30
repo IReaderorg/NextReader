@@ -1,4 +1,4 @@
-use super::super::scheduled::{Plan, Step, Stop};
+use super::super::scheduled::{NoticeAction, Plan, Step, Stop};
 use super::*;
 use crate::data::wasm_sources::WasmInstalledSource;
 
@@ -31,6 +31,86 @@ fn step(lib: &Library, plan: &Plan, stop: &Stop, fetch: &Fetch<'_>) -> Step {
 
 fn forbidden(_: &Task, _: &(dyn Fn() -> bool + Sync)) -> Result<ChapterParts, Issue> {
     panic!("an unrelated or inactive job cannot reach the source")
+}
+
+#[test]
+fn android_notice_resumes_only_its_unchanged_paused_selection() {
+    let lib = Library::new();
+    let book = lib.enqueue("scheduled", &[0, 1]);
+    let manual = lib.enqueue("manual", &[0]);
+    downloads::control(&lib.db, Action::Pause, Some(manual))
+        .expect("pause the unrelated manual queue");
+    let plan = approved(&lib);
+    assert_eq!(
+        step(&lib, &plan, &Stop::default(), &|_, _| Ok("saved".into())),
+        Step::More
+    );
+    let notice = |plan: &Plan, run, action, installed: &[WasmInstalledSource]| {
+        plan.notice(&lib.db, run, action, installed)
+            .expect("apply a notification action")
+    };
+    assert!(notice(&plan, 12, NoticeAction::Pause, &[]));
+    let reopened = Plan::new(37).expect("reopen the scheduled plan");
+    assert!(!notice(&reopened, 13, NoticeAction::Resume, &[installed()]));
+    assert!(!notice(
+        &Plan::new(38).expect("create a different plan"),
+        12,
+        NoticeAction::Resume,
+        &[installed()]
+    ));
+    let mut replaced = installed();
+    replaced.version += 1;
+    assert!(!notice(&reopened, 12, NoticeAction::Resume, &[replaced]));
+    assert_eq!(
+        step(&lib, &reopened, &Stop::default(), &forbidden),
+        Step::Idle
+    );
+    assert!(notice(&reopened, 12, NoticeAction::Resume, &[installed()]));
+    assert!(!notice(
+        &reopened,
+        12,
+        NoticeAction::CancelPaused,
+        &[installed()]
+    ));
+    assert!(notice(&reopened, 15, NoticeAction::Pause, &[]));
+    assert!(!notice(&reopened, 12, NoticeAction::Resume, &[installed()]));
+    assert!(notice(
+        &reopened,
+        15,
+        NoticeAction::CancelPaused,
+        &[installed()]
+    ));
+    assert_eq!(lib.body(book, 0), "saved");
+    assert_eq!(lib.body(book, 1), "");
+    let jobs = downloads::load(&lib.db).expect("inspect paused work").jobs;
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].book_id, manual);
+    assert_eq!(jobs[0].state, State::Paused);
+}
+
+#[test]
+fn android_notice_cancels_only_live_enrolled_jobs_and_discards_late_results() {
+    let lib = Library::new();
+    let book = lib.enqueue("selected", &[0, 1]);
+    let plan = approved(&lib);
+    let unrelated = lib.enqueue("another", &[0]);
+    assert_eq!(
+        step(&lib, &plan, &Stop::default(), &|_, active| {
+            assert!(
+                plan.notice(&lib.db, 4, NoticeAction::Cancel, &[])
+                    .expect("cancel the scheduled job")
+            );
+            assert!(!active());
+            Ok("stale result".into())
+        }),
+        Step::More
+    );
+    assert_eq!(lib.body(book, 0), "");
+    let jobs = downloads::load(&lib.db)
+        .expect("reload surviving manual work")
+        .jobs;
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].book_id, unrelated);
 }
 
 #[test]

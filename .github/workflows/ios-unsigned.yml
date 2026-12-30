@@ -1,0 +1,52 @@
+name: Unsigned Omnira iOS device build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unsigned-device:
+    runs-on: macos-26
+    timeout-minutes: 80
+    env:
+      RUSTUP_TOOLCHAIN: "1.98.1"
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+      FLUTTER_SUPPRESS_ANALYTICS: "true"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check the device toolchain declaration and package safeguards
+        run: python3 -B tool/test_ios_package.py
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+      - name: Install the iPhoneOS Rust target
+        run: |
+          xcodebuild -version
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --no-self-update --profile minimal --target aarch64-apple-ios
+          cargo fetch --manifest-path engine/Cargo.toml --locked --target aarch64-apple-ios
+      - name: Build device app with the Rust native asset
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          version=$(ruby -ryaml -e 'puts YAML.safe_load(File.read("pubspec.yaml")).fetch("version").split("+", 2).first')
+          flutter build ios --no-pub --release --no-codesign --dart-define="APP_VERSION=$version"
+          test "$(plutil -extract CFBundleShortVersionString raw -o - build/ios/iphoneos/Runner.app/Info.plist)" = "$version"
+      - name: Check the arm64 app and prepare its unsigned payload
+        run: |
+          python3 -B tool/ios_package.py app/build/ios/iphoneos/Runner.app app/build/ios/unsigned/Omnira-unsigned.ipa
+          git diff --exit-code -- engine/Cargo.lock app/pubspec.lock
+      - name: Retain for user signing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Omnira-unsigned-iOS-${{ github.sha }}
+          path: |
+            app/build/ios/unsigned/Omnira-unsigned.ipa
+            app/build/ios/unsigned/Omnira-unsigned.ipa.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

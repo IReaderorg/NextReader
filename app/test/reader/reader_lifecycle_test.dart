@@ -146,6 +146,22 @@ class _GatedIllustratedBackend extends Store
   ) async {}
 }
 
+ResizeImage _stripDecode(WidgetTester tester) {
+  // Mira's loading asset is also resized while the first strip frame is pending.
+  final strip = find.descendant(
+    of: find.byKey(const Key('reader-image-surface')),
+    matching: find.byWidgetPredicate((widget) {
+      if (widget is! Image) return false;
+      final provider = widget.image;
+      return provider is ResizeImage && provider.imageProvider is MemoryImage;
+    }, description: 'resized in-memory strip'),
+  );
+  expect(strip, findsOneWidget);
+  final resized = tester.widget<Image>(strip).image as ResizeImage;
+  expect(resized.policy, ResizeImagePolicy.fit);
+  return resized;
+}
+
 void main() {
   test('isReaderForegroundState distinguishes startup, web inactive, and background', () {
     expect(isReaderForegroundState(null, isWeb: false), isTrue);
@@ -555,10 +571,7 @@ void main() {
       await tester.tap(find.text(s.imageReaderOnline));
       await tester.pumpAndSettle();
 
-      final image = tester.widget<Image>(
-        find.byWidgetPredicate((w) => w is Image && w.image is ResizeImage),
-      );
-      final resized = image.image as ResizeImage;
+      final resized = _stripDecode(tester);
       expect(resized.width, greaterThanOrEqualTo(960));
       expect(resized.height, 16384);
     },
@@ -603,12 +616,13 @@ void main() {
       await tester.tap(find.text(s.imageReaderOnline));
       await tester.pumpAndSettle();
 
-      final image = tester.widget<Image>(
-        find.byWidgetPredicate((w) => w is Image && w.image is ResizeImage),
-      );
-      final resized = image.image as ResizeImage;
+      final resized = _stripDecode(tester);
       expect(resized.width, greaterThanOrEqualTo(760));
       expect(resized.height, greaterThanOrEqualTo(13000));
+      expect(
+        resized.width! * resized.height!,
+        lessThanOrEqualTo(16 * 1024 * 1024),
+      );
     },
   );
 }

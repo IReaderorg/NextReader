@@ -33,6 +33,14 @@ pub(super) struct Plan {
     pattern: String,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum NoticeAction {
+    Pause,
+    Resume,
+    Cancel,
+    CancelPaused,
+}
+
 #[derive(Default)]
 pub(super) struct Stop {
     deferred: Arc<AtomicBool>,
@@ -94,6 +102,26 @@ impl Plan {
         DEVICE_EPOCH.store(self.epoch, Ordering::Release);
     }
 
+    fn approved_owner(
+        &self,
+        installed: &[WasmInstalledSource],
+        source_id: &str,
+        url: &str,
+    ) -> Option<String> {
+        let mut matches = installed.iter().filter(|row| row.id == source_id);
+        let source = matches.next()?;
+        if matches.next().is_some()
+            || wasm_sources::check_linked_origin(url, &source.approved_origins).is_err()
+        {
+            return None;
+        }
+        Some(format!(
+            "{}{}",
+            self.pattern.trim_end_matches('*'),
+            fingerprint(source)?
+        ))
+    }
+
     /// The caller holds the installation read guard while resolving sources
     /// and authorizing the current UI session. A background wake never calls
     /// this operation. It can only consume a previously tagged selection.
@@ -121,18 +149,10 @@ impl Plan {
                 return Err("downloads.limit".into());
             }
             for (book, source_id, url, current) in jobs {
-                let mut matches = installed.iter().filter(|row| row.id == source_id);
-                let tag = matches
-                    .next()
-                    .filter(|row| {
-                        current
-                            && matches.next().is_none()
-                            && wasm_sources::check_linked_origin(&url, &row.approved_origins)
-                                .is_ok()
-                    })
-                    .and_then(fingerprint);
-                if let Some(tag) = tag {
-                    let owner = format!("{}{tag}", self.pattern.trim_end_matches('*'));
+                if let Some(owner) = self
+                    .approved_owner(installed, &source_id, &url)
+                    .filter(|_| current)
+                {
                     tx.execute(
                         "UPDATE download_jobs SET owner=?1 WHERE book_id=?2",
                         params![owner, book],
@@ -169,6 +189,100 @@ impl Plan {
             registry::notify(db);
         }
         Ok(paused)
+    }
+
+    /// A notification pause rotates each attempt into a run-bound generation.
+    /// Re-derive it from the original device approval and current installation
+    /// on resume. Manual edits, replacement, restore or revocation invalidate
+    /// the match without keeping URLs or book lists in Android preferences.
+    pub(super) fn notice(
+        &self,
+        db: &str,
+        run: i64,
+        action: NoticeAction,
+        installed: &[WasmInstalledSource],
+    ) -> Result<bool, String> {
+        if run <= 0 {
+            return Err("downloads.invalid".into());
+        }
+        let _claim = registry::database(db)?;
+        let changed = write(db, |tx| {
+            if action == NoticeAction::Cancel {
+                return tx
+                    .execute(
+                        "DELETE FROM download_jobs WHERE state='queued' AND owner GLOB ?1",
+                        [&self.pattern],
+                    )
+                    .map(|n| n != 0)
+                    .map_err(|_| STORAGE.into());
+            }
+            let pausing = action == NoticeAction::Pause;
+            let mut query = tx
+                .prepare(
+                    "SELECT j.book_id,j.link_revision,j.owner,j.generation,l.source_id,l.book_url
+                 FROM download_jobs j JOIN linked_books l USING(book_id)
+                 JOIN books b ON b.id=j.book_id
+                 WHERE (?1 AND j.state='queued' AND j.owner GLOB ?2)
+                    OR (NOT ?1 AND j.state='paused' AND j.link_revision=b.link_revision)
+                 LIMIT ?3",
+                )
+                .map_err(|_| STORAGE)?;
+            let entries = query
+                .query_map(
+                    params![pausing, &self.pattern, (MAX_JOBS + 1) as u32],
+                    |row| {
+                        Ok((
+                            row.get::<_, u32>(0)?,
+                            row.get::<_, u32>(1)?,
+                            row.get::<_, Option<String>>(2)?,
+                            row.get::<_, String>(3)?,
+                            row.get::<_, String>(4)?,
+                            row.get::<_, String>(5)?,
+                        ))
+                    },
+                )
+                .map_err(|_| STORAGE)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| STORAGE)?;
+            if entries.len() > MAX_JOBS {
+                return Err("downloads.limit".into());
+            }
+            let mut affected = 0;
+            for (book, revision, active_owner, generation, source, url) in entries {
+                let owner = if pausing {
+                    active_owner.ok_or(STORAGE)?
+                } else if let Some(owner) = self.approved_owner(installed, &source, &url) {
+                    owner
+                } else {
+                    continue;
+                };
+                let digest =
+                    sha256_hex(format!("pause-v1:{run}:{book}:{revision}:{owner}").as_bytes());
+                let paused = &digest[..32];
+                if pausing {
+                    affected += tx.execute(
+                        "UPDATE download_jobs SET state='paused',owner=NULL,generation=?1 WHERE book_id=?2",
+                        params![paused, book],
+                    ).map_err(|_| STORAGE)?;
+                } else if generation == paused {
+                    affected += if action == NoticeAction::Resume {
+                        tx.execute(
+                            "UPDATE download_jobs SET state='queued',owner=?1,generation=lower(hex(randomblob(16)))
+                             WHERE book_id=?2",
+                            params![owner, book],
+                        )
+                    } else {
+                        tx.execute("DELETE FROM download_jobs WHERE book_id=?1", [book])
+                    }.map_err(|_| STORAGE)?;
+                }
+            }
+            Ok(affected > 0)
+        })?;
+        if changed {
+            self.observe();
+            registry::notify(db);
+        }
+        Ok(changed)
     }
 
     /// One cancellable transfer per host call. The lease is held until the

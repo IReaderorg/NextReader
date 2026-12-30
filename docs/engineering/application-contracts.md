@@ -22,6 +22,19 @@ are process-local and have no terminal route.
 
 `wasm_library_media` pages the active local database with at most 24 works, a stable cursor and a separate resume card. `wasm_saved_media_cache_artwork` copies an already approved and cached image for a matching saved work. Neither operation fetches content. Native and HTTP clients use the selected local profile. Both operations support Library presentation and have no terminal route. The source inspection and registry projections add display types and local health. These fields never authorize a capability or origin. The ABI 1 guest manifest remains unchanged.
 
+### Media history
+
+Native and HTTP clients use `wasm_media_visits` to page saved and unsaved
+history in the current profile. `wasm_media_visit_target` rechecks the
+installation and resolves a visit against the selected work and exact episode
+keys. `wasm_media_visit_remove` requires confirmation. `wasm_illustrated_visit`
+records a permitted page checkpoint, while playback uses the existing video
+position operation. These operations have no CLI route. Schema 56 retains
+earlier anonymous video positions without inventing history entries. Schema 57
+keeps the episode key digest when saving a preview or recording a new visit.
+History selects a row only when one key in the current catalog matches.
+Existing saved positions without a digest still open the episode chooser.
+
 ### Media compatibility for 1.0
 
 `video_redirect_origin` exposes only the pending public HTTPS origin for an active playback ticket. `video_redirect_decision` accepts that exact origin and the reader's decision on the same ticket. A new host requires a new review. Both are local operations in the native and loopback HTTP player. Neither is exposed over LAN or through a terminal command. A decision cannot widen persistent source grants. Denial, ticket replacement, expiry and revocation must prevent transfer. Keep signed paths and queries out of messages and logs.

@@ -88,8 +88,15 @@ internal class SourceSessionPage private constructor(
         return from.rawPath.ifEmpty { "/" } == to.rawPath.ifEmpty { "/" } && from.rawQuery == to.rawQuery
     }
 
-    fun started(url: String?, now: Long): Long? {
+    // Back and reload can leave queued draw or Fetch callbacks before
+    // onPageStarted, even when the next document has the very same URL.
+    fun navigating() {
         ready = false
+        loading = null
+    }
+
+    fun started(url: String?, now: Long): Long? {
+        navigating()
         if (!permits(url, now)) {
             revoke()
             return null
@@ -100,10 +107,13 @@ internal class SourceSessionPage private constructor(
     }
 
     fun painted(step: Long, url: String?, now: Long): Boolean {
-        if (step != generation || loading != url || !permits(url, now)) return false
+        if (ready || step != generation || loading != url || !permits(url, now)) return false
         ready = true
         return true
     }
+
+    fun readyFor(step: Long, url: String?, now: Long): Boolean =
+        ready && step == generation && loading == url && permits(url, now)
 
     fun revoke() {
         revoked = true
@@ -111,7 +121,7 @@ internal class SourceSessionPage private constructor(
 
     /** A plain visit only acknowledges the currently visible page. */
     fun visited(url: String?, visible: Boolean, now: Long): Boolean {
-        val approved = visible && ready && loading == url && permits(url, now)
+        val approved = visible && readyFor(generation, url, now)
         revoke()
         return approved
     }

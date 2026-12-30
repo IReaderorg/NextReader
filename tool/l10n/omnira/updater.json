@@ -52,5 +52,125 @@
     "es": "No se pudo guardar tu preferencia de actualización.",
     "fa": "تنظیم به‌روزرسانی ذخیره نشد.",
     "ar": "تعذر حفظ تفضيل التحديث."
+  },
+  "updater.updaterReview": {
+    "en": "Review update",
+    "es": "Revisar actualización",
+    "fa": "بررسی به‌روزرسانی",
+    "ar": "مراجعة التحديث"
+  },
+  "updater.updaterDownloadAndroid": {
+    "en": "Download the Android update from GitHub. Omnira will verify it before you choose Install.",
+    "es": "Descarga la actualización de Android desde GitHub. Omnira la verificará antes de que elijas Instalar.",
+    "fa": "به‌روزرسانی اندروید را از GitHub دریافت کنید. اومنیرا پیش از انتخاب نصب آن را بررسی می‌کند.",
+    "ar": "نزّل تحديث أندرويد من GitHub. ستتحقق أومنيرا منه قبل أن تختار التثبيت."
+  },
+  "updater.updaterDownloadWindows": {
+    "en": "Download the portable Windows update from GitHub. You can install it in a new folder and keep this copy.",
+    "es": "Descarga la actualización portátil de Windows desde GitHub. Puedes instalarla en otra carpeta y conservar esta copia.",
+    "fa": "به‌روزرسانی قابل‌حمل ویندوز را از GitHub دریافت کنید. می‌توانید آن را در پوشه‌ای تازه نصب و نسخهٔ فعلی را حفظ کنید.",
+    "ar": "نزّل تحديث ويندوز المحمول من GitHub. يمكنك تثبيته في مجلد جديد والاحتفاظ بهذه النسخة."
+  },
+  "updater.updaterIos": {
+    "en": "iOS requires a signed update. If you installed Omnira yourself, sign the new IPA and install it with the same signing identity and app ID. Keep the existing app to preserve its data.",
+    "es": "iOS requiere una actualización firmada. Si instalaste Omnira por tu cuenta, firma e instala el nuevo IPA con la misma identidad de firma y el mismo ID de aplicación. Conserva la aplicación actual para mantener sus datos.",
+    "fa": "در iOS به‌روزرسانی باید امضا شود. اگر اومنیرا را خودتان نصب کرده‌اید، فایل IPA تازه را با همان هویت امضا و شناسهٔ برنامه امضا و نصب کنید. برای نگهداری داده‌ها برنامهٔ فعلی را حذف نکنید.",
+    "ar": "يشترط iOS تحديثًا موقّعًا. إذا ثبّت أومنيرا بنفسك، فوقّع ملف IPA الجديد وثبّته بهوية التوقيع ومعرّف التطبيق نفسيهما. احتفظ بالتطبيق الحالي للحفاظ على بياناته."
+  },
+  "updater.updaterManual": {
+    "en": "In-app installation is unavailable on this platform. Use your original installation method to update Omnira.",
+    "es": "La instalación desde la aplicación no está disponible en esta plataforma. Actualiza Omnira con el método de instalación original.",
+    "fa": "نصب از داخل برنامه در این سیستم ممکن نیست. اومنیرا را به همان روش نصب اولیه به‌روز کنید.",
+    "ar": "لا يتوفر التثبيت من داخل التطبيق على هذه المنصة. حدّث أومنيرا بالطريقة التي استخدمتها لتثبيته."
+  },
+  "updater.updaterCheckingPackage": {
+    "en": "Downloading and verifying the update…",
+    "es": "Descargando y verificando la actualización…",
+    "fa": "در حال دریافت و بررسی به‌روزرسانی…",
+    "ar": "يجري تنزيل التحديث والتحقق منه…"
+  },
+  "updater.updaterVerified": {
+    "en": "Signature and file verified. Choose Install to continue with Android. You’ll need to confirm the update there.",
+    "es": "Firma y archivo verificados. Elige Instalar para continuar en Android, donde tendrás que confirmar la actualización.",
+    "fa": "امضا و فایل تأیید شد. برای ادامه نصب را انتخاب کنید. باید به‌روزرسانی را در اندروید تأیید کنید.",
+    "ar": "تم التحقق من التوقيع والملف. اختر «تثبيت» للمتابعة في أندرويد حيث ستحتاج إلى تأكيد التحديث."
+  },
+  "updater.updaterInstallWindows": {
+    "en": "Signature and file verified. Choose Install, then select a local folder for the new portable copy.",
+    "es": "Firma y archivo verificados. Elige Instalar y selecciona una carpeta local para la nueva copia portátil.",
+    "fa": "امضا و فایل تأیید شد. نصب را انتخاب کنید، سپس پوشه‌ای محلی را برای نسخهٔ قابل‌حمل تازه برگزینید.",
+    "ar": "تم التحقق من التوقيع والملف. اختر «تثبيت» ثم حدّد مجلدًا محليًا للنسخة المحمولة الجديدة."
+  },
+  "updater.updaterPreparing": {
+    "en": "Preparing installation…",
+    "es": "Preparando la instalación…",
+    "fa": "در حال آماده‌سازی نصب…",
+    "ar": "جارٍ تجهيز التثبيت…"
+  },
+  "updater.updaterConfirmAndroid": {
+    "en": "Android opened the installer. If you cancelled, check for updates again to retry.",
+    "es": "Android abrió el instalador. Si cancelaste, vuelve a buscar actualizaciones para reintentarlo.",
+    "fa": "اندروید نصب‌کننده را باز کرد. اگر لغو کردید، برای تلاش دوباره به‌روزرسانی‌ها را بررسی کنید.",
+    "ar": "فتح أندرويد برنامج التثبيت. إذا ألغيت العملية، فتحقّق من التحديثات مرة أخرى لإعادة المحاولة."
+  },
+  "updater.updaterPortableReady": {
+    "en": "The portable copy is ready. Close this copy, then open omnira.exe in the new folder.",
+    "es": "La copia portátil está lista. Cierra esta copia y abre omnira.exe en la nueva carpeta.",
+    "fa": "نسخهٔ قابل‌حمل آماده است. نسخهٔ فعلی را ببندید و سپس omnira.exe را در پوشهٔ تازه باز کنید.",
+    "ar": "النسخة المحمولة جاهزة. أغلق هذه النسخة ثم افتح omnira.exe في المجلد الجديد."
+  },
+  "updater.updaterPermission": {
+    "en": "Android needs permission to install this update. Allow installs from Omnira in Settings, then return and choose Install again.",
+    "es": "Android necesita permiso para instalar la actualización. Permite las instalaciones desde Omnira en Ajustes, vuelve y elige Instalar de nuevo.",
+    "fa": "اندروید برای نصب این به‌روزرسانی به مجوز نیاز دارد. در تنظیمات، نصب از اومنیرا را مجاز کنید و سپس برگردید و دوباره نصب را انتخاب کنید.",
+    "ar": "يحتاج أندرويد إلى إذن لتثبيت هذا التحديث. اسمح بالتثبيت من أومنيرا في الإعدادات ثم ارجع واختر «تثبيت» مجددًا."
+  },
+  "updater.updaterInstallerFailed": {
+    "en": "Could not start the installer. Check available storage and try again.",
+    "es": "No se pudo iniciar el instalador. Comprueba el espacio disponible y vuelve a intentarlo.",
+    "fa": "نصب‌کننده اجرا نشد. فضای موجود را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّر تشغيل برنامج التثبيت. تحقّق من مساحة التخزين المتاحة وحاول مجددًا."
+  },
+  "updater.updaterStorage": {
+    "en": "Could not save the update. Check free space and write access, then try again.",
+    "es": "No se pudo guardar la actualización. Comprueba el espacio libre y el permiso de escritura e inténtalo de nuevo.",
+    "fa": "ذخیرهٔ به‌روزرسانی ممکن نشد. فضای آزاد و دسترسی نوشتن را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ التحديث. تحقّق من المساحة المتاحة وإذن الكتابة ثم حاول مجددًا."
+  },
+  "updater.updaterExists": {
+    "en": "This folder already contains a copy with that name. Choose a different folder to keep both.",
+    "es": "Ya hay una copia con ese nombre en esta carpeta. Elige otra carpeta para conservar ambas.",
+    "fa": "نسخه‌ای با این نام در این پوشه وجود دارد. برای حفظ هر دو، پوشهٔ دیگری را انتخاب کنید.",
+    "ar": "يحتوي هذا المجلد على نسخة بالاسم نفسه. اختر مجلدًا آخر للاحتفاظ بالنسختين."
+  },
+  "updater.updaterUntrusted": {
+    "en": "Omnira couldn’t verify this update. Nothing was installed. Download the official update again.",
+    "es": "Omnira no pudo verificar la actualización. No se instaló nada. Vuelve a descargar la actualización oficial.",
+    "fa": "اومنیرا نتوانست این به‌روزرسانی را تأیید کند. چیزی نصب نشد. به‌روزرسانی رسمی را دوباره دریافت کنید.",
+    "ar": "تعذّر على أومنيرا التحقق من التحديث. لم يُثبّت أي شيء. نزّل التحديث الرسمي مجددًا."
+  },
+  "updater.updaterCancelled": {
+    "en": "The download expired or was cancelled. Download it again to continue.",
+    "es": "La descarga caducó o se canceló. Vuelve a descargarla para continuar.",
+    "fa": "مهلت دریافت پایان یافت یا لغو شد. برای ادامه دوباره آن را دریافت کنید.",
+    "ar": "انتهت صلاحية التنزيل أو أُلغي. نزّله مجددًا للمتابعة."
+  },
+  "updater.updaterIncompatible": {
+    "en": "This Android package can’t update your installed copy. Keep your app and its data, and use a newer version with the same signing identity.",
+    "es": "Este paquete de Android no puede actualizar la copia instalada. Conserva la aplicación y sus datos y usa una versión posterior con la misma identidad de firma.",
+    "fa": "این بستهٔ اندروید نمی‌تواند نسخهٔ نصب‌شده را به‌روز کند. برنامه و داده‌ها را نگه دارید و از نسخه‌ای جدیدتر با همان هویت امضا استفاده کنید.",
+    "ar": "لا يمكن لهذه الحزمة تحديث نسخة أندرويد المثبتة. احتفظ بالتطبيق وبياناته واستخدم إصدارًا أحدث بهوية التوقيع نفسها."
+  },
+  "updater.updaterMissingPackage": {
+    "en": "This release has no signed update available for this device. Check the release page.",
+    "es": "Esta versión no tiene una actualización firmada disponible para este dispositivo. Consulta la página de versiones.",
+    "fa": "به‌روزرسانی امضاشده‌ای از این نسخه برای این دستگاه موجود نیست. صفحهٔ انتشار را بررسی کنید.",
+    "ar": "لا يتوفر تحديث موقّع لهذا الإصدار على هذا الجهاز. راجع صفحة الإصدارات."
+  },
+  "updater.updaterBusy": {
+    "en": "Another update is in progress. Close it before retrying.",
+    "es": "Hay otra actualización en curso. Ciérrala antes de volver a intentarlo.",
+    "fa": "به‌روزرسانی دیگری در حال انجام است. پیش از تلاش دوباره آن را ببندید.",
+    "ar": "هناك تحديث آخر جارٍ. أغلقه قبل المحاولة مجددًا."
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/app.dart';
@@ -29,7 +31,7 @@ class ReviewLibrary extends PreviewLibrary {
     ),
   });
 
-  final Exception? issue;
+  Exception? issue;
   final BackupReport plan;
   int picks = 0;
   int writes = 0;
@@ -42,6 +44,24 @@ class ReviewLibrary extends PreviewLibrary {
     if (issue case final failure?) throw failure;
     writes++;
     return plan;
+  }
+}
+
+class _SlowRestore extends ReviewLibrary implements CancellableBackupRestore {
+  final done = Completer<BackupReport?>();
+  @override
+  Future<BackupReport?> restoreWithProgress(
+    Future<bool> Function(BackupReport) approve,
+    void Function(RestoreProgress progress) report,
+  ) {
+    report((
+      percent: 38,
+      cancel: () async {
+        done.complete(null);
+        return true;
+      },
+    ));
+    return done.future;
   }
 }
 
@@ -79,6 +99,36 @@ Future<void> _reveal(WidgetTester tester, Type page, Finder target) async {
 }
 
 void main() {
+  testWidgets('a pending import can be cancelled in Spanish before approval', (
+    tester,
+  ) async {
+    final library = _SlowRestore();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('es'),
+        localizationsDelegates: AppStrings.delegates,
+        supportedLocales: AppStrings.supportedLocales,
+        home: BackupPage(
+          library: library,
+          onChanged: () => fail('Cancelled import'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(BackupPage)).l10n;
+    await _reveal(tester, BackupPage, find.text(s.backupImportLnReader));
+    await tester.tap(find.text(s.backupImportLnReader));
+    await tester.pump();
+    expect(find.text(s.backupChecking), findsOneWidget);
+    expect(find.text(s.readerProgressPercent(38)), findsOneWidget);
+    await tester.tap(find.text(s.cancel));
+    await tester.pumpAndSettle();
+    expect(library.done.isCompleted, isTrue);
+    expect(find.text(s.backupPreview), findsNothing);
+    expect(find.text(s.backupChecking), findsNothing);
+    expect(find.text(s.backupRestoreFailed), findsNothing);
+  });
+
   testWidgets(
     'a provider with uncertain delivery waits for a deliberate retry',
     (tester) async {
@@ -117,6 +167,77 @@ void main() {
       await tester.pumpAndSettle();
       expect(delivery.attempts, 2);
       expect(find.text(messages.backupSaved), findsOneWidget);
+    },
+  );
+
+  testWidgets('disposing a restore in progress cancels its pending picker', (
+    tester,
+  ) async {
+    final library = _SlowRestore();
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppStrings.delegates,
+        supportedLocales: AppStrings.supportedLocales,
+        home: BackupPage(
+          library: library,
+          onChanged: () => fail('Disposed restore'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(BackupPage)).l10n;
+    final action = find.text(s.restoreBackup);
+    await _reveal(tester, BackupPage, action);
+    await tester.tap(action);
+    await tester.pump();
+    expect(find.text(s.backupChecking), findsOneWidget);
+    expect(library.done.isCompleted, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(library.done.isCompleted, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'a failed checked upload requires a fresh pick and approval on retry',
+    (tester) async {
+      final library = ReviewLibrary(issue: RestoreIssue.storage);
+      var changes = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: BackupPage(library: library, onChanged: () => changes++),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(BackupPage)).l10n;
+      final action = find.text(s.restoreBackup);
+      await _reveal(tester, BackupPage, action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.restore));
+      await tester.pumpAndSettle();
+      expect(find.text(s.backupRestoreStorage), findsOneWidget);
+      expect(find.text(s.backupRestoreFailed), findsNothing);
+      expect(find.text(s.backupRestoredSuccessfully), findsNothing);
+      expect(library.picks, 1);
+      expect(library.writes, 0);
+      expect(changes, 0);
+
+      library.issue = null;
+      await tester.tap(find.text(s.retry));
+      await tester.pumpAndSettle();
+      expect(library.picks, 2);
+      expect(find.text(s.backupPreview), findsOneWidget);
+      expect(library.writes, 0);
+      expect(changes, 0);
+      await tester.tap(find.text(s.restore));
+      await tester.pumpAndSettle();
+      expect(find.text(s.backupRestoreStorage), findsNothing);
+      expect(library.writes, 1);
+      expect(changes, 1);
     },
   );
 
@@ -381,9 +502,8 @@ void main() {
           localizationsDelegates: AppStrings.delegates,
           supportedLocales: AppStrings.supportedLocales,
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: const TextScaler.linear(1.4)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.4)),
             child: child!,
           ),
           home: BackupPage(library: library, onChanged: () => changes++),

@@ -284,7 +284,24 @@ pub(super) fn write_illustrated_position(
     index: u32,
     progress: f64,
 ) -> rusqlite::Result<usize> {
-    update_position(tx, id, index, progress, true)
+    let changed = update_position(tx, id, index, progress, true)?;
+    if changed == 1 {
+        remember_online_page(tx, id, index)?;
+    }
+    Ok(changed)
+}
+
+// The ordinary remember_visit trigger deliberately requires downloaded text.
+// An actual rendered image, or its exact checkpoint adopted while linking,
+// proves a read without changing the chapter's offline availability.
+pub(super) fn remember_online_page(conn: &Connection, id: u32, index: u32) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE chapters SET (visited_at,was_read)=(
+             SELECT last_read,was_read OR progress>=1 FROM books WHERE id=?1 AND chapter=?2)
+         WHERE book_id=?1 AND ordinal=?2 AND available=0",
+        params![id, index],
+    )?;
+    Ok(())
 }
 
 fn update_position(
@@ -309,7 +326,7 @@ fn update_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 55;
+pub const SCHEMA_VERSION: u32 = 57;
 
 // A recovery database can have a lower version while retaining later objects.
 // Run the original DDL on ordinary upgrades. On a collision, require the entire
@@ -349,6 +366,37 @@ fn install_group(conn: &Connection, schema: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+// Recovery copies may retain the entire v57 shelf even with a pre-v55 stamp.
+// Match SQLite's ALTER TABLE spelling and check every object in that case.
+fn upgrade_saved_activity(conn: &Connection, current: u32) -> Result<(), String> {
+    use super::wasm_sources::saved::shelf::SCHEMA;
+    const COLUMN: &str = "part_digest TEXT CHECK(part_digest IS NULL OR (episode IS NOT NULL AND length(part_digest)=64))";
+    let retained: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('saved_media_activity') WHERE name='part_digest')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(db_error)?;
+    if retained {
+        let upgraded = SCHEMA.replacen(
+            "next_title TEXT,",
+            &format!("next_title TEXT, {COLUMN},"),
+            1,
+        );
+        return install_group(conn, &upgraded);
+    }
+    if current < 55 {
+        install_group(conn, SCHEMA)?;
+    }
+    // Old position keys include a segment and rendition kind. Preserve the
+    // checkpoint without assigning it to a guessed catalog row.
+    conn.execute_batch(&format!(
+        "ALTER TABLE saved_media_activity ADD COLUMN {COLUMN};"
+    ))
+    .map_err(db_error)
 }
 
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
@@ -749,7 +797,7 @@ impl SqliteLibrary {
                         delay_ms INTEGER NOT NULL CHECK(delay_ms BETWEEN 0 AND 10000),
                         completed_ms INTEGER NOT NULL DEFAULT 0
                     );
-                    INSERT OR IGNORE INTO download_pacing(singleton, delay_ms) VALUES(1,1000);",
+                    INSERT OR IGNORE INTO download_pacing(singleton, delay_ms) VALUES(1,2000);",
                 )
                 .map_err(db_error)?;
                 txn.pragma_update(None, "user_version", 29)
@@ -995,10 +1043,17 @@ impl SqliteLibrary {
                 txn.pragma_update(None, "user_version", 54)
                     .map_err(db_error)?;
             }
-            if current < 55 {
-                // Derived shelf metadata. No inferred history for old profiles.
-                install_group(&txn, super::wasm_sources::saved::shelf::SCHEMA)?;
-                txn.pragma_update(None, "user_version", 55)
+            if current < 57 {
+                upgrade_saved_activity(&txn, current)?;
+            }
+            if current < 56 {
+                // Old episode digests carry neither an identity nor a visit time.
+                install_group(&txn, super::wasm_sources::saved::visits::SCHEMA)?;
+                txn.pragma_update(None, "user_version", 56)
+                    .map_err(db_error)?;
+            }
+            if current < 57 {
+                txn.pragma_update(None, "user_version", 57)
                     .map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;

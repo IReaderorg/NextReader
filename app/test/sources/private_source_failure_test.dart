@@ -253,7 +253,9 @@ void main() {
     await tester.tap(find.text(labels.tryAgain));
     await tester.pumpAndSettle();
     expect(catalog.detailsRequests, 2);
-    expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.library_add_outlined), findsOneWidget);
+    expect(find.text(labels.addToLibrary), findsOneWidget);
+    expect(find.byTooltip(labels.bookFavorite), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

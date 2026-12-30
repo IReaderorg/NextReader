@@ -9,6 +9,9 @@ final class IllustratedVisit {
   bool? chrome;
   Future<bool>? checkpoint;
   String? _position;
+  // Only for chapter changes within this visit. Never transfer approval or
+  // a page to another installation, security session or private reader.
+  Map<String, IllustratedPosition>? _previewPages;
 
   void finish(IllustratedProgress progress, {required bool confirm}) {
     final owner = _owner;
@@ -51,6 +54,7 @@ final class IllustratedVisit {
     chrome = null;
     checkpoint = null;
     _position = null;
+    _previewPages = null;
   }
 }
 

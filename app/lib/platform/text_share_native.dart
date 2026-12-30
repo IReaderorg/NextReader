@@ -5,7 +5,9 @@ import 'text_share_result.dart';
 
 const _channel = MethodChannel('dev.omnira.app/share');
 
-bool get supported => defaultTargetPlatform == TargetPlatform.android;
+bool get supported =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
 
 Future<TextShareResult> send(String text) async {
   try {

@@ -10,15 +10,19 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../downloads/download_services.dart';
 import '../../security/security_controller.dart';
+import '../domain/public_book_page.dart';
 import '../domain/registry.dart';
+import '../domain/webview_handoff.dart';
 import '../domain/source.dart';
 import '../domain/wasm_backend.dart';
 import 'book_web_view.dart';
+import 'web_book_snapshot.dart';
 import 'challenge/webview_challenge_page.dart';
 import 'shared.dart' show SourceIssueLabel, SourceMessage;
 
 typedef _BookSite = ({
   BookPageTarget target,
+  ({int index, Uri url})? chapter,
   SourceRegistry registry,
   InstalledSource? shown,
   SourceBookSiteAccess backend,
@@ -32,6 +36,7 @@ Future<bool> showBookWebPage(
   required String title,
   required VoidCallback onCommitted,
   bool preview = false,
+  ({int index, Uri url})? chapter,
   bool Function()? stillCurrent,
 }) async {
   final security = SecurityScope.maybeOf(context);
@@ -41,7 +46,11 @@ Future<bool> showBookWebPage(
     return false;
   }
   final owner = AppServicesScope.maybeOf(context);
-  final open = preview ? owner?.openBookPreview : owner?.openBookWebView;
+  final open = chapter != null
+      ? null
+      : preview
+      ? owner?.openBookPreview
+      : owner?.openBookWebView;
   final reading = ReadingScope.maybeOf(context);
   if (reading?.incognito == true) {
     notify(context, context.l10n.pluginPrivacy);
@@ -59,6 +68,7 @@ Future<bool> showBookWebPage(
           backend is SourceBookSiteAccess
       ? (
           target: target,
+          chapter: chapter,
           registry: registry,
           shown: registry.find(target.sourceId),
           backend: backend,
@@ -76,6 +86,7 @@ Future<bool> showBookWebPage(
       security?.session.adultLocked == adultLocked &&
       reading?.incognito != true &&
       stillCurrent?.call() != false;
+  var committed = false;
   final saved = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       fullscreenDialog: true,
@@ -95,13 +106,16 @@ Future<bool> showBookWebPage(
                   ?.downloads,
               downloads,
             ),
-        committed: onCommitted,
+        committed: () {
+          committed = true;
+          onCommitted();
+        },
       ),
     ),
   );
   // Continue on a plain visit only closes the browser. It is never approval
   // to apply a capture, alter a chapter list or move a reader's position.
-  return site == null && saved == true && active();
+  return committed && saved == true && active();
 }
 
 class _BookWebPage extends StatefulWidget {
@@ -130,6 +144,8 @@ class _BookWebPageState extends State<_BookWebPage> {
   SourceIssue? _issue;
   bool _closed = false;
   bool _opening = false;
+  bool _presenting = false;
+  bool _showFetch = false;
   String? _approvedOrigin;
   bool _navigating = false;
   String? _menuPage;
@@ -145,7 +161,7 @@ class _BookWebPageState extends State<_BookWebPage> {
       mounted &&
       !_closed &&
       widget.active(context) &&
-      ModalRoute.of(context)?.isCurrent == true;
+      (_presenting || ModalRoute.of(context)?.isCurrent == true);
 
   @override
   void initState() {
@@ -211,17 +227,45 @@ class _BookWebPageState extends State<_BookWebPage> {
         web.dispose();
         throw const SourceFailure(SourceIssue.nativeVerification);
       }
-      web.addListener(_changed);
-      setState(() {
-        _web = web;
-        _approvedOrigin = web.value.approvedOrigin;
-        // A progress update must not rebuild the native browser.
-        _surface = Builder(builder: web.build);
-      });
+      _display(web);
     } catch (error) {
       if (_active) setState(() => _issue = SourceFailure.reason(error));
     } finally {
       _opening = false;
+    }
+  }
+
+  void _display(BookWebView web, {bool captured = false}) {
+    web.addListener(_changed);
+    setState(() {
+      _web = web;
+      _approvedOrigin = web.value.approvedOrigin;
+      _showFetch = captured;
+      // A progress update must not rebuild the native browser.
+      _surface = Builder(builder: web.build);
+    });
+  }
+
+  Future<WebViewChallengeSolution?> _capture(
+    Uri url,
+    bool Function() current,
+    Stream<void> changes,
+  ) async {
+    if (!current() || _presenting) return null;
+    _presenting = true;
+    try {
+      return await Navigator.of(context).push<WebViewChallengeSolution?>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => WebViewChallengePage.publicPage(
+            url: url,
+            current: current,
+            changes: changes,
+          ),
+        ),
+      );
+    } finally {
+      _presenting = false;
     }
   }
 
@@ -240,7 +284,7 @@ class _BookWebPageState extends State<_BookWebPage> {
       throw const SourceFailure(SourceIssue.changed);
     }
     _selected = entry;
-    final url = target.bookUrl;
+    final url = site.chapter?.url ?? target.bookUrl;
     try {
       if (url.hasFragment ||
           url.authority.contains('@') ||
@@ -260,13 +304,58 @@ class _BookWebPageState extends State<_BookWebPage> {
     _installationChanges ??= registry.changes.listen((_) {
       if (mounted && !_closed && !current()) setState(_close);
     });
-    final visit = await site.backend.visitBookSite(
-      entry.source,
-      target,
-      labels: sourceSiteLabels(context),
-      current: current,
-      changes: changes.stream,
-    );
+    final backend = site.backend;
+    final labels = sourceSiteLabels(context);
+    final SiteVisit visit;
+    ({PublicBookPagePort port, PublicBookPage page})? result;
+    if (backend is SourcePageSiteAccess) {
+      visit = await (backend as SourcePageSiteAccess).visitPage(
+        entry.source,
+        url,
+        book: target,
+        chapterIndex: site.chapter?.index,
+        labels: labels,
+        current: current,
+        changes: changes.stream,
+        fetch: site.chapter != null
+            ? null
+            : (
+                label: context.l10n.bookWebActions,
+                open: () => _capture(url, current, changes.stream),
+                received: (port, page) => result = (port: port, page: page),
+              ),
+      );
+    } else {
+      if (site.chapter != null) {
+        throw const SourceFailure(SourceIssue.nativeVerification);
+      }
+      visit = await backend.visitBookSite(
+        entry.source,
+        target,
+        labels: labels,
+        current: current,
+        changes: changes.stream,
+      );
+    }
+    if (result case final fetched?) {
+      if (!mounted ||
+          !current() ||
+          visit != SiteVisit.completed ||
+          fetched.page.origin != url.origin) {
+        await fetched.port.close(fetched.page.sessionId);
+        if (mounted && current()) {
+          throw const SourceFailure(SourceIssue.changed);
+        }
+        return;
+      }
+      final view = await fetchedBookPage(fetched.port, target, fetched.page);
+      if (!mounted || !current()) {
+        view.dispose();
+        return;
+      }
+      _display(view, captured: true);
+      return;
+    }
     if (!mounted || !current()) return;
     if (visit != SiteVisit.nativeBrowser) {
       // The server already presented the isolated WebView2 window.
@@ -301,6 +390,11 @@ class _BookWebPageState extends State<_BookWebPage> {
     if (_web!.value.approvedOrigin != _approvedOrigin ||
         (_applying && !_current(_request))) {
       setState(() => _close(notifying: true));
+      return;
+    }
+    if (_showFetch && _readyPage != null) {
+      _showFetch = false;
+      _fetch();
       return;
     }
     if (_menuPage != null &&
@@ -427,7 +521,9 @@ class _BookWebPageState extends State<_BookWebPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.site != null && _surface != null) return _surface!;
+    if (widget.site != null && _surface != null && _web == null) {
+      return _surface!;
+    }
     final labels = context.l10n;
     final colors = Theme.of(context).colorScheme;
     final value = _web?.value;
@@ -457,6 +553,7 @@ class _BookWebPageState extends State<_BookWebPage> {
                         title: widget.title,
                         status: value,
                         snapshot: snapshot,
+                        saved: widget.preview,
                         navigate: _navigating || _applying ? null : _navigate,
                       ),
                       if (value?.loading == true ||
@@ -534,12 +631,14 @@ class _Toolbar extends StatelessWidget {
     required this.title,
     required this.status,
     required this.snapshot,
+    required this.saved,
     required this.navigate,
   });
 
   final String title;
   final BookWebStatus? status;
   final bool snapshot;
+  final bool saved;
   final ValueChanged<BookWebCommand>? navigate;
 
   @override
@@ -629,7 +728,7 @@ class _Toolbar extends StatelessWidget {
                       ),
             ],
           ),
-          if (snapshot)
+          if (saved)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.md),
               child: Text(
@@ -637,7 +736,7 @@ class _Toolbar extends StatelessWidget {
                 style: theme.textTheme.bodySmall,
               ),
             )
-          else if (narrow && web != null)
+          else if (!snapshot && narrow && web != null)
             address,
         ],
       ),

@@ -52,6 +52,16 @@ impl Guard {
         )
     }
 
+    /// Only the decision to keep a matching local owner affects this archive.
+    /// Do not bind unrelated playback, page movement, titles, or private URLs.
+    pub(in crate::data) fn media_conflict(
+        &mut self,
+        key: &[u8; 32],
+        saved: bool,
+    ) -> Result<(), String> {
+        self.field(if saved { 10 } else { 11 }, key)
+    }
+
     /// Only fixed, indexed queries supplied by the owning merge code. Each
     /// value is framed with its storage class and byte length. Ordering and
     /// table boundaries make inserts and deletions observable too.

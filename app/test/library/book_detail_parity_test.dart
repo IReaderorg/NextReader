@@ -23,8 +23,12 @@ final Uint8List _samplePng = base64Decode(
 
 class _BookWithCover extends PreviewLibrary {
   _BookWithCover() : super(empty: true);
+  int coverReads = 0;
   @override
-  Future<Uint8List?> cover(int id) async => _samplePng;
+  Future<Uint8List?> cover(int id) async {
+    coverReads++;
+    return _samplePng;
+  }
 }
 
 class _ActivityFixture extends PreviewLibrary {
@@ -173,6 +177,16 @@ void main() {
 
       // Default: backdrop blur and floating read button are visible.
       expect(find.byType(ImageFiltered), findsOneWidget);
+      final backdrop = tester.widget<Image>(
+        find.descendant(
+          of: find.byType(ImageFiltered),
+          matching: find.byType(Image),
+        ),
+      );
+      final image =
+          (backdrop.image as ResizeImage).imageProvider as MemoryImage;
+      expect(image.bytes, same(_samplePng));
+      expect(library.coverReads, 1);
       expect(find.byType(FloatingActionButton), findsOneWidget);
 
       // Hide backdrop and switch to inline button.

@@ -47,6 +47,7 @@ abstract interface class SelectedIllustratedSource
     Source source,
     Uri book,
     RemoteChapter chapter, {
+    String? bookTitle,
     required IllustratedLink? link,
     required List<String> approvedOrigins,
     required bool adultConsent,
@@ -139,11 +140,12 @@ typedef IllustratedPosition = ({
 enum IllustratedChange { resume, bookmark, remove }
 
 abstract interface class IllustratedProgressStore {
-  /// Unlinked source previews have no progress owner.
+  /// A reviewed, unsaved work may keep a resume point without bookmarks.
   Future<IllustratedProgress?> illustratedProgress(
     Source source,
     Uri book, {
     int? bookId,
+    String? bookTitle,
   });
 }
 
@@ -164,9 +166,11 @@ final class IllustratedProgress {
     required List<IllustratedPosition> bookmarks,
     required this._save,
     this._confirm,
+    this.visitOnly = false,
   }) : _bookmarks = {for (final item in bookmarks) item.chapterKey: item};
 
   final SaveIllustratedPosition _save;
+  final bool visitOnly;
   final Future<String?> Function(int, String, String)? _confirm;
   String? _savedPage;
 
@@ -192,6 +196,7 @@ final class IllustratedProgress {
   IllustratedPosition? resume;
 
   bool get writable => !_failed;
+  bool get firstVisitFrame => visitOnly && _savedPage == null;
   Future<bool>? get pending => _pending;
   IllustratedPosition? bookmark(String chapter) => _bookmarks[chapter];
 
@@ -205,7 +210,12 @@ final class IllustratedProgress {
     Future<bool> commit() async {
       if (previous != null) await previous;
       if (_failed || !allowed()) return false;
-      if (change == IllustratedChange.resume && resume == position) return true;
+      if (visitOnly && change != IllustratedChange.resume) return false;
+      if (!firstVisitFrame &&
+          change == IllustratedChange.resume &&
+          resume == position) {
+        return true;
+      }
       try {
         final next = await _save(
           _revision,

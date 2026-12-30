@@ -102,6 +102,33 @@ void main() {
   );
 
   testWidgets(
+    'live Fetch reviews the supplied document without opening a second URL',
+    (tester) async {
+      final port = _Page(['Different response']);
+      final view = await fetchedBookPage(port, _target, (
+        sessionId: 'one-use',
+        pageId: 'approved',
+        origin: _target.bookUrl.origin,
+        actions: {_details},
+        display: Uint8List(0),
+        paragraphs: ['Selected book'],
+      ));
+      await tester.pumpWidget(_app(Builder(builder: view.build)));
+      await tester.pumpAndSettle();
+      expect(port.calls, isEmpty);
+      expect(
+        find.textContaining('Selected book', findRichText: true),
+        findsOneWidget,
+      );
+      final review = await view.prepare(_details, 'approved');
+      expect(review.receipt, 'review');
+      expect(port.calls, ['prepare one-use approved details']);
+      view.dispose();
+      expect(port.calls.last, 'close one-use');
+    },
+  );
+
+  testWidgets(
     'a web preview refuses mixed, missing and unbounded projections',
     (tester) async {
       for (final page in [

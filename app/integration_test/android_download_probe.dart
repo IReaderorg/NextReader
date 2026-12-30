@@ -14,6 +14,7 @@ import 'package:omnira/bridge/native_library.dart';
 import 'package:omnira/features/downloads/data/engine_downloads.dart';
 import 'package:omnira/features/downloads/domain/downloads.dart';
 import 'package:omnira/features/library/domain/library_diagnostics.dart';
+import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
 import 'package:omnira/features/platform/platform_services.dart';
 import 'package:omnira/features/sources/data/wasm_backend_native.dart';
 import 'package:omnira/l10n/app_strings.dart';
@@ -23,6 +24,8 @@ const _run = String.fromEnvironment('OMNIRA_PROBE_ID');
 const _source = 'test.fixture.novel';
 const _origin = 'https://fixture.example.test';
 const _chapters = 96;
+const _defaultDelay = 2000;
+const _restartDelay = 500;
 const _ready = 'omnira-download-ready-1';
 
 void _check(bool ok) {
@@ -173,7 +176,7 @@ final class _Host {
   }
 }
 
-typedef _Selection = ({int active, int paused, int cancelled});
+typedef _Selection = ({int active, int paused, int cancelled, int? completed});
 
 final class _Probe {
   _Probe(this.files, this.host);
@@ -187,6 +190,7 @@ final class _Probe {
   late final queue = EngineDownloads(
     sources: backend,
     schedule: () async {
+      if (host.stage == _Stage.resume) host.stage = _Stage.dispatch;
       _check(await platformNotificationBridge.scheduleDownloadQueue());
       return true;
     },
@@ -237,6 +241,7 @@ final class _Probe {
       await marker.create(exclusive: true);
     }
     await marker.writeAsString(_active, flush: true);
+    if (fresh) _check(await queue.delay() == _defaultDelay);
     return _seed();
   }
 
@@ -281,6 +286,9 @@ final class _Probe {
         running: s.optionsDownloadRunning,
         done: s.optionsDownloadDone,
         pause: s.downloadPauseAll,
+        paused: s.downloadPausedAll,
+        resume: s.downloadResumeAll,
+        cancel: s.cancelDownload,
       ),
     );
     _check(
@@ -333,7 +341,9 @@ final class _Probe {
     _check(await _small(marker) == _active);
     await _checkSource();
     final books = await library.books();
-    _check(books.length == 3);
+    // Only an interrupted older build can own the three-book fixture.
+    final legacy = host.phase == 'finish' && books.length == 3;
+    _check(legacy || books.length == 4);
     Future<int> verify(int first, int count) async {
       final id = books.singleWhere((b) => b.title == 'Probe $first').id;
       final linked = (await library.linkedBook(id))!;
@@ -354,7 +364,30 @@ final class _Probe {
       active: await verify(0, _chapters),
       paused: await verify(_chapters, 1),
       cancelled: await verify(_chapters + 1, 1),
+      completed: legacy ? null : await verify(_chapters + 2, 1),
     );
+  }
+
+  // The probe never posts notifications or requests permission. Exercise
+  // the foreground notice action against the real reviewed Rust queue.
+  Future<void> _notice(int book, DownloadAction action) async {
+    final state = action == DownloadAction.resume
+        ? DownloadState.paused
+        : DownloadState.queued;
+    final view = DownloadQueue(queue);
+    try {
+      await view.load();
+      _check(view.jobs.singleWhere((j) => j.state == state).bookId == book);
+      await view.controlNotice(
+        revision: view.revision,
+        state: state,
+        action: action,
+        current: () => owned != null,
+      );
+      _check(view.supportsReviewedControls && view.issue == null);
+    } finally {
+      view.dispose();
+    }
   }
 
   Future<int> _seed() async {
@@ -416,7 +449,7 @@ final class _Probe {
     _check(
       !unfiltered.hasNext && unfiltered.books.single == listing.books.single,
     );
-    for (var i = 0; i < _chapters + 2; i++) {
+    for (var i = 0; i < _chapters + 3; i++) {
       await cachePage(
         _chapter(i).toString(),
         '<html><body><div id="chapter-body"><p>Fixture page $i</p></div></body></html>',
@@ -427,28 +460,47 @@ final class _Probe {
       active: await _link(0, _chapters),
       paused: await _link(_chapters, 1),
       cancelled: await _link(_chapters + 1, 1),
+      completed: await _link(_chapters + 2, 1),
     );
     _check(await _selection() == ids);
     owned = ids;
     host.stage = _Stage.scheduling;
+    await queue.setDelay(expected: await queue.delay(), milliseconds: 10000);
+    _check(await queue.delay() == 10000);
+    await queue.setDelay(expected: 10000, milliseconds: _defaultDelay);
     await _policy(true);
-    await queue.add(ids.cancelled, [0]);
-    await queue.control(DownloadAction.cancel, bookId: ids.cancelled);
     await queue.add(ids.paused, [0]);
-    await queue.control(DownloadAction.pause, bookId: ids.paused);
+    await _notice(ids.paused, DownloadAction.pause);
+    await queue.add(ids.cancelled, [0]);
+    await _notice(ids.cancelled, DownloadAction.cancel);
+    await queue.add(ids.completed, [0]);
     await queue.add(ids.active, List.generate(_chapters, (i) => i));
+    final timer = Stopwatch()..start();
     await queue.work();
     host.stage = _Stage.checkpoint;
-    final timer = Stopwatch()..start();
+    var pacingChanged = false;
     while (timer.elapsed < const Duration(seconds: 95)) {
       final row = (await _progress(ids))!;
       final remaining = row.total - row.completed;
       _check(remaining >= 32);
+      if (!pacingChanged && row.completed >= 3) {
+        // The one-chapter book precedes the active job. Even excluding its
+        // interval, a worker ignoring the configured pacing must not pass.
+        _check(
+          timer.elapsedMilliseconds >= (row.completed - 1) * _defaultDelay,
+        );
+        await queue.setDelay(
+          expected: _defaultDelay,
+          milliseconds: _restartDelay,
+        );
+        pacingChanged = true;
+      }
       // Require a substantial persisted prefix as well as enough queued
-      // chapters to cross the worker's 64-step continuation boundary. The
-      // 95-second restart check includes the default one-second pacing.
+      // chapters to cross the worker's 64-step continuation boundary.
       if (row.completed >= 24) {
         _check(remaining > 64);
+        _check(await queue.delay() == _restartDelay);
+        await _readCompleted(ids.completed);
         return remaining;
       }
       await Future<void>.delayed(const Duration(milliseconds: 40));
@@ -472,10 +524,54 @@ final class _Probe {
           paused.total == 1,
     );
     if (jobs.length == 1) return null;
-    _check(jobs.length == 2);
     final active = jobs.singleWhere((j) => j.bookId == ids.active);
-    _check(active.total == _chapters);
+    _check(active.total == _chapters && active.state == DownloadState.queued);
+    if (jobs.length == 3 && host.phase == 'seed' && active.completed == 0) {
+      final first = jobs.singleWhere((j) => j.bookId == ids.completed);
+      _check(
+        first.state == DownloadState.queued &&
+            first.total == 1 &&
+            first.completed == 0,
+      );
+    } else {
+      _check(jobs.length == 2);
+    }
     return active;
+  }
+
+  Future<void> _readCompleted(int id) async {
+    _check((await library.read(id, 0)).text == 'Fixture page ${_chapters + 2}');
+  }
+
+  // Same persisted query as More > Downloads > Downloaded. Completed jobs
+  // are absent from the active queue. A partial book may advance mid-query.
+  Future<void> _downloaded(
+    _Selection ids,
+    int committed, {
+    bool resumed = false,
+  }) async {
+    final saved = await library.queryShelf(
+      ShelfView(filters: const {ShelfRule.downloaded: true}),
+      search: '',
+    );
+    final expected = {ids.completed!, ids.active, if (resumed) ids.paused};
+    _check(
+      saved.ids.length == expected.length &&
+          saved.ids.toSet().containsAll(expected) &&
+          saved.items.length == expected.length,
+    );
+    for (final id in expected) {
+      final book = saved.items.singleWhere((b) => b.id == id);
+      final active = id == ids.active;
+      final count = book.downloaded ?? 0;
+      _check(
+        book.sourceId == _source &&
+            book.count == (active ? _chapters : 1) &&
+            count >= (active ? committed : 1) &&
+            count <= book.count,
+      );
+    }
+    await _readCompleted(ids.completed!);
   }
 
   Future<int> _recover() async {
@@ -483,6 +579,9 @@ final class _Probe {
     final ids = await _selection();
     owned = ids;
     host.stage = _Stage.reopenQueue;
+    final interval = await queue.delay();
+    _check(interval == _restartDelay);
+    final timer = Stopwatch()..start();
     final initial = await _progress(ids);
     host.stage = _Stage.reopenMissing;
     _check(initial != null);
@@ -496,9 +595,12 @@ final class _Probe {
       chapters.length == _chapters &&
           chapters.where((c) => c.available).length >= committed,
     );
+    await _downloaded(ids, committed);
     // No dispatch, resume or in-process fallback is allowed until every
     // previously accepted active chapter has committed after process death.
-    final timer = Stopwatch()..start();
+    // Allow a slow WorkManager reconnect and the continuation wake, within
+    // the original hard limit. Never reset either budget on partial progress.
+    final deadline = Duration(seconds: 55, milliseconds: remaining * interval);
     while (true) {
       host.stage = _Stage.reopenPoll;
       final active = await _progress(ids);
@@ -506,15 +608,19 @@ final class _Probe {
       host.stage = active.completed > committed
           ? _Stage.reopenPartial
           : _Stage.reopenIdle;
-      _check(timer.elapsed < const Duration(seconds: 95));
+      _check(
+        timer.elapsed < deadline && timer.elapsed < const Duration(seconds: 95),
+      );
       await Future<void>.delayed(const Duration(milliseconds: 150));
     }
+    // The first item may already have been in flight during the reconnect.
+    _check(timer.elapsedMilliseconds >= (remaining - 1) * interval);
     await _offline(ids);
+    await _downloaded(ids, _chapters);
     _check(!(await library.contents(ids.paused)).single.available);
     host.stage = _Stage.resume;
-    await queue.control(DownloadAction.resume, bookId: ids.paused);
-    host.stage = _Stage.dispatch;
-    await queue.work();
+    await _notice(ids.paused, DownloadAction.resume);
+    _check(host.stage == _Stage.dispatch);
     final resumeTimer = Stopwatch()..start();
     host.stage = _Stage.resuming;
     while (true) {
@@ -538,6 +644,7 @@ final class _Probe {
       (await library.read(ids.paused, 0)).text == 'Fixture page $_chapters',
     );
     _check(!(await library.contents(ids.cancelled)).single.available);
+    await _downloaded(ids, _chapters, resumed: true);
     await _cleanup(ids);
     return remaining;
   }
@@ -557,14 +664,32 @@ final class _Probe {
     host.stage = _Stage.finish;
     final ids = await _selection();
     final before = await library.libraryDiagnostics(checkIntegrity: true);
+    final extra = ids.completed == null ? 0 : 1;
     _check(
       before.status == LibraryHealth.healthy &&
-          before.counts?.books == 3 &&
-          before.counts?.chapters == _chapters + 2,
+          before.counts?.books == 3 + extra &&
+          before.counts?.chapters == _chapters + 2 + extra,
     );
     final chapters = await library.contents(ids.active);
     _check(chapters.length == _chapters);
     final jobs = (await queue.load()).jobs.toList();
+    if (ids.completed case final id?) {
+      if ((await library.contents(id)).single.available) {
+        await _readCompleted(id);
+      } else {
+        _check(
+          !(await platformSettingsStore.load()).backgroundSchedulingApproved,
+        );
+        final job = jobs.singleWhere((j) => j.bookId == id);
+        _check(
+          job.total == 1 &&
+              job.completed == 0 &&
+              (job.state == DownloadState.paused ||
+                  job.state == DownloadState.failed),
+        );
+        jobs.remove(job);
+      }
+    }
     var completed = 0;
     for (final (index, chapter) in chapters.indexed) {
       if (chapter.available) {
@@ -610,13 +735,19 @@ final class _Probe {
   Future<void> _cleanup(_Selection ids) async {
     host.stage = _Stage.cleanup;
     // Revalidate the exact source, links and marker before removing only
-    // this launch's three synthetic records. Failures preserve the profile.
+    // this launch's synthetic records. Failures preserve the profile.
     _check(await _selection() == ids);
     if ((await platformSettingsStore.load()).backgroundSchedulingApproved) {
       await _policy(false);
     }
+    if (ids.completed != null) {
+      await queue.setDelay(
+        expected: await queue.delay(),
+        milliseconds: _defaultDelay,
+      );
+    }
     owned = null;
-    for (final id in [ids.active, ids.paused, ids.cancelled]) {
+    for (final id in [ids.active, ids.paused, ids.cancelled, ?ids.completed]) {
       await library.remove(id);
     }
     await backend.uninstall(_source);

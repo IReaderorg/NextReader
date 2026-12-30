@@ -34,7 +34,12 @@ internal class ReaderPhotoChannel(
             }
             when (call.method) {
                 "pickArtwork" -> picker.pickArtwork(complete)
-                "pick", "pickBackup" -> picker.pick(call.method == "pickBackup", complete)
+                "pick" -> picker.pick(false, complete)
+                "pickBackup" -> picker.pickBackup(call.arguments as? String, complete)
+                "cancelBackup" -> {
+                    picker.cancelBackup(call.arguments as? String)
+                    result.success(null)
+                }
                 "pickBook" -> picker.pickBook(call.arguments as? String, complete)
                 "pickBooks" -> {
                     val launch = launchBooks

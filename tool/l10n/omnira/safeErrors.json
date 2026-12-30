@@ -299,6 +299,18 @@
     "fa": "تأیید کامل نشد. صبر کنید تا صفحه بارگیری شود، سپس روی ادامه بزنید.",
     "ar": "تعذّر إكمال التحقق. انتظر تحميل الصفحة ثم اضغط على متابعة."
   },
+  "safeErrors.sourceFetchPage": {
+    "en": "Fetch page",
+    "es": "Obtener página",
+    "fa": "دریافت صفحه",
+    "ar": "جلب الصفحة"
+  },
+  "safeErrors.sourceFetchPending": {
+    "en": "Return to the requested page and wait for its content to load before fetching it.",
+    "es": "Vuelve a la página solicitada y espera a que se cargue su contenido antes de obtenerla.",
+    "fa": "به صفحهٔ درخواستی برگردید و پیش از دریافت آن، صبر کنید تا محتوا بارگیری شود.",
+    "ar": "ارجع إلى الصفحة المطلوبة وانتظر تحميل محتواها قبل جلبها."
+  },
   "safeErrors.sourceSessionConsent": {
     "en": "Sign in here, then select Continue to let Omnira use this session for this source only.",
     "es": "Inicia sesión aquí y selecciona Continuar para que Omnira use esta sesión solo con esta fuente.",

@@ -140,6 +140,14 @@ bool FlutterWindow::OnCreate() {
           return;
         }
 #endif
+        if (call.method_name() == "appVersion") {
+#ifdef OMNIRA_INTEGRATION_TEST
+          result->Error("unsupported", "App updates are unavailable.");
+#else
+          result->Success(Value(std::string(FLUTTER_VERSION)));
+#endif
+          return;
+        }
         if (call.method_name() == "openVideoPlayer" ||
             call.method_name() == "openAudioPlayer") {
           const auto* address = std::get_if<std::string>(call.arguments());

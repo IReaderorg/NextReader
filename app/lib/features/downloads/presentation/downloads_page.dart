@@ -9,14 +9,17 @@ import '../../../design/controls.dart';
 import '../../../design/mira.dart';
 import '../../../design/motion.dart';
 import '../../../design/navigation.dart' show CountBadge;
+import '../../../design/reader_tabs.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../library/domain/library.dart';
 import '../../library/domain/shelf/shelf_queries.dart';
 import '../../library/domain/shelf/shelf_selection.dart';
+import '../../library/domain/shelf/shelf_view.dart';
 import '../../library/presentation/book_cover.dart';
 import '../../library/presentation/book_lookup.dart';
 import '../../library/presentation/selection_shortcut.dart';
+import '../../library/presentation/shelf_pages.dart';
 import '../../security/security_controller.dart';
 import '../../video/presentation/video_player_page.dart' show showOfflineMedia;
 import '../domain/downloads.dart';
@@ -28,6 +31,7 @@ import 'storage_cleanup_page.dart';
 part 'download_queue_view.dart';
 part 'download_queue_window.dart';
 part 'download_batch_status.dart';
+part 'downloaded_books.dart';
 
 enum _QueueAction { pause, resume, retry, cancel, clear, storage, selectAll }
 
@@ -57,6 +61,8 @@ class _DownloadsPageState extends State<DownloadsPage>
   int? _session;
   bool _incognito = false;
   bool _leaving = false;
+  bool _downloaded = false;
+  final _saved = GlobalKey<_DownloadedBooksState>();
 
   @override
   void initState() {
@@ -69,11 +75,11 @@ class _DownloadsPageState extends State<DownloadsPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final service = context
-        .dependOnInheritedWidgetOfExactType<DownloadScope>()!
-        .downloads;
+    final scope = context.dependOnInheritedWidgetOfExactType<DownloadScope>()!;
+    final service = scope.downloads;
     final security = SecurityScope.maybeOf(context);
-    final incognito = ReadingScope.maybeOf(context)?.incognito == true;
+    final settings = ReadingScope.maybeOf(context);
+    final incognito = settings?.incognito == true;
     final artwork = security?.hideArtwork != true;
     final sealed = security?.sealed == true;
     if (_window?.service != service ||
@@ -82,6 +88,7 @@ class _DownloadsPageState extends State<DownloadsPage>
         _session != security?.coverSession ||
         _incognito != incognito ||
         !identical(security, _security)) {
+      if (_window?.service != service) _downloaded = false;
       _security = security;
       _session = security?.coverSession;
       _incognito = incognito;
@@ -100,14 +107,18 @@ class _DownloadsPageState extends State<DownloadsPage>
     _sealed = sealed;
     _visible =
         !_leaving && !_sealed && (ModalRoute.isCurrentOf(context) ?? true);
-    _window!.watch(_visible && _foreground);
+    if (settings?.incognito != false || scope.onOpenBook == null || _sealed) {
+      _downloaded = false;
+    }
+    _window!.watch(_visible && _foreground && !_downloaded);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     if (!_foreground) _window?.background();
-    _window?.watch(_visible && _foreground);
+    _window?.watch(_visible && _foreground && !_downloaded);
+    if (mounted && _downloaded) setState(() {});
   }
 
   @override
@@ -716,25 +727,37 @@ class _DownloadsPageState extends State<DownloadsPage>
     if (_sealed) return const Scaffold();
     final owner = _window!;
     final settings = ReadingScope.maybeOf(context);
+    final canOpen =
+        settings?.incognito == false &&
+        context
+                .dependOnInheritedWidgetOfExactType<DownloadScope>()
+                ?.onOpenBook !=
+            null;
     final queue = ValueListenableBuilder<_QueueBody>(
       key: ObjectKey(owner),
       valueListenable: owner.body,
       builder: (_, state, _) => _body(owner, state),
     );
-    final body = LayoutBuilder(
-      builder: (context, box) => Column(
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: box.maxHeight * .35),
-            child: SingleChildScrollView(
-              primary: false,
-              child: _BatchStatus(owner),
+    final body = _downloaded
+        ? _DownloadedBooks(
+            key: _saved,
+            owner: owner,
+            visible: _foreground && _visible,
+          )
+        : LayoutBuilder(
+            builder: (context, box) => Column(
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: box.maxHeight * .35),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: _BatchStatus(owner),
+                  ),
+                ),
+                Expanded(child: queue),
+              ],
             ),
-          ),
-          Expanded(child: queue),
-        ],
-      ),
-    );
+          );
     final s = context.l10n;
     return ValueListenableBuilder<_QueueActions>(
       key: ObjectKey(owner),
@@ -781,7 +804,11 @@ class _DownloadsPageState extends State<DownloadsPage>
           },
           child: CallbackShortcuts(
             bindings: {
-              if (actions.any && !actions.busy && !selecting && !searching) ...{
+              if (!_downloaded &&
+                  actions.any &&
+                  !actions.busy &&
+                  !selecting &&
+                  !searching) ...{
                 const SingleActivator(
                   LogicalKeyboardKey.keyF,
                   control: true,
@@ -841,7 +868,43 @@ class _DownloadsPageState extends State<DownloadsPage>
                               : s.downloads,
                           overflow: TextOverflow.ellipsis,
                         ),
-                  actions: _actions(owner, actions),
+                  actions: _downloaded
+                      ? [
+                          IconButton(
+                            tooltip: s.refresh,
+                            icon: const Icon(Icons.refresh_rounded),
+                            onPressed: () => _saved.currentState?.refresh(),
+                          ),
+                          IconButton(
+                            tooltip: s.videoOffline,
+                            icon: const Icon(Icons.video_library_outlined),
+                            onPressed: () {
+                              if (_current(owner)) showOfflineMedia(context);
+                            },
+                          ),
+                        ]
+                      : _actions(owner, actions),
+                  bottom: !canOpen || selecting || searching || actions.busy
+                      ? null
+                      : PreferredSize(
+                          preferredSize: const Size.fromHeight(Space.target),
+                          child: DefaultTabController(
+                            length: 2,
+                            initialIndex: _downloaded ? 1 : 0,
+                            child: ReaderTabs(
+                              fill: true,
+                              tabs: [
+                                Tab(text: s.downloadQueue),
+                                Tab(text: s.downloaded),
+                              ],
+                              onTap: (index) {
+                                if (!_current(owner) || owner._busy) return;
+                                setState(() => _downloaded = index == 1);
+                                owner.watch(!_downloaded);
+                              },
+                            ),
+                          ),
+                        ),
                 ),
                 body: child,
               ),

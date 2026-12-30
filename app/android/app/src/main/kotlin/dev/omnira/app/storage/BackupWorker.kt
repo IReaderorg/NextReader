@@ -35,11 +35,14 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
     private var sessionPaused = false
     @Volatile private var withdrawn = false
     private lateinit var plan: BackupPlan
+    private val progress = ScheduledProgress(context, "background_backup")
 
     fun withdraw() { withdrawn = true }
 
     @Keep
-    fun proceed(): Boolean = session.checkpoint({
+    fun proceed(): Boolean = progress.current && allowed() && progress.current
+
+    private fun allowed(): Boolean = session.checkpoint({
         !isStopped && !withdrawn && !sessionPaused && SystemClock.elapsedRealtime() < deadline
     }) {
         if (!BackupSchedule.allowed(applicationContext, session)) sessionPaused = true
@@ -60,6 +63,9 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
     @Keep
     fun deliver(fd: Int, bytes: Long): Boolean = runCatching {
         check(fd >= 0 && bytes in 1L..128L * 1024 * 1024)
+        // Only an anonymous snapshot can be abandoned safely. Retire the
+        // notification controls atomically before reserving a visible file.
+        check(progress.beginPublication())
         val media = BackupPublication(applicationContext)
         val row = BackupSchedule.reserve(this, plan, media)
         val hash = if (plan.rolling) MessageDigest.getInstance("SHA-256") else null
@@ -106,32 +112,31 @@ internal class BackupWorker(context: Context, params: WorkerParameters) : Worker
         // publication. Retry later without opening the library or journal.
         if (isStopped || !BackupSchedule.allowed(applicationContext, session)) return Result.retry()
         deadline = SystemClock.elapsedRealtime() + 180_000L
-        val notice = OperationNotifications(applicationContext)
-        var shown = false
         val completed = try {
             runCatching {
                 plan = BackupSchedule.begin(this) ?: return Result.success()
                 check(NativeBackup.available && proceed())
-                shown = notice.show(
-                    id = "background_backup",
-                    status = "running",
-                    channelName = "Backups",
-                    title = "Creating backup",
-                    detail = null,
-                    completed = 0,
-                    total = 0,
-                    indeterminate = true,
-                    notifyOnFinish = false,
-                )
-                NativeBackup.create(applicationContext.filesDir.canonicalPath, plan.covers, this)
+                progress.start()
+                while (progress.ready(::allowed)) {
+                    // A pause disposes the anonymous snapshot. Resume always
+                    // starts a new consistent snapshot under the same grant.
+                    if (NativeBackup.create(applicationContext.filesDir.canonicalPath, plan.covers, this)) {
+                        return@runCatching true
+                    }
+                    if (progress.current) break
+                }
+                false
             }.getOrDefault(false)
         } finally {
-            if (shown) notice.clear("background_backup")
+            progress.close()
         }
         if (!completed) {
-            val retryPlan = if (::plan.isInitialized && (isStopped || sessionPaused)) plan else null
+            // End only this occurrence on cancel or pause timeout. A pending
+            // journal entry still follows the existing interrupted-write path.
+            val skipped = progress.cancelled || progress.paused
+            val retryPlan = if (::plan.isInitialized && (skipped || isStopped || sessionPaused)) plan else null
             if (runCatching { BackupSchedule.finish(this, retryPlan) }.getOrDefault(false)) {
-                return Result.retry()
+                return if (skipped) Result.success() else Result.retry()
             }
             // Cancelling by the worker ID cannot affect a newer approval.
             WorkManager.getInstance(applicationContext).cancelWorkById(id)

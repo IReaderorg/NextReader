@@ -30,6 +30,7 @@ internal class ReaderPhotoPicker(
     private var reply: ((Any?, String?) -> Unit)? = null
     private var reading: Read? = null
     private var backup = false
+    private var backupOperation: String? = null
 
     private var artwork = false
 
@@ -84,11 +85,23 @@ internal class ReaderPhotoPicker(
     fun pick(backup: Boolean = false, result: (Any?, String?) -> Unit) =
         choose(backup, false, result)
 
+    fun pickBackup(operation: String?, result: (Any?, String?) -> Unit) {
+        if (operation != null && !operation.matches(Regex("[0-9a-f]{32}"))) {
+            return result(null, "restore.invalid")
+        }
+        choose(true, false, result, operation = operation)
+    }
+
+    fun cancelBackup(operation: String?) {
+        if (operation == null || operation != backupOperation || book != null) return
+        if (reading == null) cancel() else pause()
+    }
+
     fun pickArtwork(result: (Any?, String?) -> Unit) = choose(false, true, result)
 
     private fun choose(
         backup: Boolean, artwork: Boolean, result: (Any?, String?) -> Unit,
-        choice: BookChoice? = null, session: Books? = null, start: (() -> Unit)? = null,
+        choice: BookChoice? = null, session: Books? = null, operation: String? = null, start: (() -> Unit)? = null,
     ) {
         val scope = when {
             choice != null -> "book"
@@ -101,6 +114,7 @@ internal class ReaderPhotoPicker(
             return result(null, "$scope.busy")
         }
         book = choice
+        backupOperation = operation
         this.backup = backup
         this.artwork = artwork
         reply = { value, issue -> result(value, issue?.let { "$scope.$it" }) }
@@ -115,6 +129,7 @@ internal class ReaderPhotoPicker(
         val result = reply ?: return
         val choice = book
         reply = null
+        backupOperation = null
         book = null
         if (choice != null && !choice.multiple) {
             val selected = if (value is String && choice.name != null) {
@@ -148,9 +163,10 @@ internal class ReaderPhotoPicker(
                             check(entry.size == 0L)
                             val owned = Snapshot(file, entry.key)
                             copy = owned
-                            val limitMiB = when (choice?.name?.substringAfterLast('.')?.lowercase()) {
-                                "pdf", "txt", "md" -> 32
-                                else -> 128
+                            val limitMiB = when {
+                                choice == null && file.extension == "backup" -> 2048L
+                                choice?.name?.substringAfterLast('.')?.lowercase() in listOf("pdf", "txt", "md") -> 32L
+                                else -> 128L
                             }
                             val failure = file.outputStream().use {
                                 bounded(task, input, it, limitMiB * 1024 * 1024)
@@ -163,7 +179,7 @@ internal class ReaderPhotoPicker(
                             file.path to failure
                         } else {
                             val bytes = ByteArrayOutputStream()
-                            val failure = bounded(task, input, bytes, imageLimit)
+                            val failure = bounded(task, input, bytes, imageLimit.toLong())
                             (if (failure == null) bytes.toByteArray() else null) to failure
                         }
                     }
@@ -237,11 +253,11 @@ internal class ReaderPhotoPicker(
         }
     }
 
-    private fun bounded(task: Read, input: InputStream, output: OutputStream, limit: Int): String? {
+    private fun bounded(task: Read, input: InputStream, output: OutputStream, limit: Long): String? {
         val chunk = ByteArray(64 * 1024)
         var left = limit
         while (!task.cancelled) {
-            val n = input.read(chunk, 0, minOf(chunk.size, left + 1))
+            val n = input.read(chunk, 0, minOf(chunk.size.toLong(), left + 1).toInt())
             if (n < 0) return if (left == limit) "invalid" else null
             if (n == 0) return "storage"
             if (n > left) return "limit"

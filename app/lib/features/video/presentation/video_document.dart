@@ -30,13 +30,16 @@ String playerDocument(
   String color(Color value) =>
       '#${(value.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
   // Only application presets become CSS. Messages carry two bounded indexes.
+  const standard = CaptionSize.standard;
   final cueRules = [
     for (final preset in CaptionSize.values.skip(1))
-      'video:not([controls])[data-caption-size="${preset.index}"]::cue {'
+      'video:not([controls])[data-caption-size="${preset.index}"]::cue,'
+          'video[data-caption-size="${preset.index}"] + #captionBand {'
           'font-size:${preset.minimum}rem;'
           'font-size:clamp(${preset.minimum}rem,${preset.viewport}vmin,${preset.maximum}rem)}',
     for (final preset in CaptionContrast.values.skip(1))
-      'video:not([controls])[data-caption-contrast="${preset.index}"]::cue {'
+      'video:not([controls])[data-caption-contrast="${preset.index}"]::cue,'
+          'video[data-caption-contrast="${preset.index}"] + #captionBand span {'
           'background:${color(preset.background)};color:${color(preset.foreground)}}',
   ].join('\n');
   String escape(String text) => const HtmlEscape().convert(text);
@@ -253,7 +256,13 @@ body.hud-hidden #centerHud button,body.mx-locked #centerHud button {pointer-even
 body.mx-locked #tools,body.hud-hidden #tools {
   opacity:0;pointer-events:none;transform:translateY(14px)
 }
-video::cue {font-family:system-ui,sans-serif;background:rgba(0,0,0,.76);color:white}
+video::cue,#captionBand span {font-family:system-ui,sans-serif;background:rgba(0,0,0,.76);color:white}
+#captionBand {
+  position:absolute;inset-inline:4%;text-align:center;pointer-events:none;
+  font-size:clamp(${standard.minimum}rem,${standard.viewport}vmin,${standard.maximum}rem);line-height:1.25;
+  white-space:pre-line;overflow-wrap:anywhere;unicode-bidi:plaintext
+}
+#captionBand span {padding:0 .16em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 $cueRules
 #tools {
   position:absolute;inset-inline:0;bottom:0;z-index:9;
@@ -426,6 +435,7 @@ body.flutter-ui #unlockPill,body.flutter-ui #notice {display:none!important}
 <main id="stage" ${local ? 'hidden' : ''}>
   <video id="video" aria-label="$title" controls tabindex="0" playsinline preload="metadata"
     controlslist="nodownload noremoteplayback" disablepictureinpicture></video>
+  <div id="captionBand" hidden dir="auto"><span></span></div>
   <div id="centerHud" dir="ltr">
     <button id="back" class="icon" aria-label="$backward" title="$backward" aria-keyshortcuts="ArrowLeft j">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3 6 7l5 4V8h2a6 6 0 1 1-6 6H5a8 8 0 1 0 8-8h-2z"/><text x="9" y="17" font-size="7" font-weight="bold">10</text></svg>
@@ -618,6 +628,8 @@ const _mediaScript = r'''
   let translations = [], staged = null, rollbackText = null, lastSwap = 0;
   let bilingual = false, delay = 0, refreshAt = Infinity, windowStart = -Infinity;
   const activeCues = new Set();
+  const captionBand = byId('captionBand');
+  let captionInset = 0;
 
   function notify(name, value) {
     if (embedded) {
@@ -778,7 +790,10 @@ const _mediaScript = r'''
     if (scrubbing) return;
     const range = bounds();
     const at = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-    if (video.currentSrc === current && !video.error && !pending && !resume &&
+    // An emptied decoder reports zero even before the failure event. Keep
+    // the last valid sample until the next resource has its own metadata.
+    if (video.currentSrc === current && video.readyState >= 1 &&
+        Number.isFinite(video.currentTime) && !video.error && !pending && !resume &&
         !video.seeking && !restoreTrack && !adaptive?.restoring?.()) lastPosition = at;
     const stamp = [Math.floor(at), range?.[0], range?.[1], !!playback?.live].join('/');
     if (clockStamp === stamp) return;
@@ -1298,11 +1313,14 @@ const _mediaScript = r'''
   };
   document.addEventListener('fullscreenchange', () => {
     video.controls = document.fullscreenElement === video;
+    renderCaptions();
     updateSkip();
     syncRepeat();
   });
+  video.addEventListener('webkitbeginfullscreen', renderCaptions);
   video.addEventListener('webkitendfullscreen', () => {
     video.controls = false;
+    renderCaptions();
     updateSkip();
     syncRepeat();
   });
@@ -1411,6 +1429,32 @@ const _mediaScript = r'''
       const text = line(row);
       if (row.cue && row.cue.text !== text) row.cue.text = text;
     }
+    renderCaptions();
+  }
+
+  // Native WebVTT cannot see Flutter's floating controls. Keep the same
+  // timed track running while the deck is up and lift only its active text.
+  function renderCaptions() {
+    const lift = visible && captionInset > 0 && !video.controls &&
+      !video.webkitDisplayingFullscreen && typeof window.VTTCue?.prototype.getCueAsHTML === 'function';
+    if (track && rows.length) {
+      const mode = visible && !lift ? 'showing' : 'hidden';
+      if (track.mode !== mode) track.mode = mode;
+    }
+    const lines = [];
+    const active = lift ? track?.activeCues : null;
+    if (active) {
+      for (let i = 0; i < active.length; i++) {
+        const cue = active[i];
+        if (rows[Number(cue.id)]?.cue === cue) {
+          lines.push(cue.getCueAsHTML().textContent);
+        }
+      }
+    }
+    const text = lines.join('\n');
+    const span = captionBand.firstElementChild;
+    if (span.textContent !== text) span.textContent = text;
+    captionBand.hidden = !text;
   }
 
   function abortTranslation(id) {
@@ -1466,8 +1510,6 @@ const _mediaScript = r'''
 
   function redraw() {
     if (!track || !rows.length) return;
-    const mode = visible ? 'showing' : 'hidden';
-    if (track.mode !== mode) track.mode = mode;
     // Keep timed text in its compact representation. Only active and nearby
     // lines need native cue objects. Prefix end times retain overlapping lines
     // that started before the current scene, including after a backward seek.
@@ -1487,6 +1529,7 @@ const _mediaScript = r'''
     for (let i = first; i < end; i++) {
       if (rows[i].end > time) apply(rows[i]);
     }
+    renderCaptions();
   }
 
   video.addEventListener('timeupdate', () => {
@@ -1503,6 +1546,7 @@ const _mediaScript = r'''
     track = video.addTextTrack('subtitles', document.title);
     track.oncuechange = event => {
       if (event.target !== track) return;
+      renderCaptions();
       const cue = track.activeCues && track.activeCues[0];
       if (cue && cue.id !== '' && rows[Number(cue.id)]?.cue === cue) {
         publishCue(Number(cue.id));
@@ -1524,6 +1568,7 @@ const _mediaScript = r'''
     }
     activeCues.clear();
     rows = [];
+    renderCaptions();
     translated = bilingual = false;
     visible = true;
     delay = 0;
@@ -1819,18 +1864,12 @@ const _mediaScript = r'''
           document.documentElement.style.setProperty('--bright', brightness.toFixed(3));
         }
         break;
-      case 'selectQuality': {
-        const el = byId('variant');
-        if (typeof value === 'string' && !el.hidden && !el.disabled) {
-          el.value = value;
-          el.onchange?.();
-          emitHud(true);
-        }
-        break;
-      }
+      case 'selectQuality':
       case 'selectAudio': {
-        const el = byId('language');
-        if (typeof value === 'string' && !el.hidden && !el.disabled) {
+        const el = byId(message.action === 'selectAudio' ? 'language' : 'variant');
+        if (typeof value === 'string' && !el.hidden && !el.disabled &&
+            interactive && onStage && !busy && !pending && !document.hidden &&
+            Array.from(el.options).filter(o => o.value === value).length === 1) {
           el.value = value;
           el.onchange?.();
           emitHud(true);
@@ -1906,6 +1945,12 @@ const _mediaScript = r'''
         break;
       case 'embedded':
         embeddedRequest(value);
+        break;
+      case 'captionInset':
+        if (!flutterUi || !Number.isFinite(value) || value < 0 || value >= 1) return;
+        captionInset = value;
+        captionBand.style.bottom = (value * 100) + '%';
+        renderCaptions();
         break;
       case 'captionStyle': {
         if (!Array.isArray(value) || value.length !== 2) return;
@@ -1985,12 +2030,11 @@ const _mediaScript = r'''
         if (!visible) {
           for (const native of textTracks()) native.mode = 'disabled';
         }
-        const mode = visible ? 'showing' : 'hidden';
-        if (track && track.mode !== mode) track.mode = mode;
         // Only timing changes move the cue window. Reuse the materialized
         // cues when switching original, translated and bilingual text.
         if (timing) redraw();
         else if (wording) refreshCueText();
+        else renderCaptions();
         if (timing || wording) publishPosition();
         break;
       }
@@ -2047,8 +2091,10 @@ const _mediaScript = r'''
   }
 
   function snapshot() {
+    const missingTime = video.error || video.readyState < 1 ||
+      video.currentSrc !== current || !Number.isFinite(video.currentTime);
     const position = adaptive?.position?.() ?? resume?.position ??
-      (video.error || !Number.isFinite(video.currentTime) ? lastPosition : video.currentTime);
+      (missingTime ? lastPosition : video.currentTime);
     const intended = !video.paused || !!resume?.play || !!adaptive?.willPlay?.() ||
       (!!video.error && intendedPlay);
     const preference = {...preferred};
@@ -2858,6 +2904,11 @@ const _mediaScript = r'''
       li: Math.max(0, index),
       ln: files[index]?.title || '',
       hm: !!current,
+      // Only the selected local file can request video orientation. Ignore
+      // the previous decoder's dimensions and cover art on audio files.
+      hv: !!objectURL && current === objectURL && video.currentSrc === current &&
+        !files[index]?.file.type.startsWith('audio/') &&
+        video.videoWidth > 0 && video.videoHeight > 0,
     });
     if (!force && payload === lastHudJson) return;
     lastHudAt = now;

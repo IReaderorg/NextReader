@@ -1,8 +1,9 @@
 part of 'info_pages.dart';
 
 class _AppUpdateTile extends StatefulWidget {
-  const _AppUpdateTile(this.updates);
+  const _AppUpdateTile(this.updates, this.installer);
   final AppUpdates updates;
+  final AppInstaller installer;
 
   @override
   State<_AppUpdateTile> createState() => _AppUpdateTileState();
@@ -11,6 +12,7 @@ class _AppUpdateTile extends StatefulWidget {
 class _AppUpdateTileState extends State<_AppUpdateTile> {
   bool _busy = false;
   String? _latest;
+  String _installed = AboutPage.appVersion;
 
   Future<void> _check() async {
     if (_busy) return;
@@ -21,10 +23,11 @@ class _AppUpdateTileState extends State<_AppUpdateTile> {
     StableRelease? release;
     ReleaseIssue? issue;
     try {
-      release = await widget.updates.check(
+      _installed = await widget.installer.installedVersion(
         AboutPage.appVersion,
-        approved: true,
       );
+      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+      release = await widget.updates.check(_installed, approved: true);
     } on ReleaseIssue catch (failure) {
       issue = failure;
     } finally {
@@ -36,7 +39,13 @@ class _AppUpdateTileState extends State<_AppUpdateTile> {
       }
     }
     if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-    await _releaseDialog(context, release, issue);
+    await _releaseDialog(
+      context,
+      release,
+      issue,
+      installed: _installed,
+      installer: widget.installer,
+    );
   }
 
   @override
@@ -49,7 +58,7 @@ class _AppUpdateTileState extends State<_AppUpdateTile> {
           ? s.loading
           : _latest == null
           ? s.appUpdateHint
-          : s.appUpdateVersions(AboutPage.appVersion, _latest!),
+          : s.appUpdateVersions(_installed, _latest!),
       onTap: _busy ? null : _check,
     );
   }
@@ -61,69 +70,19 @@ Future<void> _releaseDialog(
   BuildContext context,
   StableRelease? release,
   ReleaseIssue? issue, {
+  required String installed,
+  required AppInstaller installer,
   ReadingPreferences? preferences,
 }) async {
   final open = await showDialog<_ReleaseDecision>(
     context: context,
-    builder: (dialog) {
-      final labels = dialog.l10n;
-      final current = release;
-      final message = switch (issue) {
-        ReleaseIssue.consent => labels.appUpdateConsent,
-        ReleaseIssue.version => labels.appUpdateUnknownBuild,
-        ReleaseIssue.missing => labels.appUpdateMissing,
-        ReleaseIssue.limited => labels.appUpdateLimited,
-        ReleaseIssue.network => labels.appUpdateOffline,
-        ReleaseIssue.response => labels.appUpdateInvalid,
-        null => null,
-      };
-      return AlertDialog(
-        scrollable: true,
-        title: Text(
-          current == null
-              ? labels.checkForUpdates
-              : current.updateAvailable
-              ? labels.appUpdateAvailable(current.version)
-              : labels.appUpdateCurrent,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (message != null) Text(message),
-            if (current != null) ...[
-              Text(
-                labels.appUpdateVersions(AboutPage.appVersion, current.version),
-              ),
-              const SizedBox(height: Space.md),
-              SelectableText(
-                current.notes.isEmpty ? labels.appUpdateNoNotes : current.notes,
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: Text(labels.close),
-          ),
-          if (preferences != null && current != null) ...[
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, _ReleaseDecision.skip),
-              child: Text(labels.updaterSkip),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, _ReleaseDecision.later),
-              child: Text(labels.updaterLater),
-            ),
-          ],
-          FilledButton.tonal(
-            onPressed: () => Navigator.pop(dialog, _ReleaseDecision.open),
-            child: Text(labels.aboutReleases),
-          ),
-        ],
-      );
-    },
+    builder: (_) => _UpdateReview(
+      release: release,
+      issue: issue,
+      installed: installed,
+      installer: installer,
+      preferences: preferences,
+    ),
   );
   if (context.mounted && open == _ReleaseDecision.open) {
     await showProjectLink(context, ProjectLink.releases);

@@ -89,6 +89,34 @@ impl Library {
 }
 
 #[test]
+fn download_delay_defaults_to_two_seconds_and_preserves_legacy_choices() {
+    let library = Library::new();
+    let db = &library.db;
+    assert_eq!(downloads::delay(db), Ok(2_000));
+    for ms in [0, 499, 10_001] {
+        assert_eq!(
+            downloads::set_delay(db, 2_000, ms),
+            Err("downloads.invalid".into())
+        );
+    }
+    assert_eq!(downloads::set_delay(db, 2_000, 500), Ok(()));
+    assert_eq!(downloads::delay(db), Ok(500));
+    assert_eq!(downloads::set_delay(db, 500, 10_000), Ok(()));
+    assert_eq!(downloads::delay(db), Ok(10_000));
+    // Before this release users could explicitly choose a shorter delay.
+    Connection::open(db)
+        .expect("open the existing download database")
+        .execute("UPDATE download_pacing SET delay_ms=250", [])
+        .expect("seed the previous explicit delay");
+    assert_eq!(downloads::delay(db), Ok(250));
+    assert_eq!(
+        downloads::set_delay(db, 10_000, 500),
+        Err("downloads.stale".into())
+    );
+    assert_eq!(downloads::set_delay(db, 250, 500), Ok(()));
+}
+
+#[test]
 fn chapter_payload_rates_ignore_unmeasurable_attempts() {
     assert_eq!(payload_rate(2048, Duration::from_millis(500)), Some(4096));
     assert_eq!(payload_rate(0, Duration::from_secs(1)), None);

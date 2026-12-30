@@ -1,12 +1,22 @@
 # Omnira 1.0 release handoff
 
-**29 December 2026 · implementation and integration underway · release approval pending**
+**30 December 2026 · integration and verification underway · release approval pending**
 
-The [cleanup and performance pass](docs/engineering/productivity-roadmap.md#cleanup-and-performance) and initial source repairs are integrated. Keep the prior release snapshots intact. Preserve [device isolation](AGENTS.md) and private opt-in configuration. Never contact production Supabase. Keep app commits and installers local. Only the requested source repairs, catalog split, discovery and incremental publication were authorized for GitHub.
+The [current release work](docs/engineering/productivity-roadmap.md#current-release-work) takes priority over earlier entries below. Preserve the prior snapshots, [device isolation](AGENTS.md) and private opt-in configuration. Never contact production Supabase. Keep app commits, the unsigned iOS workflow and installers local. The approved source update uses the existing Omnira-sources workflow on GitHub.
 
-### Current integration and porting pause
+### Current integration
 
-Cloudstream, CineStream, extractor and Mihon porting is paused. Preserve the seven handoffs in the source checkout’s [MIGRATIONS.md](../nextreader-sources/MIGRATIONS.md). The separate iOS worktree on `fix/ios-unsigned-device` remains paused at `20fe0e83`. No iOS build was made.
+The iOS changes from `fix/ios-unsigned-device` through `c0c89059` are integrated locally. The device workflow requires a macOS build, user signing and physical iPhone evidence. No IPA has been produced. Windows MSI installation, upgrade, repair and removal still need an isolated Windows guest. Keep Android unsigned and test only the isolated probe.
+
+Focused Windows-backed web checks used disposable profiles and SDK 0.1.3 guests. Blender Open Movies played Sintel and Caminandes S1E3. Sintel retained playback through a 360p to 480p switch, displayed English captions and sought from the transcript. The book globe opened the specific episode in WebView2. Reload and Close worked. Recheck with the new build, including fallback and saved and unsaved history. This evidence covers only the tested provider.
+
+The web backup picker restored 11 IReader books from a 135.42 MiB gzip and eight LNReader books from a 134.03 MiB ZIP. Cancellation at 82% and 65% left no partial imports. After retry and server restart the original book, 19 restored books and 4,204 downloaded chapters remained. All 57 sampled chapters matched. Check schema 56 history conflicts separately.
+
+[Omnira-sources e191550d](https://github.com/IReaderorg/Omnira-sources/commit/e191550ded47b9373c229d5d7fd0a1f9a216f116) passed the [release workflow](https://github.com/IReaderorg/Omnira-sources/actions/runs/52703172562) with SDK 0.1.3. The [published catalog](https://github.com/IReaderorg/Omnira-sources/commit/c0f0fd0a128b2b4ca23b4ea25d59559041036282) retains all 1,761 IDs. Local [package verification](docs/engineering/source-compatibility.md#sdk-013) checked every published entry, including the 1,729 approved version corrections. Four discovery declarations failed installation review. Repair those separately before claiming installability.
+
+**Port inventory at source commit `f6f553d3`.** Keep [MIGRATIONS.md](../nextreader-sources/MIGRATIONS.md) as the shared reference. Of 521 Cloudstream registration sites, 218 map to existing packages, 295 have unresolved blockers and eight are disabled or auxiliary. CineStream maps 25 provider handlers and a separate subtitle adapter across 63 CSX v487 keys. Of 1,802 Mihon extension modules at `79b9d048`, 559 have no mapped guest and 450 additional language or edition mappings need review. These are code mappings. Verify actual reading, playback and fallback independently after the app and source release checks.
+
+### Earlier integration through 29 December
 
 [SDK 0.1.2](https://crates.io/crates/omnira_source_sdk/0.1.2) is published from `47c7b064`. Source commit `6fbd4fc4` pins it across the workspace and standalone locks. All 367 locked graphs and the two reference guest comparisons passed. See the [source release evidence](docs/engineering/source-compatibility.md#sdk-012) for the repairs, catalog counts, version caveat and follow-up. Reconciled private source changes must stay local.
 

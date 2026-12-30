@@ -186,6 +186,7 @@ class ReadingPreferences extends ChangeNotifier {
     autoTranslateNext = parent.autoTranslateNext;
     bilingualLayout = parent.bilingualLayout;
     _imageReadingMode = parent.imageReadingDefault;
+    _videoLandscape = parent.videoLandscape;
     _captionDefaults = parent._captionDefaults;
     _captionLanguage = parent.captionLanguage;
     showHistoryTab = parent.showHistoryTab;
@@ -310,8 +311,13 @@ class ReadingPreferences extends ChangeNotifier {
   static const _noticesKey = 'appUpdateNotices.v1';
   static const _nextCheckKey = 'appUpdateNextCheck.v1';
   static const _skipKey = 'appUpdateSkip.v1';
-  late bool appUpdater = _store?.get(_updaterKey) == true;
-  late bool appUpdateNotices = _store?.get(_noticesKey) != false;
+  bool _updateEnabled(String key) {
+    final saved = _store?.get(key);
+    return saved == null || saved == true;
+  }
+
+  late bool appUpdater = _updateEnabled(_updaterKey);
+  late bool appUpdateNotices = _updateEnabled(_noticesKey);
   late Object? _nextCheck = _store?.get(_nextCheckKey);
   late Object? _skippedRelease = _store?.get(_skipKey);
   bool savingAppUpdater = false;
@@ -572,6 +578,34 @@ class ReadingPreferences extends ChangeNotifier {
   double get verticalMargin =>
       readerOptions.verticalMargin?.toDouble() ??
       (size * .8).roundToDouble().clamp(8, 24);
+
+  static const _videoLandscapeKey = 'videoLandscape.v1';
+  late bool _videoLandscape = _store?.get(_videoLandscapeKey) != false;
+  bool get videoLandscape => _videoLandscape;
+  bool _savingVideoLandscape = false;
+  bool get savingVideoLandscape => _savingVideoLandscape;
+
+  Future<void> saveVideoLandscape(bool value) async {
+    if (incognito || _savingVideoLandscape) {
+      throw StateError('Cannot change the video orientation right now.');
+    }
+    final previous = _videoLandscape;
+    if (value == previous) return;
+    _savingVideoLandscape = true;
+    _videoLandscape = value;
+    notifyListeners();
+    try {
+      if (await _store?.setBool(_videoLandscapeKey, value) == false) {
+        throw StateError('Could not save video orientation.');
+      }
+    } catch (_) {
+      _videoLandscape = previous;
+      rethrow;
+    } finally {
+      _savingVideoLandscape = false;
+      if (hasListeners) notifyListeners();
+    }
+  }
 
   // Keep the two caption choices together. Tracks and media identity are
   // deliberately session-only, including when a style becomes the default.

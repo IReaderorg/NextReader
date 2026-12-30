@@ -105,6 +105,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   SourceIssue? _issue;
   IllustratedProgress? _progress;
   IllustratedPosition? _restoring;
+  Map<String, IllustratedPosition>? _previewPages;
   List<bool>? _marks;
   Timer? _checkpoint;
   final _loaded = <int>{};
@@ -195,6 +196,13 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       _session = security?.coverSession;
       final visit = widget.selected?.visit;
       visit?.bind(_owner.source, _owner.book.url, security, _private);
+      if (_private == false &&
+          security != null &&
+          !_owner.source.adult &&
+          _owner.bookId == null &&
+          widget.controls == null) {
+        _previewPages = visit == null ? {} : (visit._previewPages ??= {});
+      }
       _chrome = visit?.chrome ?? true;
       if (!_authorized) {
         _expire();
@@ -236,6 +244,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     _progress = null;
     _marks = null;
     _restoring = null;
+    _previewPages?.clear();
+    _previewPages = null;
     _loaded.clear();
     _cancelRequest();
     _owner.close(_plan);
@@ -374,6 +384,12 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final renewing = old != null;
     if (_cancelLookup != null || !_canLookup(_revision)) return;
     final revision = renewing ? _revision : ++_revision;
+    if (!renewing) {
+      // A chapter switch mounts this child before the outgoing one disposes.
+      // Let it publish its final checkpoint before reading the work revision.
+      await Future<void>.value();
+      if (!_canLookup(revision)) return;
+    }
     final prior = visit.checkpoint;
     if (prior != null) {
       await prior;
@@ -399,6 +415,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         _owner.source,
         _owner.book.url,
         selected.chapter,
+        bookTitle: _owner.book.title,
         link: selected.link,
         approvedOrigins: online ? origins : const [],
         adultConsent:
@@ -437,7 +454,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
           ? _location(old)
           : saved?.chapterKey == plan.chapter.key
           ? saved
-          : progress?.bookmark(plan.chapter.key);
+          : progress == null || progress.visitOnly
+          ? (_previewPages?[plan.chapter.key])
+          : progress.bookmark(plan.chapter.key);
       final movedDuringRefresh = renewing && _dirty;
       if (old != null) {
         _retire();
@@ -568,6 +587,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
           selection.source,
           selection.book.url,
           bookId: selection.bookId,
+          bookTitle: selection.book.title,
         );
       } catch (_) {}
       if (!_canLookup(revision)) {
@@ -642,7 +662,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   void _updateBookmark(IllustratedPlan plan) {
-    if (_progress?.writable == true && plan == _plan) {
+    if (_progress?.writable == true &&
+        _progress?.visitOnly == false &&
+        plan == _plan) {
       _bookmarkReady.value = _loaded.contains(_location(plan).page);
     }
   }
@@ -745,6 +767,24 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     // movement into the new plan instead of invalidating its revision.
     if (!_renewing || leavingReader) _flush(leaving: true);
     _dirty = false;
+    final preview = _previewPages;
+    if (preview != null &&
+        (_progress == null || _progress!.visitOnly) &&
+        plan != null &&
+        !_positionMoved &&
+        _authorized) {
+      final anchor = _location(plan);
+      if (anchor.chapterKey.isNotEmpty &&
+          anchor.pageKey.isNotEmpty &&
+          _loaded.contains(anchor.page)) {
+        preview[anchor.chapterKey] = anchor;
+        // A refreshed index can replace keys during the same visit.
+        if (preview.length >
+            (widget.selected?.chapters?.length ?? _catalog.length)) {
+          preview.remove(preview.keys.first);
+        }
+      }
+    }
     _loaded.clear();
     _bookmarkReady.value = false;
     _storyStorage = null;
@@ -869,6 +909,13 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   void _activate(IllustratedPlan plan) {
+    // Consume a temporary return point only after a successful lookup.
+    // A newly saved work has its own authoritative checkpoints.
+    if (_progress == null || _progress!.visitOnly) {
+      _previewPages?.remove(plan.chapter.key);
+    } else {
+      _previewPages?.clear();
+    }
     if (plan.pages.any(
       (page) => page.beforeText.isNotEmpty || page.afterText.isNotEmpty,
     )) {
@@ -923,18 +970,20 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final plan = _plan;
     final progress = _progress;
     if (plan == null ||
-        progress == null ||
+        (progress == null && _previewPages == null) ||
         !_currentPage(chapter, page, revision)) {
       return;
     }
     final changed = ready ? _loaded.add(page) : _loaded.remove(page);
-    if (!changed || _location(plan).page != page) return;
+    if (!changed || progress == null || _location(plan).page != page) return;
     _updateBookmark(plan);
     if (!ready) {
       _checkpoint?.cancel();
       _checkpoint = null;
     } else if (!_positionMoved &&
-        (_dirty || progress.resume?.chapterKey != plan.chapter.key)) {
+        (_dirty ||
+            progress.firstVisitFrame ||
+            progress.resume?.chapterKey != plan.chapter.key)) {
       _schedule();
     }
   }
@@ -1116,7 +1165,10 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final saved = _bookmark(index);
     final plan = _plan;
     if (index != _chapter || plan == null && !_loading) {
-      unawaited(_open(index, saved: saved));
+      final resume = _progress == null || _progress!.visitOnly
+          ? (_previewPages?[_catalog[index].key])
+          : saved;
+      unawaited(_open(index, saved: resume));
     } else if (saved != null && plan != null) {
       final previous = _position;
       _positionMoved = false;
@@ -1147,6 +1199,49 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final revision = _revision;
     final copy = plan?.download;
     final selected = widget.selected;
+    final link = selected?.link;
+    // A dedicated illustrated index only identifies a chapter by opaque key.
+    // Its approved work page is the only website available in that case.
+    final site =
+        !loading && _chrome && _authorized && _private != true && !_renewing
+        ? readerPageSite(
+            context,
+            registry: _owner.registry,
+            source: _owner.source,
+            page: selected?.chapter.url ?? _owner.book.url,
+            openLinked: link == null || selected == null
+                ? null
+                : () async {
+                    if (!_canLookup(revision) ||
+                        _drawer ||
+                        _renewing ||
+                        !identical(widget.selected, selected)) {
+                      return;
+                    }
+                    final downloads = DownloadScope.maybeOf(context);
+                    if (downloads == null ||
+                        !identical(downloads.registry, _owner.registry)) {
+                      return;
+                    }
+                    await showBookWebPage(
+                      context,
+                      title: selected.chapter.title,
+                      target: (
+                        bookId: link.bookId,
+                        revision: link.revision,
+                        sourceId: _owner.source.id,
+                        bookUrl: _owner.book.url,
+                      ),
+                      chapter: (index: link.ordinal, url: selected.chapter.url),
+                      stillCurrent: () =>
+                          _authorized &&
+                          revision == _revision &&
+                          identical(widget.selected, selected),
+                      onCommitted: () => downloads.forget(link.bookId),
+                    );
+                  },
+          )
+        : null;
     final VoidCallback? download =
         selected?.onDownload ??
         (selected?.link != null &&
@@ -1170,6 +1265,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       appBar: !loading && _chrome
           ? AppBar(
               leading: const BackButton(),
+              leadingWidth: site == null ? null : Space.target,
+              titleSpacing: site == null ? null : Space.xs,
+              actionsPadding: site == null ? null : EdgeInsets.zero,
               title: _cachedOnly && pictures != null
                   ? Tooltip(
                       message: s.imageReaderCachePartial,
@@ -1179,13 +1277,21 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                             Icons.offline_bolt_outlined,
                             semanticLabel: s.imageReaderCachedPages,
                           ),
-                          const SizedBox(width: Space.sm),
-                          Expanded(child: heading),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                start: Space.sm,
+                              ),
+                              child: heading,
+                            ),
+                          ),
                         ],
                       ),
                     )
                   : heading,
               actions: [
+                if (site != null)
+                  SizedBox.square(dimension: Space.target, child: site),
                 if (pictures != null && _storyStorage != null)
                   IconButton.filledTonal(
                     tooltip: _readingStory
@@ -1241,7 +1347,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                       current: () => _active && plan == _plan,
                     ),
                   ),
-                if (pictures != null && _progress?.writable == true)
+                if (pictures != null &&
+                    _progress?.writable == true &&
+                    _progress?.visitOnly == false)
                   ValueListenableBuilder<bool>(
                     valueListenable: _bookmarkReady,
                     builder: (context, ready, _) => IconButton(

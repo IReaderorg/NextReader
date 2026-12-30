@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omnira/l10n/app_strings.dart';
 
 import '../../downloads/download_services.dart';
+import '../../downloads/domain/linked_library.dart' show LinkedSelection;
 import '../../plugins/plugin_scope.dart';
 import '../../plugins/presentation/plugins_page.dart'
     show readerImageTool, readerTextTool;
@@ -26,6 +27,7 @@ import '../../preferences/presentation/reader_controls.dart'
 import '../../../platform/validated_wifi.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/presentation/source_report_sheet.dart';
+import '../../sources/presentation/source_site.dart' show SourceSiteButton;
 import '../../sources/presentation/book_web_page.dart';
 import '../../sources/presentation/shared.dart' show SourceIssueLabel;
 import 'notebook/anchors.dart' show validRange;
@@ -62,9 +64,20 @@ import '../../library/presentation/reviews_sheet.dart';
 import '../../../settings.dart';
 
 part 'bilingual_body.dart';
+part 'catalog_reader.dart';
 part 'chapter_opening.dart';
 part 'reader_preload.dart';
 part 'direct_chapter.dart';
+
+// Explicit chapter shortcuts skip page turns. Each reader still owns its
+// chapter lookup, including the URL check for an unsaved chapter.
+Map<SingleActivator, VoidCallback> _chapterShortcuts(ValueChanged<bool> step) =>
+    {
+      const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true): () =>
+          step(false),
+      const SingleActivator(LogicalKeyboardKey.arrowRight, control: true): () =>
+          step(true),
+    };
 
 // Only availability changed. Keep the caller's reviewed marks and timestamps.
 ChapterInfo _storedHeading(ChapterInfo row) => (
@@ -1338,7 +1351,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _readerAction(String choice) async {
+  Future<void> _readerAction(String choice, {LinkedSelection? site}) async {
     final raw = original;
     if (raw == null) return;
     switch (choice) {
@@ -1349,6 +1362,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         final id = widget.book.sourceId;
         if (id == null || _security?.sealed == true) return;
         final registry = DownloadScope.of(context).registry;
+        final shown = registry.find(id);
         final revision = generation;
         final session = _security?.coverSession;
         try {
@@ -1362,7 +1376,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             return;
           }
           final item = registry.find(id);
-          if (item == null || !item.enabled) {
+          if (item == null ||
+              !item.enabled ||
+              (shown != null && !identical(shown, item))) {
             notify(context, context.l10n.catalogChanged);
             return;
           }
@@ -1373,8 +1389,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           final owner = DownloadScope.of(context);
           final bookId = widget.book.id;
           if (owner.library != widget.library) return;
+          final currentChapter = index;
           final link = (await owner.library.refreshTargets([bookId]))
               .firstOrNull;
+          final mapping = await owner.chapterLinks(bookId, [currentChapter]);
+          final chapter = mapping?.byIndex[currentChapter];
           if (!mounted ||
               closing ||
               revision != generation ||
@@ -1386,13 +1405,28 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           if (link == null ||
               link.bookId != bookId ||
               link.sourceId != id ||
+              index != currentChapter ||
+              mapping?.sourceId != id ||
+              mapping?.revision != link.revision ||
+              chapter == null ||
+              site?.revision != link.revision ||
+              site?.byIndex[currentChapter]?.url != chapter.url ||
+              !SourceSiteButton.hasPublicLocation(chapter.url) ||
               !identical(registry.find(id), item)) {
             notify(context, context.l10n.catalogChanged);
             return;
           }
-          final saved = await showBookWebPage(
+          await showBookWebPage(
             context,
-            title: widget.book.title,
+            title: chapter.title,
+            chapter: (index: currentChapter, url: chapter.url),
+            stillCurrent: () =>
+                mounted &&
+                !closing &&
+                revision == generation &&
+                index == currentChapter &&
+                !widget.settings.incognito &&
+                identical(registry.find(id), item),
             target: (
               bookId: bookId,
               revision: link.revision,
@@ -1401,15 +1435,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
             onCommitted: () => owner.forget(bookId),
           );
-          if (saved &&
-              mounted &&
-              !closing &&
-              revision == generation &&
-              ModalRoute.isCurrentOf(context) == true) {
-            notify(context, context.l10n.bookWebUpdated);
-            // Return to the book before navigating with a changed chapter map.
-            await _leave();
-          }
         } catch (_) {
           if (mounted && _security?.sealed != true && revision == generation) {
             notify(context, context.l10n.sourceHubLoadFailed);
@@ -2235,6 +2260,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool? _rowBookmarkSupport;
   bool _refreshBookmarks = false;
   bool _catalogChanged = false;
+  bool _openingSite = false;
+  ({Object key, Future<LinkedSelection?> read})? _siteMapping;
   double fraction = 0;
   // A requested chapter may fail or be superseded before it can be shown.
   // Keep the last open chapter's location until another one actually opens.
@@ -3062,30 +3089,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unawaited(_pager.currentState?.step(forward));
       return;
     }
-    if (scroll.positions.length != 1 || !scroll.position.hasContentDimensions) {
-      return;
-    }
-    final pos = scroll.position;
-    final target = (pos.pixels + pos.viewportDimension * (forward ? .85 : -.85))
-        .clamp(0.0, pos.maxScrollExtent);
-    if ((pos.pixels - target).abs() < .5) {
-      if (forward && _infinite) {
-        unawaited(_stream.currentState?.advance());
-      } else {
-        _boundary(action);
-      }
-    } else if (widget.settings.readerOptions.animate &&
-        !MediaQuery.disableAnimationsOf(context)) {
-      unawaited(
-        scroll.animateTo(
-          target,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-        ),
-      );
-    } else {
-      scroll.jumpTo(target);
-    }
+    scroll.movePage(
+      context,
+      forward: forward,
+      animate: widget.settings.readerOptions.animate,
+      onBoundary: () {
+        if (forward && _infinite) {
+          unawaited(_stream.currentState?.advance());
+        } else {
+          _boundary(action);
+        }
+      },
+    );
   }
 
   ({Object id, bool forward})? _chapterStep;
@@ -3574,18 +3589,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       _horizontal(false),
                   const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
                       _horizontal(true),
-                  const SingleActivator(
-                    LogicalKeyboardKey.arrowLeft,
-                    control: true,
-                  ): () {
-                    if (_acceptsInput) unawaited(_stepChapter(false));
-                  },
-                  const SingleActivator(
-                    LogicalKeyboardKey.arrowRight,
-                    control: true,
-                  ): () {
-                    if (_acceptsInput) unawaited(_stepChapter(true));
-                  },
+                  ..._chapterShortcuts(
+                    (forward) => unawaited(_stepChapter(forward)),
+                  ),
                 },
               },
         child: Focus(
@@ -3732,28 +3738,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Widget _findLayout(Widget body) => Column(
     children: [
       if (_find case final search?)
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight:
-                (MediaQuery.sizeOf(context).height -
-                        MediaQuery.viewInsetsOf(context).bottom)
-                    .clamp(0.0, double.infinity)
-                    .toDouble() *
-                .65,
-          ),
-          child: SingleChildScrollView(
-            primary: false,
-            child: ChapterFindBar(
-              search: search,
-              field: _findField,
-              hint: search.prepared
-                  ? context.l10n.readerFindCleaned
-                  : search.temporary
-                  ? context.l10n.readingFlowFindSaved
-                  : null,
-              onClose: _closeFind,
-            ),
-          ),
+        _findPanel(
+          context,
+          search: search,
+          field: _findField,
+          hint: search.prepared
+              ? context.l10n.readerFindCleaned
+              : search.temporary
+              ? context.l10n.readingFlowFindSaved
+              : null,
+          onClose: _closeFind,
         ),
       Expanded(
         child: NotificationListener<UserScrollNotification>(
@@ -3815,6 +3809,60 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Widget _topBar(Chapter? part) {
+    final downloads = DownloadScope.maybeOf(context);
+    final book = widget.book;
+    final id = book.sourceId;
+    final entry = id == null ? null : downloads?.registry.find(id);
+    if (part == null ||
+        id == null ||
+        downloads == null ||
+        !identical(downloads.library, widget.library) ||
+        entry?.enabled == false ||
+        entry?.source.extractorOnly == true ||
+        _catalogChanged ||
+        widget.settings.incognito ||
+        _security?.sealed == true) {
+      _siteMapping = null;
+      return _chapterBar(part);
+    }
+    // Offline text has no URL. Resolve just the visible chapter locally,
+    // once per turn, and recheck the reviewed mapping on a deliberate tap.
+    final key = (
+      downloads,
+      book.id,
+      id,
+      index,
+      generation,
+      entry,
+      _security?.coverSession,
+    );
+    var mapping = _siteMapping;
+    if (mapping == null || mapping.key != key) {
+      mapping = _siteMapping = (
+        key: key,
+        read: downloads.chapterLinks(book.id, [index]),
+      );
+    }
+    return FutureBuilder<LinkedSelection?>(
+      key: ObjectKey(mapping.read),
+      future: mapping.read,
+      builder: (_, state) {
+        final site = state.data;
+        final url = site?.byIndex[index]?.url;
+        return _chapterBar(
+          part,
+          site:
+              site?.sourceId == id &&
+                  url != null &&
+                  SourceSiteButton.hasPublicLocation(url)
+              ? site
+              : null,
+        );
+      },
+    );
+  }
+
+  Widget _chapterBar(Chapter? part, {LinkedSelection? site}) {
     final canChoose =
         part != null &&
         !_viewingImages &&
@@ -3826,6 +3874,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final shown = _marked(target);
     final book = widget.book;
     final rows = widget.chapters;
+    bool sameChapter() =>
+        current() &&
+        identical(widget.book, book) &&
+        identical(widget.chapters, rows);
+    final downloads = DownloadScope.maybeOf(context);
+    final id = book.sourceId;
+    final entry = id == null ? null : downloads?.registry.find(id);
     return ReaderTopBar(
       key: ValueKey((
         generation,
@@ -3844,6 +3899,31 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       },
       onFind: _canFind ? _startFind : null,
+      siteAction: site != null && id != null && downloads != null
+          ? IconButton(
+              tooltip: context.l10n.bookWebsite,
+              icon: const Icon(Icons.public_rounded),
+              onPressed: () async {
+                if (!sameChapter() ||
+                    !_acceptsInput ||
+                    _checkingTurn ||
+                    _openingSite ||
+                    _catalogChanged ||
+                    !identical(DownloadScope.maybeOf(context), downloads) ||
+                    entry != null &&
+                        !identical(downloads.registry.find(id), entry)) {
+                  return;
+                }
+                _openingSite = true;
+                _pauseReading();
+                try {
+                  await _readerAction('book_website', site: site);
+                } finally {
+                  _openingSite = false;
+                }
+              },
+            )
+          : null,
       counter: _viewingImages && part != null
           ? Text(
               part.title.isEmpty
@@ -3867,14 +3947,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       bookmarkBusy: marking,
       onBookmark: marking || part == null
           ? null
-          : () => _mark(
-              target,
-              shown,
-              () =>
-                  current() &&
-                  identical(widget.book, book) &&
-                  identical(widget.chapters, rows),
-            ),
+          : () => _mark(target, shown, sameChapter),
       onActions: part == null ? null : () => _showActions(part),
     );
   }
@@ -3973,10 +4046,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (widget.book.sourceId != null)
           (
             s.source,
-            [
-              ('book_website', Icons.public_rounded, s.bookWebsite),
-              ('source_report', Icons.flag_outlined, s.sourceReportTitle),
-            ],
+            [('source_report', Icons.flag_outlined, s.sourceReportTitle)],
           ),
       ],
     );
@@ -4785,12 +4855,63 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 }
 
+Widget _findPanel(
+  BuildContext context, {
+  required ChapterFind search,
+  required FocusNode field,
+  required VoidCallback onClose,
+  String? hint,
+}) {
+  final available =
+      MediaQuery.sizeOf(context).height -
+      MediaQuery.viewInsetsOf(context).bottom;
+  return ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight: available.clamp(0.0, double.infinity) * .65,
+    ),
+    child: SingleChildScrollView(
+      primary: false,
+      child: ChapterFindBar(
+        search: search,
+        field: field,
+        hint: hint,
+        onClose: onClose,
+      ),
+    ),
+  );
+}
+
 /// Resolve a saved fraction once the real continuous chapter height is known,
 /// before the viewport paints. Search hits and infinite sections own their
 /// own anchors. A rebuilt position keeps Flutter's existing scroll offset.
 class _ReaderScroll extends ScrollController {
   _ReaderScroll(this.initialFraction);
   final double Function() initialFraction;
+
+  void movePage(
+    BuildContext context, {
+    required bool forward,
+    required bool animate,
+    required VoidCallback onBoundary,
+  }) {
+    if (positions.length != 1 || !position.hasContentDimensions) return;
+    final target =
+        (position.pixels + position.viewportDimension * (forward ? .85 : -.85))
+            .clamp(0.0, position.maxScrollExtent);
+    if ((position.pixels - target).abs() < .5) {
+      onBoundary();
+    } else if (animate && !MediaQuery.disableAnimationsOf(context)) {
+      unawaited(
+        animateTo(
+          target,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    } else {
+      jumpTo(target);
+    }
+  }
 
   @override
   ScrollPosition createScrollPosition(

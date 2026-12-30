@@ -82,7 +82,9 @@ The original IReader keys remain available for duplicate checks. [Portable backu
 
 ## Limits and tests
 
-Read at most `MAX_FILE_BYTES + 1` bytes from a selected file and reject input above 128 MiB. The decoder limits expanded payload data to 96 MiB, books to 10,000, chapters and histories to 100,000 each, and chapter text to 8 MiB. ZIP members stay in memory and never become filesystem paths.
+File imports accept up to 2 GiB. The decoder limits expanded content to 4 GiB, retained metadata to 96 MiB, books to 10,000, chapters and histories to 100,000 each, and chapter text to 8 MiB. It stages large chapter bodies and nested archives in private temporary files. ZIP member names never become filesystem paths. The in-memory decoder for callers requesting all strings keeps its earlier 128 MiB input and 96 MiB expansion limits.
+
+Leave space for the selected file, temporary data and the database transaction. Cancel during copying, review or import to abandon an unfinished restore. If storage fills up, free space and choose the original file again for a fresh review. The final SQLite commit cannot be cancelled.
 
 Run `cargo test --locked --offline --test legacy --jobs 2` from `engine/` after dependency setup. Fixtures are synthetic protobuf records assembled independently from field numbers. They exercise stable metadata, old string pages, double-gzip metadata with history, and zipped text content. No personal backups are included.
 

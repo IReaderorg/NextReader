@@ -79,6 +79,17 @@ class QueueProbe implements DownloadStore {
   }
 }
 
+class PendingQueueProbe extends QueueProbe implements PendingDownloadIndex {
+  final reads = <int>[];
+  Future<Set<int>> Function() lookup = () async => {};
+
+  @override
+  Future<Set<int>> pendingChapters(int bookId) {
+    reads.add(bookId);
+    return lookup();
+  }
+}
+
 class ReviewedQueueProbe extends QueueProbe
     implements ReviewedChapterDownloads {
   final reviewed = <List<ReviewedUpdate>>[];

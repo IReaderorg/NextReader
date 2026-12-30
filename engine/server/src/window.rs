@@ -89,6 +89,7 @@ mod imp {
         Challenge(ChallengeJob),
         Visit(site::Job),
         SiteAction { id: u64, action: site::Action },
+        SiteCapture { id: u64, revision: u64, raw: String },
         Status { id: u64, revision: u64, raw: String },
         Captured { id: u64, revision: u64, raw: String },
     }
@@ -96,7 +97,6 @@ mod imp {
     pub(super) struct ChallengeJob {
         id: u64,
         request: ChallengeRequest,
-        labels: Option<SiteLabels>,
         cancelled: Arc<AtomicBool>,
         respond: Sender<Result<Option<SolvedChallenge>, String>>,
         deadline: Instant,
@@ -122,27 +122,14 @@ mod imp {
             request: &ChallengeRequest,
             cancelled: Arc<AtomicBool>,
         ) -> Result<Option<SolvedChallenge>, String> {
-            self.solve_scoped_labeled(request.clone(), cancelled, None)
-        }
-
-        fn solve_scoped_labeled(
-            &self,
-            request: ChallengeRequest,
-            cancelled: Arc<AtomicBool>,
-            labels: Option<SiteLabels>,
-        ) -> Result<Option<SolvedChallenge>, String> {
             if cancelled.load(Ordering::Acquire) {
                 return Ok(None);
-            }
-            if labels.as_ref().is_some_and(|copy| !copy.valid()) {
-                return Err("source.invalid".into());
             }
             let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
             let (respond, receiver) = mpsc::channel();
             let job = ChallengeJob {
                 id,
-                request,
-                labels,
+                request: request.clone(),
                 cancelled,
                 respond,
                 deadline: Instant::now() + CHALLENGE_TIMEOUT,
@@ -159,6 +146,20 @@ mod imp {
                     Err("the verification window could not be opened".into())
                 }
             }
+        }
+
+        fn solve_scoped_labeled(
+            &self,
+            request: ChallengeRequest,
+            cancelled: Arc<AtomicBool>,
+            labels: Option<SiteLabels>,
+        ) -> Result<Option<SolvedChallenge>, String> {
+            SiteRequest::fetch(
+                self,
+                request,
+                cancelled,
+                labels.unwrap_or_else(site::fallback_labels),
+            )
         }
     }
 
@@ -362,8 +363,16 @@ mod imp {
                         visit = site::Surface::start(job, target, &proxy);
                     }
                 }
+                Event::UserEvent(UserEvent::SiteCapture { id, revision, raw }) => {
+                    if let Some(result) =
+                        visit.as_ref().and_then(|v| v.captured(id, revision, &raw))
+                        && let Some(window) = visit.take()
+                    {
+                        window.finish(result);
+                    }
+                }
                 Event::UserEvent(UserEvent::SiteAction { id, action }) => {
-                    if let Some(result) = visit.as_ref().and_then(|v| v.action(id, action))
+                    if let Some(result) = visit.as_ref().and_then(|v| v.action(id, action, &proxy))
                         && let Some(window) = visit.take()
                     {
                         window.finish(result);
@@ -527,14 +536,7 @@ mod imp {
                 let _ = job.respond.send(Ok(None));
                 continue;
             }
-            match site::Browser::build(
-                target,
-                proxy,
-                job.id,
-                &job.request.url,
-                job.labels.as_ref(),
-                None,
-            ) {
+            match site::Browser::build(target, proxy, job.id, &job.request.url, None) {
                 Ok(browser) => return Some(ActiveChallenge::new(job, browser)),
                 Err(()) => {
                     let _ = job.respond.send(Err("source.unsupported".into()));

@@ -51,7 +51,10 @@ class _Reader implements SubtitleReader {
   int picks = 0;
   Completer<List<SubtitleCue>>? pending;
   bool providers = false;
+  SubtitleOptions? refreshed;
+  Completer<SubtitleOptions>? searching;
   int searches = 0;
+  int cancelled = 0;
   final loaded = <String>[];
   static const _provider = (
     provider: true,
@@ -91,6 +94,10 @@ class _Reader implements SubtitleReader {
   @override
   AttachmentRequest<SubtitleOptions> alternatives(String ticket) {
     if (!providers) fail('Unexpected provider search');
+    final update = refreshed;
+    if (searches > 0 && update != null) {
+      return (result: Future.value(update), cancel: () async {});
+    }
     return (
       result: Future.value((
         tracks: <SubtitleOption>[_provider, if (searches > 0) ..._matches],
@@ -110,8 +117,12 @@ class _Reader implements SubtitleReader {
     expect(provider, _provider);
     searches++;
     return (
-      result: Future.value((tracks: _matches, truncated: false)),
-      cancel: () async {},
+      result:
+          searching?.future ??
+          Future.value((tracks: _matches, truncated: false)),
+      cancel: () async {
+        cancelled++;
+      },
     );
   }
 
@@ -161,7 +172,11 @@ class _Session {
     },
   );
 
-  Future<AppStrings> show(WidgetTester tester, {DateTime? expiry}) async {
+  Future<AppStrings> show(
+    WidgetTester tester, {
+    DateTime? expiry,
+    List<String> languages = const ['French', _track],
+  }) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.binding.setSurfaceSize(const Size(320, 1100));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -180,7 +195,7 @@ class _Session {
             controls: controls,
             lease: lease,
             showAlternatives: reader.providers,
-            languages: const ['French', _track],
+            languages: languages,
             transcript: const [],
             sourceExpiresAt: expiry,
             reviewRedirect: (owner, current) async =>
@@ -220,6 +235,66 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('Details selects the exact track only on its own rendition', (
+    tester,
+  ) async {
+    final session = _Session();
+    final s = await session.show(tester);
+    session.reader.result = _remote;
+    Future<void> choose(int index) => session.controls.autoSelect(
+      preferred: '',
+      initialTrack: index,
+      strings: s,
+      lease: session.lease,
+      languages: const ['en', 'en'],
+      current: () => true,
+    );
+    await choose(-1);
+    await choose(2);
+    expect(session.reader.attempts, isEmpty);
+    await choose(1);
+    await tester.pumpAndSettle();
+    expect(session.reader.attempts, [1]);
+    expect(session.controls.visible, isTrue);
+    expect(session.reader.searches, 0);
+  });
+
+  testWidgets('the numbered slot from Details stays selectable in the player', (
+    tester,
+  ) async {
+    final session = _Session();
+    session.reader.result = _remote;
+    final s = await session.show(tester, languages: const ['es', '', 'es']);
+    final third = s.offlineTrackLabel(s.formatNumber(3), 'es');
+    await _tap(tester, third);
+    expect(session.reader.attempts, [2]);
+    expect(find.text(s.videoSubtitleList(third)), findsOneWidget);
+    expect(session.controls.cues, _remote);
+  });
+
+  testWidgets('automatic captions wait for one unambiguous language', (
+    tester,
+  ) async {
+    final session = _Session();
+    final s = await session.show(tester);
+    session.reader.result = _remote;
+    for (final labels in const [
+      ['en', 'en'],
+      ['en-US', 'en-GB'],
+      ['eng', 'en (commentary)'],
+    ]) {
+      await session.controls.autoSelect(
+        preferred: 'en',
+        strings: s,
+        lease: session.lease,
+        languages: labels,
+        current: () => true,
+      );
+      expect(session.reader.attempts, isEmpty, reason: labels.join(', '));
+    }
+    expect(session.reader.searches, 0);
+  });
+
   testWidgets('media language codes and regional variants match the picker', (
     tester,
   ) async {
@@ -278,6 +353,263 @@ void main() {
       expect(session.view.installed, [_remote]);
     },
   );
+
+  testWidgets('the selected service stays usable when its results overflow', (
+    tester,
+  ) async {
+    final session = _Session();
+    session.reader
+      ..providers = true
+      ..refreshed = (
+        tracks: <SubtitleOption>[
+          _Reader._provider,
+          for (var i = 1; i < 128; i++)
+            (
+              provider: false,
+              id: 'old-$i',
+              title: 'Earlier result $i',
+              language: 'es',
+              extractor: null,
+              origins: _Reader._provider.origins,
+            ),
+        ],
+        truncated: true,
+      );
+    final s = await session.show(tester);
+    await _tap(tester, s.videoCaptionFile);
+    await _tap(tester, s.videoOtherCaptions);
+    await _tap(tester, s.videoSearchProvider('subs.example.test'));
+    await _tap(tester, s.search);
+    expect(session.reader.loaded, isEmpty);
+    expect(session.controls.cues, _local);
+    expect(find.text('Earlier result 1'), findsNothing);
+    await tester.tap(find.text('es').first);
+    await tester.pumpAndSettle();
+    expect(session.reader.loaded, ['track-es']);
+    expect(session.controls.cues, _remote);
+    await _tap(tester, s.videoOtherCaptions);
+    expect(find.text(s.attachmentTruncated), findsOneWidget);
+    expect(find.text('Earlier result 1'), findsOneWidget);
+    expect(
+      find.text(s.videoSearchProvider('subs.example.test')),
+      findsOneWidget,
+    );
+    expect(session.reader.searches, 1);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Off supersedes a pending preferred language search', (
+    tester,
+  ) async {
+    final session = _Session();
+    final search = Completer<SubtitleOptions>();
+    session.reader
+      ..providers = true
+      ..searching = search;
+    final s = await session.show(tester);
+    await _tap(tester, s.videoOtherCaptions);
+    await _tap(tester, s.videoSearchProvider('subs.example.test'));
+    await tester.tap(find.widgetWithText(FilledButton, s.search));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(session.reader.searches, 1);
+    await tester.tap(find.text(s.off));
+    await tester.pump();
+    search.complete((tracks: session.reader._matches, truncated: false));
+    await tester.pumpAndSettle();
+    expect(session.reader.loaded, isEmpty);
+    expect(session.view.installed, isEmpty);
+    expect(session.controls.visible, isFalse);
+    expect(find.text(s.videoOtherCaptions), findsOneWidget);
+  });
+
+  testWidgets('disposing the picker cancels a pending service search', (
+    tester,
+  ) async {
+    final session = _Session();
+    final search = Completer<SubtitleOptions>();
+    session.reader
+      ..providers = true
+      ..searching = search;
+    final s = await session.show(tester);
+    await _tap(tester, s.videoOtherCaptions);
+    await _tap(tester, s.videoSearchProvider('subs.example.test'));
+    await tester.tap(find.widgetWithText(FilledButton, s.search));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(session.reader.searches, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(session.reader.cancelled, 1);
+    search.complete((tracks: session.reader._matches, truncated: false));
+    await tester.pumpAndSettle();
+    expect(session.reader.loaded, isEmpty);
+    expect(session.view.installed, isEmpty);
+  });
+
+  testWidgets('an approved server change keeps independent cues and timing', (
+    tester,
+  ) async {
+    final session = _Session();
+    session.reader.providers = true;
+    final s = await session.show(tester);
+    await _tap(tester, s.videoOtherCaptions);
+    await _tap(tester, s.videoSearchProvider('subs.example.test'));
+    await _tap(tester, s.search);
+    expect(session.reader.loaded, ['track-en']);
+    expect(await session.controls.applyDelay(275), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    final backup = PlaybackLease('synthetic-backup', () async {});
+    session.controls.qualityChanged();
+    await session.controls.autoSelect(
+      preferred: 'en',
+      strings: s,
+      lease: backup,
+      languages: const ['en'],
+      current: () => !backup.closing,
+    );
+    await session.lease.close();
+    expect(session.reader.attempts, isEmpty);
+    expect(session.reader.searches, 1);
+    expect(session.view.installed, [_remote]);
+    expect(session.controls.visible, isTrue);
+    expect(session.controls.delay, 275);
+    await backup.close();
+  });
+
+  testWidgets('empty results explain the outcome and leave the file selected', (
+    tester,
+  ) async {
+    final session = _Session();
+    session.reader.providers = true;
+    session.reader._matches.clear();
+    final s = await session.show(tester);
+    await _tap(tester, s.videoCaptionFile);
+    await _tap(tester, s.videoOtherCaptions);
+    await _tap(tester, s.videoSearchProvider('subs.example.test'));
+    await _tap(tester, s.search);
+    expect(find.text(s.noResultsFound), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(session.reader.loaded, isEmpty);
+    expect(session.controls.cues, _local);
+    expect(session.controls.visible, isTrue);
+  });
+
+  testWidgets('a new destination needs a visible manual choice', (
+    tester,
+  ) async {
+    final session = _Session();
+    session.reader.providers = true;
+    session.reader._matches[1] = const (
+      provider: false,
+      id: 'hosted-en',
+      title: 'English SDH',
+      language: 'en',
+      extractor: null,
+      origins: [_mirror],
+    );
+    session.reader._matches.add(const (
+      provider: false,
+      id: 'hosted-uk',
+      title: 'English SDH',
+      language: 'en-GB',
+      extractor: null,
+      origins: [_mirror],
+    ));
+    final s = await session.show(tester);
+    await _tap(tester, s.videoOtherCaptions);
+    await _tap(tester, s.videoSearchProvider('subs.example.test'));
+    expect(find.textContaining(_mirror), findsNothing);
+    await _tap(tester, s.search);
+    expect(session.reader.loaded, isEmpty);
+    final label = s.offlineTrackLabel(s.formatNumber(2), 'English SDH');
+    final result = find.widgetWithText(ListTile, label);
+    expect(
+      find.text(s.offlineTrackLabel(s.formatNumber(3), 'English SDH')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: result, matching: find.textContaining(_mirror)),
+      findsOneWidget,
+    );
+    await tester.tap(result);
+    await tester.pumpAndSettle();
+    expect(session.reader.loaded, ['hosted-en']);
+    expect(session.controls.cues, _remote);
+    expect(find.text(s.videoSubtitleList(label)), findsOneWidget);
+  });
+
+  testWidgets('backgrounding retires the old service picker, not the track', (
+    tester,
+  ) async {
+    final session = _Session();
+    session.reader.providers = true;
+    final s = await session.show(tester);
+    await _tap(tester, s.videoCaptionFile);
+    await _tap(tester, s.videoOtherCaptions);
+    await _tap(tester, s.videoSearchProvider('subs.example.test'));
+    await _tap(tester, s.search);
+    expect(find.text('es'), findsWidgets);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(session.reader.searches, 1);
+    expect(session.reader.loaded, isEmpty);
+    expect(session.controls.cues, _local);
+    await _tap(tester, s.videoOtherCaptions);
+    await tester.tap(find.widgetWithText(ListTile, 'es'));
+    await tester.pumpAndSettle();
+    expect(session.reader.loaded, ['track-es']);
+    expect(session.controls.cues, _remote);
+  });
+
+  testWidgets('a refreshed service cannot inherit the previous approval', (
+    tester,
+  ) async {
+    final session = _Session();
+    session.reader
+      ..providers = true
+      ..refreshed = const (
+        tracks: <SubtitleOption>[
+          (
+            provider: true,
+            id: 'service',
+            title: 'changed.example.test',
+            language: null,
+            extractor: null,
+            origins: ['https://changed.example.test'],
+          ),
+        ],
+        truncated: false,
+      );
+    final s = await session.show(tester);
+    await _tap(tester, s.videoOtherCaptions);
+    await _tap(tester, s.videoSearchProvider('subs.example.test'));
+    await _tap(tester, s.search);
+    expect(session.reader.searches, 1);
+    expect(session.reader.loaded, isEmpty);
+    expect(session.view.installed, isEmpty);
+    expect(find.text(s.videoLoadTrackFailure), findsOneWidget);
+  });
+
+  testWidgets('expired source captions leave local selection available', (
+    tester,
+  ) async {
+    final session = _Session();
+    session.reader.providers = true;
+    final s = await session.show(
+      tester,
+      expiry: DateTime.fromMillisecondsSinceEpoch(0),
+    );
+    expect(find.text(s.videoOtherCaptions), findsNothing);
+    expect(find.text(s.videoExpired), findsOneWidget);
+    await _tap(tester, s.videoCaptionFile);
+    expect(session.controls.cues, _local);
+    expect(session.reader.loaded, isEmpty);
+    expect(session.reader.searches, 0);
+  });
 
   test('caption preference defaults to English, remembers Off and protects private mode', () async {
     SharedPreferences.setMockInitialValues({});

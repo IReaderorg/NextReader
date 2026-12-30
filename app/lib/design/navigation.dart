@@ -3,12 +3,103 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/semantics.dart' as semantics show CustomSemanticsAction;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/l10n/app_strings.dart';
 
 import 'theme.dart';
 import 'chapter_body.dart' show ReadingScope;
 import 'motion.dart' show activeMotion;
+
+/// Keep the status above every route, including the reader and modal sheets.
+/// The navigator stays in the same subtree when the mode changes.
+class IncognitoFrame extends StatelessWidget {
+  const IncognitoFrame({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = ReadingScope.maybeOf(context)?.incognito == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (active) const _IncognitoBanner(),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final media = MediaQuery.of(context);
+              return MediaQuery(
+                data: active
+                    ? media
+                          .removePadding(removeTop: true)
+                          .copyWith(size: bounds.biggest)
+                    : media,
+                child: child,
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _IncognitoBanner extends StatelessWidget {
+  const _IncognitoBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark =
+        ThemeData.estimateBrightnessForColor(colors.inverseSurface) ==
+        Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Semantics(
+        key: const Key('incognito-banner'),
+        container: true,
+        liveRegion: true,
+        child: Material(
+          color: colors.inverseSurface,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.lg,
+                vertical: Space.sm,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.visibility_off_outlined,
+                    size: 18,
+                    color: colors.onInverseSurface,
+                  ),
+                  const SizedBox(width: Space.sm),
+                  Flexible(
+                    child: Text(
+                      context.l10n.incognitoMode,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onInverseSurface,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Switch tabs immediately. Move the incoming surface only, keeping one
 /// active focus tree, one Back handler and one set of list subscriptions.

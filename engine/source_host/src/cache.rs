@@ -28,6 +28,10 @@ impl CachedHttpEntry {
     fn is_expired(&self, now_unix: u64) -> bool {
         now_unix.saturating_sub(self.stored_at_unix) >= self.ttl_secs
     }
+
+    fn usable(&self, now: u64) -> bool {
+        !self.is_expired(now) && full_page_response(&self.response)
+    }
 }
 
 /// Persistent per-source HTTP response cache (mirrors IReader's OkHttp/Ktor GET 200 cache).
@@ -57,6 +61,10 @@ pub struct HttpCache {
     // Exists for the current invocation only. Never persist redirect URLs.
     #[serde(skip)]
     pub(crate) verification_redirect: Option<rendered::VerificationRedirect>,
+    // Fingerprint only the interrupted host call. Untrusted guest error text
+    // must never create a browser request on its own.
+    #[serde(skip)]
+    pub(crate) browser_request: Option<String>,
     // A newly issued handoff must be durable before returning it to the UI.
     #[serde(skip)]
     pub(crate) issued_page: bool,
@@ -79,6 +87,7 @@ impl HttpCache {
         self.entries.clear();
         self.pending_pages.clear();
         self.verification_redirect = None;
+        self.browser_request = None;
         self.issued_page = false;
         self.continuations = Continuations::default();
     }
@@ -170,7 +179,7 @@ impl HttpCache {
             return Some(page);
         }
         if let Some(entry) = self.entries.get(&key) {
-            if !entry.is_expired(now) {
+            if entry.usable(now) {
                 return Some(entry.response.clone());
             }
             self.entries.remove(&key);
@@ -260,8 +269,20 @@ pub fn is_cacheable_request(req: &HostHttpRequest) -> bool {
         && req.allow_redirects
 }
 
+// A mislabelled range must not become a full catalog or rendered document.
+// Check old cache entries too, before a hit can suppress a fresh request.
+pub(crate) fn full_page_response(resp: &HostHttpResponse) -> bool {
+    resp.status == 200
+        && !resp
+            .headers
+            .keys()
+            .any(|k| k.eq_ignore_ascii_case("content-range"))
+}
+
 pub fn is_cacheable_response(resp: &HostHttpResponse) -> bool {
-    if resp.status != 200 || resp.body.trim().is_empty() || resp.body.len() > MAX_CACHED_ENTRY_BYTES
+    if !full_page_response(resp)
+        || resp.body.trim().is_empty()
+        || resp.body.len() > MAX_CACHED_ENTRY_BYTES
     {
         return false;
     }
@@ -392,6 +413,31 @@ mod tests {
         assert!(pages.get(&no_cookies).is_none());
         pages.put_request(&no_cookies, &ok_response(url, "separate mode"));
         assert_eq!(pages.get(&public).expect("public mode").body, "public");
+    }
+
+    #[test]
+    fn a_range_mislabeled_as_ok_is_never_a_complete_page_even_after_reopen() {
+        let url = "https://example.test/catalog";
+        let req = HostHttpRequest::get(url);
+        let mut cache = HttpCache::new();
+        let mut partial = ok_response(url, "first row");
+        partial
+            .headers
+            .insert("Content-Range".into(), "bytes 0-8/36".into());
+        cache.put_request(&req, &partial);
+        assert!(cache.get(&req).is_none());
+
+        // Simulate a response persisted before the range check was added.
+        cache.put_request(&req, &ok_response(url, "old"));
+        cache.entries.get_mut(url).expect("cached").response = partial;
+        let saved = serde_json::to_vec(&cache).expect("save");
+        let mut reopened: HttpCache = serde_json::from_slice(&saved).expect("reopen");
+        assert!(reopened.get_url(url).is_none());
+        reopened.put_request(&req, &ok_response(url, "complete catalog"));
+        assert_eq!(
+            reopened.get(&req).expect("fresh retry").body,
+            "complete catalog"
+        );
     }
 
     #[test]

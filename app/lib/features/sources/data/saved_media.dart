@@ -1,12 +1,115 @@
 part of 'wasm_backend_native.dart';
 
 mixin _SavedMedia on _SourceRequests
-    implements SavedMediaStore, SavedMediaArtwork {
+    implements SavedMediaStore, SavedMediaArtwork, MediaHistoryStore {
   int get _accessGeneration;
 
   void _savedSession(int session, [bool Function()? approved]) {
     if (session != _accessGeneration || approved?.call() == false) {
       throw const SourceFailure(SourceIssue.cancelled);
+    }
+  }
+
+  @override
+  Future<MediaVisitPage> mediaVisits({
+    required String search,
+    required int limit,
+    String? before,
+    bool latest = false,
+  }) async {
+    final session = _accessGeneration;
+    try {
+      await ensureEngine();
+      final db = await EngineDatabase().path;
+      _savedSession(session);
+      final page = await api.wasmMediaVisits(
+        db: db,
+        search: search,
+        before: before,
+        limit: limit,
+        latest: latest,
+      );
+      _savedSession(session);
+      return (
+        items: List<MediaVisit>.unmodifiable([
+          for (final row in page.items)
+            (
+              token: row.token,
+              sourceId: row.sourceId,
+              title: row.title,
+              kind: row.kind,
+              positionTitle: row.positionTitle,
+              progress: row.progress,
+              artwork: row.artwork,
+            ),
+        ]),
+        hasMore: page.hasMore,
+      );
+    } on SourceFailure {
+      rethrow;
+    } catch (error, stack) {
+      _fail(SourceOperation.load, error, stack);
+    }
+  }
+
+  @override
+  Future<MediaVisitTarget> mediaVisitTarget(
+    Source source,
+    MediaVisit visit, {
+    required bool Function() current,
+    List<String> episodeKeys = const [],
+  }) async {
+    final session = _accessGeneration;
+    try {
+      if (source.adult ||
+          source.id != visit.sourceId ||
+          source.sha256.isEmpty) {
+        throw const SourceFailure(SourceIssue.changed);
+      }
+      final dir = await _dir();
+      final db = await EngineDatabase().path;
+      _savedSession(session, current);
+      final row = await api.wasmMediaVisitTarget(
+        db: db,
+        dir: dir,
+        selection: wasmSelection(source),
+        token: visit.token,
+        episodeKeys: episodeKeys,
+      );
+      _savedSession(session, current);
+      final chapter = row.chapterUrl;
+      return (
+        book: sourceUrl(row.bookUrl, origin: source.base),
+        chapter: chapter == null
+            ? null
+            : sourceUrl(chapter, origin: source.base),
+        video: row.video,
+        savedId: row.savedId,
+        episodeIndex: row.episodeIndex,
+      );
+    } on SourceFailure {
+      rethrow;
+    } catch (error, stack) {
+      _fail(SourceOperation.catalog, error, stack);
+    }
+  }
+
+  @override
+  Future<void> removeMediaVisit(
+    MediaVisit visit, {
+    required bool Function() approved,
+  }) async {
+    final session = _accessGeneration;
+    try {
+      await ensureEngine();
+      final db = await EngineDatabase().path;
+      _savedSession(session, approved);
+      await api.wasmMediaVisitRemove(db: db, token: visit.token, consent: true);
+      _savedSession(session);
+    } on SourceFailure {
+      rethrow;
+    } catch (error, stack) {
+      _fail(SourceOperation.load, error, stack);
     }
   }
 

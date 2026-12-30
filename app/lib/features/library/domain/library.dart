@@ -463,7 +463,23 @@ class Collection {
 }
 
 /// Recoverable outcomes that need guidance beyond a generic file error.
-enum RestoreIssue implements Exception { stale, limit, illustratedUnsupported }
+enum RestoreIssue implements Exception {
+  stale,
+  limit,
+  storage,
+  illustratedUnsupported,
+}
+
+/// A null percentage means the picker does not know the final byte count.
+/// Cancellation is withdrawn before the transaction passes its commit point.
+typedef RestoreProgress = ({int? percent, Future<bool> Function()? cancel});
+
+abstract interface class CancellableBackupRestore implements BackupRepository {
+  Future<BackupReport?> restoreWithProgress(
+    Future<bool> Function(BackupReport) approve,
+    void Function(RestoreProgress progress) report,
+  );
+}
 
 abstract interface class BackupRepository {
   /// Recheck the initiating session before handing bytes to the destination.

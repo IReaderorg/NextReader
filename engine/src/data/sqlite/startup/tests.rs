@@ -164,16 +164,90 @@ fn disk_full_during_upgrade_or_import_preserves_offline_edits_and_retries_once()
     evict_path(&db);
 }
 
-fn remove_v55_shelf(conn: &Connection) {
+fn remove_v55_and_later(conn: &Connection) {
     conn.execute_batch(
-        "DROP TABLE saved_media_artwork;
+        "DROP TABLE media_visits;
+         DROP TABLE saved_media_artwork;
          DROP TRIGGER saved_media_forget_reading;
          DROP INDEX saved_media_current_page;
          DROP INDEX saved_media_recent;
          DROP INDEX saved_media_episode;
          DROP TABLE saved_media_activity;",
     )
-    .expect("remove v55 shelf schema");
+    .expect("remove visit and shelf schemas");
+}
+
+#[test]
+fn v55_upgrade_preserves_anonymous_progress_without_inventing_a_visit() {
+    use crate::data::sqlite::{evict_path, schema_version};
+    let dir = tempfile::tempdir().expect("temporary v55 profile");
+    let db = dir.path().join("library.sqlite3").display().to_string();
+    {
+        let mut conn = Connection::open(&db).expect("create profile");
+        SqliteLibrary::configure(&mut conn, &db, true).expect("build current schema");
+        conn.execute_batch(
+            "ALTER TABLE saved_media_activity DROP COLUMN part_digest;
+             DROP TABLE media_visits; PRAGMA user_version=55;",
+        )
+        .expect("reconstruct a v55 profile");
+        conn.execute(
+            "INSERT INTO media_positions VALUES(?1,3,8000,2000)",
+            ["a".repeat(64)],
+        )
+        .expect("store anonymous video progress");
+    }
+    for _ in 0..2 {
+        let mut library = SqliteLibrary::open(&db).expect("open upgraded profile");
+        let conn = library.connection();
+        assert_eq!(schema_version(conn, false), Ok(57));
+        let result: (u32, u32, u32) = conn
+            .query_row(
+                "SELECT revision,position_ms,(SELECT count(*) FROM media_visits) FROM media_positions",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .expect("read preserved progress and visit count");
+        assert_eq!(result, (3, 2000, 0));
+        drop(library);
+        evict_path(&db);
+    }
+}
+
+#[test]
+fn v56_keeps_the_saved_position_without_guessing_an_episode() {
+    use crate::data::sqlite::{evict_path, schema_version};
+    let dir = tempfile::tempdir().expect("temporary v56 profile");
+    let db = dir.path().join("library.sqlite3").display().to_string();
+    {
+        let mut conn = Connection::open(&db).expect("create profile");
+        SqliteLibrary::configure(&mut conn, &db, true).expect("build current schema");
+        conn.execute_batch(
+            "ALTER TABLE saved_media_activity DROP COLUMN part_digest;
+             INSERT INTO saved_media(id,source_id,book_url,title,kind,search_title)
+             VALUES (1,'test.series','https://works.example.org/show','Show','series','show');
+             INSERT INTO media_positions VALUES (hex(zeroblob(32)),2,8000,3400);
+             INSERT INTO saved_media_activity(book_id,updated_ms,episode,position_title)
+             VALUES (1,12000,hex(zeroblob(32)),'Episode 1');
+             PRAGMA user_version=56;",
+        )
+        .expect("reconstruct a saved v56 episode");
+    }
+    for _ in 0..2 {
+        let mut library = SqliteLibrary::open(&db).expect("open upgraded profile");
+        let conn = library.connection();
+        assert_eq!(schema_version(conn, false), Ok(57));
+        let result: (u32, u32, Option<String>) = conn
+            .query_row(
+                "SELECT updated_ms,position_ms,part_digest FROM saved_media_activity
+                 JOIN media_positions USING(episode) WHERE book_id=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .expect("read the same episode checkpoint after upgrade");
+        assert_eq!(result, (12000, 3400, None));
+        drop(library);
+        evict_path(&db);
+    }
 }
 
 fn v55_shelf_objects(conn: &Connection) -> u32 {
@@ -212,11 +286,11 @@ fn populated_v50_rolls_back_disk_full_and_keeps_visits_and_sync_on_reopen() {
     {
         let mut conn = Connection::open(&db).expect("profile");
         SqliteLibrary::configure(&mut conn, &db, true).expect("build schema");
-        assert_eq!(schema_version(&conn, false), Ok(55), "update v50 fixture");
+        assert_eq!(schema_version(&conn, false), Ok(57), "update v50 fixture");
         conn.execute_batch(LEGACY_SCHEMA).expect("legacy owner");
-        // Undo all five migrations before writing any user rows. VACUUM
+        // Undo all later migrations before writing any user rows. VACUUM
         // removes freed pages so the existing disk-full budget is effective.
-        remove_v55_shelf(&conn);
+        remove_v55_and_later(&conn);
         conn.execute_batch(
             "DROP TRIGGER personal_bookmark_reset;
              DROP TABLE personal_bookmark_base;
@@ -331,12 +405,12 @@ fn v53_busy_commit_preserves_both_books_marks_and_progress_on_retry() {
     {
         let mut conn = Connection::open(&db).expect("profile");
         SqliteLibrary::configure(&mut conn, &db, true).expect("build schema");
-        assert_eq!(schema_version(&conn, false), Ok(55), "update v53 fixture");
+        assert_eq!(schema_version(&conn, false), Ok(57), "update v53 fixture");
         let journal: String = conn
             .query_row("PRAGMA journal_mode=DELETE", [], |row| row.get(0))
             .expect("rollback journal");
         assert_eq!(journal, "delete");
-        remove_v55_shelf(&conn);
+        remove_v55_and_later(&conn);
         conn.execute_batch(
             "DROP TRIGGER personal_bookmark_reset;
              DROP TABLE personal_bookmark_base;
@@ -376,7 +450,7 @@ fn v53_busy_commit_preserves_both_books_marks_and_progress_on_retry() {
 
     for _ in 0..2 {
         let mut lib = SqliteLibrary::open(&db).expect("retry upgrade and cold reopen");
-        check(lib.connection(), 55);
+        check(lib.connection(), 57);
         drop(lib);
         evict_path(&db);
     }
@@ -448,6 +522,9 @@ fn conflicting_update_and_bookmark_objects_roll_back_the_upgrade() {
             .expect("schema generation")
     };
     for conflict in [
+        "ALTER TABLE saved_media_activity DROP COLUMN part_digest;
+         ALTER TABLE saved_media_activity ADD COLUMN part_digest BLOB;",
+        "DROP INDEX saved_media_episode;",
         "CREATE TABLE dismissed_updates(book_id INTEGER,ordinal INTEGER,added_at REAL);",
         "DROP INDEX chapter_additions_by_book;
          CREATE TABLE older_chapters(book_id INTEGER,added_at REAL);

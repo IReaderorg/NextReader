@@ -3,6 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import '../domain/illustrated.dart';
 import '../domain/linked.dart';
 import '../domain/source_accounts.dart';
 import '../frb_generated.dart';
@@ -346,6 +347,41 @@ class WasmFilterValue {
           value == other.value;
 }
 
+class WasmIllustratedVisit {
+  final String bookUrl;
+  final String bookTitle;
+  final String? chapterUrl;
+  final bool recording;
+  final IllustratedEdit? edit;
+
+  const WasmIllustratedVisit({
+    required this.bookUrl,
+    required this.bookTitle,
+    this.chapterUrl,
+    required this.recording,
+    this.edit,
+  });
+
+  @override
+  int get hashCode =>
+      bookUrl.hashCode ^
+      bookTitle.hashCode ^
+      chapterUrl.hashCode ^
+      recording.hashCode ^
+      edit.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmIllustratedVisit &&
+          runtimeType == other.runtimeType &&
+          bookUrl == other.bookUrl &&
+          bookTitle == other.bookTitle &&
+          chapterUrl == other.chapterUrl &&
+          recording == other.recording &&
+          edit == other.edit;
+}
+
 class WasmInstalledSource {
   final String id;
   final String name;
@@ -503,6 +539,105 @@ class WasmListing {
           runtimeType == other.runtimeType &&
           id == other.id &&
           label == other.label;
+}
+
+/// A revision-bound local visit. No grant, media locator or saved book ID
+/// is exposed when rendering or searching the history page.
+class WasmMediaVisit {
+  final String token;
+  final String sourceId;
+  final String title;
+  final String kind;
+  final String? positionTitle;
+  final double? progress;
+  final Uint8List? artwork;
+
+  const WasmMediaVisit({
+    required this.token,
+    required this.sourceId,
+    required this.title,
+    required this.kind,
+    this.positionTitle,
+    this.progress,
+    this.artwork,
+  });
+
+  @override
+  int get hashCode =>
+      token.hashCode ^
+      sourceId.hashCode ^
+      title.hashCode ^
+      kind.hashCode ^
+      positionTitle.hashCode ^
+      progress.hashCode ^
+      artwork.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmMediaVisit &&
+          runtimeType == other.runtimeType &&
+          token == other.token &&
+          sourceId == other.sourceId &&
+          title == other.title &&
+          kind == other.kind &&
+          positionTitle == other.positionTitle &&
+          progress == other.progress &&
+          artwork == other.artwork;
+}
+
+/// Only the checked public catalog address enters the normal source route.
+class WasmMediaVisitTarget {
+  final String bookUrl;
+  final String? chapterUrl;
+  final int? episodeIndex;
+  final int? savedId;
+  final bool video;
+
+  const WasmMediaVisitTarget({
+    required this.bookUrl,
+    this.chapterUrl,
+    this.episodeIndex,
+    this.savedId,
+    required this.video,
+  });
+
+  @override
+  int get hashCode =>
+      bookUrl.hashCode ^
+      chapterUrl.hashCode ^
+      episodeIndex.hashCode ^
+      savedId.hashCode ^
+      video.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmMediaVisitTarget &&
+          runtimeType == other.runtimeType &&
+          bookUrl == other.bookUrl &&
+          chapterUrl == other.chapterUrl &&
+          episodeIndex == other.episodeIndex &&
+          savedId == other.savedId &&
+          video == other.video;
+}
+
+class WasmMediaVisits {
+  final List<WasmMediaVisit> items;
+  final bool hasMore;
+
+  const WasmMediaVisits({required this.items, required this.hasMore});
+
+  @override
+  int get hashCode => items.hashCode ^ hasMore.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmMediaVisits &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          hasMore == other.hasMore;
 }
 
 class WasmRepoEntry {

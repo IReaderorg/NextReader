@@ -449,6 +449,58 @@ void main() {
     },
   );
 
+  testWidgets('Updates retires a finished chapter while its book still runs', (
+    tester,
+  ) async {
+    final store = PendingQueueProbe()
+      ..response = const DownloadSnapshot(revision: 1, jobs: [active])
+      ..lookup = () async => {2, 7};
+    library = _Updates(queue: store);
+    final s = await library.show(tester);
+    final download = find.byTooltip(s.download);
+    await tester.tap(download);
+    await tester.pumpAndSettle();
+    expect(download, findsNothing);
+    expect(store.reads, [2]);
+    final queue = library.downloads.queue;
+    store.response = const DownloadSnapshot(
+      revision: 2,
+      jobs: [active, failed],
+    );
+    await queue.load();
+    await tester.pumpAndSettle();
+    expect(store.reads, [2]);
+    final old = Completer<Set<int>>();
+    store.lookup = () => old.future;
+    const progressed = DownloadJob(
+      bookId: 2,
+      title: 'Tide',
+      total: 3,
+      completed: 2,
+      state: DownloadState.queued,
+    );
+    store.response = const DownloadSnapshot(revision: 3, jobs: [progressed]);
+    await queue.load();
+    await tester.pump();
+    expect(store.reads, [2, 2]);
+    store.lookup = () async => {2, 7};
+    store.response = const DownloadSnapshot(revision: 4, jobs: [active]);
+    await queue.load();
+    await tester.pumpAndSettle();
+    old.complete({2});
+    await tester.pumpAndSettle();
+    expect(download, findsNothing);
+    expect(library.changes, 0);
+    store.lookup = () async => {2};
+    store.response = const DownloadSnapshot(revision: 5, jobs: [progressed]);
+    await queue.load();
+    await tester.pumpAndSettle();
+    expect(library.changes, 1);
+    expect(download, findsOneWidget);
+    expect(store.adds, hasLength(1));
+    expect(store.actions, isEmpty);
+  });
+
   testWidgets(
     'missing source mapping and refused queue admission can be retried',
     (tester) async {

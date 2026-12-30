@@ -48,13 +48,3 @@ abstract class ChallengeWebView {
 
   void dispose();
 }
-
-/// Opens the platform WebView for [url]. [onPageChanged] fires on navigation,
-/// load and progress events so the page can refresh its status line.
-Future<ChallengeWebView> openChallengeWebView({
-  required String url,
-  required String userAgent,
-  required VoidCallback onPageChanged,
-}) {
-  throw UnsupportedError('Native WebView is not available on this platform.');
-}

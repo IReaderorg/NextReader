@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'book_page_actions.dart';
+import 'public_book_page.dart';
 import 'registry.dart';
 import 'source.dart';
 import 'source_accounts.dart' show SourceAccountInfo;
@@ -23,6 +24,7 @@ typedef SiteLabels = ({
   String reload,
   String close,
   String confirm,
+  String fetch,
   String consent,
 });
 
@@ -42,6 +44,27 @@ abstract interface class SourceBookSiteAccess {
   Future<SiteVisit> visitBookSite(
     Source source,
     BookPageTarget target, {
+    required SiteLabels labels,
+    required bool Function() current,
+    required Stream<void> changes,
+  });
+}
+
+/// A public page can be viewed without authorizing a capture. A linked
+/// book may additionally expose its declared, reviewable page actions.
+typedef BookSiteFetch = ({
+  String label,
+  Future<WebViewChallengeSolution?> Function() open,
+  void Function(PublicBookPagePort port, PublicBookPage page) received,
+});
+
+abstract interface class SourcePageSiteAccess {
+  Future<SiteVisit> visitPage(
+    Source source,
+    Uri page, {
+    BookPageTarget? book,
+    int? chapterIndex,
+    BookSiteFetch? fetch,
     required SiteLabels labels,
     required bool Function() current,
     required Stream<void> changes,

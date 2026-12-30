@@ -44,6 +44,39 @@ pub fn check_app_update(current_version: String, approved: bool) -> Result<Relea
     crate::data::app_updates::check(&current_version, approved)
 }
 
+/// Native-only, reviewed release. The engine selects the exact package and
+/// checks its signed digest before making it available to the install step.
+pub fn app_update_download(
+    operation_id: String,
+    cache_dir: String,
+    current_version: String,
+    version: String,
+    approved: bool,
+) -> Result<(), String> {
+    crate::data::app_updates::package::download(
+        &operation_id,
+        &cache_dir,
+        &current_version,
+        &version,
+        approved,
+    )
+}
+
+/// A separate user action. Android receives a private cache basename for its
+/// system installer. Windows creates a new portable folder and returns it.
+pub fn app_update_install(
+    operation_id: String,
+    version: String,
+    destination: String,
+    approved: bool,
+) -> Result<String, String> {
+    crate::data::app_updates::package::install(&operation_id, &version, &destination, approved)
+}
+
+pub fn app_update_discard(operation_id: String) -> Result<(), String> {
+    crate::data::app_updates::package::discard(&operation_id)
+}
+
 use crate::data::cloud_sync::peer;
 use crate::domain::peer_sync::{PeerOffer, PeerPreview, PeerReceiveProgress};
 
@@ -449,6 +482,41 @@ pub fn restore_backup_checked(
         .and_then(|input| input.confirm(&db, &preview_id))
         .and_then(|approved| approved.apply())
         .map_err(restore::checked_error)
+}
+
+/// Native picker only. Browsers stream a document instead of supplying a path.
+pub fn restore_backup_job(
+    db: String,
+    path: String,
+    operation_id: String,
+    preview_id: Option<String>,
+) -> Result<RestorePreview, String> {
+    let path = std::path::Path::new(&path);
+    if !restore::legacy_path(path) {
+        return Err("restore.invalid".into());
+    }
+    restore::job::run(&db, &operation_id, || {
+        if let Some(id) = preview_id {
+            restore::validate_preview_id(&id)?;
+            let report = PreparedRestore::path(path)?.confirm(&db, &id)?.apply()?;
+            Ok(RestorePreview {
+                report,
+                preview_id: id,
+            })
+        } else {
+            PreparedRestore::path(path)?.preview(&db)
+        }
+    })
+    .map_err(restore::checked_error)
+}
+
+/// Poll or cancel only the active legacy file restore for this profile.
+pub fn restore_backup_status(
+    db: String,
+    operation_id: String,
+    cancel: bool,
+) -> Result<u32, String> {
+    restore::job::status(&db, &operation_id, cancel)
 }
 
 /// Review only missing text in the original, unmigrated IReader records.
@@ -1229,11 +1297,12 @@ pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
 use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
     self, WasmBookDetails, WasmBookPage, WasmBookPageReview, WasmBookPageSnapshot, WasmChapterPage,
-    WasmChapterPageContent, WasmCookie, WasmFilterField, WasmFilterValue, WasmInstalledSource,
-    WasmLegacyMatch, WasmLibraryMediaPage, WasmListing, WasmRepoEntry, WasmRepoIndex,
-    WasmRequestAccess, WasmRequestApproval, WasmSavedMedia, WasmSavedMediaPage,
-    WasmSavedMediaReview, WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter, WasmSourceInspect,
-    WasmSourceProfile, WasmSourceRecovery, WasmSourceSelection, approved,
+    WasmChapterPageContent, WasmCookie, WasmFilterField, WasmFilterValue, WasmIllustratedVisit,
+    WasmInstalledSource, WasmLegacyMatch, WasmLibraryMediaPage, WasmListing, WasmMediaVisitTarget,
+    WasmMediaVisits, WasmRepoEntry, WasmRepoIndex, WasmRequestAccess, WasmRequestApproval,
+    WasmSavedMedia, WasmSavedMediaPage, WasmSavedMediaReview, WasmSettingEntry, WasmSourceCatalog,
+    WasmSourceFilter, WasmSourceInspect, WasmSourceProfile, WasmSourceRecovery,
+    WasmSourceSelection, approved,
 };
 
 use crate::data::plugins;
@@ -1440,6 +1509,65 @@ pub fn wasm_book_page_open(
     )
 }
 
+/// Validate an in-app visit. Only the linked chapter at this exact index can
+/// be opened from a reader. A catalog page is a visit, never a capture grant.
+pub fn wasm_source_public_site(
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    page_url: String,
+    book_id: Option<u32>,
+    revision: Option<u32>,
+    chapter_index: Option<u32>,
+) -> Result<(), String> {
+    match (book_id, revision, chapter_index) {
+        (Some(book_id), Some(revision), Some(index)) => {
+            let window =
+                linked_chapter_window(db, book_id, vec![index])?.ok_or("source.conflict")?;
+            if window.revision != revision
+                || window.source_id != selection.source_id
+                || window.ordinals.as_slice() != [index]
+                || window.chapters.len() != 1
+                || window.chapters[0].url != page_url
+            {
+                return Err("source.conflict".into());
+            }
+        }
+        (Some(book_id), Some(revision), None) => {
+            selection.source_book_site_visit(&db, &dir, book_id, revision, &page_url)?;
+            return Ok(());
+        }
+        (None, None, None) => {}
+        _ => return Err("source.permission".into()),
+    }
+    selection.source_public_page_visit(&dir, &page_url)?;
+    Ok(())
+}
+
+/// Native-only. A server client never submits browser HTML. The local WebView2
+/// owner calls these operations internally after the trusted toolbar gesture.
+pub fn wasm_book_page_begin_capture(
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_id: u32,
+    revision: u32,
+    book_url: String,
+) -> Result<Option<WasmBookPageSnapshot>, String> {
+    approved::begin_capture(&db, &dir, &selection, book_id, revision, &book_url)
+}
+
+pub fn wasm_book_page_finish_capture(
+    db: String,
+    dir: String,
+    session_id: String,
+    page_id: String,
+    final_url: String,
+    html: String,
+) -> Result<WasmBookPageSnapshot, String> {
+    approved::finish_capture(&db, &dir, &session_id, &page_id, &final_url, html)
+}
+
 pub fn wasm_book_page_prepare(
     db: String,
     dir: String,
@@ -1565,6 +1693,39 @@ pub fn wasm_library_media(
     limit: u32,
 ) -> Result<WasmLibraryMediaPage, String> {
     wasm_sources::saved::shelf::page(&db, &mode, &search, before, limit)
+}
+
+pub fn wasm_media_visits(
+    db: String,
+    search: String,
+    before: Option<String>,
+    limit: u32,
+    latest: bool,
+) -> Result<WasmMediaVisits, String> {
+    wasm_sources::saved::visits::history::page(&db, &search, before.as_deref(), limit, latest)
+}
+
+pub fn wasm_media_visit_target(
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    token: String,
+    episode_keys: Vec<String>,
+) -> Result<WasmMediaVisitTarget, String> {
+    wasm_sources::saved::visits::history::target(&db, &dir, &selection, &token, &episode_keys)
+}
+
+pub fn wasm_media_visit_remove(db: String, token: String, consent: bool) -> Result<(), String> {
+    wasm_sources::saved::visits::history::remove(&db, &token, consent)
+}
+
+pub fn wasm_illustrated_visit(
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    request: WasmIllustratedVisit,
+) -> Result<Option<IllustratedProgress>, String> {
+    wasm_sources::illustrated::progress::visit(&db, &dir, &selection, &request)
 }
 
 /// Keep a thumbnail already seen in the current source session on an

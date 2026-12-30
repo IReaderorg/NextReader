@@ -7,6 +7,21 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
+import 'book_cover.dart' show BookCoverBackdrop;
+
+class RemoveFromLibraryButton extends StatelessWidget {
+  const RemoveFromLibraryButton({super.key, required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    style: TextButton.styleFrom(minimumSize: const Size(0, Space.target)),
+    onPressed: onPressed,
+    icon: const Icon(Icons.remove_circle_outline_rounded, size: 19),
+    label: Text(context.l10n.bookRemove),
+  );
+}
 
 /// Shared title, artwork and status interactions for saved and online books.
 class BookHeader extends StatelessWidget {
@@ -24,6 +39,9 @@ class BookHeader extends StatelessWidget {
     this.inLibrary = false,
     this.loading = false,
     this.onOrganize,
+    this.libraryAction,
+    this.sourceAction,
+    this.onRemove,
     this.offlineStatus,
     this.updatedLabel,
     this.showBackdrop = false,
@@ -44,6 +62,9 @@ class BookHeader extends StatelessWidget {
   final bool loading;
   final VoidCallback? onTrack;
   final VoidCallback? onOrganize;
+  final Widget? libraryAction;
+  final Widget? sourceAction;
+  final VoidCallback? onRemove;
   final String? offlineStatus;
   final String? updatedLabel;
   final bool showBackdrop;
@@ -247,16 +268,34 @@ class BookHeader extends StatelessWidget {
     );
   }
 
-  Widget _savedBook(
-    BuildContext context,
-    String status,
-    IconData statusIcon,
-    double progress,
-  ) {
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final type = theme.textTheme;
     final colors = theme.colorScheme;
+    final settings = ReadingScope.maybeOf(context);
+    final backdrop =
+        showBackdrop &&
+        !loading &&
+        settings?.hideNovelBackdrop != true &&
+        settings?.reduceMotion != true &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        !MediaQuery.highContrastOf(context) &&
+        SecurityScope.maybeOf(context)?.hideArtwork != true;
+    final code = switch (publicationStatus) {
+      null || 0 => savedPublicationStatus,
+      final value => value,
+    };
     final strings = context.l10n;
+    final publication = strings.bookPublication(code);
+    final local = publication == null && source == null;
+    final status = publication ?? (local ? strings.bookLocal : strings.unknown);
+    final statusIcon = switch (code) {
+      1 => Icons.schedule_rounded,
+      2 || 4 => Icons.done_all_rounded,
+      _ => local ? Icons.menu_book_rounded : Icons.info_rounded,
+    };
+    final progress = chapters == 0 ? 0.0 : (read / chapters).clamp(0.0, 1.0);
     final hasAuthor = author.trim().isNotEmpty;
     final readLabel = loading && chapterLabel != null
         ? chapterLabel!
@@ -269,8 +308,12 @@ class BookHeader extends StatelessWidget {
       children: [
         Stack(
           children: [
-            if (showBackdrop && !loading)
-              Positioned.fill(
+            if (backdrop)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: Space.target * 2.5,
                 child: ExcludeSemantics(
                   child: IgnorePointer(
                     child: RepaintBoundary(
@@ -279,25 +322,30 @@ class BookHeader extends StatelessWidget {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            // Blur the small thumbnail before scaling it up.
+                            // Sample the top of the actual jacket. Only the
+                            // bounded thumbnail is softened, never the text.
                             FittedBox(
                               fit: BoxFit.cover,
+                              alignment: const Alignment(0, -.55),
                               child: ImageFiltered(
                                 imageFilter: ImageFilter.blur(
-                                  sigmaX: 9,
-                                  sigmaY: 9,
+                                  sigmaX: 1,
+                                  sigmaY: 1,
                                 ),
-                                child: cover(112),
+                                child: BookCoverBackdrop(child: cover(160)),
                               ),
                             ),
                             DecoratedBox(
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
-                                  begin: AlignmentDirectional.topStart,
-                                  end: AlignmentDirectional.bottomEnd,
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  stops: const [0, .18, .5, 1],
                                   colors: [
-                                    colors.surface.withValues(alpha: .70),
-                                    colors.surface.withValues(alpha: .94),
+                                    colors.surface.withValues(alpha: .04),
+                                    colors.surface.withValues(alpha: .20),
+                                    colors.surface.withValues(alpha: .97),
+                                    colors.surface,
                                   ],
                                 ),
                               ),
@@ -310,8 +358,13 @@ class BookHeader extends StatelessWidget {
                 ),
               ),
             Padding(
-              padding: showBackdrop
-                  ? const EdgeInsets.all(Space.lg)
+              padding: backdrop
+                  ? const EdgeInsets.fromLTRB(
+                      Space.md,
+                      Space.target + Space.md,
+                      Space.md,
+                      Space.sm,
+                    )
                   : const EdgeInsets.symmetric(vertical: Space.sm),
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -418,23 +471,28 @@ class BookHeader extends StatelessWidget {
         ),
         const SizedBox(height: Space.xs),
         if (!loading)
-          OverflowBar(
-            alignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: Space.sm,
-            overflowSpacing: Space.xs,
-            overflowAlignment: OverflowBarAlignment.start,
+            runSpacing: Space.xs,
             children: [
-              Tooltip(
-                message: strings.categoryRuleOrganize,
-                child: FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, Space.target),
+              if (libraryAction case final action?)
+                action
+              else if (inLibrary)
+                Tooltip(
+                  message: strings.categoryRuleOrganize,
+                  child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, Space.target),
+                    ),
+                    onPressed: onOrganize,
+                    icon: const Icon(
+                      Icons.library_add_check_outlined,
+                      size: 19,
+                    ),
+                    label: Text(strings.inLibrary),
                   ),
-                  onPressed: onOrganize,
-                  icon: const Icon(Icons.library_add_check_outlined, size: 19),
-                  label: Text(strings.inLibrary),
                 ),
-              ),
               if (onTrack != null || tracked)
                 Tooltip(
                   message: strings.tracking,
@@ -452,216 +510,38 @@ class BookHeader extends StatelessWidget {
                     label: Text(tracked ? strings.tracked : strings.notTracked),
                   ),
                 ),
+              if (inLibrary) RemoveFromLibraryButton(onPressed: onRemove),
+              ?sourceAction,
             ],
           ),
-        const SizedBox(height: Space.sm),
-        Wrap(
-          spacing: Space.sm,
-          runSpacing: Space.xs,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            ExcludeSemantics(
-              excluding: !loading,
-              child: Text(readLabel, style: type.labelLarge),
+        if (inLibrary || loading) ...[
+          const SizedBox(height: Space.sm),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.xs,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ExcludeSemantics(
+                excluding: !loading,
+                child: Text(readLabel, style: type.labelLarge),
+              ),
+              if (offlineStatus case final offline?)
+                Text(offline, style: secondary),
+            ],
+          ),
+          const SizedBox(height: Space.sm),
+          if (!loading)
+            LinearProgressIndicator(
+              semanticsLabel: readLabel,
+              value: progress,
+              minHeight: 6,
+              borderRadius: Space.pill,
+              color: colors.primary,
+              backgroundColor: colors.surfaceContainerHighest,
             ),
-            if (offlineStatus case final offline?)
-              Text(offline, style: secondary),
-          ],
-        ),
-        const SizedBox(height: Space.sm),
-        if (!loading)
-          LinearProgressIndicator(
-            semanticsLabel: readLabel,
-            value: progress,
-            minHeight: 6,
-            borderRadius: Space.pill,
-            color: colors.primary,
-            backgroundColor: colors.surfaceContainerHighest,
-          ),
+        ],
       ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final type = theme.textTheme;
-    final colors = theme.colorScheme;
-    final large = MediaQuery.textScalerOf(context).scale(16) >= 20.8;
-    final width = large ? 88.0 : 104.0;
-    final titleStyle = (large ? type.titleMedium : type.titleLarge)?.copyWith(
-      fontWeight: FontWeight.bold,
-    );
-    final status = switch (publicationStatus) {
-      null || 0 => savedPublicationStatus,
-      final code => code,
-    };
-    final strings = context.l10n;
-    final publication = strings.bookPublication(status);
-    final local = publication == null && source == null;
-    final statusLabel =
-        publication ?? (local ? strings.bookLocal : strings.unknown);
-    final statusIcon = switch (status) {
-      1 => Icons.schedule_rounded,
-      2 || 4 => Icons.done_all_rounded,
-      _ => local ? Icons.menu_book_rounded : Icons.info_rounded,
-    };
-    final progress = chapters == 0 ? 0.0 : (read / chapters).clamp(0.0, 1.0);
-    if (inLibrary) {
-      return _savedBook(context, statusLabel, statusIcon, progress);
-    }
-    Widget stat(
-      String value,
-      String label, {
-      int flex = 10,
-      IconData? icon,
-      VoidCallback? onTap,
-    }) => Expanded(
-      flex: flex,
-      child: InkWell(
-        borderRadius: Space.control,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 22, color: colors.primary),
-                const SizedBox(height: Space.xs),
-              ],
-              Text(value, textAlign: TextAlign.center, style: type.titleSmall),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: type.labelMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.sm),
-      child: Material(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(26),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  _artwork(context, width),
-                  const SizedBox(width: Space.lg),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (source?.isNotEmpty == true) ...[
-                          Text(
-                            source!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: type.labelMedium?.copyWith(
-                              color: colors.primary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                        ],
-                        _title(context, titleStyle),
-                        if (author.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            author,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: type.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 10),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.primaryContainer.withValues(
-                              alpha: .68,
-                            ),
-                            borderRadius: large ? Space.control : Space.pill,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
-                            ),
-                            child: Wrap(
-                              spacing: 5,
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Icon(
-                                  statusIcon,
-                                  color: colors.onPrimaryContainer,
-                                  size: 14,
-                                ),
-                                Text(
-                                  statusLabel,
-                                  textAlign: large ? TextAlign.center : null,
-                                  style: type.labelMedium?.copyWith(
-                                    color: colors.onPrimaryContainer,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Space.md),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(
-                  children: [
-                    stat(
-                      context.l10n.formatNumber(chapters),
-                      chapterLabel ?? context.l10n.chapters,
-                      icon: Icons.menu_book_rounded,
-                    ),
-                    stat(
-                      strings.formatNumber(read),
-                      strings.read,
-                      icon: Icons.done_all_rounded,
-                    ),
-                    stat(
-                      tracked ? context.l10n.tracked : context.l10n.notTracked,
-                      context.l10n.tracking,
-                      icon: Icons.sync_rounded,
-                      flex: 14,
-                      onTap: onTrack,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: Space.sm),
-              LinearProgressIndicator(
-                semanticsLabel: strings.bookReadCount(read, chapters),
-                value: progress,
-                minHeight: 5,
-                borderRadius: Space.pill,
-                backgroundColor: colors.primary.withValues(alpha: .12),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

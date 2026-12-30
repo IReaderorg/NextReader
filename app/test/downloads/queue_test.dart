@@ -8,6 +8,33 @@ import 'package:omnira/preview.dart';
 import 'queue_probe.dart';
 import 'source_library_test.dart' show TestCatalog;
 
+class _ControlProbe extends QueueProbe implements ReviewedDownloadStore {
+  final commands = <(int, DownloadAction)>[];
+  @override
+  Future<List<String>?> reviewControls({
+    required int revision,
+    required List<int> bookIds,
+  }) async => [for (final id in bookIds) 'review-$id'];
+
+  @override
+  Future<DownloadSnapshot> controlReviewed(
+    DownloadAction operation, {
+    required int bookId,
+    required String review,
+  }) async {
+    expect(review, 'review-$bookId');
+    commands.add((bookId, operation));
+    return response = DownloadSnapshot(
+      revision: response.revision + 1,
+      jobs: response.jobs.where((job) => job.bookId != bookId).toList(),
+    );
+  }
+
+  @override
+  Future<DownloadSnapshot> clearReviewed({required int revision}) =>
+      throw StateError('Must not clear other jobs');
+}
+
 void main() {
   late QueueProbe store;
   late DownloadQueue queue;
@@ -16,6 +43,64 @@ void main() {
     store = QueueProbe();
     queue = DownloadQueue(store);
     addTearDown(queue.dispose);
+  });
+
+  test(
+    'notification commands never fall back to an unreviewed queue',
+    () async {
+      store.response = const DownloadSnapshot(revision: 1, jobs: [active]);
+      await queue.load();
+      await expectLater(
+        queue.controlNotice(
+          revision: 1,
+          state: DownloadState.queued,
+          action: DownloadAction.cancel,
+          current: () => true,
+        ),
+        throwsA(isA<DownloadException>()),
+      );
+      expect(store.actions, isEmpty);
+    },
+  );
+
+  test('notification cancel reviews the exact shown jobs and leaves paused ones alone', () async {
+    final reviewed = _ControlProbe();
+    final current = DownloadQueue(reviewed);
+    addTearDown(current.dispose);
+    reviewed.response = const DownloadSnapshot(
+      revision: 5,
+      jobs: [
+        active,
+        DownloadJob(
+          bookId: 901,
+          title: 'Keep',
+          state: DownloadState.paused,
+          total: 2,
+          completed: 1,
+        ),
+      ],
+    );
+    await current.load();
+    await current.controlNotice(
+      revision: 5,
+      state: DownloadState.queued,
+      action: DownloadAction.cancel,
+      current: () => true,
+    );
+    expect(reviewed.commands, [(active.bookId, DownloadAction.cancel)]);
+    expect(reviewed.starts, 0);
+    expect(reviewed.actions, isEmpty);
+    expect(current.jobs.single.bookId, 901);
+    await expectLater(
+      current.controlNotice(
+        revision: 5,
+        state: DownloadState.paused,
+        action: DownloadAction.resume,
+        current: () => true,
+      ),
+      throwsA(isA<DownloadException>()),
+    );
+    expect(reviewed.commands, hasLength(1));
   });
 
   test(
@@ -163,6 +248,68 @@ void main() {
     await queue.retry();
     expect(store.starts, 2);
     expect(queue.issue, isNull);
+  });
+
+  test(
+    'a successful restart survives a newer unrelated cancellation',
+    () async {
+      const before = DownloadSnapshot(
+        revision: 1,
+        jobs: [active, failed],
+        wakeAfterMs: 350,
+      );
+      store.response = before;
+      store.onWork = () async =>
+          throw const DownloadException(DownloadIssue.busy);
+      await expectLater(queue.retry(), throwsA(isA<DownloadException>()));
+      final started = Completer<void>();
+      final reply = Completer<DownloadSnapshot>();
+      store.onWork = () {
+        started.complete();
+        return reply.future;
+      };
+      final restart = queue.retry();
+      await started.future;
+      store.response = const DownloadSnapshot(
+        revision: 2,
+        jobs: [active],
+        wakeAfterMs: 350,
+      );
+      await queue.cancel(failed.bookId);
+      expect(queue.issue, DownloadIssue.busy);
+      reply.complete(before);
+      await restart;
+      expect(queue.issue, isNull);
+      expect(queue.revision, 2);
+      expect(queue.jobs.single, active);
+      expect(store.starts, 2);
+    },
+  );
+
+  testWidgets('a pre-restart poll error cannot stop the restarted queue', (
+    tester,
+  ) async {
+    store.response = const DownloadSnapshot(
+      revision: 1,
+      jobs: [active],
+      wakeAfterMs: 350,
+    );
+    final poll = Completer<DownloadSnapshot?>();
+    store.onPoll = () => poll.future;
+    final subscription = queue.changes.listen((_) {});
+    addTearDown(subscription.cancel);
+    await queue.load();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(store.polls, [1]);
+    await queue.retry();
+    poll.completeError(const DownloadException(DownloadIssue.storage));
+    await tester.pump();
+    expect(queue.issue, isNull);
+    store.onPoll = () async => const DownloadSnapshot(revision: 2);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(store.polls, [1, 1]);
+    expect(queue.jobs, isEmpty);
+    expect(store.starts, 1);
   });
 
   test('a late busy worker follows only its still pending job', () async {

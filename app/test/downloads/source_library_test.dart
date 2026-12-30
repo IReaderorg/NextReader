@@ -183,6 +183,93 @@ class _CategoryRefreshLibrary extends _RefreshLibrary
 }
 
 void main() {
+  test(
+    'image reader reports only the requested chapter after admission',
+    () async {
+      final library = PreviewLibrary(empty: true);
+      final catalog = TestCatalog();
+      final source = Source(
+        id: testSource.id,
+        name: testSource.name,
+        base: testSource.base,
+        language: testSource.language,
+        version: 1,
+        supportsContent: false,
+      );
+      final registry = SourceRegistry(Store());
+      await registry.install([source], null);
+      final store = PendingQueueProbe();
+      final service = SourceLibrary(library, registry, catalog, store);
+      addTearDown(service.dispose);
+      final book = await library.linkSource(source.id, catalog.current);
+      final chapter = catalog.chapters.first.url;
+      Future<ReaderDownload> request() => service.downloadImageChapter(
+        source: source,
+        bookUrl: catalog.book.url,
+        chapterUrl: chapter,
+        bookId: book.id,
+        revision: 0,
+        ordinal: 0,
+        current: () => true,
+      );
+      final other = DownloadJob(
+        bookId: book.id,
+        title: book.title,
+        total: 1,
+        completed: 0,
+        state: DownloadState.queued,
+      );
+      store.response = DownloadSnapshot(revision: 1, jobs: [other]);
+      store.lookup = () async => {1};
+      Future<void> expectIssue(DownloadIssue issue) => expectLater(
+        request(),
+        throwsA(
+          isA<DownloadException>().having((e) => e.issue, 'issue', issue),
+        ),
+      );
+      await expectIssue(DownloadIssue.stale);
+      store.onAdd = () async {
+        store.lookup = () async => {0};
+        return DownloadSnapshot(revision: 2, jobs: [other]);
+      };
+      expect(await request(), ReaderDownload.queued);
+      store.response = DownloadSnapshot(revision: 2, jobs: [other]);
+      expect(await request(), ReaderDownload.pending);
+      for (final state in [DownloadState.paused, DownloadState.failed]) {
+        store.response = DownloadSnapshot(
+          revision: store.response.revision + 1,
+          jobs: [
+            DownloadJob(
+              bookId: book.id,
+              title: book.title,
+              total: 1,
+              completed: 0,
+              state: state,
+              failure: state == DownloadState.failed
+                  ? DownloadFailure.storage
+                  : null,
+            ),
+          ],
+        );
+        await expectIssue(
+          state == DownloadState.paused
+              ? DownloadIssue.paused
+              : DownloadIssue.storage,
+        );
+      }
+      expect(store.adds, hasLength(2));
+      expect(store.actions, isEmpty);
+      store.lookup = () async => {};
+      store.onAdd = () async {
+        await library.storeLinked(book.id, 0, 0, chapter, 'Offline');
+        return const DownloadSnapshot(revision: 5);
+      };
+      expect(await request(), ReaderDownload.downloaded);
+      expect(store.adds, hasLength(3));
+      expect(store.starts, 0);
+    },
+  );
+
   testWidgets('Update category applies each of 129 linked books once', (
     tester,
   ) async {

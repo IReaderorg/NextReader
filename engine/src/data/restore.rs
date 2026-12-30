@@ -1,5 +1,6 @@
 //! Import a verified IReader backup without replacing existing library records.
 mod consent;
+pub mod job;
 mod recovery;
 pub(super) use consent::Guard;
 pub use recovery::ApprovedRecovery;
@@ -72,19 +73,12 @@ pub struct RestoreReport {
     pub warnings: Vec<RestoreNotice>,
 }
 
-fn read_backup(file: File, digest: &mut Sha256) -> Result<legacy::Decoded, String> {
-    let limit = legacy::MAX_FILE_BYTES as u64;
-    let info = file.metadata().map_err(|_| "Cannot inspect backup file.")?;
-    if !info.is_file() {
-        return Err("Select a backup file no larger than 128 MiB.".into());
-    }
-    if info.len() > limit {
-        return Err(super::backup::LIMIT.into());
-    }
-    let bytes = super::local::read_complete(file, info.len())
-        .map_err(|_| "Could not read the selected backup.")?;
-    digest.update(&bytes);
-    legacy::decode_for_restore(&bytes)
+fn read_backup(
+    file: File,
+    digest: &mut Sha256,
+    scratch: Option<&Path>,
+) -> Result<legacy::Decoded, String> {
+    legacy::decode_file(file, digest, scratch)
 }
 
 /// The server must validate the entire archive before taking its preferences
@@ -158,6 +152,7 @@ pub(super) struct RecoveryBook {
 pub(super) struct RecoveryChapter {
     pub(super) key: String,
     pub(super) text: String,
+    pub(super) staged: Option<legacy::StagedText>,
 }
 
 /// Own the decoded input across the server's preference migration and lock.
@@ -198,6 +193,7 @@ pub fn legacy_path(path: &Path) -> bool {
 pub fn checked_error(error: String) -> String {
     match error.as_str() {
         "restore.stale"
+        | "restore.cancelled"
         | "restore.invalid"
         | "restore.limit"
         | "profile.busy"
@@ -243,13 +239,24 @@ impl PreparedRestore {
     pub fn path(path: &Path) -> Result<Self, String> {
         let file = super::ownership::open_guarded(path, std::fs::OpenOptions::new().read(true))
             .map_err(|_| "transfer.storage")?;
-        Self::read(file, legacy_path(path))
+        // Mobile pickers supply a private snapshot. Android has no writable
+        // process-wide temp directory. Keep scratch in that same private cache.
+        let scratch = if cfg!(any(target_os = "android", target_os = "ios")) {
+            path.parent()
+        } else {
+            None
+        };
+        Self::read_in(file, legacy_path(path), scratch)
     }
 
     pub fn read(file: File, legacy: bool) -> Result<Self, String> {
+        Self::read_in(file, legacy, None)
+    }
+
+    fn read_in(file: File, legacy: bool, scratch: Option<&Path>) -> Result<Self, String> {
         let mut digest = Sha256::new().chain_update([u8::from(legacy)]);
         let archive = if legacy {
-            Archive::Legacy(read_backup(file, &mut digest)?)
+            Archive::Legacy(read_backup(file, &mut digest, scratch)?)
         } else {
             Archive::Portable(Box::new(super::backup::read_snapshot(file, &mut digest)?))
         };
@@ -327,6 +334,7 @@ impl PreparedRestore {
             self.verify(&txn, db, expected)?;
         }
         let report = self.merge_in(&txn, true)?;
+        job::before_commit()?;
         txn.commit().map_err(db_error)?;
         Ok(report)
     }
@@ -379,7 +387,7 @@ fn plan(
             pending += 1;
         } else {
             report.added += 1;
-            report.unavailable += book.chapters.iter().filter(|c| c.text.is_none()).count() as u32;
+            report.unavailable += book.chapters.iter().filter(|c| !c.has_text()).count() as u32;
         }
         additions.push(book);
     }
@@ -492,7 +500,12 @@ pub(super) fn publication_on_promotion(
     ))
 }
 
-fn add_book(txn: &Connection, book: &LegacyBook) -> rusqlite::Result<i64> {
+fn add_book(
+    txn: &Connection,
+    book: &LegacyBook,
+    done: &mut u64,
+    total: u64,
+) -> Result<i64, String> {
     let digest = legacy_digest(book.source_id, &book.key);
     let current = book
         .chapters
@@ -512,7 +525,8 @@ fn add_book(txn: &Connection, book: &LegacyBook) -> rusqlite::Result<i64> {
         &book.key,
         book.publication_status,
         book.last_updated,
-    )?;
+    )
+    .map_err(db_error)?;
     txn.execute(
         "INSERT INTO books(digest,title,author,chapter_count,chapter,progress,favorite,last_read,
                            publication_status,last_updated)
@@ -532,52 +546,65 @@ fn add_book(txn: &Connection, book: &LegacyBook) -> rusqlite::Result<i64> {
             status,
             last_updated
         ],
-    )?;
+    )
+    .map_err(db_error)?;
     let book_id = txn.last_insert_rowid();
-    let mut add = txn.prepare_cached(INSERT_CHAPTER)?;
-    let mut restore_activity = txn.prepare_cached(
-        "UPDATE chapters SET added_at=0,visited_at=? WHERE book_id=? AND ordinal=?",
-    )?;
-    let mut source = txn.prepare_cached(INSERT_SOURCE_CHAPTER)?;
+    let mut add = txn.prepare_cached(INSERT_CHAPTER).map_err(db_error)?;
+    let mut restore_activity = txn
+        .prepare_cached("UPDATE chapters SET added_at=0,visited_at=? WHERE book_id=? AND ordinal=?")
+        .map_err(db_error)?;
+    let mut source = txn
+        .prepare_cached(INSERT_SOURCE_CHAPTER)
+        .map_err(db_error)?;
     for (ordinal, c) in book.chapters.iter().enumerate() {
+        job::progress(72, 98, *done, total)?;
+        *done += 1;
+        let body = c.body()?;
         let visited_at = c.last_read as f64 / 1000.0;
         add.execute(params![
             book_id,
             ordinal as i64,
             c.title,
-            c.text.as_deref().unwrap_or_default(),
+            body.as_ref(),
             c.bookmark,
-            c.text.is_some(),
+            c.has_text(),
             c.read,
             c.added_at,
             visited_at,
             c.uploaded_at_ms,
-        ])?;
+        ])
+        .map_err(db_error)?;
         // remember_addition assigns both dates for a new chapter with no fetch date.
         // Keep unknown fetch dates unset and restore this chapter's own visit.
         if c.added_at == 0.0 {
-            restore_activity.execute(params![visited_at, book_id, ordinal as i64])?;
+            restore_activity
+                .execute(params![visited_at, book_id, ordinal as i64])
+                .map_err(db_error)?;
         }
-        source.execute(params![
-            book_id,
-            ordinal as i64,
-            c.key,
-            c.source_order,
-            c.number,
-            c.last_page_read,
-            c.last_read,
-            c.progress
-        ])?;
+        source
+            .execute(params![
+                book_id,
+                ordinal as i64,
+                c.key,
+                c.source_order,
+                c.number,
+                c.last_page_read,
+                c.last_read,
+                c.progress
+            ])
+            .map_err(db_error)?;
     }
-    let mut category = txn.prepare_cached(ENSURE_COLLECTION)?;
-    let mut membership = txn.prepare_cached(LINK_COLLECTION)?;
+    let mut category = txn.prepare_cached(ENSURE_COLLECTION).map_err(db_error)?;
+    let mut membership = txn.prepare_cached(LINK_COLLECTION).map_err(db_error)?;
     for name in &book.categories {
         let name = name.trim();
         if name.is_empty() {
             continue;
         }
-        category.execute([name])?;
-        membership.execute(params![book_id, name])?;
+        category.execute([name]).map_err(db_error)?;
+        membership
+            .execute(params![book_id, name])
+            .map_err(db_error)?;
     }
     Ok(book_id)
 }
@@ -592,11 +619,14 @@ pub(super) fn merge_legacy(
     if apply && !additions.is_empty() {
         txn.execute_batch(LEGACY_SCHEMA).map_err(db_error)?;
         let mut source = txn.prepare(INSERT_SOURCE_BOOK).map_err(db_error)?;
+        let total = additions.iter().map(|b| b.chapters.len() as u64).sum();
+        let mut done = 0;
         for book in additions {
+            job::check()?;
             let (id, status, updated) = if book.chapters.is_empty() {
                 (None, book.publication_status, book.last_updated)
             } else {
-                (Some(add_book(txn, &book).map_err(db_error)?), 0, 0.0)
+                (Some(add_book(txn, &book, &mut done, total)?), 0, 0.0)
             };
             let categories =
                 serde_json::to_string(&book.categories).map_err(|_| "Cannot encode categories.")?;
@@ -651,7 +681,7 @@ pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, Strin
 /// Validate an IReader archive independently of the selected library.
 pub fn inspect_file(file: File) -> Result<RestoreReport, String> {
     let empty = Connection::open_in_memory().map_err(db_error)?;
-    plan(&empty, read_backup(file, &mut Sha256::new())?.backup)
+    plan(&empty, read_backup(file, &mut Sha256::new(), None)?.backup)
         .map(|(report, _)| report)
         .map_err(db_error)
 }

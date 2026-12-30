@@ -1,10 +1,13 @@
 #include "notification_plugin.h"
 
 #include <shellapi.h>
+#include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 
 #include <algorithm>
 #include <cwchar>
+#include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include "resource.h"
@@ -62,10 +65,56 @@ std::wstring Utf8ToWideSanitized(const std::string& input, size_t max_chars) {
     if (clean.size() >= max_chars) break;
   }
   while (!clean.empty() && clean.back() == L' ') clean.pop_back();
+  if (!clean.empty() && IS_HIGH_SURROGATE(clean.back())) clean.pop_back();
   size_t leading = 0;
   while (leading < clean.size() && clean[leading] == L' ') ++leading;
   if (leading > 0) clean.erase(0, leading);
   return clean;
+}
+
+std::wstring MenuText(const std::string& text) {
+  std::wstring label;
+  for (wchar_t ch : Utf8ToWideSanitized(text, 80)) {
+    if (ch == L'&') label.push_back(L'&');  // Literal, not a menu mnemonic.
+    label.push_back(ch);
+  }
+  return label;
+}
+
+void ShowTrayMenu(HWND hwnd, POINT point,
+                  const std::vector<NotificationPlugin::TrayAction>& actions) {
+  if (!hwnd || actions.empty()) return;
+  if (point.x == -1 && point.y == -1) {
+    NOTIFYICONIDENTIFIER icon{};
+    icon.cbSize = sizeof(icon);
+    icon.hWnd = hwnd;
+    icon.uID = kTrayIconId;
+    RECT rect{};
+    if (SUCCEEDED(Shell_NotifyIconGetRect(&icon, &rect))) {
+      point = {rect.left, rect.top};
+    } else if (!GetCursorPos(&point)) {
+      return;
+    }
+  }
+  std::unique_ptr<std::remove_pointer_t<HMENU>, decltype(&DestroyMenu)> menu(
+      CreatePopupMenu(), DestroyMenu);
+  if (!menu) return;
+  UINT_PTR index = 0;
+  for (const auto& action : actions) {
+    if (!AppendMenuW(menu.get(), MF_STRING, ++index, action.label.c_str())) return;
+  }
+  SetForegroundWindow(hwnd);
+  const UINT flags = TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON |
+                     (GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN);
+  const UINT choice = TrackPopupMenuEx(menu.get(), flags, point.x, point.y, hwnd, nullptr);
+  if (!IsWindow(hwnd)) return;
+  PostMessageW(hwnd, WM_NULL, 0, 0);
+  if (choice && choice <= actions.size()) actions[choice - 1].invoke();
+  NOTIFYICONDATAW icon{};
+  icon.cbSize = sizeof(icon);
+  icon.hWnd = hwnd;
+  icon.uID = kTrayIconId;
+  Shell_NotifyIconW(NIM_SETFOCUS, &icon);
 }
 
 template <size_t N>
@@ -81,7 +130,7 @@ NotificationPlugin::NotificationPlugin(HWND hwnd,
                                        flutter::BinaryMessenger* messenger)
     : hwnd_(hwnd),
       taskbar_created_msg_(RegisterWindowMessageW(L"TaskbarButtonCreated")),
-      channel_(std::make_unique<flutter::MethodChannel<Value>>(
+      channel_(std::make_shared<flutter::MethodChannel<Value>>(
           messenger, "dev.omnira.app/notifications",
           &flutter::StandardMethodCodec::GetInstance())) {
   EnsureTaskbar();
@@ -230,7 +279,7 @@ void NotificationPlugin::EnsureTrayIcon(const std::wstring& tip) {
   data.cbSize = sizeof(data);
   data.hWnd = hwnd_;
   data.uID = kTrayIconId;
-  data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
   data.uCallbackMessage = kTrayCallbackMessage;
   data.hIcon = tray_icon_ ? tray_icon_ : LoadIconW(nullptr, IDI_APPLICATION);
   CopyBounded(data.szTip, tip);
@@ -267,13 +316,92 @@ void NotificationPlugin::ShowBalloon(const std::wstring& title,
   data.cbSize = sizeof(data);
   data.hWnd = hwnd_;
   data.uID = kTrayIconId;
-  data.uFlags = NIF_INFO | NIF_TIP;
+  data.uFlags = NIF_INFO | NIF_TIP | NIF_SHOWTIP;
   data.dwInfoFlags =
       (is_error ? NIIF_ERROR : NIIF_INFO) | NIIF_RESPECT_QUIET_TIME;
   CopyBounded(data.szTip, BuildTooltip());
   CopyBounded(data.szInfoTitle, title.empty() ? L"Omnira" : title);
   CopyBounded(data.szInfo, body.empty() ? L"Omnira" : body);
   Shell_NotifyIconW(NIM_MODIFY, &data);
+}
+
+std::shared_ptr<NotificationPlugin::Controls> NotificationPlugin::ReadControls(
+    const Map& args, const std::string& status, const OperationEntry& previous) {
+  const auto* token = FindString(args, "controlId");
+  const auto it = args.find(Value("actions"));
+  if (!token || token->find_first_not_of(" \t\r\n") == std::string::npos ||
+      it == args.end()) return {};
+  const auto* actions = std::get_if<Map>(&it->second);
+  if (!actions) return {};
+
+  const auto label = [actions](const char* key) -> std::string_view {
+    const auto* value = FindString(*actions, key);
+    return value ? std::string_view(*value) : std::string_view{};
+  };
+  const auto transition = label(status == "running" ? "pause" : "resume");
+  const auto cancel = label("cancel");
+  if (transition.empty() && cancel.empty()) return {};
+
+  // A changed target retires the old token and its pending reply. Changing
+  // labels on the same target invalidates open menus but keeps that reply.
+  auto current = previous.controls;
+  if (!current || previous.status != status || current->token != *token) {
+    current = std::make_shared<Controls>();
+    current->token = *token;
+  }
+  if (current->transition != transition || current->cancel != cancel) {
+    current->transition = transition;
+    current->cancel = cancel;
+    ++current->revision;
+  }
+  return current;
+}
+
+std::vector<NotificationPlugin::TrayAction> NotificationPlugin::TrayActions() const {
+  std::vector<TrayAction> items;
+  const std::weak_ptr<flutter::MethodChannel<Value>> sender = channel_;
+  for (const auto& [id, op] : operations_) {
+    if (!op.controls || op.controls->pending) continue;
+    const auto title = MenuText(op.title);
+    if (title.empty()) continue;
+    const std::weak_ptr<Controls> target = op.controls;
+    const auto revision = op.controls->revision;
+    auto add = [&](const char* action, const std::string& text) {
+      const auto label = MenuText(text);
+      if (label.empty()) return;
+      auto invoke = [sender, target, job = id, action, revision]() {
+        const auto channel = sender.lock();
+        const auto controls = target.lock();
+        if (!channel || !controls || controls->pending ||
+            controls->revision != revision) return;
+        auto args = std::make_unique<Value>(Map{
+            {Value("id"), Value(job)}, {Value("action"), Value(action)},
+            {Value("controlId"), Value(controls->token)}});
+        // Only the shared owner can confirm a transition. On rejection the
+        // same still-live control may retry. Acceptance consumes this token.
+        const auto retry = [target]() {
+          if (auto current = target.lock()) current->pending = false;
+        };
+        auto reply = std::make_unique<flutter::MethodResultFunctions<>>(
+            [retry](const Value* result) {
+              const auto* accepted = result ? std::get_if<bool>(result) : nullptr;
+              if (!accepted || !*accepted) retry();
+            },
+            [retry](const std::string&, const std::string&, const Value*) { retry(); },
+            retry);
+        controls->pending = true;
+        try {
+          channel->InvokeMethod("onOperationAction", std::move(args), std::move(reply));
+        } catch (...) {
+          retry();
+        }
+      };
+      items.push_back({label + L" — " + title, std::move(invoke)});
+    };
+    add(op.status == "running" ? "pause" : "resume", op.controls->transition);
+    add("cancel", op.controls->cancel);
+  }
+  return items;
 }
 
 void NotificationPlugin::HandleCall(
@@ -305,13 +433,15 @@ void NotificationPlugin::HandleCall(
       KillTimer(hwnd_, kTrayCleanupTimerId);
       KillTimer(hwnd_, kErrorFlashTimerId);
       error_flash_ = false;
-      operations_[*id] = OperationEntry{
+      auto& entry = operations_[*id];
+      entry = OperationEntry{
           *status,
           *title,
           detail ? *detail : "",
           completed,
           total,
           indeterminate,
+          ReadControls(*args, *status, entry),
       };
       UpdateTaskbar();
       EnsureTrayIcon(BuildTooltip());
@@ -322,12 +452,12 @@ void NotificationPlugin::HandleCall(
     } else if (*status == "completed" || *status == "failed") {
       operations_.erase(*id);
       const bool is_error = (*status == "failed");
-      if (is_error && operations_.empty()) {
+      if (hwnd_ && is_error && operations_.empty()) {
         error_flash_ = true;
         SetTimer(hwnd_, kErrorFlashTimerId, kErrorFlashDelayMs, nullptr);
       }
       UpdateTaskbar();
-      if (notify_on_finish) {
+      if (hwnd_ && notify_on_finish) {
         const std::wstring wide_title = Utf8ToWideSanitized(*title, 63);
         const std::wstring wide_body =
             detail ? Utf8ToWideSanitized(*detail, 255) : L"";
@@ -399,8 +529,20 @@ bool NotificationPlugin::HandleMessage(UINT message, WPARAM wparam,
       return true;
     }
   }
-  if (message == kTrayCallbackMessage) {
+  if (message == kTrayCallbackMessage && tray_added_) {
     const UINT event = LOWORD(lparam);
+    const bool version4 = HIWORD(lparam) == kTrayIconId;
+    if (!version4 && (HIWORD(lparam) != 0 || wparam != kTrayIconId)) return false;
+    if (event == WM_CONTEXTMENU || (!version4 && event == WM_RBUTTONUP)) {
+      POINT point{static_cast<SHORT>(LOWORD(wparam)), static_cast<SHORT>(HIWORD(wparam))};
+      if (!version4 && !GetCursorPos(&point)) point = {-1, -1};
+      try {
+        ShowTrayMenu(hwnd_, point, TrayActions());
+      } catch (...) {
+        // A tray failure must not terminate the operation or the window.
+      }
+      return true;
+    }
     if (event == WM_LBUTTONUP || event == NIN_SELECT ||
         event == NIN_KEYSELECT || event == NIN_BALLOONUSERCLICK) {
       if (hwnd_) {

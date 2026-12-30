@@ -2,6 +2,7 @@ package dev.omnira.app.storage
 
 import androidx.work.ExistingWorkPolicy
 import dev.omnira.app.launchNotificationPermission
+import dev.omnira.app.storage.NativeDownloads.Notice
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -383,6 +384,24 @@ class DownloadPolicyTest {
     }
 
     @Test
+    fun downloadReceiverRejectsWrongPackageRunAndApprovalBeforeReservation() {
+        val app = "dev.omnira.app.probe"
+        for (command in Notice.entries) {
+            val action = "$app.downloads.${command.key}.42"
+            assertEquals(action, command.actionFor(app, 42))
+            assertEquals(command, downloadTap(app, action, 42, 7))
+            assertNull(downloadTap(app, action, 41, 7))
+            assertNull(downloadTap(app, action, 42, 0))
+            assertNull(downloadTap(app, action, 42, -1))
+            assertNull(downloadTap("dev.omnira.app", action, 42, 7))
+            assertNull(downloadTap(app, action + "0", 42, 7))
+        }
+        assertNull(downloadTap(app, "$app.downloads.pause.0", 0, 7))
+        assertNull(downloadTap(app, "$app.downloads.resumeAll.42", 42, 7))
+        assertNull(downloadTap(app, null, 42, 7))
+    }
+
+    @Test
     fun coldPauseReservesTheSlotButNeedsTheSameApprovalAndSurvivingAction() {
         val runs = DownloadRuns()
         val policy = DownloadPolicy.from(request, null) { 18 }
@@ -405,6 +424,74 @@ class DownloadPolicyTest {
         assertTrue(runs.accepts(43))
         runs.release(43)
         assertFalse(runs.reserveInterruptedPause(42))
+    }
+
+    @Test
+    fun notificationResumeKeepsThePausedJobsAndButtonUntilSchedulingSucceeds() {
+        val policy = DownloadPolicy.from(request, null) { 18 }
+        val events = mutableListOf<String>()
+        var fail = true
+        fun resume() = policy.applyPausedAction(
+            18, Notice.RESUME, posted = { true },
+            schedule = {
+                events.add("wake")
+                if (fail) error("scheduler unavailable")
+            },
+            commit = { events.add("resume") },
+            dismiss = { events.add("dismiss") },
+        )
+        assertThrows(IllegalStateException::class.java) { resume() }
+        assertEquals(listOf("wake"), events)
+        fail = false
+        resume()
+        assertEquals(listOf("wake", "wake", "resume", "dismiss"), events)
+    }
+
+    @Test
+    fun pausedNotificationCanStillCancelAfterWakeSucceedsButResumeWriteFails() {
+        val policy = DownloadPolicy.from(request, null) { 18 }
+        var posted = true
+        var wakes = 0
+        val accepted = mutableListOf<Notice>()
+        fun tap(command: Notice) = policy.applyPausedAction(
+            18, command, posted = { posted },
+            schedule = { wakes++ },
+            commit = {
+                if (command == Notice.RESUME) error("downloads.storage")
+                accepted.add(command)
+            },
+            dismiss = { posted = false },
+        )
+
+        assertThrows(IllegalStateException::class.java) { tap(Notice.RESUME) }
+        assertTrue(posted)
+        assertEquals(1, wakes)
+        assertTrue(accepted.isEmpty())
+        tap(Notice.CANCEL_PAUSED)
+        assertFalse(posted)
+        tap(Notice.RESUME)
+        assertEquals(listOf(Notice.CANCEL_PAUSED), accepted)
+        assertEquals(1, wakes)
+    }
+
+    @Test
+    fun pausedNotificationValidatesItsApprovalAndCancelNeverWakesTheWorker() {
+        val policy = DownloadPolicy.from(request, null) { 18 }
+        val events = mutableListOf<String>()
+        fun tap(command: Notice, epoch: Long = 18, posted: Boolean = true) =
+            policy.applyPausedAction(
+                epoch, command, posted = { posted },
+                schedule = { fail("unexpected wake") },
+                commit = { events.add(command.key) },
+                dismiss = { events.add("dismiss") },
+            )
+        tap(Notice.RESUME, epoch = 17)
+        tap(Notice.RESUME, posted = false)
+        tap(Notice.CANCEL)
+        tap(Notice.PAUSE)
+        assertTrue(events.isEmpty())
+        tap(Notice.CANCEL_PAUSED)
+        assertEquals(listOf(Notice.CANCEL_PAUSED.key, "dismiss"), events)
     }
 
     @Test

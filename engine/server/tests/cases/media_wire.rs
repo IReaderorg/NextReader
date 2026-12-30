@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 const VIDEO_ORIGIN: &str = "https://fixture.example.test";
 
-fn open_fixture_player(state: &ServerState) -> String {
+fn open_fixture_player(state: &ServerState) -> (String, Value) {
     use base64::Engine as _;
     use omnira_source_host::protocol::pack_ptr_len;
 
@@ -70,11 +70,74 @@ fn open_fixture_player(state: &ServerState) -> String {
     request["choiceId"] = choice["id"].clone();
     request["approvedHost"] = choice["host"].clone();
     request["consent"] = json!(true);
-    rpc::dispatch(state, "wasm_source_play_video", &request)
+    let ticket = rpc::dispatch(state, "wasm_source_play_video", &request)
         .expect("play fixture")
         .as_str()
         .expect("player ticket")
-        .to_owned()
+        .to_owned();
+    (ticket, request["selection"].take())
+}
+
+#[test]
+fn unsaved_history_reopens_the_exact_episode_and_cannot_cross_profiles() {
+    let temp = tempfile::tempdir().expect("isolated profiles");
+    let profile = || ServerConfig::new(temp.path().join("viewer"));
+    let state = ServerState::new(profile()).expect("first session");
+    let (ticket, selection) = open_fixture_player(&state);
+    let list = |state: &ServerState| {
+        rpc::dispatch(
+            state,
+            "wasm_media_visits",
+            &json!({"search":"","limit":1,"latest":true}),
+        )
+        .expect("most recent media")
+    };
+    let mut sample = json!({
+        "ticket":ticket,
+        "position":{"revision":0,"positionMs":3000,"durationMs":8000},
+        "ended":false,"incognito":true
+    });
+    assert!(rpc::dispatch(&state, "video_save_position", &sample).is_err());
+    assert_eq!(list(&state)["items"], json!([]));
+    sample["incognito"] = json!(false);
+    rpc::dispatch(&state, "video_save_position", &sample).expect("first public progress");
+    rpc::dispatch(&state, "close_video", &sample).expect("close");
+    drop(state);
+
+    let state = ServerState::new(profile()).expect("reopen viewer");
+    let page = list(&state);
+    let visit = &page["items"][0];
+    assert_eq!(visit["title"], "Edition");
+    assert_eq!(visit["progress"], 0.375);
+    assert!(!page.to_string().contains(VIDEO_ORIGIN));
+    let target = json!({
+        "selection":selection, "token":visit["token"], "episodeKeys":["other","episode"]
+    });
+    let method = "wasm_media_visit_target";
+    let selected = rpc::dispatch(&state, method, &target).expect("resolve a public media visit");
+    assert_eq!(selected["bookUrl"], format!("{VIDEO_ORIGIN}/book/1"));
+    assert_eq!(selected["episodeIndex"], 1);
+    assert!(selected["savedId"].is_null());
+    let other = ServerState::new(ServerConfig::new(temp.path().join("other"))).expect("other");
+    assert!(rpc::dispatch(&other, method, &target).is_err());
+    let read = json!({
+        "selection":selection, "request":{
+            "bookUrl":selected["bookUrl"],"bookTitle":"Edition","recording":false
+        }
+    });
+    assert!(
+        rpc::dispatch(&state, "wasm_illustrated_visit", &read)
+            .expect("a private read creates no visit")
+            .is_null()
+    );
+    let mut remove = json!({"token":visit["token"],"consent":false});
+    let method_remove = "wasm_media_visit_remove";
+    assert!(rpc::dispatch(&state, method_remove, &remove).is_err());
+    assert_eq!(list(&state), page);
+    remove["consent"] = json!(true);
+    rpc::dispatch(&state, method_remove, &remove).expect("remove the reviewed visit");
+    assert!(rpc::dispatch(&state, method, &target).is_err());
+    assert_eq!(list(&state)["items"], json!([]));
 }
 
 #[test]
@@ -82,7 +145,7 @@ fn subtitle_search_requires_consent_and_a_provider_on_the_active_profile() {
     let temp = tempfile::tempdir().expect("profiles");
     let state = ServerState::new(ServerConfig::new(temp.path().join("owner"))).expect("owner");
     let other = ServerState::new(ServerConfig::new(temp.path().join("other"))).expect("other");
-    let ticket = open_fixture_player(&state);
+    let (ticket, _) = open_fixture_player(&state);
     let method = "video_discover_captions";
     let mut params = json!({"ticket":ticket,"operationId":"lookup","providerId":"provider.forged",
         "approvedOrigins":[VIDEO_ORIGIN],"consent":false});
@@ -112,7 +175,7 @@ fn redirect_review_is_scoped_to_the_server_profile_and_live_player() {
     let temp = tempfile::tempdir().expect("isolated profiles");
     let state = ServerState::new(ServerConfig::new(temp.path().join("owner"))).expect("owner");
     let other = ServerState::new(ServerConfig::new(temp.path().join("other"))).expect("other");
-    let ticket = open_fixture_player(&state);
+    let (ticket, _) = open_fixture_player(&state);
     let origin = "video_redirect_origin";
     let decision = "video_redirect_decision";
     let failed = |code: &str| json!({"ok":false,"error":code});

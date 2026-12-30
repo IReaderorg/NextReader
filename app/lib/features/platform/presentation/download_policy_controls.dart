@@ -138,6 +138,9 @@ class _DownloadControlsState extends State<_DownloadControls> {
           running: s.optionsDownloadRunning,
           done: s.optionsDownloadDone,
           pause: s.downloadPauseAll,
+          paused: s.downloadPausedAll,
+          resume: s.downloadResumeAll,
+          cancel: s.cancelDownload,
         ),
         requestPermission: requestPermission,
       );

@@ -5,6 +5,24 @@
     "fa": "پخش‌کنندهٔ ویدیو",
     "ar": "مشغّل الفيديو"
   },
+  "video.rotatePortrait": {
+    "en": "Switch to portrait",
+    "es": "Cambiar a orientación vertical",
+    "fa": "تغییر به حالت عمودی",
+    "ar": "التبديل إلى الوضع العمودي"
+  },
+  "video.rotateLandscape": {
+    "en": "Switch to landscape",
+    "es": "Cambiar a orientación horizontal",
+    "fa": "تغییر به حالت افقی",
+    "ar": "التبديل إلى الوضع الأفقي"
+  },
+  "video.rotationSaveFailed": {
+    "en": "Could not save the video orientation. Try again.",
+    "es": "No se pudo guardar la orientación del vídeo. Inténtalo de nuevo.",
+    "fa": "جهت نمایش ویدیو ذخیره نشد. دوباره تلاش کنید.",
+    "ar": "تعذر حفظ اتجاه الفيديو. حاول مرة أخرى."
+  },
   "video.local": {
     "en": "Play videos from this device",
     "es": "Reproduce vídeos de este dispositivo",

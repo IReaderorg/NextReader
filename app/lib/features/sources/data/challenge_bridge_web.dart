@@ -3,7 +3,8 @@ import 'dart:math' show Random;
 
 import '../../../bridge/http/http_api.dart'
     show httpApiClient, scopedSourceRead;
-import '../../../bridge/wire_web.dart' show WasmSourceSelection;
+import '../../../bridge/wire_web.dart'
+    show WasmSourceSelection, WasmBookPageSnapshot;
 import '../domain/book_page_actions.dart';
 import '../domain/wasm_backend.dart' show SiteLabels;
 import '../domain/webview_handoff.dart';
@@ -45,7 +46,9 @@ Future<T> serverSourceRead<T>(
       key,
       selection,
       read,
-      labels: labels == null ? null : _strings(labels),
+      labels: labels == null
+          ? null
+          : {..._strings(labels), 'fetch': labels.fetch},
     );
   } finally {
     watch.cancel();
@@ -67,6 +70,12 @@ Future<String> visitServerSite(
   Uri site, {
   required bool recoverSession,
   BookPageTarget? book,
+  String? directory,
+  Uri? page,
+  int? chapterIndex,
+  String? fetchLabel,
+  Future<WebViewChallengeSolution?> Function()? open,
+  void Function(WasmBookPageSnapshot)? received,
   required SiteLabels labels,
   required bool Function() current,
   required Stream<void> changes,
@@ -93,6 +102,9 @@ Future<String> visitServerSite(
       'recoverSession': recoverSession,
       'visit': visit,
       'labels': _strings(labels),
+      'page': ?page?.toString(),
+      'chapterIndex': ?chapterIndex,
+      'fetchLabel': ?fetchLabel,
       if (book != null)
         'book': {
           'bookId': book.bookId,
@@ -100,6 +112,19 @@ Future<String> visitServerSite(
           'bookUrl': book.bookUrl.toString(),
         },
     });
+    if (reply is Map && received != null && fetchLabel != null) {
+      final result = WasmBookPageSnapshot.fromJson(
+        reply.cast<String, dynamic>(),
+      );
+      if (revoked || !current()) {
+        await client.call('wasm_book_page_close', {
+          'sessionId': result.sessionId,
+        });
+        return 'closed';
+      }
+      received(result);
+      return 'continued';
+    }
     if (revoked || !current()) return 'closed';
     if (reply == 'signedIn' && recoverSession) return 'signedIn';
     if (reply == 'continued' || reply == 'closed') return reply as String;

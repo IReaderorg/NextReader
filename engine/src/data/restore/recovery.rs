@@ -108,7 +108,7 @@ struct RecoveryInput {
 struct Target<'a> {
     id: u32,
     ordinal: u32,
-    text: &'a str,
+    chapter: &'a RecoveryChapter,
     images: Option<&'a [ChapterImage]>,
 }
 
@@ -141,9 +141,13 @@ impl PreparedRestore {
                     .chapters
                     .into_iter()
                     .map(|chapter| {
+                        if !chapter.has_text() {
+                            return None;
+                        }
                         Some(RecoveryChapter {
                             key: chapter.key,
-                            text: chapter.text?,
+                            staged: chapter.staged,
+                            text: chapter.text.unwrap_or_default(),
                         })
                     })
                     .collect();
@@ -381,7 +385,7 @@ impl RecoveryInput {
                         visit(Target {
                             id,
                             ordinal,
-                            text: &chapter.text,
+                            chapter,
                             images,
                         });
                     }
@@ -469,15 +473,22 @@ impl ApprovedRecovery {
                 )
                 .map_err(db_error)?;
             for target in targets {
+                let body = target
+                    .chapter
+                    .staged
+                    .as_ref()
+                    .map(|text| text.read())
+                    .transpose()?;
+                let text = body.as_deref().unwrap_or(&target.chapter.text);
                 if fill
-                    .execute(params![target.id, target.ordinal, target.text])
+                    .execute(params![target.id, target.ordinal, text])
                     .map_err(db_error)?
                     != 1
                 {
                     return Err("profile.storage".into());
                 }
                 if let Some(images) = target.images {
-                    chapter_images::save(&tx, target.id, target.ordinal, target.text, images)
+                    chapter_images::save(&tx, target.id, target.ordinal, text, images)
                         .map_err(|_| "profile.storage")?;
                 }
             }

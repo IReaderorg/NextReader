@@ -21,13 +21,19 @@ extension BackupStrings on AppStrings {
     'backup.previewChanged',
     'The backup or library changed. Review the backup again before restoring it.',
   );
+  String get backupChecking => _text('backup.checking', 'Checking backup…');
+  String get backupApplying => _text('backup.applying', 'Restoring library…');
+  String get backupRestoreStorage => _text(
+    'backup.restoreStorage',
+    'Couldn’t store the backup. Check file access and free space, then try again.',
+  );
   String get backupPreviewLimit => _text(
     'backup.previewLimit',
-    'There’s too much data to check this restore safely. Try a smaller backup.',
+    'This backup exceeds a file or content safety limit. IReader and LNReader files can be up to 2 GiB. Omnira files can be up to 128 MiB.',
   );
   String get backupRestoreFailed => _text(
     'backup.restoreFailed',
-    'Couldn’t restore this backup. Choose an intact Omnira, IReader, or LNReader backup up to 128 MiB.',
+    'Couldn’t restore this backup. Choose an intact Omnira, IReader, or LNReader backup.',
   );
   String get backupWriteUnconfirmed => _text(
     'backup.writeUnconfirmed',

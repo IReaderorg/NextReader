@@ -30,7 +30,7 @@ abstract interface class WebSpeechDriver {
   void cancel();
 }
 
-/// Pure-Dart Web Speech playback controller that steps through a chapter
+/// Shared Web Speech and iOS playback controller that steps through a chapter
 /// paragraph-by-paragraph via [SpeechPassages] and feeds [SpeechFeed].
 final class WebSpeechController implements SpeechBackend, VoiceAudition {
   WebSpeechController(
@@ -38,10 +38,14 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
     DateTime Function()? clock,
     this._server,
     this.mergeLimit,
+    this.engineId = 'browser',
+    this.engineName = 'Browser Speech',
+    this.onState,
   }) : _clock = clock ?? DateTime.now;
 
-  static const _engineId = 'browser';
-  static const _engineName = 'Browser Speech';
+  final String engineId;
+  final String engineName;
+  final void Function(SpeechState)? onState;
 
   final WebSpeechDriver _driver;
   final int Function(bool remote)? mergeLimit;
@@ -122,7 +126,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
       mergedEnd: _mergedEnd,
       sleepDeadline: _sleepDeadline,
       voice: _chosen?.id ?? '',
-      engine: _engineId,
+      engine: engineId,
       online: _chosen?.online ?? false,
       voices: _voices,
       rate: _rate,
@@ -138,7 +142,10 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
   }
 
   void _emit() {
-    if (!_raw.isClosed) _raw.add(_snapshot());
+    if (_raw.isClosed) return;
+    final state = _snapshot();
+    onState?.call(state);
+    _raw.add(state);
   }
 
   // A listener and the first play may both need the browser's delayed list.
@@ -615,8 +622,8 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
     if (choice != _choice) throw const FormatException(webVoiceUnavailable);
     _offered = List<DeviceVoice>.unmodifiable(voices);
     return VoiceCatalog(
-      engines: const {_engineId: _engineName},
-      engine: _engineId,
+      engines: {engineId: engineName},
+      engine: engineId,
       voices: _offered,
       canInstall: false,
     );
@@ -669,7 +676,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
         requestId.isEmpty ||
         requestId.length > 96 ||
         RegExp(r'[^A-Za-z0-9._:-]').hasMatch(requestId) ||
-        engine != _engineId ||
+        engine != engineId ||
         !_driver.isSupported ||
         !voice.installed ||
         text.length > 500 ||
@@ -705,7 +712,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
   @override
   Future<void> chooseVoice(String engine, DeviceVoice voice) async {
     _stopPreview();
-    if (engine != _engineId ||
+    if (engine != engineId ||
         !voice.installed ||
         !_driver.isSupported ||
         !_offered.any((item) => identical(item, voice))) {

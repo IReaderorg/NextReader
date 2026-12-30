@@ -13,6 +13,13 @@ import 'book_web_view.dart';
 OpenBookWebView webBookSnapshot(PublicBookPagePort port) =>
     (target) => _TextSnapshot(port).open(target);
 
+/// A reviewed projection of the live document must never trigger another GET.
+Future<BookWebView> fetchedBookPage(
+  PublicBookPagePort port,
+  BookPageTarget target,
+  PublicBookPage page,
+) => _TextSnapshot(port).open(target, captured: page);
+
 final class _TextSnapshot extends BookSnapshotSession {
   _TextSnapshot(super.port);
 

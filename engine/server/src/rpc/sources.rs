@@ -456,6 +456,7 @@ mod tests {
                 reload: "Reload".into(),
                 close: "Close".into(),
                 confirm: "Continue".into(),
+                fetch: Some("Fetch page".into()),
                 consent: CONSENT.into(),
             }),
             cancelled: Arc::default(),
@@ -541,6 +542,110 @@ mod tests {
                     vec![cookie()]
                 },
             })
+        }
+    }
+
+    struct ReadVisit {
+        returned: &'static str,
+        visits: AtomicUsize,
+        revoke: bool,
+    }
+
+    impl ChallengeSolver for ReadVisit {
+        fn solve(&self, _: &ChallengeRequest) -> Result<Option<SolvedChallenge>, String> {
+            panic!("a scoped fetch cannot use the automatic solver")
+        }
+
+        fn solve_scoped_labeled(
+            &self,
+            request: ChallengeRequest,
+            cancelled: Arc<AtomicBool>,
+            labels: Option<SiteLabels>,
+        ) -> Result<Option<SolvedChallenge>, String> {
+            SiteRequest::fetch(
+                self,
+                request,
+                cancelled,
+                labels.expect("localized controls"),
+            )
+        }
+
+        fn visit(&self, request: SiteRequest) -> Result<SiteOutcome, String> {
+            assert_eq!(self.visits.fetch_add(1, Ordering::SeqCst), 0);
+            assert!(!request.sign_in && !request.cancelled());
+            assert_eq!(request.labels.confirm, "Fetch page");
+            assert_eq!(request.origin, SITE);
+            let capture = request.capture.as_ref().expect("explicit fetch");
+            assert_eq!(capture.url, request.url);
+            assert_eq!(capture.wait_selector.as_deref(), Some("article"));
+            assert_eq!(capture.timeout_ms, Some(15000));
+            if self.revoke {
+                request.cancelled.store(true, Ordering::Release);
+            }
+            Ok(SiteOutcome::Captured {
+                final_url: self.returned.into(),
+                html: "<article>Public</article>".into(),
+            })
+        }
+    }
+
+    #[test]
+    fn rendered_fetch_on_the_reviewed_page_replays_only_the_interrupted_read_once() {
+        let target = "https://example.org/chapter/1";
+        for (returned, revoke, interrupts_again, expected) in [
+            (target, false, false, None),
+            (target, false, true, Some("source.verification")),
+            (target, true, false, Some("source.cancelled")),
+            (
+                "https://example.org/chapter/2",
+                false,
+                false,
+                Some(PERMISSION),
+            ),
+        ] {
+            let solver = ReadVisit {
+                returned,
+                visits: AtomicUsize::new(0),
+                revoke,
+            };
+            let review = review();
+            let mut runs = 0;
+            let mut deliveries = 0;
+            let result = super::retry_with_challenge(
+                &solver,
+                &review.cancelled,
+                Some(&review),
+                || {
+                    runs += 1;
+                    if runs == 1 || interrupts_again {
+                        let scope = "a".repeat(32);
+                        review
+                            .receipt
+                            .replace(Some(format!("read1.{scope}.{}", "b".repeat(32))));
+                        let marker = serde_json::json!({
+                            "url": if runs == 1 { target } else { LOGIN },
+                            "read_scope": scope,
+                            "wait_selector": "article",
+                            "timeout_ms": 15000
+                        });
+                        return Err(format!("{WEBVIEW_REQUIRED_MARKER}{marker}"));
+                    }
+                    Ok(Value::String("chapter".into()))
+                },
+                |request, solved| {
+                    deliveries += 1;
+                    assert!(review.receipt.take().is_some());
+                    assert_eq!(request.url, target);
+                    assert_eq!(solved.final_url, target);
+                    assert_eq!(solved.html, "<article>Public</article>");
+                    assert!(solved.cookies.is_empty());
+                    Ok(())
+                },
+            );
+            assert_eq!(result.as_ref().err().map(String::as_str), expected);
+            let delivered = usize::from(!revoke && returned == target);
+            assert_eq!((runs, deliveries), (1 + delivered, delivered));
+            assert_eq!(solver.visits.load(Ordering::SeqCst), 1);
         }
     }
 

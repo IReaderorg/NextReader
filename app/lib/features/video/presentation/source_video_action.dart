@@ -16,6 +16,7 @@ import '../../sources/domain/source.dart';
 import '../../sources/domain/source_video.dart';
 import '../../sources/domain/use_cases.dart';
 import '../../sources/presentation/source_recovery.dart';
+import 'subtitle_controls.dart' show sourceCaptionLabels;
 import 'video_player_options.dart'
     show VideoLookupIssue, playbackIssueLabel, canBackUp, videoBackupLimit;
 import 'video_player_page.dart';
@@ -28,17 +29,34 @@ class SourceVideoAction extends StatefulWidget {
     required LinkedBookReference this._link,
     required BuildContext this._bookContext,
     this.bookId,
-  }) : _match = null;
+  }) : _match = null,
+       _inline = false,
+       historyEpisode = null;
 
-  const SourceVideoAction.forSource({super.key, required BookMatch this._match})
-    : _link = null,
-      bookId = null,
-      _bookContext = null;
+  const SourceVideoAction.inline({
+    super.key,
+    required LinkedBookReference this._link,
+    required int this.bookId,
+  }) : _bookContext = null,
+       _match = null,
+       _inline = true,
+       historyEpisode = null;
 
+  const SourceVideoAction.forSource({
+    super.key,
+    required BookMatch this._match,
+    this._inline = false,
+    this.historyEpisode,
+  }) : _link = null,
+       bookId = null,
+       _bookContext = null;
+
+  final bool _inline;
   final LinkedBookReference? _link;
   final BookMatch? _match;
   final BuildContext? _bookContext;
   final int? bookId;
+  final Future<int?> Function(List<String> keys)? historyEpisode;
 
   String get _id => _link?.sourceId ?? _match!.source.id;
   RemoteBook get _book => _link?.book ?? _match!.book;
@@ -61,7 +79,27 @@ typedef _Selection = ({
   RemoteBook book,
   List<PlaybackEpisode> episodes,
   PlaybackCatalogReview? review,
+  int? historyIndex,
 });
+
+// Only position the approved picker. No choice, server or playback is selected.
+Future<int?> _historyIndex(
+  List<PlaybackEpisode> rows,
+  Future<int?> Function(List<String>)? lookup,
+) async {
+  if (lookup == null ||
+      rows.length < 2 ||
+      rows.any((row) => row.broadcast != null)) {
+    return null;
+  }
+  try {
+    final index = await lookup([for (final row in rows) row.key]);
+    return index != null && index >= 0 && index < rows.length ? index : null;
+  } catch (_) {
+    // A moved or removed visit cannot redirect the user to another episode.
+    return null;
+  }
+}
 
 typedef _ServerFailure = ({
   PlaybackEdition server,
@@ -126,6 +164,7 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
   StreamSubscription<void>? _changes;
   SourceRegistry? _registry;
   bool _opening = false;
+  _Privacy? _openedFrom;
 
   @override
   void initState() {
@@ -136,7 +175,8 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
   @override
   void didUpdateWidget(SourceVideoAction oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget._id != oldWidget._id ||
+    if (widget._inline != oldWidget._inline ||
+        widget._id != oldWidget._id ||
         widget._book != oldWidget._book ||
         widget.bookId != oldWidget.bookId ||
         widget._bookContext != oldWidget._bookContext ||
@@ -147,6 +187,7 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
   }
 
   void _subscribe() {
+    _openedFrom = null;
     _changes?.cancel();
     final owner = widget._bookContext ?? context;
     final registry = _registry = owner.mounted
@@ -159,6 +200,7 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
     _changes = registry?.changes.listen((_) {
       if (!mounted || !identical(registry, _registry)) return;
       setState(() {
+        _openedFrom = null;
         _selection = _load(registry);
       });
     });
@@ -170,6 +212,8 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
     final id = widget._id;
     final book = widget._book;
     final expected = widget._match?.source;
+    final link = widget._inline ? widget._link : null;
+    final bookId = widget.bookId;
     await registry.load();
     if (!mounted) return null;
     final entry = registry.find(id);
@@ -182,8 +226,30 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
         !entry.source.sameOrigin(book.url)) {
       return null;
     }
+    // Embedded local choices do not go through the menu's open callback.
+    // Validate the saved mapping before exposing any of its playback actions.
+    if (link != null) {
+      final downloads = context
+          .getInheritedWidgetOfExactType<DownloadScope>()
+          ?.downloads;
+      if (downloads == null || !identical(downloads.registry, registry)) {
+        return null;
+      }
+      final mapping = await downloads.library.linkedCatalog(id, book.url);
+      if (!mounted ||
+          !identical(registry.find(id), entry) ||
+          mapping == null ||
+          mapping.revision != link.revision ||
+          mapping.book.id != bookId) {
+        return null;
+      }
+    }
     final catalog = await _catalog(backend, entry.source, book.url);
-    if ((catalog.episodes.isEmpty && catalog.review == null) ||
+    final index = !mounted || widget.historyEpisode == null
+        ? null
+        : await _historyIndex(catalog.episodes, widget.historyEpisode);
+    if (!mounted ||
+        (catalog.episodes.isEmpty && catalog.review == null) ||
         !identical(registry.find(id), entry)) {
       return null;
     }
@@ -195,6 +261,7 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
       book: book,
       episodes: catalog.episodes,
       review: catalog.review,
+      historyIndex: index,
     );
   }
 
@@ -238,6 +305,15 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
       }
       final selection = snapshot.data;
       if (selection == null) return const SizedBox.shrink();
+      if (widget._inline && (selection.review == null || _openedFrom != null)) {
+        return _VideoChoices(
+          selection,
+          key: ObjectKey(_selection),
+          inline: true,
+          openedFrom: _openedFrom,
+          historyEpisode: widget.historyEpisode,
+        );
+      }
       final audio =
           selection.review?.audioOnly ?? _audioOnly(selection.episodes);
       final label = selection.episodes.any((item) => item.broadcast != null)
@@ -255,6 +331,7 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
           : s.videoEpisodes;
       Future<void> open() async {
         final owner = widget._bookContext ?? context;
+        final historyEpisode = widget.historyEpisode;
         if (_opening ||
             !owner.mounted ||
             WidgetsBinding.instance.lifecycleState !=
@@ -322,13 +399,24 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
               notify(context, context.l10n.downloadChanged);
               return;
             }
-            Navigator.pop(context);
+            if (!widget._inline) Navigator.pop(context);
           }
           if (!owner.mounted) return;
+          if (widget._inline) {
+            setState(() {
+              _openedFrom = (
+                security: security,
+                session: session,
+                incognito: private,
+              );
+            });
+            return;
+          }
           await Navigator.of(owner).push<void>(
             MaterialPageRoute(
               builder: (_) => _VideoChoices(
                 selection,
+                historyEpisode: historyEpisode,
                 openedFrom: interactive
                     ? (security: security, session: session, incognito: private)
                     : null,
@@ -359,7 +447,7 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
               audio ? Icons.headphones_rounded : Icons.play_arrow_rounded,
             ),
             onPressed: open,
-            label: Text(label),
+            label: Text(widget._inline && !audio ? s.videoLoadEpisodes : label),
           ),
         ),
       );
@@ -368,9 +456,17 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
 }
 
 class _VideoChoices extends StatefulWidget {
-  const _VideoChoices(this.selection, {required this.openedFrom});
+  const _VideoChoices(
+    this.selection, {
+    super.key,
+    required this.openedFrom,
+    this.inline = false,
+    this.historyEpisode,
+  });
   final _Selection selection;
   final _Privacy? openedFrom;
+  final bool inline;
+  final Future<int?> Function(List<String>)? historyEpisode;
 
   @override
   State<_VideoChoices> createState() => _VideoChoicesState();
@@ -434,6 +530,7 @@ class _VideoChoicesState extends State<_VideoChoices>
   final _search = TextEditingController();
   // Server IDs are scoped to the selected episode, including interrupted lookups.
   final _resolved = <(String, String), List<PlaybackEdition>>{};
+  ({String episode, PlaybackEdition edition, int track})? _captionChoice;
   // Only a page position survives switching episodes. Each tap still owns
   // its own exact selection, and a new catalog has no previous positions.
   static const _lookupGroupLimit = 5;
@@ -471,6 +568,7 @@ class _VideoChoicesState extends State<_VideoChoices>
       if (mounted && !_authorized) setState(_invalidate);
     });
     _updatePicker();
+    _showHistoryEpisode(widget.selection.historyIndex);
     _scheduleBoundary();
     // Only this explicit navigation carries a catalog decision. A passive
     // detail probe, a settings return or a later resume cannot start it.
@@ -491,22 +589,40 @@ class _VideoChoicesState extends State<_VideoChoices>
     }
   }
 
+  void _showHistoryEpisode(int? index) {
+    if (index == null) return;
+    _revealedKey = _episodes[index].key;
+    _anchor = index + 1;
+  }
+
   void _updatePicker() {
+    _captionChoice = null;
     _groupPages.clear();
     _guide = _episodes.any((item) => item.broadcast != null);
     _seasons = {for (final item in _episodes) ?item.season}
         .toList(growable: false);
     if (_seasons.length < 2 || !_seasons.contains(_season)) _season = null;
     if (!_searchable) _search.clear();
-    if (_resolved.isNotEmpty) {
-      // The host changes the selection ID when the programme phase or
-      // descriptor changes. Only keep options for still-offered servers.
-      final active = {
-        for (final row in _episodes)
+    _pruneResolutions();
+  }
+
+  // A denied or replaced parent may reappear with the same child IDs.
+  // Drop unreachable descendants so reopening still requires a fresh lookup.
+  void _pruneResolutions([String? episode]) {
+    if (_resolved.isEmpty && _failedLookups.isEmpty) return;
+    final active = {
+      for (final row in _episodes)
+        if (episode == null || row.key == episode)
           for (final choice in _branches(row)) (row.key, choice.id),
-      };
-      _resolved.removeWhere((id, _) => !active.contains(id));
-    }
+    };
+    bool removed((String, String) key) =>
+        (episode == null || key.$1 == episode) && !active.contains(key);
+    _resolved.removeWhere((key, _) => removed(key));
+    _failedLookups.removeWhere((key, _) => removed(key));
+  }
+
+  void _discardServer((String, String) key) {
+    if (_resolved.remove(key) != null) _pruneResolutions(key.$1);
   }
 
   void _filter() {
@@ -638,6 +754,7 @@ class _VideoChoicesState extends State<_VideoChoices>
   }
 
   void _invalidate() {
+    _captionChoice = null;
     _cancelResolution();
     _groupPages.clear();
     _initialReview = null;
@@ -725,7 +842,7 @@ class _VideoChoicesState extends State<_VideoChoices>
       }
     }
     final key = (episode.key, server.id);
-    if (issue?.denied == true) _resolved.remove(key);
+    if (issue?.denied == true) _discardServer(key);
     _issue = null;
     _failedLookups[key] = (
       server: server,
@@ -828,15 +945,20 @@ class _VideoChoicesState extends State<_VideoChoices>
         },
         handleError: (Object error, StackTrace stack, sink) {
           if (current() && VideoLookupIssue.from(error).denied) {
-            setState(() => _resolved.remove(key));
+            setState(() => _discardServer(key));
           }
           sink.addError(error, stack);
         },
         handleDone: (sink) {
           if (!declined && current() && received.isNotEmpty) {
-            setState(
-              () => _resolved[key] = received.values.toList(growable: false),
-            );
+            setState(() {
+              _resolved[key] = received.values.toList(growable: false);
+              if (previous.any(
+                (item) => item.deferred && item.id != server.id,
+              )) {
+                _pruneResolutions(episode.key);
+              }
+            });
           }
           sink.close();
         },
@@ -1184,6 +1306,10 @@ class _VideoChoicesState extends State<_VideoChoices>
         episodes = rows;
         approved = true;
       }
+      final historyIndex = _episodes.isEmpty && widget.historyEpisode != null
+          ? await _historyIndex(episodes, widget.historyEpisode)
+          : null;
+      if (!current()) return;
       final setup =
           approved &&
           episodes.isNotEmpty &&
@@ -1206,6 +1332,7 @@ class _VideoChoicesState extends State<_VideoChoices>
         _revealedKey = null;
         _updatePicker();
         _refilterPicker();
+        _showHistoryEpisode(historyIndex);
       });
       _scheduleBoundary();
     } catch (error) {
@@ -1460,8 +1587,19 @@ class _VideoChoicesState extends State<_VideoChoices>
         return;
       }
       final links = _episodeLinks(episode, choice);
+      final selected = _captionChoice;
+      final caption =
+          selected != null &&
+              selected.episode == episode.key &&
+              candidates.contains(selected.edition)
+          ? selected
+          : null;
       final player = MaterialPageRoute<String>(
         builder: (_) => VideoPlayerPage.source(
+          initialTrack: caption?.track,
+          initialTrackLabels: caption?.edition == choice
+              ? null
+              : caption?.edition.subtitles,
           title: episode.title.isEmpty ? selection.book.title : episode.title,
           episodeLinks: links,
           episode: selection.book.title.trim().isEmpty
@@ -1637,6 +1775,12 @@ class _VideoChoicesState extends State<_VideoChoices>
     return null;
   }
 
+  Widget _refreshButton(AppStrings s) => IconButton(
+    tooltip: s.refresh,
+    onPressed: _busy || !_authorized ? null : () => _refresh(fromTap: true),
+    icon: const Icon(Icons.refresh_rounded),
+  );
+
   Widget _pickerHeader(BuildContext context) {
     final s = context.l10n;
     final theme = Theme.of(context);
@@ -1654,18 +1798,26 @@ class _VideoChoicesState extends State<_VideoChoices>
               registry: widget.selection.registry,
               onPlaybackSettingsClosed: _afterPlaybackSettings,
             ),
-          if (_guide || single == null || single.choices.isNotEmpty)
-            Text(
-              _guide
-                  ? s.videoGuide
-                  : single == null
-                  ? s.videoEpisodes
-                  : _audioOnly(_episodes) ||
-                        single.choices.any((item) => item.deferred)
-                  ? s.videoServers
-                  : s.videoQuality,
-              style: theme.textTheme.titleLarge,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: _guide || single == null || single.choices.isNotEmpty
+                    ? Text(
+                        _guide
+                            ? s.videoGuide
+                            : single == null
+                            ? s.videoEpisodes
+                            : _audioOnly(_episodes) ||
+                                  single.choices.any((item) => item.deferred)
+                            ? s.videoServers
+                            : s.videoQuality,
+                        style: theme.textTheme.titleLarge,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              if (widget.inline && _issue == null) _refreshButton(s),
+            ],
+          ),
           if (_searchable) ...[
             const SizedBox(height: Space.sm),
             TextField(
@@ -1933,6 +2085,71 @@ class _VideoChoicesState extends State<_VideoChoices>
     ];
   }
 
+  int? _captionFor(PlaybackEpisode episode, PlaybackEdition edition) {
+    final selection = _captionChoice;
+    return selection != null &&
+            selection.episode == episode.key &&
+            selection.edition == edition
+        ? selection.track
+        : null;
+  }
+
+  Widget _captionPicker(PlaybackEpisode episode, PlaybackEdition edition) {
+    final s = context.l10n;
+    final request = _revision;
+    final tracks = sourceCaptionLabels(s, edition.subtitles);
+    final selected = _captionFor(episode, edition);
+    final name = switch (selected) {
+      null => s.videoAutomatic,
+      -1 => s.off,
+      _ => tracks[selected],
+    };
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: PopupMenuButton<int>(
+        tooltip: s.videoCaptions,
+        enabled: !_busy && _authorized,
+        initialValue: selected ?? -2,
+        onSelected: (index) {
+          if (!mounted ||
+              request != _revision ||
+              _busy ||
+              !_authorized ||
+              !_canOpen) {
+            return;
+          }
+          final row = _episodeIndex(_episodes, episode);
+          if (row < 0 || !_episodeAt(row).choices.contains(edition)) {
+            return;
+          }
+          setState(() {
+            _captionChoice = index == -2
+                ? null
+                : (episode: episode.key, edition: edition, track: index);
+          });
+        },
+        itemBuilder: (_) => [
+          PopupMenuItem(value: -2, child: Text(s.videoAutomatic)),
+          PopupMenuItem(value: -1, child: Text(s.off)),
+          for (final (index, track) in tracks.indexed)
+            PopupMenuItem(value: index, child: Text(track)),
+        ],
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.closed_caption_outlined, size: 20),
+              const SizedBox(width: Space.sm),
+              Flexible(child: Text(s.videoSubtitleList(name))),
+              const Icon(Icons.arrow_drop_down),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _edition(PlaybackEpisode row, PlaybackEdition item, {int? position}) {
     final s = context.l10n;
     final theme = Theme.of(context);
@@ -1992,7 +2209,12 @@ class _VideoChoicesState extends State<_VideoChoices>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           EditionInfo(item, title: title),
-          if (item.subtitles.isNotEmpty)
+          if (widget.inline &&
+              !item.deferred &&
+              item.subtitles.isNotEmpty &&
+              ReadingScope.maybeOf(context)?.incognito != true)
+            _captionPicker(row, item)
+          else if (item.subtitles.isNotEmpty)
             Text(s.videoSubtitleList(item.subtitles.join(', '))),
           if (canSignIn && enabled && _authorized)
             SourceRecovery(
@@ -2043,245 +2265,238 @@ class _VideoChoicesState extends State<_VideoChoices>
     final issue = _issue;
     final request = _revision;
     final review = _needsLookup && issue == null && _catalogAccess == null;
+    final panel = Column(
+      mainAxisSize: widget.inline ? MainAxisSize.min : MainAxisSize.max,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_busy || _resolving != null) const LinearProgressIndicator(),
+        if (_serverProgress case final progress?)
+          ListTile(
+            title: Semantics(
+              liveRegion: true,
+              child: Text(
+                s.videoServerProgress(progress.current, progress.total),
+              ),
+            ),
+            trailing: IconButton(
+              tooltip: s.cancel,
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () {
+                if (!mounted || request != _revision) return;
+                setState(_cancelResolution);
+                _refreshIfDue();
+              },
+            ),
+          ),
+        if (_catalogAccess case final access? when _authorized && !_busy)
+          Flexible(
+            fit: FlexFit.loose,
+            child: SingleChildScrollView(
+              child: SourceRecovery(
+                issue: access,
+                registry: widget.selection.registry,
+                source: widget.selection.source,
+                retry: () {
+                  if (mounted &&
+                      _authorized &&
+                      _revision == request &&
+                      _catalogAccess == access &&
+                      _canOpen) {
+                    unawaited(_refresh(fromTap: true));
+                  }
+                },
+              ),
+            ),
+          )
+        else if (issue != null && _episodes.isNotEmpty)
+          ListTile(
+            leading: const Icon(Icons.info_outline_rounded),
+            title: Text(playbackIssueLabel(s, issue, partial: true)),
+            trailing: _authorized
+                ? TextButton(
+                    onPressed: _busy ? null : () => _refresh(fromTap: true),
+                    child: Text(s.retry),
+                  )
+                : null,
+          ),
+        if (_episodes.isEmpty && _loadingCatalog)
+          Flexible(
+            child: Center(
+              heightFactor: widget.inline ? 2 : null,
+              child: Text(s.loading),
+            ),
+          )
+        else if (_episodes.isEmpty && _catalogAccess != null && _authorized)
+          const SizedBox.shrink()
+        else if (_episodes.isEmpty)
+          Flexible(
+            child: Center(
+              heightFactor: widget.inline ? 1 : null,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.xl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      widget.selection.review?.audioOnly == true
+                          ? Icons.headphones_rounded
+                          : Icons.video_file_outlined,
+                      color: theme.colorScheme.onSurfaceVariant,
+                      size: 44,
+                    ),
+                    const SizedBox(height: Space.lg),
+                    Text(switch (issue) {
+                      PlaybackIssue.expired => s.videoExpired,
+                      PlaybackIssue.permission =>
+                        _online ? s.sourcePermissionDenied : s.videoPermission,
+                      PlaybackIssue.unsupported =>
+                        _online
+                            ? s.sourceUnsupportedFormat
+                            : s.videoUnsupported,
+                      PlaybackIssue.busy =>
+                        _online ? s.safeSourceBusy : s.videoBusy,
+                      PlaybackIssue.unavailable =>
+                        _online ? s.safeSourceFailed : s.videoUnavailable,
+                      null =>
+                        review
+                            ? s.videoEpisodeLookup
+                            : _online
+                            ? s.videoEpisodeEmpty
+                            : s.videoNoEpisodes,
+                    }, textAlign: TextAlign.center),
+                    const SizedBox(height: Space.lg),
+                    if (_authorized)
+                      FilledButton.tonal(
+                        onPressed: _busy
+                            ? null
+                            : () =>
+                                  _refresh(initialLoad: review, fromTap: true),
+                        child: Text(review ? s.videoLoadEpisodes : s.retry),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          Flexible(
+            fit: widget.inline ? FlexFit.loose : FlexFit.tight,
+            child: NotificationListener<ScrollStartNotification>(
+              onNotification: (event) {
+                if (event.depth == 0 && event.dragDetails != null) {
+                  FocusScope.of(context).unfocus();
+                }
+                return false;
+              },
+              child: ChapterList(
+                key: ValueKey(_revealId),
+                controller: _episodeScroll,
+                // Short film lists should take only the space they
+                // need. Long series keep a lazy, bounded viewport.
+                shrinkWrap: widget.inline && _episodes.length < 4,
+                anchor: _anchor,
+                anchorPosition: 0,
+                padding: widget.inline
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.all(Space.lg),
+                count: (_matches?.length ?? _episodes.length) + 1,
+                row: (context, index) {
+                  if (index == 0) return _pickerHeader(context);
+                  final original = _matches?[index - 1] ?? index - 1;
+                  final row = _episodeAt(original);
+                  final number = videoEpisodeNumber(s, row.season, row.episode);
+                  final title = row.title.isNotEmpty
+                      ? row.title
+                      : number ??
+                            (_episodes.length == 1
+                                ? widget.selection.book.title
+                                : s.videoEpisode(s.formatNumber(original + 1)));
+                  final subtitle = number != null && number != title
+                      ? Text(number)
+                      : null;
+                  return Padding(
+                    key: ValueKey(row.key),
+                    padding: const EdgeInsets.only(bottom: Space.sm),
+                    child: SettingsGroup(
+                      children: [
+                        if (row.broadcast case final guide?)
+                          _ProgrammeTile(
+                            key: PageStorageKey((row.key, guide.state)),
+                            title: row.title,
+                            programme: guide,
+                            children: [
+                              for (final item in row.choices)
+                                _edition(row, item),
+                            ],
+                          )
+                        else if (row.choices.isEmpty)
+                          ListTile(
+                            title: Text(title),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [?subtitle, Text(s.videoNoStream)],
+                            ),
+                          )
+                        else if (_episodes.length > 1)
+                          ExpansionTile(
+                            key: row.key == _revealedKey
+                                ? PageStorageKey((row.key, _revealId))
+                                : PageStorageKey(row.key),
+                            initiallyExpanded: _revealedKey == null
+                                ? index == 1
+                                : row.key == _revealedKey,
+                            shape: const Border(),
+                            title: Text(title),
+                            subtitle: subtitle,
+                            onExpansionChanged: (open) {
+                              if (!open &&
+                                  _serverProgress != null &&
+                                  _resolving?.$1 == row.key) {
+                                setState(_cancelResolution);
+                              }
+                            },
+                            children: [
+                              // Collapsed episodes can each contain
+                              // many providers. Build on expansion.
+                              Builder(
+                                builder: (_) =>
+                                    Column(children: _episodeRows(row)),
+                              ),
+                            ],
+                          )
+                        else
+                          ..._episodeRows(row),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+    if (widget.inline) {
+      return ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: (MediaQuery.sizeOf(context).height * .72).clamp(
+            360.0,
+            680.0,
+          ),
+        ),
+        child: panel,
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.selection.book.title),
-        actions: [
-          if (issue == null && _episodes.isNotEmpty)
-            IconButton(
-              tooltip: s.refresh,
-              onPressed: _busy || !_authorized
-                  ? null
-                  : () => _refresh(fromTap: true),
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-        ],
+        actions: [if (issue == null && _episodes.isNotEmpty) _refreshButton(s)],
       ),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_busy || _resolving != null)
-                  const LinearProgressIndicator(),
-                if (_serverProgress case final progress?)
-                  ListTile(
-                    title: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        s.videoServerProgress(progress.current, progress.total),
-                      ),
-                    ),
-                    trailing: IconButton(
-                      tooltip: s.cancel,
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: () {
-                        if (!mounted || request != _revision) return;
-                        setState(_cancelResolution);
-                        _refreshIfDue();
-                      },
-                    ),
-                  ),
-                if (_catalogAccess case final access?
-                    when _authorized && !_busy)
-                  Flexible(
-                    fit: FlexFit.loose,
-                    child: SingleChildScrollView(
-                      child: SourceRecovery(
-                        issue: access,
-                        registry: widget.selection.registry,
-                        source: widget.selection.source,
-                        retry: () {
-                          if (mounted &&
-                              _authorized &&
-                              _revision == request &&
-                              _catalogAccess == access &&
-                              _canOpen) {
-                            unawaited(_refresh(fromTap: true));
-                          }
-                        },
-                      ),
-                    ),
-                  )
-                else if (issue != null && _episodes.isNotEmpty)
-                  ListTile(
-                    leading: const Icon(Icons.info_outline_rounded),
-                    title: Text(playbackIssueLabel(s, issue, partial: true)),
-                    trailing: _authorized
-                        ? TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _refresh(fromTap: true),
-                            child: Text(s.retry),
-                          )
-                        : null,
-                  ),
-                if (_episodes.isEmpty && _loadingCatalog)
-                  Expanded(child: Center(child: Text(s.loading)))
-                else if (_episodes.isEmpty &&
-                    _catalogAccess != null &&
-                    _authorized)
-                  const SizedBox.shrink()
-                else if (_episodes.isEmpty)
-                  Expanded(
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(Space.xl),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              widget.selection.review?.audioOnly == true
-                                  ? Icons.headphones_rounded
-                                  : Icons.video_file_outlined,
-                              color: theme.colorScheme.onSurfaceVariant,
-                              size: 44,
-                            ),
-                            const SizedBox(height: Space.lg),
-                            Text(switch (issue) {
-                              PlaybackIssue.expired => s.videoExpired,
-                              PlaybackIssue.permission =>
-                                _online
-                                    ? s.sourcePermissionDenied
-                                    : s.videoPermission,
-                              PlaybackIssue.unsupported =>
-                                _online
-                                    ? s.sourceUnsupportedFormat
-                                    : s.videoUnsupported,
-                              PlaybackIssue.busy =>
-                                _online ? s.safeSourceBusy : s.videoBusy,
-                              PlaybackIssue.unavailable =>
-                                _online
-                                    ? s.safeSourceFailed
-                                    : s.videoUnavailable,
-                              null =>
-                                review
-                                    ? s.videoEpisodeLookup
-                                    : _online
-                                    ? s.videoEpisodeEmpty
-                                    : s.videoNoEpisodes,
-                            }, textAlign: TextAlign.center),
-                            const SizedBox(height: Space.lg),
-                            if (_authorized)
-                              FilledButton.tonal(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _refresh(
-                                        initialLoad: review,
-                                        fromTap: true,
-                                      ),
-                                child: Text(
-                                  review ? s.videoLoadEpisodes : s.retry,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  Expanded(
-                    child: NotificationListener<ScrollStartNotification>(
-                      onNotification: (event) {
-                        if (event.depth == 0 && event.dragDetails != null) {
-                          FocusScope.of(context).unfocus();
-                        }
-                        return false;
-                      },
-                      child: ChapterList(
-                        key: ValueKey(_revealId),
-                        controller: _episodeScroll,
-                        anchor: _anchor,
-                        anchorPosition: 0,
-                        padding: const EdgeInsets.all(Space.lg),
-                        count: (_matches?.length ?? _episodes.length) + 1,
-                        row: (context, index) {
-                          if (index == 0) return _pickerHeader(context);
-                          final original = _matches?[index - 1] ?? index - 1;
-                          final row = _episodeAt(original);
-                          final number = videoEpisodeNumber(
-                            s,
-                            row.season,
-                            row.episode,
-                          );
-                          final title = row.title.isNotEmpty
-                              ? row.title
-                              : number ??
-                                    (_episodes.length == 1
-                                        ? widget.selection.book.title
-                                        : s.videoEpisode(
-                                            s.formatNumber(original + 1),
-                                          ));
-                          final subtitle = number != null && number != title
-                              ? Text(number)
-                              : null;
-                          return Padding(
-                            key: ValueKey(row.key),
-                            padding: const EdgeInsets.only(bottom: Space.sm),
-                            child: SettingsGroup(
-                              children: [
-                                if (row.broadcast case final guide?)
-                                  _ProgrammeTile(
-                                    key: PageStorageKey((row.key, guide.state)),
-                                    title: row.title,
-                                    programme: guide,
-                                    children: [
-                                      for (final item in row.choices)
-                                        _edition(row, item),
-                                    ],
-                                  )
-                                else if (row.choices.isEmpty)
-                                  ListTile(
-                                    title: Text(title),
-                                    subtitle: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        ?subtitle,
-                                        Text(s.videoNoStream),
-                                      ],
-                                    ),
-                                  )
-                                else if (_episodes.length > 1)
-                                  ExpansionTile(
-                                    key: row.key == _revealedKey
-                                        ? PageStorageKey((row.key, _revealId))
-                                        : PageStorageKey(row.key),
-                                    initiallyExpanded:
-                                        row.key == _revealedKey || index == 1,
-                                    shape: const Border(),
-                                    title: Text(title),
-                                    subtitle: subtitle,
-                                    onExpansionChanged: (open) {
-                                      if (!open &&
-                                          _serverProgress != null &&
-                                          _resolving?.$1 == row.key) {
-                                        setState(_cancelResolution);
-                                      }
-                                    },
-                                    children: [
-                                      // Collapsed episodes can each contain
-                                      // many providers. Build on expansion.
-                                      Builder(
-                                        builder: (_) =>
-                                            Column(children: _episodeRows(row)),
-                                      ),
-                                    ],
-                                  )
-                                else
-                                  ..._episodeRows(row),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            child: panel,
           ),
         ),
       ),

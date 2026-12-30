@@ -47,6 +47,7 @@ impl HttpCache {
     pub(crate) fn start_read(&mut self, request: &impl Serialize) -> Result<(), String> {
         self.issued_page = false;
         self.verification_redirect = None;
+        self.browser_request = None;
         // The common non-interactive path does not serialize or hash the request.
         self.active_read = if self
             .entries
@@ -182,7 +183,7 @@ impl HttpCache {
         let key = page_key(self.active_read.as_deref()?, normalized);
         self.entries
             .get(&key)
-            .filter(|entry| !entry.is_expired(now))
+            .filter(|entry| entry.usable(now))
             .map(|v| v.response.clone())
     }
 }
@@ -274,11 +275,32 @@ mod tests {
         assert!(opened.get_url(url).is_none());
         opened.start_read(&query(1)).expect("other page");
         assert!(opened.get_url(url).is_none());
+        opened
+            .start_read(&SourceRequest::Search {
+                query: "summer".into(),
+                page: 3,
+                filters: vec![],
+            })
+            .expect("same page, different query");
+        assert!(opened.get_url(url).is_none());
         opened.start_read(&query(3)).expect("resume selected page");
         assert_eq!(
             opened.get_url(url).expect("rendered result").body,
             "winter chapter"
         );
+        let mut replaced = opened.clone();
+        replaced.bind_installation("replacement".into());
+        replaced.start_read(&query(3)).expect("new installation");
+        assert!(replaced.get_url(url).is_none());
+        let mut partial = opened.clone();
+        partial
+            .entries
+            .get_mut(&page_key(&command, url))
+            .expect("rendered entry")
+            .response
+            .headers
+            .insert("content-range".into(), "bytes 0-13/80".into());
+        assert!(partial.get_url(url).is_none());
         opened.end_read();
         assert!(opened.get_url(url).is_none());
         opened.start_read(&query(3)).expect("begin another read");

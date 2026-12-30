@@ -5,10 +5,15 @@ use super::super::local::details::normalize_genres;
 use super::super::restore::{RestoreNotice, RestoreNoticeKind};
 use super::{
     Decoded, INVALID, LegacyBackup, LegacyBook, LegacyChapter, MAX_BOOKS, MAX_CHAPTERS,
-    MAX_DATE_MS, page_text,
+    MAX_DATE_MS, MAX_EXPANDED, Stage, StagedText, job, page_text,
 };
-use serde::Deserialize;
+use serde::{
+    Deserialize,
+    de::{self, IgnoredAny},
+};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::io::{self, BufReader, Read};
 
 const MAX_FIELD_BYTES: usize = 64 * 1024;
 const MAX_CATEGORIES: usize = 4096;
@@ -30,24 +35,22 @@ fn valid_seconds(ms: i64, unsupported: &mut bool) -> f64 {
     ms as f64 / 1000.0
 }
 
+// Both IReader JSON envelopes are parsed in a single pass. Unknown fields
+// are skipped directly by serde, never captured as a duplicate JSON tree.
 #[derive(Deserialize)]
-struct RootProbe {
-    books: Option<Vec<serde_json::Value>>,
-    novels: Option<Vec<serde_json::Value>>,
-}
-
-// ── LibraryBackup (LibraryBackup.kt) ─────────────────────────────────────────
-
-#[derive(Deserialize)]
-struct LibraryBackupJson {
-    #[serde(default)]
-    books: Vec<LibraryBookJson>,
+struct JsonBackup {
+    books: Option<Vec<LibraryBookJson>>,
+    novels: Option<Vec<DriveBookJson>>,
     #[serde(default)]
     categories: Vec<LibraryCategoryJson>,
+    preferences: Option<IgnoredAny>,
+    statistics: Option<IgnoredAny>,
     #[serde(default)]
-    preferences: Option<serde_json::Value>,
+    chapters: Vec<DriveChapterJson>,
+    #[serde(rename = "readingProgress", default)]
+    reading_progress: Vec<DriveProgressJson>,
     #[serde(default)]
-    statistics: Option<serde_json::Value>,
+    settings: HashMap<String, IgnoredAny>,
 }
 
 #[derive(Deserialize)]
@@ -83,7 +86,7 @@ struct LibraryBookJson {
     #[serde(default)]
     categories: Vec<i64>,
     #[serde(default)]
-    tracking: Vec<serde_json::Value>,
+    tracking: Vec<IgnoredAny>,
 }
 
 #[derive(Deserialize)]
@@ -105,23 +108,11 @@ struct LibraryChapterJson {
     date_fetch: i64,
     #[serde(rename = "dateUpload", default)]
     date_upload: i64,
-    #[serde(default)]
-    content: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "read_content")]
+    content: Option<Content>,
 }
 
 // ── BackupData (BackupModels.kt / Google Drive JSON) ─────────────────────────
-
-#[derive(Deserialize)]
-struct BackupDataJson {
-    #[serde(default)]
-    novels: Vec<DriveBookJson>,
-    #[serde(default)]
-    chapters: Vec<DriveChapterJson>,
-    #[serde(rename = "readingProgress", default)]
-    reading_progress: Vec<DriveProgressJson>,
-    #[serde(default)]
-    settings: HashMap<String, String>,
-}
 
 #[derive(Deserialize)]
 struct DriveBookJson {
@@ -168,8 +159,8 @@ struct DriveChapterJson {
     date_fetch: i64,
     #[serde(rename = "dateUpload", default)]
     date_upload: i64,
-    #[serde(default)]
-    content: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "read_content")]
+    content: Option<Content>,
 }
 
 #[derive(Deserialize)]
@@ -256,22 +247,134 @@ fn extract_json_content(
     }
 }
 
-pub(super) fn decode(bytes: &[u8]) -> Result<Decoded, String> {
-    let text = std::str::from_utf8(bytes).map_err(|_| INVALID)?;
-    let probe: RootProbe = serde_json::from_str(text).map_err(|_| INVALID)?;
-    match (probe.books.is_some(), probe.novels.is_some()) {
-        (true, false) => decode_library_backup(text),
-        (false, true) => decode_backup_data(text),
+struct Content {
+    body: Option<StagedText>,
+    skipped: usize,
+    uncertain: bool,
+}
+
+struct DecodeState {
+    stage: Stage,
+    consumed: u64,
+    body_bytes: u64,
+    start: Option<u64>,
+    error: Option<String>,
+}
+
+// The field deserializer runs synchronously on this worker. Keep its scratch
+// handle local to this parse and clear it on all exits, including unwinding.
+thread_local! {
+    static STATE: RefCell<Option<DecodeState>> = const { RefCell::new(None) };
+}
+
+struct Parsing;
+impl Drop for Parsing {
+    fn drop(&mut self) {
+        STATE.with_borrow_mut(Option::take);
+    }
+}
+
+struct Meter<R>(R, u64);
+impl<R: Read> Read for Meter<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let size = self.0.read(buffer)?;
+        STATE.with_borrow_mut(|state| {
+            let state = state.as_mut().ok_or_else(|| io::Error::other(INVALID))?;
+            state.consumed += size as u64;
+            // Allow one value plus at most one prefetched buffer while serde
+            // is decoding that value. Metadata retains its own fixed budget.
+            let extra = state.start.map_or(0, |_| MAX_CHAPTER_BYTES as u64 * 2);
+            if state.consumed > state.body_bytes + MAX_EXPANDED as u64 + extra + 65536
+                || state
+                    .start
+                    .is_some_and(|start| state.consumed - start > extra + 65536)
+            {
+                state.error = Some(LIMIT.into());
+                return Err(io::Error::other(LIMIT));
+            }
+            job::progress(25, 70, state.consumed, self.1).map_err(io::Error::other)?;
+            Ok(size)
+        })
+    }
+}
+
+fn read_content<'de, D: de::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Content>, D::Error> {
+    STATE.with_borrow_mut(|state| {
+        if let Some(state) = state {
+            state.start = Some(state.consumed);
+        }
+    });
+    let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
+    let value = serde_json::from_str(raw.get()).map_err(de::Error::custom)?;
+    let mut skipped = 0;
+    let mut uncertain = false;
+    STATE.with_borrow_mut(|state| {
+        let state = state.as_mut().ok_or_else(|| de::Error::custom(INVALID))?;
+        state.start = None;
+        state.body_bytes += raw.get().len() as u64;
+        let body = extract_json_content(value, &mut skipped, &mut uncertain)
+            .and_then(|text| text.map(|body| state.stage.store(body)).transpose())
+            .map_err(|error| {
+                state.error = Some(error);
+                de::Error::custom(INVALID)
+            })?;
+        Ok(Some(Content {
+            body,
+            skipped,
+            uncertain,
+        }))
+    })
+}
+
+fn body(content: Option<Content>, skipped: &mut usize, uncertain: &mut bool) -> Option<StagedText> {
+    let value = content?;
+    *skipped += value.skipped;
+    *uncertain |= value.uncertain;
+    value.body
+}
+
+pub(super) fn decode(reader: impl Read, len: u64, stage: Stage) -> Result<Decoded, String> {
+    if STATE.with_borrow(Option::is_some) {
+        return Err(INVALID.into());
+    }
+    STATE.set(Some(DecodeState {
+        stage,
+        consumed: 0,
+        body_bytes: 0,
+        start: None,
+        error: None,
+    }));
+    let _scope = Parsing;
+    let parsed = serde_json::from_reader::<_, JsonBackup>(BufReader::with_capacity(
+        65536,
+        Meter(reader, len),
+    ));
+    let state = STATE.with_borrow_mut(Option::take).ok_or(INVALID)?;
+    job::check()?;
+    if let Some(error) = state.error {
+        return Err(error);
+    }
+    if state.consumed.saturating_sub(state.body_bytes) > MAX_EXPANDED as u64 {
+        return Err(LIMIT.into());
+    }
+    let mut parsed = parsed.map_err(|_| INVALID)?;
+    match (parsed.books.take(), parsed.novels.take()) {
+        (Some(books), None) => decode_library_backup(parsed, books),
+        (None, Some(novels)) => decode_backup_data(parsed, novels),
         _ => Err(INVALID.into()),
     }
 }
 
-fn decode_library_backup(text: &str) -> Result<Decoded, String> {
-    let parsed: LibraryBackupJson = serde_json::from_str(text).map_err(|_| INVALID)?;
-    if parsed.books.is_empty() {
+fn decode_library_backup(
+    parsed: JsonBackup,
+    books: Vec<LibraryBookJson>,
+) -> Result<Decoded, String> {
+    if books.is_empty() {
         return Err("No IReader books in this backup.".into());
     }
-    if parsed.books.len() > MAX_BOOKS || parsed.categories.len() > MAX_CATEGORIES {
+    if books.len() > MAX_BOOKS || parsed.categories.len() > MAX_CATEGORIES {
         return Err(LIMIT.into());
     }
 
@@ -300,7 +403,7 @@ fn decode_library_backup(text: &str) -> Result<Decoded, String> {
     let mut excluded_trackers = 0u32;
     let mut unsupported = false;
 
-    for raw in parsed.books {
+    for raw in books {
         let key = bounded_field(raw.key)?;
         let title = bounded_field(raw.title)?;
         if key.is_empty() || title.trim().is_empty() {
@@ -363,14 +466,15 @@ fn decode_library_backup(text: &str) -> Result<Decoded, String> {
                     None
                 }
             };
-            let text = extract_json_content(ch.content, &mut skipped_pages, &mut uncertain_text)?;
+            let text = body(ch.content, &mut skipped_pages, &mut uncertain_text);
             if text.is_none() {
                 missing += 1;
             }
             chapters.push(LegacyChapter {
                 key: ch_key,
                 title: ch_title,
-                text,
+                text: None,
+                staged: text,
                 read: ch.read,
                 bookmark: ch.bookmark,
                 added_at,
@@ -422,12 +526,11 @@ fn decode_library_backup(text: &str) -> Result<Decoded, String> {
     })
 }
 
-fn decode_backup_data(text: &str) -> Result<Decoded, String> {
-    let parsed: BackupDataJson = serde_json::from_str(text).map_err(|_| INVALID)?;
-    if parsed.novels.is_empty() {
+fn decode_backup_data(parsed: JsonBackup, novels: Vec<DriveBookJson>) -> Result<Decoded, String> {
+    if novels.is_empty() {
         return Err("No IReader books in this backup.".into());
     }
-    if parsed.novels.len() > MAX_BOOKS || parsed.chapters.len() > MAX_CHAPTERS {
+    if novels.len() > MAX_BOOKS || parsed.chapters.len() > MAX_CHAPTERS {
         return Err(LIMIT.into());
     }
 
@@ -460,7 +563,7 @@ fn decode_backup_data(text: &str) -> Result<Decoded, String> {
     let mut skipped_pages = 0usize;
     let mut uncertain_text = false;
 
-    for raw in parsed.novels {
+    for raw in novels {
         let key = bounded_field(raw.key)?;
         let title = bounded_field(raw.title)?;
         if key.is_empty() || title.trim().is_empty() {
@@ -508,14 +611,15 @@ fn decode_backup_data(text: &str) -> Result<Decoded, String> {
                 .get(&(raw.id, ch.id))
                 .copied()
                 .unwrap_or((0, ch.last_page_read));
-            let text = extract_json_content(ch.content, &mut skipped_pages, &mut uncertain_text)?;
+            let text = body(ch.content, &mut skipped_pages, &mut uncertain_text);
             if text.is_none() {
                 missing += 1;
             }
             chapters.push(LegacyChapter {
                 key: ch_key,
                 title: ch_title,
-                text,
+                text: None,
+                staged: text,
                 read: ch.read,
                 bookmark: ch.bookmark,
                 added_at,

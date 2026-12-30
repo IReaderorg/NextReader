@@ -64,12 +64,20 @@ pub struct VideoAsset {
 // the chosen catalog row, never an extractor URL, playback ticket or cookie.
 struct ShelfEpisode {
     book: String,
+    title: String,
+    kind: &'static str,
+    part_digest: String,
     current: String,
     next: Option<String>,
 }
 
 impl ShelfEpisode {
-    fn for_choice(book: &str, choice: Option<&str>, episodes: &[VideoEpisode]) -> Option<Self> {
+    fn for_choice(
+        book: &str,
+        choice: Option<&str>,
+        episodes: &[VideoEpisode],
+        work: Option<&content::Episode>,
+    ) -> Option<Self> {
         let selected = choice?;
         if !super::saved::public_work(book) {
             return None;
@@ -82,6 +90,19 @@ impl ShelfEpisode {
             .position(|row| row.choices.iter().any(|quality| quality.id == parent))?;
         Some(Self {
             book: book.to_owned(),
+            part_digest: sha256_hex(episodes[index].key.as_bytes()),
+            title: work.map_or_else(|| episodes[index].title.clone(), |w| w.work_title.clone()),
+            kind: if episodes.len() > 1
+                || work.is_some_and(|w| {
+                    matches!(
+                        w.work_kind.as_str(),
+                        "series" | "serial" | "anime" | "tv" | "tv_series"
+                    )
+                }) {
+                "series"
+            } else {
+                "movie"
+            },
             current: episodes[index].title.clone(),
             next: episodes.get(index + 1).map(|row| row.title.clone()),
         })
@@ -95,14 +116,36 @@ impl VideoAsset {
         key: &str,
     ) -> Result<(), String> {
         if let Some(episode) = &self.shelf {
-            super::saved::shelf::playback(
+            let saved = super::saved::shelf::playback(
                 conn,
                 &self.grant.source_id,
                 &episode.book,
-                key,
+                (key, &episode.part_digest),
                 Some(&episode.current),
                 episode.next.as_deref(),
             )?;
+            if !saved
+                && !self.quality.audio_only
+                && !self.quality.replay
+                && self
+                    .grant
+                    .policy
+                    .approved_origins
+                    .first()
+                    .is_some_and(|origin| {
+                        work_key(&episode.book, std::slice::from_ref(origin)).is_ok()
+                    })
+            {
+                super::saved::visits::playback(
+                    conn,
+                    &self.grant.source_id,
+                    &episode.book,
+                    &episode.title,
+                    episode.kind,
+                    (key, &episode.part_digest),
+                    (&episode.current, episode.next.as_deref()),
+                )?;
+            }
         }
         Ok(())
     }
@@ -520,7 +563,12 @@ fn resolve(
         }) {
             Ok((episodes, chosen)) if !episodes.is_empty() => {
                 grant.current()?;
-                let shelf = ShelfEpisode::for_choice(book_url, choice_id, &episodes);
+                let shelf = ShelfEpisode::for_choice(
+                    book_url,
+                    choice_id,
+                    &episodes,
+                    chosen.as_ref().map(|(_, episode)| episode),
+                );
                 return Ok((
                     episodes,
                     chosen.map(|((track, extractor), episode)| {
@@ -536,6 +584,7 @@ fn resolve(
                             progress,
                             part_key,
                             segment_key,
+                            ..
                         } = episode;
                         let caption_scope = (!quality.live && !quality.replay).then(|| {
                             let clean = book_url.split(['?', '#']).next().unwrap_or_default();
@@ -639,7 +688,7 @@ fn resolve(
                 Some(VideoAsset {
                     grant,
                     redirects: redirect::Approvals::default(),
-                    shelf: ShelfEpisode::for_choice(book_url, choice_id, &episodes),
+                    shelf: ShelfEpisode::for_choice(book_url, choice_id, &episodes, None),
                     progress,
                     quality,
                     timeline: VideoTimeline::default(),

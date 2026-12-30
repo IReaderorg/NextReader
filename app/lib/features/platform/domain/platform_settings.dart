@@ -153,6 +153,9 @@ typedef DownloadAlertLabels = ({
   String running,
   String done,
   String pause,
+  String paused,
+  String resume,
+  String cancel,
 });
 
 abstract interface class PlatformSettingsStore {

@@ -172,6 +172,12 @@ extension SafeErrorStrings on AppStrings {
     'safeErrors.verifyCaptureFailed',
     'Could not finish verification. Wait for the page to load, then tap Continue.',
   );
+  String get sourceFetchPage =>
+      _text('safeErrors.sourceFetchPage', 'Fetch page');
+  String get sourceFetchPending => _text(
+    'safeErrors.sourceFetchPending',
+    'Return to the requested page and wait for its content to load before fetching it.',
+  );
   String get sourceSessionConsent => _text(
     'safeErrors.sourceSessionConsent',
     'Sign in here, then select Continue to let Omnira use this session for this source only.',

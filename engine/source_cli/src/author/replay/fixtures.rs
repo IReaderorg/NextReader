@@ -3,7 +3,7 @@ use super::{
     operations::{Command, Resolution},
 };
 use crate::author::{Result, read};
-use omnira_source_host::http::{Url, redirect_target};
+use omnira_source_host::http::{Url, http_timestamp, redirect_target};
 use omnira_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use omnira_source_host::protocol::{HostWebViewRequest, SourceRequest};
 use omnira_source_host::repository::is_valid_source_id;
@@ -147,6 +147,7 @@ fn header_map(value: Option<&Value>, response_url: Option<&Url>) -> Result<Vec<(
             matches!(
                 name.as_str(),
                 "etag"
+                    | "date"
                     | "last-modified"
                     | "content-length"
                     | "content-range"
@@ -176,6 +177,12 @@ fn header_map(value: Option<&Value>, response_url: Option<&Url>) -> Result<Vec<(
             || text.is_empty()
             || text.len() > 1024
             || !text.bytes().all(|v| (32..=126).contains(&v))
+        {
+            return Err(RESPONSE);
+        }
+        // Only a canonical server Date may set the synthetic publication clock.
+        if name == "date"
+            && (text.len() != 29 || !text.ends_with(" GMT") || http_timestamp(text).is_none())
         {
             return Err(RESPONSE);
         }

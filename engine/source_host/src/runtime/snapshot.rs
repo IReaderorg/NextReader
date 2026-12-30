@@ -4,11 +4,11 @@ use super::{
     PlaybackAccess, SourceContext, WasmSourceHost, content, projection::Fields, sha256_hex,
 };
 use crate::cache::is_cacheable_response;
-use crate::http::{ControlledRequest, HttpTransport, RawHttpResponse, Url};
+use crate::http::{ControlledRequest, HttpTransport, RawHttpResponse, Url, http_timestamp};
 use omnira_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
 use std::sync::{Arc, Mutex, OnceLock, Weak, atomic::AtomicBool};
 use std::time::{Duration, Instant};
-use time::{OffsetDateTime, format_description::well_known::Rfc2822};
+use time::OffsetDateTime;
 
 const DENIED: &str = "source.permission";
 const MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -273,11 +273,6 @@ impl HttpTransport for Observed<'_> {
 
 fn freshness(headers: &[(String, String)]) -> Option<Duration> {
     let now = OffsetDateTime::now_utc().unix_timestamp();
-    let date = |s: &str| {
-        OffsetDateTime::parse(s, &Rfc2822)
-            .ok()
-            .map(|d| d.unix_timestamp())
-    };
     let mut age = 0;
     let mut ttl = 12;
     let mut lifetime = u64::MAX;
@@ -303,8 +298,10 @@ fn freshness(headers: &[(String, String)]) -> Option<Duration> {
                 return None;
             }
             "age" => age = age.max(value.parse::<u64>().ok()?),
-            "date" => age = age.max(now.saturating_sub(date(value)?).max(0) as u64),
-            "expires" => ttl = ttl.min(u64::try_from(date(value)?.checked_sub(now)?).ok()?),
+            "date" => age = age.max(now.saturating_sub(http_timestamp(value)?).max(0) as u64),
+            "expires" => {
+                ttl = ttl.min(u64::try_from(http_timestamp(value)?.checked_sub(now)?).ok()?)
+            }
             "cache-control" => {
                 for part in value.split(',') {
                     let (directive, arg) = part.split_once('=').unwrap_or((part, ""));

@@ -2,7 +2,7 @@
 //! network availability and stop callback. No WorkRequest carries a path,
 //! chapter, source, credential or installation identity.
 use super::{
-    Plan, Step, periodic,
+    NoticeAction, Plan, Step, periodic,
     slice::{Slice, download_batch},
 };
 use crate::data::{
@@ -197,6 +197,40 @@ pub extern "system" fn control(
             _ => return Err(STORAGE.into()),
         };
         Ok(i32::from(result))
+    })
+}
+
+#[unsafe(export_name = "Java_dev_omnira_app_storage_NativeDownloads_noticeControl")]
+pub extern "system" fn notice_control(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    root: JString<'_>,
+    epoch: jlong,
+    run: jlong,
+    command: jint,
+) -> jint {
+    checked(|| {
+        let action = match command {
+            1 => NoticeAction::Pause,
+            2 => NoticeAction::Resume,
+            3 => NoticeAction::Cancel,
+            4 => NoticeAction::CancelPaused,
+            _ => return Err(STORAGE.into()),
+        };
+        let plan = Plan::new(epoch)?;
+        let Some(lib) = Library::open(string(&mut env, root)?)? else {
+            return Ok(0);
+        };
+        let changed = match action {
+            NoticeAction::Pause | NoticeAction::Cancel => plan.notice(&lib.db, run, action, &[])?,
+            NoticeAction::Resume | NoticeAction::CancelPaused => {
+                let session = worker::admit(&lib.reader)?;
+                let _guard = wasm_sources::source_guard();
+                let installed = wasm_sources::list_sources(&lib.dir)?;
+                worker::current(session) && plan.notice(&lib.db, run, action, &installed)?
+            }
+        };
+        Ok(i32::from(changed))
     })
 }
 

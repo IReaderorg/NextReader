@@ -1,13 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
-    show ValueListenable, defaultTargetPlatform, kIsWeb;
+    show ValueListenable, defaultTargetPlatform, kIsWeb, listEquals;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart' show sheet;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../settings.dart' show ReadingPreferences;
 import '../domain/subtitles.dart' show PlaybackMarker;
+import 'video_orientation.dart';
 import 'video_surface.dart';
 
 /// True when the platform view composites cleanly beneath a Flutter [Stack].
@@ -41,6 +45,7 @@ class MxVideoPlayerShell extends StatefulWidget {
     this.busy = false,
     this.theater = false,
     this.local = false,
+    this.audioOnly = false,
     this.onBack,
     this.onSubtitles,
     this.onOptions,
@@ -60,6 +65,7 @@ class MxVideoPlayerShell extends StatefulWidget {
   final bool busy;
   final bool theater;
   final bool local;
+  final bool audioOnly;
   final VoidCallback? onBack;
   final VoidCallback? onSubtitles;
   final VoidCallback? onOptions;
@@ -71,9 +77,12 @@ class MxVideoPlayerShell extends StatefulWidget {
   State<MxVideoPlayerShell> createState() => _MxVideoPlayerShellState();
 }
 
-class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
+class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
+    with WidgetsBindingObserver {
   static const _rates = <double>[0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
   final _surfaceKey = GlobalKey();
+  final _deckKey = GlobalKey();
+  final _skipKey = GlobalKey();
 
   bool _hudVisible = true;
   bool _locked = false;
@@ -110,10 +119,71 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
 
   ValueListenable<VideoHudState> get _hud => widget.controls.hudState;
 
+  final _orientation = VideoOrientation();
+  ReadingPreferences? _preferences;
+  bool? _sessionLandscape;
+  bool _onStage = false;
+  bool _canRotate = false;
+
+  bool get _video =>
+      widget.local ? _hud.value.hasLocalVideo : !widget.audioOnly;
+  bool get _landscape =>
+      _sessionLandscape ?? _preferences?.videoLandscape ?? true;
+
+  void _syncOrientation({bool resumed = false}) {
+    _orientation.request(
+      _onStage && _canRotate && _video ? _landscape : null,
+      resumed: resumed,
+    );
+  }
+
+  Future<void> _rotate() async {
+    final prefs = _preferences;
+    if (!_onStage || !_canRotate || !_video || widget.busy) return;
+    _wakeHud();
+    if (prefs == null || prefs.incognito) {
+      setState(() => _sessionLandscape = !_landscape);
+      _syncOrientation();
+      return;
+    }
+    if (prefs.savingVideoLandscape) return;
+    try {
+      await prefs.saveVideoLandscape(!_landscape);
+    } catch (_) {
+      if (mounted && _onStage && _video && prefs == _preferences) {
+        _showToast(context.l10n.videoRotationSaveFailed);
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _hud.addListener(_onHudState);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _preferences = ReadingScope.maybeOf(context);
+    if (_preferences?.incognito == false) _sessionLandscape = null;
+    _onStage = TickerMode.valuesOf(context).enabled;
+    _canRotate = VideoOrientation.supported(context);
+    _syncOrientation();
+  }
+
+  @override
+  void didChangeMetrics() {
+    final supported = VideoOrientation.supported(context);
+    if (supported == _canRotate) return;
+    setState(() => _canRotate = supported);
+    _syncOrientation();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _syncOrientation(resumed: true);
   }
 
   @override
@@ -123,10 +193,16 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
       oldWidget.controls.hudState.removeListener(_onHudState);
       _hud.addListener(_onHudState);
     }
+    if (oldWidget.hasCaptions && !widget.hasCaptions) {
+      widget.controls.setCaptionInset(0);
+    }
+    _syncOrientation();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _orientation.request(null);
     _hud.removeListener(_onHudState);
     _hudTimer?.cancel();
     _unlockTimer?.cancel();
@@ -138,6 +214,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
 
   void _onHudState() {
     final s = _hud.value;
+    if (widget.local) _syncOrientation();
     if (!s.playing || s.ended || s.hasError) {
       _hudTimer?.cancel();
       if (!_locked && !_hudVisible && mounted) {
@@ -354,19 +431,47 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
     if (mounted) _scheduleHide();
   }
 
-  Future<void> _openTrackSheet({
-    required String title,
-    required List<VideoHudTrack> items,
-    required String selected,
-    required ValueChanged<String> onSelected,
-  }) async {
+  Future<void> _openTrackSheet({required bool audio}) async {
     _hudTimer?.cancel();
+    final controls = widget.controls;
+    final current = controls.captureTrackSession();
+    final hud = _hud.value;
+    final items = audio ? hud.audioTracks : hud.qualities;
+    final s = context.l10n;
     final chosen = await sheet<String>(
       context,
-      _MxTrackPickerSheet(title: title, items: items, selected: selected),
+      _MxTrackPickerSheet(
+        title: audio ? s.videoAudioTrack : s.videoQuality,
+        items: items,
+        selected: audio ? hud.selectedAudio : hud.selectedQuality,
+      ),
     );
-    if (chosen != null && mounted) onSelected(chosen);
+    // Let VideoSurface restore input after the sheet route pops. The decoder
+    // deliberately ignores track changes while it is covered.
+    if (chosen != null && mounted) await WidgetsBinding.instance.endOfFrame;
     if (mounted) _scheduleHide();
+    if (!mounted ||
+        chosen == null ||
+        !identical(controls, widget.controls) ||
+        !current() ||
+        widget.busy ||
+        !_onStage ||
+        _locked ||
+        !videoPageFocused ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    final latest = audio ? _hud.value.audioTracks : _hud.value.qualities;
+    if (!listEquals(items, latest) ||
+        latest.where((track) => track.id == chosen).length != 1) {
+      _showToast(context.l10n.videoUnavailable);
+      return;
+    }
+    if (audio) {
+      await controls.selectAdaptiveAudio(chosen);
+    } else {
+      await controls.selectAdaptiveQuality(chosen);
+    }
   }
 
   String _formatClock(int ms) {
@@ -471,6 +576,29 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final size = constraints.biggest;
+          final padding = MediaQuery.paddingOf(context);
+          final available = size.height - padding.vertical;
+          // In a short viewport the central transport would cover the lifted
+          // cues. Use the existing scrollable transport row in that case.
+          final playlist = widget.local && hud.localCount > 1;
+          final inlineTransport =
+              widget.hasCaptions &&
+              (available < 520 || (playlist && size.width < 350));
+          final skipBottom = (showHud ? 124.0 : Space.lg) + padding.bottom;
+          if (widget.hasCaptions && size.height > 0) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || !widget.hasCaptions) return;
+              final deck = showHud
+                  ? _deckKey.currentContext?.size?.height
+                  : null;
+              final skip = _skipKey.currentContext?.size?.height;
+              final covered = math.max(
+                deck ?? 0.0,
+                skip == null ? 0.0 : skipBottom + skip,
+              );
+              widget.controls.setCaptionInset(covered / size.height);
+            });
+          }
           return MouseRegion(
             onHover: (_) => _wakeHud(),
             child: Stack(
@@ -567,7 +695,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
                   ),
 
                 // 5. Center MX Transport Controls (Rewind / Play-Pause / Forward).
-                if (!awaitingLocalPick)
+                if (!awaitingLocalPick && !inlineTransport)
                   Center(
                     child: IgnorePointer(
                       ignoring: !showHud,
@@ -652,8 +780,9 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
                   AnimatedPositioned(
                     duration: fadeDuration,
                     right: Space.md,
-                    bottom: showHud ? 124 : Space.lg,
+                    bottom: skipBottom,
                     child: _MxGlassPill(
+                      key: _skipKey,
                       icon: Icons.skip_next_rounded,
                       label: switch (hud.skipKind) {
                         'intro' => s.listeningSkipIntro,
@@ -717,11 +846,17 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
                   right: 0,
                   bottom: 0,
                   child: IgnorePointer(
+                    key: _deckKey,
                     ignoring: !showHud,
                     child: AnimatedOpacity(
                       opacity: showHud ? 1 : 0,
                       duration: fadeDuration,
-                      child: _buildBottomDeck(context, hud, docked: false),
+                      child: _buildBottomDeck(
+                        context,
+                        hud,
+                        docked: false,
+                        inlineTransport: inlineTransport,
+                      ),
                     ),
                   ),
                 ),
@@ -835,21 +970,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
                   ],
                 ),
               ),
-              if (hud.audioTracks.length > 1)
-                _MxTopIconButton(
-                  tooltip: s.videoAudioTrack,
-                  icon: Icons.audiotrack_rounded,
-                  onPressed: widget.busy
-                      ? null
-                      : () => _openTrackSheet(
-                          title: s.videoAudioTrack,
-                          items: hud.audioTracks,
-                          selected: hud.selectedAudio,
-                          onSelected: (id) => unawaited(
-                            widget.controls.selectAdaptiveAudio(id),
-                          ),
-                        ),
-                ),
+              if (hud.audioTracks.length > 1) _audioButton(s),
               if (widget.onSubtitles != null)
                 _MxTopIconButton(
                   tooltip: s.videoCaptions,
@@ -1003,10 +1124,30 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
     );
   }
 
+  Widget _rotationButton(AppStrings s) => SizedBox.square(
+    dimension: kMinInteractiveDimension,
+    child: _MxTopIconButton(
+      tooltip: _landscape ? s.videoRotatePortrait : s.videoRotateLandscape,
+      icon: _landscape
+          ? Icons.stay_current_portrait_rounded
+          : Icons.stay_current_landscape_rounded,
+      onPressed: widget.busy || _preferences?.savingVideoLandscape == true
+          ? null
+          : _rotate,
+    ),
+  );
+
+  Widget _audioButton(AppStrings s) => _MxTopIconButton(
+    tooltip: s.videoAudioTrack,
+    icon: Icons.audiotrack_rounded,
+    onPressed: widget.busy ? null : () => _openTrackSheet(audio: true),
+  );
+
   Widget _buildBottomDeck(
     BuildContext context,
     VideoHudState hud, {
     required bool docked,
+    bool inlineTransport = false,
   }) {
     final s = context.l10n;
     final primary = Theme.of(context).colorScheme.primary;
@@ -1190,7 +1331,12 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
                               icon: Icons.lock_open_rounded,
                               onPressed: () => _setLocked(true),
                             ),
-                            if (docked) ...[
+                            if (_canRotate && _video) _rotationButton(s),
+                            if (inlineTransport &&
+                                widget.local &&
+                                hud.localCount > 1)
+                              _buildCenterTransport(context, hud)
+                            else if (docked || inlineTransport) ...[
                               _MxTopIconButton(
                                 tooltip: s.videoRewind,
                                 icon: Icons.replay_10_rounded,
@@ -1200,12 +1346,14 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
                                       )
                                     : null,
                               ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                ),
+                              Tooltip(
+                                message: hud.ended
+                                    ? s.videoReplay
+                                    : hud.playing
+                                    ? s.pause
+                                    : s.play,
                                 child: SizedBox.square(
-                                  dimension: 44,
+                                  dimension: Space.target,
                                   child: Material(
                                     color: primary,
                                     shape: const CircleBorder(),
@@ -1309,6 +1457,8 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (widget.theater && hud.audioTracks.length > 1)
+                              _audioButton(s),
                             if (hud.supportsSpeed) ...[
                               _MxGlassPill(
                                 label: _formatSpeed(hud.speed),
@@ -1329,16 +1479,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell> {
                                     s.videoAutomatic,
                                 onTap: widget.busy
                                     ? null
-                                    : () => _openTrackSheet(
-                                        title: s.videoQuality,
-                                        items: hud.qualities,
-                                        selected: hud.selectedQuality,
-                                        onSelected: (id) => unawaited(
-                                          widget.controls.selectAdaptiveQuality(
-                                            id,
-                                          ),
-                                        ),
-                                      ),
+                                    : () => _openTrackSheet(audio: false),
                               ),
                               const SizedBox(width: Space.xs),
                             ],
@@ -1660,6 +1801,7 @@ class _MxCircleButton extends StatelessWidget {
 
 class _MxGlassPill extends StatelessWidget {
   const _MxGlassPill({
+    super.key,
     required this.label,
     required this.onTap,
     this.icon,

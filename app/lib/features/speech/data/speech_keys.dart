@@ -14,6 +14,7 @@ final class DeviceSpeechKeys implements SpeechKeys {
   bool supports(SpeechServer server) =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.windows) &&
       server.kind == ServerKind.openai &&
       server.address.startsWith('https://');

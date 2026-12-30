@@ -65,6 +65,7 @@ flutter:
     - assets/licenses/native/Android.txt
     - assets/licenses/native/Google.txt
     - assets/mark.png
+    - assets/mark_foreground.png
   fonts:
     - family: Roboto
       fonts:

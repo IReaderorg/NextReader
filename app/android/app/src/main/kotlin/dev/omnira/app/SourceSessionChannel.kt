@@ -77,19 +77,21 @@ internal class SourceSessionChannel(
             }
             val waitFor = args?.get("selector") as? String
             val userAgent = args?.get("agent") as? String
-            if (visitId != null && visitId.length !in 1..64 ||
+            val publicCapture = args?.get("publicCapture") == true
+            if (visitId != null && (visitId.isBlank() || visitId.length > 64) ||
+                publicCapture && (!rendered || userAgent != null) ||
                 (browsing || rendered) && visitId == null ||
                 waitFor != null && (!rendered || waitFor.length > 512 || waitFor.any(Char::isISOControl)) ||
                 userAgent != null && (!rendered || userAgent.length !in 1..512 || userAgent.any(Char::isISOControl))
             ) {
                 return@setMethodCallHandler result.error("invalid", null, null)
             }
-            val visit = Handoff(page, result, visitId, browsing, if (rendered) url else null, waitFor)
+            val visit = Handoff(page, result, visitId, browsing, if (rendered) url else null, waitFor, publicCapture)
             active = visit
             try {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
                     !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ||
-                    !browsing && !WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)
+                    !browsing && !publicCapture && !WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)
                 ) visit.finish(unsupported = true) else visit.show(url, title, confirm, cancel, label("back"), label("reload"), userAgent)
             } catch (_: RuntimeException) {
                 visit.finish(unsupported = true)
@@ -112,6 +114,7 @@ internal class SourceSessionChannel(
         val page: SourceSessionPage, val result: MethodChannel.Result,
         val id: String?, private val browsing: Boolean,
         private val resource: String?, private val selector: String?,
+        private val publicCapture: Boolean,
     ) : WebViewClient() {
         private val main = Handler(Looper.getMainLooper())
         private val name = "omnira-session-" + UUID.randomUUID()
@@ -122,13 +125,19 @@ internal class SourceSessionChannel(
         private var afterDraw: (() -> Unit)? = null
         private val button get() = dialog?.getButton(DialogInterface.BUTTON_POSITIVE)
 
+        private fun navigating() {
+            page.navigating()
+            afterDraw = null
+            button?.isEnabled = false
+        }
+
         private fun back(): Boolean {
             val view = web ?: return false
             if (!resumed() || !view.canGoBack()) return false
             val history = view.copyBackForwardList()
             val target = history.getItemAtIndex(history.currentIndex - 1)?.url
             if (!page.permits(target, elapsedRealtime())) return false
-            button?.isEnabled = false
+            navigating()
             view.goBack()
             return true
         }
@@ -189,8 +198,7 @@ internal class SourceSessionChannel(
                         setOnClickListener {
                             if (web !== view || !resumed() || !view.hasWindowFocus() ||
                                 !page.permits(view.url, elapsedRealtime())) return@setOnClickListener
-                            button?.isEnabled = false
-                            afterDraw = null
+                            navigating()
                             view.reload()
                         }
                     })
@@ -237,6 +245,7 @@ internal class SourceSessionChannel(
                     }
                     try {
                         val current = view.url
+                        if (web !== view || !page.readyFor(step, current, elapsedRealtime())) return@setOnClickListener
                         if (browsing) {
                             val done = page.visited(current, visible(), elapsedRealtime())
                             finish(if (done) mapOf("visited" to true) else null)
@@ -277,7 +286,8 @@ internal class SourceSessionChannel(
                     const selector = ${JSONObject.quote(selector ?: "")};
                     if (document.readyState === 'loading' || location.href !== ${JSONObject.quote(current)} ||
                         (selector && !document.querySelector(selector)) ||
-                        document.querySelector('input[type=password],input[autocomplete="one-time-code"],#challenge-form,.cf-turnstile')) return '';
+                        ($publicCapture && document.contentType !== 'text/html') ||
+                        document.querySelector('input[type=password],input[autocomplete~="username" i],input[autocomplete~="one-time-code" i],input[autocomplete~="current-password" i],input[autocomplete~="new-password" i],#challenge-form,#challenge-running,#challenge-stage,#challenge-error-text,.cf-turnstile,iframe[src*="challenges.cloudflare.com"],#cf-please-wait')) return '';
                     const html = !document.contentType || document.contentType.includes('html');
                     const text = html ? document.documentElement.outerHTML : document.body.innerText;
                     return text.length <= 2097152 && new TextEncoder().encode(text).length <= 2097152 ? text : '';
@@ -285,7 +295,9 @@ internal class SourceSessionChannel(
                 })()
             """.trimIndent()
             view.evaluateJavascript(script) { raw ->
-                if (web !== view || generation != step || view.url != current) return@evaluateJavascript
+                if (web !== view || view.url != current ||
+                    !page.readyFor(generation, current, elapsedRealtime())
+                ) return@evaluateJavascript
                 val html = runCatching {
                     if (raw == null || raw.length > 12_582_914) null else JSONTokener(raw).nextValue() as? String
                 }.getOrNull()
@@ -294,7 +306,12 @@ internal class SourceSessionChannel(
                     return@evaluateJavascript
                 }
                 try {
-                    finish(confirmed(view, current, visible())?.plus("html" to html))
+                    if (publicCapture) {
+                        val approved = page.visited(current, visible(), elapsedRealtime())
+                        finish(if (approved) mapOf("finalUrl" to current, "cookies" to emptyList<String>(), "html" to html) else null)
+                    } else {
+                        finish(confirmed(view, current, visible())?.plus("html" to html))
+                    }
                 } catch (_: RuntimeException) {
                     finish(unsupported = true)
                 } catch (_: LinkageError) {
@@ -309,7 +326,11 @@ internal class SourceSessionChannel(
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (page.permits(request.url.toString(), elapsedRealtime())) return false
+            if (web !== view) return true
+            if (page.permits(request.url.toString(), elapsedRealtime())) {
+                if (request.isForMainFrame) navigating()
+                return false
+            }
             if (request.isForMainFrame && !browsing) abort()
             return true
         }

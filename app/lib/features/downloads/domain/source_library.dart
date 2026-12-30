@@ -313,33 +313,68 @@ class SourceLibrary {
     }
     final entry = _installation(source, bookUrl);
     final generation = _libraryGeneration;
+    Future<Book> reviewedBook() async {
+      if (!current()) throw changed;
+      final mapping = await library.linkedCatalog(
+        source.id,
+        bookUrl,
+        chapterUrl: chapterUrl,
+      );
+      if (!current() ||
+          generation != _libraryGeneration ||
+          mapping == null ||
+          mapping.book.id != bookId ||
+          mapping.revision != revision ||
+          mapping.ordinal != ordinal) {
+        throw changed;
+      }
+      _recheck(entry, chapterUrl);
+      return mapping.book;
+    }
+
     final heading = await library.headingAt(bookId, ordinal);
     if (!current() || heading == null) throw changed;
-    final pending = heading.available
-        ? null
-        : await queue.pending?.pendingChapters(bookId);
-    if (!current()) throw changed;
-    final mapping = await library.linkedCatalog(
-      source.id,
-      bookUrl,
-      chapterUrl: chapterUrl,
-    );
-    if (!current() ||
-        generation != _libraryGeneration ||
-        mapping == null ||
-        mapping.book.id != bookId ||
-        mapping.revision != revision ||
-        mapping.ordinal != ordinal) {
-      throw changed;
-    }
-    _recheck(entry, chapterUrl);
+    final index = queue.pending;
+    final pending =
+        !heading.available &&
+        (await index?.pendingChapters(bookId))?.contains(ordinal) == true;
+    final book = await reviewedBook();
     if (heading.available) return ReaderDownload.downloaded;
-    if (pending?.contains(ordinal) == true) return ReaderDownload.pending;
-    await download(mapping.book, [ordinal]);
-    return ReaderDownload.queued;
+    if (pending) {
+      await queue.load();
+    } else {
+      await download(book, [ordinal]);
+    }
+    // The worker may already have saved this chapter or stopped. Another
+    // chapter of the same book is not evidence that this one is queued.
+    if (!current()) throw changed;
+    final remaining = await index?.pendingChapters(bookId);
+    if (!current() || generation != _libraryGeneration) throw changed;
+    _recheck(entry, chapterUrl);
+    final job = queue.jobs.where((job) => job.bookId == bookId).firstOrNull;
+    if (job == null || remaining?.contains(ordinal) == false) {
+      final latest = await library.headingAt(bookId, ordinal);
+      await reviewedBook();
+      if (latest?.available == true) return ReaderDownload.downloaded;
+      throw const DownloadException(DownloadIssue.stale);
+    }
+    if (queue.issue case final issue?) throw DownloadException(issue);
+    return switch (job.state) {
+      DownloadState.paused => throw const DownloadException(
+        DownloadIssue.paused,
+      ),
+      DownloadState.failed => throw DownloadException(switch (job.failure) {
+        DownloadFailure.changed => DownloadIssue.stale,
+        DownloadFailure.storage => DownloadIssue.storage,
+        DownloadFailure.verification => DownloadIssue.verification,
+        _ => DownloadIssue.unavailable,
+      }),
+      DownloadState.queued =>
+        pending ? ReaderDownload.pending : ReaderDownload.queued,
+    };
   }
 
-  Future<LinkedSelection?> _chapterLinks(int id, List<int> ordinals) async {
+  Future<LinkedSelection?> chapterLinks(int id, List<int> ordinals) async {
     final generation = _libraryGeneration;
     if (_disposed) throw _missingSource;
     final owner = library;
@@ -373,7 +408,7 @@ class SourceLibrary {
   Future<Set<int>> mappedChapters(int id, Iterable<int> indices) async {
     final ordinals = indices.toSet();
     if (ordinals.isEmpty) return const {};
-    final result = await _chapterLinks(id, ordinals.toList(growable: false));
+    final result = await chapterLinks(id, ordinals.toList(growable: false));
     return result?.byIndex.keys.toSet() ?? const {};
   }
 
@@ -403,7 +438,7 @@ class SourceLibrary {
       throw const SourceFailure(SourceIssue.changed);
     }
     if (heading.available) return;
-    final link = await _chapterLinks(id, [index]);
+    final link = await chapterLinks(id, [index]);
     if (!active()) return;
     if (link == null) throw SourceFailure(missing ?? SourceIssue.noLink);
     if (expectedSourceId != null && link.sourceId != expectedSourceId) {
@@ -503,7 +538,7 @@ class SourceLibrary {
         queue.issue == null &&
         !queue.jobs.any((job) => job.bookId == id);
     if (!allowed()) return;
-    final linked = await _chapterLinks(id, [index]);
+    final linked = await chapterLinks(id, [index]);
     if (!allowed() || linked == null || linked.sourceId != sourceId) return;
     final chapter = linked.byIndex[index];
     if (chapter == null) return;
@@ -577,6 +612,7 @@ class SourceLibrary {
   Future<RefreshReport> refreshAll({
     Iterable<int>? bookIds,
     bool Function()? cancelled,
+    Future<void>? Function()? waitIfPaused,
     void Function(int current, int total)? progress,
     void Function(int count)? skipped,
     RefreshReview? review,
@@ -604,6 +640,13 @@ class SourceLibrary {
       // Local, paused and recently unlinked books all advance selection progress.
       final targets = {for (final target in page) target.bookId: target};
       for (var index = start; index < end; index++) {
+        // A current provider call can commit its result. Hold the next book
+        // until the same run resumes, then recheck session and cancellation.
+        while (!stopped()) {
+          final pause = waitIfPaused?.call();
+          if (pause == null) break;
+          await pause;
+        }
         if (stopped()) break;
         final bookId = books[index];
         final current = targets[bookId];

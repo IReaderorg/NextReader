@@ -38,6 +38,32 @@ pub(super) struct Provider {
     results: Arc<Mutex<Vec<(AttachmentItem, Track)>>>,
 }
 
+fn available(track: &Track) -> bool {
+    track.expires_at.is_none_or(|until| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .is_ok_and(|now| now.as_secs() < until)
+    })
+}
+
+fn merge_searches(
+    mut catalog: AttachmentCatalog,
+    mut actions: Vec<AttachmentItem>,
+    mut matches: Vec<(usize, AttachmentItem)>,
+) -> AttachmentCatalog {
+    actions.append(&mut catalog.items);
+    if actions.len() + matches.len() > MAX_ITEMS {
+        // Keep search actions and local tracks first. Share remaining rows
+        // across services in slot order, retaining each service's ranking.
+        matches.sort_by_key(|(rank, _)| *rank);
+        catalog.truncated = true;
+    }
+    actions.extend(matches.into_iter().map(|(_, item)| item));
+    actions.truncate(MAX_ITEMS);
+    catalog.items = actions;
+    catalog
+}
+
 impl CaptionScope {
     pub(in crate::data::wasm_sources) fn attach_providers(
         &mut self,
@@ -84,30 +110,27 @@ impl CaptionScope {
         if self.providers.is_empty() {
             return catalog;
         }
-        let mut catalog = catalog.unwrap_or_else(|_| AttachmentCatalog {
+        let catalog = catalog.unwrap_or_else(|_| AttachmentCatalog {
             items: vec![],
             truncated: true,
         });
-        let mut items = Vec::new();
+        let mut actions = Vec::new();
+        let mut matches = Vec::new();
         for provider in &self.providers {
             provider.grant.current()?;
-            items.push(provider.item.clone());
-        }
-        items.append(&mut catalog.items);
-        for provider in &self.providers {
-            items.extend(
+            actions.push(provider.item.clone());
+            matches.extend(
                 provider
                     .results
                     .lock()
                     .map_err(|_| STALE)?
                     .iter()
-                    .map(|(item, _)| item.clone()),
+                    .filter(|(_, track)| available(track))
+                    .enumerate()
+                    .map(|(rank, (item, _))| (rank, item.clone())),
             );
         }
-        catalog.truncated |= items.len() > MAX_ITEMS;
-        items.truncate(MAX_ITEMS);
-        catalog.items = items;
-        Ok(catalog)
+        Ok(merge_searches(catalog, actions, matches))
     }
 
     pub(in crate::data) fn discover(
@@ -136,7 +159,10 @@ impl CaptionScope {
         let mut seen = HashSet::new();
         let mut matches = Vec::new();
         for track in &segment.tracks {
-            if !public_label(&track.label) || track.size.is_some_and(|n| n > MAX_FILE as u64) {
+            if !available(track)
+                || !public_label(&track.label)
+                || track.size.is_some_and(|n| n > MAX_FILE as u64)
+            {
                 continue;
             }
             let asset = Asset::Track(part, segment, track);
@@ -197,4 +223,51 @@ impl CaptionScope {
         }
         Err(STALE.into())
     }
+}
+
+#[test]
+fn caption_overflow_preserves_actions_local_tracks_and_each_service_order() {
+    let item = |id: &str| AttachmentItem {
+        id: id.into(),
+        kind: "subtitle".into(),
+        title: id.into(),
+        extension: "vtt".into(),
+        library_format: None,
+        language: None,
+        size: 0,
+        extractor: None,
+        additional_extractors: None,
+        origins: Vec::new(),
+    };
+    let catalog = AttachmentCatalog {
+        items: vec![item("local")],
+        truncated: false,
+    };
+    let actions = vec![item("search-a"), item("search-b")];
+    let mut matches = Vec::new();
+    for slot in ["a", "b"] {
+        for rank in 0..64 {
+            matches.push((rank, item(&format!("{slot}-{rank}"))));
+        }
+    }
+    let page = merge_searches(catalog, actions, matches);
+    assert!(page.truncated);
+    assert_eq!(page.items.len(), MAX_ITEMS);
+    let ids: Vec<_> = page.items.iter().map(|entry| entry.id.as_str()).collect();
+    assert_eq!(&ids[..3], ["search-a", "search-b", "local"]);
+    assert_eq!(&ids[3..7], ["a-0", "b-0", "a-1", "b-1"]);
+    assert_eq!(&ids[MAX_ITEMS - 2..], ["b-61", "a-62"]);
+}
+
+#[test]
+fn only_unexpired_service_tracks_remain_eligible_after_refresh() {
+    assert!(available(&Track::default()));
+    assert!(!available(&Track {
+        expires_at: Some(0),
+        ..Default::default()
+    }));
+    assert!(available(&Track {
+        expires_at: Some(u64::MAX),
+        ..Default::default()
+    }));
 }

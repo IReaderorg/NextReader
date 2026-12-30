@@ -8,6 +8,35 @@ mod legacy;
 use legacy::{book, fixture};
 
 #[test]
+fn cancelled_restore_never_commits_and_a_fresh_review_can_retry()
+-> Result<(), Box<dyn std::error::Error>> {
+    use omnira_engine::data::restore::{PreparedRestore, job};
+    let (_tmp, db, path) = fixture(vec![book("/cancelled")]);
+    let picked = std::path::Path::new(&path);
+    let id = "ca".repeat(16);
+    let preview = PreparedRestore::path(picked)?.preview(&db)?;
+    let prepared = PreparedRestore::path(picked)?.confirm(&db, &preview.preview_id)?;
+    let result = job::run(&db, &id, || {
+        api::restore_backup_status(db.clone(), id.clone(), true)?;
+        prepared.apply()
+    });
+    assert_eq!(
+        result.expect_err("cancelled before commit"),
+        "restore.cancelled"
+    );
+    assert!(api::list_books(db.clone())?.is_empty());
+    assert_eq!(
+        api::restore_backup_status(db.clone(), id.clone(), false)?,
+        0
+    );
+    let preview = api::restore_backup_job(db.clone(), path.clone(), id.clone(), None)?;
+    let result = api::restore_backup_job(db.clone(), path, id, Some(preview.preview_id))?;
+    assert_eq!(result.report.added, 1);
+    assert_eq!(api::list_books(db)?.len(), 1);
+    Ok(())
+}
+
+#[test]
 fn restore_notices_cross_the_bridge_as_typed_counts() {
     let (_tmp, db, path) = fixture(vec![book("/harbour")]);
     for apply in [false, true] {

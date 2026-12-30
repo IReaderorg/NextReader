@@ -29,6 +29,9 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
     private lateinit var plan: LibraryPlan
     private var device = ""
     private var deadline = 0L
+    private val progress = ScheduledProgress(context, "background_library") {
+        if (LibrarySchedule.active.accepts(run)) NativeDownloads.interrupt(run)
+    }
 
     private fun interrupt() {
         // Screen, network and WorkManager callbacks can race for this run.
@@ -64,7 +67,9 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
             !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)))
 
     @Keep
-    fun proceed(): Boolean = runCatching {
+    fun proceed(): Boolean = progress.current && allowed() && progress.current
+
+    private fun allowed(): Boolean = runCatching {
         val connectivity = manager ?: return false
         session.checkpoint({
             !isStopped && !stopped.get() && SystemClock.elapsedRealtime() < deadline &&
@@ -80,7 +85,7 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
     }.getOrDefault(false)
 
     private fun later(): Result {
-        if (isStopped || runAttemptCount >= 4) return Result.success()
+        if (progress.cancelled || progress.paused || isStopped || runAttemptCount >= 4) return Result.success()
         if (::plan.isInitialized && !LibrarySchedule.active.accepts(run)) return Result.success()
         val current = runCatching { LibrarySchedule.current(applicationContext) }.getOrNull()
         return if (current != null && current.tag in tags) Result.retry() else Result.success()
@@ -92,7 +97,6 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
         if (!LibrarySchedule.active.claim(run)) return later()
         var watchingScreen = false
         var watchingNetwork = false
-        val progressNotice = OperationNotifications(context)
         try {
             plan = LibrarySchedule.admit(context, run, tags) ?: return Result.success()
             if (!LibrarySchedule.allowed(context, session)) return later()
@@ -107,25 +111,16 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
             watchingNetwork = true
             deadline = SystemClock.elapsedRealtime() + 180_000L
             if (plan.notify && DownloadNotifications(context, ::proceed).allowed()) {
-                val label = LibrarySchedule.runningLabel(context)
-                if (label != null) {
-                    progressNotice.show(
-                        id = "background_library",
-                        status = "running",
-                        channelName = label.first,
-                        title = label.second,
-                        detail = null,
-                        completed = 0,
-                        total = 0,
-                        indeterminate = true,
-                        notifyOnFinish = false,
-                    )
-                }
+                LibrarySchedule.runningLabel(context)?.let { progress.start(it) }
             }
-            while (proceed()) {
-                when (NativeDownloads.periodicSlice(
+            while (progress.ready(::allowed)) {
+                val result = NativeDownloads.periodicSlice(
                     context.filesDir.absolutePath, plan.epoch, run, plan.wifi, device, this,
-                )) {
+                )
+                // Never rerun a committed final slice. For an interrupted
+                // slice Rust owns the next durable book checkpoint.
+                if (result != NativeDownloads.COMPLETE && !progress.current) continue
+                when (result) {
                     NativeDownloads.COMPLETE -> {
                         // The refresh is committed. A blocked or broken
                         // notification must never repeat it.
@@ -142,7 +137,7 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
         } catch (_: Exception) {
             return later()
         } finally {
-            progressNotice.clear("background_library")
+            progress.close()
             if (watchingNetwork) runCatching { manager?.unregisterNetworkCallback(network) }
             if (watchingScreen) runCatching { context.unregisterReceiver(screen) }
             LibrarySchedule.active.release(run)

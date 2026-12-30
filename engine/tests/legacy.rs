@@ -646,6 +646,83 @@ fn lnreader_rejects_empty_and_corrupt_archives() {
 }
 
 #[test]
+fn large_legacy_file_previews_without_storing_the_chapter_bodies_in_memory()
+-> Result<(), Box<dyn std::error::Error>> {
+    use omnira_engine::data::restore::PreparedRestore;
+    use std::io::Write;
+    let mut archive = tempfile::tempfile()?;
+    archive.write_all(br#"{"books":[{"sourceId":5,"key":"book","title":"Book","chapters":["#)?;
+    let block = vec![b'x'; 1024 * 1024];
+    for index in 0..33 {
+        if index > 0 {
+            archive.write_all(b",")?;
+        }
+        write!(archive, r#"{{"key":"{index}","content":[""#)?;
+        for _ in 0..4 {
+            archive.write_all(&block)?;
+        }
+        archive.write_all(br#""]}"#)?;
+    }
+    archive.write_all(br#"]}]}"#)?;
+    let preview = PreparedRestore::read(archive, true)
+        .expect("stream large legacy chapter bodies")
+        .preview(":memory:")?;
+    assert_eq!((preview.report.added, preview.report.unavailable), (1, 0));
+    Ok(())
+}
+
+#[test]
+fn lnreader_nested_archive_over_128_mib_restores_and_reopens_offline()
+-> Result<(), Box<dyn std::error::Error>> {
+    use omnira_engine::api;
+    use std::io::{Seek, Write};
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("picked.zip");
+    let db = temp.path().join("shelf.db").to_string_lossy().into_owned();
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut inner = zip::ZipWriter::new(tempfile::tempfile()?);
+    // LNReader includes unrelated offline assets. Neither the entire ZIP
+    // nor skipped images should become retained Rust chapter strings.
+    inner.start_file("Novels/source/1/1/images.bin", options)?;
+    let padding = vec![b'x'; 1024 * 1024];
+    for _ in 0..129 {
+        inner.write_all(&padding)?;
+    }
+    let mut chapters = Vec::new();
+    for n in 1..=25 {
+        chapters.push(serde_json::json!({"id": n, "path": format!("ch/{n}"), "name": "Chapter"}));
+        inner.start_file(format!("Novels/source/1/{n}/index.html"), options)?;
+        write!(inner, "<p>Text {n}</p>")?;
+    }
+    let mut nested = inner.finish()?;
+    nested.rewind()?;
+    let mut outer = zip::ZipWriter::new(std::fs::File::create(&path)?);
+    let novel = serde_json::json!({"id":1,"name":"Test","path":"book","chapters":chapters});
+    outer.start_file("NovelAndChapters/1.json", options)?;
+    outer.write_all(novel.to_string().as_bytes())?;
+    outer.start_file("download.zip", options)?;
+    std::io::copy(&mut nested, &mut outer)?;
+    drop(nested);
+    drop(outer.finish()?);
+    assert!(path.metadata()?.len() > 128 * 1024 * 1024);
+    let name = path.to_string_lossy().into_owned();
+    let run = |id| api::restore_backup_job(db.clone(), name.clone(), "a".repeat(32), id);
+    let preview = run(None)?;
+    assert_eq!((preview.report.added, preview.report.unavailable), (1, 0));
+    assert!(!std::path::Path::new(&db).exists());
+    assert_eq!(run(Some(preview.preview_id))?.report.added, 1);
+    let books = api::list_books(db.clone())?;
+    assert_eq!(books.len(), 1);
+    assert_eq!(
+        api::read_chapter(db.clone(), books[0].id, 24)?.text,
+        "Text 25"
+    );
+    assert_eq!(run(None)?.report.duplicates, 1);
+    Ok(())
+}
+
+#[test]
 fn ireader_json_library_and_drive_backups_decode_and_restore() {
     use omnira_engine::{api, data::restore::PreparedRestore};
     use std::io::Write;

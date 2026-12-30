@@ -72,6 +72,8 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   bool _inventorySupported = false;
   bool _busy = false, _downloading = false, _revoked = false;
   bool _cancelling = false, _retryDownload = false;
+  SpeechDownloadControl? _transferControl;
+  bool Function(bool)? _setPaused;
   SpeechIssue? _issue;
   SecurityController? _security;
   ReadingPreferences? _settings;
@@ -249,6 +251,10 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
 
   void _invalidate() {
     _generation++;
+    if (_downloading) unawaited(operationNotifications.clear('audio_cache'));
+    _transferControl?.cancel();
+    _transferControl = null;
+    _setPaused = null;
     _cache.cancel();
     final review = _review;
     _review = null;
@@ -555,51 +561,98 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     return valid && !changed;
   }
 
+  bool _cancelDownload(int generation) {
+    if (!_current(generation) || !_downloading || _cancelling) return false;
+    setState(() => _cancelling = true);
+    _transferControl?.cancel();
+    _cache.cancel();
+    unawaited(operationNotifications.clear('audio_cache'));
+    return true;
+  }
+
   Future<void> _download(
     int generation,
     Narration chapter,
     ChapterAudioCoverage? reviewed,
     bool Function() current,
   ) async {
-    final labels = mounted ? context.l10n : null;
-    if (labels != null) {
+    if (!_current(generation) || !current()) {
+      throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
+    }
+    final labels = context.l10n;
+    final control = SpeechDownloadControl();
+    late OperationControls controls;
+    bool active() =>
+        identical(_transferControl, control) &&
+        _current(generation) &&
+        current() &&
+        !_cancelling;
+
+    void report() {
+      final (done, total) = _progress.value;
       unawaited(
         operationNotifications.report(
           OperationNotice(
             id: 'audio_cache',
             kind: OperationKind.audioCache,
-            status: OperationStatus.running,
+            status: control.paused
+                ? OperationStatus.paused
+                : OperationStatus.running,
+            controls: controls,
             channel: labels.downloads,
             title: labels.listeningDownload,
+            detail: control.paused
+                ? labels.downloadFilterPaused
+                : total > 0
+                ? '${labels.formatNumber(done)}/${labels.formatNumber(total)}'
+                : null,
+            completed: done,
+            total: total,
           ),
         ),
       );
     }
-    void progress(int done, int total) {
-      if (!_current(generation)) return;
-      if (current()) {
-        _progress.value = (done, total);
-        if (labels != null) {
-          unawaited(
-            operationNotifications.report(
-              OperationNotice(
-                id: 'audio_cache',
-                kind: OperationKind.audioCache,
-                status: OperationStatus.running,
-                channel: labels.downloads,
-                title: labels.listeningDownload,
-                detail: total > 0
-                    ? '${labels.formatNumber(done)}/${labels.formatNumber(total)}'
-                    : null,
-                completed: done,
-                total: total,
-              ),
-            ),
-          );
-        }
-      } else {
-        _cache.cancel();
+
+    OperationControls buttons() => OperationControls(
+      pause: (
+        label: labels.pause,
+        run: () async => active() && _setPaused!(true),
+      ),
+      resume: (
+        label: labels.resume,
+        run: () async => active() && _setPaused!(false),
+      ),
+      cancel: (
+        label: labels.cancel,
+        run: () async => active() && _cancelDownload(generation),
+      ),
+    );
+
+    bool toggle(bool pause) {
+      if (!active() || !(pause ? control.pause() : control.resume())) {
+        return false;
       }
+      setState(() => controls = buttons());
+      report();
+      return true;
+    }
+
+    setState(() {
+      _transferControl = control;
+      _setPaused = toggle;
+      controls = buttons();
+    });
+    report();
+    void progress(int done, int total) {
+      if (!_current(generation) || !identical(control, _transferControl)) {
+        return;
+      }
+      if (!active()) {
+        _cache.cancel();
+        return;
+      }
+      _progress.value = (done, total);
+      report();
     }
 
     final cache = _cache;
@@ -614,11 +667,20 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
           chapter.text,
           progress,
           approval: approval,
+          control: control,
         );
       } else {
-        await cache.download(widget.server!, chapter.text, progress);
+        await cache.download(
+          widget.server!,
+          chapter.text,
+          progress,
+          control: control,
+        );
       }
-      if (labels != null) {
+      // In a reviewed batch the next chapter must not begin if the pause
+      // arrived while this chapter's final clip was in flight.
+      await control.checkpoint();
+      if (_current(generation)) {
         if (current()) {
           unawaited(
             operationNotifications.report(
@@ -636,7 +698,9 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
         }
       }
     } catch (_) {
-      if (labels != null) {
+      if (_current(generation) && _cancelling) {
+        unawaited(operationNotifications.clear('audio_cache'));
+      } else if (_current(generation)) {
         unawaited(
           operationNotifications.report(
             OperationNotice(
@@ -650,6 +714,11 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
         );
       }
       rethrow;
+    } finally {
+      if (identical(_transferControl, control)) {
+        _transferControl = null;
+        _setPaused = null;
+      }
     }
   }
 
@@ -1221,15 +1290,23 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
             value: total == 0 ? null : done / total,
             semanticsLabel: s.listeningDownload,
           ),
-          TextButton(
-            onPressed: _cancelling
-                ? null
-                : () {
-                    if (!_current(_generation) || !_downloading) return;
-                    setState(() => _cancelling = true);
-                    _cache.cancel();
-                  },
-            child: Text(s.cancel),
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              if (_transferControl case final control?)
+                TextButton(
+                  onPressed: _cancelling
+                      ? null
+                      : () => _setPaused?.call(!control.paused),
+                  child: Text(control.paused ? s.resume : s.pause),
+                ),
+              TextButton(
+                onPressed: _cancelling
+                    ? null
+                    : () => _cancelDownload(_generation),
+                child: Text(s.cancel),
+              ),
+            ],
           ),
         ],
       );

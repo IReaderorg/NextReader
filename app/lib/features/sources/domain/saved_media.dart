@@ -1,4 +1,46 @@
+import 'dart:typed_data';
+
 import 'source.dart';
+
+/// A visit is independent of Library membership. Only a current, approved
+/// installation can exchange its local snapshot for a public catalog route.
+typedef MediaVisit = ({
+  String token,
+  String sourceId,
+  String title,
+  String kind,
+  String? positionTitle,
+  double? progress,
+  Uint8List? artwork,
+});
+
+typedef MediaVisitPage = ({List<MediaVisit> items, bool hasMore});
+typedef MediaVisitTarget = ({
+  Uri book,
+  Uri? chapter,
+  int? episodeIndex,
+  bool video,
+  int? savedId,
+});
+
+abstract interface class MediaHistoryStore {
+  Future<MediaVisitPage> mediaVisits({
+    required String search,
+    required int limit,
+    String? before,
+    bool latest = false,
+  });
+  Future<MediaVisitTarget> mediaVisitTarget(
+    Source source,
+    MediaVisit visit, {
+    required bool Function() current,
+    List<String> episodeKeys = const [],
+  });
+  Future<void> removeMediaVisit(
+    MediaVisit visit, {
+    required bool Function() approved,
+  });
+}
 
 /// Only a public work locator is saved. Reading, playback and imports retain
 /// their own current permission checks and session lifetimes.

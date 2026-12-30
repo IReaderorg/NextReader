@@ -21,6 +21,7 @@ class AppUpdateSettings extends StatelessWidget {
         SwitchListTile(
           secondary: const Icon(Icons.update_rounded),
           title: Text(labels.updaterTitle),
+          subtitle: Text(labels.updaterConsent),
           value: preferences.appUpdater,
           onChanged: preferences.savingAppUpdater
               ? null
@@ -47,9 +48,11 @@ class AppUpdateNotice extends StatefulWidget {
     super.key,
     required this.child,
     this.updates = appUpdates,
+    this.installer = appInstaller,
   });
   final Widget child;
   final AppUpdates updates;
+  final AppInstaller installer;
 
   @override
   State<AppUpdateNotice> createState() => _AppUpdateNoticeState();
@@ -62,6 +65,7 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice>
   bool _eligible = false;
   int _revision = 0;
   StableRelease? _notice;
+  String _installed = AboutPage.appVersion;
   Timer? _timer;
 
   @override
@@ -132,12 +136,12 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice>
 
   Future<void> _check(ReadingPreferences prefs, int revision) async {
     final StableRelease release;
+    final String installed;
     try {
       if (!await prefs.reserveReleaseCheck() || !_allowed(revision)) return;
-      release = await widget.updates.check(
-        AboutPage.appVersion,
-        approved: true,
-      );
+      installed = await widget.installer.installedVersion(AboutPage.appVersion);
+      if (!_allowed(revision)) return;
+      release = await widget.updates.check(installed, approved: true);
     } catch (_) {
       // Automatic checks stay quiet offline. About offers a manual retry.
       return;
@@ -148,7 +152,10 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice>
         !prefs.acceptsRelease(release.version)) {
       return;
     }
-    setState(() => _notice = release);
+    setState(() {
+      _installed = installed;
+      _notice = release;
+    });
     if (!MediaQuery.accessibleNavigationOf(context)) {
       _timer = Timer(const Duration(seconds: 12), _dismiss);
     }
@@ -212,11 +219,17 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice>
                                   context,
                                   release,
                                   null,
+                                  installed: _installed,
+                                  installer: widget.installer,
                                   preferences: _owner,
                                 ),
                               );
                             },
-                            child: Text(labels.updaterNotes),
+                            child: Text(
+                              _canInstall(widget.installer.target)
+                                  ? labels.updaterReview
+                                  : labels.updaterNotes,
+                            ),
                           ),
                         ),
                         trailing: IconButton(

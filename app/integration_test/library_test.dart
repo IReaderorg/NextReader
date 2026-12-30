@@ -257,7 +257,7 @@ void main() {
         contains('Light across'),
       );
       if (Platform.isAndroid) {
-        final mobile = NativeFolders.android(temporary: () async => dir);
+        final mobile = NativeFolders.mobile(temporary: () async => dir);
         await expectLater(
           mobile.write('file:///unsupported', name, source),
           throwsA(

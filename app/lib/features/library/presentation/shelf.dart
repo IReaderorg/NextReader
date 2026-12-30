@@ -1201,6 +1201,15 @@ class LibraryShelfState extends State<LibraryShelf> {
     final modes = _modes;
     final mode = _mode;
     final mediaOnly = mode?.mediaOnly == true;
+    final resumeBook = _pages?.snapshot.resume;
+    final showFab =
+        !mediaOnly &&
+        !_archived &&
+        widget.settings.showLibraryFab &&
+        !searching &&
+        !selection.active &&
+        !_incognito &&
+        resumeBook != null;
     final searchLabel = mediaOnly
         ? strings.savedMediaSearch
         : strings.shelfSearch;
@@ -1271,11 +1280,6 @@ class LibraryShelfState extends State<LibraryShelf> {
                     : null,
                 onClose: searching ? _closeSearch : null,
                 actions: [
-                  if (widget.settings.incognito)
-                    Tooltip(
-                      message: strings.incognitoMode,
-                      child: Icon(Icons.visibility_off_outlined, size: 18),
-                    ),
                   if (!_archiveOpen &&
                       !mediaOnly &&
                       !view.show(ShelfDisplay.tabs))
@@ -1432,47 +1436,33 @@ class LibraryShelfState extends State<LibraryShelf> {
               ],
             ),
           Expanded(
-            child: ListenableBuilder(
-              listenable: widget.settings,
-              builder: (context, _) {
-                final resumeBook = _pages?.snapshot.resume;
-                final showFab =
-                    !mediaOnly &&
-                    !_archived &&
-                    widget.settings.showLibraryFab &&
-                    !searching &&
-                    !selection.active &&
-                    !widget.settings.incognito &&
-                    resumeBook != null;
-                return Stack(
-                  children: [
-                    Positioned.fill(child: _content()),
-                    if (!mediaOnly &&
-                        searching &&
-                        _pages == null &&
-                        !_failed &&
-                        _searchPreview._preview(widget, _security) != null)
-                      const PositionedDirectional(
-                        start: 0,
-                        end: 0,
-                        top: 0,
-                        child: LoadingBar(),
-                      ),
-                    if (showFab)
-                      PositionedDirectional(
-                        end: Space.lg,
-                        bottom: MediaQuery.paddingOf(context).bottom + Space.lg,
-                        child: FloatingActionButton.extended(
-                          key: const Key('library-resume-fab'),
-                          onPressed: () =>
-                              widget.open(resumeBook, resumeBook.chapter),
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: Text(strings.continueReading),
-                        ),
-                      ),
-                  ],
-                );
-              },
+            child: Stack(
+              children: [
+                Positioned.fill(child: _content()),
+                if (!mediaOnly &&
+                    searching &&
+                    _pages == null &&
+                    !_failed &&
+                    _searchPreview._preview(widget, _security) != null)
+                  const PositionedDirectional(
+                    start: 0,
+                    end: 0,
+                    top: 0,
+                    child: LoadingBar(),
+                  ),
+                if (showFab)
+                  PositionedDirectional(
+                    end: Space.lg,
+                    bottom: MediaQuery.paddingOf(context).bottom + Space.lg,
+                    child: FloatingActionButton.extended(
+                      key: const Key('library-resume-fab'),
+                      onPressed: () =>
+                          widget.open(resumeBook, resumeBook.chapter),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: Text(strings.continueReading),
+                    ),
+                  ),
+              ],
             ),
           ),
           if (selection.active && _downloadIssue != null)
@@ -1802,30 +1792,34 @@ class LibraryShelfState extends State<LibraryShelf> {
     final columns =
         style?.columnsFor(widget.settings, orientation) ??
         widget.settings.columnsFor(orientation);
+    Key viewportKey() {
+      if (searching) {
+        return _incognito
+            ? const ValueKey('private-search')
+            : const PageStorageKey('shelf-search');
+      }
+      final identity = (
+        _archiveOpen ? 'archive' : 'library',
+        page,
+        active.order,
+        active.ascending,
+        // Only the effective rules affect this list's rows.
+        active.filters.isEmpty
+            ? ''
+            : ShelfRule.values.map((rule) => active.filters[rule]).join(','),
+        page == 0 && active.show(ShelfDisplay.hideCategorized),
+        mode == null ? layout : (mode, layout, ratio),
+      );
+      // Private scrolling must not read or overwrite the regular offset.
+      return _incognito ? ValueKey(identity) : PageStorageKey(identity);
+    }
+
     final list = RefreshIndicator(
       onRefresh: widget.onRefresh,
       notificationPredicate: (n) => !selection.active && !busy && n.depth == 0,
       child: BookViewport(
         controller: searching ? _searchScroll : null,
-        key: searching
-            ? widget.settings.incognito
-                  ? const ValueKey('private-search')
-                  : const PageStorageKey('shelf-search')
-            : PageStorageKey((
-                _archiveOpen ? 'archive' : 'library',
-                page,
-                active.order,
-                active.ascending,
-                // activeKey also contains global badges and tab preferences.
-                // Only the effective rule states affect this list's rows.
-                active.filters.isEmpty
-                    ? ''
-                    : ShelfRule.values
-                          .map((rule) => active.filters[rule])
-                          .join(','),
-                page == 0 && active.show(ShelfDisplay.hideCategorized),
-                mode == null ? layout : (mode, layout, ratio),
-              )),
+        key: viewportKey(),
         layout: layout,
         columns: columns,
         coverRatio: ratio,

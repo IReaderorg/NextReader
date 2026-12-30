@@ -153,6 +153,9 @@ void main() {
         'running': 'Descargando capítulos',
         'done': 'Descargas completadas',
         'pause': s.downloadPauseAll,
+        'paused': s.downloadPausedAll,
+        'resume': s.downloadResumeAll,
+        'cancel': s.cancelDownload,
       });
       expect(store.current.backgroundSchedulingApproved, isTrue);
       expect(_toggle(tester, s.optionsSchedule).value, isTrue);

@@ -19,7 +19,13 @@ pub(crate) fn version(value: &str) -> Option<Version> {
 impl ReleaseCheck {
     pub(crate) fn stable(current: &Version, tag: &str, notes: &str) -> Option<Self> {
         let latest = version(tag)?;
-        if !latest.pre.is_empty() {
+        let published = latest.to_string();
+        // The signed release workflow uses the exact tag in both the asset
+        // path and its checksum entry. Never normalize a different tag into it.
+        if !latest.pre.is_empty()
+            || !latest.build.is_empty()
+            || tag.strip_prefix('v') != Some(published.as_str())
+        {
             return None;
         }
         // The build metadata in Flutter versions does not affect precedence.
@@ -34,7 +40,7 @@ impl ReleaseCheck {
             notes.push('…');
         }
         Some(Self {
-            version: latest.to_string(),
+            version: published,
             notes,
             update_available,
         })

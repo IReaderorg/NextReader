@@ -11711,6 +11711,41 @@ class WasmFilterValue {
   Map<String, dynamic> toJson() => {'id': id, 'value': value};
 }
 
+class WasmIllustratedVisit {
+  final String bookUrl;
+  final String bookTitle;
+  final String? chapterUrl;
+  final bool recording;
+  final IllustratedEdit? edit;
+
+  const WasmIllustratedVisit({
+    required this.bookUrl,
+    required this.bookTitle,
+    this.chapterUrl,
+    required this.recording,
+    this.edit,
+  });
+
+  factory WasmIllustratedVisit.fromJson(Map<String, dynamic> json) =>
+      WasmIllustratedVisit(
+        bookUrl: json['bookUrl'] as String,
+        bookTitle: json['bookTitle'] as String,
+        chapterUrl: json['chapterUrl'] as String?,
+        recording: json['recording'] as bool,
+        edit: json['edit'] == null
+            ? null
+            : IllustratedEdit.fromJson(json['edit'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookUrl': bookUrl,
+    'bookTitle': bookTitle,
+    'chapterUrl': chapterUrl,
+    'recording': recording,
+    'edit': edit?.toJson(),
+  };
+}
+
 class WasmInstalledSource {
   final String id;
   final String name;
@@ -11871,6 +11906,104 @@ class WasmListing {
       WasmListing(id: json['id'] as String, label: json['label'] as String);
 
   Map<String, dynamic> toJson() => {'id': id, 'label': label};
+}
+
+class WasmMediaVisit {
+  final String token;
+  final String sourceId;
+  final String title;
+  final String kind;
+  final String? positionTitle;
+  final double? progress;
+  final Uint8List? artwork;
+
+  const WasmMediaVisit({
+    required this.token,
+    required this.sourceId,
+    required this.title,
+    required this.kind,
+    this.positionTitle,
+    this.progress,
+    this.artwork,
+  });
+
+  factory WasmMediaVisit.fromJson(Map<String, dynamic> json) => WasmMediaVisit(
+    token: json['token'] as String,
+    sourceId: json['sourceId'] as String,
+    title: json['title'] as String,
+    kind: json['kind'] as String,
+    positionTitle: json['positionTitle'] as String?,
+    progress: (json['progress'] as num?)?.toDouble(),
+    artwork: json['artwork'] == null
+        ? null
+        : Uint8List.fromList([
+            for (final e in json['artwork'] as List) (e as num).toInt(),
+          ]),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'token': token,
+    'sourceId': sourceId,
+    'title': title,
+    'kind': kind,
+    'positionTitle': positionTitle,
+    'progress': progress,
+    'artwork': artwork?.toList(),
+  };
+}
+
+class WasmMediaVisitTarget {
+  final String bookUrl;
+  final String? chapterUrl;
+  final int? episodeIndex;
+  final int? savedId;
+  final bool video;
+
+  const WasmMediaVisitTarget({
+    required this.bookUrl,
+    this.chapterUrl,
+    this.episodeIndex,
+    this.savedId,
+    required this.video,
+  });
+
+  factory WasmMediaVisitTarget.fromJson(Map<String, dynamic> json) =>
+      WasmMediaVisitTarget(
+        bookUrl: json['bookUrl'] as String,
+        chapterUrl: json['chapterUrl'] as String?,
+        episodeIndex: (json['episodeIndex'] as num?)?.toInt(),
+        savedId: (json['savedId'] as num?)?.toInt(),
+        video: json['video'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookUrl': bookUrl,
+    'chapterUrl': chapterUrl,
+    'episodeIndex': episodeIndex,
+    'savedId': savedId,
+    'video': video,
+  };
+}
+
+class WasmMediaVisits {
+  final List<WasmMediaVisit> items;
+  final bool hasMore;
+
+  const WasmMediaVisits({required this.items, required this.hasMore});
+
+  factory WasmMediaVisits.fromJson(Map<String, dynamic> json) =>
+      WasmMediaVisits(
+        items: [
+          for (final e in json['items'] as List)
+            WasmMediaVisit.fromJson(e as Map<String, dynamic>),
+        ],
+        hasMore: json['hasMore'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'items': [for (final e in items) e.toJson()],
+    'hasMore': hasMore,
+  };
 }
 
 class WasmRepoEntry {

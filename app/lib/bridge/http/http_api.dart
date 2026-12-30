@@ -12,6 +12,8 @@ import 'package:http/http.dart' as http;
 import '../../features/reader/domain/reader_backdrop.dart'
     show ReaderBackdropStore;
 import '../../shared/data/bounded_bytes.dart';
+import 'backup_blob_io.dart'
+    if (dart.library.js_interop) 'backup_blob_web.dart';
 import 'wire_models.dart';
 
 /// Error returned by the engine through the RPC envelope. `toString()` yields
@@ -265,7 +267,11 @@ final class HttpApiClient {
     try {
       final request = http.Request('POST', Uri.parse('$baseUrl/rpc'))
         ..followRedirects =
-            !paper && document == null && byteLimit == null && !illustrated;
+            !paper &&
+            document == null &&
+            byteLimit == null &&
+            !illustrated &&
+            method != 'restore_backup_status';
       if (raw != null) {
         request
           ..headers['content-type'] = 'application/vnd.omnira.document.v1'
@@ -1326,6 +1332,51 @@ Future<RestoreReport> restoreBackupUpload({
   }),
   RestoreReport.fromJson,
 );
+
+Future<int> restoreBackupStatus({
+  required String db,
+  required String operationId,
+  required bool cancel,
+}) async => (await httpApiClient.call('restore_backup_status', {
+  'operationId': operationId,
+  'cancel': cancel,
+})) as int;
+
+/// On web the path is an object URL owned by the picker. The server only
+/// receives a fixed format hint and the bytes of the selected document.
+Future<RestorePreview> restoreBackupJob({
+  required String db,
+  required String path,
+  required String operationId,
+  String? previewId,
+}) async {
+  final method = previewId == null
+      ? 'restore_backup_preview_upload'
+      : 'restore_backup_checked_upload';
+  final header = HttpApiClient._frame(method, {
+    'name': 'snapshot.backup',
+    'operationId': operationId,
+    'previewId': ?previewId,
+  }, Uint8List(0));
+  try {
+    final bytes = await uploadBackupBlob(httpApiClient.baseUrl, path, header);
+    final envelope = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+    if (envelope['ok'] != true) {
+      throw RpcFailure(envelope['error'] as String? ?? 'transfer.invalid');
+    }
+    final result = envelope['result'] as Map<String, dynamic>;
+    return previewId == null
+        ? RestorePreview.fromJson(result)
+        : RestorePreview(
+            report: RestoreReport.fromJson(result),
+            previewId: previewId,
+          );
+  } on RpcFailure {
+    rethrow;
+  } catch (_) {
+    throw const RpcFailure('transfer.storage');
+  }
+}
 
 Future<RestorePreview> restoreBackupPreview({
   required String db,
@@ -3661,6 +3712,61 @@ Future<WasmLibraryMediaPage> wasmLibraryMedia({
   }),
   WasmLibraryMediaPage.fromJson,
 );
+
+Future<WasmMediaVisits> wasmMediaVisits({
+  required String db,
+  required String search,
+  String? before,
+  required int limit,
+  required bool latest,
+}) async => _one(
+  await httpApiClient.call('wasm_media_visits', {
+    'search': search,
+    'before': ?before,
+    'limit': limit,
+    'latest': latest,
+  }),
+  WasmMediaVisits.fromJson,
+);
+
+Future<WasmMediaVisitTarget> wasmMediaVisitTarget({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String token,
+  required List<String> episodeKeys,
+}) async => _one(
+  await httpApiClient.call('wasm_media_visit_target', {
+    'selection': selection.toJson(),
+    'token': token,
+    'episodeKeys': episodeKeys,
+  }),
+  WasmMediaVisitTarget.fromJson,
+);
+
+Future<void> wasmMediaVisitRemove({
+  required String db,
+  required String token,
+  required bool consent,
+}) async {
+  await httpApiClient.call('wasm_media_visit_remove', {
+    'token': token,
+    'consent': consent,
+  });
+}
+
+Future<IllustratedProgress?> wasmIllustratedVisit({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required WasmIllustratedVisit request,
+}) async {
+  final value = await httpApiClient.call('wasm_illustrated_visit', {
+    'selection': selection.toJson(),
+    'request': request.toJson(),
+  });
+  return value == null ? null : _one(value, IllustratedProgress.fromJson);
+}
 
 Future<void> wasmSavedMediaCacheArtwork({
   required String db,

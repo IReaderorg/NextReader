@@ -11,6 +11,7 @@ import android.provider.DocumentsContract.Document
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 internal fun stopScheduledWork(method: String, disableLibrary: () -> Unit, revokeBackups: () -> Unit) {
@@ -52,6 +53,18 @@ internal class PendingFolderGrant(private val key: String) {
                     commit()
                 }
             }
+        }
+    }
+
+    // Keep ownership until Flutter accepts the selection. A detached
+    // channel must roll back on the same worker as the provider calls.
+    fun deliver(worker: Executor, send: () -> Unit) {
+        if (owners[key] !== this) return
+        try {
+            send()
+            commit()
+        } catch (_: RuntimeException) {
+            worker.execute { cancel() }
         }
     }
 
@@ -207,17 +220,17 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
                 grant.cancel()
                 null
             }
-            main.post {
+            val queued = main.post {
                 if (closed) return@post
                 reviewing = null
                 picker = null
                 if (selection == null) {
                     result.error("folder", "Check your folder access and free space.", null)
                 } else {
-                    grant.commit()
-                    result.success(selection)
+                    grant.deliver(executor) { result.success(selection) }
                 }
             }
+            if (!queued) grant.cancel()
         }
         return true
     }
@@ -249,7 +262,7 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
         if (closed) return
         closed = true
         channel.setMethodCallHandler(null)
-        picker?.success(null)
+        runCatching { picker?.success(null) }
         picker = null
         // Queue behind any in-flight provider call on this activity's worker.
         reviewing?.let { grant -> executor.execute { grant.cancel() } }

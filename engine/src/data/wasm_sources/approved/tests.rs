@@ -161,6 +161,7 @@ fn single_anonymous_get_then_an_offline_guest_and_atomic_apply_through_api() {
         data::service_fixture::{Reply, provider_with_headers},
     };
     let f = Fixture::new(true);
+    check_user_capture(&f);
     let before = f.current();
     let open = || {
         api::wasm_book_page_open(
@@ -276,7 +277,7 @@ fn incomplete_sanitized_link_sets_never_offer_a_shortened_list_as_complete() {
 #[test]
 #[ignore = "requires existing Fixture Novel compiled with --features extensions, serial"]
 fn close_wins_while_an_apply_is_queued_for_the_installation_guard() {
-    use std::{sync::mpsc, thread};
+    use std::{sync::mpsc, thread, time::Duration};
     let f = Fixture::new(true);
     let initial = f.current();
     let active = f.open(true, HTML).expect("public page");
@@ -310,6 +311,31 @@ fn close_wins_while_an_apply_is_queued_for_the_installation_guard() {
         );
     });
     assert_eq!(f.current(), initial);
+}
+
+#[test]
+fn library_only_illustrated_keys_never_become_browser_destinations() {
+    let f = Fixture::new(false);
+    let rows = crate::api::wasm_list_sources(f.dir.clone()).expect("installed fixture");
+    let row = rows.iter().find(|src| src.id == ID).expect("fixture");
+    let visit = |url: &str| {
+        crate::api::wasm_source_public_site(
+            f.db.clone(),
+            f.dir.clone(),
+            row.into(),
+            url.into(),
+            None,
+            None,
+            None,
+        )
+    };
+    assert!(visit(BOOK).is_ok());
+    for key in ["demo-series", "read/m/3/episode/8", "read/m/3?lang=en"] {
+        assert_eq!(
+            visit(&format!("{ORIGIN}/.omnira/illustrated/v1/{key}")),
+            Err("source.unsupported".to_owned())
+        );
+    }
 }
 
 #[test]
@@ -475,4 +501,79 @@ fn revoke_during_fetch_discards_every_byte_before_exposing_a_page() {
         },
     );
     assert!(result.is_err());
+}
+
+// Reuse the extended, compiled fixture and the existing CLI-first integration gate.
+fn check_user_capture(f: &Fixture) {
+    use crate::api;
+    let rows = api::wasm_list_sources(f.dir.clone()).expect("installed");
+    let row = rows.iter().find(|src| src.id == ID).expect("fixture");
+    let begin = || {
+        api::wasm_book_page_begin_capture(
+            f.db.clone(),
+            f.dir.clone(),
+            row.into(),
+            f.target.book_id,
+            f.target.revision,
+            BOOK.into(),
+        )
+        .expect("capture allowed")
+        .expect("guest supports a public page")
+    };
+    let submit = |pending: &WasmBookPageSnapshot, address: &str, html: &str| {
+        api::wasm_book_page_finish_capture(
+            f.db.clone(),
+            f.dir.clone(),
+            pending.session_id.clone(),
+            pending.page_id.clone(),
+            address.into(),
+            html.into(),
+        )
+    };
+    let before = f.current();
+    for (url, body) in [
+        (&format!("{ORIGIN}/work/10")[..], HTML),
+        (BOOK, "<input type=password>"),
+        (BOOK, "<input autocomplete=one-time-code>"),
+        (BOOK, "<p>Verify you are human</p>"),
+    ] {
+        let capture = begin();
+        assert!(capture.paragraphs.is_empty());
+        assert!(f.prepare(&capture, "book_details").is_err());
+        assert!(submit(&capture, url, body).is_err());
+        assert!(submit(&capture, BOOK, HTML).is_err());
+    }
+    let cancelled = begin();
+    close(&f.db, &f.dir, &cancelled.session_id).expect("cancel");
+    assert!(submit(&cancelled, BOOK, HTML).is_err());
+    let live = begin();
+    let result = submit(&live, BOOK, HTML).expect("sanitized public document");
+    assert!(result.display.is_empty());
+    assert!(!result.paragraphs.join(" ").contains("secret"));
+    assert!(submit(&live, BOOK, HTML).is_err());
+    let review = f.prepare(&result, "book_details").expect("offline review");
+    assert_eq!(review.title, "Paper & ink");
+    assert_eq!(
+        before,
+        f.current(),
+        "fetch and review must not update the book"
+    );
+    close(&f.db, &f.dir, &result.session_id).expect("close");
+    assert!(f.apply(&result, "book_details", &review).is_err());
+
+    let chapter = format!("{ORIGIN}/chapter/1");
+    let approved = |page: &str, index: u32| {
+        api::wasm_source_public_site(
+            f.db.clone(),
+            f.dir.clone(),
+            row.into(),
+            page.into(),
+            Some(f.target.book_id),
+            Some(f.target.revision),
+            Some(index),
+        )
+    };
+    assert!(approved(&chapter, 0).is_ok());
+    assert!(approved(&chapter, 1).is_err());
+    assert!(approved(BOOK, 0).is_err());
 }

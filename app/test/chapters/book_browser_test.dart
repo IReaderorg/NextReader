@@ -572,6 +572,28 @@ void main() {
     expect(find.text(labels.bookWebActions), findsNothing);
   });
 
+  testWidgets('a projected illustrated identity is not a public website', (
+    tester,
+  ) async {
+    final library = ChapterLibrary();
+    final book = await library.linkSource('fixture', (
+      book: (
+        title: _linked.book.title,
+        author: _linked.book.author,
+        url: _linked.book.url.resolve('/.omnira/illustrated/v1/work'),
+      ),
+      genres: null,
+      publicationStatus: null,
+      summary: _linked.summary,
+      chapters: _linked.chapters,
+    ));
+    await openBook(tester, library, book);
+    final labels = tester.element(find.byType(BookPage)).l10n;
+    expect(find.byTooltip(labels.bookWebsite), findsNothing);
+    expect(await _websiteAction(tester), findsNothing);
+    expect(find.text(labels.bookWebLoadPreview), findsNothing);
+  });
+
   testWidgets('a local book has no website action', (tester) async {
     final library = ChapterLibrary();
     final book = await library.saveBook('Local', 'Writer', [

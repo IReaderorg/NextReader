@@ -11,7 +11,7 @@ use omnira_engine::data::{
 use serde_json::{Map, Value};
 use std::{
     fs::{File, OpenOptions},
-    io::{self, Read, Seek},
+    io::{self, Read, Seek, Write},
     path::Path,
 };
 
@@ -64,19 +64,32 @@ fn stage(source: impl Read, limit: u64, length: Option<u64>) -> Result<File, Str
     // detect an overlong frame or an oversized final block of base64.
     let mut source = source.take(bound + 1);
     let mut file = tempfile::tempfile().map_err(|_| STORAGE)?;
-    let bytes = io::copy(&mut source, &mut file).map_err(|error| match error.kind() {
-        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
-            if length.is_some() {
-                INVALID
-            } else {
-                BAD_DATA
-            }
+    let mut bytes = 0u64;
+    let mut chunk = vec![0; 64 * 1024];
+    loop {
+        let read =
+            source
+                .read(&mut chunk)
+                .map_err(|error| match error.kind() {
+                    io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
+                        if length.is_some() { INVALID } else { BAD_DATA }
+                    }
+                    io::ErrorKind::ConnectionAborted | io::ErrorKind::ConnectionReset
+                        if length.is_some() =>
+                    {
+                        INVALID
+                    }
+                    _ => STORAGE,
+                })?;
+        if read == 0 {
+            break;
         }
-        io::ErrorKind::ConnectionAborted | io::ErrorKind::ConnectionReset if length.is_some() => {
-            INVALID
+        bytes += read as u64;
+        if let Some(length) = length {
+            restore::job::upload(bytes, length)?;
         }
-        _ => STORAGE,
-    })?;
+        file.write_all(&chunk[..read]).map_err(|_| STORAGE)?;
+    }
     if bytes > limit {
         return Err(LIMIT.into());
     }
@@ -181,6 +194,10 @@ pub(crate) fn dispatch_document(
     );
     if params.keys().any(|key| match key.as_str() {
         "name" => false,
+        "operationId" => !matches!(
+            &document,
+            Document::Restore(RestoreMode::Preview | RestoreMode::Checked(_))
+        ),
         "previewId" => !permits_review,
         "withChoices" => !matches!(
             &document,
@@ -198,7 +215,15 @@ pub(crate) fn dispatch_document(
     }) {
         return Err(INVALID.into());
     }
-    document.execute(state, params, |limit| stage(reader, limit, Some(length)))
+    let run = || document.execute(state, params, |limit| stage(reader, limit, Some(length)));
+    if let Some(id) = params.get("operationId") {
+        if !restore::legacy_path(name(params, "backup.nrb")?) {
+            return Err(INVALID.into());
+        }
+        restore::job::run(&state.db_path(), id.as_str().ok_or(INVALID)?, run)
+    } else {
+        run()
+    }
 }
 
 fn import(

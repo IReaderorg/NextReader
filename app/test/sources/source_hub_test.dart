@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omnira/app.dart';
 import 'package:omnira/design/mira.dart';
 import 'package:omnira/design/motion.dart' show LoadingSpinner;
-import 'package:omnira/design/navigation.dart' show ReaderTab;
+import 'package:omnira/design/navigation.dart' show ReaderTab, SectionHeader;
 import 'package:omnira/features/downloads/data/preview_downloads.dart';
 import 'package:omnira/features/downloads/domain/source_library.dart';
 import 'package:omnira/features/downloads/download_services.dart';
@@ -172,6 +172,118 @@ InstalledSource _observed(
 );
 
 void main() {
+  testWidgets('installed language headers are built near the viewport', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.reset);
+    final store = _Installed()
+      ..entries = [
+        for (var i = 0; i < 100; i++)
+          InstalledSource(
+            Source(
+              id: 'fixture.$i',
+              name: 'Fixture $i',
+              base: testSource.base,
+              language: 'x-${i.toString().padLeft(2, '0')}',
+              version: 1,
+            ),
+            null,
+            true,
+          ),
+      ];
+    final registry = SourceRegistry(store);
+    await _page(tester, registry, discover: true);
+    final headers = find.byType(SectionHeader, skipOffstage: false);
+    expect(find.text('Fixture 0'), findsOneWidget);
+    expect(headers.evaluate().length, inInclusiveRange(1, 16));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
+    await tester.pumpAndSettle();
+    expect(headers.evaluate().length, inInclusiveRange(1, 16));
+    await _page(tester, registry, discover: true, query: 'Fixture 99');
+    expect(tester.widget<SectionHeader>(headers).title, 'X-99');
+    expect(find.text('Fixture 99'), findsOneWidget);
+    expect(store.browses, 0);
+  });
+
+  testWidgets('Sources keeps Refresh directly usable inside side insets', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(380, 780);
+    addTearDown(tester.view.reset);
+    await _openHub(tester, _Installed());
+    final page = find.byType(SourcesPage);
+    final s = tester.element(page).l10n;
+    expect(find.byTooltip(s.sourceHubRefresh), findsOneWidget);
+    const insets = FakeViewPadding(left: 32, right: 28);
+    tester.view.viewPadding = insets;
+    tester.view.padding = insets;
+    await tester.pumpAndSettle();
+    expect(tester.getSize(page).width, 320);
+    expect(find.byTooltip(s.sourceHubRefresh).hitTestable(), findsOneWidget);
+    await tester.tap(find.byTooltip(s.sourceHubRefresh));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(s.sourceHubOptions).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('phone Refresh retries a failed registry and stays on empty', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.reset);
+    final store = _Installed()..failRead = true;
+    await _openHub(tester, store);
+    final s = tester.element(find.byType(SourcesPage)).l10n;
+    final refresh = find.byTooltip(s.sourceHubRefresh).hitTestable();
+    expect(find.text(s.sourceHubLoadFailed), findsOneWidget);
+    expect(refresh, findsOneWidget);
+    store.failRead = false;
+    store.entries.clear();
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(find.text(s.sourceHubDiscover), findsOneWidget);
+    expect(refresh, findsOneWidget);
+    expect(store.browses, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('landscape Sources keeps search usable above the keyboard', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(640, 320);
+    addTearDown(tester.view.reset);
+    await _openHub(tester, _Installed());
+    final page = find.byType(SourcesPage);
+    final s = tester.element(page).l10n;
+    final tabs = find.text(s.sourceHubInstalled);
+    final state = tester.state(page);
+    await tester.tap(find.byTooltip(s.sourceHubSearch));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Online');
+    await tester.pumpAndSettle();
+    expect(tabs, findsOneWidget);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 206);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(tabs, findsNothing);
+    expect(tester.getSize(page).height, greaterThan(0));
+    expect(find.byTooltip(s.shelfCloseSearch).hitTestable(), findsOneWidget);
+    expect(find.byTooltip(s.sourceHubRefresh).hitTestable(), findsOneWidget);
+    expect(tester.widget<SourcesPage>(page).searchQuery, 'Online');
+
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(tabs, findsOneWidget);
+    expect(tester.state(page), same(state));
+    expect(tester.widget<SourcesPage>(page).searchQuery, 'Online');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('installed row removes a source after direct confirmation', (
     tester,
   ) async {
@@ -563,11 +675,8 @@ void main() {
       final reads = store.reads;
       expect(find.byTooltip(s.globalSearch).hitTestable(), findsOneWidget);
       expect(find.byTooltip(s.sourceHubSearch).hitTestable(), findsOneWidget);
-      expect(find.byTooltip(s.sourceHubRefresh), findsNothing);
-      await tester.tap(find.byTooltip(s.sourceHubOptions));
-      await tester.pumpAndSettle();
-      expect(find.text(s.sourceHubSearchAll), findsNothing);
-      await tester.tap(find.text(s.sourceHubRefresh));
+      expect(find.byTooltip(s.sourceHubRefresh).hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip(s.sourceHubRefresh));
       await tester.pumpAndSettle();
       expect(registry.entries, same(snapshot));
       expect(store.reads, reads + 1);

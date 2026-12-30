@@ -97,7 +97,7 @@ pub(in crate::data) fn reading(
     conn.execute(
         "INSERT INTO saved_media_activity(book_id,updated_ms,pages,position_title,next_title)
          VALUES(?1,CAST(unixepoch('subsec')*1000 AS INTEGER),?2,?3,?4)
-         ON CONFLICT(book_id) DO UPDATE SET updated_ms=excluded.updated_ms,episode=NULL,
+         ON CONFLICT(book_id) DO UPDATE SET updated_ms=excluded.updated_ms,episode=NULL,part_digest=NULL,
             pages=excluded.pages,position_title=excluded.position_title,next_title=excluded.next_title",
         params![id, count, title(Some(current)), title(next)],
     ).map_err(|_| STORAGE)?;
@@ -108,22 +108,23 @@ pub(in crate::data) fn playback(
     conn: &Connection,
     source: &str,
     url: &str,
-    episode: &str,
+    episode: (&str, &str),
     current: Option<&str>,
     next: Option<&str>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     if !public_work(url) {
-        return Ok(());
+        return Ok(false);
     }
-    conn.execute(
-        "INSERT INTO saved_media_activity(book_id,updated_ms,episode,position_title,next_title)
-         SELECT id,CAST(unixepoch('subsec')*1000 AS INTEGER),?3,?4,?5 FROM saved_media
+    let updated = conn.execute(
+        "INSERT INTO saved_media_activity(book_id,updated_ms,episode,position_title,next_title,part_digest)
+         SELECT id,CAST(unixepoch('subsec')*1000 AS INTEGER),?3,?4,?5,?6 FROM saved_media
          WHERE source_id=?1 AND book_url=?2
          ON CONFLICT(book_id) DO UPDATE SET updated_ms=excluded.updated_ms,pages=NULL,
-            episode=excluded.episode,position_title=excluded.position_title,next_title=excluded.next_title",
-        params![source, url, episode, title(current), title(next)],
+            episode=excluded.episode,part_digest=excluded.part_digest,
+            position_title=excluded.position_title,next_title=excluded.next_title",
+        params![source, url, episode.0, title(current), title(next), episode.1],
     ).map_err(|_| STORAGE)?;
-    Ok(())
+    Ok(updated != 0)
 }
 
 fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<WasmLibraryMediaItem> {

@@ -24,6 +24,7 @@ import '../../sources/domain/registry.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/domain/source_illustrations.dart';
 import '../../sources/domain/use_cases.dart';
+import '../../sources/presentation/book_web_page.dart' show showBookWebPage;
 import '../../sources/presentation/shared.dart' show SourceIssueLabel;
 import '../../sources/presentation/source_attachments.dart'
     show saveIllustratedChapter;
@@ -36,6 +37,7 @@ import 'image_viewer.dart' hide ImagePageJump;
 import 'reader_lifecycle.dart';
 import 'reader_load_view.dart';
 import 'reader_navigation.dart' show ReaderTouchSurface;
+import 'reader_site.dart';
 import 'volume_keys.dart';
 
 part 'illustrated_online_reader.dart';
@@ -391,6 +393,9 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
         child: SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, Space.target),
+            ),
             onPressed: open,
             icon: const Icon(Icons.photo_library_outlined),
             label: Text(title),

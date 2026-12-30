@@ -120,6 +120,41 @@ class SourceSessionPageTest {
     }
 
     @Test
+    fun backOrReloadRetiresLateDrawAndFetchBeforeTheNextPageStarts() {
+        val page = requireNotNull(SourceSessionPage.open(target, 0))
+        val old = requireNotNull(page.started(target, 1))
+        assertTrue(page.painted(old, target, 2))
+        assertTrue(page.readyFor(old, target, 3))
+        assertFalse(page.painted(old, target, 4)) // A duplicate draw must not re-enable Fetch.
+
+        page.navigating()
+        assertFalse(page.readyFor(old, target, 5))
+        assertFalse(page.painted(old, target, 6))
+        val fresh = requireNotNull(page.started(target, 7))
+        assertFalse(page.readyFor(fresh, target, 8))
+        assertTrue(page.painted(fresh, target, 9))
+        assertFalse(page.readyFor(old, target, 10))
+        assertFalse(page.readyFor(fresh, start, 10))
+        assertTrue(page.readyFor(fresh, target, 10))
+        page.revoke()
+        assertFalse(page.readyFor(fresh, target, 11))
+
+        val expiring = requireNotNull(SourceSessionPage.open(target, 0))
+        val step = requireNotNull(expiring.started(target, 1))
+        assertTrue(expiring.painted(step, target, 2))
+        assertFalse(expiring.readyFor(step, target, SourceSessionPage.TIMEOUT_MS))
+    }
+
+    @Test
+    fun navigationBeforeFirstDrawCannotAcknowledgeThePreviousDocument() {
+        val page = requireNotNull(SourceSessionPage.open(start, 0))
+        val first = requireNotNull(page.started(start, 1))
+        page.navigating()
+        assertFalse(page.painted(first, start, 2))
+        assertNull(page.confirm(start, true, 3) { error("stale page read cookies") })
+    }
+
+    @Test
     fun revokedHiddenLoadingExpiredAndChangedPagesNeverReadCookies() {
         for (case in listOf("cancel", "hidden", "loading", "expired", "changed", "other", "reload")) {
             val page = SourceSessionPage.open(start, 0)!!

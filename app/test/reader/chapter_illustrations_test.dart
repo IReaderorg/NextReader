@@ -19,9 +19,12 @@ import 'package:omnira/features/reader/presentation/notebook/notebook.dart';
 import 'package:omnira/features/reader/presentation/reader_navigation.dart';
 import 'package:omnira/features/reader/presentation/reader_page.dart';
 import 'package:omnira/features/reader/presentation/source_illustrated_action.dart';
+import 'package:omnira/features/security/security_controller.dart'
+    show SecurityScope;
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/source.dart';
 import 'package:omnira/features/sources/domain/source_illustrations.dart';
+import 'package:omnira/features/sources/presentation/source_site.dart';
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/preview.dart';
 import 'package:omnira/settings.dart';
@@ -29,6 +32,7 @@ import 'package:omnira/settings.dart';
 import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store, TestCatalog;
 import '../l10n/feature_locale.dart';
+import '../shelf/shelf_workflow_test.dart' show protectedShelf;
 import '../sources/fixtures.dart';
 import '../support/artwork.dart';
 
@@ -217,6 +221,7 @@ class _OnlinePictures extends Store implements IllustratedSource {
 
   final String origin;
   final reads = <String>[];
+  List<String> firstPages = const ['a'];
   Completer<void>? nextPlan;
   static const chapters = <IllustratedChapter>[
     (key: 'a', title: 'Uno', direction: null),
@@ -242,15 +247,16 @@ class _OnlinePictures extends Store implements IllustratedSource {
       chapter: chapters.singleWhere((row) => row.key == chapter),
       origins: [origin],
       pages: [
-        (
-          id: chapter,
-          key: chapter,
-          width: 1,
-          height: 1,
-          alt: null,
-          beforeText: const <String>[],
-          afterText: const <String>[],
-        ),
+        for (final key in chapter == 'a' ? firstPages : [chapter])
+          (
+            id: key,
+            key: key,
+            width: 1,
+            height: 1,
+            alt: null,
+            beforeText: const <String>[],
+            afterText: const <String>[],
+          ),
       ],
       textOmitted: false,
       download: null,
@@ -278,6 +284,61 @@ class _OnlinePictures extends Store implements IllustratedSource {
     Uri book,
     IllustratedPlan plan,
   ) async {}
+}
+
+class _ChapterPreview extends _OnlinePictures
+    implements SelectedIllustratedSource {
+  _ChapterPreview() : super(testSource.base.origin);
+
+  @override
+  IllustratedRequest<OpenIllustrations> openIllustratedChapter(
+    Source source,
+    Uri book,
+    RemoteChapter chapter, {
+    String? bookTitle,
+    required IllustratedLink? link,
+    required List<String> approvedOrigins,
+    required bool adultConsent,
+    required bool privateReading,
+    required bool Function() current,
+  }) => (
+    result: () async {
+      expect(link, isNull);
+      expect(current(), isTrue);
+      if (approvedOrigins.isEmpty) {
+        return (plan: null, progress: null, cached: false);
+      }
+      expect(approvedOrigins, [origin]);
+      final plan = await illustratedPlan(
+        source,
+        book,
+        chapter.url.pathSegments.last,
+      );
+      return (plan: plan, progress: null, cached: false);
+    }(),
+    cancel: () async {},
+  );
+
+  @override
+  IllustratedRequest<Uint8List> requestIllustratedImage(
+    Source source,
+    Uri book,
+    String chapter,
+    String page, {
+    required List<String> approvedOrigins,
+    required bool Function() approved,
+    bool trim = false,
+  }) => (
+    result: illustratedImage(
+      source,
+      book,
+      chapter,
+      page,
+      approvedOrigins: approvedOrigins,
+      approved: approved,
+    ),
+    cancel: () async {},
+  );
 }
 
 class _RotatingPictures extends _OnlinePictures implements IllustratedLookup {
@@ -352,6 +413,149 @@ class _RotatingPictures extends _OnlinePictures implements IllustratedLookup {
 }
 
 void main() {
+  test(
+    'a reopened preview records one visible visit at the same page',
+    () async {
+      const anchor = (chapterKey: 'a', pageKey: 'p', page: 2, offset: 450000);
+      final writes = <(int, String)>[];
+      final progress = IllustratedProgress(
+        revision: 2,
+        resume: anchor,
+        bookmarks: const [],
+        visitOnly: true,
+        save: (revision, change, chapter, pageId, offset) async {
+          writes.add((revision, pageId));
+          return revision + 1;
+        },
+      );
+      expect(progress.firstVisitFrame, isTrue);
+      expect(
+        await progress.write(
+          anchor,
+          'denied',
+          IllustratedChange.resume,
+          allowed: () => false,
+        ),
+        isFalse,
+      );
+      expect(
+        await progress.write(
+          anchor,
+          'mark',
+          IllustratedChange.bookmark,
+          allowed: () => true,
+        ),
+        isFalse,
+      );
+      expect(writes, isEmpty);
+      for (final page in ['opened', 'duplicate']) {
+        expect(
+          await progress.write(
+            anchor,
+            page,
+            IllustratedChange.resume,
+            allowed: () => true,
+          ),
+          isTrue,
+        );
+      }
+      expect(writes, [(2, 'opened')]);
+      expect(progress.firstVisitFrame, isFalse);
+      expect(progress.bookmark('a'), isNull);
+    },
+  );
+
+  for (final (private, rendered) in const [
+    (false, true),
+    (true, true),
+    (false, false),
+  ]) {
+    testWidgets(
+      'unsaved chapter return uses the page key only in a normal visit (private $private, rendered $rendered)',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final backend = _ChapterPreview()
+          ..firstPages = ['first', 'middle', 'last'];
+        final registry = SourceRegistry(backend);
+        await registry.install([testSource], null);
+        final settings = ReadingPreferences(null);
+        addTearDown(settings.dispose);
+        await settings.update(incognito: private);
+        await settings.saveImageReadingMode('ltr');
+        final catalog = TestCatalog();
+        final library = PreviewLibrary(empty: true);
+        final downloads = SourceLibrary(
+          library,
+          registry,
+          catalog,
+          QueueProbe(),
+        );
+        addTearDown(downloads.dispose);
+        final chapters = [
+          for (final chapter in _OnlinePictures.chapters)
+            (
+              title: chapter.title,
+              url: testSource.base.resolve(chapter.key),
+              uploadedAtMs: null,
+            ),
+        ];
+        final visit = IllustratedVisit();
+        var index = 0;
+        await tester.pumpWidget(
+          SecurityScope(
+            controller: await protectedShelf(),
+            child: ReadingScope(
+              preferences: settings,
+              child: DownloadScope(
+                downloads: downloads,
+                child: localizedFeature(
+                  StatefulBuilder(
+                    builder: (_, update) => previewIllustratedChapter(
+                      registry: registry,
+                      source: testSource,
+                      book: catalog.book,
+                      chapters: chapters,
+                      index: index,
+                      visit: visit,
+                      onSelected: (next) => update(() => index = next),
+                      onDownload: () => fail('No download was requested'),
+                      onText: () => fail('No text fallback was requested'),
+                    )!,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final viewer = _viewer(tester);
+        viewer.onProgress(.5);
+        // Report the page outcome without depending on platform codec timing.
+        final pictures = viewer.pictures;
+        pictures.requests.onPageStatus!(
+          pictures.index,
+          1,
+          pictures.images.revision,
+          rendered,
+        );
+        viewer.onBoundary(ReadingAction.forward);
+        await tester.pumpAndSettle();
+        expect(index, 1);
+        backend.firstPages = ['new', 'first', 'middle', 'last'];
+        _viewer(tester).onBoundary(ReadingAction.backward);
+        await tester.pumpAndSettle();
+        expect(index, 0);
+        expect(
+          _viewer(tester).initialFraction,
+          !private && rendered ? 2 / 3 : 0,
+        );
+        expect(await library.books(), isEmpty);
+      },
+    );
+  }
+
   testWidgets(
     'online illustrated index loads chapters and images directly without website approval prompts',
     (tester) async {
@@ -388,9 +592,16 @@ void main() {
       expect(backend.reads, ['a']);
       expect(bookImages(), findsOneWidget);
 
+      // The index only supplies opaque chapter keys and a separate image
+      // origin. Neither may be used to construct a browser destination.
+      final globe = find.byType(SourceSiteButton);
+      expect(find.byTooltip(s.bookWebsite).hitTestable(), findsOneWidget);
+      expect(tester.widget<SourceSiteButton>(globe).page, catalog.book.url);
+
       for (final title in ['Dos', 'Uno']) {
         await tapVisible(tester, find.byTooltip(s.chapters));
         await tapVisible(tester, find.text(title));
+        expect(tester.widget<SourceSiteButton>(globe).page, catalog.book.url);
       }
       expect(find.widgetWithText(FilledButton, s.approve), findsNothing);
       expect(backend.plans, ['a', 'b', 'a']);

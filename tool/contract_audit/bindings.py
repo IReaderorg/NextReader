@@ -17,6 +17,9 @@ ROUTE_ALIASES = {
     "offline_media_start_episode": "offline_media_start",
 }
 CLIENT_PRIVATE = {"db", "dir", "dbPath"}
+# A native path becomes the selected blob. The framed transport has a
+# separate route for application of a previously reviewed preview.
+RESTORE_UPLOADS = {"restore_backup_preview_upload", "restore_backup_checked_upload"}
 LOCAL_ARGUMENTS = {"backup_library_to_folder": {"directory", "stageForAndroid"}}
 _DART_FN = re.compile(r"^Future<([\w?<> ,]+)>\s+(\w+)\s*\(([^)]*)\)", re.M)
 _HELPER = re.compile(r"^Map<String,\s*dynamic>\s+(_\w+)\s*\([^)]*\)\s*=>\s*{([^}]*)};", re.M)
@@ -185,6 +188,17 @@ def adapters(source, findings):
             if helper+"(" in body:
                 keys.update(extra)
         methods = set(_METHOD.findall(body))
+        if name == "restoreBackupJob":
+            wire = compact(body)
+            if ("finalmethod=previewId==null?'restore_backup_preview_upload':'restore_backup_checked_upload';" in wire
+                    and "HttpApiClient._frame(method,{'name':'snapshot.backup','operationId':operationId,"
+                    "'previewId':?previewId,},Uint8List(0))" in wire
+                    and "awaituploadBackupBlob(httpApiClient.baseUrl,path,header)" in wire
+                    and "previewId==null?RestorePreview.fromJson(result):RestorePreview(" in wire
+                    and "report:RestoreReport.fromJson(result),previewId:previewId," in wire):
+                methods.update(RESTORE_UPLOADS)
+                # The colon of Dart's conditional is not a request key.
+                keys.discard("restore_backup_preview_upload")
         if name == "recoverLegacyOptions" and "'withChoices':true" not in compact(body):
             findings.issue("requestKeys", DART, "Require a recovery preview with choices.", line)
         result[name] = (Signature(line, tuple(fields), _wire_return(returns, body, methods)), methods, keys)
@@ -195,7 +209,8 @@ def compare(name, rust, adapter, findings):
     dart, methods, keys = adapter
     args = {camel(key): dart_type(t) for key, t in rust.args}
     route = ROUTE_ALIASES.get(name, name)
-    if route not in methods or (route != name and methods != {route}):
+    if (methods != RESTORE_UPLOADS if name == "restore_backup_job"
+            else route not in methods or (route != name and methods != {route})):
         findings.issue("method", DART, f"Route {camel(name)} to its named operation.", dart.line)
     if dart_type(rust.returns) != dart.returns:
         findings.issue("response", DART, f"Align the response type of {name} with Rust.", dart.line)
@@ -204,5 +219,7 @@ def compare(name, rust, adapter, findings):
     expected = args.keys() - CLIENT_PRIVATE - LOCAL_ARGUMENTS.get(name, set())
     if name == "recover_legacy_options":
         expected.add("withChoices")
+    if name == "restore_backup_job":
+        expected = (expected - {"path"}) | {"name"}
     if expected != keys:
         findings.issue("requestKeys", DART, f"Check the named request fields and server-owned paths for {name}.", dart.line)

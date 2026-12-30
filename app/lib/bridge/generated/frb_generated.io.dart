@@ -540,6 +540,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WasmBookPageSnapshot dco_decode_box_autoadd_wasm_book_page_snapshot(
+    dynamic raw,
+  );
+
+  @protected
+  WasmIllustratedVisit dco_decode_box_autoadd_wasm_illustrated_visit(
+    dynamic raw,
+  );
+
+  @protected
   WasmInstalledSource dco_decode_box_autoadd_wasm_installed_source(dynamic raw);
 
   @protected
@@ -1407,6 +1417,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WasmListing> dco_decode_list_wasm_listing(dynamic raw);
 
   @protected
+  List<WasmMediaVisit> dco_decode_list_wasm_media_visit(dynamic raw);
+
+  @protected
   List<WasmRepoEntry> dco_decode_list_wasm_repo_entry(dynamic raw);
 
   @protected
@@ -1571,6 +1584,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  IllustratedEdit? dco_decode_opt_box_autoadd_illustrated_edit(dynamic raw);
 
   @protected
   IllustratedOwner? dco_decode_opt_box_autoadd_illustrated_owner(dynamic raw);
@@ -1749,6 +1765,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoResolutionReview? dco_decode_opt_box_autoadd_video_resolution_review(
+    dynamic raw,
+  );
+
+  @protected
+  WasmBookPageSnapshot? dco_decode_opt_box_autoadd_wasm_book_page_snapshot(
     dynamic raw,
   );
 
@@ -2404,6 +2425,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmFilterValue dco_decode_wasm_filter_value(dynamic raw);
 
   @protected
+  WasmIllustratedVisit dco_decode_wasm_illustrated_visit(dynamic raw);
+
+  @protected
   WasmInstalledSource dco_decode_wasm_installed_source(dynamic raw);
 
   @protected
@@ -2417,6 +2441,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmListing dco_decode_wasm_listing(dynamic raw);
+
+  @protected
+  WasmMediaVisit dco_decode_wasm_media_visit(dynamic raw);
+
+  @protected
+  WasmMediaVisitTarget dco_decode_wasm_media_visit_target(dynamic raw);
+
+  @protected
+  WasmMediaVisits dco_decode_wasm_media_visits(dynamic raw);
 
   @protected
   WasmRepoEntry dco_decode_wasm_repo_entry(dynamic raw);
@@ -3104,6 +3137,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoResolutionReview sse_decode_box_autoadd_video_resolution_review(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmBookPageSnapshot sse_decode_box_autoadd_wasm_book_page_snapshot(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmIllustratedVisit sse_decode_box_autoadd_wasm_illustrated_visit(
     SseDeserializer deserializer,
   );
 
@@ -4253,6 +4296,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WasmListing> sse_decode_list_wasm_listing(SseDeserializer deserializer);
 
   @protected
+  List<WasmMediaVisit> sse_decode_list_wasm_media_visit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WasmRepoEntry> sse_decode_list_wasm_repo_entry(
     SseDeserializer deserializer,
   );
@@ -4473,6 +4521,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  IllustratedEdit? sse_decode_opt_box_autoadd_illustrated_edit(
+    SseDeserializer deserializer,
+  );
 
   @protected
   IllustratedOwner? sse_decode_opt_box_autoadd_illustrated_owner(
@@ -4723,6 +4776,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoResolutionReview? sse_decode_opt_box_autoadd_video_resolution_review(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmBookPageSnapshot? sse_decode_opt_box_autoadd_wasm_book_page_snapshot(
     SseDeserializer deserializer,
   );
 
@@ -5484,6 +5542,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmFilterValue sse_decode_wasm_filter_value(SseDeserializer deserializer);
 
   @protected
+  WasmIllustratedVisit sse_decode_wasm_illustrated_visit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WasmInstalledSource sse_decode_wasm_installed_source(
     SseDeserializer deserializer,
   );
@@ -5503,6 +5566,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmListing sse_decode_wasm_listing(SseDeserializer deserializer);
+
+  @protected
+  WasmMediaVisit sse_decode_wasm_media_visit(SseDeserializer deserializer);
+
+  @protected
+  WasmMediaVisitTarget sse_decode_wasm_media_visit_target(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmMediaVisits sse_decode_wasm_media_visits(SseDeserializer deserializer);
 
   @protected
   WasmRepoEntry sse_decode_wasm_repo_entry(SseDeserializer deserializer);
@@ -6383,6 +6457,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_video_resolution_review(
     VideoResolutionReview self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_wasm_book_page_snapshot(
+    WasmBookPageSnapshot self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_wasm_illustrated_visit(
+    WasmIllustratedVisit self,
     SseSerializer serializer,
   );
 
@@ -7863,6 +7949,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_wasm_media_visit(
+    List<WasmMediaVisit> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_wasm_repo_entry(
     List<WasmRepoEntry> self,
     SseSerializer serializer,
@@ -8141,6 +8233,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_illustrated_edit(
+    IllustratedEdit? self,
     SseSerializer serializer,
   );
 
@@ -8450,6 +8548,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_video_resolution_review(
     VideoResolutionReview? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_wasm_book_page_snapshot(
+    WasmBookPageSnapshot? self,
     SseSerializer serializer,
   );
 
@@ -9501,6 +9605,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_wasm_illustrated_visit(
+    WasmIllustratedVisit self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_wasm_installed_source(
     WasmInstalledSource self,
     SseSerializer serializer,
@@ -9526,6 +9636,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_wasm_listing(WasmListing self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wasm_media_visit(
+    WasmMediaVisit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_media_visit_target(
+    WasmMediaVisitTarget self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_media_visits(
+    WasmMediaVisits self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_wasm_repo_entry(WasmRepoEntry self, SseSerializer serializer);

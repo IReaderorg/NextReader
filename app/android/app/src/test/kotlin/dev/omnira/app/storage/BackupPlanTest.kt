@@ -50,6 +50,27 @@ class BackupPlanTest {
         }
     }
 
+    @Test fun failedFolderDeliveryRetainsOwnershipUntilOnlyTheNewFlagsAreReleased() {
+        val grant = PendingFolderGrant("delivery")
+        val retry = PendingFolderGrant("delivery")
+        var held = 1
+        var queued: Runnable? = null
+        grant.persist({ 2 }, { held = 3 }, { held = held and it.inv() })
+        grant.deliver({ queued = it }) { error("activity detached") }
+        assertEquals(3, held)
+        assertThrows(IllegalStateException::class.java) { retry.persist({ 0 }, {}, {}) }
+        checkNotNull(queued).run()
+        assertEquals(1, held)
+
+        retry.persist({ 2 }, { held = 3 }, { held = held and it.inv() })
+        var delivered = 0
+        retry.deliver({ throw AssertionError("unexpected release") }) { delivered++ }
+        checkNotNull(queued).run()
+        retry.cancel()
+        assertEquals(1, delivered)
+        assertEquals(3, held)
+    }
+
     @Test fun queuedReleaseReadsOnlyTheCurrentPermissionsOnce() {
         for (mask in 0..3) {
             var reads = 0

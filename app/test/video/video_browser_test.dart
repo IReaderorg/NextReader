@@ -8,6 +8,7 @@ import 'dart:js_interop';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:omnira/features/video/presentation/hls_decoder.dart';
 import 'package:omnira/features/video/presentation/video_document.dart';
 
 @JS('document.createElement')
@@ -84,6 +85,25 @@ void main() {
     },
   );
 
+  test(
+    'HLS renewals use unique track information, never old menu positions',
+    () async {
+      final reply = await _probe(
+        '<select id="variant"><option value=""></option></select>'
+            '<select id="language"></select>'
+            '<script>$hlsDecoder\n$_hlsSelectionProbe</script>',
+        'choice:',
+      );
+      expect(reply, [
+        'choice:reordered',
+        'choice:late',
+        'choice:changed',
+        'choice:ambiguous',
+        'choice:closed',
+      ]);
+    },
+  );
+
   testWidgets('a redirect retry keeps the stream, position and play intent', (
     tester,
   ) async {
@@ -142,6 +162,8 @@ void main() {
         'omnira.status:4',
         'omnira.status:-5',
         'omnira.status:paused',
+        'omnira.status:6',
+        'omnira.status:position',
       ]);
     },
   );
@@ -188,6 +210,41 @@ void main() {
     expect(await timing(0, 1), ['omnira.text:1:invalid']);
     expect(await timing(0, 0), ['omnira.text:1:[0,0]']);
   });
+
+  testWidgets(
+    'captions clear the deck after a quality switch and transcript seek',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+      final html = playerDocument(
+        tester.element(find.byType(Scaffold)),
+        'http://127.0.0.1:1234/${'a' * 64}',
+        flutterUi: true,
+      );
+      final reply = await tester.runAsync(
+        () => _probe(
+          html
+              .replaceAll('http://127.0.0.1:*', '')
+              .replaceFirst(
+                '<script>',
+                '<script>$_silentPcm$_captionMedia</script><script>',
+              )
+              .replaceFirst(
+                '</body>',
+                '<script>$_captionProbe</script></body>',
+              ),
+          'cue:',
+          timeout: const Duration(seconds: 15),
+        ),
+      );
+      expect(reply, [
+        'cue:switched',
+        'cue:landed',
+        'cue:resized',
+        'cue:native',
+        'cue:cleared',
+      ]);
+    },
+  );
 
   testWidgets('a seek settling in a hidden document stays paused on return', (
     tester,
@@ -307,6 +364,67 @@ Hls.prototype.attachMedia = function(video) {
 };
 ''';
 
+// Only the HLS event source is synthetic. No manifests or media are fetched.
+const _hlsSelectionProbe = r'''
+let engine;
+class Hls {
+  static DefaultConfig = {loader:class {}};
+  static Events = {MANIFEST_PARSED:'manifest', AUDIO_TRACKS_UPDATED:'audio',
+    AUDIO_TRACK_SWITCHED:'switched', LEVEL_SWITCHED:'level', ERROR:'error'};
+  constructor(config) {
+    engine = this;
+    this.events = {};
+    this.audioTracks = [];
+    this.levels = [{height:1080}, {height:480}];
+    this.audioTrack = this.loadLevel = -1;
+    this.start = config.startPosition;
+  }
+  on(key, callback) {this.events[key] = callback;}
+  loadSource() {}
+  attachMedia() {}
+  destroy() {}
+}
+const report = value => parent.postMessage('choice:' + value, '*');
+const main = {lang:'es', name:'Main'}, commentary = {lang:'es', name:'Commentary'};
+const open = () => ticketHls({}, '', () => {}, 12.5, false, {
+  audio:'a1', quality:'v1', audioHint:{language:'es',label:'Main'},
+  qualityHint:{height:1080}
+}, () => {});
+try {
+  let player = open();
+  engine.audioTracks = [main, commentary];
+  engine.events.manifest();
+  if (engine.audioTrack === 0 && engine.loadLevel === 0 && engine.start === 12.5)
+    report('reordered');
+  player.close();
+  player = open();
+  engine.events.manifest();
+  engine.audioTracks = [commentary, main];
+  engine.events.audio();
+  if (engine.audioTrack === 1) report('late');
+  player.choose({audio:'a0', quality:'v0'});
+  engine.audioTracks = [main, commentary];
+  engine.events.audio();
+  if (engine.audioTrack === 1 && player.preference().audioHint?.label === 'Commentary')
+    report('changed');
+  player.close();
+  player = open();
+  engine.audioTracks = [main, {...main}];
+  engine.levels = [{height:1080}, {height:1080}];
+  engine.events.manifest();
+  const automatic = engine.audioTrack < 0 && engine.loadLevel < 0;
+  player.choose({audio:'a1', quality:'v1'});
+  const choice = player.preference();
+  if (automatic && !choice.audioHint && !choice.qualityHint) report('ambiguous');
+  player.close();
+  engine.audioTracks = [main, commentary];
+  engine.events.audio();
+  if (!document.getElementById('language').options.length) report('closed');
+} finally {
+  report('end');
+}
+''';
+
 // Intercept the synthetic element before src is assigned. The frame's CSP
 // also has no loopback permission. Only the decoder commands are real.
 const _fakeDecoder = r'''
@@ -402,6 +520,22 @@ try {
   change(5, 'c', 0);
   if (fake.src !== ticket('d') + '/video' || fake.at !== 12.5 || fake.plays !== 0) throw Error();
   parent.postMessage('omnira.status:paused', '*');
+  // An emptied decoder can report zero before forwarding the error. Only
+  // the last usable sample from the committed server should transfer.
+  fake.at = 38.25;
+  element.dispatchEvent(new Event('timeupdate'));
+  fake.at = 0;
+  fake.state = element.HAVE_NOTHING;
+  element.dispatchEvent(new Event('emptied'));
+  fail();
+  change(6, 'e', 4);
+  fake.state = element.HAVE_METADATA;
+  element.dispatchEvent(new Event('loadedmetadata'));
+  fake.state = element.HAVE_CURRENT_DATA;
+  element.dispatchEvent(new Event('loadeddata'));
+  send('commitQuality', 6);
+  if (fake.src !== ticket('e') + '/video' || fake.at !== 38.25 || fake.plays !== 0) throw Error();
+  parent.postMessage('omnira.status:position', '*');
 } catch (_) {
   parent.postMessage('omnira.status:failed', '*');
 } finally {
@@ -409,14 +543,19 @@ try {
 }
 ''';
 
-const _wavSetup = r'''
+const _silentPcm = r'''
+  // A 1.5 s silent PCM WAV, mono at 8 kHz, picked entirely inside the frame.
+  const pcm = new Uint8Array(44 + 12000).fill(128, 44);
+  pcm.set(Uint8Array.from(atob('UklGRgQvAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YeAuAAA='), c => c.charCodeAt(0)));
+''';
+
+const _wavSetup =
+    '$_silentPcm'
+    r'''
   const by = id => document.getElementById(id);
   const video = by('video'), input = by('input'), mark = by('markPoint');
   const once = name => new Promise(resolve =>
     video.addEventListener(name, resolve, {once:true}));
-  // A 1.5 s silent PCM WAV, mono at 8 kHz, picked entirely inside the frame.
-  const pcm = new Uint8Array(44 + 12000).fill(128, 44);
-  pcm.set(Uint8Array.from(atob('UklGRgQvAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YeAuAAA='), c => c.charCodeAt(0)));
   const pick = new DataTransfer();
   pick.items.add(new File([pcm], 'silence.wav', {type:'audio/wav'}));
   input.onclick = event => event.preventDefault();
@@ -426,6 +565,86 @@ const _wavSetup = r'''
   input.files = pick.files;
   input.dispatchEvent(new Event('change'));
   await loaded;
+''';
+
+// Keep real seeks, loads and WebVTT cue changes. Replace only the two
+// synthetic tickets, each with its own in-memory resource.
+const _captionMedia = r'''
+const media = document.getElementById('video');
+const source = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+const current = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentSrc');
+let url, requested;
+Object.defineProperties(media, {
+  src:{set(ticket) {
+    if (url) URL.revokeObjectURL(url);
+    requested = ticket;
+    url = URL.createObjectURL(new Blob([pcm], {type:'audio/wav'}));
+    source.set.call(media, url);
+  }},
+  currentSrc:{get() {return current.get.call(media) === url ? requested : '';}}
+});
+''';
+
+const _captionProbe = r'''
+(async () => {
+  const by = id => document.getElementById(id);
+  const video = by('video');
+  const once = name => new Promise(resolve =>
+    video.addEventListener(name, resolve, {once:true}));
+  video.muted = true;
+  if (video.readyState < 3) await once('canplay');
+  video.pause();
+  const send = (action, value) => window.omniraMedia({action, value});
+  const stage = by('stage'), band = by('captionBand');
+  const line = 'Second <cue> & text\nSegunda línea';
+  send('captionInset', .25);
+  send('append', {item:0, track:1, first:true, last:true,
+    rows:[[0,400,'First'], [500,1400,line]]});
+  send('view', {active:true, onStage:true});
+  const seek = async position => {
+    const landed = once('seeked');
+    send('seek',position);
+    await landed;
+  };
+  await seek(250);
+  const switched = once('seeked');
+  const next = document.body.dataset.stream.slice(0,-64)+'b'.repeat(64);
+  send('quality',{ticket:next,previous:0,sequence:1,seekable:true});
+  await switched;
+  send('commitQuality',1);
+  if (video.currentSrc !== next+'/video' || Math.abs(video.currentTime-.25)>.01 ||
+      !video.paused || band.textContent !== 'First') throw Error('switch');
+  parent.postMessage('cue:switched', '*');
+  await seek(850);
+  const track = video.textTracks[0];
+  const clear = ratio => !band.hidden && band.textContent === line &&
+    !band.querySelector('cue') && track.mode === 'hidden' &&
+    band.getBoundingClientRect().bottom <=
+      stage.getBoundingClientRect().bottom - stage.clientHeight * ratio + 1;
+  if (!clear(.25)) throw Error();
+  parent.postMessage('cue:landed', '*');
+  const at = video.currentTime, resource = video.currentSrc;
+  const size = parseFloat(getComputedStyle(band).fontSize);
+  send('captionStyle', [3,2]);
+  send('captionInset', .4);
+  if (!clear(.4) || parseFloat(getComputedStyle(band).fontSize) <= size) throw Error();
+  const display = (sequence, visible) => send('display', {item:0, track:1, sequence,
+    visible, delay:0, bilingual:false, translated:false});
+  display(1, false);
+  if (!band.hidden || band.textContent) throw Error();
+  display(2, true);
+  if (!clear(.4)) throw Error();
+  parent.postMessage('cue:resized', '*');
+  send('captionInset', 0);
+  if (!band.hidden || band.textContent || track.mode !== 'showing' ||
+      video.currentTime !== at || video.currentSrc !== resource || !video.paused) throw Error();
+  parent.postMessage('cue:native', '*');
+  send('captionInset', .25);
+  send('reset', {item:0, track:2});
+  if (!band.hidden || band.textContent || track.mode !== 'disabled') throw Error();
+  parent.postMessage('cue:cleared', '*');
+})().catch(() => parent.postMessage('cue:failed', '*'))
+    .finally(() => parent.postMessage('cue:end', '*'));
 ''';
 
 const _hiddenSeekProbe =

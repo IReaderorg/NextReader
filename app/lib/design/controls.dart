@@ -50,11 +50,14 @@ class MetadataLabel extends StatelessWidget {
 }
 
 class BrandMark extends StatelessWidget {
-  const BrandMark({super.key, this.size = 32});
+  const BrandMark({super.key, this.size = 32}) : _asset = 'assets/mark.png';
+  const BrandMark.foreground({super.key, this.size = 32})
+    : _asset = 'assets/mark_foreground.png';
+  final String _asset;
   final double size;
   @override
   Widget build(BuildContext context) => Image.asset(
-    'assets/mark.png',
+    _asset,
     width: size,
     height: size,
     excludeFromSemantics: true,

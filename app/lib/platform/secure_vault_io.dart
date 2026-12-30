@@ -8,6 +8,10 @@ import 'vault_operations.dart';
 final class PlatformVault implements ConditionalVault {
   PlatformVault(String namespace)
     : _storage = FlutterSecureStorage(
+        iOptions: IOSOptions(
+          accountName: namespace,
+          accessibility: KeychainAccessibility.unlocked_this_device,
+        ),
         aOptions: AndroidOptions(
           storageNamespace: namespace,
           resetOnError: false,

@@ -22,6 +22,7 @@ export 'domain/audio_studio.dart';
 bool get speechSupported =>
     kIsWeb ||
     defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS ||
     defaultTargetPlatform == TargetPlatform.windows;
 
 bool get speechServersSupported => speechSupported;

@@ -54,21 +54,29 @@ extension SavedMediaLookup on SavedMediaAccess {
       security.coverSession == session &&
       !reading.incognito;
 
-  Source? sourceFor(String id, Uri url) {
+  Source? installationFor(String id) {
     final entry = registry.find(id);
     if (!current ||
         entry == null ||
         !entry.enabled ||
         entry.source.adult ||
-        entry.source.sha256.isEmpty ||
-        url.scheme != 'https' ||
-        url.host.isEmpty ||
-        url.userInfo.isNotEmpty ||
-        entry.source.base.origin != url.origin ||
-        !entry.source.effectiveOrigins.contains(url.origin)) {
+        entry.source.sha256.isEmpty) {
       return null;
     }
     return entry.source;
+  }
+
+  Source? sourceFor(String id, Uri url) {
+    final source = installationFor(id);
+    if (source == null ||
+        url.scheme != 'https' ||
+        url.host.isEmpty ||
+        url.userInfo.isNotEmpty ||
+        source.base.origin != url.origin ||
+        !source.effectiveOrigins.contains(url.origin)) {
+      return null;
+    }
+    return source;
   }
 }
 

@@ -673,17 +673,19 @@ class ChapterRow extends StatelessWidget {
     // Keep the entire subtitle available to the row's long-press gesture.
     Widget statusIcon(IconData icon) => Icon(icon, size: 16, color: accent);
 
+    final compact = MediaQuery.sizeOf(context).width < Space.tablet;
     Widget tile(FocusNode row) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: EdgeInsets.symmetric(vertical: compact ? 1 : 2),
       child: ListTile(
         focusNode: row,
-        contentPadding: const EdgeInsetsDirectional.fromSTEB(
-          Space.md,
+        minTileHeight: compact ? Space.target : null,
+        contentPadding: EdgeInsetsDirectional.fromSTEB(
+          compact ? Space.sm : Space.md,
+          compact ? 0 : Space.xs,
           Space.xs,
-          Space.xs,
-          Space.xs,
+          compact ? 0 : Space.xs,
         ),
-        horizontalTitleGap: Space.md,
+        horizontalTitleGap: compact ? Space.sm : Space.md,
         minLeadingWidth: 34,
         shape: revealed && !activeCurrent
             ? RoundedRectangleBorder(
@@ -755,6 +757,10 @@ class ChapterRow extends StatelessWidget {
             ? null
             : mapped
             ? IconButton(
+                constraints: const BoxConstraints(
+                  minWidth: Space.target,
+                  minHeight: Space.target,
+                ),
                 tooltip: info.available
                     ? strings.deleteContent
                     : strings.download,

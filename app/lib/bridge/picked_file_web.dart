@@ -3,6 +3,7 @@ import 'dart:js_interop';
 import 'package:file_picker/file_picker.dart';
 import 'package:file_picker_web/file_picker_web.dart' show FilePickerWebOptions;
 
+import 'picked_file_upload.dart' show isPortableBackupName;
 export 'picked_file_upload.dart';
 
 Future<Never> importNamedFile({
@@ -13,6 +14,10 @@ Future<Never> importNamedFile({
 
 @JS('URL.revokeObjectURL')
 external void _releaseObjectUrl(String url);
+
+void releaseBackupUri(Uri uri) {
+  if (uri.scheme == 'blob') _releaseObjectUrl(uri.toString());
+}
 
 Future<List<PlatformFile>> pickInputFiles(List<String> extensions) async {
   final files = await FilePicker.pickFiles(
@@ -28,7 +33,10 @@ Future<List<PlatformFile>> pickInputFiles(List<String> extensions) async {
   return files;
 }
 
-Future<PlatformFile?> pickInputFile(List<String>? extensions) async {
+Future<PlatformFile?> pickInputFile(
+  List<String>? extensions, {
+  bool keepBackupUri = false,
+}) async {
   final file = await FilePicker.pickFile(
     type: extensions == null ? FileType.any : FileType.custom,
     allowedExtensions: extensions,
@@ -38,7 +46,9 @@ Future<PlatformFile?> pickInputFile(List<String>? extensions) async {
     webOptions: const FilePickerWebOptions(withReadStream: true),
   );
   // The selected Blob now backs the stream directly. No URL is needed.
-  if (file != null && file.uri.scheme == 'blob') {
+  if (file != null &&
+      file.uri.scheme == 'blob' &&
+      !(keepBackupUri && !isPortableBackupName(file.name))) {
     _releaseObjectUrl(file.uri.toString());
   }
   return file;

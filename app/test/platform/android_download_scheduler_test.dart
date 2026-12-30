@@ -31,6 +31,9 @@ void main() {
     running: 'Descargando capítulos',
     done: 'Descargas completas',
     pause: 'Pausar todo',
+    paused: 'Pausadas',
+    resume: 'Reanudar',
+    cancel: 'Cancelar',
   );
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -82,6 +85,8 @@ void main() {
       expect(activation['grantScheduling'], isTrue);
       final sent = activation['labels'] as Map<Object?, Object?>;
       expect(sent['running'], labels.running);
+      expect(sent['resume'], labels.resume);
+      expect(sent['cancel'], labels.cancel);
       expect(activation['wifiOnlyDownloads'], isTrue);
       await adapter.applyDownloadSettings(
         store,

@@ -4,7 +4,14 @@
 
 The approved [Glacier mark](branding/omnira.svg) uses royal blue and sky blue on white for Android, Windows, web and Flutter branding. Android themed icons keep the monochrome silhouette and follow the system palette.
 
-## Source browser and recovery · integrated, unverified
+## Reader, details and playback · 30 December
+
+- Book Details separates favorites from membership and puts media choices on the title page. The web check added and removed a title, played a movie and an episode, and opened the exact episode website. Android heart, removal and return navigation still need the isolated probe.
+- History can reopen a reviewed, unsaved chapter. Only a public page gets a website button. The widget checks cover the selected chapter and suppression of projected library URLs. Recheck resume after a process restart with a real illustrated source.
+- Mobile video defaults to landscape and saves the selected orientation. Confirm rotation and policy restoration on a device. iOS has a separate unsigned build workflow, device storage and speech controls. Signing, actual playback and an iPhone interruption check remain open. The iOS passage cursor lasts only for the session.
+- Downloads separates completed books from queued jobs and starts with a two-second chapter delay. Explicit intervals survive upgrades. Check notification actions and recovery on Android with the approved test app.
+
+## Source browser and recovery · integrated, platform checks pending
 
 - A single saved repository can advertise up to three pinned child indexes. Refresh keeps one parent entry, hides duplicate listings and disables stale installation actions. Verify partial recovery and installation in an isolated app before release.
 - Source results offer an explicit refresh action. Book Details opens the canonical public page when available, with the saved preview separate. Check the Windows toolbar, dismissal and a single retry of an interrupted foreground request after user verification.

@@ -7,6 +7,14 @@ import '../l10n/app_strings.dart';
 import 'motion.dart';
 import 'theme.dart';
 
+bool showKeyboardHints(BuildContext context) =>
+    switch (Theme.of(context).platform) {
+      TargetPlatform.windows ||
+      TargetPlatform.macOS ||
+      TargetPlatform.linux => true,
+      _ => false,
+    };
+
 String homeShortcut(BuildContext context, String key) {
   final labels = context.l10n;
   return switch (Theme.of(context).platform) {

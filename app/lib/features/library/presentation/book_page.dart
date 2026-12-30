@@ -34,9 +34,11 @@ import '../../downloads/download_services.dart';
 import '../../downloads/domain/linked_library.dart';
 import '../../downloads/download_actions.dart';
 import '../../sources/book_actions.dart';
+import '../../sources/presentation/source_site.dart' show SourceSiteButton;
 import '../../sources/domain/source.dart';
 import '../../sources/domain/wasm_backend.dart' show SourceBookSiteAccess;
 import 'book_header.dart';
+import 'book_membership.dart';
 import 'book_lookup.dart';
 import 'open_library_book.dart';
 import 'book_cover.dart';
@@ -756,17 +758,6 @@ class _BookPageState extends State<BookPage> {
   _BookCheck? _bookCheck;
   int _checkAttempt = 0;
 
-  bool _catalogChanged(Book latest) =>
-      latest.id != book.id ||
-      latest.sourceId != book.sourceId ||
-      latest.fetchedAt != book.fetchedAt ||
-      latest.lastUpdated != book.lastUpdated ||
-      latest.count != book.count ||
-      latest.unread != book.unread ||
-      latest.chapter != book.chapter ||
-      latest.lastRead != book.lastRead ||
-      latest.downloaded != book.downloaded;
-
   Future<void> _resume(_BookData shown) async {
     if (busy || _selection.active || !_canTransfer) return;
     final request = _refreshRequest;
@@ -788,7 +779,8 @@ class _BookPageState extends State<BookPage> {
             session(),
         open: (latest, current) async {
           final changed =
-              latest.count != shown.rows.length || _catalogChanged(latest);
+              latest.count != shown.rows.length ||
+              bookCatalogChanged(book, latest);
           late final _BookData fresh;
           try {
             fresh = changed ? await _readChapters(data) : shown;
@@ -2009,7 +2001,11 @@ class _BookPageState extends State<BookPage> {
     LinkedBookReference link, {
     bool preview = false,
   }) async {
-    if (busy || _selection.active) return;
+    if (busy ||
+        _selection.active ||
+        !SourceSiteButton.hasPublicLocation(link.book.url)) {
+      return;
+    }
     final id = book.id;
     final owner = service;
     if (!identical(owner.library, widget.library)) {
@@ -2142,6 +2138,7 @@ class _BookPageState extends State<BookPage> {
         return;
       }
       final website =
+          SourceSiteButton.hasPublicLocation(shown.book.url) &&
           (issue == SourceIssue.verificationRequired ||
               issue == SourceIssue.authentication ||
               issue == SourceIssue.nativeVerification) &&
@@ -2198,25 +2195,17 @@ class _BookPageState extends State<BookPage> {
     if (!active()) return;
     final selected = book;
     final owner = widget.library;
-    final downloads = service;
     final route = ModalRoute.of(context);
     final request = _refreshRequest;
     final revisions = _flagRevisions;
     bool current() => active() && request == _refreshRequest;
-    try {
-      final remove = await owner.reviewRemoval(selected.id);
-      if (!current()) return;
+    Future<Book?> recheck() async {
       // The book may have been replaced before review in another window.
       // Compare what the user sees with a fresh summary and opening page.
       // The transaction then covers every edit made after review began.
       try {
         final latest = (await owner.shelfPage([selected.id])).single;
-        if (!current()) return;
-        if (latest.title != selected.title ||
-            latest.author != selected.author ||
-            _catalogChanged(latest)) {
-          throw BookRemovalIssue.changed;
-        }
+        if (!current()) return null;
         if (revisions != null && owner is ReviewedChapters) {
           final first = owner is ChapterWindowReader
               ? (await (owner as ChapterWindowReader).headingWindow(
@@ -2232,51 +2221,38 @@ class _BookPageState extends State<BookPage> {
             throw BookRemovalIssue.changed;
           }
         }
+        return latest;
       } on BookRemovalIssue {
         rethrow;
       } catch (_) {
         throw BookRemovalIssue.unavailable;
       }
-      if (!mounted || !current()) return;
-      final strings = context.l10n;
-      final confirmed = await confirmReaderAction(
-        context,
-        strings.bookRemoveTitle,
-        strings.bookRemoveBody(selected.title),
-        action: strings.remove,
-      );
-      if (!confirmed || !mounted || !active()) return;
-      if (!current()) throw BookRemovalIssue.changed;
-      // The confirmed transaction also cancels this book's jobs. Never
-      // cancel before the engine has checked the exact edition and notes.
-      await remove();
-    } on BookRemovalIssue catch (issue) {
-      if (!mounted || !active()) return;
-      final strings = context.l10n;
-      notify(context, switch (issue) {
-        BookRemovalIssue.changed => strings.bookRemoveChanged,
-        BookRemovalIssue.limit => strings.bookRemoveLimit,
-        BookRemovalIssue.unavailable => strings.error,
-      });
-      if (issue == BookRemovalIssue.changed) _refresh();
-      return;
     }
 
-    // The next queue snapshot drops the deleted job. Stop this page from
-    // trying to reload a book that was just removed, even under another route.
-    if (mounted && identical(widget.library, owner) && book.id == selected.id) {
-      _refreshRequest++;
-      unawaited(_subscription.cancel());
-    }
-    downloads.forget(selected.id);
-    // A refresh failure cannot undo the deletion. The queue also observes
-    // the engine's revision on its next foreground poll.
     try {
-      await downloads.queue.load();
-    } on DownloadException catch (error) {
-      if (mounted && active()) {
-        notify(context, context.l10n.queueIssue(error.issue));
-      }
+      final removed = await removeReviewedBook(
+        context,
+        book: selected,
+        library: owner,
+        active: active,
+        current: current,
+        recheck: recheck,
+        onRemoved: () {
+          // Ignore late row updates even if this route has since been covered.
+          if (mounted &&
+              identical(widget.library, owner) &&
+              book.id == selected.id) {
+            _refreshRequest++;
+            unawaited(_subscription.cancel());
+          }
+        },
+      );
+      if (!removed) return;
+    } on BookRemovalIssue catch (issue) {
+      if (!mounted || !active()) return;
+      notify(context, bookRemovalMessage(context.l10n, issue));
+      if (issue == BookRemovalIssue.changed) _refresh();
+      return;
     }
     if (!mounted ||
         !identical(widget.library, owner) ||
@@ -2548,15 +2524,25 @@ class _BookPageState extends State<BookPage> {
           final library = widget.library;
           final id = book.id;
           final source = data;
-          await library.favorite(id, !book.favorite);
+          final wanted = !book.favorite;
+          await library.favorite(id, wanted);
           if (!session()) return;
           if (!identical(source, data)) {
             _refresh(chaptersOnly: true);
             return;
           }
           final latest = (await library.shelfPage([id])).single;
-          if (!session() || !identical(source, data)) return;
-          if (_catalogChanged(latest)) {
+          if (!mounted || !session()) return;
+          if (!identical(source, data)) {
+            _refresh(chaptersOnly: true);
+            return;
+          }
+          if (latest.id != id || latest.favorite != wanted) {
+            notify(context, context.l10n.shelfRefreshBookFailed);
+            _refresh(chaptersOnly: true);
+            return;
+          }
+          if (bookCatalogChanged(book, latest)) {
             _refresh(refreshedBook: latest);
           } else {
             setState(() => book = latest);
@@ -2747,7 +2733,15 @@ class _BookPageState extends State<BookPage> {
         notify(context, epubExportMessage(context.l10n, issue));
       }
     } catch (_) {
-      if (mounted && owner()) notify(context, context.l10n.error);
+      if (mounted && owner()) {
+        final s = context.l10n;
+        if (action == 'favorite' || action == 'remove') {
+          notify(context, s.shelfUpdateFailed);
+          _refresh(chaptersOnly: true);
+        } else {
+          notify(context, s.error);
+        }
+      }
     } finally {
       if (mounted) setState(() => _applying = false);
     }
@@ -2768,8 +2762,10 @@ class _BookPageState extends State<BookPage> {
     // Public captures accept only a query-free document. A live visit keeps
     // the exact reviewed URL, including a supported language selection.
     final document = current?.link?.book.url;
+    final canVisit =
+        document != null && SourceSiteButton.hasPublicLocation(document);
     final canPreview =
-        document != null &&
+        canVisit &&
         !document.hasQuery &&
         !document.hasFragment &&
         AppServicesScope.maybeOf(context)?.openBookPreview != null;
@@ -2850,12 +2846,6 @@ class _BookPageState extends State<BookPage> {
                   ),
                 ),
                 if (current != null && current.link != null)
-                  SourceVideoAction(
-                    link: current.link!,
-                    bookId: id,
-                    bookContext: context,
-                  ),
-                if (current != null && current.link != null)
                   SourceIllustratedAction(
                     link: current.link!,
                     bookId: id,
@@ -2879,7 +2869,7 @@ class _BookPageState extends State<BookPage> {
                 const Divider(),
                 item('info', Icons.info_outline_rounded, strings.bookInfo),
                 item('share', Icons.share_outlined, strings.share),
-                if (current?.link != null)
+                if (canVisit)
                   item('website', Icons.public_rounded, strings.bookWebsite),
                 if (canPreview)
                   item(
@@ -3224,17 +3214,11 @@ class _BookPageState extends State<BookPage> {
                 : const SizedBox.shrink(),
           ),
         if (!favoriteInMenu)
-          IconButton(
-            tooltip: book.favorite ? s.bookUnfavorite : s.bookFavorite,
+          BookFavoriteButton(
+            book: book,
             onPressed: busy || current == null
                 ? null
                 : () => _action('favorite'),
-            icon: Icon(
-              book.favorite
-                  ? Icons.favorite_rounded
-                  : Icons.favorite_border_rounded,
-              color: book.favorite && !busy ? theme.colorScheme.primary : null,
-            ),
           ),
         if (_bookCheck != null)
           IconButton(
@@ -3712,6 +3696,20 @@ class _BookPageState extends State<BookPage> {
                           )
                         : null,
                     onOrganize: busy || selecting ? null : _organizeBook,
+                    onRemove: busy || selecting
+                        ? null
+                        : () => _action('remove'),
+                    sourceAction:
+                        link == null ||
+                            !SourceSiteButton.hasPublicLocation(link.book.url)
+                        ? null
+                        : IconButton.filledTonal(
+                            tooltip: s.bookWebsite,
+                            icon: const Icon(Icons.public_rounded),
+                            onPressed: busy || selecting
+                                ? null
+                                : () => _website(link),
+                          ),
                     author: book.author,
                     source: link == null
                         ? null
@@ -3739,7 +3737,14 @@ class _BookPageState extends State<BookPage> {
                     ? const SizedBox.shrink()
                     : _downloadStatus(context, status),
               ),
-              if (link != null) BookSynopsis(text: link.summary),
+              if (link != null) ...[
+                SourceVideoAction.inline(
+                  key: ValueKey((book.id, link.sourceId, link.revision)),
+                  link: link,
+                  bookId: book.id,
+                ),
+                BookSynopsis(text: link.summary),
+              ],
               if (link?.genres case final genres?)
                 BookTagChips(title: s.genres, tags: genres),
               if (link == null)

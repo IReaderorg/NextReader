@@ -2,6 +2,14 @@ part of 'app_strings.dart';
 
 extension VideoStrings on AppStrings {
   String get videoPlayer => _text('video.player', 'Video player');
+  String get videoRotatePortrait =>
+      _text('video.rotatePortrait', 'Switch to portrait');
+  String get videoRotateLandscape =>
+      _text('video.rotateLandscape', 'Switch to landscape');
+  String get videoRotationSaveFailed => _text(
+    'video.rotationSaveFailed',
+    'Could not save the video orientation. Try again.',
+  );
   String get videoLocal => _text('video.local', 'Play videos from this device');
   String get videoPrivate => _text(
     'video.private',

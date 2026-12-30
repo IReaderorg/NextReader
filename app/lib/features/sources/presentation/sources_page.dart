@@ -504,18 +504,22 @@ class _SourcesPageState extends State<SourcesPage> {
       );
     }
 
-    Widget group(String label, List<InstalledSource> rows) =>
-        SliverList.builder(
-          itemCount: rows.length + 1,
-          itemBuilder: (_, i) {
-            if (i > 0) return sourceRow(rows[i - 1]);
-            return SectionHeader(
-              label,
-              count: rows.length,
-              color: colors.primary,
-            );
-          },
-        );
+    // A viewport lays out the first child of every sliver to estimate its
+    // extent. Keep headers and sources in one lazy list, even for many languages.
+    final rows = <Object>[
+      if (discover && lastUsedEntry != null) ...[
+        (s.sourceHubLastUsed, 1),
+        lastUsedEntry,
+      ],
+      if (discover && pinnedEntries.isNotEmpty) ...[
+        (s.sourceHubPinned, pinnedEntries.length),
+        ...pinnedEntries,
+      ],
+      for (final lang in langKeys) ...[
+        (lang, byLanguage[lang]!.length),
+        ...byLanguage[lang]!,
+      ],
+    ];
     return CustomScrollView(
       key: PageStorageKey(('installed', discover)),
       slivers: [
@@ -552,17 +556,18 @@ class _SourcesPageState extends State<SourcesPage> {
             ],
           ),
         ),
-        for (final section in [
-          if (discover && lastUsedEntry != null)
-            group(s.sourceHubLastUsed, [lastUsedEntry]),
-          if (discover && pinnedEntries.isNotEmpty)
-            group(s.sourceHubPinned, pinnedEntries),
-          for (final lang in langKeys) group(lang, byLanguage[lang]!),
-        ])
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-            sliver: section,
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          sliver: SliverList.builder(
+            itemCount: rows.length,
+            itemBuilder: (_, i) {
+              final item = rows[i];
+              if (item is InstalledSource) return sourceRow(item);
+              final (label, count) = item as (String, int);
+              return SectionHeader(label, count: count, color: colors.primary);
+            },
           ),
+        ),
         const SliverPadding(padding: EdgeInsets.only(bottom: Space.section)),
       ],
     );

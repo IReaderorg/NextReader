@@ -15,6 +15,7 @@ import 'package:omnira/features/downloads/download_services.dart';
 import 'package:omnira/features/downloads/presentation/downloads_page.dart';
 import 'package:omnira/features/downloads/presentation/storage_cleanup_page.dart';
 import 'package:omnira/features/library/domain/chapter_health.dart';
+import 'package:omnira/features/library/presentation/book_cover.dart';
 import 'package:omnira/features/library/presentation/chapter_health_sheet.dart';
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/preview.dart';
@@ -97,6 +98,35 @@ void main() {
     await tester.tap(manage.last);
     await tester.pumpAndSettle();
     expect(find.byType(CloseButton), findsOneWidget);
+  });
+
+  testWidgets('book preview keeps saved progress and tracking independent', (
+    tester,
+  ) async {
+    final labels = await _mount(
+      tester,
+      const Preview(story: Story.bookDetails),
+    );
+    final progress = find.text(labels.bookReadCount(2, 12));
+    expect(progress, findsOneWidget);
+    expect(find.text(labels.bookOfflineStatus(4, 12)), findsOneWidget);
+    final membership = tester.getCenter(find.text(labels.inLibrary));
+    final tracking = tester.getCenter(find.text(labels.notTracked));
+    expect(tracking.dy, closeTo(membership.dy, 1));
+    expect(
+      tester.getCenter(find.text(labels.bookRemove)).dy,
+      greaterThan(tracking.dy),
+    );
+    await tester.tap(find.text(labels.notTracked));
+    await tester.pumpAndSettle();
+    expect(find.text(labels.tracked), findsOneWidget);
+    await tester.tap(find.text(labels.bookRemove));
+    await tester.pumpAndSettle();
+    expect(progress, findsNothing);
+    expect(find.text(labels.tracked), findsOneWidget);
+    await tester.tap(find.text(labels.addToLibrary));
+    await tester.pumpAndSettle();
+    expect(progress, findsOneWidget);
   });
 
   _reviewScenes(narrow);
@@ -346,6 +376,18 @@ void main() {
     testWidgets('reviewed scene ${entry.key}', (tester) async {
       final sample = entry.value;
       await _mount(tester, sample);
+      if (sample.story == Story.bookDetails) {
+        // Virtual time does not wait for the bundled cover to decode.
+        final cover = find.descendant(
+          of: find.byType(MissingBookCover),
+          matching: find.byType(Image),
+        );
+        final provider = tester.widget<Image>(cover).image;
+        await tester.runAsync(
+          () => precacheImage(provider, tester.element(cover)),
+        );
+        await tester.pumpAndSettle();
+      }
       if (sample.story == Story.dialog || sample.story == Story.sheet) {
         await tester.tap(find.byKey(const Key('sample-open')));
         await tester.pump();

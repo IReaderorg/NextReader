@@ -1,5 +1,7 @@
 part of 'subtitle_controls.dart';
 
+enum _SubtitleNotice { empty, unavailable }
+
 // Keep the lookup on the sheet. A list tile can be recycled while the user
 // scrolls, or replaced when the decoder reports a change to the active track.
 class _SubtitlePanelState extends State<SubtitlePanel>
@@ -19,6 +21,7 @@ class _SubtitlePanelState extends State<SubtitlePanel>
   int _generation = 0;
   bool _loading = false;
   bool _failed = false;
+  _SubtitleNotice? _notice;
   bool _foreground = true;
   bool _retired = false;
   bool Function()? _normalMode;
@@ -164,6 +167,7 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     }
     if (!identical(widget.controls, oldWidget.controls) ||
         !identical(widget.lease, oldWidget.lease) ||
+        widget.sourceExpiresAt != oldWidget.sourceExpiresAt ||
         widget.offline != oldWidget.offline ||
         widget.showAlternatives != oldWidget.showAlternatives) {
       _clear();
@@ -192,6 +196,7 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     _cancel = null;
     if (cancel != null) unawaited(cancel());
     _loading = _failed = false;
+    _notice = null;
     _choices = null;
     _pending = null;
     _known = false;
@@ -228,12 +233,15 @@ class _SubtitlePanelState extends State<SubtitlePanel>
       widget.lease?.closing == false &&
       widget.canSelect?.call() != false;
 
+  bool get _expired => widget.sourceExpiresAt?.isAfter(DateTime.now()) == false;
+
   void _discover() {
     if (_personalAllowed && !_known && _issue == null && _pending == null) {
       // Fetch an opaque revision only. Reading the file is a separate action.
       unawaited(_personal(_PersonalAction.status, initial: true));
     }
     if (widget.offline ||
+        _expired ||
         _loading ||
         _failed ||
         _choices != null ||
@@ -484,65 +492,114 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     }
   }
 
-  Future<void> _choose(SubtitleOptions choices) async {
+  Future<void> _choose(
+    SubtitleOptions choices, {
+    SubtitleOptions? matches,
+  }) async {
     final generation = _generation;
     final route = ModalRoute.of(context);
-    bool active() => _current(generation) && route?.isCurrent == true;
+    bool active() =>
+        _current(generation) && route?.isCurrent == true && !_expired;
     final controls = widget.controls;
     final track = controls._loadId;
-    bool canChoose() =>
+    // Off changes the display without replacing the installed track. An
+    // older search must not turn captions back on or start a second request.
+    final display = controls._displayId;
+    bool unchanged() =>
         active() &&
-        identical(choices, _choices) &&
         controls._loadId == track &&
+        controls._displayId == display &&
         !controls._working &&
         !controls._applyingTranslation &&
         (_pending == null || _pending == _PersonalAction.status);
-    if (!canChoose()) return;
+    bool canChoose() => unchanged() && choices == _choices;
+    bool acceptTap() {
+      // A ticket may expire while this sheet or its confirmation is open.
+      if (_current(generation) && _expired) setState(() => _choices = null);
+      return canChoose();
+    }
+
+    if (!acceptTap()) return;
     final s = context.l10n;
     final ticket = widget.lease!.address;
-    final choice = await sheet<SubtitleOption>(
-      context,
-      ListView.builder(
-        padding: Space.sheet,
-        shrinkWrap: true,
-        itemCount: choices.tracks.length + 1,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return ListTile(
-              title: Text(
-                s.videoOtherCaptions,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              subtitle: choices.truncated ? Text(s.attachmentTruncated) : null,
-            );
-          }
-          final item = choices.tracks[index - 1];
-          final detail = [?item.language, ?item.extractor].join(' · ');
+    final displayed = matches ?? choices;
+    // Both sheets and confirmations belong to this ticket. Dismiss only
+    // their own route if backgrounding or replacement retires the results.
+    void trackReview(ModalRoute<dynamic> review) {
+      if (!_current(generation)) {
+        _dismissReview(review);
+      } else if (review.isCurrent) {
+        _review = review;
+      }
+    }
+
+    final names = sourceCaptionLabels(s, [
+      for (final row in displayed.tracks) row.title,
+    ]);
+    final list = ListView.builder(
+      padding: Space.sheet,
+      shrinkWrap: true,
+      itemCount: displayed.tracks.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
           return ListTile(
-            leading: Icon(
-              item.provider ? Icons.search : Icons.subtitles_outlined,
-            ),
             title: Text(
-              item.provider ? s.videoSearchProvider(item.title) : item.title,
+              s.videoOtherCaptions,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            subtitle: detail.isEmpty ? null : Text(detail),
-            onTap: () => Navigator.pop(context, item),
+            subtitle: displayed.truncated ? Text(s.attachmentTruncated) : null,
           );
+        }
+        final item = displayed.tracks[index - 1];
+        final detail = [
+          ?item.language,
+          ?item.extractor,
+          if (!item.provider) ...item.origins,
+        ].join(' · ');
+        return ListTile(
+          leading: Icon(
+            item.provider ? Icons.search : Icons.subtitles_outlined,
+          ),
+          title: Text(
+            item.provider
+                ? s.videoSearchProvider(item.title)
+                : names[index - 1],
+          ),
+          subtitle: detail.isEmpty ? null : Text(detail),
+          onTap: () {
+            if (_current(generation) &&
+                ModalRoute.isCurrentOf(context) == true) {
+              Navigator.pop(context, index - 1);
+            }
+          },
+        );
+      },
+    );
+    final slot = await sheet<int>(
+      context,
+      Builder(
+        builder: (owner) {
+          trackReview(ModalRoute.of(owner)!);
+          return list;
         },
       ),
     );
-    if (!mounted || choice == null || !canChoose()) return;
+    if (!mounted || generation != _generation) return;
+    _review = null;
+    if (slot == null || !acceptTap()) return;
+    final choice = displayed.tracks[slot];
+    if (_notice != null) setState(() => _notice = null);
     if (choice.provider) {
       final approved = await confirmReaderAction(
         context,
         s.videoSearchProvider(choice.title),
         s.videoSearchConsent(choice.origins.join('\n')),
         action: s.search,
-        onRoute: (dialog) => _review = dialog,
+        onRoute: trackReview,
       );
       if (!mounted || generation != _generation) return;
       _review = null;
-      if (!approved || !canChoose()) return;
+      if (!approved || !acceptTap()) return;
       setState(() => _loading = true);
       SubtitleOptions? found;
       try {
@@ -554,7 +611,9 @@ class _SubtitlePanelState extends State<SubtitlePanel>
         _cancel = request.cancel;
         found = await request.result;
       } catch (_) {
-        if (mounted && canChoose()) notify(context, s.videoLoadTrackFailure);
+        if (mounted && canChoose()) {
+          setState(() => _notice = _SubtitleNotice.unavailable);
+        }
       } finally {
         if (mounted && _generation == generation) {
           _cancel = null;
@@ -562,33 +621,57 @@ class _SubtitlePanelState extends State<SubtitlePanel>
         }
       }
       if (!mounted || !canChoose() || found == null) return;
-      final preferred = controls.preferredTrack(context, [
-        for (final row in found.tracks) row.language ?? row.title,
-      ]);
       // Refresh the combined list from the ticket, including earlier searches.
       setState(() => _loading = true);
       await _readOptions(generation, ticket);
-      if (!mounted || !active() || controls._loadId != track) return;
-      if (preferred == null || controls.cues.isNotEmpty) {
-        if (_choices case final combined?) await _choose(combined);
+      if (!mounted || !unchanged()) return;
+      final combined = _choices;
+      if (combined == null) return;
+      if (!combined.tracks.any(
+        (item) =>
+            item.provider &&
+            item.id == choice.id &&
+            listEquals(item.origins, choice.origins),
+      )) {
+        setState(() => _notice = _SubtitleNotice.unavailable);
         return;
       }
-      await _loadOption(ticket, found.tracks[preferred], generation, active);
+      if (found.tracks.isEmpty) {
+        setState(() => _notice = _SubtitleNotice.empty);
+        return;
+      }
+      final preferred = controls.preferredTrack(context, [
+        for (final row in found.tracks) row.language ?? row.title,
+      ]);
+      final match = preferred == null ? null : found.tracks[preferred];
+      if (match == null ||
+          match.provider ||
+          controls.cues.isNotEmpty ||
+          !match.origins.every(choice.origins.contains)) {
+        // The bounded catalog can omit even a freshly selected track. Use
+        // this service's approved result for the picker, keeping the combined
+        // catalog available when the viewer returns to Other captions. A new
+        // destination also needs a visible choice before contacting it.
+        await _choose(combined, matches: found);
+        return;
+      }
+      await _loadOption(ticket, match, generation, active);
       return;
     }
-    await _loadOption(ticket, choice, generation, active);
+    await _loadOption(ticket, choice, generation, active, label: names[slot]);
   }
 
   Future<void> _loadOption(
     String ticket,
     SubtitleOption choice,
     int generation,
-    bool Function() active,
-  ) async {
+    bool Function() active, {
+    String? label,
+  }) async {
     await widget.controls._load(
       lease: widget.lease,
       index: -1,
-      alternativeName: choice.title,
+      alternativeName: label ?? choice.title,
       allowed: active,
       alternative: () async {
         if (!active()) return null;
@@ -613,6 +696,10 @@ class _SubtitlePanelState extends State<SubtitlePanel>
 
   Widget? _options(BuildContext context) {
     final s = context.l10n;
+    if (_expired && !widget.offline && widget.showAlternatives) {
+      if (widget.controls._failedSourceTrack != null) return null;
+      return ListTile(title: Text(s.videoExpired));
+    }
     if (_loading) return const LinearProgressIndicator();
     if (_failed) {
       return ListTile(
@@ -628,10 +715,19 @@ class _SubtitlePanelState extends State<SubtitlePanel>
       );
     }
     final choices = _choices;
-    if (choices == null || choices.tracks.isEmpty) return null;
+    final message = switch (_notice) {
+      _SubtitleNotice.empty => s.noResultsFound,
+      _SubtitleNotice.unavailable => s.videoLoadTrackFailure,
+      null => null,
+    };
+    final notice = message == null
+        ? null
+        : Semantics(liveRegion: true, child: Text(message));
+    if (choices == null || choices.tracks.isEmpty) return notice;
     return ListTile(
       leading: const Icon(Icons.playlist_add_rounded),
       title: Text(s.videoOtherCaptions),
+      subtitle: notice,
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap:
           widget.controls._working ||

@@ -691,6 +691,15 @@ class _CoverImageState extends State<_CoverImage> {
   );
 }
 
+/// The header's decorative copy must not magnify a second placeholder
+/// while artwork is loading or if the cover cannot be decoded.
+class BookCoverBackdrop extends InheritedWidget {
+  const BookCoverBackdrop({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(BookCoverBackdrop oldWidget) => false;
+}
+
 class MissingBookCover extends StatelessWidget {
   const MissingBookCover({super.key, required this.seed, this.label})
     : _pose = MiraPose.reading;
@@ -703,6 +712,9 @@ class MissingBookCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.getInheritedWidgetOfExactType<BookCoverBackdrop>() != null) {
+      return const SizedBox.expand();
+    }
     final colors = Theme.of(context).colorScheme;
     final sky = switch (seed % 5) {
       0 => colors.primaryContainer,

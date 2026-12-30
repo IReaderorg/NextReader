@@ -41,6 +41,9 @@ class InstalledSourceTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return SourcePackageTile(
+      actionWidth:
+          (discover && enabled ? Space.target : 64.0) +
+          (onRemove == null ? 1 : 2) * Space.target,
       leading: artwork ?? SourceBadge(name),
       title: Text(
         name,

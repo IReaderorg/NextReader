@@ -14,7 +14,7 @@ import 'features/library/presentation/book_import_dialog.dart';
 import 'features/library/presentation/default_category.dart';
 import 'features/community/presentation/community_hub_page.dart';
 import 'features/downloads/domain/downloads.dart'
-    show DownloadQueue, DownloadState;
+    show DownloadAction, DownloadException, DownloadQueue, DownloadState;
 import 'features/downloads/domain/linked_library.dart';
 import 'features/downloads/domain/source_library.dart';
 import 'features/downloads/download_services.dart';
@@ -418,13 +418,14 @@ class _OmniraState extends State<Omnira> {
                         ? Duration.zero
                         : kThemeAnimationDuration,
                     builder: (context, child) {
+                      final frame = IncognitoFrame(child: child!);
                       final screen = reduced
                           ? MediaQuery(
                               data: MediaQuery.of(context)
                                   .copyWith(disableAnimations: true),
-                              child: child!,
+                              child: frame,
                             )
-                          : child!;
+                          : frame;
                       final security = widget.security;
                       return security == null
                           ? screen
@@ -480,6 +481,15 @@ class _HomeState extends State<_Home> {
   bool importing = false;
   bool updating = false;
   bool _stopUpdate = false;
+  Completer<void>? _updatePause;
+  VoidCallback? _toggleUpdate;
+
+  void _stopLibraryUpdate() {
+    _stopUpdate = true;
+    _updatePause?.complete();
+    _updatePause = null;
+  }
+
   SecurityController? _refreshOwner;
   int? _refreshSession;
   RefreshReview? _lastReview;
@@ -503,11 +513,36 @@ class _HomeState extends State<_Home> {
   bool _fontRequested = false;
   DownloadQueue? _watchedDownloads;
   StreamSubscription<void>? _downloadNoticeSub;
+  StreamSubscription<void>? _scheduledChanges;
   bool _hadActiveDownloads = false;
+  bool _changingDownloads = false;
+
+  Future<void> _refreshDownloadNotice(DownloadQueue queue) async {
+    if (!mounted || !identical(queue, _watchedDownloads)) return;
+    try {
+      await queue.load();
+    } on DownloadException {
+      // The queue screen retains its existing storage recovery controls.
+      await operationNotifications.clear('downloads');
+    }
+  }
 
   void _syncDownloadNotifications() {
     final queue = _watchedDownloads;
-    if (!mounted || queue == null) return;
+    if (!mounted || queue == null || _changingDownloads) return;
+    final owner = _refreshOwner;
+    final session = owner?.coverSession;
+    bool current() =>
+        mounted &&
+        identical(queue, _watchedDownloads) &&
+        identical(owner, _refreshOwner) &&
+        owner?.coverSession == session &&
+        owner?.sealed != true &&
+        !widget.settings.incognito;
+    if (!current()) {
+      unawaited(operationNotifications.clear('downloads'));
+      return;
+    }
     final s = context.l10n;
     var queued = 0;
     var paused = 0;
@@ -534,6 +569,39 @@ class _HomeState extends State<_Home> {
           failedTotal += job.total;
       }
     }
+    final revision = queue.revision;
+    final state = queued > 0 ? DownloadState.queued : DownloadState.paused;
+    Future<bool> change(DownloadAction action) async {
+      if (_changingDownloads || !current()) return false;
+      _changingDownloads = true;
+      try {
+        await queue.controlNotice(
+          revision: revision,
+          state: state,
+          action: action,
+          current: current,
+        );
+        if (action == DownloadAction.cancel &&
+            queue.jobs.isEmpty &&
+            current()) {
+          _hadActiveDownloads = false;
+          unawaited(operationNotifications.clear('downloads'));
+        }
+        return true;
+      } on DownloadException {
+        if (current()) await _refreshDownloadNotice(queue);
+        return false;
+      } finally {
+        _changingDownloads = false;
+        if (mounted) _syncDownloadNotifications();
+      }
+    }
+
+    OperationControls buttons() => OperationControls(
+      pause: (label: s.pause, run: () => change(DownloadAction.pause)),
+      resume: (label: s.resume, run: () => change(DownloadAction.resume)),
+      cancel: (label: s.cancel, run: () => change(DownloadAction.cancel)),
+    );
     if (queued > 0) {
       _hadActiveDownloads = true;
       unawaited(
@@ -542,6 +610,7 @@ class _HomeState extends State<_Home> {
             id: 'downloads',
             kind: OperationKind.download,
             status: OperationStatus.running,
+            controls: buttons(),
             channel: s.downloads,
             title: s.optionsDownloadRunning,
             detail: total > 0
@@ -561,6 +630,7 @@ class _HomeState extends State<_Home> {
             id: 'downloads',
             kind: OperationKind.download,
             status: OperationStatus.paused,
+            controls: buttons(),
             channel: s.downloads,
             title: s.optionsDownloadRunning,
             detail: pausedTotal > 0
@@ -610,9 +680,17 @@ class _HomeState extends State<_Home> {
     if (identical(_watchedDownloads, queue)) return;
     unawaited(_downloadNoticeSub?.cancel());
     _downloadNoticeSub = null;
+    unawaited(_scheduledChanges?.cancel());
+    _scheduledChanges = null;
+    if (_hadActiveDownloads) {
+      unawaited(operationNotifications.clear('downloads'));
+    }
     _watchedDownloads = queue;
     _hadActiveDownloads = false;
     if (queue != null) {
+      _scheduledChanges = platformNotificationBridge.downloadChanges?.listen(
+        (_) => unawaited(_refreshDownloadNotice(queue)),
+      );
       _downloadNoticeSub = queue.changes.listen(
         (_) => _syncDownloadNotifications(),
       );
@@ -631,9 +709,29 @@ class _HomeState extends State<_Home> {
       _localIssues.resetSession();
       _refreshOwner = security;
       _refreshSession = security?.coverSession;
-      if (updating) _stopUpdate = true;
+      if (updating) _stopLibraryUpdate();
+      if (_watchedDownloads != null) _syncDownloadNotifications();
     }
     _localIssues.bind(widget.library);
+    final s = context.l10n;
+    platformNotificationBridge.useNotificationLabels(
+      (
+        channel: s.downloads,
+        running: s.optionsDownloadRunning,
+        done: s.optionsDownloadDone,
+        pause: s.downloadPauseAll,
+        paused: s.downloadPausedAll,
+        resume: s.downloadResumeAll,
+        cancel: s.cancelDownload,
+      ),
+      pause: s.pause,
+      paused: s.downloadFilterPaused,
+      resume: s.resume,
+      cancel: s.cancel,
+      backup: s.backupAndRestore,
+      createBackup: s.createBackup,
+      updateLibrary: s.updateLibrary,
+    );
     _watchDownloads(DownloadScope.maybeOf(context)?.queue);
     final fonts = widget.settings.fonts;
     if (_fontRequested || fonts == null || fonts.selected == null) return;
@@ -671,6 +769,8 @@ class _HomeState extends State<_Home> {
     if (widget.settings.incognito) _forgetProblems();
     final next = _shellPreferences;
     if (_lastPreferences == next) return;
+    if (widget.settings.incognito && updating) _stopLibraryUpdate();
+    _syncDownloadNotifications();
     setState(() => _lastPreferences = next);
   }
 
@@ -680,7 +780,7 @@ class _HomeState extends State<_Home> {
     if (!identical(oldWidget.library, widget.library) ||
         !identical(oldWidget.settings, widget.settings)) {
       _forgetProblems();
-      if (updating) _stopUpdate = true;
+      if (updating) _stopLibraryUpdate();
     }
     if (!identical(oldWidget.settings, widget.settings)) {
       oldWidget.settings.removeListener(_preferencesChanged);
@@ -723,7 +823,12 @@ class _HomeState extends State<_Home> {
     widget.settings.removeListener(_preferencesChanged);
     _localIssues.dispose();
     _shelfReturn.dispose();
+    _stopLibraryUpdate();
     _updateProgress.dispose();
+    unawaited(_scheduledChanges?.cancel());
+    if (_hadActiveDownloads) {
+      unawaited(operationNotifications.clear('downloads'));
+    }
     unawaited(_downloadNoticeSub?.cancel());
     _downloadNoticeSub = null;
     _watchedDownloads = null;
@@ -830,17 +935,86 @@ class _HomeState extends State<_Home> {
       _stopUpdate = false;
     });
     final noticeStrings = context.l10n;
-    unawaited(
-      operationNotifications.report(
-        OperationNotice(
-          id: 'library_update',
-          kind: OperationKind.libraryUpdate,
-          status: OperationStatus.running,
-          channel: noticeStrings.updates,
-          title: noticeStrings.updates,
+    int? checked, count;
+    OperationControls? controls;
+    void publish() {
+      if (!current() || _stopUpdate || incognito) return;
+      final completed = checked;
+      final total = count;
+      final paused = _updatePause != null;
+      controls ??= OperationControls(
+        pause: (
+          label: noticeStrings.pause,
+          run: () async {
+            if (!current() ||
+                _stopUpdate ||
+                !updating ||
+                _updatePause != null) {
+              return false;
+            }
+            _toggleUpdate?.call();
+            return true;
+          },
         ),
-      ),
-    );
+        resume: (
+          label: noticeStrings.resume,
+          run: () async {
+            if (!current() ||
+                _stopUpdate ||
+                !updating ||
+                _updatePause == null) {
+              return false;
+            }
+            _toggleUpdate?.call();
+            return true;
+          },
+        ),
+        cancel: (
+          label: noticeStrings.cancel,
+          run: () async {
+            if (!current() || _stopUpdate || !updating) return false;
+            setState(_stopLibraryUpdate);
+            await operationNotifications.clear('library_update');
+            return true;
+          },
+        ),
+      );
+      unawaited(
+        operationNotifications.report(
+          OperationNotice(
+            id: 'library_update',
+            kind: OperationKind.libraryUpdate,
+            status: paused ? OperationStatus.paused : OperationStatus.running,
+            channel: noticeStrings.updates,
+            title: noticeStrings.updates,
+            controls: controls,
+            detail: paused
+                ? noticeStrings.downloadFilterPaused
+                : completed != null && total != null && total > 0
+                ? '${noticeStrings.formatNumber(completed)}/${noticeStrings.formatNumber(total)}'
+                : null,
+            completed: completed,
+            total: total,
+          ),
+        ),
+      );
+    }
+
+    _toggleUpdate = () {
+      if (!current() || _stopUpdate || !updating) return;
+      setState(() {
+        final wait = _updatePause;
+        if (wait == null) {
+          _updatePause = Completer<void>();
+        } else {
+          _updatePause = null;
+          wait.complete();
+        }
+        controls = null;
+      });
+      publish();
+    };
+    publish();
     var updateCompleted = false;
     try {
       var skipped = 0;
@@ -850,34 +1024,22 @@ class _HomeState extends State<_Home> {
         retry: retry,
         skipped: (count) => skipped = count,
         cancelled: () => !current() || _stopUpdate,
+        waitIfPaused: () => _updatePause?.future,
         progress: (current, total) {
           if (!mounted || !updating) return;
           _updateProgress.value = total > 0
               ? (current / total).clamp(0.0, 1.0)
               : null;
-          unawaited(
-            operationNotifications.report(
-              OperationNotice(
-                id: 'library_update',
-                kind: OperationKind.libraryUpdate,
-                status: OperationStatus.running,
-                channel: noticeStrings.updates,
-                title: noticeStrings.updates,
-                detail: total > 0
-                    ? '${noticeStrings.formatNumber(current)}/${noticeStrings.formatNumber(total)}'
-                    : null,
-                completed: current,
-                total: total,
-              ),
-            ),
-          );
+          checked = current;
+          count = total;
+          publish();
         },
       );
       if (!mounted || !current()) return;
       _refresh();
       final s = context.l10n;
       updateCompleted = true;
-      if (_stopUpdate) {
+      if (_stopUpdate || incognito) {
         unawaited(operationNotifications.clear('library_update'));
       } else if (report.failed > 0 && report.checked == report.failed) {
         unawaited(
@@ -947,6 +1109,9 @@ class _HomeState extends State<_Home> {
         unawaited(operationNotifications.clear('library_update'));
       }
     } finally {
+      _toggleUpdate = null;
+      _updatePause?.complete();
+      _updatePause = null;
       if (!updateCompleted) {
         unawaited(operationNotifications.clear('library_update'));
       }
@@ -1044,20 +1209,14 @@ class _HomeState extends State<_Home> {
 
   Future<void> _resumeLast(bool Function() current) async {
     try {
-      // The same engine ordering as History, independent of the visible page.
-      final page = await widget.library.readActivityWindow(
-        history: true,
-        offset: 0,
-        limit: 1,
+      await resumeLastVisit(
+        context,
+        library: widget.library,
         current: current,
+        open: (book, chapter) => _open(book, chapter, current),
+        onMediaReturn: _refresh,
+        onSave: _save,
       );
-      // History already exposes its empty state to both sighted readers and
-      // accessibility services. Don't repeat it in a second announcement.
-      if (!current() || page == null || page.events.isEmpty) return;
-      final event = page.events.first;
-      final book = page.books.where((b) => b.id == event.bookId).firstOrNull;
-      if (book == null) return;
-      await _open(book, event.available ? event.index : null, current);
     } catch (_) {
       if (mounted && current()) notify(context, context.l10n.shelfLoadFailed);
     }
@@ -1399,6 +1558,7 @@ class _HomeState extends State<_Home> {
       settings: widget.settings,
       child: ActivityPage(
         key: tab == ReaderTab.history ? _historyPage : _updatesPage,
+        onSave: _save,
         library: widget.library,
         revision: _shelfRevision,
         history: tab == ReaderTab.history,
@@ -1479,19 +1639,22 @@ class _HomeState extends State<_Home> {
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (!current()) return;
     final s = context.l10n;
+    final shortcuts = showKeyboardHints(context);
     final actions = <CommandAction>[
       for (final item in ReaderTab.values)
         CommandAction(
           title: item.title(s),
           icon: item.icon,
-          shortcut: homeShortcut(context, '${item.index + 1}'),
+          shortcut: shortcuts
+              ? homeShortcut(context, '${item.index + 1}')
+              : null,
           category: s.appHomeNavigate,
           onSelected: () => _select(item),
         ),
       CommandAction(
         title: s.appHomeImportBooks,
         icon: Icons.folder_open_rounded,
-        shortcut: homeShortcut(context, 'O'),
+        shortcut: shortcuts ? homeShortcut(context, 'O') : null,
         category: s.appHomeTools,
         onSelected: _import,
       ),
@@ -1581,13 +1744,14 @@ class _HomeState extends State<_Home> {
         category: s.appHomeTools,
         onSelected: () => showRepositories(context),
       ),
-      CommandAction(
-        title: s.appHomeShortcuts,
-        icon: Icons.keyboard_rounded,
-        shortcut: homeShortcut(context, '/'),
-        category: s.help,
-        onSelected: () => showKeyboardShortcutsDialog(context),
-      ),
+      if (shortcuts)
+        CommandAction(
+          title: s.appHomeShortcuts,
+          icon: Icons.keyboard_rounded,
+          shortcut: homeShortcut(context, '/'),
+          category: s.help,
+          onSelected: () => showKeyboardShortcutsDialog(context),
+        ),
       CommandAction(
         title: s.appHomeGold,
         icon: Icons.palette_outlined,
@@ -1736,15 +1900,16 @@ class _HomeState extends State<_Home> {
               control: !command,
               meta: command,
             ): _focusSearch,
-          SingleActivator(
-            LogicalKeyboardKey.slash,
-            control: !command,
-            meta: command,
-          ): () {
-            if (_shortcutAvailable) {
-              unawaited(showKeyboardShortcutsDialog(context));
-            }
-          },
+          if (showKeyboardHints(context))
+            SingleActivator(
+              LogicalKeyboardKey.slash,
+              control: !command,
+              meta: command,
+            ): () {
+              if (_shortcutAvailable) {
+                unawaited(showKeyboardShortcutsDialog(context));
+              }
+            },
           for (final item in ReaderTab.values)
             SingleActivator(
               const [
@@ -1791,12 +1956,23 @@ class _HomeState extends State<_Home> {
                                           LoadingBar(value: progress),
                                     ),
                                   ),
+                                  IconButton(
+                                    tooltip: _updatePause == null
+                                        ? context.l10n.pause
+                                        : context.l10n.resume,
+                                    icon: Icon(
+                                      _updatePause == null
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                    ),
+                                    onPressed: _stopUpdate
+                                        ? null
+                                        : _toggleUpdate,
+                                  ),
                                   TextButton(
                                     onPressed: _stopUpdate
                                         ? null
-                                        : () => setState(
-                                            () => _stopUpdate = true,
-                                          ),
+                                        : () => setState(_stopLibraryUpdate),
                                     child: Text(context.l10n.appHomeStopUpdate),
                                   ),
                                 ],
@@ -1949,13 +2125,20 @@ class _SourcesHubState extends State<_SourcesHub> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _buildHub);
+
+  Widget _buildHub(BuildContext context, BoxConstraints bounds) {
     final strings = context.l10n;
-    final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final compact =
-        MediaQuery.sizeOf(context).width < 360 ||
-        MediaQuery.textScalerOf(context).scale(14) >= 20;
+    final colors = theme.colorScheme;
+    final refresh = IconButton(
+      tooltip: strings.sourceHubRefresh,
+      icon: const Icon(Icons.refresh_rounded),
+      onPressed: _refreshing ? null : () => _load(refresh: true),
+    );
+    // A landscape keyboard can leave less room than the toolbar and tabs
+    // alone. Keep the search field, its close action and the results usable.
+    final showTabs = !_searching || bounds.maxHeight >= 4 * Space.target;
 
     Widget segment(int index, String label, int? count) {
       final active = _tab == index;
@@ -2058,113 +2241,111 @@ class _SourcesHubState extends State<_SourcesHub> {
             : null;
         return Column(
           children: [
-            HomeToolbar(
-              strings.browse,
-              controller: _search,
-              hint: _tab == 0
-                  ? strings.sourceHubSearchInstalled
-                  : strings.sourceHubSearchAvailable,
-              onClose: _searching ? closeSearch : null,
-              onSearch: (_) => setState(() {}),
-              actions: [
-                IconButton.filledTonal(
-                  tooltip: strings.globalSearch,
-                  icon: const Icon(Icons.travel_explore_rounded),
-                  onPressed: _globalSearch,
-                ),
-                IconButton(
-                  tooltip: strings.sourceHubSearch,
-                  icon: const Icon(Icons.search_rounded),
-                  onPressed: () => setState(() => _searching = true),
-                ),
-                if (_tab == 0 && !compact)
-                  IconButton(
-                    tooltip: strings.sourceHubRefresh,
-                    icon: const Icon(Icons.refresh_rounded),
-                    onPressed: _refreshing ? null : () => _load(refresh: true),
-                  ),
-                PopupMenuButton<String>(
-                  tooltip: strings.sourceHubOptions,
-                  icon: const Icon(Icons.more_vert_rounded),
-                  onSelected: (value) {
-                    if (value == 'refresh') unawaited(_load(refresh: true));
-                    if (value == 'settings') unawaited(_browseSettings());
-                    if (value == 'migrate') {
-                      unawaited(
-                        showLinkedBookMigration(
-                          context,
-                          DownloadScope.of(context),
-                          onChanged: widget.onChanged,
-                        ),
-                      );
-                    }
-                    if (value == 'repos') unawaited(_openRepositories());
-                    if (value == 'add' || value == 'repository') {
-                      unawaited(
-                        openSourceSetup(
-                          context,
-                          local: value == 'add',
-                          registry: _registry,
-                          onSave: widget.onSave,
-                          onRepositoryAdded: () =>
-                              _selectTab(1, repositoryAdded: true),
-                        ),
-                      );
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    if (_tab == 0 && compact)
-                      PopupMenuItem(
-                        value: 'refresh',
-                        enabled: !_refreshing,
-                        child: Text(strings.sourceHubRefresh),
+            Row(
+              children: [
+                Expanded(
+                  child: HomeToolbar(
+                    strings.browse,
+                    controller: _search,
+                    hint: _tab == 0
+                        ? strings.sourceHubSearchInstalled
+                        : strings.sourceHubSearchAvailable,
+                    onClose: _searching ? closeSearch : null,
+                    onSearch: (_) => setState(() {}),
+                    actions: [
+                      IconButton.filledTonal(
+                        tooltip: strings.globalSearch,
+                        icon: const Icon(Icons.travel_explore_rounded),
+                        onPressed: _globalSearch,
                       ),
-                    PopupMenuItem(
-                      value: 'settings',
-                      child: Text(strings.sourceBrowseSettings),
-                    ),
-                    PopupMenuItem(
-                      value: 'migrate',
-                      child: Text(strings.sourceMigrateFrom),
-                    ),
-                    PopupMenuItem(
-                      value: 'repository',
-                      child: Text(strings.repositoryAdd),
-                    ),
-                    PopupMenuItem(
-                      value: 'repos',
-                      child: Text(strings.sourceInstallRepositories),
-                    ),
-                    PopupMenuItem(
-                      value: 'add',
-                      child: Text(strings.sourceHubAddFile),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: Space.card,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Row(
-                    children: [
-                      segment(
-                        0,
-                        strings.sourceHubInstalled,
-                        _registry.catalogCount,
+                      IconButton(
+                        tooltip: strings.sourceHubSearch,
+                        icon: const Icon(Icons.search_rounded),
+                        onPressed: () => setState(() => _searching = true),
                       ),
-                      segment(1, strings.sourceHubAvailable, catalog?.length),
+                      if (_tab == 0 && !_searching) refresh,
+                      PopupMenuButton<String>(
+                        tooltip: strings.sourceHubOptions,
+                        icon: const Icon(Icons.more_vert_rounded),
+                        onSelected: (value) {
+                          if (value == 'settings') unawaited(_browseSettings());
+                          if (value == 'migrate') {
+                            unawaited(
+                              showLinkedBookMigration(
+                                context,
+                                DownloadScope.of(context),
+                                onChanged: widget.onChanged,
+                              ),
+                            );
+                          }
+                          if (value == 'repos') unawaited(_openRepositories());
+                          if (value == 'add' || value == 'repository') {
+                            unawaited(
+                              openSourceSetup(
+                                context,
+                                local: value == 'add',
+                                registry: _registry,
+                                onSave: widget.onSave,
+                                onRepositoryAdded: () =>
+                                    _selectTab(1, repositoryAdded: true),
+                              ),
+                            );
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: 'settings',
+                            child: Text(strings.sourceBrowseSettings),
+                          ),
+                          PopupMenuItem(
+                            value: 'migrate',
+                            child: Text(strings.sourceMigrateFrom),
+                          ),
+                          PopupMenuItem(
+                            value: 'repository',
+                            child: Text(strings.repositoryAdd),
+                          ),
+                          PopupMenuItem(
+                            value: 'repos',
+                            child: Text(strings.sourceInstallRepositories),
+                          ),
+                          PopupMenuItem(
+                            value: 'add',
+                            child: Text(strings.sourceHubAddFile),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
-              ),
+                // HomeToolbar wraps actions on narrow screens, but replaces
+                // them with the editor during a search.
+                if (_tab == 0 && _searching) refresh,
+              ],
             ),
+            if (showTabs)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: Space.card,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Row(
+                      children: [
+                        segment(
+                          0,
+                          strings.sourceHubInstalled,
+                          _registry.catalogCount,
+                        ),
+                        segment(1, strings.sourceHubAvailable, catalog?.length),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             Expanded(
               child: _tab == 0
                   ? SourcesPage(

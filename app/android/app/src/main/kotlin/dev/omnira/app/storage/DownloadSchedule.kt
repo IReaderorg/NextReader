@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkQuery
+import dev.omnira.app.storage.NativeDownloads.Notice
 import java.security.SecureRandom
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -56,6 +57,23 @@ internal inline fun DownloadPolicy.applyPause(
     if (needed) pause()
     check(persist(0L))
     return needed
+}
+
+// The caller holds the same lock as admit(). A new worker cannot see an
+// empty queue between this wake and the Rust transaction. If scheduling
+// fails, both the paused rows and their retryable notification survive.
+internal inline fun DownloadPolicy.applyPausedAction(
+    approval: Long,
+    command: Notice,
+    posted: () -> Boolean,
+    schedule: () -> Unit,
+    commit: () -> Unit,
+    dismiss: () -> Unit,
+) {
+    if (!command.paused || !enabled || !progress || approval != epoch || !posted()) return
+    if (command == Notice.RESUME) schedule()
+    commit()
+    dismiss()
 }
 
 // WorkManager falls back to CONNECTED where a Wi-Fi request cannot be
@@ -131,6 +149,9 @@ internal object DownloadSchedule {
                 .putString("running", policy.labels.running)
                 .putString("done", policy.labels.done)
                 .putString("pause", policy.labels.pause)
+                .putString("paused", policy.labels.paused)
+                .putString("resume", policy.labels.resume)
+                .putString("cancel", policy.labels.cancel)
         }
         check(edit.commit())
     }
@@ -143,9 +164,11 @@ internal object DownloadSchedule {
     // allowing a new selection to acquire the same owner.
     private fun finishPause(
         context: Context, current: DownloadPolicy, requested: Boolean = false, interrupted: Boolean = false,
+        run: Long = 0L, command: Notice = Notice.PAUSE,
     ): Boolean {
         val prefs = preferences(context)
-        return current.applyPause(
+        var changed = false
+        current.applyPause(
             requested = requested,
             remembered = { prefs.getLong(PAUSE_EPOCH, 0L) },
             persist = { epoch ->
@@ -153,8 +176,14 @@ internal object DownloadSchedule {
                 else prefs.edit().putLong(PAUSE_EPOCH, epoch).commit()
             },
             pending = { !interrupted || control(context, current, NativeDownloads.PENDING) },
-            pause = { control(context, current, NativeDownloads.PAUSE) },
+            pause = {
+                // A failed cancel can be retried from the app. Only a safe
+                // pause may be replayed without its original notification.
+                changed = if (run == 0L) control(context, current, NativeDownloads.PAUSE)
+                else NativeDownloads.notice(context.filesDir.absolutePath, current.epoch, run, command)
+            },
         )
+        return changed
     }
 
     @Synchronized
@@ -174,6 +203,7 @@ internal object DownloadSchedule {
                 if (!next.enabled) control(context, old, NativeDownloads.REVOKE)
             }
             save(context, next)
+            if (!next.enabled || !next.progress) DownloadNotifications(context).clearPaused()
             if (old?.enabled == true) {
                 if (next.enabled && control(context, next, NativeDownloads.PENDING)) {
                     enqueue(context, next, replace = true)
@@ -189,12 +219,19 @@ internal object DownloadSchedule {
 
     /** This foreground operation is the only handoff of newly selected work. */
     @Synchronized
-    fun dispatch(context: Context): Boolean {
-        val current = policy(context)?.takeIf { it.enabled } ?: return false
+    fun dispatch(context: Context, labels: Map<*, *>? = null): Boolean {
+        var current = policy(context)?.takeIf { it.enabled } ?: return false
         // A notification from the last process cannot authorize a pause of
         // a new selection, even if the device approval is unchanged.
         clearInterrupted(context)
         finishPause(context, current)
+        if (labels != null && active.idle()) {
+            val localized = DownloadLabels.from(labels)
+            if (localized != current.labels) {
+                current = current.copy(labels = localized)
+                save(context, current)
+            }
+        }
         if (control(context, current, NativeDownloads.ARM)) enqueue(context, current, foreground = true)
         return true
     }
@@ -214,22 +251,42 @@ internal object DownloadSchedule {
     }
 
     @Synchronized
-    fun pause(context: Context, id: Long, interruptedEpoch: Long?) {
+    fun pause(context: Context, id: Long, interruptedEpoch: Long?, command: Notice) {
         if (!active.pausing(id)) return
+        if (command.paused) return
         val current = policy(context)?.takeIf { it.enabled } ?: return
+        val alerts = DownloadNotifications(context)
         if (interruptedEpoch != null) {
-            val alerts = DownloadNotifications(context)
-            if (!current.acceptsInterruptedPause(interruptedEpoch, firstWake) { alerts.hasPause(id) }) return
+            if (!current.acceptsInterruptedPause(interruptedEpoch, firstWake) { alerts.hasAction(id, command) }) return
             firstWake = false
         }
         var cancelWork = true
         try {
-            cancelWork = finishPause(context, current, requested = true, interrupted = interruptedEpoch != null)
+            cancelWork = finishPause(
+                context, current, requested = true, interrupted = interruptedEpoch != null,
+                run = id, command = command,
+            )
+            if (cancelWork && command == Notice.PAUSE) runCatching { alerts.paused(current, id) }
         } finally {
             // A completed queue needs neither a durable pause nor cancellation.
             if (cancelWork) cancel(context) else DownloadNotifications(context).clearInterrupted()
             if (interruptedEpoch != null) active.retireInterruptedPause()
         }
+    }
+
+    @Synchronized
+    fun pausedAction(context: Context, run: Long, epoch: Long, command: Notice) {
+        val current = policy(context) ?: return
+        val alerts = DownloadNotifications(context)
+        current.applyPausedAction(
+            epoch, command,
+            posted = { alerts.hasAction(run, command) },
+            // Do not reset another job's backoff or enroll a new selection.
+            // Rust still checks the exact run and source before resuming.
+            schedule = { enqueue(context, current) },
+            commit = { NativeDownloads.notice(context.filesDir.absolutePath, epoch, run, command) },
+            dismiss = alerts::clearPaused,
+        )
     }
 
     private fun cancel(context: Context) {

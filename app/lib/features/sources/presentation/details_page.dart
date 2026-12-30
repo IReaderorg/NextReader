@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/controls.dart' show ActionTile, notify;
+import '../../../design/controls.dart'
+    show ActionTile, MetadataLabel, confirmReaderAction, notify;
 import '../../../design/motion.dart' show LoadingSpinner;
 import '../../community/presentation/stories_gallery_page.dart';
 import '../../translation/translation.dart'
@@ -16,11 +18,19 @@ import '../../downloads/domain/linked_library.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';
 import '../../library/presentation/book_header.dart';
+import '../../library/presentation/book_membership.dart';
+import '../../library/domain/library.dart' show BookRemovalIssue;
 import '../../video/presentation/source_video_action.dart';
 import '../../reader/presentation/source_illustrated_action.dart';
+import '../../reader/presentation/reader_lifecycle.dart'
+    show isReaderForegroundState, readerInForeground;
+import '../../reader/presentation/reader_page.dart' show CatalogChapterReader;
+import '../../reader/presentation/reader_site.dart';
+import '../../../settings.dart' show ReadingPreferences;
 import '../../security/security_controller.dart';
 import '../../library/presentation/similar_titles.dart';
 import '../../library/presentation/open_library_book.dart';
+import '../domain/registry.dart' show InstalledSource;
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
 import 'browse_page.dart';
@@ -32,6 +42,7 @@ import 'source_comparison_page.dart';
 import 'source_discovery.dart';
 import 'source_recovery.dart';
 import 'source_report_sheet.dart';
+import 'source_site.dart';
 
 class DetailsPage extends StatefulWidget {
   const DetailsPage({
@@ -41,11 +52,16 @@ class DetailsPage extends StatefulWidget {
     this.onMembership,
     this.fromSearch = false,
     this.chapterUrl,
+    this.reviewHistoryChapter,
     this.initialVisit,
   });
   final BookMatch match;
   final bool fromSearch;
   final Uri? chapterUrl;
+
+  /// Only an exact illustrated History checkpoint can take precedence over
+  /// restored offline prose. Discovery results and chapter rows stay local.
+  final Future<void> Function(bool Function() current)? reviewHistoryChapter;
   final CatalogVisit? initialVisit;
   final SaveSelection onSave;
   final ValueChanged<bool>? onMembership;
@@ -55,30 +71,40 @@ class DetailsPage extends StatefulWidget {
 
 typedef _PreviewResult = ({CatalogLink? link, RemoteChapter? download});
 
+enum _LibraryEdit { favorite, remove }
+
 typedef _Snapshot = ({
   CatalogVisit visit,
+  InstalledSource installation,
   CatalogLink? link,
   BookDetails? details,
   int? selectedChapter,
-  Object? failure,
+  SourceIssue? failure,
+  SourceIssue? libraryIssue,
 });
 
-class _DetailsPageState extends State<DetailsPage> {
+class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
   Future<CatalogVisit>? _catalog;
   Future<_Snapshot>? _snapshot;
+  _Snapshot? _shown;
+  Object _page = Object();
+  SourceLibrary? _downloads;
   Future<CatalogVisit>? _translatedVisit;
   String? _translatedSummary;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.initialVisit case final visit?) _catalog = Future.value(visit);
     catalogSession.addListener(_permissionChanged);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     catalogSession.removeListener(_permissionChanged);
+    _preferences?.removeListener(_privacyChanged);
     super.dispose();
   }
 
@@ -134,6 +160,56 @@ class _DetailsPageState extends State<DetailsPage> {
   }
 
   final _selected = <Uri>{};
+  // Only this visit can restore an unsaved chapter. Never write an orphan
+  // progress row or carry a location across a privacy or source change.
+  var _positions = <Uri, double>{};
+  (SecurityController?, int?, bool?)? _positionSession;
+  ReadingPreferences? _preferences;
+  bool? _private;
+  int _readerSession = 0;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Revoke pending turns without losing the last visible reading position.
+    if (!isReaderForegroundState(state)) _readerSession++;
+  }
+
+  void _retirePositions() {
+    _readerSession++;
+    _positions.clear();
+    _positions = {};
+  }
+
+  // Two changes before the next frame can leave the inherited value unchanged.
+  void _privacyChanged() {
+    if (_private == _preferences?.incognito) return;
+    _private = _preferences?.incognito;
+    _retirePositions();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final downloads = DownloadScope.of(context);
+    if (_downloads != null && !identical(downloads, _downloads)) _reset();
+    _downloads = downloads;
+    final security = SecurityScope.maybeOf(context);
+    final session = (
+      security,
+      security?.coverSession,
+      security?.session.adultLocked,
+    );
+    final preferences = ReadingScope.maybeOf(context);
+    if (!identical(preferences, _preferences) || session != _positionSession) {
+      _preferences?.removeListener(_privacyChanged);
+      _preferences = preferences;
+      _private = preferences?.incognito;
+      preferences?.addListener(_privacyChanged);
+      _retirePositions();
+      _positionSession = session;
+    }
+  }
+
   bool _selecting = false;
   bool _busy = false;
 
@@ -142,44 +218,107 @@ class _DetailsPageState extends State<DetailsPage> {
 
   Future<_Snapshot> _load() async {
     final request = _catalog ??= _fetch();
+    final registry = DownloadScope.of(context).registry;
+    final page = _page;
     final selected = widget.chapterUrl;
+    // The visit shares one title request. A new chapter on that title can
+    // reuse the result, but only the latest page may publish its selection.
     final selection = catalogSelection(
       context,
       widget.match.source,
-      owns: () => identical(request, _catalog) && selected == widget.chapterUrl,
+      owns: () => identical(request, _catalog),
     );
     void requireCurrent() {
-      if (!selection.current()) {
+      if (!identical(page, _page) || !selection.current()) {
         throw const SourceFailure(SourceIssue.cancelled);
       }
     }
 
     final visit = await request;
     requireCurrent();
+    final installation = registry.find(widget.match.source.id);
+    if (installation == null || !installation.enabled) {
+      throw const SourceFailure(SourceIssue.disabled);
+    }
+    if (!identical(installation.source, widget.match.source) ||
+        !identical(visit.source, widget.match.source)) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    final previous = identical(_shown?.installation, installation)
+        ? _shown
+        : null;
     BookDetails? details;
-    Object? failure;
+    SourceIssue? failure;
     try {
       details = await visit.loadDetails(selection: selection);
     } catch (error) {
-      // A catalog failure must not block opening a previously saved book.
-      failure = error;
+      // A transient failure can leave the last reviewed rows on screen, but
+      // those rows cannot approve a save, download or new remote read.
+      failure = SourceFailure.reason(error);
+      details = switch (failure) {
+        SourceIssue.network ||
+        SourceIssue.timeout ||
+        SourceIssue.busy ||
+        SourceIssue.contentUnavailable ||
+        SourceIssue.catalogLimit ||
+        SourceIssue.unavailable => previous?.details,
+        _ => null,
+      };
     }
     requireCurrent();
-    final link = await visit.lookup();
+    if (details != null && details.book.url != widget.match.book.url) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    CatalogLink? link;
+    SourceIssue? libraryIssue;
+    try {
+      link = await visit.lookup();
+    } catch (error) {
+      // Never turn a failed membership lookup into an invitation to add.
+      if (error is SourceFailure &&
+          error.issue != SourceIssue.catalogLibrary &&
+          error.issue != SourceIssue.unavailable &&
+          error.issue != SourceIssue.busy &&
+          error.issue != SourceIssue.timeout) {
+        rethrow;
+      }
+      libraryIssue = SourceIssue.catalogLibrary;
+      if (previous?.details?.book == details?.book) link = previous?.link;
+    }
     requireCurrent();
-    widget.onMembership?.call(link != null);
-    if (details != null) unawaited(_translate(request, details));
+    if (!identical(registry.find(visit.source.id), installation)) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    if (previous != null &&
+        (previous.details?.book != details?.book ||
+            previous.link?.book.id != link?.book.id ||
+            previous.link?.book.title != link?.book.title ||
+            previous.link?.revision != link?.revision)) {
+      _selected.clear();
+      _selecting = false;
+      _retirePositions();
+    }
+    // For media-only titles the saved-media review owns membership.
+    if (libraryIssue == null &&
+        (link != null || details?.chapters.isNotEmpty == true)) {
+      widget.onMembership?.call(link != null);
+    }
+    if (failure == null && details != null) {
+      unawaited(_translate(request, details));
+    }
     final chapter = selected == null
         ? null
         : details?.chapters.indexed
               .where((entry) => entry.$2.url == selected)
               .singleOrNull
               ?.$1;
-    return (
+    return _shown = (
       visit: visit,
+      installation: installation,
       details: details,
       selectedChapter: chapter,
       failure: failure,
+      libraryIssue: libraryIssue,
       link: link,
     );
   }
@@ -187,14 +326,26 @@ class _DetailsPageState extends State<DetailsPage> {
   @override
   void didUpdateWidget(DetailsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.match == oldWidget.match) {
-      if (widget.chapterUrl != oldWidget.chapterUrl) {
-        _catalog = null;
+    if (widget.match == oldWidget.match &&
+        identical(widget.initialVisit, oldWidget.initialVisit)) {
+      if (widget.chapterUrl != oldWidget.chapterUrl ||
+          widget.reviewHistoryChapter != oldWidget.reviewHistoryChapter) {
+        _page = Object();
+        _selected.clear();
+        _selecting = _busy = false;
         _snapshot = null;
       }
       return;
     }
+    _reset();
+    if (widget.initialVisit case final visit?) _catalog = Future.value(visit);
+  }
+
+  void _reset() {
+    _page = Object();
+    _shown = null;
     _selected.clear();
+    _retirePositions();
     _translatedSummary = null;
     _translatedVisit = null;
     _selecting = _busy = false;
@@ -202,45 +353,163 @@ class _DetailsPageState extends State<DetailsPage> {
     _snapshot = null;
   }
 
+  void _reload({bool catalog = false}) {
+    if (!mounted ||
+        _busy ||
+        _snapshot == null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    setState(() {
+      if (catalog) {
+        _catalog = null;
+        _translatedSummary = null;
+        _translatedVisit = null;
+      }
+      _snapshot = null;
+    });
+  }
+
   void _toggle(Uri uri) => setState(() {
     if (!_selected.remove(uri)) _selected.add(uri);
   });
 
-  Future<void> _browse(WidgetBuilder builder) => _afterBrowse(
-    Navigator.of(context).push<void>(MaterialPageRoute(builder: builder)),
+  Future<void> _browse(WidgetBuilder builder) => _navigate(
+    (_) =>
+        Navigator.of(context).push<void>(MaterialPageRoute(builder: builder)),
   );
 
   // A nested search or comparison may have saved this book. Only recheck the
   // local identity on return, keeping the reviewed remote chapter list.
-  Future<void> _afterBrowse(Future<void> navigation) async {
+  Future<void> _navigate(
+    Future<void> Function(bool Function() current) open,
+  ) async {
+    if (!mounted || _busy || _snapshot == null) return;
     final snapshot = _snapshot;
-    await navigation;
-    if (mounted && identical(snapshot, _snapshot)) {
-      setState(() => _snapshot = null);
+    final session = _readerSession;
+    final current = catalogSelection(
+      context,
+      widget.match.source,
+      owns: () => identical(snapshot, _snapshot) && session == _readerSession,
+    ).current;
+    if (!current()) return;
+    setState(() => _busy = true);
+    try {
+      await open(current);
+    } finally {
+      if (mounted && identical(snapshot, _snapshot)) {
+        setState(() => _busy = false);
+        _reload();
+      }
     }
   }
 
   Future<void> _act(
     _Snapshot view, {
     int? chapter,
+    Future<void> Function(bool Function() current)? reviewCheckpoint,
+    _LibraryEdit? edit,
     bool resume = false,
     List<RemoteChapter>? save,
   }) async {
-    if (_busy) return;
+    if (!mounted ||
+        _busy ||
+        _snapshot == null ||
+        view != _shown ||
+        view.libraryIssue != null ||
+        view.failure != null && (chapter != null || save != null)) {
+      return;
+    }
     final snapshot = _snapshot;
     final visit = view.visit;
+    final session = _readerSession;
     final active = catalogSelection(context, visit.source).current;
-    if (!active()) return;
+    bool currentRoute() =>
+        mounted &&
+        identical(snapshot, _snapshot) &&
+        session == _readerSession &&
+        (chapter == null || readerInForeground) &&
+        active();
+    if (!currentRoute()) return;
+    _Snapshot? updated;
+    void showMembership(CatalogLink? link, {SourceIssue? issue}) {
+      // Keep the same approved catalog, embedded media controls and scroll
+      // position while reflecting a completed local library operation.
+      updated = (
+        visit: visit,
+        installation: view.installation,
+        link: link,
+        details: view.details,
+        selectedChapter: view.selectedChapter,
+        failure: view.failure,
+        libraryIssue: issue,
+      );
+      if (issue == null && (link == null) != (view.link == null)) {
+        widget.onMembership?.call(link != null);
+      }
+    }
+
     setState(() => _busy = true);
     try {
+      if (reviewCheckpoint != null) {
+        if (chapter == null || chapter != view.selectedChapter) return;
+        await reviewCheckpoint(currentRoute);
+        if (!currentRoute()) return;
+      }
       var current = await visit.confirm(
         view.link,
         chapterUrl: chapter == null
             ? null
             : view.details!.chapters[chapter].url,
       );
-      if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
-      if (chapter != null && current?.ordinal == null) {
+      if (!mounted || !currentRoute()) return;
+      if (current?.book.title != view.link?.book.title) {
+        throw const SourceFailure(SourceIssue.changed);
+      }
+      if (edit != null) {
+        if (current == null) throw const SourceFailure(SourceIssue.changed);
+        final library = DownloadScope.of(context).library;
+        final shown = view.link!.book;
+        if (edit == _LibraryEdit.remove) {
+          await removeReviewedBook(
+            context,
+            book: shown,
+            library: library,
+            active: active,
+            current: currentRoute,
+            recheck: () async {
+              final latest = await visit.confirm(view.link);
+              if (latest?.read != view.link!.read) {
+                throw BookRemovalIssue.changed;
+              }
+              return latest?.book;
+            },
+            onRemoved: () {
+              if (mounted && identical(snapshot, _snapshot) && active()) {
+                _positions.clear();
+                showMembership(null);
+              }
+            },
+          );
+        } else {
+          if (current.book.favorite != shown.favorite) {
+            throw const SourceFailure(SourceIssue.changed);
+          }
+          await library.favorite(shown.id, !shown.favorite);
+          if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
+          final saved = await visit.confirm(view.link);
+          if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
+          if (saved == null ||
+              saved.book.title != shown.title ||
+              saved.book.favorite == shown.favorite) {
+            throw const SourceFailure(SourceIssue.changed);
+          }
+          showMembership(saved);
+        }
+        return;
+      }
+      if (chapter != null &&
+          (current?.ordinal == null || reviewCheckpoint != null)) {
         final details = view.details!;
         final link = current;
         final selected = await Navigator.of(context).push<_PreviewResult>(
@@ -250,7 +519,13 @@ class _DetailsPageState extends State<DetailsPage> {
               link: link,
               book: details.book,
               start: chapter,
+              illustratedCheckpoint: reviewCheckpoint == null
+                  ? null
+                  : details.chapters[chapter].url,
               chapters: details.chapters,
+              positions: () =>
+                  mounted && identical(snapshot, _snapshot) ? _positions : null,
+              readerSession: () => _readerSession,
             ),
           ),
         );
@@ -287,6 +562,22 @@ class _DetailsPageState extends State<DetailsPage> {
         notify(context, context.l10n.readerOnlyUpdateHint);
         return;
       }
+      if (current == null && save.isNotEmpty) {
+        // Downloading a new title also creates a permanent library entry.
+        // The reader alone must never grant that additional action.
+        final s = context.l10n;
+        final add = await confirmReaderAction(
+          context,
+          s.catalogDownload(save.length),
+          view.details!.book.title,
+          action: s.addToLibrary,
+        );
+        if (!add || !mounted || !identical(snapshot, _snapshot) || !active()) {
+          return;
+        }
+        await visit.confirm(view.link);
+        if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
+      }
       await widget.onSave(
         visit.source,
         view.details!,
@@ -295,122 +586,243 @@ class _DetailsPageState extends State<DetailsPage> {
             ? null
             : (bookId: current.book.id, revision: current.revision),
       );
-      if (!mounted || !identical(snapshot, _snapshot)) return;
+      if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
       _selected.clear();
       _selecting = false;
+      final saved = await visit.lookup();
+      if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
+      if (save.isEmpty && saved == null) {
+        throw const SourceFailure(SourceIssue.catalogLibrary);
+      }
+      showMembership(saved);
       notify(
         context,
         save.isEmpty ? context.l10n.addedToLibrary : context.l10n.catalogSaved,
       );
     } catch (error) {
-      if (mounted && identical(snapshot, _snapshot)) {
-        notify(context, sourceMessage(context.l10n, error));
+      if (mounted && identical(snapshot, _snapshot) && active()) {
+        if (error is SourceFailure &&
+            error.issue == SourceIssue.catalogLibrary) {
+          // A write may already have succeeded. Retry only its local lookup
+          // instead of immediately repeating it or exposing the action again.
+          showMembership(view.link, issue: error.issue);
+          return;
+        }
+        final s = context.l10n;
+        notify(context, switch (error) {
+          BookRemovalIssue issue => bookRemovalMessage(s, issue),
+          _ when edit != null && error is! SourceFailure => s.shelfUpdateFailed,
+          _ => sourceMessage(s, error),
+        });
       }
     } finally {
       if (mounted && identical(snapshot, _snapshot)) {
+        final next = updated;
         setState(() {
           _busy = false;
-          _snapshot = null;
+          if (next != null) _shown = next;
+          _snapshot = next == null ? null : SynchronousFuture(next);
         });
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) => sourceAccess(
-    DownloadScope.of(context).registry,
-    widget.match.source.adult,
-    _content,
-  );
+  Widget build(BuildContext context) {
+    final registry = DownloadScope.of(context).registry;
+    // The adult gate already observes the registry. A public title must also
+    // retire its controls when the approved installation is replaced.
+    if (widget.match.source.adult) {
+      return sourceAccess(registry, true, _content);
+    }
+    return StreamBuilder<void>(
+      stream: registry.changes,
+      builder: (context, _) => _content(context),
+    );
+  }
 
-  Future<void> _searchTitle(String title) => _afterBrowse(
-    showSourceSearch(
+  Future<void> _searchTitle(String title) => _navigate(
+    (current) => showSourceSearch(
       context,
       registry: DownloadScope.of(context).registry,
       onSave: widget.onSave,
       initialQuery: title,
+      stillCurrent: current,
     ),
   );
 
-  Widget _saveMedia(_Snapshot view) => SavedMediaAction(
-    match: widget.match,
-    visit: view.visit,
-    fromSearch: widget.fromSearch,
-    busy: _busy,
-    onSearch: () => _searchTitle(widget.match.book.title),
-    onMembership: widget.onMembership,
+  Widget _saveMedia(_Snapshot view, {required bool loading}) =>
+      SavedMediaAction(
+        // A nested search can change the media shelf without changing the
+        // catalog visit. Retire its receipt with the local membership lookup.
+        key: ObjectKey(_snapshot),
+        match: (
+          source: view.visit.source,
+          book: view.details?.book ?? widget.match.book,
+        ),
+        visit: view.visit,
+        fromSearch: widget.fromSearch,
+        busy: _busy || loading,
+        onSearch: () =>
+            _searchTitle(view.details?.book.title ?? widget.match.book.title),
+        onMembership: widget.onMembership,
+      );
+
+  Widget _content(BuildContext context) => FutureBuilder<_Snapshot>(
+    key: ObjectKey(_page),
+    // Subscribe in the same frame as the first lookup. A disabled source
+    // can reject before the next frame after a tap or a nested route.
+    future: _snapshot ??= _load(),
+    builder: (context, snapshot) {
+      final ready = snapshot.connectionState == ConnectionState.done;
+      // FutureBuilder retains the previous result while a replacement is
+      // pending. Keep the same list mounted, including its scroll offset.
+      final view = snapshot.data;
+      final link = view?.link;
+      final registry = DownloadScope.of(context).registry;
+      final installed = registry.find(widget.match.source.id);
+      if (view != null && !identical(installed, view.installation)) {
+        final issue = installed?.enabled == true
+            ? SourceIssue.changed
+            : SourceIssue.disabled;
+        return Scaffold(
+          appBar: AppBar(),
+          body: SourceBody(child: SourceMessage(issue.label(context.l10n))),
+        );
+      }
+      return Scaffold(
+        appBar: AppBar(
+          title: MetadataLabel(widget.match.source.name),
+          actions: [
+            if (link != null && view != null)
+              BookFavoriteButton(
+                book: link.book,
+                onPressed:
+                    !ready || view.libraryIssue != null || _busy || _selecting
+                    ? null
+                    : () => _act(view, edit: _LibraryEdit.favorite),
+              ),
+            if (!_selecting &&
+                !_busy &&
+                SourceSiteButton.hasPublicLocation(widget.match.book.url))
+              SourceSiteButton(
+                registry: registry,
+                source: widget.match.source,
+                page: widget.match.book.url,
+              ),
+            if (!_selecting)
+              IconButton(
+                tooltip: context.l10n.sourceReportTitle,
+                icon: const Icon(Icons.outlined_flag_rounded),
+                onPressed: _busy ? null : _report,
+              ),
+          ],
+        ),
+        // The pending operation stays guarded while a confirmation is open.
+        // Do not keep animating its progress underneath the modal route.
+        body: TickerMode(
+          enabled: ModalRoute.isCurrentOf(context) == true,
+          child: SourceBody(
+            child: view == null
+                ? ready
+                      ? SingleChildScrollView(
+                          child: _recovery(
+                            SourceFailure.reason(snapshot.error),
+                            catalog: true,
+                          ),
+                        )
+                      : const Center(child: LoadingSpinner.page())
+                : _result(context, view, loading: !ready),
+          ),
+        ),
+      );
+    },
   );
 
-  Widget _content(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.match.source.name)),
-    body: SourceBody(
-      child: FutureBuilder<_Snapshot>(
-        // Subscribe in the same frame as the first lookup. A disabled source
-        // can reject before the next frame after a tap or a nested route.
-        future: _snapshot ??= _load(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: LoadingSpinner.page());
-          }
-          final view = snapshot.data;
-          final error = snapshot.error ?? view?.failure;
-          if (error != null) {
-            return ListView(
-              padding: Space.sheet,
+  void _report() {
+    final registry = DownloadScope.of(context).registry;
+    final installed = registry.find(widget.match.source.id);
+    if (installed == null ||
+        !identical(installed.source, widget.match.source)) {
+      notify(context, context.l10n.sourceReportFailed);
+      return;
+    }
+    showSourceReportSheet(context, installed, registry: registry);
+  }
+
+  Widget _recovery(SourceIssue issue, {required bool catalog}) =>
+      SourceRecovery(
+        issue: issue,
+        source: widget.match.source,
+        registry: DownloadScope.of(context).registry,
+        retry: _busy ? null : () => _reload(catalog: catalog),
+      );
+
+  Widget _result(
+    BuildContext context,
+    _Snapshot view, {
+    required bool loading,
+  }) {
+    if (view.details == null) {
+      return ListView(
+        key: PageStorageKey(_page),
+        padding: Space.sheet,
+        children: [
+          if (loading) const LinearProgressIndicator(),
+          Text(
+            widget.match.book.title,
+            style: Theme.of(context).textTheme.titleLarge,
+            textDirection: context.labelDirection(widget.match.book.title),
+          ),
+          SourceVideoAction.forSource(
+            key: ObjectKey(_page),
+            match: widget.match,
+            inline: true,
+          ),
+          if (widget.chapterUrl == null)
+            SourceIllustratedAction.forSource(match: widget.match),
+          SourceAttachmentAction.forSource(match: widget.match),
+          if (view.link == null && view.libraryIssue == null)
+            _saveMedia(view, loading: loading),
+          SourceDiscoveryEntry(
+            source: widget.match.source,
+            book: widget.match.book,
+            open: _browse,
+            onSave: widget.onSave,
+          ),
+          if (view.failure case final issue? when !loading)
+            _recovery(issue, catalog: true),
+          if (view.libraryIssue case final issue? when !loading)
+            _recovery(issue, catalog: false),
+          if (view.link != null && view.libraryIssue == null)
+            OverflowBar(
+              alignment: MainAxisAlignment.center,
+              overflowAlignment: OverflowBarAlignment.center,
               children: [
-                Text(
-                  widget.match.book.title,
-                  style: Theme.of(context).textTheme.titleLarge,
-                  textDirection: context.labelDirection(
-                    widget.match.book.title,
-                  ),
+                FilledButton.icon(
+                  icon: const Icon(Icons.library_books_rounded),
+                  label: Text(context.l10n.catalogOpenLibrary),
+                  onPressed: loading || _busy ? null : () => _act(view),
                 ),
-                SourceVideoAction.forSource(match: widget.match),
-                SourceIllustratedAction.forSource(match: widget.match),
-                SourceAttachmentAction.forSource(match: widget.match),
-                if (view != null && view.link == null) _saveMedia(view),
-                SourceDiscoveryEntry(
-                  source: widget.match.source,
-                  book: widget.match.book,
-                  open: _browse,
-                  onSave: widget.onSave,
-                ),
-                SourceRecovery(
-                  issue: SourceFailure.reason(error),
-                  source: widget.match.source,
-                  registry: DownloadScope.of(context).registry,
-                  retry: _busy
+                RemoveFromLibraryButton(
+                  onPressed: loading || _busy
                       ? null
-                      : () => setState(() {
-                          if (SourceFailure.reason(error) !=
-                              SourceIssue.catalogLibrary) {
-                            _catalog = null;
-                            _selected.clear();
-                            _selecting = false;
-                          }
-                          _snapshot = null;
-                        }),
+                      : () => _act(view, edit: _LibraryEdit.remove),
                 ),
-                if (view != null && view.link != null)
-                  Center(
-                    child: FilledButton.icon(
-                      icon: const Icon(Icons.library_books_rounded),
-                      label: Text(context.l10n.catalogOpenLibrary),
-                      onPressed: _busy ? null : () => _act(view),
-                    ),
-                  ),
               ],
-            );
-          }
-          return _body(snapshot.requireData);
-        },
-      ),
-    ),
-  );
+            ),
+        ],
+      );
+    }
+    return _body(view, loading: loading);
+  }
 
-  Widget _body(_Snapshot view) {
+  Widget _body(_Snapshot view, {required bool loading}) {
     final detail = view.details!;
     final link = view.link;
+    final busy = loading || _busy;
+    final localBlocked = busy || view.libraryIssue != null;
+    final chapterBlocked = localBlocked || view.failure != null;
     final s = context.l10n;
     final preferences = ReadingScope.maybeOf(context);
     final requireSearch =
@@ -418,6 +830,7 @@ class _DetailsPageState extends State<DetailsPage> {
         !widget.fromSearch &&
         preferences?.onlyUpdateOnFinding == true;
     final book = detail.book;
+    final match = (source: view.visit.source, book: book);
     final theme = Theme.of(context);
     final chapters = detail.chapters;
     final batch = _selecting
@@ -427,7 +840,7 @@ class _DetailsPageState extends State<DetailsPage> {
       children: [
         Expanded(
           child: ListView.builder(
-            key: PageStorageKey(view.visit),
+            key: PageStorageKey(_page),
             padding: Space.sheet,
             itemCount: chapters.length + 1,
             itemBuilder: (context, index) {
@@ -442,15 +855,72 @@ class _DetailsPageState extends State<DetailsPage> {
                           ? book.title
                           : catalogSession.value?.title(book.title) ??
                                 book.title,
-                      onSearch: _busy || _selecting
+                      onSearch: busy || _selecting
                           ? null
                           : () => _searchTitle(book.title),
                       author: book.author,
                       source: widget.match.source.name,
                       publicationStatus: detail.publicationStatus,
                       savedPublicationStatus: link?.book.publicationStatus,
+                      inLibrary: link != null,
+                      showBackdrop:
+                          DownloadScope.of(context).covers
+                              ?.imageFor(widget.match.source, book.url) !=
+                          null,
+                      offlineStatus: link == null ? null : s.inLibrary,
+                      onRemove: localBlocked || _selecting
+                          ? null
+                          : () => _act(view, edit: _LibraryEdit.remove),
+                      libraryAction: view.libraryIssue != null && link == null
+                          ? const SizedBox.shrink()
+                          : chapters.isEmpty && link == null
+                          ? _saveMedia(view, loading: loading)
+                          : FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, Space.target),
+                              ),
+                              icon: Icon(
+                                requireSearch
+                                    ? Icons.search_rounded
+                                    : link == null
+                                    ? Icons.library_add_outlined
+                                    : Icons.library_books_rounded,
+                              ),
+                              label: Text(
+                                requireSearch
+                                    ? s.readerSearchToAdd
+                                    : link == null
+                                    ? s.addToLibrary
+                                    : s.catalogOpenLibrary,
+                              ),
+                              onPressed:
+                                  localBlocked ||
+                                      _selecting ||
+                                      (link == null && chapterBlocked)
+                                  ? null
+                                  : requireSearch
+                                  ? () => _searchTitle(book.title)
+                                  : () => _act(
+                                      view,
+                                      save: link == null ? const [] : null,
+                                    ),
+                            ),
+                      sourceAction: IconButton.filledTonal(
+                        tooltip: s.comparisonTitle,
+                        icon: const Icon(Icons.compare_arrows_rounded),
+                        onPressed: busy || _selecting
+                            ? null
+                            : () => _browse(
+                                (_) => SourceComparisonPage(
+                                  bookTitle: book.title,
+                                  currentChapters: chapters.length,
+                                  adult: widget.match.source.adult,
+                                  currentSourceId: widget.match.source.id,
+                                  onSave: widget.onSave,
+                                ),
+                              ),
+                      ),
                       chapters: link?.book.count ?? chapters.length,
-                      chapterLabel: link == null ? null : s.inLibrary,
                       read: link?.read ?? 0,
                       cover: (width) => SizedBox(
                         width: width,
@@ -462,32 +932,53 @@ class _DetailsPageState extends State<DetailsPage> {
                       ),
                     ),
                     if (!_selecting)
-                      SourceVideoAction.forSource(match: widget.match),
-                    if (!_selecting)
-                      SourceIllustratedAction.forSource(
-                        match: (source: view.visit.source, book: book),
-                        onOpenChapter: chapters.isEmpty
-                            ? null
-                            : () => unawaited(
-                                _act(
-                                  view,
-                                  chapter: link == null ? 0 : null,
-                                  resume: link != null,
+                      SourceVideoAction.forSource(
+                        key: ValueKey((_page, link?.book.id, link?.revision)),
+                        match: match,
+                        inline: true,
+                      ),
+                    if (!_selecting &&
+                        (widget.chapterUrl == null ||
+                            view.selectedChapter != null))
+                      Visibility(
+                        visible: chapters.isEmpty || !chapterBlocked,
+                        maintainState: true,
+                        child: SourceIllustratedAction.forSource(
+                          match: match,
+                          onOpenChapter: chapters.isEmpty
+                              ? null
+                              : () => unawaited(
+                                  _act(
+                                    view,
+                                    chapter:
+                                        view.selectedChapter ??
+                                        (link == null ? 0 : null),
+                                    reviewCheckpoint:
+                                        widget.reviewHistoryChapter,
+                                    resume:
+                                        view.selectedChapter == null &&
+                                        link != null,
+                                  ),
                                 ),
-                              ),
+                        ),
                       ),
                     if (!_selecting)
-                      SourceAttachmentAction.forSource(match: widget.match),
+                      SourceAttachmentAction.forSource(match: match),
                     if (!_selecting && widget.chapterUrl != null)
                       if (view.selectedChapter case final selected?)
                         ListTile(
+                          minTileHeight: Space.target,
                           contentPadding: EdgeInsets.zero,
                           leading: const Icon(Icons.menu_book_rounded),
                           title: Text(s.sourceDiscoverSelected),
                           subtitle: Text(chapters[selected].title),
-                          onTap: _busy
+                          onTap: chapterBlocked
                               ? null
-                              : () => _act(view, chapter: selected),
+                              : () => _act(
+                                  view,
+                                  chapter: selected,
+                                  reviewCheckpoint: widget.reviewHistoryChapter,
+                                ),
                         )
                       else
                         Text(s.sourceDiscoverMapping),
@@ -498,74 +989,6 @@ class _DetailsPageState extends State<DetailsPage> {
                         open: _browse,
                         onSave: widget.onSave,
                       ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: chapters.isEmpty && link == null
-                              ? _saveMedia(view)
-                              : FilledButton.tonalIcon(
-                                  icon: Icon(
-                                    requireSearch
-                                        ? Icons.search_rounded
-                                        : link == null
-                                        ? Icons.favorite_border_rounded
-                                        : Icons.library_books_rounded,
-                                  ),
-                                  label: Text(
-                                    requireSearch
-                                        ? s.readerSearchToAdd
-                                        : link == null
-                                        ? s.addToLibrary
-                                        : s.catalogOpenLibrary,
-                                  ),
-                                  onPressed: _busy
-                                      ? null
-                                      : requireSearch
-                                      ? () => _searchTitle(book.title)
-                                      : () => _act(
-                                          view,
-                                          save: link == null ? const [] : null,
-                                        ),
-                                ),
-                        ),
-                        const SizedBox(width: Space.sm),
-                        IconButton.filledTonal(
-                          tooltip: context.l10n.comparisonTitle,
-                          icon: const Icon(Icons.compare_arrows_rounded),
-                          onPressed: _busy
-                              ? null
-                              : () => _browse(
-                                  (_) => SourceComparisonPage(
-                                    bookTitle: book.title,
-                                    currentChapters: chapters.length,
-                                    adult: widget.match.source.adult,
-                                    currentSourceId: widget.match.source.id,
-                                    onSave: widget.onSave,
-                                  ),
-                                ),
-                        ),
-                        const SizedBox(width: Space.xs),
-                        IconButton.filledTonal(
-                          tooltip: context.l10n.sourceReportTitle,
-                          icon: const Icon(Icons.public_rounded),
-                          onPressed: () {
-                            final registry = DownloadScope.of(context).registry;
-                            final installed = registry.find(
-                              widget.match.source.id,
-                            );
-                            if (installed != null) {
-                              showSourceReportSheet(
-                                context,
-                                installed,
-                                registry: registry,
-                              );
-                            } else {
-                              notify(context, context.l10n.sourceReportFailed);
-                            }
-                          },
-                        ),
-                      ],
-                    ),
                     const SizedBox(height: Space.sm),
                     BookSynopsis(text: _translatedSummary ?? detail.summary),
                     if (detail.genres case final genres?)
@@ -574,7 +997,7 @@ class _DetailsPageState extends State<DetailsPage> {
                       ActionTile(
                         icon: Icons.palette_outlined,
                         title: s.characterArtGallery,
-                        onTap: _busy || _selecting
+                        onTap: busy || _selecting
                             ? null
                             : () => showCharacterArtGalleryPage(context),
                       ),
@@ -589,14 +1012,14 @@ class _DetailsPageState extends State<DetailsPage> {
                         onSave: widget.onSave,
                         genres: detail.genres,
                         explore: true,
-                        enabled: !_busy && !_selecting,
-                        onReturn: () => setState(() => _snapshot = null),
+                        enabled: !localBlocked && !_selecting,
+                        onReturn: _reload,
                       ),
                     if (widget.match.source.canSearch)
                       Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: TextButton.icon(
-                          onPressed: _busy
+                          onPressed: busy
                               ? null
                               : () => _browse(
                                   (_) => BrowsePage(
@@ -622,8 +1045,14 @@ class _DetailsPageState extends State<DetailsPage> {
                                 : s.catalogSourceChapters(chapters.length),
                             style: theme.textTheme.titleMedium,
                           ),
+                          if (!_selecting && view.failure == null)
+                            SourceRefreshButton(
+                              onPressed: localBlocked
+                                  ? null
+                                  : () => _reload(catalog: true),
+                            ),
                           TextButton(
-                            onPressed: _busy
+                            onPressed: busy || chapterBlocked && !_selecting
                                 ? null
                                 : () => setState(() {
                                     _selecting = !_selecting;
@@ -642,24 +1071,50 @@ class _DetailsPageState extends State<DetailsPage> {
                 );
               }
               final chapter = chapters[index - 1];
+              final compact = MediaQuery.sizeOf(context).width < Space.tablet;
               if (_selecting) {
                 return CheckboxListTile(
+                  minTileHeight: compact ? Space.target : null,
                   contentPadding: EdgeInsets.zero,
                   title: Text(chapter.title),
                   value: _selected.contains(chapter.url),
-                  onChanged: _busy ? null : (_) => _toggle(chapter.url),
+                  onChanged: chapterBlocked
+                      ? null
+                      : (_) => _toggle(chapter.url),
                 );
               }
               return ListTile(
+                minTileHeight: compact ? Space.target : null,
                 contentPadding: EdgeInsets.zero,
                 title: Text(chapter.title),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: _busy ? null : () => _act(view, chapter: index - 1),
+                onTap: chapterBlocked
+                    ? null
+                    : () => _act(view, chapter: index - 1),
               );
             },
           ),
         ),
-        if (chapters.isNotEmpty)
+        if (loading) const LinearProgressIndicator(),
+        if (!loading && (view.failure != null || view.libraryIssue != null))
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .36,
+            ),
+            child: SingleChildScrollView(
+              primary: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (view.failure case final issue?)
+                    _recovery(issue, catalog: true),
+                  if (view.libraryIssue case final issue?)
+                    _recovery(issue, catalog: false),
+                ],
+              ),
+            ),
+          )
+        else if (chapters.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(
               Space.page,
@@ -673,7 +1128,7 @@ class _DetailsPageState extends State<DetailsPage> {
                     width: double.infinity,
                     child: FilledButton.icon(
                       icon: const Icon(Icons.download_outlined),
-                      onPressed: batch.isEmpty
+                      onPressed: chapterBlocked || batch.isEmpty
                           ? null
                           : () => _act(view, save: batch),
                       label: Text(
@@ -725,18 +1180,32 @@ class _LiveChapter extends StatefulWidget {
     required this.link,
     required this.book,
     required this.start,
+    required this.illustratedCheckpoint,
     required this.chapters,
+    required this.positions,
+    required this.readerSession,
   });
   final CatalogVisit visit;
   final CatalogLink? link;
   final RemoteBook book;
+  final Uri? illustratedCheckpoint;
   final List<RemoteChapter> chapters;
+  final Map<Uri, double>? Function() positions;
+  final int Function() readerSession;
   final int start;
   @override
   State<_LiveChapter> createState() => _LiveChapterState();
 }
 
 class _LiveChapterState extends State<_LiveChapter> {
+  ReadingPreferences? _localSettings;
+
+  @override
+  void dispose() {
+    _localSettings?.dispose();
+    super.dispose();
+  }
+
   late int _index = widget.start;
   final _visit = IllustratedVisit();
   Future<String>? _text;
@@ -775,7 +1244,12 @@ class _LiveChapterState extends State<_LiveChapter> {
     if (!mounted || _checking || index < 0 || index >= widget.chapters.length) {
       return;
     }
-    final active = catalogSelection(context, widget.visit.source).current;
+    final session = widget.readerSession();
+    final active = catalogSelection(
+      context,
+      widget.visit.source,
+      owns: () => readerInForeground && session == widget.readerSession(),
+    ).current;
     if (!active()) return;
     setState(() => _checking = true);
     try {
@@ -784,6 +1258,9 @@ class _LiveChapterState extends State<_LiveChapter> {
         chapterUrl: widget.chapters[index].url,
       );
       if (!mounted || !active()) return;
+      if (current?.book.title != widget.link?.book.title) {
+        throw const SourceFailure(SourceIssue.changed);
+      }
       if (download || current?.ordinal != null) {
         Navigator.of(context).pop<_PreviewResult>((
           link: current,
@@ -816,6 +1293,7 @@ class _LiveChapterState extends State<_LiveChapter> {
 
   Future<String> _preview(BuildContext context) {
     final turn = _turn;
+    final session = widget.readerSession();
     final chapter = widget.chapters[_index];
     return widget.visit.preview(
       chapter,
@@ -823,13 +1301,20 @@ class _LiveChapterState extends State<_LiveChapter> {
         context,
         widget.visit.source,
         owns: () =>
-            mounted && turn == _turn && chapter == widget.chapters[_index],
+            mounted &&
+            turn == _turn &&
+            session == widget.readerSession() &&
+            readerInForeground &&
+            chapter == widget.chapters[_index],
       ),
     );
   }
 
   Widget _content(BuildContext context) {
-    final pagesFirst = widget.visit.source.illustratedOnly && !_textOnly;
+    final pagesFirst =
+        !_textOnly &&
+        (widget.visit.source.illustratedOnly ||
+            widget.chapters[_index].url == widget.illustratedCheckpoint);
     return FutureBuilder<String>(
       key: ValueKey(_turn),
       // A declared comic goes directly to selected-page review. Only an
@@ -848,8 +1333,60 @@ class _LiveChapterState extends State<_LiveChapter> {
           final viewer = _viewer ??= _illustrated(context);
           if (viewer != null) return viewer;
         }
+        final index = _index;
+        final url = widget.chapters[index].url;
+        final site =
+            !_checking &&
+                (illustrated || ready && snapshot.hasData) &&
+                ReadingScope.maybeOf(context)?.incognito != true
+            ? readerPageSite(
+                context,
+                registry: DownloadScope.of(context).registry,
+                source: widget.visit.source,
+                page: url,
+              )
+            : null;
+        if (ready && !illustrated && snapshot.hasData) {
+          final settings =
+              ReadingScope.maybeOf(context) ??
+              (_localSettings ??= ReadingPreferences(null));
+          final turn = _turn;
+          // Retire the scroll controller and in-memory fraction together on
+          // a privacy change, even if the chapter itself stays on screen.
+          final positions = widget.positions();
+          return CatalogChapterReader(
+            key: ObjectKey(positions),
+            bookTitle: widget.book.title,
+            siteAction: site,
+            chapters: widget.chapters,
+            index: index,
+            text: snapshot.requireData,
+            settings: settings,
+            initialPosition: settings.incognito ? 0 : positions?[url] ?? 0,
+            onPosition: (value) {
+              if (mounted &&
+                  turn == _turn &&
+                  !settings.incognito &&
+                  identical(positions, widget.positions())) {
+                positions?[url] = value;
+              }
+            },
+            onSelect: _checking ? null : (target) => _jump(target),
+            onDownload: _checking ? null : () => _jump(index, download: true),
+          );
+        }
         return Scaffold(
-          appBar: AppBar(title: Text(widget.chapters[_index].title)),
+          appBar: AppBar(
+            title: Text(
+              widget.chapters[index].title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            actions: [
+              if (site != null)
+                SizedBox.square(dimension: Space.target, child: site),
+            ],
+          ),
           body: SafeArea(
             child: !ready && !illustrated
                 ? const Center(child: LoadingSpinner.page())
@@ -885,15 +1422,13 @@ class _LiveChapterState extends State<_LiveChapter> {
             label: Text(context.l10n.catalogDownload(1)),
           ),
         ),
-      ] else if (snapshot.hasError)
+      ] else
         SourceRecovery(
           issue: SourceFailure.reason(snapshot.error),
           source: widget.visit.source,
           registry: DownloadScope.of(context).registry,
           retry: _checking ? null : () => _jump(_index, textOnly: _textOnly),
-        )
-      else
-        ChapterBody(text: snapshot.requireData),
+        ),
       const SizedBox(height: Space.xl),
       Wrap(
         alignment: WrapAlignment.center,

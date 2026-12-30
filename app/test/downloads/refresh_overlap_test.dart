@@ -26,6 +26,42 @@ class _PausedCatalog extends TestCatalog {
 
 void main() {
   test(
+    'a paused refresh waits before the request and can be cancelled',
+    () async {
+      final library = PreviewLibrary(empty: true);
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final catalog = _PausedCatalog();
+      final service = SourceLibrary(library, registry, catalog, QueueProbe());
+      addTearDown(service.dispose);
+      await library.linkSource(testSource.id, catalog.current);
+      for (final stop in [true, false]) {
+        var cancelled = false;
+        final paused = Completer<void>();
+        final gate = Completer<void>();
+        final update = service.refreshAll(
+          cancelled: () => cancelled,
+          waitIfPaused: () {
+            if (gate.isCompleted) return null;
+            paused.complete();
+            return gate.future;
+          },
+        );
+        await paused.future;
+        expect(catalog.requests, 0);
+        cancelled = stop;
+        gate.complete();
+        if (!stop) {
+          await catalog.arrived.first.future;
+          catalog.resume.first.complete();
+        }
+        expect((await update).checked, stop ? 0 : 1);
+        expect(catalog.requests, stop ? 0 : 1);
+      }
+    },
+  );
+
+  test(
     'overlapping refreshes count each inserted chapter exactly once',
     () async {
       final library = PreviewLibrary(empty: true);

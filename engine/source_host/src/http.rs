@@ -57,6 +57,13 @@ pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 pub const DEFAULT_MAX_COVER_BYTES: usize = 4 * 1024 * 1024;
 pub const DEFAULT_MAX_REDIRECTS: usize = 5;
 
+/// Interpret the server's HTTP clock without substituting the device clock.
+pub fn http_timestamp(value: &str) -> Option<i64> {
+    time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc2822)
+        .ok()
+        .map(|date| date.unix_timestamp())
+}
+
 /// Resolve one Location before URL normalization can discard ambiguous
 /// authority syntax. Callers still enforce their own per-hop grants and DNS
 /// policy. Plain HTTP is confined to the existing HTTP test transport.

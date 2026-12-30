@@ -80,6 +80,8 @@ class _ChapterExampleState extends State<ChapterExample> {
   final selected = <int>{};
   final saved = <int>{0, 1, 2, 4};
   int active = 2;
+  bool inLibrary = true;
+  bool tracked = false;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +97,18 @@ class _ChapterExampleState extends State<ChapterExample> {
             publicationStatus: 1,
             chapters: 12,
             read: active,
+            inLibrary: inLibrary,
+            offlineStatus: s.bookOfflineStatus(saved.length, 12),
+            tracked: tracked,
+            onTrack: () => setState(() => tracked = !tracked),
+            onRemove: () => setState(() => inLibrary = false),
+            libraryAction: inLibrary
+                ? null
+                : FilledButton.icon(
+                    onPressed: () => setState(() => inLibrary = true),
+                    icon: const Icon(Icons.library_add_outlined),
+                    label: Text(s.addToLibrary),
+                  ),
             cover: (width) => SizedBox(
               width: width,
               height: width * Space.coverRatio,

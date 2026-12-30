@@ -11,6 +11,7 @@ analyzer:
     - windows/**
     - lib/bridge/generated/**
     - web/**
+    - ios/**
 
 linter:
   rules:

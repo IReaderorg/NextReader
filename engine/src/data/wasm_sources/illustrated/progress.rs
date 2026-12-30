@@ -149,11 +149,18 @@ fn load_positions(
     work_key(book_url, &grant.policy.approved_origins).map_err(|_| DENIED)?;
     let mut library = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
     let tx = library.connection().transaction().map_err(|_| STORAGE)?;
-    let Some(book_id) = owner(ledger, &tx, &selection.source_id, book_url, book_id)? else {
+    let Some(owner_id) = owner(ledger, &tx, &selection.source_id, book_url, book_id)? else {
         return Ok(None);
     };
+    // A source-only open falls back to the existing visit adapter. Never
+    // hand its ID to the linked or saved-media writer.
+    if book_id.is_none()
+        && super::super::saved::visits::preview_key(&tx, &grant.source_id, book_url)?.is_some()
+    {
+        return Ok(None);
+    }
     let work = linked_digest(&grant.source_id, book_url);
-    let state = positions_in(ledger, &tx, book_id, &work)?;
+    let state = positions_in(ledger, &tx, owner_id, &work)?;
     drop(tx);
     grant.current()?;
     Ok(Some(state))
@@ -298,6 +305,89 @@ pub fn save_media(
     save_position(&MEDIA, db, dir, selection, book_url, edit, true)
 }
 
+/// Unsaved pages have no library ID. The first successful write assigns a
+/// visit ID and every later edit must match that ID and its current revision.
+pub fn visit(
+    db: &str,
+    dir: &str,
+    selection: &WasmSourceSelection,
+    request: &super::super::WasmIllustratedVisit,
+) -> Result<Option<IllustratedProgress>, String> {
+    use super::super::saved::{valid_entry, visits};
+    use super::selected::Writer;
+
+    let book = &request.book_url;
+    let source = &selection.source_id;
+    let chapter = request.chapter_url.as_deref();
+    if !request.recording
+        || !valid_entry(source, book, &request.book_title, "comic")
+        || chapter.is_some_and(|c| !visits::public_chapter(book, c))
+    {
+        return if request.edit.is_some() {
+            Err(DENIED.into())
+        } else {
+            Ok(None)
+        };
+    }
+    check_selection(selection, book)?;
+    let grant = Grant::authority(dir, selection)?;
+    work_key(book, grant.policy.approved_origins.get(..1).ok_or(DENIED)?)?;
+    let Some(edit) = request.edit.as_ref() else {
+        let mut library = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
+        let tx = library.connection().transaction().map_err(|_| STORAGE)?;
+        let state = visits::illustrated(&tx, source, book)?;
+        drop(tx);
+        grant.current()?;
+        return Ok(state);
+    };
+    if edit.action != "resume" || edit.offset > SCALE {
+        return Err(INVALID.into());
+    }
+    let binding = binding(dir, selection, book, &edit.chapter_key)?;
+    let session = cache::find(&binding, &edit.page_id)?;
+    match (session.writer, chapter) {
+        (Writer::Catalog, None) => {}
+        (Writer::Visit(digest), Some(url)) if linked_digest(source, url) == digest => {}
+        _ => return Err(DENIED.into()),
+    }
+    let page = session.pages.get(&edit.page_id).ok_or(STALE)?;
+    let position = IllustratedPosition {
+        chapter_key: edit.chapter_key.clone(),
+        page_key: page.key.clone(),
+        page: page.ordinal,
+        offset: edit.offset,
+    };
+    let guard = super::super::source_guard();
+    session.grant.current_guarded(&guard)?;
+    if session.cancelled.load(Ordering::Acquire) {
+        return Err(STALE.into());
+    }
+    let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
+    let tx = library
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| STORAGE)?;
+    let state = visits::reading(
+        &tx,
+        visits::IllustratedVisitWrite {
+            source,
+            book,
+            title: &request.book_title,
+            chapter,
+            label: &session.chapter_title,
+            pages: session.pages.len(),
+            position: &position,
+            id: edit.book_id,
+            revision: edit.revision,
+        },
+    )?;
+    if session.cancelled.load(Ordering::Acquire) {
+        return Err(STALE.into());
+    }
+    tx.commit().map_err(|_| STORAGE)?;
+    Ok(Some(state))
+}
+
 fn save_position(
     ledger: &Ledger,
     db: &str,
@@ -368,7 +458,7 @@ fn save_position(
             return Err(STALE.into());
         }
         link.current(&tx)?;
-        if *stamp != current()? {
+        if stamp.revision != current()? {
             return Err(STALE.into());
         }
         // The UI just read the ordinary position to resume checked local
@@ -447,6 +537,9 @@ fn save_position(
         {
             return Err(STALE.into());
         }
+        if let Some(visit) = &stamp.visit {
+            visit.retire(&tx, &work, &edit.chapter_key)?;
+        }
         next_position = Some((stamp, current()?));
     }
     if session.cancelled.load(Ordering::Acquire) {
@@ -454,7 +547,8 @@ fn save_position(
     }
     tx.commit().map_err(|_| STORAGE)?;
     if let Some((mut stamp, now)) = next_position {
-        *stamp = now;
+        stamp.revision = now;
+        stamp.visit = None;
     }
     Ok(revision)
 }

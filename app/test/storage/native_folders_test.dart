@@ -116,7 +116,7 @@ void main() {
       staging = Directory(path.join(root.path, 'omnira-manual-backups'));
       messages = [];
       revoked = false;
-      folder = NativeFolders.android(temporary: () async => root);
+      folder = NativeFolders.mobile(temporary: () async => root);
       messenger.setMockMethodCallHandler(channel, (call) async {
         messages.add(call.method);
         if (call.method == 'pick') return {'id': id, 'label': 'Test'};

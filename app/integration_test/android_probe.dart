@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart'
 import 'package:integration_test/integration_test.dart';
 import 'package:omnira/features/reader/display.dart';
 
+import 'android_details_cases.dart';
 import 'android_illustrated_case.dart';
 import 'android_schedule_case.dart';
 import 'android_snapshot_case.dart';
@@ -40,4 +41,5 @@ void main() {
   androidIllustratedCase();
   androidScheduleCase();
   native.main();
+  androidDetailsCases();
 }

@@ -16,6 +16,34 @@ enum OperationKind {
 
 enum OperationStatus { running, paused, completed, failed, cancelled }
 
+typedef OperationButton = ({String label, Future<bool> Function() run});
+typedef OperationActionHandler = Future<bool> Function(
+  String id,
+  String controlId,
+  String action,
+);
+
+/// One set belongs to one operation and phase. Replace it when a checkpoint
+/// changes the permitted actions or a different job takes the same slot.
+final class OperationControls {
+  OperationControls({this.pause, this.resume, this.cancel});
+
+  static int _next = 0;
+  final String id = '${DateTime.now().microsecondsSinceEpoch}-${++_next}';
+  final OperationButton? pause;
+  final OperationButton? resume;
+  final OperationButton? cancel;
+
+  Map<String, OperationButton> available(OperationStatus status) => {
+    if (status == OperationStatus.running && pause != null) 'pause': pause!,
+    if (status == OperationStatus.paused && resume != null) 'resume': resume!,
+    if ((status == OperationStatus.running ||
+            status == OperationStatus.paused) &&
+        cancel != null)
+      'cancel': cancel!,
+  };
+}
+
 /// Privacy-safe progress snapshot for a long-running user operation.
 /// Never include book titles, source names, file paths, or private content.
 final class OperationNotice {
@@ -29,6 +57,7 @@ final class OperationNotice {
     this.completed,
     this.total,
     this.notifyOnFinish = true,
+    this.controls,
   });
 
   final String id;
@@ -40,6 +69,7 @@ final class OperationNotice {
   final int? completed;
   final int? total;
   final bool notifyOnFinish;
+  final OperationControls? controls;
 
   bool get isActive =>
       status == OperationStatus.running || status == OperationStatus.paused;
@@ -49,6 +79,7 @@ final class OperationNotice {
   Map<String, Object?> toPayload() {
     final max = total != null && total! > 0 ? total! : 0;
     final current = max > 0 ? (completed ?? 0).clamp(0, max) : 0;
+    final buttons = controls?.available(status);
     return {
       'id': id,
       'kind': kind.name,
@@ -60,8 +91,19 @@ final class OperationNotice {
       'total': max,
       'indeterminate': max <= 0,
       'notifyOnFinish': notifyOnFinish,
+      if (buttons != null && buttons.isNotEmpty) ...{
+        'controlId': controls!.id,
+        'actions': buttons.map(
+          (action, button) => MapEntry(action, button.label),
+        ),
+      },
     };
   }
+}
+
+abstract interface class OperationActionPort {
+  bool get supportsScheduledDownloads;
+  void bindActions(OperationActionHandler? handler);
 }
 
 abstract interface class OperationNotificationPort {
@@ -90,10 +132,15 @@ final class OperationTracker {
   final _active = <String, OperationNotice>{};
   final _lastSentAt = <String, DateTime>{};
   final _lastSentStatus = <String, OperationStatus>{};
+  final _publishedControls = <String, String?>{};
+  final _reporting = <String, Object>{};
+  final _handling = <String>{};
+  bool _bound = false;
   final _events = StreamController<List<OperationNotice>>.broadcast();
 
   PlatformAutomationSettings? _cachedSettings;
   DateTime? _settingsLoadedAt;
+  int _settingsGeneration = 0;
   bool _permissionAsked = false;
 
   bool get supported => _port.supported;
@@ -101,8 +148,40 @@ final class OperationTracker {
   Stream<List<OperationNotice>> get changes => _events.stream;
 
   void invalidateSettings() {
+    _settingsGeneration++;
     _cachedSettings = null;
     _settingsLoadedAt = null;
+    _publishedControls.clear();
+    for (final notice in _active.values.toList()) {
+      unawaited(report(notice));
+    }
+  }
+
+  /// Dispatch only immutable actions still displayed for this task. Recheck
+  /// after reading preferences in case a job or a privacy setting changed.
+  Future<bool> handleAction(String id, String controlId, String action) async {
+    if (_publishedControls[id] != controlId || !_handling.add(id)) return false;
+    try {
+      final now = _clock();
+      final settings = await _settings(now);
+      final notice = _active[id];
+      final controls = notice?.controls;
+      if (notice == null ||
+          controls == null ||
+          controls.id != controlId ||
+          _publishedControls[id] != controlId ||
+          !settings.downloadProgressNotifications ||
+          settings.isQuietAt(now.hour, now.minute)) {
+        return false;
+      }
+      final button = controls.available(notice.status)[action];
+      return button != null && await button.run();
+    } catch (_) {
+      // A stale or failed job remains available for recovery in its owner.
+      return false;
+    } finally {
+      _handling.remove(id);
+    }
   }
 
   Future<PlatformAutomationSettings> _settings(DateTime now) async {
@@ -114,8 +193,10 @@ final class OperationTracker {
         now.difference(loadedAt) < const Duration(seconds: 5)) {
       return _cachedSettings!;
     }
+    final generation = _settingsGeneration;
     try {
       final loaded = await loader();
+      if (generation != _settingsGeneration) return await _settings(now);
       _cachedSettings = loaded;
       _settingsLoadedAt = now;
       return loaded;
@@ -141,8 +222,12 @@ final class OperationTracker {
     _emit();
 
     if (!_port.supported) return;
+    final event = Object();
+    _reporting[notice.id] = event;
+    if (!notice.isActive) _publishedControls.remove(notice.id);
 
     if (notice.status == OperationStatus.cancelled) {
+      _reporting.remove(notice.id);
       _lastSentAt.remove(notice.id);
       _lastSentStatus.remove(notice.id);
       await _port.clear(notice.id);
@@ -150,7 +235,23 @@ final class OperationTracker {
     }
 
     final settings = await _settings(now);
+    if (_reporting[notice.id] != event) return;
+    _reporting.remove(notice.id);
     final quiet = settings.isQuietAt(now.hour, now.minute);
+    // The scheduled worker owns an independent, process-restartable
+    // notification. A foreground duplicate would issue broader commands
+    // and could misreport a worker cancellation as successful completion.
+    if (notice.kind == OperationKind.download &&
+        settings.backgroundDownloadScheduling &&
+        settings.backgroundSchedulingApproved &&
+        _port is OperationActionPort &&
+        (_port as OperationActionPort).supportsScheduledDownloads) {
+      _lastSentAt.remove(notice.id);
+      _lastSentStatus.remove(notice.id);
+      _publishedControls.remove(notice.id);
+      if (previousStatus != null) await _port.clear(notice.id);
+      return;
+    }
 
     if (notice.status == OperationStatus.completed ||
         notice.status == OperationStatus.failed) {
@@ -167,6 +268,7 @@ final class OperationTracker {
     }
 
     if (quiet || !settings.downloadProgressNotifications) {
+      _publishedControls.remove(notice.id);
       if (previousStatus != null) {
         _lastSentAt.remove(notice.id);
         _lastSentStatus.remove(notice.id);
@@ -187,6 +289,7 @@ final class OperationTracker {
         notice.completed != null &&
         (notice.completed == 0 || notice.completed! >= notice.total!);
     if (previousStatus == notice.status &&
+        _publishedControls[notice.id] == notice.controls?.id &&
         !atBoundary &&
         lastSent != null &&
         now.difference(lastSent) < throttle) {
@@ -195,10 +298,17 @@ final class OperationTracker {
 
     _lastSentAt[notice.id] = now;
     _lastSentStatus[notice.id] = notice.status;
+    if (!_bound && notice.controls != null && _port is OperationActionPort) {
+      (_port as OperationActionPort).bindActions(handleAction);
+      _bound = true;
+    }
+    _publishedControls[notice.id] = notice.controls?.id;
     await _port.show(notice);
   }
 
   Future<void> clear(String id) async {
+    _reporting.remove(id);
+    _publishedControls.remove(id);
     final removed = _active.remove(id) != null;
     _lastSentAt.remove(id);
     _lastSentStatus.remove(id);
@@ -209,6 +319,8 @@ final class OperationTracker {
   }
 
   Future<void> clearAll() async {
+    _reporting.clear();
+    _publishedControls.clear();
     final hadAny = _active.isNotEmpty;
     _active.clear();
     _lastSentAt.clear();
@@ -303,6 +415,10 @@ final class OperationTracker {
   }
 
   void dispose() {
+    if (_bound) (_port as OperationActionPort).bindActions(null);
+    _reporting.clear();
+    _publishedControls.clear();
+    _active.clear();
     unawaited(_events.close());
   }
 }

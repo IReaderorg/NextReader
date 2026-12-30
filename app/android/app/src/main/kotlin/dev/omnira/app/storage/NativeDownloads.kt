@@ -33,6 +33,23 @@ internal object NativeDownloads {
 
     private external fun control(root: String, epoch: Long, action: Int): Int
 
+    enum class Notice(val code: Int, val key: String) {
+        PAUSE(1, "pause"), RESUME(2, "resume"), CANCEL(3, "cancel"), CANCEL_PAUSED(4, "cancelPaused");
+
+        val paused get() = this == RESUME || this == CANCEL_PAUSED
+    }
+
+    private external fun noticeControl(root: String, epoch: Long, run: Long, action: Int): Int
+
+    fun notice(root: String, epoch: Long, run: Long, action: Notice): Boolean {
+        check(available)
+        return when (noticeControl(root, epoch, run, action.code)) {
+            0 -> false
+            1 -> true
+            else -> error("downloads.storage")
+        }
+    }
+
     fun command(root: String, epoch: Long, action: Int): Boolean {
         check(available)
         return when (control(root, epoch, action)) {

@@ -156,6 +156,12 @@ pub fn save(
                  WHERE episode=?1",
                 [&key],
             ).map_err(|_| STORAGE)?;
+            tx.execute(
+                "UPDATE media_visits SET updated_ms=CAST(unixepoch('subsec')*1000 AS INTEGER),
+                        revision=revision+1 WHERE episode=?1",
+                [&key],
+            )
+            .map_err(|_| STORAGE)?;
         }
     }
     if !player.active() {

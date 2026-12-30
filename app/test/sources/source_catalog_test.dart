@@ -63,12 +63,15 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('catalog.limit'), findsNothing);
-      expect(find.byIcon(Icons.favorite_border_rounded), findsNothing);
+      expect(find.byIcon(Icons.library_add_outlined), findsNothing);
+      expect(find.text(labels.addToLibrary), findsNothing);
       expect(labels.tryAgain, isNot('Try again'));
       await tester.tap(find.text(labels.tryAgain));
       await tester.pumpAndSettle();
       expect(catalog.requests, [catalog.book.url, catalog.book.url]);
-      expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.library_add_outlined), findsOneWidget);
+      expect(find.text(labels.addToLibrary), findsOneWidget);
+      expect(find.byTooltip(labels.bookFavorite), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

@@ -128,12 +128,64 @@ fn interrupted_read(
     let Some(page) = parse_webview_required(&error) else {
         return error;
     };
+    // Match the checked URL, selector and timeout from this invocation. A
+    // guest can wrap an error, but it cannot nominate a different document.
+    if ctx.http_cache.browser_request.take() != Some(browser_request(&page)) {
+        return "source.permission".into();
+    }
     // Never copy a correlation ID supplied by a guest. Bind this invocation,
     // including the exact page/filters/episode, to a fresh marker.
     match ctx.http_cache.wait_for_page(command, &page.url) {
         Ok(scope) => crate::webview::webview_read_error(&page, Some(&scope)),
         Err(error) => error,
     }
+}
+
+fn browser_request(page: &HostWebViewRequest) -> String {
+    sha256_hex(webview_required_error(page).as_bytes())
+}
+
+#[test]
+fn rendered_handoff_matches_one_host_import_in_the_current_invocation() {
+    let mut ctx = SourceContext::new(NetworkPolicy::strict(vec!["https://reader.test".into()]));
+    let page = HostWebViewRequest {
+        url: "https://reader.test/read/3".into(),
+        wait_selector: Some("#content".into()),
+        timeout_ms: Some(8000),
+    };
+    let command = SourceRequest::Listings;
+    let marker = webview_required_error(&page);
+    let denied = |context: &mut SourceContext, candidate: String| {
+        assert_eq!(
+            interrupted_read(&command, context, candidate),
+            "source.permission"
+        );
+    };
+    denied(&mut ctx, marker.clone());
+    for changed in [
+        HostWebViewRequest {
+            url: "https://reader.test/read/4".into(),
+            ..page.clone()
+        },
+        HostWebViewRequest {
+            wait_selector: None,
+            ..page.clone()
+        },
+        HostWebViewRequest {
+            timeout_ms: None,
+            ..page.clone()
+        },
+    ] {
+        ctx.http_cache.browser_request = Some(browser_request(&page));
+        denied(&mut ctx, webview_required_error(&changed));
+    }
+    ctx.http_cache.browser_request = Some(browser_request(&page));
+    ctx.http_cache.start_read(&command).expect("next command");
+    denied(&mut ctx, marker.clone());
+    ctx.http_cache.browser_request = Some(browser_request(&page));
+    let reply = interrupted_read(&command, &mut ctx, marker.clone());
+    assert!(crate::webview::webview_read_scope(&reply).is_some());
+    denied(&mut ctx, marker);
 }
 
 pub(crate) fn guest_error(message: &str, policy: &NetworkPolicy) -> String {
@@ -2043,7 +2095,16 @@ fn extended_request(state: &mut CallState<'_>, bytes: &[u8]) -> Result<http::Rep
         requests: &mut state.requests_made,
         read_retries: &mut state.read_retries,
     };
-    execution.dispatch(bytes)
+    let reply = execution.dispatch(bytes);
+    // A reviewed, host-issued session expiry is a separate cookie-only
+    // handoff. It must not require a public document import.
+    if contract.isolated_browser
+        && let Err(error) = &reply
+        && let Some(page) = parse_webview_required(error)
+    {
+        state.ctx.http_cache.browser_request = Some(browser_request(&page));
+    }
+    reply
 }
 
 fn register_host_imports(
@@ -2264,7 +2325,11 @@ fn register_host_imports(
                             return Err("request limit exceeded".into());
                         }
                         state.requests_made += 1;
-                        let fetched = webview.fetch(&req)?;
+                        let fetched = webview.fetch(&req).inspect_err(|error| {
+                            if parse_webview_required(error).as_ref() == Some(&req) {
+                                state.ctx.http_cache.browser_request = Some(browser_request(&req));
+                            }
+                        })?;
                         state.check_alive()?;
                         let fetched = crate::webview::checked_legacy_result(
                             &state.ctx.policy,

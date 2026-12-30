@@ -2018,6 +2018,7 @@ impl Snapshot {
                         };
                         Some(RecoveryChapter {
                             key,
+                            staged: None,
                             text: chapter.body,
                         })
                     })

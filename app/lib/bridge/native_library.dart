@@ -1,4 +1,4 @@
-import 'dart:async' show StreamController;
+import 'dart:async' show StreamController, Timer, unawaited;
 import 'dart:math' show Random, min;
 import 'dart:typed_data';
 
@@ -28,7 +28,8 @@ import 'text_results.dart';
 import 'wire.dart' as wire;
 import 'engine.dart';
 import 'picked_file.dart';
-import 'picked_file_upload.dart' show isPortableBackupName;
+import 'picked_file_upload.dart'
+    show isPortableBackupName, DocumentReadCancelled;
 import '../features/library/domain/notebook.dart';
 import '../features/migration/domain/migration.dart';
 import '../features/statistics/domain/statistics.dart';
@@ -100,6 +101,7 @@ class NativeLibrary
         CustomBackupRepository,
         IllustratedChapterRecovery,
         ImportedBookReader,
+        CancellableBackupRestore,
         RestorableBackupArchive {
   NativeLibrary({this.database, this._saver = const DocumentSaver()})
     : _location = EngineDatabase(database);
@@ -1536,11 +1538,129 @@ class NativeLibrary
 
   @override
   Future<BackupReport?> restore(Future<bool> Function(BackupReport) approve) =>
-      pickLibraryDocument<BackupReport?>(
-        backup: true,
-        local: (path) => restorePath(path, approve),
-        bytes: (name, data) => restoreBytes(name, data, approve),
+      restoreWithProgress(approve, (_) {});
+
+  @override
+  Future<BackupReport?> restoreWithProgress(
+    Future<bool> Function(BackupReport) approve,
+    void Function(RestoreProgress progress) report,
+  ) async {
+    String attempt() => List.generate(
+      16,
+      (_) => _opdsRandom.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    final selection = attempt();
+    var stopped = false;
+    var finished = false;
+    var cancellable = true;
+    String? active;
+    String? database;
+
+    Future<bool> cancel() async {
+      if (finished || stopped || !cancellable) return false;
+      stopped = true;
+      report((percent: null, cancel: null));
+      final id = active;
+      final db = database;
+      if (id == null || db == null) {
+        await cancelBackupSelection(selection);
+        return true;
+      }
+      try {
+        final state = await api.restoreBackupStatus(
+          db: db,
+          operationId: id,
+          cancel: true,
+        );
+        return state < 99;
+      } catch (_) {
+        // Retry the same opaque cancellation through the next status poll.
+        return false;
+      }
+    }
+
+    Future<wire.RestorePreview> run(String path, String? previewId) async {
+      final db = database ??= await _db;
+      if (stopped) throw const DocumentReadCancelled();
+      final id = active = attempt();
+      var polling = false;
+      int? shown;
+      report((percent: null, cancel: cancel));
+      Future<void> poll() async {
+        if (polling || active != id || !cancellable) return;
+        polling = true;
+        try {
+          final n = await api.restoreBackupStatus(
+            db: db,
+            operationId: id,
+            cancel: stopped,
+          );
+          if (active != id || stopped || n <= 0 || n == shown) return;
+          shown = n;
+          cancellable = n < 99;
+          report((percent: n, cancel: cancellable ? cancel : null));
+        } catch (_) {
+          // Progress is optional. Never replay an interrupted write.
+        } finally {
+          polling = false;
+        }
+      }
+
+      final timer = Timer.periodic(
+        const Duration(milliseconds: 350),
+        (_) => unawaited(poll()),
       );
+      try {
+        final result = await api.restoreBackupJob(
+          db: db,
+          path: path,
+          operationId: id,
+          previewId: previewId,
+        );
+        if (previewId == null && stopped) throw const DocumentReadCancelled();
+        return result;
+      } finally {
+        active = null;
+        timer.cancel();
+      }
+    }
+
+    report((percent: null, cancel: cancel));
+    try {
+      return await pickLibraryDocument<BackupReport?>(
+        backup: true,
+        operationId: selection,
+        current: () => !stopped,
+        backupProgress: (n) {
+          if (!stopped) report((percent: n, cancel: cancel));
+        },
+        local: (path) {
+          if (isPortableBackupName(path)) {
+            cancellable = false;
+            report((percent: null, cancel: null));
+            return restorePath(path, approve);
+          }
+          return _restore(
+            () => run(path, null),
+            (id) async => (await run(path, id)).report,
+            (plan) async => !stopped && await approve(plan) && !stopped,
+          );
+        },
+        bytes: (name, data) {
+          cancellable = false;
+          report((percent: null, cancel: null));
+          return restoreBytes(name, data, approve);
+        },
+      );
+    } on DocumentReadCancelled {
+      return null;
+    } catch (error) {
+      if (error.toString() == 'restore.cancelled') return null;
+      rethrow;
+    } finally {
+      finished = true;
+    }
+  }
 
   // A file path or in-memory upload can change while the dialog is open.
   // Never downgrade to unchecked apply when the server lacks this contract.
@@ -1560,6 +1680,7 @@ class NativeLibrary
         'restore.stale' => RestoreIssue.stale,
         'restore.illustratedUnsupported' => RestoreIssue.illustratedUnsupported,
         'restore.limit' || 'transfer.limit' => RestoreIssue.limit,
+        'transfer.storage' || 'profile.storage' => RestoreIssue.storage,
         _ => null,
       };
       if (issue == null) rethrow;

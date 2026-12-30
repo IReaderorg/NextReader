@@ -59,7 +59,7 @@ class MorePage extends StatelessWidget {
                   Space.section,
                 ),
                 children: [
-                  const Center(child: BrandMark(size: 64)),
+                  const Center(child: BrandMark.foreground(size: 78)),
                   const SizedBox(height: Space.lg),
                   SettingsGroup(
                     children: [
@@ -258,12 +258,13 @@ class MorePage extends StatelessWidget {
                           ),
                         ),
                       ),
-                      ActionTile(
-                        icon: Icons.keyboard_rounded,
-                        title: strings.diagnosticsShortcuts,
-                        subtitle: strings.diagnosticsShortcutsHint,
-                        onTap: () => showKeyboardShortcutsDialog(context),
-                      ),
+                      if (showKeyboardHints(context))
+                        ActionTile(
+                          icon: Icons.keyboard_rounded,
+                          title: strings.diagnosticsShortcuts,
+                          subtitle: strings.diagnosticsShortcutsHint,
+                          onTap: () => showKeyboardShortcutsDialog(context),
+                        ),
                       ActionTile(
                         icon: Icons.help_outline_rounded,
                         title: strings.diagnosticsHelp,

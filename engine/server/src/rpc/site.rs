@@ -50,6 +50,7 @@ pub(super) fn complete_session(
         url: request.url.clone(),
         labels,
         sign_in: true,
+        capture: None,
         cancelled: cancelled.clone(),
     })? {
         SiteOutcome::Closed => Err("source.cancelled".into()),
@@ -73,6 +74,24 @@ pub(super) fn is_local(state: &ServerState) -> bool {
             .is_ok_and(|a| a.ip().is_loopback())
 }
 
+// A window can close, expire or lose its grants while it is open. Only a
+// successful, current capture transfers the one-use session to the review UI.
+struct PendingPage<'a> {
+    state: &'a ServerState,
+    ticket: Option<omnira_engine::data::wasm_sources::WasmBookPageSnapshot>,
+}
+impl Drop for PendingPage<'_> {
+    fn drop(&mut self) {
+        if let Some(ticket) = self.ticket.take() {
+            let _ = api::wasm_book_page_close(
+                self.state.db_path(),
+                self.state.sources_dir(),
+                ticket.session_id,
+            );
+        }
+    }
+}
+
 pub(super) fn dispatch(
     state: &ServerState,
     method: &str,
@@ -94,7 +113,7 @@ pub(super) fn dispatch(
         .as_deref()
         .ok_or("source.unsupported")?;
     let lease = state.site_visits.begin(key)?;
-    let labels: SiteLabels = typed(params, "labels")?;
+    let mut labels: SiteLabels = typed(params, "labels")?;
     if !labels.valid() {
         return Err(DENIED.into());
     }
@@ -102,25 +121,42 @@ pub(super) fn dispatch(
     let origin = approved_root(&selection, &string(params, "origin")?)?;
     let recover = bool_of(params, "recoverSession")?;
     let dir = state.sources_dir();
-    let destination = || {
-        let Some(book) = params.get("book") else {
+    let page = super::opt_string(params, "page")?;
+    let saved = params
+        .get("book")
+        .map(|v| v.as_object().ok_or(DENIED))
+        .transpose()?;
+    let chapter = params
+        .get("chapterIndex")
+        .map(|_| super::u32_of(params, "chapterIndex"))
+        .transpose()?;
+    let fetch = super::opt_string(params, "fetchLabel")?;
+    if (recover && (saved.is_some() || page.is_some()))
+        || (chapter.is_some() && (saved.is_none() || page.is_none()))
+        || (saved.is_some() && page.is_some() && chapter.is_none())
+        || (fetch.is_some() && (saved.is_none() || chapter.is_some()))
+        || saved.is_some_and(|book| book.len() != 3)
+    {
+        return Err(DENIED.into());
+    }
+    let destination = || -> Result<String, String> {
+        let saved_page = saved.map(|book| string(book, "bookUrl")).transpose()?;
+        let Some(url) = page.clone().or(saved_page) else {
             return selection.source_site_visit(&dir, &origin, false);
         };
-        let book = book.as_object().ok_or(DENIED)?;
-        if recover || book.len() != 3 {
-            return Err(DENIED.into());
-        }
-        let url = selection.source_book_site_visit(
-            &state.db_path(),
-            &dir,
-            super::u32_of(book, "bookId")?,
-            super::u32_of(book, "revision")?,
-            &string(book, "bookUrl")?,
-        )?;
         let parsed = validate_public_https_url(&url).map_err(|_| DENIED)?;
         if NetworkPolicy::canonical_origin(&parsed).map_err(|_| DENIED)? != origin {
             return Err(DENIED.into());
         }
+        api::wasm_source_public_site(
+            state.db_path(),
+            dir.clone(),
+            selection.clone(),
+            url.clone(),
+            saved.map(|b| super::u32_of(b, "bookId")).transpose()?,
+            saved.map(|b| super::u32_of(b, "revision")).transpose()?,
+            chapter,
+        )?;
         Ok(url)
     };
     let closed = || Value::String("closed".into());
@@ -156,11 +192,36 @@ pub(super) fn dispatch(
     if cancelled() {
         return Ok(closed());
     }
+    let mut capture = PendingPage {
+        state,
+        ticket: None,
+    };
+    if let (Some(fetch), Some(book)) = (fetch, saved) {
+        capture.ticket = api::wasm_book_page_begin_capture(
+            state.db_path(),
+            dir.clone(),
+            selection.clone(),
+            super::u32_of(book, "bookId")?,
+            super::u32_of(book, "revision")?,
+            url.clone(),
+        )?;
+        if capture.ticket.is_some() {
+            labels.confirm = fetch;
+            if !labels.valid() {
+                return Err(DENIED.into());
+            }
+        }
+    }
     let outcome = solver.visit(SiteRequest {
         origin: origin.clone(),
         url: url.clone(),
         labels,
         sign_in: receipt.is_some(),
+        capture: capture.ticket.as_ref().map(|_| ChallengeRequest {
+            url: url.clone(),
+            wait_selector: None,
+            timeout_ms: None,
+        }),
         cancelled: lease.cancelled.clone(),
     })?;
     if cancelled() {
@@ -168,7 +229,7 @@ pub(super) fn dispatch(
     }
     match (outcome, receipt) {
         (SiteOutcome::Closed, _) => Ok(closed()),
-        (SiteOutcome::Continued, None) => {
+        (result @ (SiteOutcome::Continued | SiteOutcome::Captured { .. }), None) => {
             let _guard = lock(&state.source_lock);
             if cancelled() {
                 return Ok(closed());
@@ -181,6 +242,23 @@ pub(super) fn dispatch(
             }
             if cancelled() {
                 return Ok(closed());
+            }
+            if let SiteOutcome::Captured { final_url, html } = result {
+                let ticket = capture.ticket.as_ref().ok_or(DENIED)?;
+                let snapshot = api::wasm_book_page_finish_capture(
+                    state.db_path(),
+                    dir.clone(),
+                    ticket.session_id.clone(),
+                    ticket.page_id.clone(),
+                    final_url,
+                    html,
+                )?;
+                let value = super::encode(snapshot)?;
+                if cancelled() {
+                    return Ok(closed());
+                }
+                capture.ticket = None;
+                return Ok(value);
             }
             Ok(Value::String("continued".into()))
         }

@@ -36,6 +36,7 @@ final class _FakeChallengeWebView implements ChallengeWebView {
   Completer<List<HarvestedCookie>>? pendingCookies;
   String? location;
   int statusChecks = 0;
+  String? lastSelector;
   bool disposed = false;
 
   @override
@@ -53,6 +54,7 @@ final class _FakeChallengeWebView implements ChallengeWebView {
   @override
   Future<ChallengePageStatus> status({String? waitSelector}) async {
     statusChecks++;
+    lastSelector = waitSelector;
     return currentStatus;
   }
 
@@ -104,6 +106,7 @@ final class _HistoryWebView extends _FakeChallengeWebView
 Future<(_FakeChallengeWebView, Future<WebViewChallengeSolution?>)> _signIn(
   WidgetTester tester, {
   WebViewChallengeRequest? prompt,
+  Uri? publicPage,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   final navigator = GlobalKey<NavigatorState>();
@@ -119,38 +122,229 @@ Future<(_FakeChallengeWebView, Future<WebViewChallengeSolution?>)> _signIn(
   // The Spanish catalog loads before MaterialApp mounts its navigator.
   await tester.pumpAndSettle();
   expect(find.text('Previous screen'), findsOneWidget);
-  late _FakeChallengeWebView web;
+  final opened = <({bool render, bool publicCapture})>[];
+  _FakeChallengeWebView? web;
+  Future<ChallengeWebView> open({
+    required String url,
+    required String userAgent,
+    required VoidCallback onPageChanged,
+    required bool render,
+    required bool publicCapture,
+  }) async {
+    opened.add((render: render, publicCapture: publicCapture));
+    return web = _FakeChallengeWebView(
+      url: url,
+      onPageChanged: onPageChanged,
+      currentStatus: ChallengePageStatus(
+        url: url,
+        title: '',
+        ready: true,
+        reason: 'ready',
+      ),
+    );
+  }
+
   final result = navigator.currentState!.push<WebViewChallengeSolution?>(
     MaterialPageRoute(
-      builder: (_) => WebViewChallengePage(
-        request:
-            prompt ??
-            const WebViewChallengeRequest(
-              url: '$_origin/sign-in',
-              sessionOnly: true,
+      builder: (_) => publicPage != null
+          ? WebViewChallengePage.publicPage(
+              url: publicPage,
+              openWebView: open,
+              current: () => true,
+              changes: const Stream<void>.empty(),
+            )
+          : WebViewChallengePage(
+              request:
+                  prompt ??
+                  const WebViewChallengeRequest(
+                    url: '$_origin/sign-in',
+                    sessionOnly: true,
+                  ),
+              userAgent: '',
+              openWebView: open,
             ),
-        userAgent: '',
-        openWebView:
-            ({required url, required userAgent, required onPageChanged}) async {
-              return web = _FakeChallengeWebView(
-                url: url,
-                onPageChanged: onPageChanged,
-                currentStatus: ChallengePageStatus(
-                  url: url,
-                  title: '',
-                  ready: true,
-                  reason: 'ready',
-                ),
-              );
-            },
-      ),
     ),
   );
   await tester.pumpAndSettle();
-  return (web, result);
+  // The adapter translates opener failures into UI state. Assert outside
+  // that boundary so a mismatched mode reports the actual browser request.
+  expect(opened, [
+    (
+      render: publicPage != null || prompt?.sessionOnly == false,
+      publicCapture: publicPage != null || prompt?.renderedRead == true,
+    ),
+  ]);
+  expect(web?.url, publicPage?.toString() ?? prompt?.url ?? '$_origin/sign-in');
+  return (web!, result);
 }
 
 void main() {
+  testWidgets(
+    'an interrupted read needs Fetch on its exact page, without cookies',
+    (tester) async {
+      const id = '0123456789abcdef0123456789abcdef';
+      const target = '$_origin/catalog?q=sample&page=2';
+      final request = const WebViewChallengeRequest(
+        url: target,
+        waitSelector: '.catalog',
+        timeoutMs: 30000,
+        readScope: id,
+      ).forReceipt('read1.$id.$id');
+      final (web, result) = await _signIn(tester, prompt: request);
+      await tester.pump(const Duration(seconds: 2));
+      expect(web.statusChecks, 0);
+      expect(web.captures, 0);
+      final labels = tester.element(find.byType(WebViewChallengePage)).l10n;
+      expect(labels.sourceFetchPage, 'Obtener página');
+      expect(find.text(labels.continueAction), findsNothing);
+      web.location = '$_origin/catalog?q=sample&page=1';
+      web.onPageChanged();
+      await tester.tap(find.text(labels.sourceFetchPage));
+      await tester.pumpAndSettle();
+      expect(web.captures, 0);
+      expect(web.lastSelector, '.catalog');
+      web.location = target;
+      web.onPageChanged();
+      await tester.tap(find.text(labels.sourceFetchPage));
+      await tester.pumpAndSettle();
+      final selected = await result;
+      expect(selected?.html, web.html);
+      expect(selected?.finalUrl, target);
+      expect(selected?.cookies, isEmpty);
+      expect(web.captures, 1);
+      expect(web.cookieReads, 0);
+    },
+  );
+
+  test(
+    'only a matching host receipt selects manual rendered-page delivery',
+    () {
+      const id = '0123456789abcdef0123456789abcdef';
+      const other = '11111111111111111111111111111111';
+      const request = WebViewChallengeRequest(
+        url: '$_origin/chapter/2',
+        readScope: id,
+      );
+      expect(request.renderedRead, isFalse);
+      expect(request.forReceipt('read1.$id.$other').renderedRead, isTrue);
+      for (final bad in [
+        'read1.$other.$id',
+        'read1.$id.',
+        'read1.$id.0123456789abcdef0123456789abcdeg',
+      ]) {
+        expect(() => request.forReceipt(bad), throwsFormatException);
+      }
+    },
+  );
+  testWidgets('public book fetch waits for a press and never reads cookies', (
+    tester,
+  ) async {
+    final target = Uri.parse('$_origin/work/1');
+    final (web, result) = await _signIn(tester, publicPage: target);
+    final labels = tester.element(find.byType(WebViewChallengePage)).l10n;
+    await tester.pump(const Duration(seconds: 3));
+    expect(web.statusChecks, 0);
+    expect(web.captures, 0);
+    expect(find.text(labels.bookWebsite), findsOneWidget);
+    expect(find.text(labels.safeVerifyInstructions), findsNothing);
+    await tester.tap(find.byTooltip(labels.safeVerifyReload));
+    await tester.pumpAndSettle();
+    expect(web.reloadCount, 1);
+    expect(web.statusChecks, 0);
+    web.location = '$_origin/work/2';
+    web.onPageChanged();
+    await tester.tap(find.text(labels.bookWebActions));
+    await tester.pumpAndSettle();
+    expect(web.captures, 0);
+    expect(web.cookieReads, 0);
+    web.location = target.toString();
+    web.onPageChanged();
+    await tester.tap(find.text(labels.bookWebActions));
+    await tester.pumpAndSettle();
+    final selected = await result;
+    expect(selected?.finalUrl, target.toString());
+    expect(selected?.html, web.html);
+    expect(selected?.cookies, isEmpty);
+    expect(web.captures, 1);
+    expect(web.cookieReads, 0);
+  });
+
+  testWidgets(
+    'navigation invalidates a pending public fetch without automatic retries',
+    (tester) async {
+      final target = Uri.parse('$_origin/work/1');
+      final (web, result) = await _signIn(tester, publicPage: target);
+      final labels = tester.element(find.byType(WebViewChallengePage)).l10n;
+      web.capture = Completer<String>();
+      await tester.tap(find.text(labels.bookWebActions));
+      await tester.pump();
+      expect(web.captures, 1);
+      web.location = '$_origin/login';
+      web.onPageChanged();
+      web.capture!.complete(web.html);
+      await tester.pump(const Duration(seconds: 3));
+      expect(web.captures, 1);
+      expect(web.statusChecks, 1);
+      expect(web.cookieReads, 0);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      expect(await result, isNull);
+    },
+  );
+
+  testWidgets('a stale public page expires without reading the document', (
+    tester,
+  ) async {
+    final (web, result) = await _signIn(
+      tester,
+      publicPage: Uri.parse('$_origin/work/1'),
+    );
+    await tester.pump(const Duration(seconds: 181));
+    await tester.pumpAndSettle();
+    expect(await result, isNull);
+    expect(web.captures, 0);
+    expect(web.statusChecks, 0);
+    expect(web.cookieReads, 0);
+    expect(web.disposed, isTrue);
+  });
+
+  testWidgets('Android public capture rejects cookie-bearing replies', (
+    tester,
+  ) async {
+    const channel = MethodChannel('dev.omnira/source_session');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final url = Uri.parse('$_origin/work/1');
+    var withCookies = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'render');
+      final args = call.arguments as Map<Object?, Object?>;
+      expect(args['publicCapture'], isTrue);
+      expect(args['selector'], '.body');
+      expect(args.containsKey('agent'), isFalse);
+      return {
+        'finalUrl': url.toString(),
+        'html': '<p>Public</p>',
+        'cookies': [
+          if (withCookies) {'name': 'synthetic'},
+        ],
+      };
+    });
+    Future<WebViewChallengeSolution?> fetch() => openAndroidSession(
+      url,
+      title: 'Book',
+      confirm: 'Fetch',
+      cancel: 'Close',
+      render: true,
+      publicCapture: true,
+      selector: '.body',
+      visit: '1',
+    );
+    expect((await fetch())?.cookies, isEmpty);
+    withCookies = true;
+    await expectLater(fetch(), throwsFormatException);
+  });
+
   testWidgets('a reviewed API shows both origins and never inspects its DOM', (
     tester,
   ) async {
@@ -258,6 +452,8 @@ void main() {
                   required url,
                   required userAgent,
                   required onPageChanged,
+                  required render,
+                  required publicCapture,
                 }) async => web = _HistoryWebView(
                   url: url,
                   onPageChanged: onPageChanged,
@@ -314,6 +510,8 @@ void main() {
                   required url,
                   required userAgent,
                   required onPageChanged,
+                  required render,
+                  required publicCapture,
                 }) async => web = _FakeChallengeWebView(
                   url: url,
                   onPageChanged: onPageChanged,
@@ -387,6 +585,8 @@ void main() {
                                 required url,
                                 required userAgent,
                                 required onPageChanged,
+                                required render,
+                                required publicCapture,
                               }) async {
                                 return web = _FakeChallengeWebView(
                                   url: url,
@@ -458,6 +658,8 @@ void main() {
                   required url,
                   required userAgent,
                   required onPageChanged,
+                  required render,
+                  required publicCapture,
                 }) async {
                   return web = _FakeChallengeWebView(
                     url: url,
@@ -511,6 +713,8 @@ void main() {
                     required url,
                     required userAgent,
                     required onPageChanged,
+                    required render,
+                    required publicCapture,
                   }) async {
                     return web = _FakeChallengeWebView(
                       url: url,
@@ -872,6 +1076,8 @@ void main() {
                     required url,
                     required userAgent,
                     required onPageChanged,
+                    required render,
+                    required publicCapture,
                   }) async {
                     return web = _FakeChallengeWebView(
                       url: url,
@@ -943,6 +1149,8 @@ void main() {
                   required url,
                   required userAgent,
                   required onPageChanged,
+                  required render,
+                  required publicCapture,
                 }) async {
                   return web = _FakeChallengeWebView(
                     url: url,
@@ -1153,6 +1361,8 @@ void main() {
                                     required url,
                                     required userAgent,
                                     required onPageChanged,
+                                    required render,
+                                    required publicCapture,
                                   }) async {
                                     fake = _FakeChallengeWebView(
                                       url: url,
@@ -1225,6 +1435,8 @@ void main() {
                   required url,
                   required userAgent,
                   required onPageChanged,
+                  required render,
+                  required publicCapture,
                 }) async {
                   fake = _FakeChallengeWebView(
                     url: url,
@@ -1276,6 +1488,8 @@ void main() {
               required url,
               required userAgent,
               required onPageChanged,
+              required render,
+              required publicCapture,
             }) async => throw UnsupportedError('No embedded browser'),
           ),
         ),

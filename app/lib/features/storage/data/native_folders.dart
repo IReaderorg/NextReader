@@ -11,8 +11,8 @@ import 'device_setup.dart';
 
 DeviceSetup createStorage(SharedPreferences preferences) => DeviceSetup(
   preferences,
-  Platform.isAndroid
-      ? NativeFolders.android(temporary: getTemporaryDirectory)
+  Platform.isAndroid || Platform.isIOS
+      ? NativeFolders.mobile(temporary: getTemporaryDirectory)
       : NativeFolders.desktop(pickDirectory: pickBackupDirectory),
 );
 
@@ -20,7 +20,7 @@ final class NativeFolders implements FolderDriver {
   NativeFolders.desktop({required Future<Uri?> Function() pickDirectory})
     : _pick = pickDirectory,
       _temporary = null;
-  NativeFolders.android({required this._temporary}) : _pick = null;
+  NativeFolders.mobile({required this._temporary}) : _pick = null;
   final Future<Uri?> Function()? _pick;
   final Future<Directory> Function()? _temporary;
   static const _channel = MethodChannel('dev.omnira.app/folders');

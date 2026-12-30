@@ -107,6 +107,7 @@ abstract final class DeviceDisplay {
       browserWakeLock?.support ??
       switch (defaultTargetPlatform) {
         TargetPlatform.android ||
+        TargetPlatform.iOS ||
         TargetPlatform.windows => ScreenWakeSupport.available,
         _ => ScreenWakeSupport.unsupported,
       };

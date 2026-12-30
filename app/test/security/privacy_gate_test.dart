@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/app.dart';
+import 'package:omnira/design/chapter_body.dart' show ReadingScope;
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/preview.dart';
 import 'package:omnira/features/library/domain/library.dart';
@@ -56,6 +57,36 @@ SecurityController _controller(
 );
 
 void main() {
+  testWidgets('locking hides the active incognito banner until unlock', (
+    tester,
+  ) async {
+    final store = TestVault();
+    final setup = AppLock(store, TestVerifier());
+    await setup.open();
+    await setup.setSecret(SecretKind.pin, '7489');
+    final controller = _controller(store, []);
+    addTearDown(controller.dispose);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(Omnira(library: _Library(), security: controller));
+    await tester.pumpAndSettle();
+    final prefs = ReadingScope.maybeOf(
+      tester.element(find.byType(PrivacyGate)),
+    )!;
+    final banner = find.byKey(const Key('incognito-banner'));
+    await prefs.update(incognito: true);
+    await tester.pumpAndSettle();
+    expect(banner, findsNothing);
+    await tester.enterText(find.byType(TextField), '7489');
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+    expect(banner, findsOneWidget);
+    controller.lockNow();
+    await tester.pumpAndSettle();
+    expect(find.text('Unlock'), findsOneWidget);
+    expect(banner, findsNothing);
+    expect(prefs.incognito, isTrue);
+  });
+
   testWidgets(
     'locked cold start keeps the shelf sealed at 320dp with large text and keyboard',
     (tester) async {

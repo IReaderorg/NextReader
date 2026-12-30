@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 enum ServerKind { coqui, gradio, piper, openai }
@@ -83,13 +84,52 @@ abstract interface class AgedAudioInventory {
   Future<void> clearOlderClips(int days, String revision);
 }
 
+/// A clip already being synthesized may finish. Before requesting the next
+/// clip, wait for resume or release the job immediately on cancellation.
+final class SpeechDownloadControl {
+  Completer<void>? _waiting;
+  bool _cancelled = false;
+
+  bool get paused => _waiting != null;
+  bool get cancelled => _cancelled;
+
+  bool pause() {
+    if (paused || _cancelled) return false;
+    _waiting = Completer<void>();
+    return true;
+  }
+
+  bool resume() {
+    if (!paused || _cancelled) return false;
+    _waiting!.complete();
+    _waiting = null;
+    return true;
+  }
+
+  void cancel() {
+    _cancelled = true;
+    _waiting?.complete();
+    _waiting = null;
+  }
+
+  Future<void> checkpoint() async {
+    while (paused) {
+      await _waiting!.future;
+    }
+    if (_cancelled) {
+      throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
+    }
+  }
+}
+
 abstract interface class SpeechCache {
   Future<int> size({bool clear = false});
   Future<void> download(
     SpeechServer server,
     String text,
-    void Function(int completed, int total) progress,
-  );
+    void Function(int completed, int total) progress, {
+    SpeechDownloadControl? control,
+  });
   void cancel();
 }
 
@@ -136,6 +176,7 @@ abstract interface class ReviewedSpeechCache
     String text,
     void Function(int completed, int total) progress, {
     String? approval,
+    SpeechDownloadControl? control,
   });
 }
 

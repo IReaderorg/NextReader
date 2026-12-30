@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -14,6 +15,9 @@ import dev.omnira.app.R
 import java.util.Collections
 
 internal object OperationNotificationSpec {
+    const val COMMAND = "dev.omnira.app.operation.CONTROL"
+    const val WORKER_COMMAND = "dev.omnira.app.operation.WORKER"
+    const val SCHEME = "omnira-operation"
     const val CHANNEL_ID = "omnira_operations"
     const val BASE_ID = 4200
     const val SLOT_COUNT = 16
@@ -34,6 +38,47 @@ internal object OperationNotificationSpec {
     )
 
     data class ProgressRange(val max: Int, val current: Int, val indeterminate: Boolean)
+
+    data class Tap(val id: String, val token: String, val command: String)
+
+    fun receiver(id: String): String = when (id) {
+        "background_backup", "background_library" -> WORKER_COMMAND
+        else -> COMMAND
+    }
+
+    fun tap(intent: Intent): Tap? {
+        val data = intent.data ?: return null
+        if (data.scheme != SCHEME || data.fragment != null) return null
+        return tap(
+            intent.action, data.schemeSpecificPart, intent.getStringExtra("id"),
+            intent.getStringExtra("controlId"), intent.getStringExtra("action"),
+        )
+    }
+
+    // Immutable notification identity is split across the receiver, URI and
+    // extras. The current job still checks its own token and allowed phase.
+    fun tap(action: String?, target: String?, id: String?, token: String?, command: String?): Tap? {
+        if (id == null || id != sanitizeText(id, 64) || receiver(id) != action ||
+            token.isNullOrBlank() || token.length > 64 ||
+            command == null || (command != "pause" && command != "resume" && command != "cancel") ||
+            target != "$token-$command"
+        ) return null
+        return Tap(id, token, command)
+    }
+
+    fun buttons(status: String, token: String?, labels: Map<*, *>?): Map<String, String> {
+        if (token.isNullOrBlank() || token.length > 64 || labels == null) return emptyMap()
+        val toggle = when (status) {
+            "running" -> "pause"
+            "paused" -> "resume"
+            else -> return emptyMap()
+        }
+        return buildMap {
+            for (key in listOf(toggle, "cancel")) {
+                sanitizeText(labels[key] as? String, 80)?.let { put(key, it) }
+            }
+        }
+    }
 
     fun notificationId(id: String): Int {
         KNOWN_SLOTS[id]?.let { return BASE_ID + it }
@@ -94,6 +139,8 @@ internal class OperationNotifications(private val context: Context) {
         total: Int,
         indeterminate: Boolean,
         notifyOnFinish: Boolean,
+        controlId: String? = null,
+        actions: Map<*, *>? = null,
     ): Boolean {
         val safeId = OperationNotificationSpec.sanitizeText(id, 64) ?: return false
         val notifId = OperationNotificationSpec.notificationId(safeId)
@@ -143,6 +190,19 @@ internal class OperationNotifications(private val context: Context) {
             if (safeDetail != null) {
                 builder.setContentText(safeDetail)
             }
+            val buttons = OperationNotificationSpec.buttons(status, controlId, actions)
+            for ((command, label) in buttons) {
+                // Android ignores extras when it compares PendingIntents. The
+                // data URI is opaque and changes with each task and phase.
+                val action = Intent(OperationNotificationSpec.receiver(safeId))
+                    .setPackage(context.packageName)
+                    .setData(Uri.fromParts(OperationNotificationSpec.SCHEME, "$controlId-$command", null))
+                    .putExtra("id", safeId)
+                    .putExtra("controlId", controlId)
+                    .putExtra("action", command)
+                val tap = PendingIntent.getBroadcast(context, notifId, action, PendingIntent.FLAG_IMMUTABLE)
+                builder.addAction(R.drawable.omnira, label, tap)
+            }
             when (status) {
                 "running" -> {
                     val range = OperationNotificationSpec.normalizeProgress(
@@ -169,7 +229,12 @@ internal class OperationNotifications(private val context: Context) {
                         .setOngoing(false)
                         .setAutoCancel(false)
                         .setProgress(range.max, range.current, range.indeterminate)
-                    ongoingIds.remove(notifId)
+                    // This paused action has no owner once its Flutter engine
+                    // detaches. Dismiss stale controls with running alerts.
+                    if (buttons.isEmpty()) ongoingIds.remove(notifId) else {
+                        ongoingIds.add(notifId)
+                        builder.setTimeoutAfter(300_000L)
+                    }
                 }
                 else -> {
                     builder

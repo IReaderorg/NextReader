@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
@@ -18,6 +19,7 @@ class SourceSiteButton extends StatefulWidget {
     super.key,
     required this.registry,
     required this.source,
+    this.page,
     this.recoverSession = false,
     this.showLabel = false,
     this.retry,
@@ -25,9 +27,15 @@ class SourceSiteButton extends StatefulWidget {
 
   final SourceRegistry registry;
   final Source source;
+  final Uri? page;
   final bool recoverSession;
   final bool showLabel;
   final VoidCallback? retry;
+
+  /// Projected guest identities have no public website. The engine rechecks
+  /// the destination and the installation when opening an actual page.
+  static bool hasPublicLocation(Uri page) =>
+      !page.path.startsWith('/.omnira/illustrated/v1/');
 
   @override
   State<SourceSiteButton> createState() => _SourceSiteButtonState();
@@ -35,6 +43,7 @@ class SourceSiteButton extends StatefulWidget {
 
 class _SourceSiteButtonState extends State<SourceSiteButton> {
   StreamController<void>? _active;
+  bool Function()? _ownsContext;
 
   InstalledSource? get _selection {
     final entry = widget.registry.find(widget.source.id);
@@ -48,7 +57,14 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
   void _invalidate() {
     final pending = _active;
     _active = null;
+    _ownsContext = null;
     if (pending != null && !pending.isClosed) pending.add(null);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_ownsContext?.call() == false) _invalidate();
   }
 
   @override
@@ -56,6 +72,8 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.source, oldWidget.source) ||
         !identical(widget.registry, oldWidget.registry) ||
+        widget.page != oldWidget.page ||
+        widget.retry != oldWidget.retry ||
         widget.recoverSession != oldWidget.recoverSession) {
       _invalidate();
     }
@@ -69,12 +87,14 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
 
   Future<void> _open() async {
     final entry = _selection;
-    final origin = entry?.source.website;
+    final page = widget.page;
+    final origin = page ?? entry?.source.website;
     final route = ModalRoute.of(context);
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
     if (entry == null ||
         origin == null ||
+        !SourceSiteButton.hasPublicLocation(origin) ||
         route?.isCurrent != true ||
         _active != null ||
         security?.sealed == true ||
@@ -82,38 +102,68 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
       return;
     }
     final session = security?.coverSession;
+    final retry = widget.retry;
     final registry = widget.registry;
     final backend = registry.repository;
     final labels = sourceSiteLabels(context);
     final s = context.l10n;
     final signal = StreamController<void>.broadcast(sync: true);
     setState(() => _active = signal);
+    // Native sign-in can present its own route inside visitSite. Desktop
+    // visits run in a separate window, so covering this route retires them.
+    var presenting = !kIsWeb && widget.recoverSession;
+    _ownsContext = () =>
+        identical(ModalRoute.of(context), route) &&
+        (presenting || route?.isCurrent == true) &&
+        identical(SecurityScope.maybeOf(context), security) &&
+        identical(ReadingScope.maybeOf(context), reading);
+    var cancelled = false;
     bool current() =>
         mounted &&
+        !cancelled &&
         identical(_active, signal) &&
         route?.isActive == true &&
+        (presenting || route?.isCurrent == true) &&
         identical(_selection, entry) &&
         security?.sealed != true &&
         security?.coverSession == session &&
         reading?.incognito != true;
     void changed() {
-      if (!current() && !signal.isClosed) signal.add(null);
+      if (!current() && !cancelled && !signal.isClosed) {
+        cancelled = true;
+        signal.add(null);
+      }
     }
 
     final changes = registry.changes.listen((_) => changed());
     security?.addListener(changed);
     reading?.addListener(changed);
     try {
-      final visit = backend is SourceSiteAccess
-          ? await (backend as SourceSiteAccess).visitSite(
-              entry.source,
-              recoverSession: widget.recoverSession,
-              labels: labels,
-              current: current,
-              changes: signal.stream,
-            )
-          : SiteVisit.nativeBrowser;
+      final SiteVisit visit;
+      if (page != null) {
+        if (backend is! SourcePageSiteAccess || widget.recoverSession) {
+          throw const SourceFailure(SourceIssue.nativeVerification);
+        }
+        visit = await (backend as SourcePageSiteAccess).visitPage(
+          entry.source,
+          page,
+          labels: labels,
+          current: current,
+          changes: signal.stream,
+        );
+      } else {
+        visit = backend is SourceSiteAccess
+            ? await (backend as SourceSiteAccess).visitSite(
+                entry.source,
+                recoverSession: widget.recoverSession,
+                labels: labels,
+                current: current,
+                changes: signal.stream,
+              )
+            : SiteVisit.nativeBrowser;
+      }
       if (!mounted || !current() || route?.isCurrent != true) return;
+      presenting = visit == SiteVisit.nativeBrowser;
       final accepted = visit == SiteVisit.nativeBrowser
           ? await Navigator.of(context).push<bool>(
               MaterialPageRoute(
@@ -127,7 +177,7 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
             )
           : visit == SiteVisit.completed;
       if (accepted == true && current() && route?.isCurrent == true) {
-        widget.retry?.call();
+        retry?.call();
       }
     } catch (error) {
       if (!mounted || !current() || route?.isCurrent != true) return;
@@ -146,6 +196,7 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
       unawaited(changes.cancel());
       unawaited(signal.close());
       if (mounted && identical(_active, signal)) {
+        _ownsContext = null;
         setState(() => _active = null);
       }
     }
@@ -153,12 +204,16 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
 
   @override
   Widget build(BuildContext context) {
+    final location = widget.page ?? widget.source.website;
     if (_selection == null ||
-        widget.source.website == null ||
+        location == null ||
+        !SourceSiteButton.hasPublicLocation(location) ||
         ReadingScope.maybeOf(context)?.incognito == true) {
       return const SizedBox.shrink();
     }
-    final label = context.l10n.sourceOpenSite;
+    final label = widget.page == null
+        ? context.l10n.sourceOpenSite
+        : context.l10n.bookWebsite;
     final icon = _active == null
         ? const Icon(Icons.public_rounded)
         : const SizedBox.square(

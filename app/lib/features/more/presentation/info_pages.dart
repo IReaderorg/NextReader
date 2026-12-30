@@ -15,19 +15,50 @@ import '../app_updates.dart';
 
 part 'app_update_tile.dart';
 part 'app_update_notice.dart';
+part 'app_update_review.dart';
 
 /// Full IReader-style About screen with version details, Changelog, Help/FAQ,
 /// and Open-Source Licenses.
-class AboutPage extends StatelessWidget {
-  const AboutPage({super.key, this.updates = appUpdates});
+class AboutPage extends StatefulWidget {
+  const AboutPage({
+    super.key,
+    this.updates = appUpdates,
+    this.installer = appInstaller,
+  });
 
   final AppUpdates updates;
+  final AppInstaller installer;
 
   static const appVersion = String.fromEnvironment(
     'APP_VERSION',
     defaultValue: '1.0.0',
   );
+  @override
+  State<AboutPage> createState() => _AboutPageState();
+}
+
+class _AboutPageState extends State<AboutPage> {
   static const _buildTime = String.fromEnvironment('BUILD_TIME');
+  String appVersion = AboutPage.appVersion;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readVersion());
+  }
+
+  Future<void> _readVersion() async {
+    try {
+      final version = await widget.installer.installedVersion(
+        AboutPage.appVersion,
+      );
+      if (mounted && version != appVersion) {
+        setState(() => appVersion = version);
+      }
+    } on ReleaseIssue {
+      // Keep build information available. A check still requires a known version.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -130,7 +161,7 @@ class AboutPage extends StatelessWidget {
                 const SizedBox(height: Space.lg),
                 SettingsGroup(
                   children: [
-                    _AppUpdateTile(updates),
+                    _AppUpdateTile(widget.updates, widget.installer),
                     ActionTile(
                       icon: Icons.system_update_alt_rounded,
                       title: s.aboutReleases,

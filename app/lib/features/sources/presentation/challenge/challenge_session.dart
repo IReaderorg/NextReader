@@ -121,9 +121,17 @@ Future<Map<Object?, Object?>?> _openAndroid(
   String? reload,
   String? apiOrigin,
   bool render = false,
+  bool publicCapture = false,
   String? selector,
   String? userAgent,
 }) async {
+  if (publicCapture &&
+      (!render ||
+          visitOnly ||
+          userAgent != null ||
+          (selector?.length ?? 0) > 512)) {
+    throw const FormatException();
+  }
   if (apiOrigin != null &&
       (render ||
           visitOnly ||
@@ -146,6 +154,7 @@ Future<Map<Object?, Object?>?> _openAndroid(
         'back': ?back,
         'reload': ?reload,
         'apiOrigin': ?apiOrigin,
+        if (publicCapture) 'publicCapture': true,
         if (render && selector != null) 'selector': selector,
         if (render && userAgent != null) 'agent': userAgent,
       },
@@ -196,6 +205,7 @@ Future<WebViewChallengeSolution?> openAndroidSession(
   String? reload,
   String? apiOrigin,
   bool render = false,
+  bool publicCapture = false,
   String? selector,
   String? userAgent,
 }) async {
@@ -203,6 +213,7 @@ Future<WebViewChallengeSolution?> openAndroidSession(
     approved,
     visitOnly: false,
     render: render,
+    publicCapture: publicCapture,
     selector: selector,
     userAgent: userAgent,
     title: title,
@@ -218,7 +229,8 @@ Future<WebViewChallengeSolution?> openAndroidSession(
   final rows = result['cookies'];
   if (result.length != (render ? 3 : 2) ||
       url is! String ||
-      rows is! List<Object?>) {
+      rows is! List<Object?> ||
+      (publicCapture && rows.isNotEmpty)) {
     throw const FormatException();
   }
   final cookies = rows

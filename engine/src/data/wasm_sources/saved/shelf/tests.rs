@@ -85,7 +85,7 @@ fn playback_uses_its_existing_key_and_forgets_only_the_deleted_checkpoint() {
         let key = "c".repeat(64);
         conn.execute("INSERT INTO media_positions VALUES(?1,1,8000,2000)", [&key])
             .expect("playback position");
-        playback(conn, "example.other", WORK, &key, None, None).expect("provider mismatch");
+        playback(conn, "example.other", WORK, (&key, &key), None, None).expect("provider mismatch");
         assert!(
             page(db, "series", "", None, 1)
                 .expect("show")
@@ -96,7 +96,7 @@ fn playback_uses_its_existing_key_and_forgets_only_the_deleted_checkpoint() {
             conn,
             SOURCE,
             WORK,
-            &key,
+            (&key, &key),
             Some("Episode 1"),
             Some("Episode 2"),
         )
@@ -120,7 +120,7 @@ fn playback_uses_its_existing_key_and_forgets_only_the_deleted_checkpoint() {
             conn,
             SOURCE,
             WORK,
-            &key,
+            (&key, &key),
             Some("https://invalid.example/stream"),
             None,
         )
@@ -163,7 +163,8 @@ fn media_history_is_recent_unique_and_clearing_visits_keeps_both_positions() {
         conn.execute("UPDATE saved_media_activity SET updated_ms=1", [])
             .expect("set the earlier visit time");
         for _ in 0..2 {
-            playback(conn, SOURCE, WORK, &key, Some("Feature"), None).expect("record playback");
+            playback(conn, SOURCE, WORK, (&key, &key), Some("Feature"), None)
+                .expect("record playback");
         }
         drop(library);
         evict_path(db);

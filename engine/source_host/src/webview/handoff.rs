@@ -160,13 +160,16 @@ pub fn checked_result(
 ) -> Result<WebViewResult, String> {
     checked_request(request)?;
     let target = destination(&result.response.final_url)?;
-    if destination(&request.url)? != target || result.response.status != 200 {
+    if destination(&request.url)? != target {
         return Err(DENIED.into());
     }
     if result.response.body.len() > max_bytes.min(crate::cache::MAX_CACHED_ENTRY_BYTES)
         || result.response.headers.len() > 96
     {
         return Err(LIMIT.into());
+    }
+    if !crate::cache::full_page_response(&result.response) {
+        return Err(DENIED.into());
     }
     scoped_cookies(&target, &mut result.cookies)?;
     let response = &mut result.response;
@@ -264,6 +267,12 @@ mod integration {
         let page =
             checked_legacy_result(&policy, &request, result.clone(), 256).expect("one origin");
         assert!(!crate::cache::is_cacheable_response(&page.response));
+        let mut partial = result.clone();
+        partial
+            .response
+            .headers
+            .insert("content-range".into(), "bytes 0-17/80".into());
+        assert!(checked_legacy_result(&policy, &request, partial, 256).is_err());
         for other in [
             "https://publisher.test:8443",
             "https://covers.publisher.test",

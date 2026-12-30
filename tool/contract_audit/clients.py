@@ -36,8 +36,12 @@ _PROFILE = {"plugin_catalog": "plugin_catalog_for_profile",
 
 def _private(name):
     return name.startswith(("kv_", "device_vault_")) or name in {
-        "import_named_file", "video_cast", "video_destination_control", "video_destination_revoke", "video_external",
+        "import_named_file", "restore_backup_job", "video_cast", "video_destination_control", "video_destination_revoke", "video_external",
         "peer_addresses", "peer_discover", "peer_start", "peer_status", "peer_receive", "peer_finish",
+        "app_update_download", "app_update_install", "app_update_discard",
+        # The desktop server opens its own WebView and captures on a local
+        # toolbar gesture. HTTP clients may not submit HTML or grant a visit.
+        "wasm_source_public_site", "wasm_book_page_begin_capture", "wasm_book_page_finish_capture",
         "speech_discover_authenticated",
         "personal_sync_web_dav_url", "personal_sync_web_dav",
         "webdav_source", "webdav_target", "webdav_upload", "webdav_preview", "webdav_finish",
@@ -128,7 +132,9 @@ def _documents(upload, block):
             or "document.execute(state,params,|limit|stage(reader,limit,Some(length)))" not in framed
             or "letbound=length.unwrap_or(limit);ifbound>limit{returnErr(LIMIT.into());}" not in stage
             or "letmutfile=tempfile::tempfile().map_err(|_|STORAGE)?;" not in stage
-            or "letbytes=io::copy(&mutsource,&mutfile)" not in stage
+            or "letmutbytes=0u64;letmutchunk=vec![0;64*1024];loop{letread=source.read(&mutchunk)" not in stage
+            or "ifread==0{break;}bytes+=readasu64;ifletSome(length)=length{restore::job::upload(bytes,length)?;}"
+               "file.write_all(&chunk[..read]).map_err(|_|STORAGE)?;}" not in stage
             or "source.take(bound+1)" not in stage or "ifbytes>limit{returnErr(LIMIT.into());}" not in stage
             or "iflength.is_some_and(|expected|bytes!=expected){returnErr(INVALID.into());}" not in stage
             or "file.rewind().map_err(|_|STORAGE)?;Ok(file)" not in stage or "matchself{" not in execute):
@@ -425,6 +431,21 @@ def routes(files, findings, api=None):
             keys = set(_KEY.findall(body)) | {k for helper, k in closures if helper+"()" in body}
             if expected - keys:
                 findings.issue("dispatchKeys", RPC, f"Check how {name} reads its named application arguments.")
+    # A browser can only stream a backup. It must never invoke the native
+    # path-taking operation or apply a file without the original preview.
+    if {"restore_backup_preview", "restore_backup_checked"} <= implemented:
+        framed = _call(_function(upload, "dispatch_document"))
+        job = _call(_function(native, "restore_backup_job"))
+        if ('"operationId"=>!matches!(&document,Document::Restore(RestoreMode::Preview|RestoreMode::Checked(_)))' in framed
+                and 'letrun=||document.execute(state,params,|limit|stage(reader,limit,Some(length)));'
+                    'ifletSome(id)=params.get("operationId"){if!restore::legacy_path(name(params,"backup.nrb")?)'
+                    '{returnErr(INVALID.into());}restore::job::run(&state.db_path(),id.as_str().ok_or(INVALID)?,run)}'
+                    'else{run()}' in framed
+                and 'restore::job::run(&db,&operation_id,||{ifletSome(id)=preview_id{' in job
+                and 'restore::validate_preview_id(&id)?;' in job
+                and 'PreparedRestore::path(path)?.confirm(&db,&id)?.apply()?' in job
+                and 'PreparedRestore::path(path)?.preview(&db)' in job):
+            implemented.add("restore_backup_job")
     for name in sorted(private):
         if _private(name):
             findings.issue("privateRoute", RPC, f"Keep {name} behind the platform credential or preference owner.")
@@ -582,7 +603,10 @@ def coverage(files, api, models, findings):
         if adapter:
             web.add(name)
             bindings.compare(name, signature, adapter, findings)
-            if route not in server:
+            if name == "restore_backup_job":
+                if not bindings.RESTORE_UPLOADS <= server or name not in implemented:
+                    findings.issue("missingDispatch", RPC, "Require reviewed preview and checked upload paths for restore_backup_job.")
+            elif route not in server:
                 findings.issue("missingRoute", RPC, f"Review the HTTP adapter and explicit dispatch for {name}.")
         if route in server and name not in implemented:
             findings.issue("missingDispatch", RPC, f"Connect the registered {name} operation to the engine.")
@@ -601,7 +625,8 @@ def coverage(files, api, models, findings):
     evidence = {
         "rust": methods,
         "nativeOnly": {m for m in methods if _private(m)},
-        "http": {n for n in implemented & methods if bindings.ROUTE_ALIASES.get(n, n) in server},
+        "http": {n for n in implemented & methods if bindings.ROUTE_ALIASES.get(n, n) in server
+                 or n == "restore_backup_job" and bindings.RESTORE_UPLOADS <= server},
         "webAdapters": web,
         "flutter": _flutter(files, names, adapters, findings),
         "cli": _cli(files, api, terminal, findings),

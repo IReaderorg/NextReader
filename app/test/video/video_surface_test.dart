@@ -31,6 +31,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 PlaybackEdition _option(
   String id,
   String label, {
+  List<String> subtitles = const ['es'],
   bool deferred = false,
   String host = 'media.example.test',
   String? server,
@@ -56,7 +57,7 @@ PlaybackEdition _option(
   expiresAt: expiresAt,
   castAllowed: false,
   downloadAllowed: false,
-  subtitles: const ['es'],
+  subtitles: subtitles,
   subtitleDownloads: const {},
 );
 
@@ -280,6 +281,66 @@ class _FilmServers extends _CatalogMedia {
   }
 }
 
+class _NestedRetry extends _FilmServers {
+  _NestedRetry()
+    : super([
+        _option('menu', 'Studio', deferred: true),
+        _option('original', 'Original'),
+      ]);
+
+  int menus = 0;
+
+  @override
+  Stream<List<PlaybackEdition>> videoOptions(
+    Source source,
+    Uri book,
+    PlaybackEdition server, {
+    required Future<bool> Function(String, List<String>) approve,
+  }) async* {
+    if (!await approve(source.id, ['https://media.example.test'])) return;
+    requestedServers.add(server.id);
+    if (server.id == 'menu') {
+      if (++menus == 2) {
+        throw const PlaybackFailure(PlaybackIssue.permission, null);
+      }
+      yield [_option('child', 'Mirror', deferred: true)];
+      if (menus == 1) {
+        throw const PlaybackFailure(PlaybackIssue.unavailable, null);
+      }
+      return;
+    }
+    yield [_option('resolved', 'Mirror HD')];
+  }
+}
+
+class _CaptionBackups extends _FilmServers {
+  _CaptionBackups()
+    : super([
+        _option('first', 'First', subtitles: ['en', 'es']),
+        _option(
+          'other',
+          'Other',
+          host: 'backup.example.test',
+          subtitles: ['ES', 'en'],
+        ),
+      ]);
+
+  @override
+  Future<PlaybackLease> playVideo(
+    Source source,
+    Uri book,
+    PlaybackEdition choice, {
+    required bool consent,
+  }) async {
+    expect(consent, isTrue);
+    attemptedIds.add(choice.id);
+    if (choice.id == 'first') {
+      throw const PlaybackFailure(PlaybackIssue.expired, null);
+    }
+    return PlaybackLease('synthetic-lease', () async {});
+  }
+}
+
 class _LongSeries extends _FilmServers {
   _LongSeries() : super(const []);
 
@@ -398,8 +459,10 @@ class _RecoveryMedia extends _CatalogMedia {
 
 Future<SourceRegistry> _mountCatalog(
   WidgetTester tester,
-  _CatalogMedia media,
-) async {
+  _Media media, {
+  bool inline = false,
+  Future<int?> Function(List<String>)? historyEpisode,
+}) async {
   final lifecycle = tester.binding.handleAppLifecycleStateChanged;
   lifecycle(AppLifecycleState.resumed);
   addTearDown(() => lifecycle(AppLifecycleState.resumed));
@@ -410,6 +473,8 @@ Future<SourceRegistry> _mountCatalog(
       child: MaterialApp(
         home: Scaffold(
           body: SourceVideoAction.forSource(
+            inline: inline,
+            historyEpisode: historyEpisode,
             match: (
               source: media.source,
               book: (
@@ -458,6 +523,71 @@ class _Guide extends _Media {
 }
 
 void main() {
+  testWidgets('inline episodes stay on Details and require a catalog tap', (
+    tester,
+  ) async {
+    final media = _CatalogMedia();
+    await _mountCatalog(tester, media, inline: true);
+    final details = tester.element(find.byType(SourceVideoAction));
+    final route = ModalRoute.of(details);
+    expect(media.catalogs, 0);
+    await tester.tap(find.text(details.l10n.videoLoadEpisodes));
+    await tester.pumpAndSettle();
+    expect(route!.isCurrent, isTrue);
+    expect(find.byType(Scaffold), findsOneWidget);
+    expect(find.text('First'), findsOneWidget);
+    expect(find.text('Second'), findsOneWidget);
+    expect(media.catalogs, 1);
+    expect(media.lookups, 0);
+    await tester.tap(find.text('Studio').first);
+    await tester.pumpAndSettle();
+    expect(media.requestedServers, ['one-a']);
+    expect(find.text('SD'), findsOneWidget);
+    expect(find.text('Other'), findsOneWidget);
+    expect(route.isCurrent, isTrue);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('inline local choices show immediately, before any playback', (
+    tester,
+  ) async {
+    final media = _Media();
+    await _mountCatalog(tester, media, inline: true);
+    expect(find.text('Studio'), findsOneWidget);
+    expect(media.lookups, 0);
+    expect(media.attempts, isEmpty);
+    expect(find.byType(Scaffold), findsOneWidget);
+  });
+
+  testWidgets(
+    'Details gives repeated and unnamed caption slots distinct labels',
+    (tester) async {
+      final media = _FilmServers([
+        _option('film', 'Cinema', subtitles: ['es', '', 'es']),
+      ]);
+      await _mountCatalog(tester, media, inline: true);
+      final s = tester.element(find.byType(SourceVideoAction)).l10n;
+      await tester.tap(find.text(s.videoLoadEpisodes));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(s.videoCaptions));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(s.offlineTrackLabel(s.formatNumber(1), 'es')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(s.offlineCaptionTrack(s.formatNumber(2))),
+        findsOneWidget,
+      );
+      final third = s.offlineTrackLabel(s.formatNumber(3), 'es');
+      await tester.tap(find.text(third));
+      await tester.pumpAndSettle();
+      expect(find.text(s.videoSubtitleList(third)), findsOneWidget);
+      expect(media.attempts, isEmpty);
+      expect(media.requestedServers, isEmpty);
+    },
+  );
+
   testWidgets(
     'one tap tries different servers before more copies and stops on denial',
     (tester) async {
@@ -493,6 +623,69 @@ void main() {
       expect(media.requestedServers, isEmpty);
     },
   );
+
+  testWidgets(
+    'an expired first server preserves caption Off and a later choice on reopen',
+    (tester) async {
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final path = Completer<String?>();
+      messenger.setMockMethodCallHandler(channel, (_) => path.future);
+      addTearDown(() {
+        path.complete(null);
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      final media = _CaptionBackups();
+      await _mountCatalog(tester, media, inline: true);
+      final s = tester.element(find.byType(SourceVideoAction)).l10n;
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text(s.videoLoadEpisodes));
+      for (final (name, index) in [(s.off, -1), ('es', 0)]) {
+        await tap(find.byTooltip(s.videoCaptions).first);
+        await tap(find.text(name).last);
+        final start = find.text(s.videoPlayWithBackups);
+        await tester.ensureVisible(start);
+        await tester.tap(start);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        final player = find.byType(VideoPlayerPage);
+        final page = tester.widget<VideoPlayerPage>(player);
+        expect(page.edition?.id, 'other');
+        expect(page.initialTrack, index);
+        Navigator.of(tester.element(player)).pop();
+        await tester.pumpAndSettle();
+      }
+      expect(media.attemptedIds, ['first', 'other', 'first', 'other']);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  test('caption slots are local to their edition and ambiguous replacements stay off', () {
+    int? remap(List<String> from, List<String> to) {
+      final edition = _option('other', 'Other', subtitles: to);
+      return VideoPlayerPage.source(
+        initialTrack: 0,
+        initialTrackLabels: from,
+        title: 'Film',
+        edition: edition,
+        editions: [edition],
+        lease: PlaybackLease('synthetic-lease', () async {}),
+        switchEdition: null,
+        previewEdition: null,
+      ).initialTrack;
+    }
+
+    expect(remap(['en_US', 'es'], ['fr', 'EN-us']), 1);
+    expect(remap(['es'], ['es-MX', 'es-ES']), -1);
+    expect(remap(['es'], ['ES', 'es']), -1);
+    expect(remap(['es', 'ES'], ['es']), -1);
+    expect(remap(['es'], []), -1);
+  });
 
   testWidgets('one usable choice keeps single-tap playback', (tester) async {
     final media = _FilmServers([
@@ -669,6 +862,32 @@ void main() {
     expect(media.planned, isEmpty);
   });
 
+  testWidgets('History locates the exact episode only after catalog approval', (
+    tester,
+  ) async {
+    final media = _LongSeries();
+    var matches = 0;
+    await _mountCatalog(
+      tester,
+      media,
+      historyEpisode: (keys) async {
+        matches++;
+        expect(keys, hasLength(600));
+        return keys.indexOf('chapter-570');
+      },
+    );
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    expect(matches, 0);
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    expect(matches, 1);
+    expect(find.widgetWithText(ExpansionTile, 'Chapter 570'), findsOneWidget);
+    expect(find.text('Provider 570-1'), findsOneWidget);
+    expect(media.planned, isEmpty);
+    expect(media.attemptedIds, isEmpty);
+    expect(find.byType(VideoPlayerPage), findsNothing);
+  });
+
   testWidgets('offscreen episodes never join a filtered server review', (
     tester,
   ) async {
@@ -789,6 +1008,37 @@ void main() {
     expect(find.text('Direct SD'), findsOneWidget);
     expect(find.text('North'), findsOneWidget);
     expect(find.text('Original'), findsOneWidget);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('denying a partial parent retry retires only its child choices', (
+    tester,
+  ) async {
+    final media = _NestedRetry();
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    Future<void> choose(String label) async {
+      final row = find.text(label);
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+    }
+
+    await choose(s.videoServers);
+    await choose('Studio');
+    await choose('Mirror');
+    expect(find.text('Mirror HD'), findsOneWidget);
+    await choose(s.retry);
+    expect(find.text(s.videoPermission), findsOneWidget);
+    expect(find.text('Mirror HD'), findsNothing);
+    await choose('Studio');
+    expect(find.text('Original'), findsOneWidget);
+    expect(find.text('Mirror HD'), findsNothing);
+    expect(media.requestedServers, ['menu', 'child', 'menu', 'menu']);
+    await choose('Mirror');
+    expect(find.text('Mirror HD'), findsOneWidget);
+    expect(media.requestedServers.last, 'child');
     expect(media.attempts, isEmpty);
   });
 
@@ -1907,6 +2157,101 @@ void main() {
       expect(view.containsKey('pendingHistory'), isFalse);
       expect(view['progress'], isFalse);
     },
+  );
+
+  testWidgets(
+    'captions clear the floating deck through rotation and fullscreen',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 660);
+      tester.view.padding = const FakeViewPadding(bottom: 20);
+      addTearDown(tester.view.reset);
+      final controls = VideoControls();
+      addTearDown(controls.dispose);
+      final insets = <double>[];
+      final surface = VideoSurface(
+        address: 'http://127.0.0.1:1234/${'a' * 64}',
+        flutterUi: true,
+        controls: controls,
+        onItem: () {},
+        onSeek: (_) {},
+        onFailedStream: () {},
+        onUnavailable: () {},
+      );
+      Widget player(bool theater) => MaterialApp(
+        localizationsDelegates: AppStrings.delegates,
+        supportedLocales: AppStrings.supportedLocales,
+        home: Scaffold(
+          body: MxVideoPlayerShell(
+            controls: controls,
+            title: 'Episode',
+            hasCaptions: true,
+            theater: theater,
+            onSubtitles: () {},
+            onToggleTheater: () {},
+            surface: surface,
+          ),
+        ),
+      );
+      await tester.pumpWidget(player(false));
+      final decoder = tester.widget<PlatformVideoSurface>(
+        find.byType(PlatformVideoSurface),
+      );
+      decoder.onReady((raw) async {
+        final message = jsonDecode(raw) as Map<String, dynamic>;
+        if (message['action'] == 'captionInset') {
+          insets.add((message['value'] as num).toDouble());
+        }
+      });
+      decoder.onText(
+        'hud:${jsonEncode({
+          'p': 65000,
+          'd': 300000,
+          'pl': true,
+          'hm': true,
+          'sr': true,
+          'qs': [
+            ['0', '360p'],
+            ['1', '480p'],
+          ],
+          'cq': '1',
+          'as': [
+            ['0', 'English'],
+            ['1', 'Español'],
+          ],
+          'ca': '0',
+        })}',
+      );
+      await tester.pump();
+      final s = tester.element(find.byType(MxVideoPlayerShell)).l10n;
+      final portrait = insets.last;
+      expect(portrait, greaterThan(0));
+      expect(find.byTooltip(s.videoAudioTrack).hitTestable(), findsOneWidget);
+      expect(find.text('480p').hitTestable(), findsOneWidget);
+      expect(
+        660 * (1 - portrait),
+        lessThan(tester.getTopLeft(find.text('01:05')).dy),
+      );
+      tester.view.physicalSize = const Size(660, 320);
+      await tester.pumpWidget(player(true));
+      expect(insets.last, greaterThan(portrait));
+      expect(
+        320 * (1 - insets.last),
+        lessThan(tester.getTopLeft(find.text('01:05')).dy),
+      );
+      expect(find.byTooltip(s.videoAudioTrack).hitTestable(), findsOneWidget);
+      expect(find.text('480p').hitTestable(), findsOneWidget);
+      expect(find.byTooltip(s.pause).hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<PlatformVideoSurface>(find.byType(PlatformVideoSurface)),
+        same(decoder),
+      );
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(insets.last, 0);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
   testWidgets(

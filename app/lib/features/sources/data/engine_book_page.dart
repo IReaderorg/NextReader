@@ -1,6 +1,7 @@
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
 import '../../../bridge/platform_paths.dart';
+import '../../../bridge/wire.dart' show WasmBookPageSnapshot;
 import '../domain/book_page_actions.dart';
 import '../domain/public_book_page.dart';
 import '../domain/source.dart';
@@ -40,18 +41,20 @@ final class EngineBookPage implements PublicBookPagePort {
       bookUrl: target.bookUrl.toString(),
       plain: plain,
     );
-    return (
-      sessionId: result.sessionId,
-      pageId: result.pageId,
-      origin: result.origin,
-      actions: {
-        for (final entry in _actions.entries)
-          if (result.actions.contains(entry.value)) entry.key,
-      },
-      display: result.display,
-      paragraphs: result.paragraphs,
-    );
+    return project(result);
   });
+
+  static PublicBookPage project(WasmBookPageSnapshot result) => (
+    sessionId: result.sessionId,
+    pageId: result.pageId,
+    origin: result.origin,
+    actions: {
+      for (final entry in _actions.entries)
+        if (result.actions.contains(entry.value)) entry.key,
+    },
+    display: result.display,
+    paragraphs: result.paragraphs,
+  );
 
   @override
   Future<BookPageReview> prepare(

@@ -1,17 +1,27 @@
 //! Import-only mapping of IReader and LNReader local backups. Never install sources or follow URLs.
 mod ireader_json;
 mod lnreader;
+mod stage;
+mod wire;
+use super::restore::job;
+use stage::Stage;
+pub(crate) use stage::StagedText;
+use wire::Header;
 
 use super::backup::LIMIT;
 use super::restore::{RestoreNotice, RestoreNoticeKind};
 use flate2::bufread::GzDecoder;
 use prost::encoding::{WireType, decode_key, decode_length_delimiter, decode_varint};
+use sha2::Sha256;
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{BufRead, BufReader, Cursor, Read, Seek, SeekFrom};
+use std::{fs::File, path::Path};
 
 const MIB: usize = 1024 * 1024;
-pub const MAX_FILE_BYTES: usize = 128 * MIB;
+/// File-backed imports may hold up to 2 GiB compressed, with independent
+/// metadata, chapter, entry-count and actual decompression budgets.
+pub const MAX_FILE_BYTES: usize = 2048 * MIB;
 pub(super) const MAX_EXPANDED: usize = 96 * MIB;
 pub(super) const MAX_BOOKS: usize = 10_000;
 pub(super) const MAX_CHAPTERS: usize = 100_000;
@@ -45,6 +55,7 @@ pub struct LegacyChapter {
     pub key: String,
     pub title: String,
     pub text: Option<String>,
+    pub(super) staged: Option<StagedText>,
     pub read: bool,
     pub bookmark: bool,
     pub added_at: f64,
@@ -54,6 +65,19 @@ pub struct LegacyChapter {
     pub progress: f64,
     pub source_order: i64,
     pub number: f32,
+}
+
+impl LegacyChapter {
+    pub(super) fn has_text(&self) -> bool {
+        self.text.is_some() || self.staged.is_some()
+    }
+
+    pub(super) fn body(&self) -> Result<Cow<'_, str>, String> {
+        match &self.staged {
+            Some(body) => body.read().map(Cow::Owned),
+            None => Ok(Cow::Borrowed(self.text.as_deref().unwrap_or_default())),
+        }
+    }
 }
 
 // Visit repeated protobuf fields without allocating vectors from untrusted counts.
@@ -151,7 +175,7 @@ impl Import {
         }
         Ok(ms as f64 / 1000.0)
     }
-    fn chapter(&mut self, bytes: &[u8]) -> Result<LegacyChapter, String> {
+    fn chapter(&mut self, bytes: &[u8], stage: &mut Stage) -> Result<LegacyChapter, String> {
         let mut chapter = LegacyChapter::default();
         let mut pages = 0;
         fields(bytes, |tag, f| {
@@ -201,10 +225,16 @@ impl Import {
         if chapter.key.is_empty() {
             return Err("IReader chapter has no key.".into());
         }
+        stage.charge(chapter.key.len() + chapter.title.len())?;
+        chapter.staged = chapter
+            .text
+            .take()
+            .map(|body| stage.store(body))
+            .transpose()?;
         Ok(chapter)
     }
 
-    fn book(&mut self, bytes: &[u8]) -> Result<(), String> {
+    fn book(&mut self, input: &mut dyn BufRead, stage: &mut Stage) -> Result<(), String> {
         if self.backup.books.len() >= MAX_BOOKS {
             return Err(LIMIT.into());
         }
@@ -212,7 +242,15 @@ impl Import {
         let mut orders = Vec::new();
         let mut source = None;
         let mut keys = HashMap::new();
-        fields(bytes, |tag, f| {
+        let mut buffer = Vec::new();
+        while let Some((tag, header)) = Header::next(input)? {
+            job::check()?;
+            let f = header.field(input, &mut buffer, wire::CHAPTER_RECORD)?;
+            if tag != 15
+                && let Field::Bytes(value) = &f
+            {
+                stage.charge(value.len())?;
+            }
             match tag {
                 1 => source = Some(f.int()?),
                 2 => book.key = f.string()?,
@@ -244,7 +282,7 @@ impl Import {
                 10 => book.last_updated = self.seconds(f)?,
                 15 => {
                     self.record_chapter()?;
-                    let chapter = self.chapter(f.bytes()?)?;
+                    let chapter = self.chapter(f.bytes()?, stage)?;
                     if keys
                         .insert(chapter.key.clone(), book.chapters.len())
                         .is_some()
@@ -262,8 +300,7 @@ impl Import {
                 18 if self.stable => self.numeric_histories += 1,
                 _ => self.unsupported = true,
             }
-            Ok(())
-        })?;
+        }
         let genre_count = book.genres.len();
         book.genres = super::local::details::normalize_genres(book.genres);
         self.unsupported |= book.genres.len() != genre_count;
@@ -361,7 +398,7 @@ impl Import {
             if book.chapters.is_empty() {
                 empty += 1;
             }
-            missing += book.chapters.iter().filter(|c| c.text.is_none()).count();
+            missing += book.chapters.iter().filter(|c| !c.has_text()).count();
         }
         if missing > 0 {
             self.backup.warnings.push(RestoreNotice::new(
@@ -445,42 +482,68 @@ fn compressed_budget_is_inclusive_and_classifies_only_overflow_as_a_limit() {
     assert_eq!(super::restore::checked_error(error), "restore.invalid");
 }
 
-fn unpack(bytes: &[u8]) -> Result<Cow<'_, [u8]>, String> {
-    let mut data = Cow::Borrowed(bytes);
-    for _ in 0..2 {
-        if !data.starts_with(&[0x1f, 0x8b]) {
-            break;
+fn unpack<R: Read + Seek + 'static>(
+    mut source: R,
+    mut len: u64,
+    stage: &Stage,
+) -> Result<(Box<dyn ReadSeek>, u64), String> {
+    source.rewind().map_err(|_| INVALID)?;
+    let mut data: Box<dyn ReadSeek> = Box::new(source);
+    for depth in 0..=2 {
+        let mut reader = BufReader::new(data);
+        if !reader
+            .fill_buf()
+            .map_err(|_| INVALID)?
+            .starts_with(&[0x1f, 0x8b])
+        {
+            if len > stage.limit() {
+                return Err(LIMIT.into());
+            }
+            return Ok((reader.into_inner(), len));
         }
-        let mut decoder = GzDecoder::new(data.as_ref());
-        let output = bounded_read(&mut decoder, MAX_EXPANDED)?;
-        if !decoder.into_inner().is_empty() {
+        if depth == 2 {
+            return Err(INVALID.into());
+        }
+        let mut decoder = GzDecoder::new(reader);
+        let (next, size) = stage.copy(&mut decoder, stage.limit())?;
+        if !decoder
+            .into_inner()
+            .fill_buf()
+            .map_err(|_| INVALID)?
+            .is_empty()
+        {
             return Err("Unexpected data after gzip stream.".into());
         }
-        data = Cow::Owned(output);
+        data = Box::new(next);
+        len = size;
     }
-    if data.len() > MAX_EXPANDED {
-        return Err(LIMIT.into());
-    }
-    if data.starts_with(&[0x1f, 0x8b]) {
-        return Err(INVALID.into());
-    }
-    Ok(data)
+    Err(INVALID.into())
 }
 
-fn metadata(data: &[u8]) -> Result<Import, String> {
-    let mut first = data;
-    let (tag, wire) = decode_key(&mut first).map_err(|_| INVALID)?;
-    // The old Backup message starts with repeated BookProto at tag 1.
-    // BackupPayload uses tag 1 for version and omits it at its default.
-    let stable = tag == 1 && wire == WireType::LengthDelimited;
-    let mut import = Import {
-        stable,
-        ..Import::default()
-    };
+trait ReadSeek: Read + Seek {}
+impl<T: Read + Seek> ReadSeek for T {}
+
+fn metadata(input: &mut dyn BufRead, stage: &mut Stage) -> Result<Import, String> {
+    let mut import = Import::default();
+    let mut first = true;
+    let mut buffer = Vec::new();
     let mut counts = [None, None];
     let mut other = [0u32; 4];
-    fields(data, |tag, f| {
-        match (stable, tag) {
+    while let Some((tag, header)) = Header::next(input)? {
+        job::check()?;
+        if first {
+            import.stable = tag == 1 && matches!(header, Header::Bytes(_));
+            first = false;
+        }
+        if matches!((import.stable, tag), (false, 3) | (true, 1)) {
+            header.nested(input, |reader| import.book(reader, stage))?;
+            continue;
+        }
+        let f = header.field(input, &mut buffer, wire::CHAPTER_RECORD)?;
+        if let Field::Bytes(value) = &f {
+            stage.charge(value.len())?;
+        }
+        match (import.stable, tag) {
             (false, 1) => {
                 if !(1..=4).contains(&f.int()?) {
                     return Err("Unsupported IReader backup version.".into());
@@ -491,7 +554,6 @@ fn metadata(data: &[u8]) -> Result<Import, String> {
                     return Err("Cannot verify this backup checksum.".into());
                 }
             }
-            (false, 3) | (true, 1) => import.book(f.bytes()?)?,
             (false, 4) | (true, 2) => import.category(f.bytes()?)?,
             (false, 5) => fields(f.bytes()?, |id, value| {
                 if matches!(id, 4 | 5) {
@@ -508,8 +570,7 @@ fn metadata(data: &[u8]) -> Result<Import, String> {
             (false, 7..=10) => other[(tag - 7) as usize] += 1,
             _ => import.unsupported = true,
         }
-        Ok(())
-    })?;
+    }
     for (declared, actual) in counts
         .into_iter()
         .zip([import.backup.books.len(), import.chapters])
@@ -629,35 +690,16 @@ pub(super) fn page_text(
     Ok((!parts.is_empty()).then(|| parts.join("\n\n")))
 }
 
-fn archive(bytes: &[u8]) -> Result<Decoded, String> {
-    use std::io::Cursor;
-    use zip::ZipArchive;
-
-    // Counter check before the ZIP decoder allocates the central directory.
-    // LNReader backups may include NovelAndChapters plus unpacked Novels entries.
-    const MAX_ZIP_ENTRIES: usize = MAX_BOOKS + MAX_CHAPTERS + 64;
-    let tail = &bytes[bytes.len().saturating_sub(22 + u16::MAX as usize)..];
-    let directory = tail
-        .windows(22)
-        .rev()
-        .find(|p| p.starts_with(b"PK\x05\x06"))
-        .ok_or("Missing backup ZIP directory.")?;
-    if usize::from(u16::from_le_bytes([directory[10], directory[11]])) > MAX_ZIP_ENTRIES {
-        return Err(LIMIT.into());
-    }
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| "Invalid backup ZIP.")?;
-    if zip.len() > MAX_ZIP_ENTRIES {
-        return Err(LIMIT.into());
-    }
-    if zip.has_duplicate_names() {
-        return Err(INVALID.into());
-    }
+fn archive<R: Read + Seek>(input: R, stage: &mut Stage) -> Result<Decoded, String> {
+    let mut zip = stage::open_zip(input, MAX_BOOKS + MAX_CHAPTERS + 64)?;
     let index = match (
         zip.index_for_name("metadata.pb"),
         zip.index_for_name("metadata.proto.gz"),
     ) {
         (Some(i), None) | (None, Some(i)) => i,
-        (None, None) if lnreader::is_lnreader_zip(&mut zip) => return lnreader::decode(&mut zip),
+        (None, None) if lnreader::is_lnreader_zip(&mut zip) => {
+            return lnreader::decode(&mut zip, stage);
+        }
         _ => return Err("Expected one IReader metadata file in ZIP.".into()),
     };
     if zip.len() > MAX_BOOKS + 1 {
@@ -666,15 +708,15 @@ fn archive(bytes: &[u8]) -> Result<Decoded, String> {
     let entry = zip
         .by_index(index)
         .map_err(|_| "Missing backup metadata.")?;
-    let raw = bounded_read(entry, MAX_EXPANDED)?;
-    let data = unpack(&raw)?;
-    let mut budget = MAX_EXPANDED - data.len();
-    let mut import = metadata(&data)?;
-    drop(data);
-    drop(raw);
+    let (raw, size) = stage.copy(entry, stage.limit())?;
+    let (mut data, len) = unpack(raw, size, stage)?;
+    data.rewind().map_err(|_| INVALID)?;
+    let mut budget = stage.limit().checked_sub(len).ok_or(LIMIT)?;
+    let mut import = metadata(&mut BufReader::new(data), stage)?;
     let mut content = 0;
     let mut seen = std::collections::HashSet::new();
     for i in 0..zip.len() {
+        job::progress(25, 70, i as u64, zip.len() as u64)?;
         if i == index {
             continue;
         }
@@ -684,35 +726,36 @@ fn archive(bytes: &[u8]) -> Result<Decoded, String> {
             import.unsupported = true;
             continue;
         }
-        if entry.size() > budget as u64 {
+        if entry.size() > budget {
             return Err(LIMIT.into());
         }
-        let bytes = bounded_read(entry, budget)?;
-        budget -= bytes.len();
+        let mut input = BufReader::new(entry.take(budget + 1));
+        let mut buffer = Vec::new();
         let mut key = String::new();
         let mut source = None;
         let mut records = Vec::new();
-        fields(&bytes, |tag, f| {
+        while let Some((tag, header)) = Header::next(&mut input)? {
+            job::check()?;
+            let field = header.field(&mut input, &mut buffer, wire::CHAPTER_RECORD)?;
             match tag {
-                1 => key = f.string()?,
-                2 => source = Some(f.int()?),
+                1 => key = field.string()?,
+                2 => source = Some(field.int()?),
                 3 => {
                     content += 1;
                     if content > MAX_CHAPTERS {
                         return Err(LIMIT.into());
                     }
-                    records.push(f.bytes()?);
+                    records.push(import.chapter(field.bytes()?, stage)?);
                 }
                 _ => import.unsupported = true,
             }
-            Ok(())
-        })?;
+        }
+        budget = input.into_inner().limit().checked_sub(1).ok_or(LIMIT)?;
         let book = *import
             .books
             .get(&(source.ok_or(INVALID)?, key))
             .ok_or("Orphaned IReader book content.")?;
-        for record in records {
-            let chapter = import.chapter(record)?;
+        for chapter in records {
             if let Some(&idx) = import.indices[book].get(&chapter.key) {
                 if !seen.insert((book, idx)) {
                     return Err("Duplicate chapter content in ZIP.".into());
@@ -730,11 +773,11 @@ fn archive(bytes: &[u8]) -> Result<Decoded, String> {
                 {
                     dest.added_at = chapter.added_at;
                 }
-                if let Some(text) = chapter.text {
-                    if dest.text.as_ref().is_some_and(|old| old != &text) {
+                if let Some(text) = chapter.staged {
+                    if dest.has_text() && dest.body()? != text.read()? {
                         return Err("Conflicting chapter content in ZIP.".into());
                     }
-                    dest.text = Some(text);
+                    dest.staged = Some(text);
                 }
             } else {
                 // IReader can export chapter content independently of its metadata option.
@@ -754,7 +797,24 @@ fn archive(bytes: &[u8]) -> Result<Decoded, String> {
 }
 
 pub fn decode(bytes: &[u8]) -> Result<LegacyBackup, String> {
-    Ok(decode_for_restore(bytes)?.backup)
+    // This compatibility API explicitly returns owned strings. Keep its
+    // original bounds. Restore callers use the staged file path below.
+    if bytes.len() > 128 * MIB {
+        return Err(LIMIT.into());
+    }
+    let mut stage = Stage::new(None, true);
+    let input = if bytes.starts_with(b"PK\x03\x04") {
+        archive(Cursor::new(bytes), &mut stage)?
+    } else {
+        decode_data(Cursor::new(bytes.to_vec()), bytes.len() as u64, stage)?
+    };
+    let mut backup = input.backup;
+    for chapter in backup.books.iter_mut().flat_map(|b| &mut b.chapters) {
+        if let Some(body) = chapter.staged.take() {
+            chapter.text = Some(body.read()?);
+        }
+    }
+    Ok(backup)
 }
 
 pub(super) struct Decoded {
@@ -774,14 +834,7 @@ impl Decoded {
                 .books
                 .iter()
                 .flat_map(|b| &b.chapters)
-                .filter_map(|c| c.text.as_deref())
-                .any(|text| {
-                    // Legacy string lists and mixed delimiter variants can
-                    // leave serialized pages or binary data in a text field.
-                    text.contains("##$$@@")
-                        || text.contains("##$$%%@@")
-                        || text.chars().any(|c| c.is_control() && !c.is_whitespace())
-                })
+                .any(|c| c.staged.as_ref().is_some_and(|body| body.uncertain))
         {
             return Err("restore.invalid".into());
         }
@@ -789,22 +842,51 @@ impl Decoded {
     }
 }
 
-pub(super) fn decode_for_restore(bytes: &[u8]) -> Result<Decoded, String> {
-    if bytes.len() > MAX_FILE_BYTES {
-        return Err(LIMIT.into());
+pub(super) fn decode_file(
+    file: File,
+    digest: &mut Sha256,
+    scratch: Option<&Path>,
+) -> Result<Decoded, String> {
+    let size = file.metadata().map_err(|_| "transfer.storage")?.len();
+    let mut input = stage::snapshot(file, digest, scratch)?;
+    let mut stage = Stage::new(scratch, false);
+    let mut prefix = [0; 4];
+    let zip = input.read_exact(&mut prefix).is_ok() && prefix == *b"PK\x03\x04";
+    input.rewind().map_err(|_| "transfer.storage")?;
+    let result = if zip {
+        archive(input, &mut stage)?
+    } else {
+        decode_data(input, size, stage)?
+    };
+    job::progress(25, 72, 1, 1)?;
+    Ok(result)
+}
+
+fn decode_data<R: Read + Seek + 'static>(
+    source: R,
+    size: u64,
+    mut stage: Stage,
+) -> Result<Decoded, String> {
+    let (mut raw, len) = unpack(source, size, &stage)?;
+    raw.rewind().map_err(|_| INVALID)?;
+    let mut input = BufReader::new(raw);
+    let json = loop {
+        job::check()?;
+        let chunk = input.fill_buf().map_err(|_| INVALID)?;
+        if chunk.is_empty() {
+            return Err(INVALID.into());
+        }
+        if let Some(first) = chunk.iter().find(|b| !b.is_ascii_whitespace()) {
+            break *first == b'{';
+        }
+        let size = chunk.len();
+        input.consume(size);
+    };
+    input.seek(SeekFrom::Start(0)).map_err(|_| INVALID)?;
+    if json {
+        return ireader_json::decode(input.into_inner(), len, stage);
     }
-    if bytes.starts_with(b"PK\x03\x04") {
-        return archive(bytes);
-    }
-    let unpacked = unpack(bytes)?;
-    if unpacked
-        .iter()
-        .find(|b| !b.is_ascii_whitespace())
-        .is_some_and(|&b| b == b'{')
-    {
-        return ireader_json::decode(&unpacked);
-    }
-    let import = metadata(&unpacked)?;
+    let import = metadata(&mut input, &mut stage)?;
     Ok(Decoded {
         uncertain_text: import.uncertain_text,
         backup: import.finish()?,

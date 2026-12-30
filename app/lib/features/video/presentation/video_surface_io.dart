@@ -95,6 +95,7 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
           webViewEnvironment: _environment,
           initialData: InAppWebViewInitialData(data: widget.document),
           initialSettings: InAppWebViewSettings(
+            incognito: Platform.isIOS,
             javaScriptEnabled: true,
             javaScriptCanOpenWindowsAutomatically: false,
             mediaPlaybackRequiresUserGesture: false,

@@ -1,6 +1,6 @@
 //! Document v1 uses a big-endian metadata length, JSON metadata and the
 //! original bytes. The socket never supplies a local path or a CLI identity.
-use super::{Layer, MAX_BODY_BYTES, Response, ServerState, Trace, rpc, rpc_response};
+use super::{Layer, Response, ServerState, Trace, rpc, rpc_response};
 use crate::origin::Headers;
 use omnira_engine::data::trace_scope;
 use serde::Deserialize;
@@ -59,7 +59,10 @@ pub(super) fn receive(
     else {
         return invalid();
     };
-    if length > MAX_BODY_BYTES as u64 {
+    // Framed documents stream directly into a bounded anonymous file. The
+    // dispatcher enforces the smaller limits for books and portable backups
+    // before consuming their payload. JSON requests keep their original cap.
+    if length > omnira_engine::data::legacy::MAX_FILE_BYTES as u64 + MAX_METADATA as u64 + 4 {
         return Response::json(
             413,
             "Content Too Large",

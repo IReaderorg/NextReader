@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -9,7 +10,8 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../sources/domain/registry.dart';
-import '../../sources/domain/saved_media.dart' show SavedMedia;
+import '../../sources/domain/saved_media.dart'
+    show MediaHistoryStore, MediaVisit, SavedMedia;
 import '../../sources/presentation/saved_media_access.dart';
 import '../domain/shelf/shelf_media.dart';
 import 'book_cover.dart';
@@ -76,7 +78,10 @@ class LibraryMediaView extends StatefulWidget {
     required this.showResume,
     required this.onSources,
     required this.openItem,
+    this.openVisit,
     this.debounceSearch = false,
+    this.history = false,
+    this.onPresence,
     this.emptyBooks,
   });
 
@@ -87,18 +92,45 @@ class LibraryMediaView extends StatefulWidget {
   final LibraryStyle style;
   final String? search;
   final bool debounceSearch;
+  final bool history;
+  final ValueChanged<bool>? onPresence;
   final bool showResume;
   final VoidCallback onSources;
   final Future<void> Function(BuildContext context, SavedMedia item) openItem;
+  final Future<void> Function(
+    BuildContext context,
+    MediaVisit visit,
+    bool Function() current,
+  )?
+  openVisit;
   final Widget? emptyBooks;
 
   @override
   State<LibraryMediaView> createState() => _LibraryMediaViewState();
 }
 
+// Keep membership actions and local visit tokens in different namespaces.
+// Both use the same columns, artwork and paging controls.
+class _Row {
+  const _Row.saved(LibraryMediaItem item) : saved = item, visit = null;
+  const _Row.history(MediaVisit item) : visit = item, saved = null;
+
+  final LibraryMediaItem? saved;
+  final MediaVisit? visit;
+  Object get id => visit?.token ?? saved!.media.id;
+  String get title => visit?.title ?? saved!.media.title;
+  String get kind => visit?.kind ?? saved!.media.kind;
+  String? get positionTitle => visit?.positionTitle ?? saved?.positionTitle;
+  double? get progress => visit?.progress ?? saved?.progress;
+  Uint8List? get artwork => visit?.artwork ?? saved?.artwork;
+  bool get hasPosition => saved?.media.hasPosition ?? (visit?.progress != null);
+}
+
+typedef _Page = ({List<_Row> items, bool hasMore, _Row? resume});
+
 class _LibraryMediaViewState extends State<LibraryMediaView> {
-  final _cursors = <int?>[null];
-  Future<LibraryMediaPage>? _page;
+  final _cursors = <Object?>[null];
+  Future<_Page>? _page;
   Timer? _debounce;
   bool _readingFilter = false;
   bool _filterWaiting = false;
@@ -117,6 +149,7 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
   void didUpdateWidget(LibraryMediaView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.mode != widget.mode ||
+        oldWidget.history != widget.history ||
         (oldWidget.emptyBooks == null) != (widget.emptyBooks == null) ||
         oldWidget.search != widget.search ||
         !identical(oldWidget.queries, widget.queries) ||
@@ -165,13 +198,52 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
     });
   }
 
-  Future<LibraryMediaPage> _load() async {
-    return widget.queries.queryLibraryMedia(
-      mode: widget.mode.name,
-      search: widget.search ?? '',
-      before: _cursors.last,
-      limit: _rail ? 8 : 24,
-    );
+  Future<_Page> _load() async {
+    final owner = widget;
+    final before = _cursors.last;
+    final limit = _rail ? 8 : 24;
+    final search = owner.search ?? '';
+    final Object store = owner.registry.repository;
+    final _Page page;
+    if (owner.history &&
+        owner.openVisit != null &&
+        store is MediaHistoryStore) {
+      final result = await store.mediaVisits(
+        search: search,
+        before: before as String?,
+        limit: limit,
+      );
+      page = (
+        items: result.items.map(_Row.history).toList(growable: false),
+        hasMore: result.hasMore,
+        resume: null,
+      );
+    } else {
+      final result = await owner.queries.queryLibraryMedia(
+        mode: owner.history ? 'history' : owner.mode.name,
+        search: search,
+        before: before as int?,
+        limit: limit,
+      );
+      final resume = result.resume;
+      page = (
+        items: result.items.map(_Row.saved).toList(growable: false),
+        hasMore: result.hasMore,
+        resume: resume == null ? null : _Row.saved(resume),
+      );
+    }
+    if (owner.onPresence != null &&
+        mounted &&
+        before == null &&
+        _cursors.last == null &&
+        owner.history == widget.history &&
+        owner.search == widget.search &&
+        identical(owner.queries, widget.queries) &&
+        identical(owner.registry, widget.registry) &&
+        !widget.settings.incognito) {
+      widget.onPresence?.call(page.items.isNotEmpty);
+    }
+    return page;
   }
 
   void _refresh() {
@@ -183,12 +255,20 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
     });
   }
 
-  Future<void> _open(LibraryMediaItem row) async {
+  Future<void> _open(_Row row) async {
     if (_opening || ModalRoute.isCurrentOf(context) != true) return;
     final page = _page;
     _opening = true;
     try {
-      await widget.openItem(context, row.media);
+      if (row.visit case final visit?) {
+        await widget.openVisit!(
+          context,
+          visit,
+          () => mounted && identical(page, _page) && !widget.settings.incognito,
+        );
+      } else {
+        await widget.openItem(context, row.saved!.media);
+      }
     } catch (_) {
       if (mounted &&
           identical(page, _page) &&
@@ -200,49 +280,54 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
       if (mounted &&
           identical(page, _page) &&
           savedMediaAccess(context) != null) {
+        // A fresh visit can move the opened work ahead of the old cursor.
+        if (widget.history) _cursors.length = 1;
         _refresh();
       }
     }
   }
 
-  Widget _art(LibraryMediaItem row, ShelfLayout layout) {
-    final item = row.media;
-    final (icon, _) = savedMediaKind(context.l10n, item.kind);
+  Widget _art(_Row row, ShelfLayout layout) {
+    final (icon, _) = savedMediaKind(context.l10n, row.kind);
     final bytes = row.artwork;
     return BookArtwork(
-      identity: (item.id, bytes),
-      seed: item.id,
+      identity: (row.id, bytes),
+      seed: row.saved?.media.id ?? row.id.hashCode,
       width: null,
       load: bytes == null ? null : () async => bytes,
       missingLabel: layout == ShelfLayout.cover
-          ? BookCaption(title: item.title, author: '', overlay: true)
+          ? BookCaption(title: row.title, author: '', overlay: true)
           : Center(
               child: Icon(icon, color: Theme.of(context).colorScheme.onSurface),
             ),
     );
   }
 
-  Widget _tile(LibraryMediaItem row, ShelfLayout layout, double? ratio) {
-    final item = row.media;
+  Widget _tile(_Row row, ShelfLayout layout, double? ratio) {
     final style = widget.style;
     final s = context.l10n;
-    final (_, kind) = savedMediaKind(s, item.kind);
-    final source = savedMediaSourceName(context, item);
+    final (_, kind) = savedMediaKind(s, row.kind);
+    final visit = row.visit;
+    final source = visit == null
+        ? savedMediaSourceName(context, row.saved!.media)
+        : savedMediaAccess(context)?.installationFor(visit.sourceId)?.name;
     final noSource = source == null;
-    final mark = style.progress && item.hasPosition && row.progress == null;
+    final mark = style.progress && row.hasPosition && row.progress == null;
     final colors = Theme.of(context).colorScheme;
     final details = [
       if (source == null) s.savedMediaUnavailable,
       if (style.progress && row.positionTitle != null)
         row.positionTitle!
-      else if (style.progress && item.hasPosition && row.progress == null)
+      else if (style.progress && row.hasPosition && row.progress == null)
         s.savedMediaPosition,
       if (style.metadata) kind,
       if (style.source && source != null) source,
     ];
     return BookTile(
-      key: ValueKey(item.id),
-      title: item.title,
+      key: visit == null
+          ? ValueKey(row.saved!.media.id)
+          : ValueKey(visit.token),
+      title: row.title,
       author: details.join(' · '),
       layout: layout,
       coverRatio: ratio,
@@ -269,11 +354,15 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
             )
           : null,
       cover: _art(row, layout),
-      onTap: source == null ? null : () => unawaited(_open(row)),
+      // A disabled source can never open media, but its local visit can
+      // still be removed without reinstalling the source.
+      onTap: source == null && visit == null
+          ? null
+          : () => unawaited(_open(row)),
     );
   }
 
-  Widget? _resume(LibraryMediaItem? row) {
+  Widget? _resume(_Row? row) {
     if (row == null ||
         !widget.showResume ||
         !widget.style.resume ||
@@ -281,21 +370,21 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
         _cursors.length > 1) {
       return null;
     }
-    final source = savedMediaSourceName(context, row.media);
+    final source = savedMediaSourceName(context, row.saved!.media);
     if (source == null) return null;
     final style = widget.style;
     return LibraryResume(
       art: _art(row, ShelfLayout.list),
       ratio: _ratio(row) ?? Space.coverRatio,
-      title: row.media.title,
+      title: row.title,
       label: context.l10n.resume,
       details: [
         if (style.progress && row.positionTitle != null) row.positionTitle!,
         if (style.source) source,
       ].join(' · '),
       progress: style.progress ? row.progress : null,
-      nextTitle: style.metadata ? row.nextTitle : null,
-      nextLabel: switch (savedMediaLayout(row.media.kind)) {
+      nextTitle: style.metadata ? row.saved!.nextTitle : null,
+      nextLabel: switch (savedMediaLayout(row.kind)) {
         LibraryMode.series => context.l10n.libraryModesNextEpisode,
         LibraryMode.manga => context.l10n.nextChapter,
         _ => null,
@@ -304,15 +393,14 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
     );
   }
 
-  double? _ratio(LibraryMediaItem row) => widget.style.ratioFor(
-    _rail ? savedMediaLayout(row.media.kind) : widget.mode,
-  );
+  double? _ratio(_Row row) =>
+      widget.style.ratioFor(_rail ? savedMediaLayout(row.kind) : widget.mode);
 
-  Widget? _pager(LibraryMediaPage page) {
+  Widget? _pager(_Page page) {
     if (!page.hasMore && _cursors.length == 1) return null;
     final s = context.l10n;
     final request = _page;
-    void turn(int? before) {
+    void turn(Object? before) {
       // The old controls can still receive input until the next frame.
       if (!mounted || !identical(request, _page) || widget.settings.incognito) {
         return;
@@ -343,13 +431,13 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
           icon: const Icon(Icons.arrow_forward_rounded),
           onPressed: !page.hasMore || page.items.isEmpty
               ? null
-              : () => turn(page.items.last.media.id),
+              : () => turn(page.items.last.id),
         ),
       ],
     );
   }
 
-  Widget _horizontal(LibraryMediaPage page) {
+  Widget _horizontal(_Page page) {
     final s = context.l10n;
     final scaler = MediaQuery.textScalerOf(context);
     // Keep the original artwork shape even with large captions. Leave a
@@ -411,7 +499,7 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
     );
   }
 
-  Widget _results(LibraryMediaPage page) {
+  Widget _results(_Page page) {
     final s = context.l10n;
     if (page.items.isEmpty) {
       if (_cursors.length > 1) return _pager(page)!;
@@ -451,7 +539,7 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
   @override
   Widget build(BuildContext context) {
     if (savedMediaAccess(context) == null) return const SizedBox.shrink();
-    return FutureBuilder<LibraryMediaPage>(
+    return FutureBuilder<_Page>(
       future: _page,
       builder: (context, state) {
         if (state.connectionState != ConnectionState.done) {
