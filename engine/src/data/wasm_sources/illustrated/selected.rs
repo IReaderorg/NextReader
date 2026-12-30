@@ -48,9 +48,30 @@ impl Link {
 
 pub(super) struct SelectedReading {
     pub link: Option<Link>,
-    pub can_save: bool,
+    pub writer: Writer,
     pub location: Option<preview::Location>,
     pub legacy: bool,
+}
+
+// Whole-work plans resolve their owner separately. A selected chapter is
+// bound to the precise ledger and row seen when the source was reviewed.
+#[derive(Clone, Copy)]
+pub(super) enum Writer {
+    Catalog,
+    Disabled,
+    Linked,
+    Saved(u32),
+}
+
+impl Writer {
+    pub(super) fn check(self, media: bool, id: u32) -> Result<(), String> {
+        match self {
+            Self::Disabled => Err(DENIED.into()),
+            Self::Saved(expected) if !media || expected != id => Err(STALE.into()),
+            Self::Linked if media => Err(STALE.into()),
+            _ => Ok(()),
+        }
+    }
 }
 
 fn linked(
@@ -60,7 +81,25 @@ fn linked(
 ) -> Result<(Option<Link>, Option<IllustratedProgress>), String> {
     let (book_id, ordinal, revision) =
         match (request.book_id, request.ordinal, request.link_revision) {
-            (None, None, None) => return Ok((None, None)),
+            (None, None, None) => {
+                if request.private_reading
+                    || request.adult_consent
+                    || !super::super::saved::public_work(&request.book_url)
+                    || !std::path::Path::new(db).is_file()
+                {
+                    return Ok((None, None));
+                }
+                let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
+                let tx = library.connection().transaction().map_err(|_| STORAGE)?;
+                let state =
+                    progress::owner(&progress::MEDIA, &tx, source, &request.book_url, None)?
+                        .map(|id| {
+                            let work = linked_digest(source, &request.book_url);
+                            progress::positions_in(&progress::MEDIA, &tx, id, &work)
+                        })
+                        .transpose()?;
+                return Ok((None, state));
+            }
             (Some(book), Some(ordinal), Some(revision)) => (book, ordinal, revision),
             _ => return Err(INVALID.into()),
         };
@@ -295,7 +334,11 @@ pub fn open(
     slot.reading = Some(SelectedReading {
         // Even private readers must revalidate the current link after resolving
         // a chapter. A valid link by itself cannot authorize a progress write.
-        can_save: !request.private_reading && link.is_some(),
+        writer: match (&link, &progress) {
+            (_, None) => Writer::Disabled,
+            (Some(_), _) => Writer::Linked,
+            (None, Some(state)) => Writer::Saved(state.book_id),
+        },
         link,
         location,
         legacy: false,
@@ -314,10 +357,23 @@ pub fn open(
     };
     if let Some(active) = &plan {
         let result = job.current().and_then(|()| {
-            if let Some(link) = slot.reading.as_ref().and_then(|r| r.link.as_ref()) {
+            if let Some(reading) = &slot.reading
+                && (reading.link.is_some() || matches!(reading.writer, Writer::Saved(_)))
+            {
                 let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
                 let tx = library.connection().transaction().map_err(|_| STORAGE)?;
-                link.current(&tx)?;
+                if let Some(link) = &reading.link {
+                    link.current(&tx)?;
+                } else if let Writer::Saved(id) = reading.writer {
+                    progress::owner(
+                        &progress::MEDIA,
+                        &tx,
+                        &selection.source_id,
+                        &request.book_url,
+                        Some(id),
+                    )?
+                    .ok_or(STALE)?;
+                }
             }
             slot.current()
         });
@@ -343,7 +399,82 @@ pub fn open(
 
 #[cfg(test)]
 mod tests {
-    use super::chapter_part_key;
+    use super::{
+        IllustratedChapterRequest, SqliteLibrary, chapter_part_key, linked, linked_digest,
+    };
+    use crate::data::{sqlite::evict_path, wasm_sources::saved::insert_in};
+
+    #[test]
+    fn selected_chapter_resumes_only_explicitly_saved_public_media() {
+        let dir = tempfile::tempdir().expect("temporary illustrated library");
+        let path = dir.path().join("library.sqlite");
+        let db = path.to_str().expect("UTF-8 database path");
+        let source = "example.library";
+        let mut request = IllustratedChapterRequest {
+            book_url: "https://works.example.org/library/one".into(),
+            chapter_url: "https://works.example.org/library/one/chapter/2".into(),
+            chapter_title: "Two".into(),
+            book_id: None,
+            link_revision: None,
+            ordinal: None,
+            operation_id: String::new(),
+            approved_origins: vec![],
+            consent: false,
+            adult_consent: false,
+            private_reading: false,
+        };
+        assert!(
+            linked(db, source, &request)
+                .expect("check the unsaved chapter")
+                .1
+                .is_none()
+        );
+        let mut library = SqliteLibrary::open(db).expect("open the test library");
+        let conn = library.connection();
+        let id =
+            insert_in(conn, source, &request.book_url, "Coast", "manhwa").expect("save the manhwa");
+        let work = linked_digest(source, &request.book_url);
+        conn.execute(
+            "INSERT INTO media_illustrated_positions VALUES(?1,?2,'',?3,?4,6,750000,2)",
+            rusqlite::params![id, &work[..], "a".repeat(64), "b".repeat(64)],
+        )
+        .expect("seed the saved page and offset");
+        drop(library);
+        evict_path(db);
+        let (link, state) = linked(db, source, &request).expect("match by source and work");
+        assert!(link.is_none());
+        let state = state.expect("a saved chapter must have state");
+        assert_eq!((state.book_id, state.revision), (id, 2));
+        let writer = super::Writer::Saved(id);
+        assert!(writer.check(true, id).is_ok());
+        assert!(writer.check(false, id).is_err());
+        assert!(writer.check(true, id + 1).is_err());
+        assert!(super::Writer::Disabled.check(true, id).is_err());
+        let resume = state.resume.expect("restore the matched page");
+        assert_eq!((resume.page, resume.offset), (6, 750000));
+        assert!(
+            linked(db, "example.other", &request)
+                .expect("check a different source")
+                .1
+                .is_none()
+        );
+        request.private_reading = true;
+        assert!(
+            linked(db, source, &request)
+                .expect("exclude a private reading session")
+                .1
+                .is_none()
+        );
+        request.private_reading = false;
+        request.adult_consent = true;
+        assert!(
+            linked(db, source, &request)
+                .expect("exclude an adult reading session")
+                .1
+                .is_none()
+        );
+        evict_path(db);
+    }
 
     #[test]
     fn chapter_part_key_strips_only_matching_parent_work_marker() {

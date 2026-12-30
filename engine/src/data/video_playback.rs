@@ -44,6 +44,7 @@ struct Player {
     stopped: AtomicBool,
     connections: AtomicUsize,
     used: AtomicBool,
+    completion_recorded: AtomicBool,
     stream_outcome: AtomicUsize,
     destination: Option<destinations::Scope>,
 }
@@ -124,6 +125,7 @@ fn start_listener(
         stopped: AtomicBool::new(false),
         connections: AtomicUsize::new(0),
         used: AtomicBool::new(false),
+        completion_recorded: AtomicBool::new(false),
         stream_outcome: AtomicUsize::new(0),
         destination,
     });

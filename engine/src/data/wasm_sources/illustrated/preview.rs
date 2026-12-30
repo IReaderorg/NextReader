@@ -260,7 +260,7 @@ pub(super) fn reopen(
             reads: Default::default(),
             images: Default::default(),
             linked: reading.link.clone(),
-            can_save: reading.can_save,
+            writer: reading.writer,
             vertical: chapter.direction.as_deref() == Some("vertical"),
             preview: Some(Preview {
                 location,

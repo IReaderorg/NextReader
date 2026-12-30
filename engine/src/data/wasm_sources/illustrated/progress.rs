@@ -95,7 +95,7 @@ pub(in crate::data) const MEDIA: Ledger = ledger!(
 pub(in crate::data) const SCHEMA: &str = LINKED.schema;
 pub(in crate::data) const MEDIA_SCHEMA: &str = MEDIA.schema;
 
-fn owner(
+pub(super) fn owner(
     ledger: &Ledger,
     conn: &Connection,
     source_id: &str,
@@ -315,9 +315,7 @@ fn save_position(
     }
     let binding = binding(dir, selection, book_url, &edit.chapter_key)?;
     let session = cache::find(&binding, &edit.page_id)?;
-    if !session.can_save {
-        return Err(DENIED.into());
-    }
+    session.writer.check(saved_media, edit.book_id)?;
     let page = session.pages.get(&edit.page_id).ok_or(STALE)?;
     if session.cancelled.load(Ordering::Acquire) {
         return Err(STALE.into());

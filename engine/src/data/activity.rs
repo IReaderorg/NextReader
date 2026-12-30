@@ -566,6 +566,34 @@ fn activity_clear_scope(conn: &Connection, history: bool) -> Result<ActivityClea
         hash.update(time.to_bits().to_le_bytes());
         count = count.checked_add(1).ok_or("collection.invalid")?;
     }
+    if history {
+        // A saved work has a separate ID namespace from a book. Include the
+        // position revision too: two checkpoints can share a millisecond.
+        let mut statement = conn
+            .prepare(
+                "SELECT a.book_id,a.updated_ms,a.episode,
+                        coalesce(v.revision,(SELECT max(p.revision)
+                          FROM media_illustrated_positions p
+                          WHERE p.book_id=a.book_id AND p.slot=''),0)
+                 FROM saved_media_activity a
+                 LEFT JOIN media_positions v ON v.episode=a.episode
+                 WHERE a.updated_ms>0 ORDER BY a.updated_ms DESC,a.book_id DESC",
+            )
+            .map_err(db_error)?;
+        let mut rows = statement.query([]).map_err(db_error)?;
+        while let Some(row) = rows.next().map_err(db_error)? {
+            let id: u32 = row.get(0).map_err(db_error)?;
+            let visit: i64 = row.get(1).map_err(db_error)?;
+            let episode: Option<String> = row.get(2).map_err(db_error)?;
+            let revision: u32 = row.get(3).map_err(db_error)?;
+            hash.update(b"saved-media");
+            hash.update(id.to_le_bytes());
+            hash.update(visit.to_le_bytes());
+            hash.update(episode.unwrap_or_default().as_bytes());
+            hash.update(revision.to_le_bytes());
+            count = count.checked_add(1).ok_or("collection.invalid")?;
+        }
+    }
     Ok(ActivityClearPreview {
         history,
         count,
@@ -640,6 +668,15 @@ fn clear_visits(conn: &Connection, id: Option<u32>) -> Result<(), String> {
         [id],
     )
     .map_err(db_error)?;
+    if id.is_none() {
+        // Remove the visit, not the thumbnail, episode association, page
+        // offset or bookmarks. A later checkpoint makes it recent again.
+        conn.execute(
+            "UPDATE saved_media_activity SET updated_ms=0 WHERE updated_ms>0",
+            [],
+        )
+        .map_err(db_error)?;
+    }
     Ok(())
 }
 
@@ -661,7 +698,12 @@ impl ActivityRepository for SqliteLibrary {
         read_activity(self.connection(), query)
     }
     fn clear_history(&mut self, id: Option<u32>) -> Result<(), String> {
-        clear_visits(self.connection(), id)
+        let tx = self
+            .connection()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        clear_visits(&tx, id)?;
+        tx.commit().map_err(db_error)
     }
     fn remove_history_entry(&mut self, id: u32, index: u32) -> Result<(), String> {
         if id == 0 {

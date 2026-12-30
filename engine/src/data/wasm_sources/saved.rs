@@ -76,6 +76,7 @@ struct Description {
     grant: Grant,
     title: String,
     kind: String,
+    episode: Option<String>,
 }
 
 fn describe(
@@ -86,9 +87,10 @@ fn describe(
     if !public_work(url) {
         return Ok(None);
     }
-    let Some((grant, work)) = identity::declaration(dir, selection, url)? else {
+    let Some((grant, page)) = identity::declaration(dir, selection, url)? else {
         return Ok(None);
     };
+    let work = &page.work;
     if !display_title(&work.title) {
         return Err(INVALID.into());
     }
@@ -102,10 +104,12 @@ fn describe(
     {
         return Ok(None);
     }
+    let episode = super::video::declared_position(&grant, url, &page);
     Ok(Some(Description {
         grant,
-        title: work.title,
-        kind: work.kind,
+        title: page.work.title,
+        kind: page.work.kind,
+        episode,
     }))
 }
 
@@ -133,6 +137,7 @@ fn receipt(
             url,
             &desc.title,
             &desc.kind,
+            &desc.episode,
             saved_id,
         ))
         .map_err(|_| INVALID)?,
@@ -195,6 +200,16 @@ pub fn save(
         &description.title,
         &description.kind,
     )?;
+    if let Some(key) = &description.episode {
+        // Saving a title is not a playback visit. A zero timestamp exposes
+        // its exact existing position without restoring cleared recents.
+        tx.execute(
+            "INSERT INTO saved_media_activity(book_id,updated_ms,episode)
+             SELECT ?1,0,episode FROM media_positions WHERE episode=?2 AND position_ms>0",
+            params![id, key],
+        )
+        .map_err(|_| STORAGE)?;
+    }
     tx.commit().map_err(|_| STORAGE)?;
     Ok(WasmSavedMedia {
         id,

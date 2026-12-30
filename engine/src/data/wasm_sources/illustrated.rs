@@ -79,7 +79,7 @@ struct Session {
     reads: cache::PageReads,
     images: cache::Images,
     linked: Option<selected::Link>,
-    can_save: bool,
+    writer: selected::Writer,
     vertical: bool,
     preview: Option<preview::Preview>,
 }
@@ -600,7 +600,10 @@ fn describe(
             reads: cache::PageReads::default(),
             images: cache::Images::default(),
             linked: request.reading.as_ref().and_then(|r| r.link.clone()),
-            can_save: request.reading.as_ref().is_none_or(|r| r.can_save),
+            writer: request
+                .reading
+                .as_ref()
+                .map_or(selected::Writer::Catalog, |r| r.writer),
             vertical: chapter.direction.as_deref() == Some("vertical"),
             preview,
         },

@@ -420,6 +420,41 @@ fn position_key(
     ))
 }
 
+/// Recover a checkpoint only when the local declaration identifies one
+/// seekable video. Never resolve an edition or guess which episode was last.
+pub(super) fn declared_position(
+    grant: &Grant,
+    book: &str,
+    page: &omnira_source_host::content::Response,
+) -> Option<String> {
+    let work = &page.work;
+    let [part] = work.parts.as_slice() else {
+        return None;
+    };
+    let mut videos = part.segments.iter().filter(|row| row.kind == "video");
+    let segment = videos.next()?;
+    if videos.next().is_some()
+        || page.next_cursor.is_some()
+        || omnira_source_host::content::playback_index(work)
+        || !segment
+            .tracks
+            .iter()
+            .any(|track| track.kind == "video" && track.seekable)
+        || work_key(book, grant.policy.approved_origins.get(..1)?).ok()? != work.key
+        || broadcast::Guide::read(work, part).ok()?.is_some()
+    {
+        return None;
+    }
+    position_key(
+        &grant.source_id,
+        &work.key,
+        &part.key,
+        &segment.key,
+        "video",
+    )
+    .ok()
+}
+
 /// The visible catalog and, only for a matching selection, its private playback data.
 type Projection<T> = (Vec<VideoEpisode>, Option<T>);
 

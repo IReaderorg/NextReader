@@ -1280,6 +1280,243 @@ fn fixture_module(
 }
 
 #[test]
+fn explicit_save_keeps_the_exact_unsaved_film_position_without_a_new_visit() {
+    use crate::data::{
+        sqlite::evict_path,
+        video_playback::{self, progress},
+        wasm_sources::{WasmSourceSelection, identity, saved},
+    };
+    use crate::domain::video::VideoPosition;
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("UTF-8 source profile");
+    let path = root.path().join("library.sqlite");
+    let db = path.to_str().expect("UTF-8 history path");
+    let origin = "https://cinema.example.test";
+    let book = format!("{origin}/movie");
+    let tracks = serde_json::json!([
+        {"key":"low","kind":"video","label":"480p","seekable":true,"url":format!("{origin}/l.mp4")},
+        {"key":"high","kind":"video","label":"720p","seekable":true,"url":format!("{origin}/h.mp4")}
+    ]);
+    let install = fixture_installer(dir, 1);
+    let source = install(
+        "test.fixture.first",
+        origin,
+        "movie",
+        &["source.content"],
+        tracks.clone(),
+    );
+    let other = install(
+        "test.fixture.second",
+        origin,
+        "movie",
+        &["source.content"],
+        tracks,
+    );
+    let selection = WasmSourceSelection::from(&source);
+    let rows = super::catalog(dir, &selection, &book).expect("open the unsaved film catalog");
+    let asset = super::select(dir, &selection, &book, &rows[0].choices[1].id)
+        .expect("select the higher quality");
+    let key = asset.progress_key().expect("stable playback key");
+    let (grant, mut page) = identity::declaration(dir, &selection, &book)
+        .expect("read the declared work")
+        .expect("a declared film");
+    assert_eq!(
+        super::declared_position(&grant, &book, &page).as_ref(),
+        Some(&key)
+    );
+    page.next_cursor = Some("more".into());
+    assert!(super::declared_position(&grant, &book, &page).is_none());
+    page.next_cursor = None;
+    let mut other_part = page.work.parts[0].clone();
+    other_part.key = "other".into();
+    page.work.parts.push(other_part);
+    assert!(super::declared_position(&grant, &book, &page).is_none());
+
+    let ticket = video_playback::open(asset).expect("open the playback ticket");
+    let mut sample = VideoPosition {
+        duration_ms: 8000,
+        position_ms: 3000,
+        ..Default::default()
+    };
+    sample.revision = progress::save(db, dir, &ticket, sample, false, false)
+        .expect("save progress before adding to library");
+    video_playback::close(&ticket).expect("close initial playback");
+    evict_path(db);
+    let review = saved::review(db, dir, &selection, &book)
+        .expect("review the first film")
+        .expect("film can be saved");
+    assert!(review.saved_id.is_none());
+    assert!(saved::save(db, dir, &selection, &book, &review, false).is_err());
+    assert!(
+        saved::list(db, "", None)
+            .expect("list films after declined save")
+            .items
+            .is_empty()
+    );
+    let first =
+        saved::save(db, dir, &selection, &book, &review, true).expect("save the reviewed film");
+    let second = WasmSourceSelection::from(&other);
+    let review = saved::review(db, dir, &second, &book)
+        .expect("review the other provider")
+        .expect("second film can be saved");
+    assert_eq!(review.title, first.title);
+    saved::save(db, dir, &second, &book, &review, true)
+        .expect("save an unrelated film with the same name");
+    evict_path(db);
+    let shelf = saved::shelf::page(db, "universal", "", None, 8).expect("reopen the shelf");
+    assert_eq!(shelf.items.len(), 2);
+    assert_eq!(shelf.items[0].progress, None);
+    assert_eq!(shelf.items[1].media.id, first.id);
+    assert_eq!(shelf.items[1].progress, Some(0.375));
+    assert!(shelf.resume.is_none());
+    let lower = super::select(dir, &selection, &book, &rows[0].choices[0].id)
+        .expect("select the lower quality");
+    let reopened = video_playback::open(lower).expect("reopen playback");
+    assert_eq!(
+        progress::load(db, dir, &reopened, false).expect("read the adopted position"),
+        Some(sample)
+    );
+    video_playback::close(&reopened).expect("close the lower quality");
+    assert!(
+        saved::shelf::page(db, "history", "", None, 8)
+            .expect("read visits after adoption")
+            .items
+            .is_empty()
+    );
+    progress::clear(db, true).expect("clear playback positions");
+    let shelf =
+        saved::shelf::page(db, "universal", "", None, 8).expect("read the shelf after clearing");
+    assert!(shelf.items.iter().all(|row| row.progress.is_none()));
+    evict_path(db);
+}
+
+#[test]
+fn short_movie_records_a_visit_without_a_resume_and_reopens_a_later_checkpoint() {
+    use crate::data::{
+        sqlite::{SqliteLibrary, evict_path},
+        video_playback::{self, progress},
+        wasm_sources::{WasmSourceSelection, saved},
+    };
+    use crate::domain::activity::ActivityRepository;
+    use crate::domain::video::VideoPosition;
+    let (root, _reset) = offline_profile();
+    let dir = root.path().to_str().expect("UTF-8 profile directory");
+    let path = root.path().join("library.sqlite");
+    let db = path.to_str().expect("UTF-8 database path");
+    let origin = "https://cinema.example.test";
+    let book = format!("{origin}/movie");
+    let source = fixture_installer(dir, 1)(
+        "test.fixture.movie",
+        origin,
+        "movie",
+        &["source.content"],
+        serde_json::json!([{
+            "key":"direct","kind":"video","label":"Film","seekable":true,
+            "url":format!("{origin}/feature.mp4")
+        }]),
+    );
+    let selection = WasmSourceSelection::from(&source);
+    let mut library = SqliteLibrary::open(db).expect("open the test library");
+    let id = saved::insert_in(library.connection(), &source.id, &book, "Summer", "movie")
+        .expect("save the short film");
+    drop(library);
+    let open = || {
+        let catalog = super::catalog(dir, &selection, &book).expect("load film choices");
+        let asset = super::select(dir, &selection, &book, &catalog[0].choices[0].id)
+            .expect("select the first track");
+        video_playback::open(asset).expect("open a fresh ticket")
+    };
+    let ticket = open();
+    let mut sample = VideoPosition {
+        duration_ms: 8000,
+        ..Default::default()
+    };
+    assert_eq!(
+        progress::save(db, dir, &ticket, sample, false, false).expect("store a non-history sample"),
+        0
+    );
+    assert!(
+        saved::shelf::page(db, "history", "", None, 1)
+            .expect("inspect disabled history")
+            .items
+            .is_empty()
+    );
+    sample.position_ms = sample.duration_ms;
+    assert!(progress::save(db, dir, &ticket, sample, true, true).is_err());
+    assert_eq!(
+        progress::load(db, dir, &ticket, true).expect("read initial progress"),
+        None
+    );
+    sample.revision =
+        progress::save(db, dir, &ticket, sample, true, false).expect("mark the film complete");
+    assert_eq!(sample.revision, 1);
+    assert_eq!(
+        progress::save(db, dir, &ticket, sample, true, false).expect("repeat the completion"),
+        1
+    );
+    let history = saved::shelf::page(db, "history", "", None, 1).expect("load film visits");
+    assert_eq!(history.items[0].media.id, id);
+    assert!(!history.has_more);
+    assert!(
+        saved::shelf::page(db, "movies", "", None, 1)
+            .expect("inspect the completed shelf")
+            .resume
+            .is_none()
+    );
+    SqliteLibrary::open(db)
+        .expect("reopen the activity database")
+        .clear_history(None)
+        .expect("clear watch history");
+    assert_eq!(
+        progress::save(db, dir, &ticket, sample, true, false)
+            .expect("repeat an unchanged progress write"),
+        1
+    );
+    assert!(
+        saved::shelf::page(db, "history", "", None, 1)
+            .expect("check cleared watch history")
+            .items
+            .is_empty()
+    );
+    video_playback::close(&ticket).expect("close the first ticket");
+    evict_path(db);
+    let ticket = open();
+    sample.revision =
+        progress::save(db, dir, &ticket, sample, true, false).expect("record a new visit");
+    assert_eq!(sample.revision, 2);
+    assert_eq!(
+        saved::shelf::page(db, "history", "", None, 1)
+            .expect("reopen film visits")
+            .items[0]
+            .media
+            .id,
+        id
+    );
+    sample.position_ms = 3000;
+    let revision =
+        progress::save(db, dir, &ticket, sample, false, false).expect("record the new checkpoint");
+    assert!(progress::save(db, dir, &ticket, sample, true, false).is_err());
+    video_playback::close(&ticket).expect("close the second ticket");
+    evict_path(db);
+    let reopened = open();
+    sample.revision = revision;
+    assert_eq!(
+        progress::load(db, dir, &reopened, false).expect("load the new checkpoint"),
+        Some(sample)
+    );
+    assert_eq!(
+        saved::shelf::page(db, "movies", "", None, 1)
+            .expect("inspect the film shelf")
+            .resume
+            .expect("find the resumed film")
+            .progress,
+        Some(0.375)
+    );
+    video_playback::close(&reopened).expect("close the final ticket");
+    evict_path(db);
+}
+
+#[test]
 fn independent_subtitles_use_only_the_selected_ticket_service_and_return_timed_cues() {
     use crate::data::{
         video_playback,

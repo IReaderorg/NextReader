@@ -5,7 +5,7 @@ use super::{
     resolution::book::BookSource, validate_public_https_url, video::work_key,
 };
 use crate::domain::migration::{ProviderIdentity, provider_links::external};
-use omnira_source_host::content::Request;
+use omnira_source_host::content::{Request, Response};
 use omnira_source_host::repository::{InstalledWasmSource, SourceFeatures};
 use std::time::Duration;
 
@@ -45,7 +45,7 @@ pub(super) fn declaration(
     dir: &str,
     selection: &WasmSourceSelection,
     book_url: &str,
-) -> Result<Option<(super::resolution::Grant, omnira_source_host::content::Work)>, String> {
+) -> Result<Option<(super::resolution::Grant, Response)>, String> {
     // Relative work keys cannot identify books distinguished only by query.
     if book_url.len() > 4096 || book_url.contains(['?', '#']) {
         return Ok(None);
@@ -64,13 +64,13 @@ pub(super) fn declaration(
         host()
             .for_source(&source.grant.source_id)?
             .content(&source.wasm, &request, &context);
-    let work = match response {
-        Ok(page) => page.work,
+    let page = match response {
+        Ok(page) => page,
         Err(error) if error == "source.unsupported" => return Ok(None),
         Err(error) => return Err(error),
     };
     source.grant.current()?;
-    Ok(Some((source.grant, work)))
+    Ok(Some((source.grant, page)))
 }
 
 pub fn suggestions(
@@ -78,9 +78,10 @@ pub fn suggestions(
     selection: &WasmSourceSelection,
     book_url: &str,
 ) -> Result<Option<ProviderIdentity>, String> {
-    let Some((grant, work)) = declaration(dir, selection, book_url)? else {
+    let Some((grant, page)) = declaration(dir, selection, book_url)? else {
         return Ok(None);
     };
+    let work = page.work;
     let titles = std::iter::once(work.title)
         .chain(work.titles)
         .filter(|s| public_label(s) && !s.trim().is_empty() && s.len() <= 512)

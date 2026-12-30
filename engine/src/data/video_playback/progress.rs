@@ -5,7 +5,7 @@ use super::{Asset, Player, current};
 use crate::data::sqlite::SqliteLibrary;
 use crate::domain::video::VideoPosition;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 const STORAGE: &str = "video.storage";
 const STALE: &str = "video.stale";
@@ -127,12 +127,13 @@ pub fn save(
     if previous.revision != state.revision || !player.active() {
         return Err(STALE.into());
     }
-    let position = if ended || state.position_ms == state.duration_ms {
-        0
-    } else {
-        state.position_ms
-    };
-    if previous.position_ms == position
+    let finished = ended || state.position_ms == state.duration_ms;
+    let position = if finished { 0 } else { state.position_ms };
+    // A short film can end before the first periodic sample. A new ticket
+    // can record that visit even if the previous one also ended at zero.
+    // Duplicate pause/ended callbacks must not resurrect cleared history.
+    if (!finished || player.completion_recorded.load(Ordering::Acquire))
+        && previous.position_ms == position
         && (position == 0 || previous.duration_ms == state.duration_ms)
     {
         return Ok(previous.revision);
@@ -161,6 +162,9 @@ pub fn save(
         return Err(STALE.into());
     }
     tx.commit().map_err(|_| STORAGE)?;
+    player
+        .completion_recorded
+        .store(finished, Ordering::Release);
     Ok(next)
 }
 

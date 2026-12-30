@@ -169,8 +169,17 @@ pub fn page(
     {
         return Err(LIMIT.into());
     }
+    let history = matches!(mode, "history" | "latest");
     let filter = match mode {
         "universal" => "1",
+        "history" => "a.updated_ms>0",
+        // For the History shortcut only. Compare in SQLite, without sending
+        // timestamps through the shelf API or guessing from the displayed ID.
+        "latest" if search.is_empty() && before.is_none() && limit == 1 => {
+            "a.updated_ms>coalesce((
+               SELECT CAST(visited_at*1000 AS INTEGER) FROM chapters
+               WHERE visited_at>0 ORDER BY visited_at DESC LIMIT 1),0)"
+        }
         "manga" => "m.kind IN ('manga','manhwa','manhua','comic','webtoon','cbz')",
         "movies" => "m.kind IN ('movie','film','video')",
         "series" => "m.kind IN ('series','serial','anime','tv','tv_series')",
@@ -178,7 +187,17 @@ pub fn page(
         _ => return Err(INVALID.into()),
     };
     let search = search.trim().to_lowercase();
-    let upper = before.map(i64::from).unwrap_or(i64::MAX);
+    // History uses the same opaque work cursor, but orders by visits. A
+    // removed cursor cannot silently restart the list from its first page.
+    let (range, order) = if history {
+        (
+            "(?1 IS NULL OR (a.updated_ms,a.book_id)<(
+              SELECT updated_ms,book_id FROM saved_media_activity WHERE book_id=?1))",
+            "a.updated_ms DESC,a.book_id DESC",
+        )
+    } else {
+        ("m.id<coalesce(?1,4294967296)", "m.id DESC")
+    };
     let mut store = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
     let tx = store.connection().transaction().map_err(|_| STORAGE)?;
     // The main list is ordered by work ID. The resume card instead starts at
@@ -200,12 +219,12 @@ pub fn page(
     {
         let mut stmt = tx
             .prepare_cached(&format!(
-                "{select} WHERE {filter} AND m.id<?1 AND (?2='' OR instr(m.search_title,?2)>0)
-             ORDER BY m.id DESC LIMIT ?3"
+                "{select} WHERE {filter} AND {range} AND (?2='' OR instr(m.search_title,?2)>0)
+             ORDER BY {order} LIMIT ?3"
             ))
             .map_err(|_| STORAGE)?;
         let mut rows = stmt
-            .query(params![upper, search, limit + 1])
+            .query(params![before, search, limit + u32::from(mode != "latest")])
             .map_err(|_| STORAGE)?;
         while let Some(row) = rows.next().map_err(|_| STORAGE)? {
             // Only the presence of the extra row matters. Don't copy its
@@ -217,14 +236,14 @@ pub fn page(
             items.push(read_row(row).map_err(|_| STORAGE)?);
         }
     }
-    let resume = if before.is_none() && search.is_empty() {
+    let resume = if !history && before.is_none() && search.is_empty() {
         tx.query_row(
             &format!(
                 "{select} WHERE m.id=(
                 SELECT a.book_id FROM saved_media_activity a
                 JOIN saved_media m ON m.id=a.book_id
                 LEFT JOIN media_positions v ON v.episode=a.episode
-                WHERE {filter} AND (
+                WHERE {filter} AND a.updated_ms>0 AND (
                   (a.pages IS NOT NULL AND EXISTS (
                     SELECT 1 FROM media_illustrated_positions p
                     WHERE p.book_id=a.book_id AND p.slot='' AND p.page<a.pages

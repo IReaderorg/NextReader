@@ -136,6 +136,160 @@ fn playback_uses_its_existing_key_and_forgets_only_the_deleted_checkpoint() {
 }
 
 #[test]
+fn media_history_is_recent_unique_and_clearing_visits_keeps_both_positions() {
+    use crate::domain::activity::ActivityRepository;
+    with_profile(|db| {
+        let mut library = SqliteLibrary::open(db).expect("open the history fixture");
+        let conn = library.connection();
+        let movie = insert_in(conn, SOURCE, WORK, "Summer", "movie").expect("save the film");
+        let url = format!("{WORK}/comic");
+        let comic = insert_in(conn, SOURCE, &url, "Winter", "manhwa").expect("save the comic");
+        insert_in(conn, SOURCE, &format!("{WORK}/new"), "Unopened", "series")
+            .expect("save the unopened series");
+        let key = "c".repeat(64);
+        conn.execute("INSERT INTO media_positions VALUES(?1,1,8000,2000)", [&key])
+            .expect("seed playback progress");
+        conn.execute(
+            "INSERT INTO media_illustrated_positions VALUES(?1,?2,'',?3,?4,1,500000,3)",
+            params![
+                comic,
+                &linked_digest(SOURCE, &url)[..],
+                "a".repeat(64),
+                "b".repeat(64)
+            ],
+        )
+        .expect("seed a chapter position");
+        reading(conn, comic, 4, "One", None).expect("record reading");
+        conn.execute("UPDATE saved_media_activity SET updated_ms=1", [])
+            .expect("set the earlier visit time");
+        for _ in 0..2 {
+            playback(conn, SOURCE, WORK, &key, Some("Feature"), None).expect("record playback");
+        }
+        drop(library);
+        evict_path(db);
+        let first = page(db, "history", "", None, 1).expect("load the most recent visit");
+        assert!(first.has_more && first.resume.is_none());
+        assert_eq!(first.items[0].media.id, movie);
+        assert_eq!(
+            page(db, "latest", "", None, 1)
+                .expect("merge latest entries")
+                .items[0]
+                .media
+                .id,
+            movie
+        );
+        assert_eq!(first.items[0].progress, Some(0.25));
+        let next = page(db, "history", "", Some(movie), 1).expect("load the next history page");
+        assert!(!next.has_more && next.resume.is_none());
+        assert_eq!(next.items[0].media.id, comic);
+        assert_eq!(next.items[0].progress, Some(0.375));
+        assert_eq!(
+            page(db, "history", "winter", None, 2)
+                .expect("filter comic history")
+                .items
+                .len(),
+            1
+        );
+        let mut library = SqliteLibrary::open(db).expect("reopen history");
+        // Chapter and work IDs can overlap. The shortcut follows time,
+        // while clearing just the book must leave the movie untouched.
+        let conn = library.connection();
+        conn.execute(
+            "INSERT INTO books(id,digest,title,author,chapter_count)
+             VALUES(?1,zeroblob(32),'Story','Writer',1)",
+            [movie],
+        )
+        .expect("insert a prose book with the same numeric ID");
+        conn.execute(
+            "INSERT INTO chapters(book_id,ordinal,title,body)
+             VALUES(?1,0,'One','Text')",
+            [movie],
+        )
+        .expect("add its chapter");
+        // remember_addition initializes a new chapter's visited_at from
+        // its book. Exercise remember_visit as a real later read would.
+        conn.execute(
+            "UPDATE books SET chapter=0,last_read=(
+               SELECT updated_ms/1000.0+1 FROM saved_media_activity WHERE book_id=?1)
+             WHERE id=?1",
+            [movie],
+        )
+        .expect("record a newer prose visit");
+        assert!(
+            page(db, "latest", "", None, 1)
+                .expect("rank the latest visit")
+                .items
+                .is_empty()
+        );
+        library
+            .clear_history(Some(movie))
+            .expect("clear one prose visit");
+        assert_eq!(
+            page(db, "latest", "", None, 1)
+                .expect("restore media order")
+                .items[0]
+                .media
+                .id,
+            movie
+        );
+        let preview = library
+            .preview_activity_clear(true)
+            .expect("review history clearing");
+        assert_eq!(preview.count, 2);
+        // A playback change within the same millisecond is still a new visit.
+        library
+            .connection()
+            .execute("UPDATE media_positions SET revision=2,position_ms=4000", [])
+            .expect("advance playback during review");
+        assert_eq!(
+            library
+                .clear_activity_reviewed(&preview)
+                .expect_err("reject a stale review"),
+            "activity.stale"
+        );
+        let fresh = library
+            .preview_activity_clear(true)
+            .expect("review the new history snapshot");
+        library
+            .clear_activity_reviewed(&fresh)
+            .expect("clear the reviewed visits");
+        assert_eq!(
+            library
+                .preview_activity_clear(true)
+                .expect("read cleared activity")
+                .count,
+            0
+        );
+        assert!(
+            page(db, "history", "", None, 4)
+                .expect("read cleared media history")
+                .items
+                .is_empty()
+        );
+        assert!(
+            page(db, "latest", "", None, 1)
+                .expect("read cleared latest shelf")
+                .items
+                .is_empty()
+        );
+        let saved =
+            page(db, "universal", "", None, 4).expect("load positions after clearing visits");
+        assert!(saved.resume.is_none());
+        assert_eq!(saved.items.len(), 3);
+        assert_eq!(saved.items[1].progress, Some(0.375));
+        assert_eq!(saved.items[2].progress, Some(0.5));
+        reading(library.connection(), comic, 4, "Two", None).expect("visit the next chapter");
+        assert_eq!(
+            page(db, "history", "", None, 4)
+                .expect("load new history")
+                .items
+                .len(),
+            1
+        );
+    });
+}
+
+#[test]
 fn earlier_profile_keeps_saved_items_without_inventing_activity_on_upgrade() {
     with_profile(|db| {
         let mut library = SqliteLibrary::open(db).expect("profile");
