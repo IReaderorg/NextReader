@@ -357,6 +357,198 @@ fn explicit_chapter_capture_requires_the_saved_target_and_never_exports_html() {
     api::release_idle_library(state.db_path());
 }
 
+#[test]
+fn explicit_chapter_capture_is_one_use_native_only_and_does_not_replace_cached_or_saved_text() {
+    let (_temp, state, selected) = setup();
+    let book = linked_fixture(&state);
+    let url = format!("{ORIGIN}/1");
+    let installer = SourceInstaller::new(state.sources_dir());
+    let mut cache = installer.load_http_cache(ID);
+    let cached = "<div id='chapter-body'><p>Cached original</p></div>";
+    cache.put_url(
+        &url,
+        &HostHttpResponse {
+            status: 200,
+            final_url: url.clone(),
+            headers: Default::default(),
+            body: cached.into(),
+        },
+        Duration::from_secs(300),
+    );
+    installer
+        .save_http_cache(ID, &cache)
+        .expect("seed HTTP cache");
+    let window = api::linked_chapter_window(state.db_path(), book, vec![0])
+        .unwrap()
+        .unwrap();
+    let start = || {
+        api::wasm_chapter_page_begin_capture(
+            state.db_path(),
+            state.sources_dir(),
+            serde_json::from_value(selected.clone()).unwrap(),
+            book,
+            window.revision,
+            0,
+            url.clone(),
+        )
+        .expect("approved chapter")
+        .expect("receipt")
+    };
+    let finish = |token: String, location: &str, html: Option<&str>| {
+        api::wasm_chapter_page_finish_capture(
+            state.db_path(),
+            state.sources_dir(),
+            token,
+            location.to_owned(),
+            html.map(str::to_owned),
+        )
+    };
+    let html = "<article id='chapter-body'><p>Selected DOM</p><script>private</script></article>";
+    let receipt = start();
+    assert!(
+        rpc::dispatch(
+            &state,
+            "wasm_chapter_page_finish_capture",
+            &json!({
+                "receipt":receipt, "html":html, "finalUrl":url
+            })
+        )
+        .is_err()
+    );
+    let text = finish(receipt.clone(), &url, Some(html))
+        .unwrap()
+        .expect("parsed chapter");
+    assert_eq!(text, "Selected DOM");
+    assert!(finish(receipt, &url, Some(html)).is_err());
+    // The guest stage is read-only. Only the library command may commit.
+    assert!(
+        !api::chapter_heading_at(state.db_path(), book, 0)
+            .unwrap()
+            .unwrap()
+            .available
+    );
+    api::store_linked_download(state.db_path(), book, window.revision, 0, url.clone(), text)
+        .expect("store missing text");
+    api::release_idle_library(state.db_path());
+    assert_eq!(
+        api::read_chapter(state.db_path(), book, 0).unwrap().text,
+        "Selected DOM"
+    );
+    let newer = "<article id='chapter-body'><p>Preview only</p></article>";
+    let preview = finish(start(), &url, Some(newer)).unwrap().unwrap();
+    assert_eq!(preview, "Preview only");
+    // A competing download winning the race cannot be overwritten.
+    api::store_linked_download(
+        state.db_path(),
+        book,
+        window.revision,
+        0,
+        url.clone(),
+        preview,
+    )
+    .expect("keep first copy");
+    assert_eq!(
+        api::read_chapter(state.db_path(), book, 0).unwrap().text,
+        "Selected DOM"
+    );
+    assert_eq!(
+        installer.load_http_cache(ID).get_url(&url).unwrap().body,
+        cached
+    );
+    assert!(installer.load_cookies(ID).is_empty());
+    api::release_idle_library(state.db_path());
+}
+
+#[test]
+fn explicit_chapter_capture_rejects_cancel_navigation_replay_and_revoked_access() {
+    let (_temp, state, selected) = setup();
+    let book = linked_fixture(&state);
+    let url = format!("{ORIGIN}/1");
+    let window = api::linked_chapter_window(state.db_path(), book, vec![0])
+        .unwrap()
+        .unwrap();
+    let start = || {
+        api::wasm_chapter_page_begin_capture(
+            state.db_path(),
+            state.sources_dir(),
+            serde_json::from_value(selected.clone()).unwrap(),
+            book,
+            window.revision,
+            0,
+            url.clone(),
+        )
+        .expect("start")
+        .expect("receipt")
+    };
+    let finish = |token: String, location: &str, html: Option<&str>| {
+        api::wasm_chapter_page_finish_capture(
+            state.db_path(),
+            state.sources_dir(),
+            token,
+            location.to_owned(),
+            html.map(str::to_owned),
+        )
+    };
+    let html = "<div id='chapter-body'><p>Chapter</p></div>";
+    let cancelled = start();
+    assert_eq!(finish(cancelled.clone(), &url, None).unwrap(), None);
+    assert!(finish(cancelled, &url, Some(html)).is_err());
+    let navigated = start();
+    assert!(finish(navigated.clone(), BOOK, Some(html)).is_err());
+    assert!(finish(navigated, &url, Some(html)).is_err());
+    let token = start();
+    assert!(
+        api::wasm_source_cache_webview_checked(
+            state.sources_dir(),
+            ID.into(),
+            url.clone(),
+            url.clone(),
+            html.into(),
+            vec![],
+            token.clone()
+        )
+        .is_err()
+    );
+    assert!(finish(token, &url, Some(html)).is_err());
+    let legacy =
+        api::wasm_source_begin_webview(state.sources_dir(), ID.into(), url.clone()).unwrap();
+    assert!(finish(legacy, &url, Some(html)).is_err());
+    let (_other, other, _) = setup();
+    assert!(
+        api::wasm_chapter_page_finish_capture(
+            other.db_path(),
+            state.sources_dir(),
+            start(),
+            url.clone(),
+            Some(html.into())
+        )
+        .is_err()
+    );
+    for forbidden in [
+        "<p>Unrelated page</p>",
+        "<title>Just a moment</title><div id='chapter-body'><p>Verification</p></div>",
+        "<form><input type='password'></form><div id='chapter-body'><p>Login</p></div>",
+        "<div id='chapter-body'><p>Partial</p><img src='/a.png'></div>",
+    ] {
+        assert!(finish(start(), &url, Some(forbidden)).is_err());
+    }
+    let oversized = "é".repeat(524_289);
+    assert!(finish(start(), &url, Some(&oversized)).is_err());
+    let token = start();
+    api::wasm_set_source_enabled(state.sources_dir(), ID.into(), false).expect("revoke");
+    assert!(finish(token, &url, Some(html)).is_err());
+    let installer = SourceInstaller::new(state.sources_dir());
+    assert!(installer.load_cookies(ID).is_empty());
+    assert!(installer.load_http_cache(ID).is_empty());
+    assert!(
+        !api::chapter_heading_at(state.db_path(), book, 0)
+            .unwrap()
+            .unwrap()
+            .available
+    );
+    api::release_idle_library(state.db_path());
+}
+
 // The fixture's csr-challenge path invokes only the host WebView import. An
 // address literal avoids DNS and the test solver never opens a browser.
 const CHALLENGE_ORIGIN: &str = "https://93.184.216.34";

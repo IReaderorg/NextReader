@@ -1351,103 +1351,107 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _readerAction(String choice, {LinkedSelection? site}) async {
+  // Opening the exact linked page is also a recovery action when the reader
+  // has no chapter text yet. Text actions still require an original edition.
+  Future<void> _readerSource(LinkedSelection? site) async {
+    final id = widget.book.sourceId;
+    if (id == null || _security?.sealed == true) return;
+    final registry = DownloadScope.of(context).registry;
+    final shown = registry.find(id);
+    final revision = generation;
+    final session = _security?.coverSession;
+    try {
+      await registry.load();
+      if (!mounted ||
+          closing ||
+          revision != generation ||
+          _security?.sealed == true ||
+          session != _security?.coverSession ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
+      final item = registry.find(id);
+      if (item == null ||
+          !item.enabled ||
+          (shown != null && !identical(shown, item))) {
+        notify(context, context.l10n.catalogChanged);
+        return;
+      }
+      if (site == null) {
+        await showSourceReportSheet(context, item);
+        return;
+      }
+      final owner = DownloadScope.of(context);
+      final bookId = widget.book.id;
+      if (owner.library != widget.library) return;
+      final currentChapter = index;
+      final link = (await owner.library.refreshTargets([bookId])).firstOrNull;
+      final mapping = await owner.chapterLinks(bookId, [currentChapter]);
+      final chapter = mapping?.byIndex[currentChapter];
+      if (!mounted ||
+          closing ||
+          revision != generation ||
+          _security?.sealed == true ||
+          session != _security?.coverSession ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
+      if (link == null ||
+          link.bookId != bookId ||
+          link.sourceId != id ||
+          index != currentChapter ||
+          mapping?.sourceId != id ||
+          mapping?.revision != link.revision ||
+          chapter == null ||
+          site.revision != link.revision ||
+          site.byIndex[currentChapter]?.url != chapter.url ||
+          !SourceSiteButton.hasPublicLocation(chapter.url) ||
+          !identical(registry.find(id), item)) {
+        notify(context, context.l10n.catalogChanged);
+        return;
+      }
+      final saved = await showBookWebPage(
+        context,
+        title: chapter.title,
+        chapter: (index: currentChapter, url: chapter.url),
+        stillCurrent: () =>
+            mounted &&
+            !closing &&
+            revision == generation &&
+            index == currentChapter &&
+            !widget.settings.incognito &&
+            identical(registry.find(id), item),
+        target: (
+          bookId: bookId,
+          revision: link.revision,
+          sourceId: link.sourceId,
+          bookUrl: link.book.url,
+        ),
+        onCommitted: () => owner.forget(bookId),
+      );
+      if (saved &&
+          mounted &&
+          !closing &&
+          revision == generation &&
+          index == currentChapter &&
+          ModalRoute.isCurrentOf(context) == true) {
+        await _open(currentChapter, focus: _focus, localOnly: true);
+      }
+    } catch (_) {
+      if (mounted && _security?.sealed != true && revision == generation) {
+        notify(context, context.l10n.sourceHubLoadFailed);
+      }
+    }
+  }
+
+  Future<void> _readerAction(String choice) async {
     final raw = original;
     if (raw == null) return;
     switch (choice) {
       case 'pictures':
         _setImagePreview(!_imagePreview);
-      case 'book_website':
       case 'source_report':
-        final id = widget.book.sourceId;
-        if (id == null || _security?.sealed == true) return;
-        final registry = DownloadScope.of(context).registry;
-        final shown = registry.find(id);
-        final revision = generation;
-        final session = _security?.coverSession;
-        try {
-          await registry.load();
-          if (!mounted ||
-              closing ||
-              revision != generation ||
-              _security?.sealed == true ||
-              session != _security?.coverSession ||
-              ModalRoute.isCurrentOf(context) != true) {
-            return;
-          }
-          final item = registry.find(id);
-          if (item == null ||
-              !item.enabled ||
-              (shown != null && !identical(shown, item))) {
-            notify(context, context.l10n.catalogChanged);
-            return;
-          }
-          if (choice == 'source_report') {
-            await showSourceReportSheet(context, item);
-            return;
-          }
-          final owner = DownloadScope.of(context);
-          final bookId = widget.book.id;
-          if (owner.library != widget.library) return;
-          final currentChapter = index;
-          final link = (await owner.library.refreshTargets([bookId]))
-              .firstOrNull;
-          final mapping = await owner.chapterLinks(bookId, [currentChapter]);
-          final chapter = mapping?.byIndex[currentChapter];
-          if (!mounted ||
-              closing ||
-              revision != generation ||
-              _security?.sealed == true ||
-              session != _security?.coverSession ||
-              ModalRoute.isCurrentOf(context) != true) {
-            return;
-          }
-          if (link == null ||
-              link.bookId != bookId ||
-              link.sourceId != id ||
-              index != currentChapter ||
-              mapping?.sourceId != id ||
-              mapping?.revision != link.revision ||
-              chapter == null ||
-              site?.revision != link.revision ||
-              site?.byIndex[currentChapter]?.url != chapter.url ||
-              !SourceSiteButton.hasPublicLocation(chapter.url) ||
-              !identical(registry.find(id), item)) {
-            notify(context, context.l10n.catalogChanged);
-            return;
-          }
-          final saved = await showBookWebPage(
-            context,
-            title: chapter.title,
-            chapter: (index: currentChapter, url: chapter.url),
-            stillCurrent: () =>
-                mounted &&
-                !closing &&
-                revision == generation &&
-                index == currentChapter &&
-                !widget.settings.incognito &&
-                identical(registry.find(id), item),
-            target: (
-              bookId: bookId,
-              revision: link.revision,
-              sourceId: link.sourceId,
-              bookUrl: link.book.url,
-            ),
-            onCommitted: () => owner.forget(bookId),
-          );
-          if (saved &&
-              mounted &&
-              !closing &&
-              revision == generation &&
-              index == currentChapter &&
-              ModalRoute.isCurrentOf(context) == true) {
-            await _open(currentChapter, localOnly: true);
-          }
-        } catch (_) {
-          if (mounted && _security?.sealed != true && revision == generation) {
-            notify(context, context.l10n.sourceHubLoadFailed);
-          }
-        }
+        await _readerSource(null);
       case 'search':
       case 'notes':
         final revision = generation;
@@ -2462,7 +2466,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     // Retry starts with the failed index already selected and its previous
     // edition cleared. Keep the original turn's restrictions and intent.
     final retry = target == index ? _failedTurn : null;
-    final requireLocal = retry?.localOnly ?? localOnly;
+    final requireLocal = localOnly || (retry?.localOnly ?? false);
     final follow = retry?.following ?? (following || nextChapter);
     final continuingTranslation =
         retry?.translated ??
@@ -3719,23 +3723,32 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Widget _readFailure(SourceIssue issue) {
     final s = context.l10n;
     final revision = generation;
-    final panel = EmptyPanel(
+    Widget panel(Widget? siteAction) => EmptyPanel(
       title: s.safeSourceReadTitle,
       message: issue.label(s),
-      action: FilledButton(
-        onPressed: () {
-          if (!_acceptsInput || _checkingTurn || generation != revision) return;
-          unawaited(_open(index, focus: _focus));
-        },
-        child: Text(s.retry),
+      action: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          FilledButton(
+            onPressed: () {
+              if (!_acceptsInput || _checkingTurn || generation != revision)
+                return;
+              unawaited(_open(index, focus: _focus));
+            },
+            child: Text(s.retry),
+          ),
+          ?siteAction,
+        ],
       ),
     );
-    if (!chrome) return _toolbarKeys(ReaderLoadView(child: panel));
+    if (!chrome)
+      return _toolbarKeys(ReaderLoadView(child: _withChapterSite(panel)));
     return _toolbarKeys(
       Column(
         children: [
           _topBar(null),
-          Expanded(child: SafeArea(top: false, child: panel)),
+          Expanded(child: SafeArea(top: false, child: panel(null))),
         ],
       ),
     );
@@ -3816,13 +3829,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _topBar(Chapter? part) {
+  Widget _topBar(Chapter? part) =>
+      _withChapterSite((action) => _chapterBar(part, siteAction: action));
+
+  Widget _withChapterSite(Widget Function(Widget?) build) {
     final downloads = DownloadScope.maybeOf(context);
     final book = widget.book;
     final id = book.sourceId;
     final entry = id == null ? null : downloads?.registry.find(id);
-    if (part == null ||
-        id == null ||
+    if (id == null ||
         downloads == null ||
         !identical(downloads.library, widget.library) ||
         entry?.enabled == false ||
@@ -3831,7 +3846,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         widget.settings.incognito ||
         _security?.sealed == true) {
       _siteMapping = null;
-      return _chapterBar(part);
+      return build(null);
     }
     // Offline text has no URL. Resolve just the visible chapter locally,
     // once per turn, and recheck the reviewed mapping on a deliberate tap.
@@ -3857,20 +3872,46 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       builder: (_, state) {
         final site = state.data;
         final url = site?.byIndex[index]?.url;
-        return _chapterBar(
-          part,
-          site:
-              site?.sourceId == id &&
-                  url != null &&
-                  SourceSiteButton.hasPublicLocation(url)
-              ? site
-              : null,
+        if (site == null ||
+            site.sourceId != id ||
+            url == null ||
+            !SourceSiteButton.hasPublicLocation(url)) {
+          return build(null);
+        }
+        final current = _editionGuard();
+        final rows = widget.chapters;
+        return build(
+          IconButton(
+            tooltip: context.l10n.bookWebsite,
+            icon: const Icon(Icons.public_rounded),
+            onPressed: () async {
+              if (!current() ||
+                  !identical(widget.book, book) ||
+                  !identical(widget.chapters, rows) ||
+                  !_acceptsInput ||
+                  _checkingTurn ||
+                  _openingSite ||
+                  _catalogChanged ||
+                  !identical(DownloadScope.maybeOf(context), downloads) ||
+                  entry != null &&
+                      !identical(downloads.registry.find(id), entry)) {
+                return;
+              }
+              _openingSite = true;
+              _pauseReading();
+              try {
+                await _readerSource(site);
+              } finally {
+                _openingSite = false;
+              }
+            },
+          ),
         );
       },
     );
   }
 
-  Widget _chapterBar(Chapter? part, {LinkedSelection? site}) {
+  Widget _chapterBar(Chapter? part, {Widget? siteAction}) {
     final canChoose =
         part != null &&
         !_viewingImages &&
@@ -3886,9 +3927,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         current() &&
         identical(widget.book, book) &&
         identical(widget.chapters, rows);
-    final downloads = DownloadScope.maybeOf(context);
-    final id = book.sourceId;
-    final entry = id == null ? null : downloads?.registry.find(id);
     return ReaderTopBar(
       key: ValueKey((
         generation,
@@ -3907,31 +3945,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       },
       onFind: _canFind ? _startFind : null,
-      siteAction: site != null && id != null && downloads != null
-          ? IconButton(
-              tooltip: context.l10n.bookWebsite,
-              icon: const Icon(Icons.public_rounded),
-              onPressed: () async {
-                if (!sameChapter() ||
-                    !_acceptsInput ||
-                    _checkingTurn ||
-                    _openingSite ||
-                    _catalogChanged ||
-                    !identical(DownloadScope.maybeOf(context), downloads) ||
-                    entry != null &&
-                        !identical(downloads.registry.find(id), entry)) {
-                  return;
-                }
-                _openingSite = true;
-                _pauseReading();
-                try {
-                  await _readerAction('book_website', site: site);
-                } finally {
-                  _openingSite = false;
-                }
-              },
-            )
-          : null,
+      siteAction: siteAction,
       counter: _viewingImages && part != null
           ? Text(
               part.title.isEmpty

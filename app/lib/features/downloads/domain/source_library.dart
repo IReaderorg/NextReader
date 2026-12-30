@@ -421,7 +421,13 @@ class SourceLibrary {
     String? expectedSourceId,
     String? expectedTitle,
     ChapterInfo? checkedHeading,
-    ({Source source, int revision, Uri url, String text, void Function(String) preview})?
+    ({
+      Source source,
+      int revision,
+      Uri url,
+      String text,
+      void Function(String) preview,
+    })?
     renderedChapter,
     ({Source source, int revision, Uri chapter})? prose,
     Future<bool> Function(ActiveBookLink, Source, RemoteChapter)? openPages,

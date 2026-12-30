@@ -282,6 +282,7 @@ class _ReaderSites extends Store
     implements SourcePageSiteAccess, SourceBookSiteAccess {
   final visits = <(Uri, BookPageTarget?, int?, bool, bool)>[];
   String? chapterLabel;
+  String? chapterText;
 
   @override
   Future<SiteVisit> visitPage(
@@ -297,6 +298,10 @@ class _ReaderSites extends Store
   }) async {
     chapterLabel = chapterFetch?.label;
     visits.add((page, book, chapterIndex, current(), fetch != null));
+    if (chapterText case final text?) {
+      chapterFetch!.received(text);
+      return SiteVisit.chapterFetched;
+    }
     return SiteVisit.completed;
   }
 
@@ -308,6 +313,14 @@ class _ReaderSites extends Store
     required bool Function() current,
     required Stream<void> changes,
   }) async => fail('A chapter visit must not open the book instead');
+}
+
+class _FailedRemoteChapter extends _Catalog {
+  @override
+  Future<String> read(Source source, RemoteChapter chapter) async {
+    calls.add(chapter.title);
+    throw const SourceFailure(SourceIssue.network);
+  }
 }
 
 class _LongChapter extends _Catalog {
@@ -530,7 +543,11 @@ void main() {
         ),
       );
       await fetch(2, 0);
-      expect(catalog.calls, isEmpty, reason: 'Never fetch again after explicit capture');
+      expect(
+        catalog.calls,
+        isEmpty,
+        reason: 'Never fetch again after explicit capture',
+      );
       expect(preview, 'The rendered chapter text');
       expect(library.writes, isEmpty);
       preview = null;
@@ -954,6 +971,77 @@ void main() {
       await tapVisible(tester, find.text(s.savedMediaRetry));
       expect(find.text(s.savedMediaSave), findsOneWidget);
       expect(library.saves, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'failed linked read can capture the exact chapter and reopen it locally',
+    (tester) async {
+      final store = _ReaderSites();
+      final library = _Local();
+      final catalog = _FailedRemoteChapter();
+      final book = await _seed(library, catalog);
+      final downloads = await _show(tester, library, catalog, store: store);
+      final settings = tester
+          .widget<ReadingScope>(find.byType(ReadingScope))
+          .notifier!;
+      final rows = await library.contents(book.id);
+      library.writes.clear();
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: ReadingScope(
+            preferences: settings,
+            child: localizedFeature(
+              ReaderPage(
+                book: book,
+                library: library,
+                chapters: rows,
+                start: 1,
+                settings: settings,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(ReaderPage)).l10n;
+      final globe = find.byTooltip(s.bookWebsite);
+      expect(find.text(s.safeSourceReadTitle), findsOneWidget);
+      expect(catalog.calls, [catalog.chapters[1].title]);
+      expect(globe.hitTestable(), findsOneWidget);
+
+      // Opening the site and returning normally is never a Fetch gesture.
+      await tapVisible(tester, globe);
+      expect(library.writes, isEmpty);
+      expect(find.text(s.safeSourceReadTitle), findsOneWidget);
+      expect(store.visits.single.$1, catalog.chapters[1].url);
+      expect(store.chapterLabel, s.bookWebChapterContent);
+
+      store.chapterText = 'Fetched with the chapter parser.';
+      await tapVisible(tester, globe);
+      expect(find.text(s.safeSourceReadTitle), findsNothing);
+      expect(library.writes, [(book.id, 1, catalog.chapters[1].url)]);
+      expect((await library.read(book.id, 1)).text, store.chapterText);
+      expect(catalog.calls, hasLength(1));
+      expect(find.byKey(const Key('reader-scroll')), findsOneWidget);
+
+      // A subsequent capture is a preview. The saved edition stays intact.
+      store.chapterText = 'A later rendering for preview only.';
+      await tapVisible(tester, globe);
+      expect(
+        find.textContaining('A later rendering', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        (await library.read(book.id, 1)).text,
+        'Fetched with the chapter parser.',
+      );
+      expect(library.writes, hasLength(1));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(catalog.calls, hasLength(1));
       expect(tester.takeException(), isNull);
     },
   );

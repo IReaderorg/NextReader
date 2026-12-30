@@ -1580,6 +1580,42 @@ Future<void> wasmSourcePublicSite({
   chapterIndex: chapterIndex,
 );
 
+/// Native-only. A chapter gesture is scoped separately from a browser visit,
+/// book review, HTTP cache or authentication return.
+Future<String?> wasmChapterPageBeginCapture({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required int bookId,
+  required int revision,
+  required int chapterIndex,
+  required String chapterUrl,
+}) => RustLib.instance.api.crateApiWasmChapterPageBeginCapture(
+  db: db,
+  dir: dir,
+  selection: selection,
+  bookId: bookId,
+  revision: revision,
+  chapterIndex: chapterIndex,
+  chapterUrl: chapterUrl,
+);
+
+/// None discards the outstanding receipt on dismissal. The desktop server
+/// calls this internally; there is no RPC accepting client-provided HTML.
+Future<String?> wasmChapterPageFinishCapture({
+  required String db,
+  required String dir,
+  required String receipt,
+  required String finalUrl,
+  String? html,
+}) => RustLib.instance.api.crateApiWasmChapterPageFinishCapture(
+  db: db,
+  dir: dir,
+  receipt: receipt,
+  finalUrl: finalUrl,
+  html: html,
+);
+
 /// Native-only. A server client never submits browser HTML. The local WebView2
 /// owner calls these operations internally after the trusted toolbar gesture.
 Future<WasmBookPageSnapshot?> wasmBookPageBeginCapture({
