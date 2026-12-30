@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/bridge/native_library.dart';
@@ -194,6 +195,9 @@ void main() {
   test(
     'Rust snapshots reading positions and rejects stale device edits',
     () async {
+      // The test runner has no OS keychain plugin. Keep the device key local
+      // to this test while exercising the real Rust vault and snapshot store.
+      FlutterSecureStorage.setMockInitialValues({});
       final root = await Directory.systemTemp.createTemp('omnira-cloud-');
       addTearDown(() => root.delete(recursive: true));
       final path = '${root.path}/library.db';
