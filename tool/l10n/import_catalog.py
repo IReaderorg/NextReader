@@ -215,7 +215,8 @@ def merge_local(catalogs, folder=LOCAL):
         tag: {key: value for key, value in data.items() if "." not in key}
         for tag, data in catalogs.items()
     }
-    for file in sorted(folder.glob("*.json")):
+    # Path ordering varies by OS. Keep the checked-in order for camelCase names.
+    for file in sorted(folder.glob("*.json"), key=lambda path: (path.name.casefold(), path.name)):
         entries = json.loads(file.read_text(encoding="utf-8"), object_pairs_hook=unique)
         if not isinstance(entries, dict):
             raise ValueError(f"Expected a message map in {file.name}")
