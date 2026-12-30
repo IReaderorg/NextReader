@@ -13,7 +13,7 @@ use crate::domain::video::{
 use omnira_source_host::{
     content::{Part, Request, Response, Segment, Track, Work},
     dependencies::{ExtractorTarget, extractor_reference},
-    policy::validate_public_https_url,
+    policy::{NetworkPolicy, validate_public_https_url},
     repository::InstalledWasmSource,
     runtime::SourceContext,
 };
@@ -153,11 +153,31 @@ fn caption_labels(captions: &[Caption<'_>]) -> Vec<String> {
         .collect()
 }
 
+// A direct track may name a caption host already reviewed for this source.
+// Extractors never borrow the catalog's grants. A public resolver can propose
+// another origin, but the playback ticket must still authorize its request.
+#[derive(Clone, Copy)]
+enum CaptionScope<'a> {
+    Source(&'a NetworkPolicy),
+    Resolver(Option<&'a Grant>),
+}
+
+impl CaptionScope<'_> {
+    fn permits(self, url: &str) -> bool {
+        match self {
+            Self::Source(policy) => policy.validate_cached_response(url, "").is_ok(),
+            Self::Resolver(service) => service.is_some_and(|grant| {
+                grant.can_propose_media() || grant.policy.validate_cached_response(url, "").is_ok()
+            }),
+        }
+    }
+}
+
 fn subtitles<'a>(
     segment: &'a Segment,
     origin: &Url,
     owner: Option<&Segment>,
-    service: Option<&Grant>,
+    scope: CaptionScope<'_>,
 ) -> Vec<Caption<'a>> {
     segment
         .tracks
@@ -168,14 +188,7 @@ fn subtitles<'a>(
             }
             let value = track.url.as_ref()?;
             let url = validate_public_https_url(value).ok()?;
-            // A built-in provider can propose a caption for later review.
-            // Only the playback ticket can request it under its media policy.
-            if url.origin() != origin.origin()
-                && !service.is_some_and(|grant| {
-                    grant.can_propose_media()
-                        || grant.policy.validate_cached_response(value, "").is_ok()
-                })
-            {
+            if url.origin() != origin.origin() && !scope.permits(value) {
                 return None;
             }
             let format = caption_format(&url, track.format.as_deref())?;
@@ -213,7 +226,7 @@ fn subtitles<'a>(
                     format: Some(format),
                 },
                 // A resolver cannot silently upgrade a streaming-only permission.
-                downloadable: service.is_none()
+                downloadable: !matches!(scope, CaptionScope::Resolver(Some(_)))
                     && track.download
                     && (owner.is_none() || original.is_some_and(|it| it.download)),
             })
@@ -277,10 +290,10 @@ fn playable(
     track: &Track,
     guide: Option<&Guide>,
     owner: Option<&Segment>,
-    service: Option<&Grant>,
+    scope: CaptionScope<'_>,
 ) -> Result<Selected, String> {
     let url = direct(track)?.ok_or(UNSUPPORTED)?;
-    let captions = subtitles(segment, &url, owner, service);
+    let captions = subtitles(segment, &url, owner, scope);
     let quality = describe(id, &captions, track, Some(&url), guide)?;
     let access = captions.iter().map(|c| c.access).collect();
     let mut choice = VideoChoice {
@@ -297,6 +310,30 @@ fn playable(
         captions: access,
         storyboard: super::storyboard::select(segment, track),
     })
+}
+
+#[test]
+fn direct_caption_scope_uses_reviewed_origins_without_lending_them_to_an_extractor() {
+    let media = Url::parse("https://video.example.test/movie.mp4").expect("valid video origin");
+    let caption = "https://voices.example.test";
+    let segment = Segment {
+        tracks: vec![Track {
+            key: "cc".into(),
+            kind: "subtitle".into(),
+            label: "English".into(),
+            language: Some("en".into()),
+            url: Some(format!("{caption}/movie.srt")),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let reviewed = NetworkPolicy::strict(vec![caption.into()]);
+    let other = NetworkPolicy::strict(vec!["https://other.example.test".into()]);
+    let visible = |scope| subtitles(&segment, &media, None, scope).len();
+    assert_eq!(visible(CaptionScope::Source(&reviewed)), 1);
+    assert_eq!(visible(CaptionScope::Source(&other)), 0);
+    assert_eq!(visible(CaptionScope::Resolver(None)), 0);
+    assert!(!subtitles(&segment, &media, None, CaptionScope::Source(&reviewed))[0].downloadable);
 }
 
 #[test]
@@ -332,8 +369,15 @@ fn caption_variants_have_safe_display_titles_and_stable_languages_and_indices() 
             ..Default::default()
         });
     }
-    let selected =
-        playable("choice".into(), &segment, &video, None, None, None).expect("playable fixture");
+    let selected = playable(
+        "choice".into(),
+        &segment,
+        &video,
+        None,
+        None,
+        CaptionScope::Resolver(None),
+    )
+    .expect("playable fixture");
     assert_eq!(
         selected.quality.subtitles,
         ["English [CC]", "English - Full [CR]", "es-419", "en", "en"]
@@ -492,8 +536,12 @@ fn extract_choice(
                         if out.choices.len() >= 128 {
                             return Err(LIMIT.into());
                         }
-                        let captions =
-                            subtitles(segment, &url, Some(original.segment), original.service);
+                        let captions = subtitles(
+                            segment,
+                            &url,
+                            Some(original.segment),
+                            CaptionScope::Resolver(original.service),
+                        );
                         let mut value =
                             describe(id.clone(), &captions, track, Some(&url), guide.as_ref())?;
                         original.restrict(&mut value)?;
@@ -506,7 +554,7 @@ fn extract_choice(
                             track,
                             guide.as_ref(),
                             Some(original.segment),
-                            original.service,
+                            CaptionScope::Resolver(original.service),
                         )?;
                         original.restrict(&mut value.quality)?;
                         broadcast::apply(&mut value.choice, &value.quality)?;
@@ -748,7 +796,9 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         };
                         let captions = url
                             .as_ref()
-                            .map(|u| subtitles(segment, u, None, None))
+                            .map(|u| {
+                                subtitles(segment, u, None, CaptionScope::Source(&grant.policy))
+                            })
                             .unwrap_or_default();
                         let mut entry =
                             describe(id.clone(), &captions, track, url.as_ref(), guide.as_ref())?;
@@ -839,8 +889,14 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                 if target != id {
                                     return Err(STALE.into());
                                 }
-                                let selected =
-                                    playable(id, segment, track, guide.as_ref(), None, None)?;
+                                let selected = playable(
+                                    id,
+                                    segment,
+                                    track,
+                                    guide.as_ref(),
+                                    None,
+                                    CaptionScope::Source(&grant.policy),
+                                )?;
                                 picked = Some((selected, None));
                             } else if links.is_some()
                                 || track
@@ -949,7 +1005,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                                     actual,
                                     resolved_guide.as_ref(),
                                     Some(segment),
-                                    None,
+                                    CaptionScope::Source(&grant.policy),
                                 )?;
                                 // A successful resolve cannot add playback destinations.
                                 restrict(&mut value.quality, &rights)?;

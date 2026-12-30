@@ -58,6 +58,8 @@ Test and run are offline. Without cases they exercise the manifest, listings and
   With --chain or an approved live module plan, route names each selected extractor
   by zero-based module index and an optional exact label. Ambiguous choices stop.
   Probe uses a temporary installation. Add a media origin only for authorized media checks.
+  For direct renditions, pass their exact HTTPS origin as --provider-origin.
+  Add the same --media-origin to test transport. Descriptors alone do not play media.
   --caption N checks one authorized sidecar, starting at 1. It prints a cue count only.
   The player and its decoder must still be tested in Omnira.
 Selector reads CSS from standard input when omitted. Enter :quit to leave.

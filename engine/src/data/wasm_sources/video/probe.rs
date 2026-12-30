@@ -1,7 +1,7 @@
 //! Opt-in author probe. Use the same installer and revocable playback
 //! operations as the app, always in a new disposable profile.
 use super::{self as video, DENIED, INVALID, STALE, UNSUPPORTED, WasmSourceSelection, resolver};
-use crate::domain::video::{VideoEpisode, VideoResolutionRequest};
+use crate::domain::video::{VideoEpisode, VideoQualityPage, VideoResolutionRequest};
 use omnira_source_host::{
     http::observe_http_statuses,
     policy::{NetworkPolicy, validate_public_https_url},
@@ -451,6 +451,82 @@ impl Probe<'_> {
         result
     }
 
+    fn provider_choices(
+        &self,
+        dir: &str,
+        selection: &WasmSourceSelection,
+        episode: &VideoEpisode,
+        taps: &[ExtractorTap<'_>],
+        out: &mut Value,
+    ) -> Result<VideoQualityPage, String> {
+        let mut candidates = episode
+            .choices
+            .iter()
+            .filter(|c| c.deferred && format!("https://{}", c.host) == self.provider);
+        let Some(selected) = candidates.next() else {
+            // A direct catalog (e.g. a film with several progressive sizes)
+            // has no resolver to call. Never substitute a direct rendition
+            // for a requested extractor chain or a failed provider lookup.
+            if !taps.is_empty() {
+                return Err(UNSUPPORTED.into());
+            }
+            let choices: Vec<_> = episode
+                .choices
+                .iter()
+                .filter(|row| !row.deferred && format!("https://{}", row.host) == self.provider)
+                .cloned()
+                .collect();
+            if choices.is_empty() {
+                return Err(UNSUPPORTED.into());
+            }
+            out["direct"] = true.into();
+            return Ok(VideoQualityPage {
+                choices,
+                has_next_page: false,
+            });
+        };
+        if candidates.next().is_some() {
+            return Err(STALE.into());
+        }
+        let review = resolver::review(dir, selection, self.work, &selected.id)?.ok_or(DENIED)?;
+        if review.source_id != self.catalog.source || review.origins != [self.provider] {
+            return Err(DENIED.into());
+        }
+        out["stage"] = json!("provider");
+        let (result, statuses) = observe_http_statuses(|| {
+            resolver::fetch(
+                dir,
+                selection,
+                VideoResolutionRequest {
+                    book_url: self.work.into(),
+                    choice_id: selected.id.clone(),
+                    page: 0,
+                    token: review.token,
+                    operation_id: "probe-lookup".into(),
+                },
+                true,
+            )
+        });
+        if !statuses.is_empty() {
+            out["providerHttp"] = json!(statuses);
+            if result.is_err() {
+                out["stage"] = if statuses.iter().any(|s| !(200..300).contains(s)) {
+                    "providerHttp"
+                } else {
+                    "providerResponse"
+                }
+                .into();
+            }
+        }
+        extractors::PlaybackRoute {
+            dir,
+            catalog: selection,
+            book: self.work,
+            taps,
+        }
+        .follow(&selected.id, result, out)
+    }
+
     fn inspect(
         &self,
         dir: &str,
@@ -489,51 +565,7 @@ impl Probe<'_> {
         let episode = self.episode(&episodes, part)?;
         out["servers"] = episode.choices.len().into();
         out["stage"] = json!("originReview");
-        let mut candidates = episode
-            .choices
-            .iter()
-            .filter(|c| c.deferred && format!("https://{}", c.host) == self.provider);
-        let selected = candidates.next().ok_or(UNSUPPORTED)?;
-        if candidates.next().is_some() {
-            return Err(STALE.into());
-        }
-        let review = resolver::review(dir, selection, self.work, &selected.id)?.ok_or(DENIED)?;
-        if review.source_id != self.catalog.source || review.origins != [self.provider] {
-            return Err(DENIED.into());
-        }
-        out["stage"] = json!("provider");
-        let (result, statuses) = observe_http_statuses(|| {
-            resolver::fetch(
-                dir,
-                selection,
-                VideoResolutionRequest {
-                    book_url: self.work.into(),
-                    choice_id: selected.id.clone(),
-                    page: 0,
-                    token: review.token,
-                    operation_id: "probe-lookup".into(),
-                },
-                true,
-            )
-        });
-        if !statuses.is_empty() {
-            out["providerHttp"] = json!(statuses);
-            if result.is_err() {
-                out["stage"] = if statuses.iter().any(|s| !(200..300).contains(s)) {
-                    "providerHttp"
-                } else {
-                    "providerResponse"
-                }
-                .into();
-            }
-        }
-        let options = extractors::PlaybackRoute {
-            dir,
-            catalog: selection,
-            book: self.work,
-            taps,
-        }
-        .follow(&selected.id, result, out)?;
+        let options = self.provider_choices(dir, selection, episode, taps, out)?;
         out["stage"] = json!("descriptors");
         let deferred = options.choices.iter().filter(|c| c.deferred).count();
         out["extractorChoices"] = deferred.into();

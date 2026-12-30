@@ -16,13 +16,18 @@ fn module() -> Vec<u8> {
 const PROVIDER: &str = "https://provider.example.test";
 const BUILTIN: &str = "links.v1.builtin.filmtest.private-selection";
 
-fn replies(provider: bool) -> Vec<u8> {
-    let exports = b"\x07\x3c\x04\x06memory\x02\0\x12omnira_abi_version\0\0\
+const EXPORTS: &[u8] = b"\x07\x3c\x04\x06memory\x02\0\x12omnira_abi_version\0\0\
         \x0comnira_alloc\0\x01\x0bomnira_call\0\x02";
-    with_exports(provider, exports)
+
+fn replies(provider: bool) -> Vec<u8> {
+    with_exports(provider, EXPORTS)
 }
 
 fn with_exports(provider: bool, exports: &[u8]) -> Vec<u8> {
+    with_content(provider, exports, None)
+}
+
+fn with_content(provider: bool, exports: &[u8], content: Option<Value>) -> Vec<u8> {
     // The import-free ABI 1 reply table used by wasm_sources/video/content.rs.
     // Fixture Novel does not expose selected servers. This guest dispatches
     // by operation initial and cannot issue an HTTP or WebView request.
@@ -99,7 +104,10 @@ fn with_exports(provider: bool, exports: &[u8]) -> Vec<u8> {
             json!({"kind":"preferences","version":1,"schema":{"version":1,"items":[]}}),
         ),
         (b'r', selected),
-    ] {
+    ]
+    .into_iter()
+    .chain(content.map(|reply| (b'c', reply)))
+    {
         let bytes = serde_json::to_vec(&reply).expect("fixture reply");
         let end = offset + bytes.len();
         data[offset..end].copy_from_slice(&bytes);
@@ -142,6 +150,69 @@ fn original_abi_one_exports_work_as_a_set_without_rewriting_identity() {
 }
 
 struct Fixture(PathBuf);
+
+#[test]
+fn direct_media_probe_reports_only_the_reviewed_host_without_opening_video() {
+    let dir = std::env::temp_dir().join(format!("omnira-direct-probe-{}", std::process::id()));
+    fs::create_dir(&dir).expect("exclusive fixture directory");
+    let fixture = Fixture(dir);
+    let content = json!({
+        "kind":"content","version":1,
+        "work":{"key":"private-work","kind":"movie","title":"Private movie","parts":[{
+            "key":"movie","kind":"movie","title":"Private movie","segments":[{
+                "key":"media","kind":"video","tracks":[
+                    {"key":"sd","kind":"video","label":"360p","url":format!("{MEDIA}/private.mp4")},
+                    {"key":"hd","kind":"video","label":"720p","url":format!("{MEDIA}/private-hd.mp4")},
+                    {"key":"other","kind":"video","label":"Other","url":format!("{CATALOG}/private.mp4")},
+                    {"key":"sub","kind":"subtitle","label":"English","language":"en",
+                     "url":format!("{CATALOG}/private.vtt")}
+                ]
+            }]
+        }]}
+    });
+    fs::write(
+        fixture.0.join("direct.wasm"),
+        with_content(false, EXPORTS, Some(content)),
+    )
+    .expect("write the direct media fixture");
+    // No guest HTTP imports or media consent. The descriptors are local.
+    for (origin, count) in [(MEDIA, 2), (CATALOG, 1), (PROVIDER, 0)] {
+        let result = Command::new(env!("CARGO_BIN_EXE_omnira-source"))
+            .current_dir(&fixture.0)
+            .args([
+                "probe",
+                "direct.wasm",
+                "--live",
+                "--source",
+                ID,
+                "--catalog-origins",
+                &format!("{CATALOG},{MEDIA}"),
+                "--work",
+                "https://catalog.example.test/private-work",
+                "--provider-origin",
+                origin,
+            ])
+            .output()
+            .expect("probe the selected origin without a media request");
+        let report: Value = serde_json::from_slice(&result.stdout).expect("probe output");
+        assert_eq!(result.status.success(), count > 0, "{report}");
+        assert_eq!(report["decoder"], "notRun");
+        if count > 0 {
+            assert_eq!(report["stage"], "descriptors");
+            assert_eq!(report["qualities"], count);
+            // The reviewed catalog also hosts a subtitle for the separate
+            // media server. Listing it should not fetch either resource.
+            assert_eq!(report["captions"], 1);
+        } else {
+            assert_eq!(report["stage"], "originReview");
+        }
+        assert!(report.get("mediaHttp").is_none());
+        assert!(report.get("providerHttp").is_none());
+        for word in ["private", "https:", ID, ".test"] {
+            assert!(!report.to_string().contains(word));
+        }
+    }
+}
 
 impl Drop for Fixture {
     fn drop(&mut self) {
