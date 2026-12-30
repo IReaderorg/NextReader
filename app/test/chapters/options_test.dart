@@ -54,6 +54,67 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final width in [320.0, 392.0]) {
+    testWidgets(
+      'chapter tools stay on a single compact row at phone width $width',
+      (tester) async {
+        final focus = FocusNode();
+        addTearDown(focus.dispose);
+        final calls = <String>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: width,
+                child: ChapterTools(
+                  view: const ChapterView(),
+                  visibleCount: 973,
+                  totalCount: 973,
+                  active: true,
+                  search: null,
+                  searchFocus: focus,
+                  onSearch: () => calls.add('search'),
+                  onOptions: () => calls.add('filter'),
+                  onQuery: (_) {},
+                  onView: (_) {},
+                  onDownload: () => calls.add('download'),
+                  onLocate: () => calls.add('locate'),
+                  onFirstUnread: () => calls.add('unread'),
+                  onJump: () => calls.add('jump'),
+                ),
+              ),
+            ),
+          ),
+        );
+        final heading = find.text('Chapters');
+        final download = find.byIcon(Icons.download_outlined);
+        final search = find.byIcon(Icons.search_rounded);
+        final filter = find.byIcon(Icons.tune_rounded);
+        final more = find.byIcon(Icons.more_vert_rounded);
+        expect(find.text('973 chapters'), findsOneWidget);
+        expect(
+          (tester.getCenter(download).dy - tester.getCenter(search).dy).abs(),
+          lessThan(2),
+        );
+        expect(
+          (tester.getCenter(search).dy - tester.getCenter(filter).dy).abs(),
+          lessThan(2),
+        );
+        expect(
+          (tester.getCenter(heading).dy - tester.getCenter(search).dy).abs(),
+          lessThan(18),
+        );
+        expect(tester.getSize(find.byType(ChapterTools)).height, lessThan(72));
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Jump to first unread'));
+        await tester.pumpAndSettle();
+        expect(calls, ['unread']);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('filter, sort and display fit a narrow phone with large text', (
     tester,
   ) async {

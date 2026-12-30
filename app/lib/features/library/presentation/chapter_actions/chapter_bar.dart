@@ -632,25 +632,26 @@ class ChapterRow extends StatelessWidget {
         );
       }
       if (activeCurrent) {
-        return CircleAvatar(
-          radius: 17,
-          backgroundColor: colors.primary,
-          child: Icon(
-            Icons.menu_book_rounded,
-            size: 19,
-            color: colors.onPrimary,
+        return SizedBox(
+          width: 28,
+          child: Center(
+            child: Icon(
+              Icons.play_arrow_rounded,
+              size: 20,
+              color: colors.primary,
+            ),
           ),
         );
       }
       if (ordinalOnly) return null;
       return SizedBox(
-        width: 34,
+        width: 28,
         child: Center(
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
               number,
-              style: Theme.of(context).textTheme.labelLarge
+              style: Theme.of(context).textTheme.labelMedium
                   ?.copyWith(color: accent),
             ),
           ),
@@ -680,13 +681,13 @@ class ChapterRow extends StatelessWidget {
         focusNode: row,
         minTileHeight: compact ? Space.target : null,
         contentPadding: EdgeInsetsDirectional.fromSTEB(
-          compact ? Space.sm : Space.md,
+          compact ? Space.xs : Space.sm,
           compact ? 0 : Space.xs,
           Space.xs,
           compact ? 0 : Space.xs,
         ),
-        horizontalTitleGap: compact ? Space.sm : Space.md,
-        minLeadingWidth: 34,
+        horizontalTitleGap: compact ? Space.xs : Space.sm,
+        minLeadingWidth: 28,
         shape: revealed && !activeCurrent
             ? RoundedRectangleBorder(
                 borderRadius: Space.control,
@@ -696,9 +697,9 @@ class ChapterRow extends StatelessWidget {
         selected: selecting ? selected : current,
         selectedTileColor: selecting
             ? colors.secondaryContainer
-            : colors.primaryContainer,
+            : colors.primaryContainer.withValues(alpha: 0.45),
         selectedColor: accent,
-        title: !ordinalOnly && (selecting || activeCurrent)
+        title: !ordinalOnly && selecting
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

@@ -203,246 +203,366 @@ class ChapterTools extends StatelessWidget {
     final customOrder = view.order != ChapterOrder.source || view.descending;
     final customView =
         view.filters.isNotEmpty || customOrder || view.numbersOnly;
+    final unreadLabel = customOrder || search != null || view.filters.isNotEmpty
+        ? strings.bookFlowFirstVisibleUnread
+        : strings.bookJumpFirstUnread;
+    final downloadLabel =
+        customOrder || search != null || view.filters.isNotEmpty
+        ? '${strings.downloadChapters}\n${strings.bookFlowTransferScope}'
+        : strings.downloadChapters;
+
     Widget tool(
       String label,
       IconData icon,
       VoidCallback? action, {
       bool? selected,
-    }) => IconButton(
-      tooltip: label,
-      style: IconButton.styleFrom(
-        minimumSize: const Size.square(Space.target),
-        backgroundColor: selected == true ? colors.secondaryContainer : null,
-        foregroundColor: selected == true ? colors.onSecondaryContainer : null,
-      ),
-      icon: Icon(icon),
-      isSelected: selected,
-      onPressed: active ? action : null,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: Space.sm,
-          runSpacing: Space.xs,
+      bool squircle = false,
+      double size = 38,
+    }) {
+      final isSelected = selected == true;
+      return IconButton(
+        tooltip: label,
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        constraints: BoxConstraints(
+          minWidth: size,
+          minHeight: size,
+          maxWidth: size,
+          maxHeight: size,
+        ),
+        style: IconButton.styleFrom(
+          backgroundColor: isSelected
+              ? colors.primaryContainer
+              : colors.surfaceContainerHigh,
+          foregroundColor: isSelected
+              ? colors.onPrimaryContainer
+              : colors.onSurfaceVariant,
+          shape: squircle
+              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))
+              : const CircleBorder(),
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+        icon: Icon(icon, size: 20),
+        isSelected: selected,
+        onPressed: active ? action : null,
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final compact = bounds.maxWidth < 520;
+        final tight = bounds.maxWidth < 340;
+        final buttonSize = tight ? 36.0 : 38.0;
+        final gap = tight ? 4.0 : 6.0;
+        final hasOverflow =
+            compact && (onFirstUnread != null || onJump != null);
+
+        final heading = Semantics(
+          header: true,
+          liveRegion: search != null || view.filters.isNotEmpty,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                strings.chapters,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (visibleCount case final count?)
+                Text(
+                  totalCount != null && count != totalCount
+                      ? strings.chapterRatio(count, totalCount!)
+                      : strings.appHomeChapters(count),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
+        );
+
+        // Keep Search and Filter adjacent as an atomic pair even when wrapping.
+        final searchAndFilter = Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Semantics(
-              header: true,
-              liveRegion: search != null || view.filters.isNotEmpty,
-              child: Wrap(
+            tool(
+              search == null ? strings.searchChapters : strings.closeSearch,
+              search == null ? Icons.search_rounded : Icons.search_off_rounded,
+              onSearch,
+              selected: search != null,
+              size: buttonSize,
+            ),
+            SizedBox(width: gap),
+            tool(
+              strings.filterAndSort,
+              Icons.tune_rounded,
+              onOptions ??
+                  () async {
+                    final change = await chapterOptions(context, view);
+                    if (context.mounted && change != null) {
+                      onView(change.view);
+                    }
+                  },
+              selected: customView,
+              size: buttonSize,
+            ),
+          ],
+        );
+
+        final overflowMenu = hasOverflow
+            ? SizedBox(
+                width: buttonSize,
+                height: buttonSize,
+                child: Material(
+                  color: colors.surfaceContainerHigh,
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: PopupMenuButton<String>(
+                    tooltip: strings.moreOptions,
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      size: 20,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    enabled: active,
+                    onSelected: (choice) {
+                      switch (choice) {
+                        case 'unread':
+                          onFirstUnread?.call();
+                        case 'jump':
+                          if (visibleCount != 0) onJump?.call();
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      if (onFirstUnread != null)
+                        PopupMenuItem(
+                          value: 'unread',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(
+                              Icons.mark_chat_unread_outlined,
+                            ),
+                            title: Text(unreadLabel),
+                          ),
+                        ),
+                      if (onJump != null)
+                        PopupMenuItem(
+                          value: 'jump',
+                          enabled: visibleCount != 0,
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.numbers_rounded),
+                            title: Text(strings.bookFlowJump),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              )
+            : null;
+
+        final actionItems = <Widget>[
+          if (onDownload != null)
+            tool(
+              downloadLabel,
+              Icons.download_outlined,
+              onDownload,
+              squircle: true,
+              size: buttonSize,
+            ),
+          if (onLocate != null)
+            tool(
+              strings.findCurrentChapter,
+              Icons.my_location_rounded,
+              onLocate,
+              size: buttonSize,
+            ),
+          if (!compact && onFirstUnread != null)
+            tool(
+              unreadLabel,
+              Icons.mark_chat_unread_outlined,
+              onFirstUnread,
+              size: buttonSize,
+            ),
+          if (!compact && onJump != null)
+            tool(
+              strings.bookFlowJump,
+              Icons.numbers_rounded,
+              visibleCount == 0 ? null : onJump,
+              size: buttonSize,
+            ),
+          searchAndFilter,
+          ?overflowMenu,
+        ];
+
+        final useSingleRow = bounds.maxWidth >= 300;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (useSingleRow)
+              Row(
+                children: [
+                  Expanded(child: heading),
+                  const SizedBox(width: Space.sm),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < actionItems.length; i++) ...[
+                        if (i > 0) SizedBox(width: gap),
+                        actionItems[i],
+                      ],
+                    ],
+                  ),
+                ],
+              )
+            else
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: Space.sm,
+                runSpacing: Space.xs,
+                children: [
+                  heading,
+                  Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: actionItems,
+                  ),
+                ],
+              ),
+            if (customOrder || search != null)
+              Padding(
+                padding: const EdgeInsets.only(top: Space.xs),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: ActionChip(
+                    avatar: Icon(
+                      view.descending
+                          ? Icons.arrow_downward
+                          : Icons.arrow_upward,
+                      size: 18,
+                      semanticLabel: view.descending
+                          ? strings.descending
+                          : strings.ascending,
+                    ),
+                    label: Text(
+                      _orderLabel(strings, view.order),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    tooltip: view.descending
+                        ? strings.ascending
+                        : strings.descending,
+                    onPressed: active
+                        ? () => onView(
+                            view.copyWith(descending: !view.descending),
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            if (search != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Space.sm),
+                child: TextField(
+                  controller: search,
+                  focusNode: searchFocus,
+                  textInputAction: TextInputAction.search,
+                  autofocus: true,
+                  enabled: active || editingDuringRefresh,
+                  onChanged: onQuery,
+                  onSubmitted: active ? onSubmit : null,
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: colors.surfaceContainerHigh,
+                    border: const OutlineInputBorder(
+                      borderSide: BorderSide.none,
+                      borderRadius: Space.control,
+                    ),
+                    prefixIcon: MediaQuery.textScalerOf(context).scale(16) > 20
+                        ? null
+                        : const Icon(Icons.search_rounded),
+                    label: Text(strings.searchChapters, maxLines: 3),
+                    hint: Text(
+                      strings.bookFlowChapterSearchHint,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      softWrap: true,
+                      maxLines: 8,
+                    ),
+                    suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: search!,
+                      builder: (_, value, _) => IconButton(
+                        tooltip: value.text.isEmpty
+                            ? strings.close
+                            : strings.clearSearch,
+                        icon: const Icon(Icons.close),
+                        onPressed:
+                            !active &&
+                                (!editingDuringRefresh || value.text.isEmpty)
+                            ? null
+                            : value.text.isEmpty
+                            ? onSearch
+                            : () {
+                                search!.clear();
+                                onQuery('');
+                                searchFocus.requestFocus();
+                              },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (view.filters.isNotEmpty)
+              Wrap(
                 spacing: Space.sm,
                 runSpacing: Space.xs,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
-                    strings.chapters,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
+                  for (final filter in view.filters.entries)
+                    InputChip(
+                      key: ValueKey(filter.key),
+                      avatar: Icon(
+                        filter.value
+                            ? Icons.check_rounded
+                            : Icons.visibility_off_outlined,
+                        size: 18,
+                        semanticLabel: filter.value
+                            ? strings.chapterFilterOnly
+                            : strings.hide,
+                      ),
+                      label: Text(
+                        filterLabel(strings, filter.key),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onDeleted: active
+                          ? () => onView(view.without(filter.key))
+                          : null,
                     ),
-                  ),
-                  if (visibleCount case final count?)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.secondaryContainer,
-                        borderRadius: Space.pill,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: Space.md,
-                          vertical: Space.xs,
-                        ),
-                        child: Text(
-                          totalCount != null && count != totalCount
-                              ? strings.chapterRatio(count, totalCount!)
-                              : strings.bookTabCount(count),
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: colors.onSecondaryContainer,
-                          ),
-                        ),
-                      ),
+                  if (view.filters.length > 1)
+                    TextButton(
+                      onPressed: active
+                          ? () => onView(view.copyWith(filters: const {}))
+                          : null,
+                      child: Text(strings.clearFilters),
                     ),
                 ],
               ),
-            ),
-            if (customOrder || search != null)
-              ActionChip(
-                avatar: Icon(
-                  view.descending ? Icons.arrow_downward : Icons.arrow_upward,
-                  size: 18,
-                  semanticLabel: view.descending
-                      ? strings.descending
-                      : strings.ascending,
-                ),
-                label: Text(
-                  _orderLabel(strings, view.order),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                tooltip: view.descending
-                    ? strings.ascending
-                    : strings.descending,
-                onPressed: active
-                    ? () => onView(view.copyWith(descending: !view.descending))
-                    : null,
-              ),
-            Wrap(
-              children: [
-                if (onDownload != null)
-                  tool(
-                    customOrder || search != null || view.filters.isNotEmpty
-                        ? '${strings.downloadChapters}\n${strings.bookFlowTransferScope}'
-                        : strings.downloadChapters,
-                    Icons.download_outlined,
-                    onDownload,
-                  ),
-                if (onLocate != null)
-                  tool(
-                    strings.findCurrentChapter,
-                    Icons.my_location_rounded,
-                    onLocate,
-                  ),
-                if (onFirstUnread != null)
-                  tool(
-                    customOrder || search != null || view.filters.isNotEmpty
-                        ? strings.bookFlowFirstVisibleUnread
-                        : strings.bookJumpFirstUnread,
-                    Icons.mark_chat_unread_outlined,
-                    onFirstUnread,
-                  ),
-                if (onJump != null)
-                  tool(
-                    strings.bookFlowJump,
-                    Icons.numbers_rounded,
-                    visibleCount == 0 ? null : onJump,
-                  ),
-                // Keep search and filters together when the other tools wrap.
-                Material(
-                  color: colors.surfaceContainerHigh,
-                  borderRadius: Space.pill,
-                  child: Wrap(
-                    children: [
-                      tool(
-                        search == null
-                            ? strings.searchChapters
-                            : strings.closeSearch,
-                        search == null
-                            ? Icons.search_rounded
-                            : Icons.search_off_rounded,
-                        onSearch,
-                        selected: search != null,
-                      ),
-                      tool(
-                        strings.filterAndSort,
-                        Icons.tune_rounded,
-                        onOptions ??
-                            () async {
-                              final change = await chapterOptions(
-                                context,
-                                view,
-                              );
-                              if (context.mounted && change != null) {
-                                onView(change.view);
-                              }
-                            },
-                        selected: customView,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            const Divider(height: Space.md),
           ],
-        ),
-        if (search != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.sm),
-            child: TextField(
-              controller: search,
-              focusNode: searchFocus,
-              textInputAction: TextInputAction.search,
-              autofocus: true,
-              enabled: active || editingDuringRefresh,
-              onChanged: onQuery,
-              onSubmitted: active ? onSubmit : null,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: colors.surfaceContainerHigh,
-                border: const OutlineInputBorder(
-                  borderSide: BorderSide.none,
-                  borderRadius: Space.control,
-                ),
-                prefixIcon: MediaQuery.textScalerOf(context).scale(16) > 20
-                    ? null
-                    : const Icon(Icons.search_rounded),
-                label: Text(strings.searchChapters, maxLines: 3),
-                hint: Text(
-                  strings.bookFlowChapterSearchHint,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  softWrap: true,
-                  maxLines: 8,
-                ),
-                suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: search!,
-                  builder: (_, value, _) => IconButton(
-                    tooltip: value.text.isEmpty
-                        ? strings.close
-                        : strings.clearSearch,
-                    icon: const Icon(Icons.close),
-                    onPressed:
-                        !active && (!editingDuringRefresh || value.text.isEmpty)
-                        ? null
-                        : value.text.isEmpty
-                        ? onSearch
-                        : () {
-                            search!.clear();
-                            onQuery('');
-                            searchFocus.requestFocus();
-                          },
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (view.filters.isNotEmpty)
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final filter in view.filters.entries)
-                InputChip(
-                  key: ValueKey(filter.key),
-                  avatar: Icon(
-                    filter.value
-                        ? Icons.check_rounded
-                        : Icons.visibility_off_outlined,
-                    size: 18,
-                    semanticLabel: filter.value
-                        ? strings.chapterFilterOnly
-                        : strings.hide,
-                  ),
-                  label: Text(
-                    filterLabel(strings, filter.key),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onDeleted: active
-                      ? () => onView(view.without(filter.key))
-                      : null,
-                ),
-              if (view.filters.length > 1)
-                TextButton(
-                  onPressed: active
-                      ? () => onView(view.copyWith(filters: const {}))
-                      : null,
-                  child: Text(strings.clearFilters),
-                ),
-            ],
-          ),
-        const Divider(height: Space.lg),
-      ],
+        );
+      },
     );
   }
 }
