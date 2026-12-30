@@ -7,7 +7,10 @@ use omnira_engine::{
 };
 use omnira_server::{
     ServerConfig, ServerState,
-    challenge::{ChallengeCookie, ChallengeRequest, ChallengeSolver, SolvedChallenge},
+    challenge::{
+        ChallengeCookie, ChallengeRequest, ChallengeSolver, SiteOutcome, SiteRequest,
+        SolvedChallenge,
+    },
     rpc,
 };
 use omnira_source_host::{protocol::HostHttpResponse, repository::SourceInstaller};
@@ -197,10 +200,8 @@ fn shared_catalog_uses_the_compiled_fixture_and_browser_only_wire_shape() {
     );
 }
 
-#[test]
-fn terminal_queue_uses_the_owned_database_and_requires_explicit_consent_to_start() {
-    let (_temp, state, _args) = setup();
-    let book = api::link_source_book(
+fn linked_fixture(state: &ServerState) -> u32 {
+    api::link_source_book(
         state.db_path(),
         LinkedDetails {
             genres: None,
@@ -218,7 +219,13 @@ fn terminal_queue_uses_the_owned_database_and_requires_explicit_consent_to_start
         },
     )
     .expect("book")
-    .id;
+    .id
+}
+
+#[test]
+fn terminal_queue_uses_the_owned_database_and_requires_explicit_consent_to_start() {
+    let (_temp, state, _args) = setup();
+    let book = linked_fixture(&state);
     let add = |args: Value| rpc::terminal(&state, "downloads_add_books", &args);
     let ids = json!({"bookIds":[book,book],"enqueueOnly":true,"unreadOnly":false});
     assert_eq!(add(ids).unwrap_err(), "downloads.invalid");
@@ -301,6 +308,76 @@ fn terminal_queue_uses_the_owned_database_and_requires_explicit_consent_to_start
 // address literal avoids DNS and the test solver never opens a browser.
 const CHALLENGE_ORIGIN: &str = "https://93.184.216.34";
 
+#[test]
+fn desktop_visits_open_the_reviewed_browse_book_and_chapter_urls_without_capture() {
+    #[derive(Default)]
+    struct Visits(std::sync::Mutex<Vec<String>>);
+
+    impl ChallengeSolver for Visits {
+        fn solve(&self, _: &ChallengeRequest) -> Result<Option<SolvedChallenge>, String> {
+            panic!("ordinary visits must not enter the challenge solver")
+        }
+
+        fn visit(&self, request: SiteRequest) -> Result<SiteOutcome, String> {
+            assert_eq!(request.origin, ORIGIN);
+            assert!(!request.sign_in && !request.cancelled());
+            assert!(request.capture.is_none(), "the fixture has no page parser");
+            self.0.lock().expect("visits").push(request.url);
+            Ok(SiteOutcome::Continued)
+        }
+    }
+
+    let temp = tempfile::tempdir().expect("profile");
+    let visits = Arc::new(Visits::default());
+    let state = ServerState::with_challenge(ServerConfig::new(temp.path()), Some(visits.clone()))
+        .expect("local server");
+    let row = rpc::terminal(&state, "wasm_install_from_bytes", &install_args()).expect("install");
+    let id = linked_fixture(&state);
+    let window = api::linked_chapter_window(state.db_path(), id, vec![0])
+        .expect("saved link")
+        .expect("chapter");
+    let mut params = json!({
+        "selection":{"sourceId":ID,"expectedSha256":row["sha256"],
+            "expectedOrigins":[ORIGIN],"expectedCoverOrigins":[]},
+        "origin": ORIGIN, "recoverSession":false,
+        "labels":{"back":"Back","reload":"Reload","close":"Close","confirm":"Continue","consent":"Allow"}
+    });
+    let open = |params: &Value, key: u32| {
+        let mut request = params.clone();
+        request["visit"] = format!("{key:032x}").into();
+        rpc::dispatch(&state, "wasm_open_source_site", &request)
+    };
+    assert_eq!(open(&params, 1).expect("browse"), "continued");
+    params["book"] = json!({"bookId":id,"revision":window.revision,"bookUrl":BOOK});
+    params["fetchLabel"] = "Fetch".into();
+    assert_eq!(open(&params, 2).expect("book"), "continued");
+    let chapter = format!("{ORIGIN}/1");
+    params["chapterIndex"] = 0.into();
+    params["page"] = chapter.clone().into();
+    assert!(open(&params, 3).is_err(), "a chapter cannot request Fetch");
+    params
+        .as_object_mut()
+        .expect("request")
+        .remove("fetchLabel");
+    assert_eq!(open(&params, 4).expect("chapter"), "continued");
+    params["page"] = BOOK.into();
+    assert_eq!(
+        open(&params, 5).expect_err("wrong chapter"),
+        "source.conflict"
+    );
+    params["page"] = chapter.clone().into();
+    params["book"]["revision"] = (window.revision + 1).into();
+    assert_eq!(open(&params, 6).expect_err("stale link"), "source.conflict");
+    assert_eq!(
+        visits.0.lock().expect("visits").as_slice(),
+        [ORIGIN, BOOK, chapter.as_str()]
+    );
+    let installer = SourceInstaller::new(state.sources_dir());
+    assert!(installer.load_cookies(ID).is_empty());
+    assert!(installer.load_http_cache(ID).is_empty());
+    api::release_idle_library(state.db_path());
+}
+
 struct Reinstall(String);
 
 impl ChallengeSolver for Reinstall {
@@ -352,23 +429,42 @@ fn same_digest_replacement_during_browser_verification_discards_page_and_cookies
     assert!(installer.load_http_cache(ID).is_empty());
 }
 
-struct AccountChange(Option<String>);
+struct AccountChange {
+    rotate: Option<String>,
+    cancel: bool,
+}
+
+fn change_account(dir: &str) -> Result<(), String> {
+    api::wasm_source_merge_cookies(
+        dir.into(),
+        ID.into(),
+        vec![omnira_engine::data::wasm_sources::WasmCookie {
+            name: "session".into(),
+            value: "current".into(),
+            domain: "93.184.216.34".into(),
+            path: "/".into(),
+            secure: true,
+            expires_at_unix: None,
+        }],
+    )
+}
 
 impl ChallengeSolver for AccountChange {
+    fn solve_current(
+        &self,
+        request: &ChallengeRequest,
+        cancelled: Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<Option<SolvedChallenge>, String> {
+        let response = self.solve(request)?;
+        if self.cancel {
+            cancelled.store(true, std::sync::atomic::Ordering::Release);
+        }
+        Ok(response)
+    }
+
     fn solve(&self, request: &ChallengeRequest) -> Result<Option<SolvedChallenge>, String> {
-        if let Some(dir) = &self.0 {
-            api::wasm_source_merge_cookies(
-                dir.clone(),
-                ID.into(),
-                vec![omnira_engine::data::wasm_sources::WasmCookie {
-                    name: "session".into(),
-                    value: "current".into(),
-                    domain: "93.184.216.34".into(),
-                    path: "/".into(),
-                    secure: true,
-                    expires_at_unix: None,
-                }],
-            )?;
+        if let Some(dir) = &self.rotate {
+            change_account(dir)?;
         }
         Ok(Some(SolvedChallenge {
             final_url: request.url.clone(),
@@ -387,10 +483,20 @@ impl ChallengeSolver for AccountChange {
 
 #[test]
 fn desktop_solver_commits_only_for_the_account_that_started_verification() {
-    for changed in [false, true] {
+    // The fixture's csr-challenge branch calls webview::get. The host issues
+    // a read1 receipt for that command, never permission to change accounts.
+    for (seeded, changed, cancel) in [
+        (false, false, false),
+        (true, false, false),
+        (false, true, false),
+        (true, false, true),
+    ] {
         let temp = tempfile::tempdir().expect("profile");
         let dir = temp.path().join("wasm_sources");
-        let solver = AccountChange(changed.then(|| dir.to_string_lossy().into_owned()));
+        let solver = AccountChange {
+            rotate: changed.then(|| dir.to_string_lossy().into_owned()),
+            cancel,
+        };
         let state =
             ServerState::with_challenge(ServerConfig::new(temp.path()), Some(Arc::new(solver)))
                 .expect("server");
@@ -401,16 +507,83 @@ fn desktop_solver_commits_only_for_the_account_that_started_verification() {
             vec![],
         )
         .expect("fixture");
-        let params = json!({"sourceId":ID,"chapterKey":format!("{CHALLENGE_ORIGIN}/chapter/csr-challenge/account")});
+        if seeded {
+            change_account(&state.sources_dir()).expect("existing account");
+        }
+        let key = format!("{CHALLENGE_ORIGIN}/chapter/csr-challenge/account");
+        let params = json!({"sourceId":ID,"chapterKey":key, "sourceVisit":"a".repeat(32)});
         let result = rpc::envelope(&state, "wasm_source_chapter_content", &params);
         let installer = SourceInstaller::new(dir);
-        if changed {
+        if cancel {
+            assert_eq!(result, json!({"ok":false,"error":"source.cancelled"}));
+            assert!(installer.load_http_cache(ID).is_empty());
+        } else if changed {
             assert_eq!(result, json!({"ok":false,"error":"source.conflict"}));
             assert!(installer.load_http_cache(ID).is_empty());
         } else {
             assert_eq!(result["result"][0]["text"], "Checked handoff");
+            assert!(installer.load_http_cache(ID).get_url(&key).is_none());
         }
+        let jar = installer.load_cookies(ID);
+        if seeded || changed {
+            let value = serde_json::to_value(jar).expect("fixture session");
+            assert_eq!(value["cookies"].as_array().expect("cookies").len(), 1);
+            assert_eq!(value["cookies"][0]["value"], "current");
+        } else {
+            assert!(jar.is_empty());
+        }
+    }
+}
+
+#[test]
+fn desktop_checked_legacy_verification_imports_scoped_cookies_only_once_for_the_original_account() {
+    // An explicit checked legacy handoff starts before any interrupted guest
+    // read. Its single-use receipt binds the reviewed site and cookie state.
+    for changed in [false, true] {
+        let temp = tempfile::tempdir().expect("profile");
+        let state = ServerState::new(ServerConfig::new(temp.path())).expect("server");
+        api::wasm_install_from_bytes(
+            state.sources_dir(),
+            module(),
+            vec![ORIGIN.into(), CHALLENGE_ORIGIN.into()],
+            vec![],
+        )
+        .expect("fixture");
+        let url = format!("{CHALLENGE_ORIGIN}/chapter/csr-challenge/account");
+        let start = rpc::envelope(
+            &state,
+            "wasm_source_begin_webview",
+            &json!({"sourceId":ID,"url":url}),
+        );
+        let receipt = start["result"].as_str().expect("approved session");
+        if changed {
+            change_account(&state.sources_dir()).expect("account changed during verification");
+        }
+        let params = json!({
+            "sourceId":ID, "url":url, "finalUrl":url, "receipt":receipt,
+            "body":"<div id='chapter-body'><p>Checked handoff</p></div>",
+            "cookies":[{"name":"session","value":"rendered","domain":"93.184.216.34","path":"/","secure":true}]
+        });
+        let complete = || rpc::envelope(&state, "wasm_source_cache_webview_checked", &params);
+        let result = complete();
+        let installer = SourceInstaller::new(state.sources_dir());
+        let conflict = json!({"ok":false,"error":"source.conflict"});
+        if changed {
+            assert_eq!(result, conflict);
+            assert!(installer.load_http_cache(ID).is_empty());
+        } else {
+            assert_eq!(result["ok"], true);
+            let read = rpc::envelope(
+                &state,
+                "wasm_source_chapter_content",
+                &json!({"sourceId":ID,"chapterKey":url}),
+            );
+            assert_eq!(read["result"][0]["text"], "Checked handoff");
+        }
+        assert_eq!(complete(), conflict);
         let jar = serde_json::to_value(installer.load_cookies(ID)).expect("fixture session");
+        assert_eq!(jar["cookies"].as_array().expect("session").len(), 1);
+        assert_eq!(jar["cookies"][0]["domain"], "93.184.216.34");
         assert_eq!(
             jar["cookies"][0]["value"],
             if changed { "current" } else { "rendered" }
