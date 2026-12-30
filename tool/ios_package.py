@@ -16,6 +16,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 DEPLOYMENT_TARGET = (15, 0, 0)
 ENGINE_NAMES = ('omnira_engine', 'libomnira_engine')
+SPAN_SHIM = 'libswiftCompatibilitySpan.dylib'
 
 
 def engine_install_name(name):
@@ -73,18 +74,48 @@ def ios_version(value):
     return parts + (0,) * (3 - len(parts))
 
 
-def device_architectures(path):
-    result = subprocess.check_output(['xcrun', 'vtool', '-show-build', str(path)], text=True)
+def check_device_build(path, arch=None):
+    select = ['-arch', arch] if arch else []
+    result = subprocess.check_output(['xcrun', 'vtool', *select, '-show-build', str(path)], text=True)
     platforms = re.findall(r'^[ \t]*platform[ \t]+(\S+)', result, re.MULTILINE)
     minimum = re.findall(r'^[ \t]*minos[ \t]+(\S+)', result, re.MULTILINE)
+    commands = re.findall(r'^[ \t]*cmd[ \t]+(LC_\S+)', result, re.MULTILINE)
+    # Older back-deployment images encode the platform in the command
+    # itself. Never infer it from the library name or from the SDK version.
+    if (path.name == SPAN_SHIM and commands == ['LC_VERSION_MIN_IPHONEOS']
+            and not platforms and not minimum):
+        platforms = ['IOS']
+        minimum = re.findall(r'^[ \t]*version[ \t]+(\S+)', result, re.MULTILINE)
+    elif commands != ['LC_BUILD_VERSION']:
+        raise ValueError('Unexpected device load commands for ' + path.name + ': ' + ', '.join(commands))
     if platforms != ['IOS'] or len(minimum) != 1 or ios_version(minimum[0]) > DEPLOYMENT_TARGET:
-        raise ValueError('Expected an iOS 15 compatible device binary: ' + path.name)
+        raise ValueError(f'Expected an iOS 15 compatible device binary: {path.name} '
+                         f'(platform={platforms}, minimum={minimum})')
+
+
+def device_architectures(path):
+    check_device_build(path)
     archs = subprocess.check_output(['xcrun', 'lipo', '-archs', str(path)], text=True).strip()
     if path.name in ENGINE_NAMES:
         identity = subprocess.check_output(['xcrun', 'otool', '-D', str(path)], text=True)
         if identity.splitlines()[1:] != [engine_install_name(path.name)]:
             raise ValueError('Rust framework install name does not match the device binding')
     return archs
+
+
+def stage_span_shim(path, directory):
+    # vtool reports one load command per slice. A universal Apple shim is
+    # not a thin image with contradictory platform declarations.
+    archs = subprocess.check_output(['xcrun', 'lipo', '-archs', str(path)], text=True).split()
+    if archs == ['arm64']:
+        return path
+    if sorted(archs) != ['arm64', 'arm64e']:
+        raise ValueError(f'Unexpected architectures for {path.name}: {archs}')
+    for arch in archs:
+        check_device_build(path, arch)
+    staged = directory / path.name
+    subprocess.run(['xcrun', 'lipo', str(path), '-thin', 'arm64', '-output', str(staged)], check=True)
+    return staged
 
 
 def framework_binary(bundle):
@@ -163,21 +194,24 @@ def package(app, out, architectures=device_architectures):
     bundles = {'App', 'Flutter', *engines, *(path.stem for path in frameworks.glob('*.framework'))}
     binaries = {app / 'Runner', *dylibs,
                 *(framework_binary(frameworks / (name + '.framework')) for name in bundles)}
-    for binary in sorted(binaries):
-        if not binary.is_file() or not binary.stat().st_size or architectures(binary) != 'arm64':
-            raise ValueError('Missing or non-arm64 binary: ' + binary.name)
-    # SwiftPM links plugins statically. A clean framework list isn't sufficient.
-    with (app / 'Runner').open('rb') as runner, mmap.mmap(runner.fileno(), 0, access=mmap.ACCESS_READ) as code:
-        if code.find(b'plugins.flutter.io/integration_test') >= 0:
-            raise ValueError('Unexpected integration_test plugin linked into Runner')
-
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as temp:
+        shim = frameworks / SPAN_SHIM
+        source_shim = stage_span_shim(shim, Path(temp)) if shim in dylibs else shim
+        for binary in sorted(binaries):
+            source = source_shim if binary == shim else binary
+            if (source.is_symlink() or not source.is_file() or not source.stat().st_size
+                    or architectures(source) != 'arm64'):
+                raise ValueError('Missing or non-arm64 binary: ' + binary.name)
+        # SwiftPM links plugins statically. A clean framework list isn't sufficient.
+        with (app / 'Runner').open('rb') as runner, mmap.mmap(runner.fileno(), 0, access=mmap.ACCESS_READ) as code:
+            if code.find(b'plugins.flutter.io/integration_test') >= 0:
+                raise ValueError('Unexpected integration_test plugin linked into Runner')
         staged = Path(temp) / 'device.ipa'
         with ZipFile(staged, 'w', compression=ZIP_DEFLATED, compresslevel=6) as archive:
             for item in files:
                 name = 'Payload/Runner.app/' + item.relative_to(app).as_posix()
-                archive.write(item, name)
+                archive.write(source_shim if item == shim else item, name)
                 if item in binaries or os.access(item, os.X_OK):
                     entry = archive.getinfo(name)
                     entry.create_system = 3

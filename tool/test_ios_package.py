@@ -214,7 +214,7 @@ class DevicePackageTests(unittest.TestCase):
     def test_checks_device_load_commands_even_for_arm64(self):
         for platform, minimum in [('IOS', '15.0'), ('IOSSIMULATOR', '15.0'),
                                   ('IOS', '16.0'), ('IOS', '')]:
-            build = f'    platform {platform}\n       minos {minimum}\n         sdk 26.0\n'
+            build = f'      cmd LC_BUILD_VERSION\n platform {platform}\n    minos {minimum}\n      sdk 26.0\n'
             with self.subTest(build=build), patch('subprocess.check_output',
                                                    side_effect=[build, 'arm64\n']):
                 if platform == 'IOS' and minimum == '15.0':
@@ -223,8 +223,95 @@ class DevicePackageTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         ios_package.device_architectures(self.engine)
 
+    def test_signed_or_unknown_runner_is_rejected_before_shim_staging(self):
+        (self.app / 'Frameworks/libswiftCompatibilitySpan.dylib').write_bytes(b'universal')
+        for code, message in [(0, ''), (1, 'cannot determine signature')]:
+            with self.subTest(code=code), patch('sys.argv', ['ios_package', str(self.app), str(self.out)]), \
+                    patch('sys.stderr'), patch('subprocess.run') as run, patch('subprocess.check_output') as inspect:
+                run.return_value.returncode = code
+                run.return_value.stderr = message
+                with self.assertRaises(SystemExit):
+                    ios_package.main()
+                run.assert_called_once_with(['codesign', '-d', str(self.app)], capture_output=True, text=True)
+                inspect.assert_not_called()
+                self.assertFalse(self.out.exists())
+
+    def test_span_legacy_iphoneos_command_is_checked_not_assumed(self):
+        shim = self.app / 'Frameworks/libswiftCompatibilitySpan.dylib'
+        legacy = '      cmd LC_VERSION_MIN_IPHONEOS\n  cmdsize 16\n  version 12.2\n      sdk 26.0\n'
+        modern = '      cmd LC_BUILD_VERSION\n platform IOS\n    minos 12.2\n'
+        with patch('subprocess.check_output', side_effect=[legacy, 'arm64\n']):
+            self.assertEqual(ios_package.device_architectures(shim), 'arm64')
+        for build in (legacy.replace('12.2', '15.1'), legacy.replace('12.2', 'bad'),
+                      legacy.replace('IPHONEOS', 'MACOSX'), legacy + legacy,
+                      legacy + modern, modern + modern, ' platform IOS\n minos 12.2\n',
+                      '  version 12.2\n', ''):
+            with self.subTest(build=build), patch('subprocess.check_output', return_value=build):
+                with self.assertRaises(ValueError):
+                    ios_package.device_architectures(shim)
+        with patch('subprocess.check_output', return_value=legacy), self.assertRaises(ValueError):
+            ios_package.device_architectures(self.app / 'Runner')
+
+    def test_span_universal_input_only_packages_a_rechecked_arm64_device_slice(self):
+        shim = self.app / 'Frameworks/libswiftCompatibilitySpan.dylib'
+        shim.write_bytes(b'universal')
+        ios = '      cmd LC_BUILD_VERSION\n platform IOS\n    minos 12.2\n      sdk 26.0\n'
+        slices = {'arm64': ios, 'arm64e': ios}
+        staged = {'archs': 'arm64', 'build': ios}
+
+        def inspect(command, *, text):
+            self.assertEqual(command[0], 'xcrun')
+            path = Path(command[-1])
+            if command[1:3] == ['lipo', '-archs']:
+                if path == shim:
+                    return ' '.join(slices)
+                return staged['archs'] if path.name == shim.name else 'arm64'
+            if command[1] == 'vtool':
+                if path == shim:
+                    if '-arch' in command:
+                        return slices[command[command.index('-arch') + 1]]
+                    return ''.join(slices.values())
+                return staged['build'] if path.name == shim.name else ios
+            self.assertEqual(command[1:3], ['otool', '-D'])
+            return f'{path.name}:\n@rpath/{path.name}.framework/{path.name}\n'
+
+        def thin(command, *, check):
+            self.assertTrue(check)
+            self.assertEqual(command[:-1], ['xcrun', 'lipo', str(shim), '-thin', 'arm64', '-output'])
+            output = Path(command[-1])
+            self.assertNotIn(self.app, output.parents)
+            output.write_bytes(b'arm64 device')
+
+        with patch('subprocess.check_output', side_effect=inspect), patch('subprocess.run', side_effect=thin):
+            ios_package.package(self.app, self.out)
+            with ZipFile(self.out) as ipa:
+                name = 'Payload/Runner.app/Frameworks/' + shim.name
+                self.assertEqual(ipa.read(name), b'arm64 device')
+                self.assertTrue((ipa.getinfo(name).external_attr >> 16) & 0o111)
+            previous = self.out.read_bytes()
+            for key, invalid in (('archs', 'arm64e'), ('archs', 'arm64 x86_64'),
+                                 ('build', ios.replace('IOS', 'IOSSIMULATOR')),
+                                 ('build', ios.replace('12.2', '16.0'))):
+                with self.subTest(key=key, invalid=invalid), patch.dict(staged, {key: invalid}):
+                    with self.assertRaises(ValueError):
+                        ios_package.package(self.app, self.out)
+            for bad in ({'arm64e': ios}, {'arm64': ios, 'x86_64': ios},
+                        {'arm64': ios, 'arm64e': ios.replace('IOS', 'MACOS')},
+                        {'arm64': ios.replace('12.2', '15.1'), 'arm64e': ios}):
+                with self.subTest(slices=bad), patch.dict(slices, bad, clear=True):
+                    with self.assertRaises(ValueError):
+                        ios_package.package(self.app, self.out)
+            self.assertEqual(self.out.read_bytes(), previous)
+            self.assertEqual(shim.read_bytes(), b'universal')
+            with patch.dict(slices, {'arm64': ios}, clear=True), patch('subprocess.run') as lipo:
+                shim.write_bytes(b'already thin')
+                ios_package.package(self.app, self.out)
+                lipo.assert_not_called()
+                with ZipFile(self.out) as ipa:
+                    self.assertEqual(ipa.read(name), b'already thin')
+
     def test_rust_binary_install_name_matches_runtime_lookup(self):
-        build = '    platform IOS\n       minos 15.0\n         sdk 26.0\n'
+        build = '      cmd LC_BUILD_VERSION\n platform IOS\n    minos 15.0\n      sdk 26.0\n'
         expected = '@rpath/libomnira_engine.framework/libomnira_engine'
         for identity in (expected, 'libomnira_engine.dylib', '@rpath/Other.framework/Other', ''):
             with self.subTest(identity=identity), patch('subprocess.check_output', side_effect=[
