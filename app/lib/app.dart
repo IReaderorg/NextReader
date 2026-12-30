@@ -2239,7 +2239,8 @@ class _SourcesHubState extends State<_SourcesHub> {
                 identical(available.pins, sourceRepositories.pins)
             ? available.items
             : null;
-        return Column(
+        final header = Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               children: [
@@ -2346,6 +2347,21 @@ class _SourcesHubState extends State<_SourcesHub> {
                   ),
                 ),
               ),
+          ],
+        );
+        // Closing search restores the tabs before the keyboard finishes
+        // moving. A persistent privacy banner further reduces this space.
+        // Keep the same editor and list mounted while the insets change.
+        return Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: bounds.maxHeight >= 3 * Space.target
+                    ? bounds.maxHeight - Space.target
+                    : bounds.maxHeight,
+              ),
+              child: SingleChildScrollView(primary: false, child: header),
+            ),
             Expanded(
               child: _tab == 0
                   ? SourcesPage(

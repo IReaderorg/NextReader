@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/app.dart';
+import 'package:omnira/design/chapter_body.dart' show ReadingScope;
 import 'package:omnira/design/mira.dart';
 import 'package:omnira/design/motion.dart' show LoadingSpinner;
 import 'package:omnira/design/navigation.dart' show ReaderTab, SectionHeader;
@@ -207,6 +208,11 @@ void main() {
 
     await _page(tester, registry, discover: true, query: ' FIXTURE ');
     expect(sources.last.inspections, reads);
+    await tester.tap(find.byType(InputChip));
+    await tester.pumpAndSettle();
+    expect(sources.last.inspections, reads);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await _page(tester, registry, discover: true, query: sources.last.name);
     expect(find.text(sources.last.name), findsOneWidget);
     expect(sources.last.inspections, greaterThan(reads));
@@ -215,6 +221,102 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(sources.last.name), findsNothing);
   });
+
+  testWidgets('source filters mount only visible language choices in RTL', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final store = _Installed()
+      ..entries = [
+        for (var i = 0; i < 200; i++)
+          InstalledSource(
+            Source(
+              id: 'fixture.$i',
+              name: 'Fixture $i',
+              base: testSource.base,
+              language: 'x-${i.toString().padLeft(3, '0')}',
+              version: 1,
+            ),
+            null,
+            true,
+          ),
+      ];
+    final registry = SourceRegistry(store);
+    await _page(tester, registry, discover: true, language: 'ar');
+    final s = tester.element(find.byType(SourcesPage)).l10n;
+    await tester.tap(find.byType(InputChip));
+    await tester.pumpAndSettle();
+    final last = find.textContaining('X-199', skipOffstage: false);
+    expect(last, findsNothing);
+    final field = find.text(s.language);
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(last, findsNothing);
+    final choice = find.widgetWithText(ListTile, 'X-001').last;
+    expect(Directionality.of(tester.element(choice)), TextDirection.rtl);
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    final apply = find.widgetWithText(FilledButton, s.apply);
+    await tester.ensureVisible(apply);
+    await tester.pumpAndSettle();
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.text('Fixture 1'), findsOneWidget);
+    expect(find.text('Fixture 0'), findsNothing);
+    expect(store.browses, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'language picker preserves the draft on Back and expires on reload',
+    (tester) async {
+      final registry = SourceRegistry(_Installed());
+      await _page(tester, registry, discover: true);
+      final s = tester.element(find.byType(SourcesPage)).l10n;
+      await tester.tap(find.byType(InputChip));
+      await tester.pumpAndSettle();
+      final chip = find.widgetWithText(ChoiceChip, s.presetNovel);
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+
+      Future<void> openLanguages() async {
+        final field = find.text(s.language);
+        await tester.ensureVisible(field);
+        await tester.pumpAndSettle();
+        await tester.tap(field);
+        await tester.pumpAndSettle();
+      }
+
+      await openLanguages();
+      final option = find.text('${s.sourceInstallLanguage('en')} · EN');
+      expect(option, findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(option, findsNothing);
+      expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+
+      await openLanguages();
+      await registry.reload();
+      await tester.pumpAndSettle();
+      expect(option, findsNothing);
+      expect(find.text(s.sourceRecoveryUnavailable), findsWidgets);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<InputChip>(find.byType(InputChip)).selected,
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('installed language headers are built near the viewport', (
     tester,
@@ -291,6 +393,43 @@ void main() {
     expect(find.text(s.sourceHubDiscover), findsOneWidget);
     expect(refresh, findsOneWidget);
     expect(store.browses, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('private Browse can close search before the keyboard retreats', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(640, 320);
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await _openHub(tester, _Installed());
+    final page = find.byType(SourcesPage);
+    final state = tester.state(page);
+    final s = tester.element(page).l10n;
+    await ReadingScope.maybeOf(tester.element(page))!.update(incognito: true);
+    await tester.pumpAndSettle();
+    final banner = find.byKey(const Key('incognito-banner'));
+    await tester.tap(find.byTooltip(s.sourceHubSearch));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Online');
+    final height = tester.getSize(banner).height;
+    tester.view.viewInsets = FakeViewPadding(bottom: 320 - height - 56);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip(s.sourceHubRefresh).hitTestable(), findsOneWidget);
+    final close = find.byTooltip(s.shelfCloseSearch).hitTestable();
+    expect(close, findsOneWidget);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(banner, findsOneWidget);
+    expect(tester.widget<SourcesPage>(page).searchQuery, isEmpty);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(tester.state(page), same(state));
+    expect(find.text(s.sourceHubInstalled).hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -540,7 +679,7 @@ void main() {
 
       await tap(find.byType(InputChip));
       await tap(find.widgetWithText(ChoiceChip, s.providerSeries));
-      await tap(find.byType(DropdownButtonFormField<String>));
+      await tap(find.text(s.language));
       expect(find.textContaining(s.sourceInstallLanguage('ja')), findsNothing);
       await tap(find.text('${s.sourceInstallLanguage('es')} · ES').last);
       await tap(find.widgetWithText(ChoiceChip, s.enabled));

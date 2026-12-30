@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/controls.dart' show sheet;
+import '../../../design/controls.dart' show ActionTile, sheet;
 import '../../../design/mira.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -165,7 +165,8 @@ class SourceFilterButton extends StatelessWidget {
             SourceListStatus.update,
           ]
         : const [SourceListStatus.enabled, SourceListStatus.disabled];
-    final codes = {
+    // Type and status changes do not need a pass over every language.
+    late final codes = {
       for (final code in languages)
         if (code.isNotEmpty) code.toLowerCase(),
       ?language,
@@ -175,33 +176,56 @@ class SourceFilterButton extends StatelessWidget {
       ?health,
     };
 
+    Widget? unavailable(BuildContext dialog) {
+      if (SecurityScope.maybeOf(dialog)?.sealed != true && current() != null) {
+        return null;
+      }
+      return ListTile(
+        title: Text(dialog.l10n.sourceRecoveryUnavailable),
+        trailing: const CloseButton(),
+      );
+    }
+
+    // A dropdown lays out every option in its closed IndexedStack. Keep only
+    // the chosen label here and build localized rows as the picker scrolls.
+    Future<String?> pickLanguage(BuildContext context) => sheet<String>(
+      context,
+      StreamBuilder<void>(
+        stream: registry.changes,
+        builder: (dialog, _) {
+          if (unavailable(dialog) case final message?) return message;
+          final s = dialog.l10n;
+          return ListView.builder(
+            itemCount: codes.length + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return ListTile(
+                  title: Semantics(header: true, child: Text(s.language)),
+                  trailing: const CloseButton(),
+                );
+              }
+              final code = index == 1 ? null : codes[index - 2];
+              final selected = language == code;
+              return ListTile(
+                minTileHeight: Space.target,
+                selected: selected,
+                title: Text(code == null ? s.all : _languageLabel(s, code)),
+                trailing: selected ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.pop(dialog, code ?? ''),
+              );
+            },
+          );
+        },
+      ),
+    );
+
     final result = await sheet<SourceListFilters>(
       context,
       StreamBuilder<void>(
         stream: registry.changes,
         builder: (dialog, _) {
+          if (unavailable(dialog) case final message?) return message;
           final s = dialog.l10n;
-          if (SecurityScope.maybeOf(dialog)?.sealed == true ||
-              current() == null) {
-            return ListTile(
-              title: Text(s.sourceRecoveryUnavailable),
-              trailing: IconButton(
-                tooltip: s.close,
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.pop(dialog),
-              ),
-            );
-          }
-          // Reuse the menu while toggling chips. Localized names for all
-          // registered languages only need to be built once per sheet.
-          final languages = [
-            DropdownMenuItem(value: '', child: Text(s.all)),
-            for (final code in codes)
-              DropdownMenuItem(
-                value: code,
-                child: Text(_languageLabel(s, code)),
-              ),
-          ];
           return StatefulBuilder(
             builder: (context, setDraft) {
               final text = Theme.of(context).textTheme;
@@ -248,13 +272,21 @@ class SourceFilterButton extends StatelessWidget {
                       type,
                       (next) => type = next,
                     ),
-                    DropdownButtonFormField<String>(
-                      initialValue: language ?? '',
-                      isExpanded: true,
-                      itemHeight: null,
-                      decoration: InputDecoration(labelText: s.language),
-                      items: languages,
-                      onChanged: (next) => language = next == '' ? null : next,
+                    ActionTile(
+                      icon: Icons.language_rounded,
+                      title: s.language,
+                      subtitle: language == null
+                          ? s.all
+                          : _languageLabel(s, language!),
+                      onTap: () async {
+                        final next = await pickLanguage(context);
+                        if (!context.mounted ||
+                            next == null ||
+                            current() == null) {
+                          return;
+                        }
+                        setDraft(() => language = next.isEmpty ? null : next);
+                      },
                     ),
                     const SizedBox(height: Space.lg),
                     group<SourceListStatus>(
