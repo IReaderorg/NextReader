@@ -291,16 +291,26 @@ final class DownloadQueue {
   Future<void> _apply(
     FutureOr<DownloadSnapshot> command, {
     bool start = false,
+    bool legacyControl = false,
   }) async {
     final next = await command;
     _observe(next);
     // Once the engine accepts a start request it must be nudged even if a
     // newer snapshot won the UI race or the caller already closed the page.
     // The worker checks the current queue before starting any transfer.
-    if (!start || next.wakeAfterMs == null) return;
+    if (!start || next.wakeAfterMs == null) {
+      if (legacyControl) _requireRevision(next.revision);
+      return;
+    }
     final attempt = ++_startAttempt;
+    final bool overtaken;
     try {
       final started = await _store.work();
+      // A batch of ID-only controls cannot adopt an intervening snapshot as
+      // its own. Still publish worker progress before retiring the batch.
+      overtaken =
+          legacyControl &&
+          (revision != next.revision || started.revision < revision);
       if (attempt == _startAttempt) {
         _lastStarted = attempt;
         // A later cancellation can overtake a successful restart. Keep that
@@ -321,6 +331,7 @@ final class DownloadQueue {
       }
       rethrow;
     }
+    if (overtaken) throw const DownloadException(DownloadIssue.stale);
   }
 
   Future<void> add(int bookId, List<int> chapters) =>
@@ -521,6 +532,7 @@ final class DownloadQueue {
               review: token,
             ),
       start: operation == DownloadAction.resume,
+      legacyControl: token == null,
     );
   };
 

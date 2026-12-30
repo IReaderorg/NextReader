@@ -174,6 +174,7 @@ class _Visits extends _Store implements MediaHistoryStore {
   final opened = <String>[];
   final reviewed = <(String, bool)>[];
   final removed = <String>[];
+  Completer<void>? pendingTarget;
 
   @override
   Future<MediaVisitPage> mediaVisits({
@@ -197,6 +198,7 @@ class _Visits extends _Store implements MediaHistoryStore {
     List<String> episodeKeys = const [],
   }) async {
     opened.add(visit.token);
+    if (pendingTarget case final target?) await target.future;
     reviewed.add((source.id, current()));
     final catalog = TestCatalog();
     return (
@@ -434,6 +436,44 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(s.savedMediaMissing), findsNothing);
       await pending;
+    },
+  );
+
+  testWidgets(
+    'a pending History tile retires even between private mode frames',
+    (tester) async {
+      final store = _Visits(testSource.id);
+      final installed = SourceRegistry(store);
+      await installed.install([testSource], null);
+      final settings = _preferences();
+      await _mount(
+        tester,
+        _Shelf(),
+        settings,
+        history: true,
+        installed: installed,
+      );
+      final s = tester.element(find.byType(ActivityPage)).l10n;
+      final target = store.pendingTarget = Completer<void>();
+      await tapVisible(tester, _tile('Waves'));
+      await tester.pump();
+      expect(store.opened, [store.row.token]);
+      await settings.update(incognito: true);
+      await settings.update(incognito: false);
+      target.complete();
+      await tester.pumpAndSettle();
+      expect(store.reviewed, [(testSource.id, false)]);
+      expect(find.text(s.activityRemove), findsNothing);
+      expect(find.text(s.continueReading), findsNothing);
+
+      store.pendingTarget = null;
+      await tapVisible(tester, _tile('Waves'));
+      await tester.pumpAndSettle();
+      expect(store.reviewed.last, (testSource.id, true));
+      expect(find.text(s.continueReading), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(store.removed, isEmpty);
     },
   );
 
@@ -808,9 +848,18 @@ void main() {
       final target = find.byTooltip(tooltip);
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
+      final oldAction = tooltip == s.nextPage
+          ? tester.widget<LibraryResume>(find.byType(LibraryResume)).onOpen
+          : tester.widget<BookTile>(_tile('Orchid')).onTap!;
       await tester.tap(target);
       await tester.tap(target);
+      // The old tile and resume controls still exist until the next frame.
+      oldAction();
       await tester.pumpAndSettle();
+      expect(
+        ModalRoute.isCurrentOf(tester.element(find.byType(LibraryShelf))),
+        isTrue,
+      );
     }
 
     await tapTwice(s.nextPage);

@@ -255,6 +255,17 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
     });
   }
 
+  VoidCallback _openAction(_Row row) {
+    final request = _page;
+    return () {
+      // A page turn can retire this row before its tap callback is removed.
+      if (!mounted || !identical(request, _page) || widget.settings.incognito) {
+        return;
+      }
+      unawaited(_open(row));
+    };
+  }
+
   Future<void> _open(_Row row) async {
     if (_opening || ModalRoute.isCurrentOf(context) != true) return;
     final page = _page;
@@ -356,9 +367,7 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
       cover: _art(row, layout),
       // A disabled source can never open media, but its local visit can
       // still be removed without reinstalling the source.
-      onTap: source == null && visit == null
-          ? null
-          : () => unawaited(_open(row)),
+      onTap: source == null && visit == null ? null : _openAction(row),
     );
   }
 
@@ -389,7 +398,7 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
         LibraryMode.manga => context.l10n.nextChapter,
         _ => null,
       },
-      onOpen: () => unawaited(_open(row)),
+      onOpen: _openAction(row),
     );
   }
 

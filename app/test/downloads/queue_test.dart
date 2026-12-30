@@ -46,6 +46,51 @@ void main() {
   });
 
   test(
+    'a superseded legacy resume still nudges the worker without a queue error',
+    () async {
+      store.response = const DownloadSnapshot(revision: 1, jobs: [paused]);
+      await queue.load();
+      final controls = await queue.reviewControls(
+        revision: 1,
+        bookIds: [paused.bookId],
+      );
+      final started = Completer<void>();
+      final reply = Completer<DownloadSnapshot>();
+      store.response = const DownloadSnapshot(
+        revision: 2,
+        jobs: [active],
+        wakeAfterMs: 350,
+      );
+      store.onWork = () {
+        started.complete();
+        return reply.future;
+      };
+      final resume = controls[paused.bookId]!(DownloadAction.resume);
+      await started.future;
+      store.response = const DownloadSnapshot(
+        revision: 4,
+        jobs: [active],
+        wakeAfterMs: 350,
+      );
+      await queue.load();
+      reply.complete(store.response);
+      await expectLater(
+        resume,
+        throwsA(
+          isA<DownloadException>().having(
+            (e) => e.issue,
+            'issue',
+            DownloadIssue.stale,
+          ),
+        ),
+      );
+      expect(queue.revision, 4);
+      expect(queue.issue, isNull);
+      expect(store.starts, 1);
+    },
+  );
+
+  test(
     'notification commands never fall back to an unreviewed queue',
     () async {
       store.response = const DownloadSnapshot(revision: 1, jobs: [active]);

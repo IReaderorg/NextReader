@@ -147,6 +147,34 @@ void main() {
     expect(store.starts, 0);
   });
 
+  testWidgets(
+    'Completed retires a lookup across two privacy changes in one frame',
+    (tester) async {
+      final library = _CompletedLibrary();
+      final opened = <int>[];
+      await _mount(tester, library, QueueProbe(), opened: opened);
+      final context = tester.element(find.byType(DownloadsPage));
+      final settings = context
+          .getInheritedWidgetOfExactType<ReadingScope>()!
+          .notifier!;
+      await tester.tap(find.text(context.l10n.downloaded));
+      await tester.pumpAndSettle();
+      final hold = library.holdLookup = Completer<void>();
+      await tester.tap(find.byType(ListTile).first);
+      await tester.pump();
+      expect(library.pages, 1);
+      await settings.update(incognito: true);
+      await settings.update(incognito: false);
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(opened, isEmpty);
+      library.holdLookup = null;
+      await tester.tap(find.byType(ListTile).first);
+      await tester.pumpAndSettle();
+      expect(opened, hasLength(1));
+    },
+  );
+
   for (final removed in [true, false]) {
     testWidgets(
       'Completed rechecks a delayed open after refresh (removed $removed)',

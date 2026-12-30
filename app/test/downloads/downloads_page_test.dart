@@ -363,6 +363,47 @@ void main() {
     expect(store.starts, 0);
   });
 
+  testWidgets('an overtaken legacy pause never advances to a replacement job', (
+    tester,
+  ) async {
+    final other = await library.saveBook('Rain', 'Ada', [
+      (title: 'First', text: 'Rain'),
+    ]);
+    DownloadJob job(Book row, DownloadState state) => DownloadJob(
+      bookId: row.id,
+      title: row.title,
+      total: row.count,
+      completed: 0,
+      state: state,
+    );
+    DownloadSnapshot snapshot(int revision, DownloadState first) =>
+        DownloadSnapshot(
+          revision: revision,
+          jobs: [job(book, first), job(other, DownloadState.queued)],
+        );
+    store.response = snapshot(1, DownloadState.queued);
+    final reply = Completer<DownloadSnapshot>();
+    store.onControl = (_, _) => reply.future;
+    await mount(tester, const Locale('en'));
+    final s = tester.element(find.byType(DownloadsPage)).l10n;
+    await tester.tap(find.byTooltip(s.downloadActions));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(s.bookFlowPauseQueue(2)));
+    await tester.pumpAndSettle();
+    expect(store.actions, [(DownloadAction.pause, book.id)]);
+
+    // The second job left the queue and was added again with identical fields.
+    store.response = snapshot(4, DownloadState.paused);
+    await service.queue.load();
+    await tester.pump();
+    reply.complete(snapshot(2, DownloadState.paused));
+    await tester.pumpAndSettle();
+    expect(store.actions, [(DownloadAction.pause, book.id)]);
+    expect(service.queue.revision, 4);
+    expect(find.text(s.downloadChanged), findsOneWidget);
+    expect(find.text(s.bookFlowQueueProgress(2, 2)), findsNothing);
+  });
+
   testWidgets(
     'select all pauses and resumes only the two matching queue jobs',
     (tester) async {

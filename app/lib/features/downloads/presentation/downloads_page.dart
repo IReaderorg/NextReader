@@ -12,6 +12,7 @@ import '../../../design/navigation.dart' show CountBadge;
 import '../../../design/reader_tabs.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../settings.dart' show ReadingPreferences;
 import '../../library/domain/library.dart';
 import '../../library/domain/shelf/shelf_queries.dart';
 import '../../library/domain/shelf/shelf_selection.dart';
@@ -58,6 +59,8 @@ class _DownloadsPageState extends State<DownloadsPage>
   bool _visible = false;
   bool _sealed = false;
   SecurityController? _security;
+  ReadingPreferences? _reading;
+  bool _privacyRetired = false;
   int? _session;
   bool _incognito = false;
   bool _leaving = false;
@@ -72,6 +75,12 @@ class _DownloadsPageState extends State<DownloadsPage>
     _foreground = state == null || state == AppLifecycleState.resumed;
   }
 
+  // Inherited notifications can combine an entry into private mode and an
+  // exit in one frame. Retire pending lookups and controls immediately.
+  void _privacyChanged() {
+    if ((_reading?.incognito == true) != _incognito) _privacyRetired = true;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -79,6 +88,12 @@ class _DownloadsPageState extends State<DownloadsPage>
     final service = scope.downloads;
     final security = SecurityScope.maybeOf(context);
     final settings = ReadingScope.maybeOf(context);
+    if (!identical(_reading, settings)) {
+      _reading?.removeListener(_privacyChanged);
+      _reading = settings;
+      _reading?.addListener(_privacyChanged);
+      _privacyRetired = true;
+    }
     final incognito = settings?.incognito == true;
     final artwork = security?.hideArtwork != true;
     final sealed = security?.sealed == true;
@@ -86,11 +101,13 @@ class _DownloadsPageState extends State<DownloadsPage>
         _window?.artwork != artwork ||
         _sealed != sealed ||
         _session != security?.coverSession ||
+        _privacyRetired ||
         _incognito != incognito ||
         !identical(security, _security)) {
       if (_window?.service != service) _downloaded = false;
       _security = security;
       _session = security?.coverSession;
+      _privacyRetired = false;
       _incognito = incognito;
       _window?.dispose();
       late final _QueueWindow window;
@@ -124,12 +141,14 @@ class _DownloadsPageState extends State<DownloadsPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _reading?.removeListener(_privacyChanged);
     _window?.dispose();
     super.dispose();
   }
 
   bool _current(_QueueWindow owner) =>
       mounted &&
+      !_privacyRetired &&
       !_leaving &&
       _foreground &&
       !_sealed &&

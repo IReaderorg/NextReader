@@ -72,6 +72,28 @@ Future<void> resumeLastVisit(
   required OpenChapter open,
   required VoidCallback onMediaReturn,
   SaveSelection? onSave,
+}) => _withHistorySession(
+  context,
+  current: current,
+  run: (downloads, active) => _openLatestActivity(
+    context,
+    library: library,
+    downloads: downloads,
+    active: active,
+    open: open,
+    onMediaReturn: onMediaReturn,
+    onSave: onSave,
+  ),
+);
+
+Future<void> _withHistorySession(
+  BuildContext context, {
+  required bool Function() current,
+  required Future<void> Function(
+    SourceLibrary? downloads,
+    bool Function() active,
+  )
+  run,
 }) async {
   final downloads = context
       .getInheritedWidgetOfExactType<DownloadScope>()
@@ -80,8 +102,8 @@ Future<void> resumeLastVisit(
       .getInheritedWidgetOfExactType<ReadingScope>()
       ?.notifier;
   final private = reading?.incognito;
-  // The same preference object can enter and leave private mode while the
-  // latest visit is being resolved. That lookup belongs to the old session.
+  // Both a shortcut and a row lookup can span two privacy changes before
+  // the next frame. The original preference object may still be mounted.
   var retired = false;
   void privacyChanged() {
     if (reading?.incognito != private) retired = true;
@@ -103,15 +125,7 @@ Future<void> resumeLastVisit(
   if (!active()) return;
   reading?.addListener(privacyChanged);
   try {
-    await _openLatestActivity(
-      context,
-      library: library,
-      downloads: downloads,
-      active: active,
-      open: open,
-      onMediaReturn: onMediaReturn,
-      onSave: onSave,
-    );
+    await run(downloads, active);
   } finally {
     reading?.removeListener(privacyChanged);
   }
@@ -3005,12 +3019,21 @@ class ActivityPageState extends State<ActivityPage> {
             search: _appliedSearch,
             history: true,
             showResume: false,
-            openItem: SavedMediaShelf.openItem,
-            openVisit: (context, visit, current) => SavedMediaShelf.openVisit(
+            openItem: (context, item) => _withHistorySession(
               context,
-              visit,
-              stillCurrent: current,
-              onSave: widget.onSave,
+              current: () => mounted && ticket == generation && access.current,
+              run: (_, active) =>
+                  SavedMediaShelf.openItem(context, item, stillCurrent: active),
+            ),
+            openVisit: (context, visit, current) => _withHistorySession(
+              context,
+              current: current,
+              run: (_, active) => SavedMediaShelf.openVisit(
+                context,
+                visit,
+                stillCurrent: active,
+                onSave: widget.onSave,
+              ),
             ),
             onSources: () => unawaited(SavedMediaShelf.open(context)),
             emptyBooks: items.isEmpty ? fallback : null,
