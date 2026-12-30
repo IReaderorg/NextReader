@@ -169,7 +169,7 @@ pub(super) fn open(conn: &Connection, kind: &str, raw: &[u8]) -> Result<String, 
     decrypt(&key, &slot, kind, raw)
 }
 
-#[cfg(all(test, not(target_os = "windows")))]
+#[cfg(test)]
 pub(crate) fn release_slot(id: &str) {
     keys().lock().expect("test key registry").remove(id);
 }

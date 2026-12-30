@@ -304,11 +304,7 @@ fn clearing_rechecks_the_book_settings_omitted_from_a_portable_backup() {
     let db = library(&dir, "books.db");
     let id = link(&db);
     save(&db, id, 23);
-    #[cfg(not(target_os = "windows"))]
-    {
-        use crate::data::credentials::device;
-        device::unlock(&db, device::create(&db).expect("key")).expect("unlock");
-    }
+    let _vault = super::super::organization_tests::unlock_test_vault(&db);
     let archive = export(&db).expect("full backup");
     let clear = |token: Option<&str>| clear_books(&db, file(&archive), token);
 

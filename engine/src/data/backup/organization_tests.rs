@@ -131,6 +131,23 @@ fn category_layout_uses_names_and_never_replaces_destination_preferences() {
 // Clear confirmations share one process-wide, single-use receipt.
 pub(super) static CLEAR_REVIEW: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+// Exercise the device-key setup on Windows too, even though it uses DPAPI for clearing.
+pub(super) fn unlock_test_vault(db: &str) -> impl Drop + use<> {
+    use crate::data::credentials::device;
+
+    struct Slot(String);
+    impl Drop for Slot {
+        fn drop(&mut self) {
+            device::release_slot(&self.0);
+        }
+    }
+
+    let slot = Slot(device::slot(db).expect("test vault slot"));
+    let key = device::create(db).expect("test vault key");
+    device::unlock(db, key).expect("unlock test vault");
+    slot
+}
+
 #[test]
 fn clear_requires_a_live_exact_backup_and_rolls_back_an_unrecoverable_library() {
     let _guard = CLEAR_REVIEW.lock().unwrap_or_else(|e| e.into_inner());
@@ -138,11 +155,7 @@ fn clear_requires_a_live_exact_backup_and_rolls_back_an_unrecoverable_library() 
     let db = root.path().join("books.db").display().to_string();
     let archive = root.path().join("full.nrb").display().to_string();
     let book = add(&db, "Book");
-    #[cfg(not(target_os = "windows"))]
-    {
-        use crate::data::credentials::device;
-        device::unlock(&db, device::create(&db).expect("key")).expect("unlock");
-    }
+    let _vault = unlock_test_vault(&db);
     let conn = Connection::open(&db).expect("fixture");
     category(&db, "Keep");
     conn.execute(
