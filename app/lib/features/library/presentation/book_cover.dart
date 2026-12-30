@@ -13,7 +13,7 @@ import 'package:flutter/rendering.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
-import '../../../design/mira.dart';
+import '../../../design/motion_policy.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../security/presentation/covered_art.dart';
@@ -551,9 +551,6 @@ class _CoverImage extends StatefulWidget {
   final MissingBookCover fallback;
   final double? width;
 
-  MissingBookCover get loading =>
-      MissingBookCover._loading(fallback.seed, fallback.label);
-
   @override
   State<_CoverImage> createState() => _CoverImageState();
 }
@@ -627,7 +624,7 @@ class _CoverImageState extends State<_CoverImage> {
     if (_bytes == null) {
       if (!enabled) {
         _listen(null);
-        return widget.loading;
+        return widget.fallback;
       }
       if (Scrollable.recommendDeferredLoadingForContext(context) &&
           !MediaQuery.accessibleNavigationOf(context) &&
@@ -637,7 +634,7 @@ class _CoverImageState extends State<_CoverImage> {
             .isScrollingNotifier;
         if (scrolling?.value == true) {
           _listen(scrolling);
-          return widget.loading;
+          return widget.fallback;
         }
       }
       _bytes = widget.load();
@@ -657,7 +654,7 @@ class _CoverImageState extends State<_CoverImage> {
     future: _bytes,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return widget.loading;
+        return widget.fallback;
       }
       final bytes = snapshot.data;
       if (bytes == null || !width.isFinite || width <= 0) {
@@ -684,7 +681,7 @@ class _CoverImageState extends State<_CoverImage> {
         image: _decoded!,
         fit: BoxFit.cover,
         frameBuilder: (_, child, frame, _) =>
-            frame == null ? widget.loading : child,
+            frame == null ? widget.fallback : child,
         errorBuilder: (_, _, _) => widget.fallback,
       );
     },
@@ -701,126 +698,110 @@ class BookCoverBackdrop extends InheritedWidget {
 }
 
 class MissingBookCover extends StatelessWidget {
-  const MissingBookCover({super.key, required this.seed, this.label})
-    : _pose = MiraPose.reading;
-  const MissingBookCover._loading(this.seed, this.label)
-    : _pose = MiraPose.loading;
+  const MissingBookCover({super.key, required this.seed, this.label});
 
   final int seed;
   final Widget? label;
-  final MiraPose _pose;
 
   @override
   Widget build(BuildContext context) {
     if (context.getInheritedWidgetOfExactType<BookCoverBackdrop>() != null) {
       return const SizedBox.expand();
     }
-    final colors = Theme.of(context).colorScheme;
-    final sky = switch (seed % 5) {
-      0 => colors.primaryContainer,
-      1 => colors.tertiaryContainer,
-      2 => colors.secondaryContainer,
-      3 => Color.lerp(colors.primary, colors.tertiaryContainer, .55)!,
-      _ => Color.lerp(colors.secondary, colors.primaryContainer, .65)!,
-    };
-    if (ReadingScope.maybeOf(context)?.showMira != false) {
-      // Keep the illustration static and bounded even on a large detail cover.
-      // A cover-only title or a media-kind icon keeps its own space below it.
-      final caption = label;
-      final art = FractionallySizedBox(
-        alignment: caption == null
-            ? const Alignment(0, -.12)
-            : const Alignment(0, -.32),
-        widthFactor: .72,
-        heightFactor: caption == null ? .56 : .46,
-        child: Center(child: Mira(pose: _pose, size: 76, animate: false)),
-      );
-      return ColoredBox(
-        color: sky,
-        child: caption == null
-            ? art
-            : Stack(
-                fit: StackFit.expand,
-                children: [
-                  art,
-                  PositionedDirectional(
-                    start: 0,
-                    end: 0,
-                    bottom: 0,
-                    child: caption,
-                  ),
-                ],
-              ),
-      );
-    }
-    return CustomPaint(
-      isComplex: true,
-      willChange: false,
-      painter: _Horizon(sky, seed, MediaQuery.disableAnimationsOf(context)),
-      child: label == null
-          ? null
-          : Align(alignment: AlignmentDirectional.bottomStart, child: label),
+    final base = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xff363636)
+        : const Color(0xffe6e6e6);
+    final animate =
+        activeMotion(context, loading: true) &&
+        !Scrollable.recommendDeferredLoadingForContext(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (animate)
+          _CoverShimmer(key: ValueKey(seed), base: base)
+        else
+          ColoredBox(color: base),
+        if (label != null)
+          Align(alignment: AlignmentDirectional.bottomStart, child: label),
+      ],
     );
   }
 }
 
-class _Horizon extends CustomPainter {
-  const _Horizon(this.sky, this.seed, this.simple);
-  final Color sky;
-  final int seed;
-  final bool simple;
+/// A single pass also works for books that will never receive artwork.
+/// Repaint only the background, leaving captions and badges in place.
+class _CoverShimmer extends StatefulWidget {
+  const _CoverShimmer({super.key, required this.base});
+
+  final Color base;
+
   @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    final variant = (seed % 7) / 6;
-    final area = Offset.zero & size;
-    canvas.drawRect(area, Paint()..color = sky);
-    if (!simple) {
-      canvas.drawRect(
-        area,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x00ffffff), Color(0x57ffffff)],
-          ).createShader(area),
-      );
-    }
-    canvas.drawCircle(
-      Offset(w * (.24 + .52 * variant), h * (.34 + .1 * (seed % 2))),
-      size.shortestSide * .13,
-      Paint()..color = const Color(0xccffffff),
-    );
-    final distance = Path()
-      ..moveTo(0, h * .52)
-      ..cubicTo(w * .33, h * (.54 - .4 * variant), w * .64, h * .68, w, h * .4)
-      ..lineTo(w, h)
-      ..lineTo(0, h)
-      ..close();
-    canvas.drawPath(
-      distance,
-      Paint()..color = Color.lerp(sky, Colors.black, .17)!,
-    );
-    final ridge = Path()
-      ..moveTo(0, h * (.41 + .22 * variant))
-      ..cubicTo(
-        w * .26,
-        h * .62,
-        w * .54,
-        h * .44,
-        w,
-        h * (.72 - .24 * variant),
-      )
-      ..lineTo(w, h)
-      ..lineTo(0, h)
-      ..close();
-    canvas.drawPath(
-      ridge,
-      Paint()..color = Color.lerp(sky, Colors.black, .52)!,
-    );
+  State<_CoverShimmer> createState() => _CoverShimmerState();
+}
+
+class _CoverShimmerState extends State<_CoverShimmer>
+    with SingleTickerProviderStateMixin {
+  late final _sweep = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  )..forward();
+
+  @override
+  void dispose() {
+    _sweep.dispose();
+    super.dispose();
   }
 
   @override
-  bool shouldRepaint(_Horizon old) =>
-      old.seed != seed || old.sky != sky || old.simple != simple;
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      painter: _CoverSweep(widget.base, Directionality.of(context), _sweep),
+    ),
+  );
+}
+
+class _CoverSweep extends CustomPainter {
+  _CoverSweep(this.base, this.direction, this.sweep) : super(repaint: sweep);
+
+  final Color base;
+  final TextDirection direction;
+  final Animation<double> sweep;
+
+  late final List<Color> _band = _shades();
+
+  List<Color> _shades() {
+    final strength = base.computeLuminance() > .5 ? .68 : .14;
+    Color shade(double amount) =>
+        Color.lerp(base, Colors.white, strength * amount)!;
+    return [
+      base,
+      shade(.08),
+      shade(.42),
+      shade(.88),
+      shade(1),
+      shade(.88),
+      shade(.42),
+      shade(.08),
+      base,
+    ];
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final paint = Paint()..color = base;
+    if (sweep.value > 0 && sweep.value < 1) {
+      final x = 4.8 * sweep.value - 2.4;
+      paint.shader = LinearGradient(
+        begin: AlignmentDirectional(x - 1.1, -.14),
+        end: AlignmentDirectional(x + 1.1, .14),
+        colors: _band,
+      ).createShader(bounds, textDirection: direction);
+    }
+    canvas.drawRect(bounds, paint);
+  }
+
+  @override
+  bool shouldRepaint(_CoverSweep old) =>
+      old.base != base || old.direction != direction || old.sweep != sweep;
 }

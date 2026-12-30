@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omnira/design/chapter_body.dart';
 import 'package:omnira/design/theme.dart';
 import 'package:omnira/features/library/domain/library.dart';
 import 'package:omnira/features/library/domain/shelf/shelf_view.dart';
@@ -38,15 +40,7 @@ Future<_Frame> _paint(
     ),
   );
   await tester.pumpAndSettle();
-  // The first missing-cover frame can still be decoding its bundled artwork.
-  // Compare all three clipping paths with the same image ready to paint.
-  final art = find.descendant(
-    of: find.byType(MissingBookCover),
-    matching: find.byType(Image),
-  );
-  final provider = tester.widget<Image>(art).image;
-  await tester.runAsync(() => precacheImage(provider, tester.element(art)));
-  await tester.pumpAndSettle();
+  expect(find.byType(Image), findsNothing);
   final frame = find.ancestor(
     of: find.byType(MissingBookCover),
     matching: find.byType(ClipRRect),
@@ -81,6 +75,117 @@ Future<_Frame> _paint(
 }
 
 void main() {
+  testWidgets('an empty cover shimmers once without moving its caption', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: _surface,
+            child: SizedBox(
+              width: 140,
+              height: 210,
+              child: Material(
+                child: MissingBookCover(seed: 3, label: Text('Title')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(Image), findsNothing);
+    final title = tester.getRect(find.text('Title'));
+    final target = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(_surface),
+    );
+    Future<Uint8List?> pixels() => tester.runAsync(() async {
+      final image = await target.toImage();
+      try {
+        final data = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      } finally {
+        image.dispose();
+      }
+    });
+    final start = (await pixels())!;
+    expect(start.take(3), everyElement(inInclusiveRange(220, 240)));
+    expect(start[0], start[1]);
+    expect(start[1], start[2]);
+    await tester.pump(const Duration(milliseconds: 600));
+    final mid = (await pixels())!;
+    final center = 4 * (105 * 140 + 70);
+    expect(mid[center], greaterThan(start[center]));
+    expect(mid[center], mid[center + 1]);
+    expect(mid[center], mid[center + 2]);
+    expect(tester.getRect(find.text('Title')), title);
+    await tester.pump(const Duration(seconds: 2));
+    expect(await pixels(), orderedEquals(start));
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('pending and failed covers respect static loading in RTL', (
+    tester,
+  ) async {
+    final settings = ReadingPreferences(null);
+    addTearDown(settings.dispose);
+    final bytes = Completer<Uint8List?>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: ReadingScope(
+          preferences: settings,
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Center(
+              child: BookArtwork(
+                identity: 1,
+                seed: 1,
+                width: 54,
+                load: () => bytes.future,
+                missingLabel: const Text('قمر'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(Image), findsNothing);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    await settings.update(disableLoadingAnimations: true);
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 0);
+    bytes.completeError(StateError('unavailable'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(Image), findsNothing);
+    expect(find.text('قمر'), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('reduced motion and E-Ink keep the cover still', (tester) async {
+    final settings = ReadingPreferences(null);
+    addTearDown(settings.dispose);
+    for (final ink in [false, true]) {
+      if (ink) await settings.update(palette: Palette.ink);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReadingScope(
+            preferences: settings,
+            child: MediaQuery(
+              data: MediaQueryData(disableAnimations: !ink),
+              child: const MissingBookCover(seed: 4),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(Image), findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+    }
+  });
+
   testWidgets('one rounded frame paints the same shelf in all layouts', (
     tester,
   ) async {

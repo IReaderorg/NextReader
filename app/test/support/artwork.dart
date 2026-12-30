@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Match decoded book bytes, excluding the mascot shown while a frame loads.
+/// Match book bytes independently of other images in the surrounding UI.
 Finder bookImages({bool skipOffstage = true}) => find.byWidgetPredicate(
   (widget) =>
       widget is Image &&

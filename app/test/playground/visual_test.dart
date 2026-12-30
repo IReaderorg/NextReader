@@ -377,14 +377,12 @@ void main() {
       final sample = entry.value;
       await _mount(tester, sample);
       if (sample.story == Story.bookDetails) {
-        // Virtual time does not wait for the bundled cover to decode.
-        final cover = find.descendant(
-          of: find.byType(MissingBookCover),
-          matching: find.byType(Image),
-        );
-        final provider = tester.widget<Image>(cover).image;
-        await tester.runAsync(
-          () => precacheImage(provider, tester.element(cover)),
+        expect(
+          find.descendant(
+            of: find.byType(MissingBookCover),
+            matching: find.byType(Image),
+          ),
+          findsNothing,
         );
         await tester.pumpAndSettle();
       }
