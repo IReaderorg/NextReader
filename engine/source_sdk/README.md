@@ -21,7 +21,7 @@ For an independent crate, install the [published SDK](https://crates.io/crates/o
 with the same version as the source workspace.
 
 ```sh
-cargo add omnira_source_sdk@=0.1.2
+cargo add omnira_source_sdk@=0.1.3
 ```
 
 Keep the SDK version and Cargo lock together. With the [pinned toolchain](https://github.com/IReaderorg/Omnira-sources/blob/main/rust-toolchain.toml), WASM target
@@ -113,8 +113,8 @@ The [subtitle helpers](src/content/subtitles.rs) add an optional
 `source.subtitle_providers` v1 capability to ABI 1. Declare
 `content::subtitles::FEATURE.optional()` alongside `source.playback_services`.
 Keep sending embedded and inline captions as before. Older hosts skip the
-optional capability. The published dependency example above stays on 0.1.2
-until 0.1.3 is published and the guest locks are updated.
+optional capability. The [published 0.1.3 package](https://crates.io/crates/omnira_source_sdk/0.1.3)
+includes these helpers.
 
 1. In the playback index, check `FEATURE.supported()` and the service slots
    supplied by the host. Call `advertise(&mut part, slot, "series.tt123.1.4")?`
