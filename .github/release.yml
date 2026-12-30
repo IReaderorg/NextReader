@@ -1,0 +1,33 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - dependencies
+    authors:
+      - dependabot
+      - renovate
+  categories:
+    - title: "What's New"
+      labels:
+        - enhancement
+        - feature
+        - feat
+    - title: "Fixes & Improvements"
+      labels:
+        - bug
+        - fix
+        - ui
+        - android
+        - windows
+    - title: "Performance & CI"
+      labels:
+        - performance
+        - ci
+        - build
+    - title: "Documentation"
+      labels:
+        - documentation
+        - docs
+    - title: "Other Changes"
+      labels:
+        - "*"
