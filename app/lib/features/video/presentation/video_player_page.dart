@@ -250,6 +250,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   late final _captions = SubtitleControls(_controls);
   late PlaybackLease? _lease = widget.lease;
   late PlaybackEdition? _edition = widget.edition;
+  // The decoder can outlive the index. Retain the original menu offer
+  // separately from any renewed ticket or resolved host.
+  late PlaybackEdition? _playingOffer = widget.edition;
   final _timelineState = ValueNotifier<PlaybackTimeline>(const (
     markers: [],
     transcript: [],
@@ -300,7 +303,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       _editions.any(
         (item) => item.deferred
             ? widget.expandServer != null
-            : item.id != _edition?.id,
+            : !_isPlayingOffer(item),
       );
 
   @override
@@ -311,7 +314,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       for (final backup in widget.approvedBackups) {
         if (_backups.length == videoBackupLimit) break;
         if (canBackUp(backup, initial) &&
-            _offeredBackup(backup) &&
+            _stillOffered(backup) &&
             !_backups.any((row) => row.id == backup.id)) {
           _backups.add(backup);
         }
@@ -1442,7 +1445,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
 
   // A replacement can reuse an ID. A backup must keep the reviewed host,
   // resolver ticket, rendition and permissions, including subtitle rights.
-  bool _sameBackup(PlaybackEdition approved, PlaybackEdition row) =>
+  bool _sameOffer(PlaybackEdition approved, PlaybackEdition row) =>
       _matchesChoice(approved, row) &&
       row.host == approved.host &&
       row.lookup == approved.lookup &&
@@ -1460,8 +1463,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       listEquals(row.subtitles, approved.subtitles) &&
       mapEquals(row.subtitleDownloads, approved.subtitleDownloads);
 
-  bool _offeredBackup(PlaybackEdition approved) =>
-      _editions.any((row) => _sameBackup(approved, row));
+  bool _isPlayingOffer(PlaybackEdition row) {
+    final playing = _playingOffer;
+    return playing != null && _sameOffer(playing, row);
+  }
+
+  bool _stillOffered(PlaybackEdition approved) =>
+      _editions.any((row) => _sameOffer(approved, row));
 
   Future<bool> _refreshEpisode(bool Function() current) async {
     final refresh = widget.episodeOptions?.refresh;
@@ -1485,6 +1493,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       _renewal?.cancel();
       _renewPending = _renew = false;
       _backups.clear();
+      _playingOffer = null;
       _clearRecovery();
       return true;
     } catch (error) {
@@ -1508,13 +1517,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     required bool refreshEpisode,
   }) async {
     bool valid() => _foreground && _authorized && current();
-    var refreshed = false;
     while (mounted && valid()) {
       if (refreshEpisode) {
         if (!await _refreshEpisode(current) || !mounted || !valid()) {
           return null;
         }
-        refreshed = true;
         refreshEpisode = false;
       }
       final expand = widget.expandServer;
@@ -1527,7 +1534,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
           )
           .toList(growable: false);
       if (candidates.isEmpty && (!backup || approvals.isEmpty)) return null;
-      final selectedId = refreshed && !backup ? null : _edition?.id;
+      final selectedId = _playingOffer?.id;
       // Even one deferred server must expose its host before the lookup.
       final selected = await _editionSheet<int>(
         current,
@@ -1535,6 +1542,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
           candidates: candidates,
           backup: backup,
           selectedId: selectedId,
+          isPlaying: _isPlayingOffer,
           backups: approvals,
           playing: _edition,
         ),
@@ -1559,7 +1567,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         final tapped = server;
         var chooseAnother = false;
         final alternatives = _editions.any(
-          (item) => item != tapped && (item.deferred || item.id != selectedId),
+          (item) => item != tapped && !_isPlayingOffer(item),
         );
         final resolved = await _editionSheet<PlaybackEdition>(
           current,
@@ -1571,6 +1579,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                     const PlaybackFailure(PlaybackIssue.permission, null),
                   ),
             selectedId: selectedId,
+            isPlaying: _isPlayingOffer,
             backups: approvals,
             playing: _edition,
             backup: backup,
@@ -1631,7 +1640,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         _backups.length >= videoBackupLimit ||
         _backups.any((row) => row.id == choice.id) ||
         !canBackUp(choice, playing) ||
-        !_offeredBackup(choice)) {
+        !_stillOffered(choice)) {
       notify(context, s.videoUnavailable);
       return;
     }
@@ -1648,7 +1657,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     try {
       final resolved = await widget.previewEdition!(choice);
       if (!mounted || !reviewing()) return;
-      if (!_sameBackup(choice, resolved) || !_offeredBackup(resolved)) {
+      if (!_sameOffer(choice, resolved) || !_stillOffered(resolved)) {
         notify(context, s.videoUnavailable);
         return;
       }
@@ -1658,7 +1667,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         return;
       }
       if (!mounted || !reviewing()) return;
-      if (expired() || !_offeredBackup(resolved)) {
+      if (expired() || !_stillOffered(resolved)) {
         notify(context, s.videoExpired);
         return;
       }
@@ -1792,7 +1801,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     var message = context.l10n.videoExpired;
     while (active() && _backups.isNotEmpty) {
       final backup = _backups.removeAt(0);
-      if (!canBackUp(backup, edition) || !_offeredBackup(backup)) continue;
+      if (!canBackUp(backup, edition) || !_stillOffered(backup)) continue;
       try {
         await _switch(backup, fallback: true);
         return;
@@ -1906,20 +1915,25 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     final s = context.l10n;
     final request = Object();
     final previous = _lease;
+    final old = _edition;
+    final refreshingCurrent = renewal || reload && choice == old;
+    // Refreshing the running ticket can outlive its menu entry. A new
+    // selection must still belong to the reviewed episode after each await.
+    final checkOffer =
+        fallback || !refreshingCurrent && widget.episodeOptions != null;
     final valid = _editionSession();
     bool current() =>
         identical(_changingEdition, request) &&
         _onScreen &&
         valid() &&
         _authorized &&
-        (!fallback || _offeredBackup(choice));
-    if (!valid()) return;
+        (!checkOffer || _stillOffered(choice));
+    if (!valid() || checkOffer && !_stillOffered(choice)) return;
     setState(() {
       _changingEdition = request;
       _switching = true;
     });
     PlaybackLease? pending;
-    final old = _edition;
     try {
       final selected = await widget.previewEdition!(
         choice,
@@ -1927,7 +1941,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       );
       if (!mounted || !current()) return;
       if (!_matchesChoice(choice, selected) ||
-          fallback && !_sameBackup(choice, selected)) {
+          fallback && !_sameOffer(choice, selected)) {
         throw const PlaybackFailure(PlaybackIssue.permission, null);
       }
       bool expired() => selected.expiresAt?.isAfter(DateTime.now()) == false;
@@ -1987,7 +2001,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         selected.seekable,
         live: selected.live,
         fallback: fallback,
-        keepTrack: old?.id == selected.id && old?.host == selected.host,
+        keepTrack:
+            (refreshingCurrent || _isPlayingOffer(choice)) &&
+            old?.id == selected.id &&
+            old?.host == selected.host,
         current: () => current() && _authorized && !next.closing && !expired(),
       );
       while (!await change()) {
@@ -2025,6 +2042,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       _clearRecovery();
       _forgetSession();
       _lease = next;
+      if (!refreshingCurrent) _playingOffer = choice;
       _edition = selected;
       _pendingLease = null;
       pending = null;

@@ -1182,6 +1182,7 @@ class SubtitlePanel extends StatefulWidget {
     final sourceLabels = offline
         ? languages
         : sourceCaptionLabels(s, languages);
+    final embeddedLabels = sourceCaptionLabels(s, embedded);
     final selected = state._selectedIndex;
     final tracks = state._view.trackChanges.value;
     final original = state._lastPicked;
@@ -1486,21 +1487,17 @@ class SubtitlePanel extends StatefulWidget {
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
-              for (final (index, label) in embedded.indexed)
+              for (final (index, label) in embeddedLabels.indexed)
                 track(
                   icon: Icons.closed_caption_outlined,
-                  title: label.isEmpty
-                      ? s.offlineCaptionTrack(s.formatNumber(index + 1))
-                      : label,
+                  title: label,
                   detail: s.videoEmbedded,
                   active: state.visible && selected == -3 - index,
                   select: () => state._load(
                     selecting: () =>
                         selecting() && state._view.trackChanges.value == tracks,
                     index: -3 - index,
-                    alternativeName: label.isEmpty
-                        ? s.offlineCaptionTrack(s.formatNumber(index + 1))
-                        : label,
+                    alternativeName: label,
                   ),
                 ),
             ],

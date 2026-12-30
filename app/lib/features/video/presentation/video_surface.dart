@@ -391,7 +391,12 @@ class VideoControls {
       final result = await embedded(preferLanguage ? -3 : -1);
       if (result.length != 1 || result.single.length > 32768) return const [];
       final tracks = _decodePayload(result.single) as List;
-      return tracks.whereType<String>().take(32).toList(growable: false);
+      // Names are positional. Skipping a malformed entry could select a
+      // different embedded language or commentary track.
+      if (tracks.length > 32 || tracks.any((name) => name is! String)) {
+        return const [];
+      }
+      return List<String>.of(tracks.cast<String>(), growable: false);
     } catch (_) {
       return const [];
     }

@@ -186,6 +186,7 @@ class _Session {
     WidgetTester tester, {
     DateTime? expiry,
     List<String> languages = const ['French', _track],
+    List<String> embedded = const [],
   }) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.binding.setSurfaceSize(const Size(320, 1100));
@@ -206,6 +207,7 @@ class _Session {
             lease: lease,
             showAlternatives: reader.providers,
             languages: languages,
+            embedded: embedded,
             transcript: const [],
             sourceExpiresAt: expiry,
             reviewRedirect: (owner, current) async =>
@@ -280,6 +282,23 @@ void main() {
     expect(session.reader.attempts, [2]);
     expect(find.text(s.videoSubtitleList(third)), findsOneWidget);
     expect(session.controls.cues, _remote);
+  });
+
+  testWidgets('duplicate embedded labels retain the exact decoder slot', (
+    tester,
+  ) async {
+    final session = _Session();
+    final s = await session.show(
+      tester,
+      languages: const [],
+      embedded: const ['es', ' ', 'es'],
+    );
+    final third = s.offlineTrackLabel(s.formatNumber(3), 'es');
+    await _tap(tester, third);
+    expect(session.view.slots, [2]);
+    expect(session.reader.attempts, isEmpty);
+    expect(find.text(s.videoSubtitleList(third)), findsOneWidget);
+    expect(session.controls.cues, _local);
   });
 
   testWidgets('automatic captions wait for one unambiguous language', (

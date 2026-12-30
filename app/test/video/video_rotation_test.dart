@@ -197,6 +197,25 @@ void main() {
     variant: mobile,
   );
 
+  testWidgets('a private turn belongs to the current decoder session', (
+    tester,
+  ) async {
+    final requests = _record(tester);
+    final first = VideoControls();
+    final replacement = VideoControls();
+    addTearDown(first.dispose);
+    addTearDown(replacement.dispose);
+    final prefs = ReadingPreferences(null)..incognito = true;
+    await tester.pumpWidget(_player(prefs, first));
+    await tester.tap(find.byTooltip('Switch to portrait'));
+    await tester.pump();
+    await tester.pumpWidget(_player(prefs, replacement));
+    expect(requests, [_wide, _tall, _wide]);
+    expect(prefs.videoLandscape, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(requests.last, _automatic);
+  }, variant: mobile);
+
   testWidgets(
     'overlapping player routes do not reset a newer orientation on disposal',
     (tester) async {

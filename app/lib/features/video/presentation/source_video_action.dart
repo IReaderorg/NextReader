@@ -870,6 +870,7 @@ class _VideoChoicesState extends State<_VideoChoices>
     final received = <String, PlaybackEdition>{};
     var asked = false;
     var declined = false;
+    var returnedPage = false;
     Stream<List<PlaybackEdition>> options;
     try {
       options = backend.videoOptions(
@@ -926,6 +927,7 @@ class _VideoChoicesState extends State<_VideoChoices>
             sink.close();
             return;
           }
+          returnedPage = true;
           if (batch.isNotEmpty) {
             for (final item in batch) {
               received[item.id] = item;
@@ -950,8 +952,14 @@ class _VideoChoicesState extends State<_VideoChoices>
           sink.addError(error, stack);
         },
         handleDone: (sink) {
-          if (!declined && current() && received.isNotEmpty) {
+          if (!declined && returnedPage && current()) {
             setState(() {
+              // An explicit empty result supersedes the partial page. Keep
+              // its parent available for a fresh, user-initiated lookup.
+              if (received.isEmpty) {
+                _discardServer(key);
+                return;
+              }
               _resolved[key] = received.values.toList(growable: false);
               if (previous.any(
                 (item) => item.deferred && item.id != server.id,

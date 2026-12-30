@@ -427,6 +427,10 @@ class _RecoveryMedia extends _CatalogMedia {
       if (catalogExpired) {
         throw const PlaybackFailure(PlaybackIssue.expired, null);
       }
+      if (emptyLookup && server.id == 'b') {
+        yield const <PlaybackEdition>[];
+        return;
+      }
       final early = server.id == 'b' && partial;
       final label = server.id == 'a'
           ? 'Studio HD'
@@ -1125,6 +1129,32 @@ void main() {
     },
   );
 
+  testWidgets('an empty retry retires only the previous server page', (
+    tester,
+  ) async {
+    final media = _RecoveryMedia()..partial = true;
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    Future<void> pick(String label) async {
+      final tile = find.text(label);
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+    }
+
+    await pick(s.videoServers);
+    await pick('Studio');
+    await pick('Other');
+    expect(find.text('Early SD'), findsOneWidget);
+    media.emptyLookup = true;
+    await pick(s.retry);
+    expect(find.text('Early SD'), findsNothing);
+    expect(find.text('Studio HD'), findsOneWidget);
+    expect(media.requestedServers, ['a', 'b', 'b']);
+    expect(media.attempts, isEmpty);
+  });
+
   testWidgets(
     'a failed stream setup releases the picker for a different server',
     (tester) async {
@@ -1672,6 +1702,38 @@ void main() {
     expect(media.attempts, isEmpty);
   });
 
+  testWidgets('an explicit empty retry clears partial choices in the player', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    var attempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PlayerServerPicker(
+            selectedId: null,
+            backup: false,
+            load: (_) async* {
+              if (++attempts == 1) {
+                yield [_option('sd', 'SD')];
+                throw const PlaybackFailure(PlaybackIssue.busy, null);
+              }
+              yield const <PlaybackEdition>[];
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(PlayerServerPicker)).l10n;
+    expect(find.text('SD'), findsOneWidget);
+    await tester.tap(find.byTooltip(s.retry));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(find.text(s.videoNoStream), findsOneWidget);
+    expect(find.text('SD'), findsNothing);
+  });
+
   testWidgets('a later lookup error keeps usable tracks until access is lost', (
     tester,
   ) async {
@@ -1852,6 +1914,12 @@ void main() {
       decoder.onText('${requests.last}:[40,100]');
       decoder.onText('${requests.last}:end');
       expect(await latest, (positionMs: 40, durationMs: 100));
+
+      // Filtering a broken slot would move English onto decoder slot zero.
+      final invalidNames = controls.trackNames();
+      decoder.onText('${requests.last}:[null,"English"]');
+      decoder.onText('${requests.last}:end');
+      expect(await invalidNames, isEmpty);
 
       List<String>? cues;
       unawaited(controls.embedded(0).then<void>((value) => cues = value));
@@ -2257,6 +2325,7 @@ void main() {
   testWidgets(
     'MX Player native Flutter UI renders overlay, lock, aspect-fit, speed sheet, gestures, and RTL cleanly',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.view.physicalSize = const Size(360, 720);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);

@@ -551,6 +551,126 @@ void main() {
   );
 
   testWidgets(
+    'dismissing a refresh keeps a new offer with the old ID selectable',
+    (tester) async {
+      final old = _choice(
+        'HD',
+        'first.example.org',
+        lookup: true,
+        expired: true,
+      );
+      final replacement = _choice('HD', 'second.example.org');
+      var options = [old];
+      final opened = <String>[], closed = <String>[];
+      var swap = 0;
+      final surface = await _attach(
+        tester,
+        VideoPlayerPage.source(
+          title: 'Episode',
+          edition: old,
+          editions: options,
+          episodeOptions: (
+            choices: () => options,
+            refresh: (_, current) async {
+              if (!current()) return false;
+              options = [replacement];
+              return true;
+            },
+          ),
+          lease: PlaybackLease('original', () async => closed.add('original')),
+          previewEdition: (choice, {bool refresh = false}) async {
+            if (refresh) {
+              throw const PlaybackFailure(PlaybackIssue.expired, null);
+            }
+            return choice;
+          },
+          switchEdition: (choice) async {
+            opened.add(choice.host);
+            return PlaybackLease(
+              'replacement',
+              () async => closed.add('replacement'),
+            );
+          },
+        ),
+        (message) {
+          if (message['action'] == 'quality') {
+            final payload = message['value'] as Map<String, dynamic>;
+            expect(payload['keepTrack'], isFalse);
+            swap = payload['sequence'] as int;
+          }
+        },
+      );
+      final s = tester.element(find.byType(VideoPlayerPage)).l10n;
+      surface.onText('failure:0');
+      await _settle(tester);
+      await _tap(tester, find.text(s.videoReload));
+      await _tap(tester, find.text(s.videoLoadEpisodes));
+      final row = find.widgetWithText(ListTile, 'HD');
+      expect(tester.widget<ListTile>(row).enabled, isTrue);
+      Navigator.pop(tester.element(row));
+      await _settle(tester);
+      expect(opened, isEmpty);
+      await _tap(tester, find.byTooltip(s.videoRemoteControls));
+      await _tap(tester, find.text(s.playerSwitch));
+      expect(tester.widget<ListTile>(row).enabled, isTrue);
+      await _tap(tester, row);
+      expect(opened, [replacement.host]);
+      expect(closed, isEmpty);
+      expect(swap, greaterThan(0));
+      surface.onStatus(swap);
+      await _settle(tester);
+      expect(closed, ['original']);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('a replaced server cannot finish an earlier manual preview', (
+    tester,
+  ) async {
+    final original = _choice('Original', 'first.example.org');
+    final offered = _choice('Backup', 'second.example.org');
+    final replacement = _choice('Backup', 'third.example.org');
+    var choices = [original, offered];
+    final preview = Completer<PlaybackEdition>();
+    final requests = <String>[], opened = <String>[], closed = <String>[];
+    final surface = await _attach(
+      tester,
+      VideoPlayerPage.source(
+        title: 'Episode',
+        edition: original,
+        editions: choices,
+        episodeOptions: (choices: () => choices, refresh: null),
+        lease: PlaybackLease('current', () async => closed.add(original.host)),
+        previewEdition: (choice, {bool refresh = false}) {
+          requests.add(choice.host);
+          return preview.future;
+        },
+        switchEdition: (choice) async {
+          opened.add(choice.host);
+          return PlaybackLease('next', () async => closed.add(choice.host));
+        },
+      ),
+      (_) {},
+    );
+    final s = tester.element(find.byType(VideoPlayerPage)).l10n;
+    await _tap(tester, find.byTooltip(s.videoRemoteControls));
+    await _tap(tester, find.text(s.playerSwitch));
+    await _tap(tester, find.text('Backup'));
+    expect(requests, [offered.host]);
+    choices = [original, replacement];
+    preview.complete(offered);
+    await _settle(tester);
+    expect(opened, isEmpty);
+    expect(closed, isEmpty);
+    expect(
+      tester.widget<PlatformVideoSurface>(find.byType(PlatformVideoSurface)),
+      same(surface),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(closed, [original.host]);
+  });
+
+  testWidgets(
     'changing to a non-seekable stream still requires a restart decision',
     (tester) async {
       final first = _choice('Current', 'first.example.org');

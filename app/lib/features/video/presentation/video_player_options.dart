@@ -289,6 +289,7 @@ class PlayerEditionPicker extends StatefulWidget {
     required this.selectedId,
     this.backups = const [],
     this.playing,
+    this.isPlaying,
     this.onPicked,
   });
 
@@ -297,6 +298,7 @@ class PlayerEditionPicker extends StatefulWidget {
   final String? selectedId;
   final List<PlaybackEdition> backups;
   final PlaybackEdition? playing;
+  final bool Function(PlaybackEdition)? isPlaying;
   final ValueChanged<PlaybackEdition>? onPicked;
 
   @override
@@ -363,7 +365,9 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
     final candidates = widget.candidates;
     final backup = widget.backup;
     final backups = widget.backups;
-    final selectedId = widget.selectedId;
+    bool isPlaying(PlaybackEdition item) =>
+        !item.deferred &&
+        (widget.isPlaying?.call(item) ?? item.id == widget.selectedId);
     final onPicked = widget.onPicked;
     final full = backups.length >= videoBackupLimit;
     final filtered =
@@ -376,8 +380,7 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
     // different metadata. Only the player knows which rendition committed.
     PlaybackEdition? playing = widget.playing;
     PlaybackEdition displayed(PlaybackEdition item) {
-      if (item.deferred) return item;
-      if (item.id == selectedId) return widget.playing ?? item;
+      if (isPlaying(item)) return widget.playing ?? item;
       return item;
     }
 
@@ -388,7 +391,7 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
           : query.split(RegExp(r'\s+'));
       for (final (slot, candidate) in candidates.indexed) {
         final item = displayed(candidate);
-        if (!item.deferred && item.id == selectedId) playing ??= item;
+        if (isPlaying(candidate)) playing ??= item;
         final language = item.language?.trim();
         if (language != null && language.isNotEmpty) languages.add(language);
         if (item.resolution case final pixels? when pixels > 0) {
@@ -544,7 +547,7 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
         final item = displayed(candidates[slot]);
         // A server is a group of choices. It may have the active stream's
         // ID and still contain other qualities and languages.
-        final current = !item.deferred && item.id == selectedId;
+        final current = isPlaying(candidates[slot]);
         final active = backup
             ? !item.deferred && backups.any((row) => row.id == item.id)
             : current;
@@ -702,6 +705,7 @@ class PlayerServerPicker extends StatefulWidget {
   const PlayerServerPicker({
     super.key,
     required this.load,
+    this.isPlaying,
     required this.selectedId,
     required this.backup,
     this.serverHost,
@@ -712,6 +716,7 @@ class PlayerServerPicker extends StatefulWidget {
   });
 
   final Stream<List<PlaybackEdition>> Function(BuildContext) load;
+  final bool Function(PlaybackEdition)? isPlaying;
   final String? serverHost;
   final VoidCallback? onSwitch, onRefreshEpisodes;
   final String? selectedId;
@@ -788,6 +793,7 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
               setState(() {
                 if (received.isEmpty) {
                   // Declining the review closes the stream without a page.
+                  if (returnedPage) _items.clear();
                   _issue = returnedPage
                       ? const VideoLookupIssue.empty()
                       : const VideoLookupIssue(PlaybackIssue.unavailable);
@@ -923,6 +929,7 @@ class _PlayerServerPickerState extends State<PlayerServerPicker>
               candidates: _items.values.toList(growable: false),
               backup: widget.backup,
               selectedId: widget.selectedId,
+              isPlaying: widget.isPlaying,
               backups: widget.backups,
               playing: widget.playing,
               onPicked: (item) {

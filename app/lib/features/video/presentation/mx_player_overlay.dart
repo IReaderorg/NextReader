@@ -196,6 +196,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
   void didUpdateWidget(MxVideoPlayerShell oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.controls, widget.controls)) {
+      _sessionLandscape = null;
       oldWidget.controls.hudState.removeListener(_onHudState);
       _hud.addListener(_onHudState);
     }

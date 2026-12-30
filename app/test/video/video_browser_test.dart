@@ -525,6 +525,10 @@ try {
   fake.at = 38.25;
   element.dispatchEvent(new Event('timeupdate'));
   fake.at = 0;
+  // A decoder can lose its frame before losing its metadata. A final
+  // timeupdate at zero must not erase the committed position.
+  fake.state = element.HAVE_METADATA;
+  element.dispatchEvent(new Event('timeupdate'));
   fake.state = element.HAVE_NOTHING;
   element.dispatchEvent(new Event('emptied'));
   fail();

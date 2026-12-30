@@ -790,9 +790,10 @@ const _mediaScript = r'''
     if (scrubbing) return;
     const range = bounds();
     const at = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-    // An emptied decoder reports zero even before the failure event. Keep
-    // the last valid sample until the next resource has its own metadata.
+    // The final timeupdate before an error can report zero with only
+    // metadata left. Explicit seeks update lastPosition in goTo().
     if (video.currentSrc === current && video.readyState >= 1 &&
+        (video.readyState >= 2 || at > 0) && byId('notice').hidden &&
         Number.isFinite(video.currentTime) && !video.error && !pending && !resume &&
         !video.seeking && !restoreTrack && !adaptive?.restoring?.()) lastPosition = at;
     const stamp = [Math.floor(at), range?.[0], range?.[1], !!playback?.live].join('/');
@@ -1868,6 +1869,7 @@ const _mediaScript = r'''
       case 'selectAudio': {
         const el = byId(message.action === 'selectAudio' ? 'language' : 'variant');
         if (typeof value === 'string' && !el.hidden && !el.disabled &&
+            !video.error && byId('notice').hidden && video.currentSrc === current &&
             interactive && onStage && !busy && !pending && !document.hidden &&
             Array.from(el.options).filter(o => o.value === value).length === 1) {
           el.value = value;
@@ -2090,11 +2092,15 @@ const _mediaScript = r'''
     }
   }
 
+  function decoderPosition() {
+    if (video.error || !byId('notice').hidden || video.readyState < 1 ||
+        video.currentSrc !== current || !Number.isFinite(video.currentTime) ||
+        (video.readyState < 2 && video.currentTime === 0)) return lastPosition;
+    return video.currentTime;
+  }
+
   function snapshot() {
-    const missingTime = video.error || video.readyState < 1 ||
-      video.currentSrc !== current || !Number.isFinite(video.currentTime);
-    const position = adaptive?.position?.() ?? resume?.position ??
-      (missingTime ? lastPosition : video.currentTime);
+    const position = adaptive?.position?.() ?? resume?.position ?? decoderPosition();
     const intended = !video.paused || !!resume?.play || !!adaptive?.willPlay?.() ||
       (!!video.error && intendedPlay);
     const preference = {...preferred};
@@ -2396,6 +2402,8 @@ const _mediaScript = r'''
     selector.selectedIndex = tracks.filter(row => row.enabled).length === 1
       ? tracks.findIndex(row => row.enabled) : -1;
     showRendition();
+    // A paused element has no later timeupdate to publish late audio tracks.
+    emitHud(true);
   }
 
   function nativeTracks(restore = false) {
@@ -2860,7 +2868,7 @@ const _mediaScript = r'''
     const now = performance.now();
     if (!force && now - lastHudAt < 220) return;
     const range = bounds();
-    const posSec = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const posSec = decoderPosition();
     const durSec = range ? Math.max(0, range[1] - range[0]) :
       (Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0);
     let bufSec = posSec;
@@ -2873,8 +2881,12 @@ const _mediaScript = r'''
       }
     }
     const vSel = byId('variant'), aSel = byId('language');
-    const qs = !vSel.hidden ? Array.from(vSel.options, o => [o.value, o.textContent || '']) : [];
-    const as = !aSel.hidden ? Array.from(aSel.options, o => [o.value, o.textContent || '']) : [];
+    // A failed or uncommitted decoder can still expose the previous
+    // manifest's selectors. Do not present them as actionable tracks.
+    const tracksReady = current && video.currentSrc === current && !video.error &&
+      byId('notice').hidden && !pending && !accepted && !restoreTrack && !recovering;
+    const qs = tracksReady && !vSel.hidden ? Array.from(vSel.options, o => [o.value, o.textContent || '']) : [];
+    const as = tracksReady && !aSel.hidden ? Array.from(aSel.options, o => [o.value, o.textContent || '']) : [];
     const sec = currentSection();
     const loading = waitingState || !!pending || !!restoreTrack || recovering ||
       (!!current && !video.error && byId('notice').hidden && video.readyState < 3 &&
@@ -2892,11 +2904,11 @@ const _mediaScript = r'''
       m: video.muted || video.volume === 0,
       r: rate,
       sr: !!supportsSpeed(),
-      q: playingTracks.textContent || '',
+      q: tracksReady && !rendition.hidden ? playingTracks.textContent || '' : '',
       qs,
-      cq: vSel.value || '',
+      cq: qs.length ? vSel.value || '' : '',
       as,
-      ca: aSel.value || '',
+      ca: as.length ? aSel.value || '' : '',
       sk: sec ? sec[0] : '',
       ske: sec ? sec[2] : 0,
       er: !byId('notice').hidden,
