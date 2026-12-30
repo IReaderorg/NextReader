@@ -5,8 +5,14 @@
 <h1 align="center">Omnira</h1>
 
 <p align="center">
-  <strong>An offline reader for novels, ebooks and comics.</strong><br>
+  <strong>Official offline reader for novels, ebooks, comics and video.</strong><br>
   Bring your own books, listen to chapters and pick up where you left off.
+</p>
+
+<p align="center">
+  <a href="https://github.com/IReaderorg/Omnira/releases/latest">
+    <img src="https://img.shields.io/github/v/release/IReaderorg/Omnira?include_prereleases&style=for-the-badge&label=Download%20Latest&color=071839" alt="Download latest release on GitHub">
+  </a>
 </p>
 
 <p align="center">
@@ -14,6 +20,8 @@
 </p>
 
 <p align="center">
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="https://github.com/IReaderorg/Omnira/releases/latest">GitHub Releases</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#install-sources">Install sources</a> ·
   <a href="#run-the-app">Build</a> ·
@@ -32,13 +40,23 @@
   Flutter previews with sample books. Select a screenshot to enlarge it.
 </p>
 
+## Install
+
+Omnira is now **official** and ready for daily use on Android and Windows. Core reading, library management, offline downloads, TTS listening, highlights and notes, backups, IReader migration, and sandboxed WebAssembly sources all work end-to-end.
+
+**[Download the latest release on GitHub →](https://github.com/IReaderorg/Omnira/releases/latest)** · [Browse all releases](https://github.com/IReaderorg/Omnira/releases)
+
+| Platform | Package on GitHub Releases | How to install |
+| --- | --- | --- |
+| **Android** | `Omnira-*-android-arm64.apk` *(also `armeabi-v7a` and `x86_64`)* | Download the APK from [GitHub Releases](https://github.com/IReaderorg/Omnira/releases/latest) and install it on your device. Most modern phones use `arm64`. |
+| **Windows** | `Omnira-*-windows-x64.zip` | Download the portable ZIP from [GitHub Releases](https://github.com/IReaderorg/Omnira/releases/latest), extract it, and run `omnira.exe`. |
+| **CLI** | `omnira-cli-*.zip` | Standalone engine and source CLI packages for Windows and Linux on [GitHub Releases](https://github.com/IReaderorg/Omnira/releases/latest). |
+
+Every official release includes Ed25519 signatures (`.sig`), `SHA256SUMS`, and GitHub build attestations — see [Verify a download](docs/engineering/signed-releases.md#verify-a-download). You can also [run the app from source](#run-the-app).
+
 ## Get started
 
-Omnira is an independent Flutter and Rust port of [IReader](https://github.com/IReaderorg/IReader). Your library lives on your device. Reading local books requires no account, source repository or internet connection.
-
-**Migration is in progress.** Check [feature coverage](PARITY.md) and [release readiness](docs/engineering/production-readiness.md) before moving your library. Keep your original books and backups until you have checked the restored collection.
-
-Visit [GitHub Releases](https://github.com/IReaderorg/Omnira/releases) for published builds. When available, choose the Android ARM64 APK or portable Windows x64 ZIP and [verify the download](docs/engineering/signed-releases.md#verify-a-download) before installing. You can also [run the app from source](#run-the-app).
+Omnira is the official Flutter and Rust successor to [IReader](https://github.com/IReaderorg/IReader). Your library lives on your device — reading local books requires no account, source repository, or internet connection.
 
 ### Open your first book
 
@@ -160,7 +178,7 @@ Both `serve` and `app` use your regular library by default. For an isolated brow
 
 The server and WebView2 launchers reuse a validated web build. Inspect it with `./tool/dev.ps1 cache -Status -Json`. Use `./tool/dev.ps1 cache -Invalidate` after editing dependencies directly in the SDK or Pub cache. Use `-SkipWebBuild` only with a current validated build. Run builds that share an output directory one at a time.
 
-The development launchers [prune old build caches](docs/engineering/rust-builds.md#development-disk-use) before builds and tests. They keep seven days of intermediates, or one day when the checkout drive has less than 15 GiB free. Direct Cargo and Flutter commands bypass this cleanup.
+The development launchers [prune old build caches](docs/engineering/rust-builds.md#development-disk-use) before builds and tests. They keep seven days of intermediates, or one day when the checkout drive has less than 35 GiB free. Direct Cargo and Flutter commands bypass this cleanup.
 
 After changing the typed Rust API, run `./tool/dev.ps1 generate` with `flutter_rust_bridge_codegen` 2.13.0, cargo-expand and libclang installed. See the [application contract audit](docs/engineering/application-contracts.md).
 
