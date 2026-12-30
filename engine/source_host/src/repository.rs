@@ -139,7 +139,13 @@ fn no_ireader_ids(ids: &[i64; 8]) -> bool {
 impl SourceFeatures {
     fn from_installation(installation: &crate::runtime::InstallationReview) -> Self {
         let mut hints = Self::from_review(&installation.review, &installation.features);
-        hints.supported_types = Some(installation.supported_types.clone());
+        // Registry hints describe browsable sources. Extractor labels are
+        // reviewed when validating the package but grant no catalog role.
+        hints.supported_types = Some(if hints.extractor_only {
+            Vec::new()
+        } else {
+            installation.supported_types.clone()
+        });
         hints.listings.clone_from(&installation.listings);
         for (slot, &id) in hints.ireader_ids.iter_mut().zip(&installation.ireader_ids) {
             *slot = id;

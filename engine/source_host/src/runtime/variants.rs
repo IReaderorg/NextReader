@@ -282,12 +282,13 @@ impl WasmSourceHost {
                     .map_err(manifest_error)?,
                 Directory::Bundle(_)
             );
+        // Review the actual package labels even when the entry cannot be
+        // browsed. A repository must match what the author shipped.
+        let types = media::PackageTypes::read(&module).map_err(manifest_error)?;
         let supported_types = if features.extractor_only() {
-            Vec::new()
+            types.for_extractor(&review.manifest.id)
         } else {
-            media::PackageTypes::read(&module)
-                .map_err(manifest_error)?
-                .for_source(&review.manifest.id, review.media.as_ref())
+            types.for_source(&review.manifest.id, review.media.as_ref())
         };
         Ok(InstallationReview {
             supported_types,

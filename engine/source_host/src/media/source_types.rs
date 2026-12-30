@@ -108,6 +108,15 @@ impl PackageTypes {
     pub fn for_source(&self, id: &str, media: Option<&Advertisement>) -> Vec<String> {
         SourceTypes::labels(self.0.get(id), media)
     }
+
+    /// Extractors may declare which media they can resolve. There is no
+    /// legacy default for an extractor without a package declaration.
+    pub(crate) fn for_extractor(&self, id: &str) -> Vec<String> {
+        self.0
+            .get(id)
+            .map(|types| SourceTypes::known(&types.0))
+            .unwrap_or_default()
+    }
 }
 
 #[cfg(test)]

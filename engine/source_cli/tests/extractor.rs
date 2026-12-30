@@ -239,6 +239,63 @@ fn registered_host_and_exact_id_choose_the_same_binaries_as_the_player() {
 }
 
 #[test]
+fn packaged_extractor_labels_are_checked_without_becoming_catalog_listings() {
+    let fixture = Fixture::new("release-types");
+    fixture.candidate("relay", DEDICATED);
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_omnira-source"))
+            .current_dir(fixture.0.join("local"))
+            .args(args)
+            .output()
+            .expect("offline CLI")
+    };
+    let inspect = || {
+        let result = run(&["inspect", "relay.wasm"]);
+        assert!(result.status.success());
+        serde_json::from_slice::<Value>(&result.stdout).expect("module review")
+    };
+    assert_eq!(
+        inspect()["supportedTypes"],
+        json!([]),
+        "no implicit novel type"
+    );
+    let module = fixture.0.join("local/relay.wasm");
+    let mut bytes = fs::read(&module).expect("extractor fixture");
+    let section = b"omnira.types.v1";
+    let labels = br#"{"fixture.relay":["anime","series"]}"#;
+    let size = 1 + section.len() + labels.len();
+    assert!(size < 128);
+    bytes.extend_from_slice(&[0, size as u8, section.len() as u8]);
+    bytes.extend_from_slice(section);
+    bytes.extend_from_slice(labels);
+    fs::write(&module, bytes).expect("typed extractor");
+
+    let report = inspect();
+    assert_eq!(report["supportedTypes"], json!(["anime", "series"]));
+    assert_eq!(report["listings"], json!([]));
+    let validate = |types: Value| {
+        let index = json!({"repo_version":1,"sources":[{
+            "id":"fixture.relay", "name":"Private label", "lang":"en","version":1,
+            "abi":1,"origins":[SITE],"sha256":report["sha256"],"supportedTypes":types,
+            "wasm_url":"https://repo.example.test/relay.wasm"
+        }]});
+        fs::write(fixture.0.join("local/index.json"), index.to_string()).expect("catalog");
+        run(&[
+            "validate",
+            "relay.wasm",
+            "--index",
+            "index.json",
+            "--repo-url",
+            "https://repo.example.test/index.json",
+        ])
+    };
+    assert!(validate(json!(["anime", "series"])).status.success());
+    let reversed = validate(json!(["series", "anime"]));
+    assert!(!reversed.status.success());
+    assert!(String::from_utf8_lossy(&reversed.stderr).contains("supportedTypes"));
+}
+
+#[test]
 fn installed_requirements_constrain_the_winner_and_reject_incompatible_bytes() {
     let f = Fixture::new("requirements");
     let pair = [
