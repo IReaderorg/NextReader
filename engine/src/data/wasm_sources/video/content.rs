@@ -159,14 +159,14 @@ fn caption_labels(captions: &[Caption<'_>]) -> Vec<String> {
 #[derive(Clone, Copy)]
 enum CaptionScope<'a> {
     Source(&'a NetworkPolicy),
-    Resolver(Option<&'a Grant>),
+    Resolver(Option<&'a Grant>, Option<&'a str>),
 }
 
 impl CaptionScope<'_> {
     fn permits(self, url: &str) -> bool {
         match self {
             Self::Source(policy) => policy.validate_cached_response(url, "").is_ok(),
-            Self::Resolver(service) => service.is_some_and(|grant| {
+            Self::Resolver(service, _) => service.is_some_and(|grant| {
                 grant.can_propose_media() || grant.policy.validate_cached_response(url, "").is_ok()
             }),
         }
@@ -175,15 +175,24 @@ impl CaptionScope<'_> {
 
 fn subtitles<'a>(
     segment: &'a Segment,
+    video: &Track,
     origin: &Url,
     owner: Option<&Segment>,
     scope: CaptionScope<'_>,
 ) -> Vec<Caption<'a>> {
+    // Match the effective edition used by OriginalTrack::restrict. Untagged
+    // captions remain shared, even when two editions have the same language.
+    let edition = video.edition.as_deref().or(match scope {
+        CaptionScope::Resolver(_, inherited) => inherited,
+        CaptionScope::Source(_) => None,
+    });
+    let matches_edition =
+        |caption: &Track| caption.edition.is_none() || caption.edition.as_deref() == edition;
     segment
         .tracks
         .iter()
         .filter_map(|track| {
-            if track.kind != "subtitle" {
+            if track.kind != "subtitle" || !matches_edition(track) {
                 return None;
             }
             let value = track.url.as_ref()?;
@@ -197,6 +206,9 @@ fn subtitles<'a>(
                     it.kind == "subtitle" && it.key == track.key && it.language == track.language
                 })
             });
+            if original.is_some_and(|caption| !matches_edition(caption)) {
+                return None;
+            }
             let expires_at = track
                 .expires_at
                 .into_iter()
@@ -226,7 +238,7 @@ fn subtitles<'a>(
                     format: Some(format),
                 },
                 // A resolver cannot silently upgrade a streaming-only permission.
-                downloadable: !matches!(scope, CaptionScope::Resolver(Some(_)))
+                downloadable: !matches!(scope, CaptionScope::Resolver(Some(_), _))
                     && track.download
                     && (owner.is_none() || original.is_some_and(|it| it.download)),
             })
@@ -293,7 +305,7 @@ fn playable(
     scope: CaptionScope<'_>,
 ) -> Result<Selected, String> {
     let url = direct(track)?.ok_or(UNSUPPORTED)?;
-    let captions = subtitles(segment, &url, owner, scope);
+    let captions = subtitles(segment, track, &url, owner, scope);
     let quality = describe(id, &captions, track, Some(&url), guide)?;
     let access = captions.iter().map(|c| c.access).collect();
     let mut choice = VideoChoice {
@@ -329,11 +341,21 @@ fn direct_caption_scope_uses_reviewed_origins_without_lending_them_to_an_extract
     };
     let reviewed = NetworkPolicy::strict(vec![caption.into()]);
     let other = NetworkPolicy::strict(vec!["https://other.example.test".into()]);
-    let visible = |scope| subtitles(&segment, &media, None, scope).len();
+    let video = Track::default();
+    let visible = |scope| subtitles(&segment, &video, &media, None, scope).len();
     assert_eq!(visible(CaptionScope::Source(&reviewed)), 1);
     assert_eq!(visible(CaptionScope::Source(&other)), 0);
-    assert_eq!(visible(CaptionScope::Resolver(None)), 0);
-    assert!(!subtitles(&segment, &media, None, CaptionScope::Source(&reviewed))[0].downloadable);
+    assert_eq!(visible(CaptionScope::Resolver(None, None)), 0);
+    assert!(
+        !subtitles(
+            &segment,
+            &video,
+            &media,
+            None,
+            CaptionScope::Source(&reviewed)
+        )[0]
+        .downloadable
+    );
 }
 
 #[test]
@@ -373,6 +395,25 @@ fn mixed_editions_keep_shared_captions_and_reindex_downloads_for_the_selected_vi
     let untagged = select(2);
     assert_eq!(untagged.quality.subtitles, ["fr"]);
     assert!(untagged.quality.subtitle_downloads.is_empty());
+
+    // A refreshed caption with the same identity cannot shed its original binding.
+    let mut refreshed = segment.clone();
+    refreshed.tracks[3].edition = None;
+    let resolved = playable(
+        "b".into(),
+        &refreshed,
+        &refreshed.tracks[1],
+        None,
+        Some(&segment),
+        CaptionScope::Source(&source),
+    )
+    .expect("refreshed dub");
+    assert_eq!(resolved.quality.subtitles, ["fr", "en"]);
+    assert_eq!(resolved.quality.subtitle_downloads, [1]);
+    assert_eq!(
+        resolved.choice.subtitles[1].url,
+        "https://media.test/dub.vtt"
+    );
 }
 
 #[test]
@@ -414,7 +455,7 @@ fn caption_variants_have_safe_display_titles_and_stable_languages_and_indices() 
         &video,
         None,
         None,
-        CaptionScope::Resolver(None),
+        CaptionScope::Resolver(None, None),
     )
     .expect("playable fixture");
     assert_eq!(
@@ -511,6 +552,10 @@ fn extract_choice(
     mut load: impl FnMut(u32, Option<String>) -> Result<Response, String>,
 ) -> Result<Option<Selected>, String> {
     let entry = original.rights;
+    let scope = CaptionScope::Resolver(
+        original.service,
+        entry.edition.as_deref().filter(|_| original.forwarded),
+    );
     let mut cursor = None;
     let mut seen = HashSet::new();
     let mut keys = HashSet::new();
@@ -577,12 +622,8 @@ fn extract_choice(
                         if out.choices.len() >= 128 {
                             return Err(LIMIT.into());
                         }
-                        let captions = subtitles(
-                            segment,
-                            &url,
-                            Some(original.segment),
-                            CaptionScope::Resolver(original.service),
-                        );
+                        let captions =
+                            subtitles(segment, track, &url, Some(original.segment), scope);
                         let mut value =
                             describe(id.clone(), &captions, track, Some(&url), guide.as_ref())?;
                         original.restrict(&mut value)?;
@@ -595,7 +636,7 @@ fn extract_choice(
                             track,
                             guide.as_ref(),
                             Some(original.segment),
-                            CaptionScope::Resolver(original.service),
+                            scope,
                         )?;
                         original.restrict(&mut value.quality)?;
                         broadcast::apply(&mut value.choice, &value.quality)?;
@@ -838,7 +879,13 @@ pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Epi
                         let captions = url
                             .as_ref()
                             .map(|u| {
-                                subtitles(segment, u, None, CaptionScope::Source(&grant.policy))
+                                subtitles(
+                                    segment,
+                                    track,
+                                    u,
+                                    None,
+                                    CaptionScope::Source(&grant.policy),
+                                )
                             })
                             .unwrap_or_default();
                         let mut entry =
