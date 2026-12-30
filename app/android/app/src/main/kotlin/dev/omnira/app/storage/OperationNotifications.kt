@@ -45,6 +45,11 @@ internal object OperationNotificationSpec {
         else -> COMMAND
     }
 
+    // A paused periodic worker has no other Resume control. Swiping it away
+    // ends this occurrence only, using the same phase-bound button.
+    fun cancelOnDismiss(id: String, status: String, command: String): Boolean =
+        status == "paused" && command == "cancel" && receiver(id) == WORKER_COMMAND
+
     fun tap(intent: Intent): Tap? {
         val data = intent.data ?: return null
         if (data.scheme != SCHEME || data.fragment != null) return null
@@ -116,28 +121,44 @@ internal object OperationNotificationSpec {
 // completion still belongs to the user until a new post actually succeeds.
 internal class OperationPosts(
     private val allowed: () -> Boolean,
+    private val slots: MutableMap<Int, Any> = mutableMapOf(),
     private val cancel: (Int) -> Unit,
 ) {
+    private val owner = Any()
     private val active = mutableSetOf<Int>()
 
-    @Synchronized
-    fun replace(id: Int, ongoing: Boolean, deliver: () -> Boolean): Boolean {
+    fun replace(id: Int, ongoing: Boolean, deliver: () -> Boolean): Boolean = synchronized(slots) {
+        // A replacement may claim the same Android ID while its predecessor
+        // is still shutting down. Only its first successful post takes it.
+        if (id in active && slots[id] !== owner) return@synchronized false
         val posted = runCatching { allowed() && deliver() }.getOrDefault(false)
-        if (!posted || !allowed()) {
-            if (posted || id in active) clear(id)
-            return false
+        if (posted) {
+            slots[id] = owner
+            active.add(id)
         }
-        if (ongoing) active.add(id) else active.remove(id)
-        return true
+        if (!posted || !allowed()) {
+            if (id in active) clear(id)
+            return@synchronized false
+        }
+        if (!ongoing) {
+            active.remove(id)
+            slots.remove(id)
+        }
+        true
     }
 
-    @Synchronized
     fun clear(id: Int) {
-        runCatching { cancel(id) }.onSuccess { active.remove(id) }
+        synchronized(slots) {
+            val holder = slots[id]
+            if (holder !== owner && (holder != null || id in active)) return
+            runCatching { cancel(id) }.onSuccess {
+                active.remove(id)
+                slots.remove(id)
+            }
+        }
     }
 
-    @Synchronized
-    fun clearOngoing() = active.toList().forEach(::clear)
+    fun clearOngoing() = synchronized(slots) { active.toList().forEach(::clear) }
 }
 
 /**
@@ -145,9 +166,12 @@ internal class OperationPosts(
  * Callers supply only localized generic labels and numeric counts — never book
  * titles, source names, paths, or private content.
  */
-internal class OperationNotifications(private val context: Context) {
+internal class OperationNotifications(
+    private val context: Context,
+    slots: MutableMap<Int, Any> = mutableMapOf(),
+) {
     private val manager = NotificationManagerCompat.from(context)
-    private val posts = OperationPosts(::allowed) { manager.cancel(it) }
+    private val posts = OperationPosts(::allowed, slots) { manager.cancel(it) }
 
     fun allowed(): Boolean = runCatching {
         manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
@@ -217,6 +241,9 @@ internal class OperationNotifications(private val context: Context) {
                     .putExtra("action", command)
                 val tap = PendingIntent.getBroadcast(context, notifId, action, PendingIntent.FLAG_IMMUTABLE)
                 builder.addAction(R.drawable.omnira, label, tap)
+                if (OperationNotificationSpec.cancelOnDismiss(safeId, status, command)) {
+                    builder.setDeleteIntent(tap)
+                }
             }
             when (status) {
                 "running" -> {

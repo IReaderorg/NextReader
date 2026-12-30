@@ -11,6 +11,7 @@ import '../../../../l10n/app_strings.dart';
 import '../../../security/security_controller.dart';
 import '../../domain/wasm_backend.dart' show SiteLabels;
 import '../../domain/webview_handoff.dart';
+import '../browser_toolbar.dart';
 import '../shared.dart' show SourceMessage;
 import 'challenge_session.dart';
 import 'challenge_webview.dart';
@@ -103,6 +104,29 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   String? _visit;
   Completer<void>? _androidFocus;
   bool _navigating = false;
+  var _history = (back: false, forward: false);
+
+  Future<void> _refreshHistory() async {
+    final web = _webView;
+    if (web is! ChallengeNavigation ||
+        !(widget.manualCapture || widget.visitOnly)) {
+      return;
+    }
+    final version = _document;
+    var next = (back: false, forward: false);
+    try {
+      next = await (web as ChallengeNavigation).historyState();
+    } catch (_) {
+      // An unavailable browser must not leave stale navigation controls enabled.
+    }
+    if (mounted &&
+        !_retired &&
+        version == _document &&
+        identical(web, _webView) &&
+        next != _history) {
+      setState(() => _history = next);
+    }
+  }
 
   bool get _isolated => widget.visitOnly || widget.request.sessionOnly;
 
@@ -294,6 +318,15 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
         if (_androidSession) {
           final s = context.l10n;
           final labels = sourceSiteLabels(context);
+          final scheme = Theme.of(context).colorScheme;
+          final toolbar = <String, Object>{
+            'forward': s.bookWebForward,
+            'surface': scheme.surface.toARGB32(),
+            'ink': scheme.onSurface.toARGB32(),
+            'pill': scheme.surfaceContainerHigh.toARGB32(),
+            'primary': scheme.primary.toARGB32(),
+            'onPrimary': scheme.onPrimary.toARGB32(),
+          };
           final visit = newAndroidVisit();
           _visit = visit;
           final Object? result = widget.visitOnly
@@ -305,6 +338,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                   visit: visit,
                   back: labels.back,
                   reload: labels.reload,
+                  toolbar: toolbar,
                 )
               : await openAndroidSession(
                   approved,
@@ -331,6 +365,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
                   visit: visit,
                   back: labels.back,
                   reload: labels.reload,
+                  toolbar: toolbar,
                 );
           _visit = null;
           if (!mounted || _retired) return;
@@ -364,6 +399,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
       }
       void changed() {
         _document++;
+        unawaited(_refreshHistory());
         _scheduleCheck();
       }
 
@@ -466,7 +502,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     }
   }
 
-  Future<void> _back() async {
+  Future<void> _move({bool exitAtStart = true, bool forward = false}) async {
     if (!_active) return;
     if (_finishing) {
       _cancel();
@@ -478,13 +514,16 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     final history = _webView;
     setState(() => _navigating = true);
     try {
-      if (history is ChallengeHistory &&
+      if (forward && history is ChallengeNavigation) {
+        await (history as ChallengeNavigation).forward();
+      } else if (history is ChallengeHistory &&
           await (history as ChallengeHistory).back()) {
         return;
+      } else if (exitAtStart && current()) {
+        _cancel();
       }
-      if (current()) _cancel();
     } catch (_) {
-      if (current()) _cancel();
+      if (exitAtStart && current()) _cancel();
     } finally {
       if (mounted) setState(() => _navigating = false);
     }
@@ -658,64 +697,99 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
             : s.continueAction,
       ),
     );
+    final compact = visiting && web != null;
+    final floatingFetch = compact && widget._bookCapture;
     final scaffold = Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: visiting
-              ? labels.closeButtonTooltip
-              : signingIn
-              ? s.cancel
-              : s.safeVerifyCancel,
-          icon: const Icon(Icons.close_rounded),
-          onPressed: _cancel,
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              widget._bookCapture
-                  ? s.bookWebsite
-                  : visiting
-                  ? s.sourceOpenSite
-                  : signingIn
-                  ? s.signIn
-                  : s.safeVerifyTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+      floatingActionButton: floatingFetch && !busy
+          ? FloatingActionButton(
+              heroTag: null,
+              shape: const CircleBorder(),
+              backgroundColor: theme.colorScheme.primary,
+              foregroundColor: theme.colorScheme.onPrimary,
+              tooltip: s.bookWebActions,
+              onPressed: _proceed,
+              child: const Icon(Icons.bookmark_add_outlined),
+            )
+          : null,
+      appBar: compact
+          ? null
+          : AppBar(
+              leading: IconButton(
+                tooltip: visiting
+                    ? labels.closeButtonTooltip
+                    : signingIn
+                    ? s.cancel
+                    : s.safeVerifyCancel,
+                icon: const Icon(Icons.close_rounded),
+                onPressed: _cancel,
               ),
-            ),
-            if (visiting || !_isolated && widget.request.host.isNotEmpty)
-              Text(
-                widget.request.uri.origin,
-                textDirection: TextDirection.ltr,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget._bookCapture
+                        ? s.bookWebsite
+                        : visiting
+                        ? s.sourceOpenSite
+                        : signingIn
+                        ? s.signIn
+                        : s.safeVerifyTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (visiting || !_isolated && widget.request.host.isNotEmpty)
+                    Text(
+                      widget.request.uri.origin,
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
               ),
-          ],
-        ),
-        actions: [
-          if (web is ChallengeHistory)
-            IconButton(
-              tooltip: labels.backButtonTooltip,
-              icon: const BackButtonIcon(),
-              onPressed: busy ? null : _back,
+              actions: [
+                if (web is ChallengeHistory)
+                  IconButton(
+                    tooltip: labels.backButtonTooltip,
+                    icon: const BackButtonIcon(),
+                    onPressed: busy ? null : () => _move(),
+                  ),
+                if (web != null)
+                  IconButton(
+                    tooltip: s.safeVerifyReload,
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: busy ? null : _reload,
+                  ),
+              ],
             ),
-          if (web != null)
-            IconButton(
-              tooltip: s.safeVerifyReload,
-              icon: const Icon(Icons.refresh_rounded),
-              onPressed: busy ? null : _reload,
-            ),
-        ],
-      ),
       body: Column(
         children: [
+          if (compact)
+            SafeArea(
+              bottom: false,
+              child: BrowserToolbar(
+                origin: widget.request.uri.origin,
+                title: widget._bookCapture ? s.bookWebsite : s.sourceOpenSite,
+                close: _cancel,
+                history: web is ChallengeHistory,
+                back: busy || web is ChallengeNavigation && !_history.back
+                    ? null
+                    : () => _move(exitAtStart: false),
+                forward: busy || !_history.forward
+                    ? null
+                    : () => _move(exitAtStart: false, forward: true),
+                refresh: true,
+                reload: busy ? null : _reload,
+              ),
+            ),
+          if (compact && busy)
+            LinearProgressIndicator(semanticsLabel: s.safeVerifyLoading),
           if (web != null && (!visiting || _problem != null))
             Material(
               color: busy
@@ -775,7 +849,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
           ),
         ],
       ),
-      bottomNavigationBar: web == null && !unsupported
+      bottomNavigationBar: floatingFetch || web == null && !unsupported
           ? null
           : SafeArea(
               top: false,
@@ -835,7 +909,7 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) unawaited(_back());
+        if (!popped) unawaited(_move());
       },
       child: scaffold,
     );

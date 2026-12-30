@@ -27,6 +27,12 @@ abstract interface class ChallengeHistory {
   Future<bool> back();
 }
 
+/// A live browser with a navigable forward stack.
+abstract interface class ChallengeNavigation implements ChallengeHistory {
+  Future<({bool back, bool forward})> historyState();
+  Future<bool> forward();
+}
+
 /// Thin wrapper over a platform WebView (WebView2 on Windows, Android WebView
 /// on Android) used to pass a Cloudflare/WAF or JS-rendered page.
 abstract class ChallengeWebView {

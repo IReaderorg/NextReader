@@ -118,6 +118,7 @@ void main() {
     late WebSpeechController player;
     late List<SpeechState> states;
     late List<String> split;
+    late DateTime now;
 
     setUp(() async {
       driver = _Driver();
@@ -125,8 +126,10 @@ void main() {
       engine = _Synthesis();
       session = ServerSession(engine);
       split = [];
+      now = DateTime.utc(2026);
       player = WebSpeechController(
         driver,
+        clock: () => now,
         server: WebServerPlayback(session, audio, (text) async {
           split.add(text);
           return [300, 304, text.length];
@@ -217,6 +220,46 @@ void main() {
         expect(states.last.phase, SpeechPhase.speaking);
       },
     );
+
+    test('late synthesis cannot output a passage past sleep', () async {
+      final pending = Completer<Uint8List>();
+      engine.delayed = () => pending.future;
+      await player.configure(minutes: 1);
+      await player.play(_chapter.using(_provider));
+      await pumpEventQueue();
+      expect(engine.passages, ['First.']);
+      now = now.add(const Duration(minutes: 2));
+      pending.complete(Uint8List.fromList([50]));
+      await pumpEventQueue();
+      expect(audio.played, isEmpty);
+      expect(states.last.phase, SpeechPhase.paused);
+      expect(states.last.offset, 0);
+      engine.delayed = null;
+      await player.command(SpeechAction.resume);
+      await pumpEventQueue();
+      expect(engine.passages, ['First.', 'First.']);
+      expect(audio.played, [2]);
+    });
+
+    test('background expiry prevents synthesis of the next split', () async {
+      final first = 'A' * 300;
+      final last = 'B' * 32;
+      final text = '$first    $last';
+      await player.configure(minutes: 1);
+      await player.play(
+        Narration(bookId: 7, title: 'I', text: text, server: _provider),
+      );
+      await pumpEventQueue();
+      expect(audio.played, [1]);
+      now = now.add(const Duration(minutes: 1));
+      audio.stop();
+      await pumpEventQueue();
+      expect(states.last.phase, SpeechPhase.paused);
+      expect(engine.passages, [first]);
+      await player.command(SpeechAction.resume);
+      await pumpEventQueue();
+      expect(engine.passages, [first, last]);
+    });
 
     test('an unavailable audio device prevents synthesis', () async {
       audio.unavailable = true;

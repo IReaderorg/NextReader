@@ -37,6 +37,46 @@ class OperationNotificationsTest {
     }
 
     @Test
+    fun asynchronousBackupTeardownCannotOverwriteOrClearTheReplacementControls() {
+        val backup = OperationNotificationSpec.notificationId("background_backup")
+        val slots = mutableMapOf<Int, Any>()
+        val cleared = mutableListOf<Int>()
+        val previous = OperationPosts({ true }, slots) { cleared.add(it) }
+        val next = OperationPosts({ true }, slots) { cleared.add(it) }
+        assertTrue(previous.replace(backup, ongoing = true) { true })
+        assertTrue(next.replace(backup, ongoing = true) { true })
+        var stalePosts = 0
+        assertFalse(previous.replace(backup, ongoing = true) {
+            stalePosts++
+            true
+        })
+        assertEquals(0, stalePosts)
+        previous.clear(backup)
+        previous.clearOngoing()
+        assertTrue(cleared.isEmpty())
+        assertTrue(next.replace(backup, ongoing = true) { true })
+        next.clearOngoing()
+        assertEquals(listOf(backup), cleared)
+        assertTrue(slots.isEmpty())
+    }
+
+    @Test
+    fun failedFirstPostDoesNotTakeTheEarlierWorkersCleanupSlot() {
+        val backup = OperationNotificationSpec.notificationId("background_backup")
+        val slots = mutableMapOf<Int, Any>()
+        val cleared = mutableListOf<Int>()
+        val old = OperationPosts({ true }, slots) { cleared.add(it) }
+        val replacement = OperationPosts({ true }, slots) { cleared.add(it) }
+        assertTrue(old.replace(backup, ongoing = true) { true })
+        assertFalse(replacement.replace(backup, ongoing = true) { false })
+        replacement.clearOngoing()
+        assertTrue(cleared.isEmpty())
+        old.clearOngoing()
+        assertEquals(listOf(backup), cleared)
+        assertTrue(slots.isEmpty())
+    }
+
+    @Test
     fun aDeliveredCompletionSurvivesDetachAndASuppressedReplacement() {
         val cleared = mutableListOf<Int>()
         val posts = OperationPosts({ true }) { cleared.add(it) }
@@ -62,6 +102,38 @@ class OperationNotificationsTest {
         val next = WorkerActions()
         assertFalse(next.act(actions.token, "resume"))
         assertTrue(next.canContinue { false })
+    }
+
+    @Test
+    fun dismissingPausedWorkerEndsOnlyTheOccurrenceThatLostItsResumeButton() {
+        val spec = OperationNotificationSpec
+        for (id in listOf("background_library", "background_backup")) {
+            val actions = WorkerActions()
+            assertTrue(actions.act(actions.token, "pause"))
+            val labels = mapOf("resume" to "Resume", "cancel" to "Cancel")
+            val paused = actions.token
+            val dismiss = spec.buttons("paused", paused, labels).keys.single {
+                spec.cancelOnDismiss(id, "paused", it)
+            }
+            val tap = checkNotNull(spec.tap(spec.receiver(id), "$paused-$dismiss", id, paused, dismiss))
+            assertEquals("cancel", tap.command)
+            assertTrue(actions.act(tap.token, tap.command))
+            assertFalse(actions.canContinue { true })
+            assertFalse(actions.act(paused, "resume"))
+            assertFalse(actions.publish(actions.token))
+            assertFalse(WorkerActions().act(tap.token, tap.command))
+            assertFalse(spec.cancelOnDismiss(id, "running", "cancel"))
+
+            val resumed = WorkerActions()
+            assertTrue(resumed.act(resumed.token, "pause"))
+            val stale = resumed.token
+            assertTrue(resumed.act(stale, "resume"))
+            assertFalse(resumed.act(stale, dismiss))
+            assertTrue(resumed.current(resumed.token))
+        }
+        for (id in listOf("backup", "library_update", "downloads", "media_downloads", "import")) {
+            assertFalse(spec.cancelOnDismiss(id, "paused", "cancel"))
+        }
     }
 
     @Test

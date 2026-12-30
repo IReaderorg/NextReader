@@ -119,6 +119,7 @@ Future<Map<Object?, Object?>?> _openAndroid(
   String? visit,
   String? back,
   String? reload,
+  Map<String, Object>? toolbar,
   String? apiOrigin,
   bool render = false,
   bool publicCapture = false,
@@ -153,6 +154,7 @@ Future<Map<Object?, Object?>?> _openAndroid(
         'visit': ?visit,
         'back': ?back,
         'reload': ?reload,
+        'toolbar': ?toolbar,
         'apiOrigin': ?apiOrigin,
         if (publicCapture) 'publicCapture': true,
         if (render && selector != null) 'selector': selector,
@@ -177,6 +179,7 @@ Future<bool> openAndroidSite(
   required String visit,
   required String back,
   String? reload,
+  Map<String, Object>? toolbar,
 }) async {
   final result = await _openAndroid(
     approved,
@@ -187,6 +190,7 @@ Future<bool> openAndroidSite(
     visit: visit,
     back: back,
     reload: reload,
+    toolbar: toolbar,
   );
   if (result == null) return false;
   if (result.length != 1 || result['visited'] != true) {
@@ -203,6 +207,7 @@ Future<WebViewChallengeSolution?> openAndroidSession(
   String? visit,
   String? back,
   String? reload,
+  Map<String, Object>? toolbar,
   String? apiOrigin,
   bool render = false,
   bool publicCapture = false,
@@ -222,6 +227,7 @@ Future<WebViewChallengeSolution?> openAndroidSession(
     visit: visit,
     back: back,
     reload: reload,
+    toolbar: toolbar,
     apiOrigin: apiOrigin,
   );
   if (result == null) return null;

@@ -16,6 +16,7 @@ import '../domain/webview_handoff.dart';
 import '../domain/source.dart';
 import '../domain/wasm_backend.dart';
 import 'book_web_view.dart';
+import 'browser_toolbar.dart';
 import 'web_book_snapshot.dart';
 import 'challenge/webview_challenge_page.dart';
 import 'shared.dart' show SourceIssueLabel, SourceMessage;
@@ -644,102 +645,43 @@ class _Toolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final labels = context.l10n;
-    final theme = Theme.of(context);
     final web = status;
-    final narrow =
-        MediaQuery.sizeOf(context).width < 360 ||
-        MediaQuery.textScalerOf(context).scale(16) > 20;
-    final address = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: Space.pill,
-        color: theme.colorScheme.surfaceContainerHigh,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.md,
-          vertical: Space.sm,
-        ),
-        child: web == null || web.currentOrigin.isEmpty
-            ? MetadataLabel(title)
-            : Tooltip(
-                message: web.currentOrigin,
-                child: Text(
-                  web.currentOrigin,
-                  textDirection: TextDirection.ltr,
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: snapshot ? 2 : 1,
-                  style: theme.textTheme.bodyMedium,
-                ),
-              ),
-      ),
-    );
-    Widget button(
-      String label,
-      IconData icon,
-      BookWebCommand command, {
-      bool enabled = true,
-    }) => IconButton(
-      tooltip: label,
-      color: command == BookWebCommand.stop ? theme.colorScheme.error : null,
-      onPressed: !enabled || navigate == null ? null : () => navigate!(command),
-      icon: Icon(icon),
-    );
-    return Padding(
-      padding: const EdgeInsets.all(Space.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              IconButton(
-                tooltip: labels.close,
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.pop(context),
-              ),
-              if (!snapshot && web != null) ...[
-                button(
-                  labels.back,
-                  Icons.arrow_back_rounded,
-                  BookWebCommand.back,
-                  enabled: web.canBack,
-                ),
-                button(
-                  labels.bookWebForward,
-                  Icons.arrow_forward_rounded,
-                  BookWebCommand.forward,
-                  enabled: web.canForward,
-                ),
-              ],
-              if (snapshot || !narrow || web == null)
-                Expanded(child: address)
-              else
-                const Spacer(),
-              if (!snapshot && web != null)
-                web.loading
-                    ? button(
-                        labels.stop,
-                        Icons.close_rounded,
-                        BookWebCommand.stop,
-                      )
-                    : button(
-                        labels.safeVerifyReload,
-                        Icons.refresh_rounded,
-                        BookWebCommand.reload,
-                      ),
-            ],
+    final live = !snapshot && web != null;
+    VoidCallback? control(BookWebCommand command) =>
+        navigate == null ? null : () => navigate!(command);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BrowserToolbar(
+          origin: web == null || web.currentOrigin.isEmpty
+              ? title
+              : web.currentOrigin,
+          close: () => Navigator.pop(context),
+          history: live,
+          back: live && web.canBack ? control(BookWebCommand.back) : null,
+          forward: live && web.canForward
+              ? control(BookWebCommand.forward)
+              : null,
+          refresh: live,
+          loading: live && web.loading,
+          reload: control(
+            live && web.loading ? BookWebCommand.stop : BookWebCommand.reload,
           ),
-          if (saved)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.md),
-              child: Text(
-                labels.bookWebSnapshot,
-                style: theme.textTheme.bodySmall,
-              ),
-            )
-          else if (!snapshot && narrow && web != null)
-            address,
-        ],
-      ),
+        ),
+        if (saved)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              Space.lg,
+              0,
+              Space.lg,
+              Space.sm,
+            ),
+            child: Text(
+              labels.bookWebSnapshot,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -797,13 +739,15 @@ class _FetchCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: Space.sm),
-            MetadataLabel(current, maxLines: 2),
-            Text(
-              status.currentOrigin,
-              textDirection: TextDirection.ltr,
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: Space.md),
+            if (preview != null || busy) ...[
+              MetadataLabel(current, maxLines: 2),
+              Text(
+                status.currentOrigin,
+                textDirection: TextDirection.ltr,
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: Space.md),
+            ],
             if (busy)
               LinearProgressIndicator(semanticsLabel: labels.loading)
             else if (preview != null) ...[

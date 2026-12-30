@@ -53,14 +53,16 @@ final class WebServerPlayback {
     SpokenRange range, {
     required double rate,
     required void Function() onStart,
+    bool Function()? canContinue,
   }) async {
     stop();
     final generation = _generation;
+    bool current() => generation == _generation && canContinue?.call() != false;
     final token = _token;
     if (token == null) throw const SynthesisFailure('session');
     // Unlock the device during Play, before sending a passage to the engine.
     await _audio.prepare();
-    if (generation != _generation) return;
+    if (!current()) return;
     if (!identical(_chapter, chapter) ||
         _range != range ||
         _segment >= _ends.length) {
@@ -68,7 +70,7 @@ final class WebServerPlayback {
       final ends = length <= 320
           ? [length]
           : await _passageEnds(chapter.text.substring(range.start, range.end));
-      if (generation != _generation) return;
+      if (!current()) return;
       if (ends.isEmpty || ends.last != length) {
         throw const SynthesisFailure('passages');
       }
@@ -78,6 +80,9 @@ final class WebServerPlayback {
       _range = range;
     }
     while (_segment < _ends.length) {
+      // A long passage can span multiple requests without returning to
+      // the controller. Check before sending more text.
+      if (!current()) return;
       final start = range.start + (_segment == 0 ? 0 : _ends[_segment - 1]);
       final end = range.start + _ends[_segment];
       if (end <= start || end > range.end || end - start > 320) {
@@ -98,6 +103,7 @@ final class WebServerPlayback {
       }, onFailure: (error) => failure = error);
       if (generation != _generation) return;
       _request = null;
+      if (!current()) return;
       if (bytes == null) throw failure ?? const SynthesisFailure('render');
       await _audio.play(
         bytes,

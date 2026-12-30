@@ -180,6 +180,104 @@ void main() {
     );
   }
 
+  test(
+    'a delayed completion cannot start a queued chapter past sleep',
+    () async {
+      var now = DateTime.utc(2026);
+      final driver = _FakeDriver(voices: sampleVoices);
+      final states = <SpeechState>[];
+      final controller = WebSpeechController(
+        driver,
+        clock: () => now,
+        onState: states.add,
+      );
+      addTearDown(controller.dispose);
+      final last = chapter1.text.indexOf('Third');
+      await controller.play(chapter1, offset: last);
+      await controller.enqueue(chapter1.id, chapter2);
+      await controller.configure(minutes: 1);
+      final retired = driver.calls.single;
+      now = now.add(const Duration(minutes: 1));
+      retired.onEnd();
+      retired.onError('interrupted');
+      expect(driver.calls, hasLength(1));
+      expect(states.last.phase, SpeechPhase.paused);
+      expect(states.last.chapterId, chapter1.id);
+      expect(states.last.offset, last);
+      expect(states.last.sleepDeadline, isNull);
+      expect(states.last.minutes, 0);
+      await controller.command(SpeechAction.resume);
+      expect(driver.calls.last.text, 'Third paragraph.');
+      driver.calls.last.onEnd();
+      expect(driver.calls.last.text, 'Opening of chapter two.');
+      expect(states.last.chapterId, chapter2.id);
+    },
+  );
+
+  test('late hardware commands cannot restart a disposed player', () async {
+    final driver = _FakeDriver(voices: sampleVoices);
+    final states = <SpeechState>[];
+    final controller = WebSpeechController(driver, onState: states.add);
+    await controller.play(chapter1);
+    final call = driver.calls.single;
+    await controller.dispose();
+    final count = driver.cancelCount;
+    final state = states.last;
+    call.onEnd();
+    call.onError('interrupted');
+    await controller.command(SpeechAction.next);
+    await controller.command(SpeechAction.resume);
+    await controller.command(SpeechAction.stop);
+    expect(await controller.switchChapter(chapter1.id, chapter2), isFalse);
+    expect(await controller.seekTo(chapter1.id, 0), isFalse);
+    await controller.configure(rate: 1.5);
+    await controller.play(chapter2);
+    await controller.dispose();
+    expect(driver.cancelCount, count);
+    expect(driver.calls, hasLength(1));
+    expect(states.last, same(state));
+  });
+
+  test('cancel during speaking publication prevents stale output', () async {
+    final driver = _FakeDriver(voices: sampleVoices);
+    late WebSpeechController controller;
+    final states = <SpeechState>[];
+    controller = WebSpeechController(
+      driver,
+      onState: (state) {
+        states.add(state);
+        if (state.phase == SpeechPhase.speaking) {
+          unawaited(controller.command(SpeechAction.pause));
+        }
+      },
+    );
+    addTearDown(controller.dispose);
+    await controller.play(chapter1);
+    expect(states.last.phase, SpeechPhase.paused);
+    expect(driver.calls, isEmpty);
+  });
+
+  test('a delayed voice list cannot outlive a sleep deadline', () async {
+    var now = DateTime.utc(2026);
+    final gate = Completer<void>();
+    final driver = _FakeDriver(voices: sampleVoices)..ready = gate.future;
+    final states = <SpeechState>[];
+    final controller = WebSpeechController(
+      driver,
+      clock: () => now,
+      onState: states.add,
+    );
+    addTearDown(controller.dispose);
+    await controller.configure(minutes: 1);
+    final starting = controller.play(chapter1);
+    now = now.add(const Duration(minutes: 2));
+    gate.complete();
+    await starting;
+    expect(driver.calls, isEmpty);
+    expect(states.last.phase, SpeechPhase.paused);
+    expect(states.last.offset, 0);
+  });
+
   test('late driver events cannot revive a completed chapter', () async {
     final driver = _FakeDriver(voices: sampleVoices);
     final states = <SpeechState>[];

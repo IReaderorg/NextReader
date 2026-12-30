@@ -2,11 +2,15 @@
 
 **30 December 2026 · integration and verification underway · release approval pending**
 
-The [current release work](docs/engineering/productivity-roadmap.md#current-release-work) takes priority over earlier entries below. Preserve the prior snapshots, [device isolation](AGENTS.md) and private opt-in configuration. Never contact production Supabase. Keep app commits, the unsigned iOS workflow and installers local. The approved source update uses the existing Omnira-sources workflow on GitHub.
+The [current release work](docs/engineering/productivity-roadmap.md#current-release-work) takes priority over earlier entries below. Preserve the prior snapshots, [device isolation](AGENTS.md) and private opt-in configuration. Never contact production Supabase. The current integration targets Omnira `main` and its unsigned iOS workflow. Keep the sources cache repair local. A push to app main does not authorize tagging, signing or distributing a release.
 
 ### Current integration
 
-The iOS changes from `fix/ios-unsigned-device` through `c0c89059` are integrated locally. The device workflow requires a macOS build, user signing and physical iPhone evidence. No IPA has been produced. Windows MSI installation, upgrade, repair and removal still need an isolated Windows guest. Keep Android unsigned and test only the isolated probe.
+The device workflow on [7fd3f3fd](https://github.com/IReaderorg/Omnira/actions/runs/52753715457) failed when it inspected the Swift Span compatibility library. The ARM64 staging fix in `c6f75b51` passed 22 local packaging tests. Read the unsigned workflow result for the exact successor before using an IPA. It needs user signing and physical iPhone verification. Android release packages stay unsigned. Only the isolated debug probes may run on the approved phone.
+
+Windows packaging in `70707658` passed 12 tests and both PowerShell guard suites. Keep RC1 from `187fbc10` and its payload manifest for the upgrade check. On the build host, use only `tool/windows/test-msi-lifecycle.ps1 -Scenario Inspect` with the pinned inputs. Clean install, launch, repair, upgrade, rollback, downgrade refusal, profile preservation and removal require disposable Windows guests. Never install the candidate over the reader.
+
+The local sources workflow fix `ff99117a` limits the cache to the Cargo registry. A YAML comparison found the same jobs, commands, permissions and triggers. The source build [on 751a7871](https://github.com/IReaderorg/Omnira-sources/actions/runs/52728921869) predates that change. Its failures remain on GitHub. Saved provider work stays separate from app sign-off.
 
 Focused Windows-backed web checks used disposable profiles and SDK 0.1.3 guests. Blender Open Movies played Sintel and Caminandes S1E3. Sintel retained playback through a 360p to 480p switch, displayed English captions and sought from the transcript. The book globe opened the specific episode in WebView2. Reload and Close worked. Recheck with the new build, including fallback and saved and unsaved history. This evidence covers only the tested provider.
 

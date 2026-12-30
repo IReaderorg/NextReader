@@ -290,6 +290,49 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun autoNextKeepsGroupingAcrossServiceDeliveryAndInterruptedHeadsetSkip() {
+        val first = chapter.copy(mergeLimit = 72)
+        val second = Chapter("b", "Afternoon", "First.\nSecond.")
+        for (early in listOf(true, false)) {
+            val focus = FocusPolicy()
+            val pending = PendingPlayback(first)
+            if (early) pending.enqueue(first.id, second)
+            val current = pending.open(null, ready = true, focus = focus)
+            if (!early) current.enqueue(first.id, second)
+            val retired = requireNotNull(current.next())
+            focus.interrupt(transient = true, wasPlaying = current.playWhenReady)
+            current.pause()
+            assertTrue(current.seek(forward = true))
+            assertFalse(current.complete(retired.id))
+            assertNull(current.takeNextChapter())
+            assertNull(current.next())
+            assertTrue(focus.resumeOnGain())
+            current.resume()
+            val resumed = requireNotNull(current.next())
+            assertEquals("Next line.", resumed.text)
+            assertFalse(current.complete(retired.id))
+            assertTrue(current.complete(resumed.id))
+            val following = requireNotNull(current.takeNextChapter())
+            assertEquals(second.copy(mergeLimit = 72), following)
+            val next = PlaybackSession(following).apply { ready = true }
+            assertEquals(second.text, next.next()?.text)
+            assertNull(current.takeNextChapter())
+        }
+    }
+
+    @Test
+    fun automaticQueueCannotEnableMergingWhenTheCurrentSessionDisabledIt() {
+        val session = PlaybackSession(chapter).apply { ready = true }
+        session.enqueue(chapter.id, chapter.copy(id = "b", mergeLimit = 300))
+        while (true) {
+            val part = session.next() ?: break
+            assertTrue(session.complete(part.id))
+        }
+        val next = PlaybackSession(requireNotNull(session.takeNextChapter())).apply { ready = true }
+        assertEquals("One sentence.", next.next()?.text)
+    }
+
+    @Test
     fun queueConsumesOneMatchingChapterOnlyAfterNaturalCompletion() {
         val current = PlaybackSession(chapter).apply { ready = true }
         val following = Chapter("b", "Afternoon", "More prose.")

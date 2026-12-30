@@ -42,7 +42,7 @@ internal class PendingPlayback(val chapter: Chapter) {
     )
 
     fun enqueue(after: String, next: Chapter?) {
-        if (chapter.id == after) queued = next?.copy(mergeLimit = chapter.mergeLimit)
+        if (chapter.id == after) queued = next
     }
 
     fun open(saved: PlaybackSession.Bookmark?, ready: Boolean, focus: FocusPolicy): PlaybackSession {
@@ -107,7 +107,10 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
     }
 
     fun enqueue(afterId: String, next: Chapter?) {
-        if (chapter.id == afterId && next?.id != chapter.id) queued = next
+        if (chapter.id != afterId || next?.id == chapter.id) return
+        // Only Start carries the grouping preference. Both pending and live
+        // enqueues must use that session's limit, including offline zero.
+        queued = next?.copy(mergeLimit = chapter.mergeLimit)
     }
 
     fun enqueueLocal(afterId: String, next: Chapter?): Boolean {

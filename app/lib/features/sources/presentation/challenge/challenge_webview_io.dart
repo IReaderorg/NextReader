@@ -14,7 +14,7 @@ import 'ios_session.dart';
 
 export 'challenge_webview_types.dart';
 
-class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
+class _InAppChallengeWebView implements ChallengeWebView, ChallengeNavigation {
   // A form can replace the content between a readiness poll and capture
   // without changing the URL. Apply the same guards inside both DOM reads.
   static const _privateFields =
@@ -122,6 +122,28 @@ class _InAppChallengeWebView implements ChallengeWebView, ChallengeHistory {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     throw StateError('The verification browser is not ready yet.');
+  }
+
+  @override
+  Future<({bool back, bool forward})> historyState() async {
+    if (_ios case final ios?) {
+      final flags = await ios.call<int>('history') ?? 0;
+      return (back: flags & 1 != 0, forward: flags & 2 != 0);
+    }
+    final controller = await _ready();
+    return (
+      back: await controller.canGoBack(),
+      forward: await controller.canGoForward(),
+    );
+  }
+
+  @override
+  Future<bool> forward() async {
+    if (_ios case final ios?) return await ios.call<bool>('forward') == true;
+    final controller = await _ready();
+    if (!await controller.canGoForward() || _disposed) return false;
+    await controller.goForward();
+    return true;
   }
 
   @override

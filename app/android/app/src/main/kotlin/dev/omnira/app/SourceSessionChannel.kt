@@ -6,6 +6,8 @@ import android.content.DialogInterface
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -24,6 +26,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.webkit.CookieManagerCompat
@@ -92,7 +96,7 @@ internal class SourceSessionChannel(
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
                     !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ||
                     !browsing && !publicCapture && !WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)
-                ) visit.finish(unsupported = true) else visit.show(url, title, confirm, cancel, label("back"), label("reload"), userAgent)
+                ) visit.finish(unsupported = true) else visit.show(url, title, confirm, cancel, label("back"), label("reload"), userAgent, args?.get("toolbar") as? Map<*, *>)
             } catch (_: RuntimeException) {
                 visit.finish(unsupported = true)
             } catch (_: LinkageError) {
@@ -123,26 +127,42 @@ internal class SourceSessionChannel(
         private var dialog: AlertDialog? = null
         private var step = 0L
         private var afterDraw: (() -> Unit)? = null
-        private val button get() = dialog?.getButton(DialogInterface.BUTTON_POSITIVE)
+        private var fetchButton: ImageButton? = null
+        private var backButton: ImageButton? = null
+        private var forwardButton: ImageButton? = null
+        private val button: View? get() = fetchButton ?: dialog?.getButton(DialogInterface.BUTTON_POSITIVE)
+
+        private fun enableAction(enabled: Boolean) {
+            button?.isEnabled = enabled
+            fetchButton?.alpha = if (enabled) 1f else 0.38f
+        }
+
+        private fun updateHistory(view: WebView) {
+            backButton?.isEnabled = view.canGoBack()
+            forwardButton?.isEnabled = view.canGoForward()
+            for (control in listOfNotNull(backButton, forwardButton)) {
+                control.alpha = if (control.isEnabled) 1f else 0.38f
+            }
+        }
 
         private fun navigating() {
             page.navigating()
             afterDraw = null
-            button?.isEnabled = false
+            enableAction(false)
         }
 
-        private fun back(): Boolean {
+        private fun move(forward: Boolean = false): Boolean {
             val view = web ?: return false
-            if (!resumed() || !view.canGoBack()) return false
+            if (!resumed() || !view.hasWindowFocus() || !view.canGoBackOrForward(if (forward) 1 else -1)) return false
             val history = view.copyBackForwardList()
-            val target = history.getItemAtIndex(history.currentIndex - 1)?.url
+            val target = history.getItemAtIndex(history.currentIndex + (if (forward) 1 else -1))?.url
             if (!page.permits(target, elapsedRealtime())) return false
             navigating()
-            view.goBack()
+            if (forward) view.goForward() else view.goBack()
             return true
         }
 
-        fun show(url: String, title: String, confirm: String, cancel: String, backLabel: String?, reloadLabel: String?, userAgent: String?) {
+        fun show(url: String, title: String, confirm: String, cancel: String, backLabel: String?, reloadLabel: String?, userAgent: String?, toolbar: Map<*, *>?) {
             val view = object : WebView(activity) {
                 override fun onDraw(canvas: Canvas) {
                     super.onDraw(canvas)
@@ -185,33 +205,95 @@ internal class SourceSessionChannel(
                 textDirection = View.TEXT_DIRECTION_LTR
                 textAlignment = View.TEXT_ALIGNMENT_CENTER
             }
+            val forwardLabel = (toolbar?.get("forward") as? String)?.takeIf { it.length in 1..256 }
+            val compact = (browsing || publicCapture) && backLabel != null &&
+                forwardLabel != null && reloadLabel != null
+            fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
+            fun color(key: String, fallback: Int) = (toolbar?.get(key) as? Number)?.toInt() ?: fallback
+            val ink = color("ink", origin.currentTextColor)
+            fun icon(label: String, image: Int, action: () -> Unit) = ImageButton(activity).apply {
+                contentDescription = label
+                if (Build.VERSION.SDK_INT >= 26) tooltipText = label
+                setImageResource(image)
+                setColorFilter(ink)
+                filterTouchesWhenObscured = true
+                background = RippleDrawable(android.content.res.ColorStateList.valueOf(
+                    (ink and 0x00ffffff) or 0x20000000), null, null)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+                setOnClickListener { action() }
+            }
+            fun reload() {
+                if (web !== view || !resumed() || !view.hasWindowFocus() ||
+                    !page.permits(view.url, elapsedRealtime())) return
+                navigating()
+                view.reload()
+            }
             val body = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 val actions = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = android.view.Gravity.CENTER_VERTICAL
+                    if (compact) {
+                        setBackgroundColor(color("surface", android.graphics.Color.WHITE))
+                        setPadding(0, dp(4), 0, dp(4))
+                        addView(icon(cancel, R.drawable.web_close) { finish() })
+                        backButton = icon(checkNotNull(backLabel), R.drawable.web_back) { move() }
+                        forwardButton = icon(checkNotNull(forwardLabel), R.drawable.web_forward) { move(true) }
+                        addView(backButton)
+                        addView(forwardButton)
+                        updateHistory(view)
+                        origin.setTextColor(ink)
+                        origin.textSize = 14f
+                        origin.background = GradientDrawable().apply {
+                            cornerRadius = dp(20).toFloat()
+                            setColor(color("pill", android.graphics.Color.LTGRAY))
+                        }
+                        origin.setPadding(dp(10), dp(6), dp(10), dp(6))
+                    }
                     addView(origin, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    if (reloadLabel != null) addView(Button(activity).apply {
+                    if (compact) addView(icon(checkNotNull(reloadLabel), R.drawable.web_reload, ::reload))
+                    else if (reloadLabel != null) addView(Button(activity).apply {
                         text = reloadLabel
                         isAllCaps = false
                         filterTouchesWhenObscured = true
-                        setOnClickListener {
-                            if (web !== view || !resumed() || !view.hasWindowFocus() ||
-                                !page.permits(view.url, elapsedRealtime())) return@setOnClickListener
-                            navigating()
-                            view.reload()
-                        }
+                        setOnClickListener { reload() }
                     })
                 }
                 addView(actions, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                val content = FrameLayout(activity)
+                content.addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                if (compact && publicCapture) {
+                    // Keep the action outside the untrusted page and its JavaScript.
+                    fetchButton = ImageButton(activity).apply {
+                        setImageResource(R.drawable.web_fetch)
+                        setColorFilter(color("onPrimary", android.graphics.Color.WHITE))
+                        contentDescription = confirm
+                        if (Build.VERSION.SDK_INT >= 26) tooltipText = confirm
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(color("primary", android.graphics.Color.DKGRAY))
+                        }
+                        elevation = dp(6).toFloat()
+                    }
+                    content.addView(fetchButton, FrameLayout.LayoutParams(dp(56), dp(56),
+                        android.view.Gravity.BOTTOM or android.view.Gravity.END).apply {
+                        marginEnd = dp(16)
+                        bottomMargin = dp(16)
+                    })
+                }
+                addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             }
             val prompt = AlertDialog.Builder(activity)
-                .setTitle(title)
                 .setView(body)
-                .setPositiveButton(confirm, null)
-                .apply { if (backLabel != null) setNeutralButton(backLabel, null) }
-                .setNegativeButton(cancel) { _, _ -> finish() }
+                .apply {
+                    if (!compact) {
+                        setTitle(title)
+                        if (backLabel != null) setNeutralButton(backLabel, null)
+                        setNegativeButton(cancel) { _, _ -> finish() }
+                    }
+                    if (fetchButton == null) setPositiveButton(confirm, null)
+                }
                 .setOnCancelListener { finish() }
                 .create()
             dialog = prompt
@@ -220,18 +302,18 @@ internal class SourceSessionChannel(
             prompt.setOnDismissListener { finish() }
             prompt.setOnKeyListener { _, key, event ->
                 key == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP &&
-                    !event.isCanceled && back()
+                    !event.isCanceled && move()
             }
             prompt.show()
             prompt.getButton(DialogInterface.BUTTON_NEUTRAL)?.apply {
                 isEnabled = false
                 filterTouchesWhenObscured = true
-                setOnClickListener { back() }
+                setOnClickListener { move() }
             }
             window.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            enableAction(false)
             checkNotNull(button).apply {
-                isEnabled = false
                 filterTouchesWhenObscured = true
                 setOnClickListener {
                     fun visible(): Boolean {
@@ -279,7 +361,7 @@ internal class SourceSessionChannel(
         // at the exact approved resource. Never return an intervening form.
         private fun render(view: WebView, current: String, visible: () -> Boolean) {
             val generation = step
-            button?.isEnabled = false
+            enableAction(false)
             val script = """
                 (function () {
                   try {
@@ -302,7 +384,7 @@ internal class SourceSessionChannel(
                     if (raw == null || raw.length > 12_582_914) null else JSONTokener(raw).nextValue() as? String
                 }.getOrNull()
                 if (html.isNullOrBlank() || html.toByteArray().size > 2_097_152) {
-                    button?.isEnabled = true
+                    enableAction(true)
                     return@evaluateJavascript
                 }
                 try {
@@ -370,7 +452,7 @@ internal class SourceSessionChannel(
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-            button?.isEnabled = false
+            enableAction(false)
             afterDraw = null
             step = page.started(url, elapsedRealtime()) ?: return abort()
         }
@@ -384,7 +466,8 @@ internal class SourceSessionChannel(
                         if (web !== view || requestId != step) return
                         afterDraw = {
                             if (web === view && url == view.url && page.painted(requestId, url, elapsedRealtime())) {
-                                button?.isEnabled = resource == null || page.sameResource(resource, url)
+                                enableAction(resource == null || page.sameResource(resource, url))
+                                updateHistory(view)
                                 dialog?.getButton(DialogInterface.BUTTON_NEUTRAL)?.isEnabled = view.canGoBack()
                             }
                         }

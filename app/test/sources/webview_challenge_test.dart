@@ -84,7 +84,7 @@ final class _FakeChallengeWebView implements ChallengeWebView {
 const _origin = 'https://example.org:8443';
 
 final class _HistoryWebView extends _FakeChallengeWebView
-    implements ChallengeHistory {
+    implements ChallengeNavigation {
   _HistoryWebView({
     required super.url,
     required super.onPageChanged,
@@ -92,11 +92,26 @@ final class _HistoryWebView extends _FakeChallengeWebView
   });
 
   int backCount = 0;
+  String? next;
+
+  @override
+  Future<({bool back, bool forward})> historyState() async =>
+      (back: location != null, forward: next != null);
+
+  @override
+  Future<bool> forward() async {
+    if (next == null) return false;
+    location = next;
+    next = null;
+    onPageChanged();
+    return true;
+  }
 
   @override
   Future<bool> back() async {
     backCount++;
     if (location == null) return false;
+    next = location;
     location = null;
     onPageChanged();
     return true;
@@ -271,7 +286,9 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(web.statusChecks, 0);
     expect(web.captures, 0);
-    expect(find.text(labels.bookWebsite), findsOneWidget);
+    expect(find.byTooltip(labels.bookWebsite), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(find.byIcon(Icons.bookmark_add_outlined), findsOneWidget);
     expect(find.text(labels.safeVerifyInstructions), findsNothing);
     await tester.tap(find.byTooltip(labels.safeVerifyReload));
     await tester.pumpAndSettle();
@@ -279,13 +296,13 @@ void main() {
     expect(web.statusChecks, 0);
     web.location = '$_origin/work/2';
     web.onPageChanged();
-    await tester.tap(find.text(labels.bookWebActions));
+    await tester.tap(find.byTooltip(labels.bookWebActions));
     await tester.pumpAndSettle();
     expect(web.captures, 0);
     expect(web.cookieReads, 0);
     web.location = target.toString();
     web.onPageChanged();
-    await tester.tap(find.text(labels.bookWebActions));
+    await tester.tap(find.byTooltip(labels.bookWebActions));
     await tester.pumpAndSettle();
     final selected = await result;
     expect(selected?.finalUrl, target.toString());
@@ -302,7 +319,7 @@ void main() {
       final (web, result) = await _signIn(tester, publicPage: target);
       final labels = tester.element(find.byType(WebViewChallengePage)).l10n;
       web.capture = Completer<String>();
-      await tester.tap(find.text(labels.bookWebActions));
+      await tester.tap(find.byTooltip(labels.bookWebActions));
       await tester.pump();
       expect(web.captures, 1);
       web.location = '$_origin/login';
@@ -499,10 +516,15 @@ void main() {
       );
       web.location = '$_origin/next';
       web.onPageChanged();
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(labels.back));
       await tester.pumpAndSettle();
       expect(web.backCount, 1);
       expect(await web.currentUrl(), '$_origin/book?q=7');
+      final strings = tester.element(find.byType(WebViewChallengePage)).l10n;
+      await tester.tap(find.byTooltip(strings.bookWebForward));
+      await tester.pumpAndSettle();
+      expect(await web.currentUrl(), '$_origin/next');
       await tester.tap(find.byTooltip(labels.reload));
       await tester.pumpAndSettle();
       expect(web.reloadCount, 1);

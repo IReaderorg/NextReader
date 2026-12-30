@@ -13,6 +13,8 @@ The approved [Glacier mark](branding/omnira.svg) uses royal blue and sky blue on
 
 ## Source browser and recovery · integrated, platform checks pending
 
+- [WebView fetch actions](ireader-images/webview_fetch_actions.jpg) use a compact navigation bar and a floating bookmark for public book pages on mobile. The bar shows the approved site origin. Book details and chapter updates still require review. Native Android and iOS checks are pending.
+
 - A single saved repository can advertise up to three pinned child indexes. Refresh keeps one parent entry, hides duplicate listings and disables stale installation actions. Verify partial recovery and installation in an isolated app before release.
 - Source results offer an explicit refresh action. Book Details opens the canonical public page when available, with the saved preview separate. Check the Windows toolbar, dismissal and a single retry of an interrupted foreground request after user verification.
 

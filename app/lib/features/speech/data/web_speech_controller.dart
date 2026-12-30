@@ -61,7 +61,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
   late final SpeechFeed feed = SpeechFeed(
     Stream.multi((sink) {
       sink.add(_snapshot());
-      if (_available == null && _driver.isSupported) {
+      if (!_disposed && _available == null && _driver.isSupported) {
         unawaited(_loadVoicesAndEmit());
       }
       final sub = _raw.stream.listen(sink.add, onDone: sink.close);
@@ -95,6 +95,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
   Timer? _sleepTimer;
   String? _error;
   int _generation = 0;
+  bool _disposed = false;
   final _resumeOffsets = <String, int>{};
 
   String _resumeKey(Narration chapter) => chapter.bookId != null
@@ -142,10 +143,12 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
   }
 
   void _emit() {
-    if (_raw.isClosed) return;
+    if (_disposed || _raw.isClosed) return;
+    final generation = _generation;
     final state = _snapshot();
     onState?.call(state);
-    _raw.add(state);
+    // A platform observer can synchronously pause or retire this player.
+    if (!_disposed && generation == _generation) _raw.add(state);
   }
 
   // A listener and the first play may both need the browser's delayed list.
@@ -222,16 +225,27 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
     if (minutes <= 0) return;
     final duration = Duration(minutes: minutes);
     _sleepDeadline = _clock().add(duration);
-    _sleepTimer = Timer(duration, () {
-      _sleepTimer = null;
-      _sleepDeadline = null;
-      if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
-        _interrupt();
-        _phase = SpeechPhase.paused;
-        _rememberCurrent();
-      }
-      _emit();
-    });
+    _sleepTimer = Timer(duration, _expireSleep);
+  }
+
+  void _expireSleep() {
+    _cancelSleepTimer(resetMinutes: true);
+    if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
+      _interrupt();
+      _phase = SpeechPhase.paused;
+      _rememberCurrent();
+    }
+    _emit();
+  }
+
+  // Background timers can be delivered after a platform callback. Never let
+  // a retired utterance expire its replacement's timer or consume its queue.
+  bool _maySpeak(int generation) {
+    if (_disposed || generation != _generation) return false;
+    final deadline = _sleepDeadline;
+    if (deadline == null || _clock().isBefore(deadline)) return true;
+    _expireSleep();
+    return false;
   }
 
   void _interrupt({bool release = false}) {
@@ -260,8 +274,9 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
         chapter,
         range,
         rate: _rate,
+        canContinue: () => _maySpeak(generation),
         onStart: () {
-          if (generation != _generation || _phase == SpeechPhase.speaking) {
+          if (!_maySpeak(generation) || _phase == SpeechPhase.speaking) {
             return;
           }
           _phase = SpeechPhase.speaking;
@@ -306,9 +321,10 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
       // Back must be able to pause this chapter while the browser finds voices.
       _phase = SpeechPhase.preparing;
       _emit();
+      if (!_maySpeak(generation)) return;
       await _ensureVoicesLoaded();
-      if (generation != _generation) return;
     }
+    if (!_maySpeak(generation)) return;
     if (_minutes > 0 && _sleepDeadline == null) {
       _armSleepTimer(_minutes);
     }
@@ -316,6 +332,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
       _phase = SpeechPhase.preparing;
       _rememberCurrent();
       _emit();
+      if (!_maySpeak(generation)) return;
       unawaited(_speakRemote(chapter, clip, generation));
       return;
     }
@@ -337,6 +354,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
     _error = null;
     _phase = SpeechPhase.speaking;
     _emit();
+    if (!_maySpeak(generation)) return;
 
     _driver.speak(
       text: text,
@@ -344,7 +362,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
       pitch: _pitch,
       voice: selected,
       onStart: () {
-        if (generation != _generation) return;
+        if (!_maySpeak(generation)) return;
         if (_phase != SpeechPhase.speaking) {
           _phase = SpeechPhase.speaking;
           _emit();
@@ -356,7 +374,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
   }
 
   void _advanceAfterCurrent(int generation) {
-    if (generation != _generation) return;
+    if (!_maySpeak(generation)) return;
     final passages = _passages;
     final range = _range;
     if (passages != null && range != null) {
@@ -409,6 +427,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
 
   @override
   Future<void> play(Narration chapter, {int? offset}) async {
+    if (_disposed) return;
     final passages = SpeechPassages(chapter.text);
     final first = passages.first;
     if (first == null) {
@@ -458,7 +477,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
   // Idle and failed sessions keep an ID for resume or retry. A delayed
   // control for that ID must not overwrite the saved passage or queue.
   bool get _active =>
-      _phase != SpeechPhase.idle && _phase != SpeechPhase.failed;
+      !_disposed && _phase != SpeechPhase.idle && _phase != SpeechPhase.failed;
 
   @override
   Future<bool> seekTo(String id, int offset) async {
@@ -514,6 +533,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
 
   @override
   Future<void> command(SpeechAction action) async {
+    if (_disposed) return;
     switch (action) {
       case SpeechAction.pause:
         if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
@@ -585,6 +605,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
     String? voice,
     int? minutes,
   }) async {
+    if (_disposed) return;
     var restartVoice = false;
     // A generic preference is never consent for an online device voice.
     if (voice != null && !_usingServer) {
@@ -626,6 +647,7 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
 
   @override
   Future<VoiceCatalog> voiceCatalog(String engine) async {
+    if (_disposed) throw const FormatException(webVoiceUnavailable);
     final choice = ++_choice;
     final voices = _driver.isSupported
         ? (await _refreshVoices()).voices
@@ -681,7 +703,8 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
     required DeviceVoice voice,
     required String text,
   }) {
-    if (_raw.isClosed ||
+    if (_disposed ||
+        _raw.isClosed ||
         _preview != null ||
         (_phase != SpeechPhase.idle && _phase != SpeechPhase.failed) ||
         requestId.isEmpty ||
@@ -723,7 +746,8 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
   @override
   Future<void> chooseVoice(String engine, DeviceVoice voice) async {
     _stopPreview();
-    if (engine != engineId ||
+    if (_disposed ||
+        engine != engineId ||
         !voice.installed ||
         !_driver.isSupported ||
         !_offered.any((item) => identical(item, voice))) {
@@ -753,9 +777,15 @@ final class WebSpeechController implements SpeechBackend, VoiceAudition {
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     _choice++;
     _interrupt(release: true);
     _cancelSleepTimer();
+    _finishChapter();
+    _chapter = null;
+    _passages = null;
+    _resumeOffsets.clear();
     await _server?.dispose();
     await _raw.close();
   }

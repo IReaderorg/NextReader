@@ -56,6 +56,9 @@ internal class ScheduledProgress(
 ) : BroadcastReceiver() {
     companion object {
         private const val FILE = "worker_notification_labels"
+        // WorkManager cancels asynchronously. Share only the two periodic
+        // notification slots, never a worker, activity or persisted identity.
+        private val slots = mutableMapOf<Int, Any>()
         private val keys = listOf(
             "pause", "paused", "resume", "cancel", "backup", "createBackup", "updateLibrary",
         )
@@ -72,7 +75,7 @@ internal class ScheduledProgress(
 
     private val actions = WorkerActions()
     private val wake = Semaphore(0)
-    private val notifications = OperationNotifications(context)
+    private val notifications = OperationNotifications(context, slots)
     private var labels: Map<String, *> = emptyMap<String, String>()
     private var channel = ""
     private var title = ""

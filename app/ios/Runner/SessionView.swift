@@ -145,6 +145,12 @@ final class SessionView: NSObject, FlutterPlatformView, WKNavigationDelegate, WK
         browser.reload()
       }
       return result(nil)
+    case "history":
+      return result((browser.canGoBack ? 1 : 0) | (browser.canGoForward ? 2 : 0))
+    case "forward":
+      guard let next = browser.backForwardList.forwardItem,
+            Self.allows(next.url, approved: approved) else { return result(false) }
+      return result(browser.goForward() != nil)
     case "back":
       return result(browser.canGoBack && browser.goBack() != nil)
     default: break
