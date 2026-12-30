@@ -682,7 +682,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   void _schedule() {
-    if (_progress?.writable != true || _expired) return;
+    final progress = _progress;
+    if (_expired || !(progress?.writable ?? _previewPages != null)) return;
     _dirty = true;
     // Retain the intent while waiting for the visible page's first frame.
     // Neighboring pages can finish in any order.
@@ -691,6 +692,12 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final position = _location(plan);
     if (!_loaded.contains(position.page)) return;
     _rendered = position;
+    // A preview can outlive an unavailable history lookup. Its confirmed
+    // page stays in this visit and never starts a persistent checkpoint.
+    if (progress == null) {
+      _dirty = false;
+      return;
+    }
     _checkpoint ??= Timer(const Duration(milliseconds: 1200), _flush);
   }
 
@@ -994,15 +1001,16 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       return;
     }
     final changed = ready ? _loaded.add(page) : _loaded.remove(page);
-    if (!changed || progress == null || _location(plan).page != page) return;
+    if (!changed || _location(plan).page != page) return;
     _updateBookmark(plan);
     if (!ready) {
       _checkpoint?.cancel();
       _checkpoint = null;
     } else if (!_positionMoved &&
         (_dirty ||
-            progress.firstVisitFrame ||
-            progress.resume?.chapterKey != plan.chapter.key)) {
+            progress != null &&
+                (progress.firstVisitFrame ||
+                    progress.resume?.chapterKey != plan.chapter.key))) {
       _schedule();
     }
   }

@@ -588,6 +588,45 @@ void main() {
     );
   }
 
+  for (final (private, preloaded) in const [
+    (false, false),
+    (false, true),
+    (true, false),
+  ]) {
+    testWidgets(
+      'unfinished preview turn without history keeps only a confirmed page '
+      '(private $private, preloaded $preloaded)',
+      (tester) async {
+        final backend = _ChapterPreview()
+          ..firstPages = ['first', 'middle', 'last'];
+        final visit = await _preview(tester, backend, private: private);
+        final viewer = _viewer(tester);
+        final pictures = viewer.pictures;
+        void report(int page, bool ready) => pictures.requests.onPageStatus!(
+          pictures.index,
+          page,
+          pictures.images.revision,
+          ready,
+        );
+        report(1, preloaded);
+        viewer.onProgress(.5);
+        if (!preloaded) report(1, true);
+        report(2, false);
+        viewer.onProgress(1);
+        viewer.onBoundary(ReadingAction.forward);
+        await tester.pumpAndSettle();
+        expect(visit.index(), 1);
+
+        backend.firstPages = ['new', 'first', 'middle', 'last'];
+        _viewer(tester).onBoundary(ReadingAction.backward);
+        await tester.pumpAndSettle();
+        expect(visit.index(), 0);
+        expect(_viewer(tester).initialFraction, private ? 0 : 2 / 3);
+        expect(await visit.library.books(), isEmpty);
+      },
+    );
+  }
+
   testWidgets('a cancelled illustrated refresh cannot retire its replacement', (
     tester,
   ) async {
