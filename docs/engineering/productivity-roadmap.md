@@ -18,6 +18,10 @@ The 30 December 2026 order supersedes the earlier batches below. Keep Windows st
 
 Run these app fixes in parallel with the first two steps.
 
+- **Android entry points first.** Reproduce the heart and removal failures from saved and unsaved titles. Share one details experience with distinct favorite and library state, explicit Add/Remove, confirmation and synchronized feedback. Keep source reporting separate. Show episode, server, quality, audio and subtitle choices inline. Open both text and illustrated chapters in the full reader without forcing library membership. Retain position, privacy and offline access.
+- Open the actual site, book or chapter in a live embedded WebView from Browse, Details and Reader. Include navigation, reload and explicit Fetch for a matching, authorized content operation. Keep verification and account data private. Retry safe transient reads in one Rust owner with bounded backoff, jitter, Retry-After and cancellation. Preserve cached details and partial results. Never repeat a write or loop on permissions or verification.
+- Compact mobile chapter and source rows without reducing touch targets or clipping scaled text. Verify both library states on the isolated Android probe.
+- Default video playback on supported phones to landscape. Put a rotation control in the player and retain the user’s choice across titles and restarts. Keep playback and controls intact when rotating, and restore the previous orientation policy when leaving the player.
 - Stage large IReader and LNReader imports with bounded memory, progress, cancellation and transactional recovery. Exercise low disk space and interruption.
 - Synchronize notification pause, resume and cancellation with real jobs. Separate completed downloads from the queue after restart. Default chapter pacing to two seconds with a 0.5–10 second range, preserving explicit choices and provider limits.
 - Persist illustrated and video history and resume positions while respecting incognito and disabled history. Enable update checks by default, preserve opt-outs and require an explicit, verified installation with platform prompts.
