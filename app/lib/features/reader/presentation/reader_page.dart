@@ -3732,8 +3732,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         children: [
           FilledButton(
             onPressed: () {
-              if (!_acceptsInput || _checkingTurn || generation != revision)
+              if (!_acceptsInput || _checkingTurn || generation != revision) {
                 return;
+              }
               unawaited(_open(index, focus: _focus));
             },
             child: Text(s.retry),
@@ -3742,8 +3743,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ],
       ),
     );
-    if (!chrome)
+    if (!chrome) {
       return _toolbarKeys(ReaderLoadView(child: _withChapterSite(panel)));
+    }
     return _toolbarKeys(
       Column(
         children: [
