@@ -257,6 +257,32 @@ void main() {
     );
   }
 
+  for (final width in [320.0, 392.0]) {
+    testWidgets(
+      'Browse toolbar stays single-row on phone width $width with overflow settings and layout',
+      (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 780));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final catalog = _Filtered();
+        await _browse(tester, catalog);
+        final s = tester.element(find.byType(BrowsePage)).l10n;
+        final appBar = tester.widget<AppBar>(find.byType(AppBar));
+        expect(appBar.bottom, isNull);
+        expect(find.byTooltip(s.refresh), findsOneWidget);
+        expect(find.byTooltip(s.search), findsOneWidget);
+        if (width >= 360) {
+          expect(find.byIcon(Icons.public_rounded), findsOneWidget);
+        }
+        final overflow = find.byIcon(Icons.more_vert_rounded);
+        expect(overflow, findsOneWidget);
+        await tester.tap(overflow);
+        await tester.pumpAndSettle();
+        expect(find.text(s.sourceReportSettings), findsOneWidget);
+        expect(find.text(s.layout), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets('Refresh sends only the submitted search, never the draft', (
     tester,
   ) async {

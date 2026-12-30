@@ -535,15 +535,16 @@ class HomeToolbar extends StatelessWidget {
       builder: (context, constraints) {
         // Keep full-size targets on a narrow phone, even when the library
         // exposes category, privacy, search and filter controls together.
-        final actionWidth = actions.fold<double>(
-          0,
-          (width, child) =>
-              width + (child is Tooltip ? Space.xl : Space.target),
-        );
+        final actionWidth = actions.fold<double>(0, (width, child) {
+          if (child is SizedBox && child.width == 0 && child.height == 0) {
+            return width;
+          }
+          return width + (child is Tooltip ? Space.xl : Space.target);
+        });
         final reserve =
             (leading == null ? Space.lg : kToolbarHeight) +
-            scaler.scale(titleSize) * 3 +
-            Space.md;
+            scaler.scale(titleSize) * 2.5 +
+            Space.sm;
         final wrap =
             !searching &&
             actions.isNotEmpty &&

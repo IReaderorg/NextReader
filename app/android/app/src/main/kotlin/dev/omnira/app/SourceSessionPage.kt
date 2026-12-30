@@ -31,6 +31,15 @@ internal class SourceSessionPage private constructor(
             return SourceSessionPage(origin, now, apiOrigin)
         }
 
+        /** Convert CookieManager.getCookie() output into host-only Set-Cookie lines when GET_COOKIE_INFO is unavailable. */
+        fun legacyCookieLines(raw: String?): List<String> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return raw.split(';')
+                .map(String::trim)
+                .filter { '=' in it && it.substringBefore('=').isNotBlank() && it.substringAfter('=').isNotBlank() }
+                .map { "$it; Path=/; Secure" }
+        }
+
         private fun originOf(url: String?): String? {
             if (url == null || url.length !in 1..4096 || url.any { it !in '!'..'~' || it == '\\' }) return null
             val uri = try { URI(url) } catch (_: URISyntaxException) { return null }

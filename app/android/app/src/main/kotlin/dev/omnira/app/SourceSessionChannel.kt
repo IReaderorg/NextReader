@@ -17,12 +17,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.ClientCertRequest
+import android.webkit.CookieManager
 import android.webkit.HttpAuthHandler
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -93,10 +95,11 @@ internal class SourceSessionChannel(
             val visit = Handoff(page, result, visitId, browsing, if (rendered) url else null, waitFor, publicCapture)
             active = visit
             try {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
-                    !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ||
-                    !browsing && !publicCapture && !WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)
-                ) visit.finish(unsupported = true) else visit.show(url, title, confirm, cancel, label("back"), label("reload"), userAgent, args?.get("toolbar") as? Map<*, *>)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+                    visit.finish(unsupported = true)
+                } else {
+                    visit.show(url, title, confirm, cancel, label("back"), label("reload"), userAgent, args?.get("toolbar") as? Map<*, *>)
+                }
             } catch (_: RuntimeException) {
                 visit.finish(unsupported = true)
             } catch (_: LinkageError) {
@@ -172,13 +175,28 @@ internal class SourceSessionChannel(
                 }
             }
             web = view
-            // Set the profile before any WebView use. Loading it via
-            // ProfileStore.getOrCreateProfile would prevent deletion.
-            assigned = true
-            WebViewCompat.setProfile(view, name)
-            val profile = WebViewCompat.getProfile(view)
-            check(profile.name == name)
-            profile.cookieManager.setAcceptThirdPartyCookies(view, false)
+            // Prefer an isolated WebView multi-profile when supported (Chromium 119+).
+            // On older Android/MIUI WebViews without MULTI_PROFILE, fall back to an
+            // ephemeral default WebView whose cookies, storage and cache are wiped
+            // before loading and on close.
+            val cookies: CookieManager = if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                val isolated = runCatching {
+                    WebViewCompat.setProfile(view, name)
+                    val profile = WebViewCompat.getProfile(view)
+                    check(profile.name == name)
+                    assigned = true
+                    profile.cookieManager
+                }.getOrNull()
+                isolated ?: run {
+                    assigned = false
+                    clearEphemeralDefault(view)
+                    CookieManager.getInstance()
+                }
+            } else {
+                clearEphemeralDefault(view)
+                CookieManager.getInstance()
+            }
+            cookies.setAcceptThirdPartyCookies(view, false)
             view.isSaveEnabled = false
             view.isSaveFromParentEnabled = false
             if (Build.VERSION.SDK_INT >= 26) view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
@@ -188,7 +206,7 @@ internal class SourceSessionChannel(
                 // Keep the existing form-only policy for an approved sign-in.
                 javaScriptEnabled = browsing || resource != null || page.apiOrigin != null
                 if (resource != null && userAgent != null) userAgentString = userAgent
-                domStorageEnabled = false
+                domStorageEnabled = browsing || resource != null
                 javaScriptCanOpenWindowsAutomatically = false
                 allowContentAccess = false
                 allowFileAccess = false
@@ -350,11 +368,33 @@ internal class SourceSessionChannel(
             view.loadUrl(url)
         }
 
+        private fun clearEphemeralDefault(view: WebView?) {
+            runCatching {
+                val cm = CookieManager.getInstance()
+                cm.removeAllCookies(null)
+                cm.flush()
+            }
+            runCatching { WebStorage.getInstance().deleteAllData() }
+            runCatching { view?.clearCache(true) }
+            runCatching { view?.clearFormData() }
+            runCatching { view?.clearHistory() }
+        }
+
         private fun confirmed(view: WebView, url: String?, visible: Boolean): Map<String, Any>? =
             page.confirm(url, visible, elapsedRealtime()) {
-                val isolated = WebViewCompat.getProfile(view)
-                check(isolated.name == name)
-                CookieManagerCompat.getCookieInfo(isolated.cookieManager, checkNotNull(url))
+                val targetUrl = checkNotNull(url)
+                val manager = if (assigned) {
+                    val isolated = WebViewCompat.getProfile(view)
+                    check(isolated.name == name)
+                    isolated.cookieManager
+                } else {
+                    CookieManager.getInstance()
+                }
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)) {
+                    CookieManagerCompat.getCookieInfo(manager, targetUrl)
+                } else {
+                    SourceSessionPage.legacyCookieLines(manager.getCookie(targetUrl))
+                }
             }
 
         // Legacy rendered pages can leave the browser only on a user gesture
@@ -490,9 +530,10 @@ internal class SourceSessionChannel(
             runCatching { dialog?.dismiss() }
             dialog = null
             runCatching { (view?.parent as? ViewGroup)?.removeView(view) }
+            if (!assigned) clearEphemeralDefault(view)
             runCatching { view?.destroy() }
             val removed = !assigned || runCatching { ProfileStore.getInstance().deleteProfile(name) }.getOrDefault(false)
-            if (unsupported || !removed) result.error("unsupported", null, null)
+            if (unsupported || (!removed && !browsing && !publicCapture)) result.error("unsupported", null, null)
             else result.success(reply.takeIf { resumed() && !page.expired(elapsedRealtime()) })
         }
     }

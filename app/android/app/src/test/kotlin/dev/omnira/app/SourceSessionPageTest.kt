@@ -120,6 +120,26 @@ class SourceSessionPageTest {
     }
 
     @Test
+    fun legacyCookieLinesFallbackValidatesHostCookiesStrictly() {
+        assertEquals(emptyList<String>(), SourceSessionPage.legacyCookieLines(null))
+        assertEquals(emptyList<String>(), SourceSessionPage.legacyCookieLines("   "))
+        val lines = SourceSessionPage.legacyCookieLines("cf_clearance=abc123; session=xyz=1; invalid; empty=")
+        assertEquals(
+            listOf("cf_clearance=abc123; Path=/; Secure", "session=xyz=1; Path=/; Secure"),
+            lines,
+        )
+        val page = SourceSessionPage.open(start, 0)!!
+        val step = page.started(target, 1)!!
+        assertTrue(page.painted(step, target, 2))
+        val result = page.confirm(target, true, 3) { lines }!!
+        val cookies = result["cookies"] as List<*>
+        assertEquals(2, cookies.size)
+        assertEquals("cf_clearance", (cookies[0] as Map<*, *>)["name"])
+        assertEquals("books.example.test", (cookies[0] as Map<*, *>)["domain"])
+        assertEquals("/", (cookies[0] as Map<*, *>)["path"])
+    }
+
+    @Test
     fun backOrReloadRetiresLateDrawAndFetchBeforeTheNextPageStarts() {
         val page = requireNotNull(SourceSessionPage.open(target, 0))
         val old = requireNotNull(page.started(target, 1))
