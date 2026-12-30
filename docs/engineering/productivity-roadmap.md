@@ -8,6 +8,23 @@ Use the [execution order](#execution-order) for the next milestone on each track
 
 ### Execution order
 
+#### Current release work
+
+The 30 December 2026 order supersedes the earlier batches below. Keep Windows stabilization and app fixes independent of the provider backlog. Preserve the earlier release inputs and verify each changed platform before claiming support.
+
+1. **Native iOS.** Build the Flutter device target with the ARM64 Rust engine, native storage and media bridges, and the existing WASM runtime. Keep the macOS workflow local with the app. It should emit an unsigned IPA. Record macOS packaging, user signing and real iPhone results separately.
+2. **Playback and source releases.** Preserve the published SDK and user edits. Use the checked Omnira-sources workflow and confirm affected versions and artifacts. Reconcile Cloudstream dispatch and independent subtitle providers with the [migration inventory](https://github.com/IReaderorg/Omnira-sources/blob/main/MIGRATIONS.md). Keep partial results, fallback, server and extractor choices for one episode, quality, audio, captions and position across changes. Extend subtitle lookup progressively to compatible existing guests.
+3. **Remaining ports.** Reconcile active and draft identities against the pinned Cloudstream and Mihon registrations before porting missing entries. Account for conditional providers and extractors. Replay exact WASM through the CLI first, then verify rendered pages or advancing playback, controls and fallback in isolated profiles with permitted content. Record blocked paths without promoting them.
+
+Run these app fixes in parallel with the first two steps.
+
+- Stage large IReader and LNReader imports with bounded memory, progress, cancellation and transactional recovery. Exercise low disk space and interruption.
+- Synchronize notification pause, resume and cancellation with real jobs. Separate completed downloads from the queue after restart. Default chapter pacing to two seconds with a 0.5–10 second range, preserving explicit choices and provider limits.
+- Persist illustrated and video history and resume positions while respecting incognito and disabled history. Enable update checks by default, preserve opt-outs and require an explicit, verified installation with platform prompts.
+- Use a legible cover backdrop in Book Details, remove the extra icon background in More, hide mobile shortcut controls and show a persistent incognito banner. Check localization, contrast, focus, RTL and large text.
+
+#### Earlier implementation sequence
+
 **Omnira 1.0 implementation order.** Preserve the earlier frozen candidate. Finish the work below, then complete [cleanup and performance improvements](#cleanup-and-performance). Final verification follows both steps.
 
 1. Prioritize chapter opening, exit, navigation, large lists and playback. In parallel, repair only existing [source drafts](../../../Omnira-sources/MIGRATIONS.md#provider-drafts) and [IReader registrations](../../../Omnira-sources/MIGRATIONS.md#ireader-novels-and-filters). Keep real drafts under their media and language, separate from released packages. Preserve identities, age restrictions, grants and ABI 1. No new ports or promotion. Verification resumed on 28 December 2026. Keep synthetic checks separate from live provider acceptance.

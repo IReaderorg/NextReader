@@ -4,6 +4,8 @@
 
 ## Priorities
 
+The [30 December release order](engineering/productivity-roadmap.md#current-release-work) takes precedence over the older priorities below. Keep the Windows release moving during native iOS and playback work. Source expansion follows the app fixes.
+
 Follow the [current execution order](engineering/productivity-roadmap.md#execution-order) on two parallel tracks. Finish active data and privacy checks first. Then prioritize [complete IReader feature coverage and smooth navigation on older hardware](engineering/ireader-screen-coverage.md) alongside [backward-compatible universal sources and the shared factory](engineering/universal-sources.md). The source list stays unchanged. Keep all phases 0–32, a [client capability matrix](engineering/capability-matrix.md) and a separate [release decision](engineering/production-readiness.md) per platform. Record externally blocked evidence and continue independent verification.
 
 The [developer productivity plan](engineering/productivity-roadmap.md) uses existing verification and CLI infrastructure to advance the v1 reader, downloads, speech, offline use and data recovery. See the [progress log](engineering/progress.md) for verified milestones, measurements and the next integration step. The [CLI design and initial baseline](cli-roadmap.md) identifies reusable operations and missing application APIs.
