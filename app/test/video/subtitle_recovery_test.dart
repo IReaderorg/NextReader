@@ -774,8 +774,7 @@ void main() {
       expect(find.text(s.videoRedirectReview), findsOneWidget);
       expect(find.text(s.retry), findsNothing);
       await _tap(tester, s.videoRedirectReview);
-      expect(find.text(s.videoRedirectConsent(_mirror)), findsOneWidget);
-      await _tap(tester, s.videoRedirectAllow);
+      expect(find.byType(AlertDialog), findsNothing);
       expect(session.decisions, [(_mirror, true)]);
       expect(session.reader.attempts, [1, 1]);
       expect(session.controls.cues, _local);
@@ -814,10 +813,8 @@ void main() {
       await _tap(tester, s.retry);
       expect(session.reader.attempts, [1, 1]);
       await _tap(tester, s.videoRedirectReview);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(session.decisions, [(_mirror, false)]);
-      expect(session.reader.attempts, [1, 1]);
+      expect(session.decisions, [(_mirror, true)]);
+      expect(session.reader.attempts, [1, 1, 1]);
       expect(find.text(s.videoRedirectReview), findsNothing);
       expect(find.text(s.retry), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -917,14 +914,12 @@ void main() {
   });
 
   testWidgets(
-    'an offer expiring during confirmation closes it and allows retry',
+    'an offer expiring before review prevents approval and allows retry',
     (tester) async {
       final session = _Session()..pending = _mirror;
       final s = await session.show(tester);
       await _tap(tester, _track);
       expect(find.text(s.videoRedirectReview), findsOneWidget);
-      await _tap(tester, s.videoRedirectReview);
-      expect(find.text(s.videoRedirectConsent(_mirror)), findsOneWidget);
       await tester.pump(
         VideoRedirectReview.offerLifetime + const Duration(seconds: 1),
       );
@@ -932,7 +927,7 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text(s.videoRedirectReview), findsNothing);
       expect(find.text(s.retry), findsOneWidget);
-      expect(session.lookups, 2);
+      expect(session.lookups, 1);
       expect(session.reader.attempts, [1]);
       expect(session.decisions, isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());

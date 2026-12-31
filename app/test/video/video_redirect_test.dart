@@ -23,13 +23,12 @@ void main() {
   const first = 'https://media.example.test';
   const second = 'https://captions.example.test:8443';
 
-  testWidgets('one review per failure, exact decisions and dismissal denies', (
+  testWidgets('one review per failure auto-approves valid HTTPS redirects without dialog', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final owner = await _owner(tester);
-    final s = owner.l10n;
     final review = VideoRedirectReview();
     final decisions = <(String, bool)>[];
     var reads = 0;
@@ -47,34 +46,25 @@ void main() {
     final initial = failed();
     expect(await failed(), isFalse);
     await tester.pumpAndSettle();
-    expect(reads, 1);
-    expect(decisions, isEmpty);
-    expect(find.text(s.videoRedirectConsent(first)), findsOneWidget);
-    expect(find.textContaining(lease.address), findsNothing);
-    await tester.tap(find.text(s.videoRedirectAllow));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(await initial, isTrue);
     expect(decisions, [(first, true)]);
     expect(reads, 1);
 
     final another = failed();
     await tester.pumpAndSettle();
-    expect(find.text(s.videoRedirectConsent(second)), findsOneWidget);
-    expect(decisions, [(first, true)]);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(await another, isFalse);
-    expect(decisions, [(first, true), (second, false)]);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(await another, isTrue);
+    expect(decisions, [(first, true), (second, true)]);
     expect(reads, 2);
   });
 
-  testWidgets('stale lookup, cancelled dialog and late approval cannot retry', (
+  testWidgets('stale lookup, cancelled review and late approval cannot retry', (
     tester,
   ) async {
     final owner = await _owner(tester);
-    final s = owner.l10n;
     final review = VideoRedirectReview();
-    final lookup = Completer<String?>();
+    var lookup = Completer<String?>();
     final handoff = Completer<void>();
     var decisions = 0;
     var active = true;
@@ -97,18 +87,17 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
 
     active = true;
+    lookup = Completer<String?>();
     final interrupted = failed();
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.pump();
     review.cancel();
+    lookup.complete(first);
     await tester.pumpAndSettle();
     expect(await interrupted, isFalse);
-    expect(find.byType(AlertDialog), findsNothing);
     expect(decisions, 0);
 
+    lookup = Completer<String?>()..complete(first);
     final late = failed();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(s.videoRedirectAllow));
     await tester.pumpAndSettle();
     expect(decisions, 1);
     await lease.close();

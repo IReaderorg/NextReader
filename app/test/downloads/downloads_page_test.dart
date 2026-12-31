@@ -129,14 +129,16 @@ void main() {
     await tester.tap(find.byType(TextButton));
     await tester.pumpAndSettle();
     final slider = tester.widget<Slider>(find.byType(Slider));
-    expect(slider.min, 500);
+    expect(slider.min, 0);
     expect(slider.max, 10000);
-    expect(slider.value, 500);
+    expect(slider.value, 250);
     expect(pacing.saved, isNull);
+    slider.onChanged!(0);
+    await tester.pumpAndSettle();
     final s = tester.element(find.byType(Slider)).l10n;
     await tester.tap(find.text(s.save));
     await tester.pumpAndSettle();
-    expect(pacing.saved, (250, 500));
+    expect(pacing.saved, (250, 0));
   });
 
   testWidgets(

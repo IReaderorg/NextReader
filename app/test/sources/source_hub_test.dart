@@ -887,21 +887,7 @@ void main() {
       expect(store.browses, 0);
       await tester.tap(find.text(s.globalSearchOnline).first);
       await tester.pumpAndSettle();
-      expect(find.text(s.globalSearchConsent), findsOneWidget);
-      expect(store.browses, 0);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
       expect(find.text(s.globalSearchConsent), findsNothing);
-      expect(store.browses, 0);
-      await tester.tap(find.text(s.globalSearchOnline).first);
-      await tester.pumpAndSettle();
-      expect(find.text(s.globalSearchConsent), findsOneWidget);
-      expect(store.browses, 0);
-      final approve = find.text(s.readerSourceCount(s.globalSearchOnline, 1));
-      await tester.ensureVisible(approve);
-      await tester.pumpAndSettle();
-      await tester.tap(approve);
-      await tester.pumpAndSettle();
       expect(store.browses, 1);
       expect(tester.takeException(), isNull);
     },

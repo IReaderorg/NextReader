@@ -298,7 +298,7 @@ void main() {
     },
   );
 
-  testWidgets('a hidden preview cannot revive its approval on resume', (
+  testWidgets('a detached preview cannot revive its approval on resume', (
     tester,
   ) async {
     final page = _Page(['Public book']);
@@ -309,7 +309,8 @@ void main() {
     await web.prepare(_details, 'page');
     binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.detached);
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await expectLater(web.apply(_details, 'page', 'review'), _denied);
     expect(web.value.actions, isEmpty);

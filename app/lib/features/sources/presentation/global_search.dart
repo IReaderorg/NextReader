@@ -251,8 +251,10 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
 
   // Each feed retains its own cursor, so a retry never replays a successful
   // sibling. Cancelled requests occupy a slot until their adapter returns.
+  static const _maxConcurrentSearches = 8;
+
   void _pump() {
-    while (_running.length < 3 && _queued.isNotEmpty) {
+    while (_running.length < _maxConcurrentSearches && _queued.isNotEmpty) {
       final feed = _queued.first;
       _queued.remove(feed);
       if (!_allowed(feed.sources.single)) continue;

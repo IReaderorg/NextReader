@@ -1,4 +1,6 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
+import 'package:omnira/design/controls.dart' show notify;
 import 'package:omnira/design/theme.dart';
 
 import '../../../l10n/app_strings.dart';
@@ -87,11 +89,13 @@ class SourceMessage extends StatelessWidget {
     super.key,
     this.retry,
     this.action,
+    this.details,
     this.icon = Icons.cloud_off_outlined,
   });
   final String text;
   final VoidCallback? retry;
   final Widget? action;
+  final String? details;
   final IconData icon;
 
   @override
@@ -109,9 +113,75 @@ class SourceMessage extends StatelessWidget {
         ?action,
         if (retry != null)
           TextButton(onPressed: retry, child: Text(context.l10n.tryAgain)),
+        if (details case final info? when info.isNotEmpty)
+          _ErrorDetailsToggle(details: info),
       ],
     ),
   );
+}
+
+class _ErrorDetailsToggle extends StatefulWidget {
+  const _ErrorDetailsToggle({required this.details});
+  final String details;
+
+  @override
+  State<_ErrorDetailsToggle> createState() => _ErrorDetailsToggleState();
+}
+
+class _ErrorDetailsToggleState extends State<_ErrorDetailsToggle> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextButton.icon(
+          onPressed: () => setState(() => _expanded = !_expanded),
+          icon: Icon(
+            _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+            size: 18,
+          ),
+          label: Text(s.sourceReportTitle),
+        ),
+        if (_expanded)
+          Container(
+            margin: const EdgeInsets.only(top: Space.xs),
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.md,
+              vertical: Space.sm,
+            ),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(Space.sm),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SelectableText(
+                    widget.details,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+                IconButton(
+                  tooltip: s.copy,
+                  icon: const Icon(Icons.copy_rounded, size: 16),
+                  onPressed: () async {
+                    await Clipboard.setData(
+                      ClipboardData(text: widget.details),
+                    );
+                    if (context.mounted) notify(context, s.copied);
+                  },
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class SourceBody extends StatelessWidget {

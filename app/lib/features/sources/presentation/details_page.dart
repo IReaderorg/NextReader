@@ -109,6 +109,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     catalogSession.removeListener(_permissionChanged);
     _preferences?.removeListener(_privacyChanged);
+    _chapterFilter.dispose();
     super.dispose();
   }
 
@@ -220,8 +221,13 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
   int _streamGeneration = 0;
   bool _loadingMoreChapters = false;
   SourceIssue? _chaptersFailure;
+  String? _chaptersFailureDetails;
+  String? _failureDetails;
   String? _chaptersKey;
   int _nextChapterPage = 1;
+  bool _reverseChapters = false;
+  bool _filteringChapters = false;
+  final _chapterFilter = TextEditingController();
 
   Future<CatalogVisit> _fetch() =>
       DownloadScope.of(context).visitCatalog(widget.match);
@@ -257,10 +263,17 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     final previous = identical(_shown?.installation, installation)
         ? _shown
         : null;
+    final cached = visit.supportsProgressive && !visit.hasLoadedDetails
+        ? visit.cachedDetails
+        : null;
+    if (cached != null) {
+      visit.cacheDetails(cached);
+    }
     final progressive = visit.supportsProgressive && !visit.hasLoadedDetails;
     BookDetails? details;
     String? chaptersKey;
     SourceIssue? failure;
+    _failureDetails = null;
     try {
       if (progressive) {
         final info = await visit.loadBookInfo(selection: selection);
@@ -273,6 +286,10 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       // A transient failure can leave the last reviewed rows on screen, but
       // those rows cannot approve a save, download or new remote read.
       failure = SourceFailure.reason(error);
+      _failureDetails = SourceRecovery.safeDetails(
+        error,
+        source: visit.source,
+      );
       details = switch (failure) {
         SourceIssue.network ||
         SourceIssue.timeout ||
@@ -384,6 +401,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       setState(() {
         _loadingMoreChapters = true;
         _chaptersFailure = null;
+        _chaptersFailureDetails = null;
       });
     }
 
@@ -434,7 +452,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           libraryIssue: currentShown.libraryIssue,
           link: currentShown.link,
         );
-        base.visit.cacheDetails(updatedDetails);
+        base.visit.cacheDetails(updatedDetails, persist: done);
         if (currentShown.libraryIssue == null &&
             (currentShown.link != null || chapters.isNotEmpty)) {
           widget.onMembership?.call(currentShown.link != null);
@@ -451,6 +469,10 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         setState(() {
           _loadingMoreChapters = false;
           _chaptersFailure = issue;
+          _chaptersFailureDetails = SourceRecovery.safeDetails(
+            error,
+            source: base.visit.source,
+          );
         });
         return;
       }
@@ -490,8 +512,13 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     _streamGeneration++;
     _loadingMoreChapters = false;
     _chaptersFailure = null;
+    _chaptersFailureDetails = null;
+    _failureDetails = null;
     _chaptersKey = null;
     _nextChapterPage = 1;
+    _reverseChapters = false;
+    _filteringChapters = false;
+    _chapterFilter.clear();
     _shown = null;
     _selected.clear();
     _retirePositions();
@@ -511,9 +538,12 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     }
     setState(() {
       if (catalog) {
+        _shown?.visit.invalidateCache();
         _streamGeneration++;
         _loadingMoreChapters = false;
         _chaptersFailure = null;
+        _chaptersFailureDetails = null;
+        _failureDetails = null;
         _chaptersKey = null;
         _nextChapterPage = 1;
         _catalog = null;
@@ -850,6 +880,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                 registry: registry,
                 source: widget.match.source,
                 page: widget.match.book.url,
+                retry: () => _reload(catalog: true),
               ),
             if (!_selecting)
               IconButton(
@@ -869,6 +900,10 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                       ? _initialShell(
                           context,
                           error: SourceFailure.reason(snapshot.error),
+                          details: SourceRecovery.safeDetails(
+                            snapshot.error,
+                            source: widget.match.source,
+                          ),
                         )
                       : _initialShell(context)
                 : _result(context, view, loading: !ready),
@@ -889,7 +924,11 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     showSourceReportSheet(context, installed, registry: registry);
   }
 
-  Widget _initialShell(BuildContext context, {SourceIssue? error}) {
+  Widget _initialShell(
+    BuildContext context, {
+    SourceIssue? error,
+    String? details,
+  }) {
     final book = widget.match.book;
     final covers = DownloadScope.of(context).covers;
     return ListView(
@@ -911,20 +950,24 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         ),
         const SizedBox(height: Space.md),
         if (error != null)
-          _recovery(error, catalog: true)
+          _recovery(error, catalog: true, details: details)
         else
           const LinearProgressIndicator(),
       ],
     );
   }
 
-  Widget _recovery(SourceIssue issue, {required bool catalog}) =>
-      SourceRecovery(
-        issue: issue,
-        source: widget.match.source,
-        registry: DownloadScope.of(context).registry,
-        retry: _busy ? null : () => _reload(catalog: catalog),
-      );
+  Widget _recovery(
+    SourceIssue issue, {
+    required bool catalog,
+    String? details,
+  }) => SourceRecovery(
+    issue: issue,
+    source: widget.match.source,
+    registry: DownloadScope.of(context).registry,
+    details: details ?? (catalog ? _failureDetails : null),
+    retry: _busy ? null : () => _reload(catalog: catalog),
+  );
 
   Widget _result(
     BuildContext context,
@@ -1001,6 +1044,18 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     final match = (source: view.visit.source, book: book);
     final theme = Theme.of(context);
     final chapters = detail.chapters;
+    final filterQuery = _filteringChapters
+        ? _chapterFilter.text.trim().toLowerCase()
+        : '';
+    final ordered = <(int, RemoteChapter)>[
+      for (var i = 0; i < chapters.length; i++)
+        if (filterQuery.isEmpty ||
+            chapters[i].title.toLowerCase().contains(filterQuery))
+          (i, chapters[i]),
+    ];
+    final visibleChapters = _reverseChapters
+        ? ordered.reversed.toList(growable: false)
+        : ordered;
     final batch = _selecting
         ? chapters.where((c) => _selected.contains(c.url)).toList()
         : chapters;
@@ -1012,7 +1067,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           child: ListView.builder(
             key: PageStorageKey(_page),
             padding: Space.sheet,
-            itemCount: chapters.length + 1 + (hasChaptersFooter ? 1 : 0),
+            itemCount: visibleChapters.length + 1 + (hasChaptersFooter ? 1 : 0),
             itemBuilder: (context, index) {
               if (index == 0) {
                 return Column(
@@ -1221,6 +1276,37 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                                   ? null
                                   : () => _reload(catalog: true),
                             ),
+                          if (chapters.length > 1)
+                            IconButton(
+                              tooltip: s.reverseChapterOrder,
+                              icon: Icon(
+                                Icons.swap_vert_rounded,
+                                color: _reverseChapters
+                                    ? theme.colorScheme.primary
+                                    : null,
+                              ),
+                              onPressed: () => setState(
+                                () => _reverseChapters = !_reverseChapters,
+                              ),
+                            ),
+                          if (chapters.length > 5)
+                            IconButton(
+                              tooltip: s.searchChapters,
+                              icon: Icon(
+                                _filteringChapters
+                                    ? Icons.search_off_rounded
+                                    : Icons.search_rounded,
+                                color: _filteringChapters
+                                    ? theme.colorScheme.primary
+                                    : null,
+                              ),
+                              onPressed: () => setState(() {
+                                _filteringChapters = !_filteringChapters;
+                                if (!_filteringChapters) {
+                                  _chapterFilter.clear();
+                                }
+                              }),
+                            ),
                           if (chapters.isNotEmpty)
                             TextButton(
                               onPressed: busy || chapterBlocked && !_selecting
@@ -1237,6 +1323,30 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                             ),
                         ],
                       ),
+                    if (_filteringChapters && chapters.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          top: Space.xs,
+                          bottom: Space.xs,
+                        ),
+                        child: TextField(
+                          controller: _chapterFilter,
+                          decoration: InputDecoration(
+                            hintText: s.searchChapters,
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            suffixIcon: _chapterFilter.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    icon: const Icon(Icons.clear_rounded),
+                                    onPressed: () => setState(
+                                      () => _chapterFilter.clear(),
+                                    ),
+                                  ),
+                            isDense: true,
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
                     if (_loadingMoreChapters)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: Space.xs),
@@ -1246,15 +1356,16 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                   ],
                 );
               }
-              if (index > chapters.length) {
+              if (index > visibleChapters.length) {
                 return SourceRecovery(
                   issue: _chaptersFailure!,
                   source: widget.match.source,
                   registry: DownloadScope.of(context).registry,
+                  details: _chaptersFailureDetails,
                   retry: _resumeChapters,
                 );
               }
-              final chapter = chapters[index - 1];
+              final (realIndex, chapter) = visibleChapters[index - 1];
               final compact = MediaQuery.sizeOf(context).width < Space.tablet;
               if (_selecting) {
                 return CheckboxListTile(
@@ -1274,7 +1385,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: chapterBlocked
                     ? null
-                    : () => _act(view, chapter: index - 1),
+                    : () => _act(view, chapter: realIndex),
               );
             },
           ),
@@ -1384,17 +1495,75 @@ class _LiveChapterState extends State<_LiveChapter> {
 
   @override
   void dispose() {
+    _prefetchDelay?.cancel();
     _localSettings?.dispose();
     super.dispose();
   }
 
   late int _index = widget.start;
   final _visit = IllustratedVisit();
+  final _prefetched = <Uri, Future<String>>{};
+  Timer? _prefetchDelay;
   Future<String>? _text;
   Widget? _viewer;
   int _turn = 0;
   bool _textOnly = false;
   bool _checking = false;
+
+  void _prefetchNext(
+    BuildContext context,
+    int currentIndex,
+    ReadingPreferences settings,
+  ) {
+    final nextIndex = currentIndex + 1;
+    if (settings.incognito ||
+        (!settings.preloadNextChapter && !widget.visit.supportsProgressive) ||
+        nextIndex >= widget.chapters.length ||
+        widget.visit.source.illustratedOnly) {
+      return;
+    }
+    final nextChapter = widget.chapters[nextIndex];
+    if (_prefetched.containsKey(nextChapter.url)) return;
+    final turn = _turn;
+    final session = widget.readerSession();
+    _prefetchDelay?.cancel();
+    _prefetchDelay = Timer(const Duration(milliseconds: 450), () {
+      _prefetchDelay = null;
+      if (!mounted ||
+          turn != _turn ||
+          _index != currentIndex ||
+          session != widget.readerSession() ||
+          !readerInForeground ||
+          _prefetched.containsKey(nextChapter.url)) {
+        return;
+      }
+      final selection = catalogSelection(
+        context,
+        widget.visit.source,
+        owns: () =>
+            mounted && session == widget.readerSession() && readerInForeground,
+      );
+      final future = widget.visit.preview(
+        nextChapter,
+        selection: (
+          current: selection.whilePresented,
+          whilePresented: selection.whilePresented,
+        ),
+      );
+      _prefetched[nextChapter.url] = future;
+      while (_prefetched.length > 3) {
+        _prefetched.remove(_prefetched.keys.first);
+      }
+      unawaited(
+        future.catchError((_) {
+          if (identical(_prefetched[nextChapter.url], future)) {
+            _prefetched.remove(nextChapter.url);
+          }
+          return '';
+        }),
+      );
+    });
+  }
 
   Widget? _illustrated(BuildContext context) {
     final turn = _turn;
@@ -1451,6 +1620,7 @@ class _LiveChapterState extends State<_LiveChapter> {
         ));
         return;
       }
+      _prefetchDelay?.cancel();
       setState(() {
         _index = index;
         _turn++;
@@ -1478,6 +1648,8 @@ class _LiveChapterState extends State<_LiveChapter> {
     final turn = _turn;
     final session = widget.readerSession();
     final chapter = widget.chapters[_index];
+    final cached = _prefetched.remove(chapter.url);
+    if (cached != null) return cached;
     return widget.visit.preview(
       chapter,
       selection: catalogSelection(
@@ -1533,6 +1705,7 @@ class _LiveChapterState extends State<_LiveChapter> {
           final settings =
               ReadingScope.maybeOf(context) ??
               (_localSettings ??= ReadingPreferences(null));
+          _prefetchNext(context, index, settings);
           final turn = _turn;
           // Retire the scroll controller and in-memory fraction together on
           // a privacy change, even if the chapter itself stays on screen.
@@ -1610,6 +1783,10 @@ class _LiveChapterState extends State<_LiveChapter> {
           issue: SourceFailure.reason(snapshot.error),
           source: widget.visit.source,
           registry: DownloadScope.of(context).registry,
+          details: SourceRecovery.safeDetails(
+            snapshot.error,
+            source: widget.visit.source,
+          ),
           retry: _checking ? null : () => _jump(_index, textOnly: _textOnly),
         ),
       const SizedBox(height: Space.xl),

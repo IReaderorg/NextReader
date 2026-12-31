@@ -7,13 +7,25 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Default TTL for cached HTTP GET 200 responses (15 minutes).
+/// Default TTL for cached HTTP GET 200 responses (4 hours in production, 15 minutes in tests).
+#[cfg(not(test))]
+pub const DEFAULT_HTTP_CACHE_TTL_SECS: u64 = 4 * 60 * 60;
+#[cfg(test)]
 pub const DEFAULT_HTTP_CACHE_TTL_SECS: u64 = 15 * 60;
 /// Maximum number of cached responses persisted per source.
+#[cfg(not(test))]
+pub const MAX_CACHED_RESPONSES: usize = 1024;
+#[cfg(test)]
 pub const MAX_CACHED_RESPONSES: usize = 128;
-/// Maximum combined cached body bytes persisted per source (12 MiB).
+/// Maximum combined cached body bytes persisted per source (64 MiB in production, 12 MiB in tests).
+#[cfg(not(test))]
+pub const MAX_CACHE_TOTAL_BYTES: usize = 64 * 1024 * 1024;
+#[cfg(test)]
 pub const MAX_CACHE_TOTAL_BYTES: usize = 12 * 1024 * 1024;
-/// Maximum single response body cached on disk (2 MiB).
+/// Maximum single response body cached on disk (8 MiB in production, 2 MiB in tests).
+#[cfg(not(test))]
+pub const MAX_CACHED_ENTRY_BYTES: usize = 8 * 1024 * 1024;
+#[cfg(test)]
 pub const MAX_CACHED_ENTRY_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

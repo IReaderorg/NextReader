@@ -38,9 +38,7 @@ class _DownloadDelayState extends State<_DownloadDelay> {
       final ms = await widget.pacing.delay();
       if (mounted) {
         _saved = ms;
-        // Keep the saved value for the compare-and-set, even for a legacy
-        // choice below the new slider minimum. Opening never rewrites it.
-        _value = ms.clamp(500, 10000);
+        _value = ms.clamp(0, 10000);
       }
     } on DownloadException catch (error) {
       _error = error.issue;
@@ -99,9 +97,9 @@ class _DownloadDelayState extends State<_DownloadDelay> {
               Slider.adaptive(
                 label: label,
                 value: _value.toDouble(),
-                min: 500,
+                min: 0,
                 max: 10000,
-                divisions: 38,
+                divisions: 40,
                 semanticFormatterCallback: (v) =>
                     s.tuningMs(s.formatNumber(v.round())),
                 onChanged: _busy

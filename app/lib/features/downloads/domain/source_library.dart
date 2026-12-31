@@ -96,6 +96,28 @@ class SourceLibrary {
   LinkedBook? _cached;
   bool _disposed = false;
   static const _missingSource = SourceFailure(SourceIssue.noLink);
+  static const _maxCachedBooks = 64;
+  final _bookDetailsCache = <(InstalledSource, Uri), BookDetails>{};
+
+  BookDetails? _cachedBookDetails(InstalledSource entry, Uri url) {
+    final key = (entry, url);
+    final hit = _bookDetailsCache.remove(key);
+    if (hit != null) _bookDetailsCache[key] = hit;
+    return hit;
+  }
+
+  void _storeBookDetails(InstalledSource entry, Uri url, BookDetails details) {
+    final key = (entry, url);
+    _bookDetailsCache.remove(key);
+    _bookDetailsCache[key] = details;
+    while (_bookDetailsCache.length > _maxCachedBooks) {
+      _bookDetailsCache.remove(_bookDetailsCache.keys.first);
+    }
+  }
+
+  void _invalidateBookDetails(InstalledSource entry, Uri url) {
+    _bookDetailsCache.remove((entry, url));
+  }
 
   bool _originMatches(Source source, Uri url) {
     final host = url.host.toLowerCase();
@@ -219,6 +241,7 @@ class SourceLibrary {
     _libraryGeneration++;
     _cachedId = null;
     _cached = null;
+    _bookDetailsCache.clear();
   }
 
   void forget(int id) {

@@ -403,10 +403,18 @@ void main() {
       expect(backend.reads, ['ch-1']);
       expect(find.text(SourceIssue.cancelled.label(s)), findsNothing);
 
-      // Backgrounding (`hidden`) must still expire the online reader.
+      // Temporarily hiding the window must keep the online reader alive.
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text(s.imageReaderAccessExpired), findsNothing);
+
+      // Only app shutdown (`detached`) expires the online reader.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.detached);
       await tester.pumpAndSettle();
       expect(find.text(s.imageReaderAccessExpired), findsOneWidget);
     },

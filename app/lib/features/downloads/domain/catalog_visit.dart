@@ -17,8 +17,19 @@ final class CatalogVisit {
   bool get supportsProgressive => _service.catalog is ProgressiveCatalog;
   bool get hasLoadedDetails => _details != null;
 
-  void cacheDetails(BookDetails details) {
+  BookDetails? get cachedDetails =>
+      _service._cachedBookDetails(_entry, _book.url);
+
+  void cacheDetails(BookDetails details, {bool persist = false}) {
     _details = Future<BookDetails>.value(details);
+    if (persist) {
+      _service._storeBookDetails(_entry, _book.url, details);
+    }
+  }
+
+  void invalidateCache() {
+    _details = null;
+    _service._invalidateBookDetails(_entry, _book.url);
   }
 
   Future<BookInfoResult> loadBookInfo({CatalogSelection? selection}) async {

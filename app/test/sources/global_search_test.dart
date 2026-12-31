@@ -190,14 +190,13 @@ void main() {
     },
   );
 
-  testWidgets('keyboard review cancels on Escape and sends only on approval', (
+  testWidgets('keyboard activation searches enabled sources immediately without consent sheet', (
     tester,
   ) async {
     final registry = SourceRegistry(Store());
-    await registry.install([testSource, _source('declined')], null);
+    await registry.install([testSource, _source('second')], null);
     final catalog = _Catalog();
     final s = await _open(tester, registry, catalog);
-    final consent = find.text(s.globalSearchConsent);
 
     Future<void> press(LogicalKeyboardKey key) async {
       await tester.sendKeyEvent(key);
@@ -213,45 +212,24 @@ void main() {
       fail('Tab did not reach the search control');
     }
 
-    Future<void> review() async {
-      await tabTo(s.globalSearchOnline);
-      await press(LogicalKeyboardKey.enter);
-      expect(consent, findsOneWidget);
-      expect(catalog.requests, isEmpty);
-    }
-
-    await review();
-    await tabTo(s.cancel);
-    await tabTo(s.readerSourceCount(s.globalSearchOnline, 2));
-    await press(LogicalKeyboardKey.escape);
-    expect(consent, findsNothing);
-    expect(_tile('An Atlas of Rain'), findsOneWidget);
-    expect(catalog.requests, isEmpty);
-
-    await review();
-    await tabTo('declined');
-    await press(LogicalKeyboardKey.space);
-    await tabTo(s.readerSourceCount(s.globalSearchOnline, 1));
-    expect(catalog.requests, isEmpty);
+    await tabTo(s.globalSearchOnline);
     await press(LogicalKeyboardKey.enter);
-    expect(consent, findsNothing);
-    expect(catalog.requests, [(testSource.id, 'Atlas', 1)]);
+    expect(find.text(s.globalSearchConsent), findsNothing);
+    expect(catalog.requests, [
+      (testSource.id, 'Atlas', 1),
+      ('second', 'Atlas', 1),
+    ]);
     expect(_tile('shelf result 1'), findsOneWidget);
   });
 
   testWidgets(
-    'a result refresh targets only its reviewed source and expires on edit',
+    'a result refresh targets only its source and expires on edit',
     (tester) async {
       final registry = SourceRegistry(Store());
       await registry.install([testSource, _source('second')], null);
       final catalog = _Catalog();
       final s = await _open(tester, registry, catalog);
       await _press(tester, find.text(s.globalSearchOnline));
-      expect(catalog.requests, isEmpty);
-      await _press(
-        tester,
-        find.text(s.readerSourceCount(s.globalSearchOnline, 2)),
-      );
       await tester.pumpAndSettle();
       expect(catalog.requests, hasLength(2));
       final buttons = find.byTooltip(s.refresh);
@@ -278,14 +256,13 @@ void main() {
   );
 
   testWidgets(
-    'review sends only the selected query and retry targets one failed provider',
+    'online search filters enabled searchable sources and retries one failed provider',
     (tester) async {
       final registry = SourceRegistry(Store());
       await registry.setShowAdult(true);
       await registry.install([
         testSource,
         _source('second'),
-        _source('declined', types: const ['movie', 'series']),
         _source('disabled'),
         _source('listing', searchable: false),
         _source('restricted', adult: true),
@@ -295,18 +272,8 @@ void main() {
       final catalog = _Catalog()..failures.add('second');
       final s = await _open(tester, registry, catalog);
       await _press(tester, find.text(s.globalSearchOnline));
-      expect(find.text(s.globalSearchConsent), findsOneWidget);
-      expect(find.textContaining(s.providerMovie), findsOneWidget);
-      expect(find.text('disabled'), findsNothing);
-      expect(find.text('listing'), findsNothing);
-      expect(find.text('restricted'), findsNothing);
-      expect(catalog.requests, isEmpty);
-      await _press(tester, find.text('declined'));
-      await _press(
-        tester,
-        find.text(s.readerSourceCount(s.globalSearchOnline, 2)),
-      );
       await tester.pumpAndSettle();
+      expect(find.text(s.globalSearchConsent), findsNothing);
       expect(catalog.requests, [
         (testSource.id, 'Atlas', 1),
         ('second', 'Atlas', 1),
@@ -329,30 +296,6 @@ void main() {
     },
   );
 
-  testWidgets('an open review cannot send after an installation is replaced', (
-    tester,
-  ) async {
-    final registry = SourceRegistry(Store());
-    await registry.install([testSource], null);
-    final catalog = _Catalog();
-    final s = await _open(tester, registry, catalog);
-    await _press(tester, find.text(s.globalSearchOnline));
-    final send = find.widgetWithText(
-      FilledButton,
-      s.readerSourceCount(s.globalSearchOnline, 1),
-    );
-    final oldSubmit = tester.widget<FilledButton>(send).onPressed!;
-    await registry.install([_source(testSource.id)], null);
-    oldSubmit();
-    await tester.pump();
-    await tester.pump();
-    expect(send, findsNothing);
-    expect(find.text(s.globalSearchChanged), findsOneWidget);
-    await _press(tester, find.text(s.close));
-    expect(catalog.requests, isEmpty);
-    expect(_tile('An Atlas of Rain'), findsOneWidget);
-  });
-
   testWidgets(
     'editing a pending search cancels it and keeps the next query local',
     (tester) async {
@@ -361,10 +304,6 @@ void main() {
       final catalog = _Catalog()..blocked.add(testSource.id);
       final s = await _open(tester, registry, catalog);
       await _press(tester, find.text(s.globalSearchOnline));
-      await _press(
-        tester,
-        find.text(s.readerSourceCount(s.globalSearchOnline, 1)),
-      );
       expect(catalog.requests, [(testSource.id, 'Atlas', 1)]);
       expect(catalog.cancellations.single(), isFalse);
       await tester.enterText(find.byType(TextField), 'Orchard');
@@ -395,27 +334,18 @@ void main() {
     final catalog = _Catalog()..blocked.addAll(sources.map((s) => s.id));
     final s = await _open(tester, registry, catalog);
     await _press(tester, find.text(s.globalSearchOnline));
-    final consentReads = last.inspections;
-    await _press(tester, find.text(s.deselectAll));
-    await _press(tester, find.text(s.selectAll));
-    expect(last.inspections, consentReads);
-    expect(catalog.requests, isEmpty);
-    await _press(
-      tester,
-      find.text(s.readerSourceCount(s.globalSearchOnline, sources.length)),
-    );
-    expect(catalog.requests, hasLength(3));
+    expect(catalog.requests, hasLength(8));
     final before = last.inspections;
     await _press(
       tester,
       find.widgetWithText(ChoiceChip, catalog.requests.first.$1),
     );
     expect(last.inspections, before);
-    expect(catalog.requests, hasLength(3));
+    expect(catalog.requests, hasLength(8));
     await _press(tester, find.byTooltip(s.globalSearchStop));
     catalog.ready.complete();
     await tester.pumpAndSettle();
-    expect(catalog.requests, hasLength(3));
+    expect(catalog.requests, hasLength(8));
     expect(_tile('An Atlas of Rain'), findsOneWidget);
   });
 
@@ -433,11 +363,7 @@ void main() {
       final catalog = _Catalog()..blocked.addAll(sources.map((s) => s.id));
       final s = await _open(tester, registry, catalog);
       await _press(tester, find.text(s.globalSearchOnline));
-      await _press(
-        tester,
-        find.text(s.readerSourceCount(s.globalSearchOnline, 4)),
-      );
-      expect(catalog.requests, hasLength(3));
+      expect(catalog.requests, hasLength(4));
       expect(catalog.cancellations.every((cancelled) => !cancelled()), isTrue);
       await registry.enable(testSource.id, false);
       await registry.enable(testSource.id, true);
@@ -445,7 +371,7 @@ void main() {
       expect(catalog.cancellations.every((cancelled) => cancelled()), isTrue);
       catalog.ready.complete();
       await tester.pumpAndSettle();
-      expect(catalog.requests, hasLength(3));
+      expect(catalog.requests, hasLength(4));
       expect(find.text(s.globalSearchChanged), findsOneWidget);
       expect(_tile('shelf result 1'), findsNothing);
       expect(_tile('An Atlas of Rain'), findsOneWidget);

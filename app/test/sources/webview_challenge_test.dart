@@ -915,8 +915,7 @@ void main() {
           for (final state in [
             AppLifecycleState.hidden,
             AppLifecycleState.paused,
-            AppLifecycleState.hidden,
-            AppLifecycleState.inactive,
+            AppLifecycleState.detached,
           ]) {
             tester.binding.handleAppLifecycleStateChanged(state);
           }
@@ -1208,14 +1207,14 @@ void main() {
   }
 
   testWidgets(
-    'interrupted verification returns a fresh capture only after manual retry',
+    'brief focus loss during verification allows the capture to complete',
     (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final navigator = GlobalKey<NavigatorState>();
       await tester.pumpWidget(
         MaterialApp(navigatorKey: navigator, home: const SizedBox.shrink()),
       );
-      final interrupted = Completer<String>();
+      final pending = Completer<String>();
       late _FakeChallengeWebView web;
       const request = WebViewChallengeRequest(
         url: 'https://example.org/book/1',
@@ -1242,7 +1241,7 @@ void main() {
                       ready: true,
                       reason: 'ready',
                     ),
-                  )..capture = interrupted;
+                  )..capture = pending;
                 },
           ),
         ),
@@ -1253,18 +1252,9 @@ void main() {
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      interrupted.complete('<html>Interrupted page</html>');
-      web.capture = null;
+      pending.complete(web.html);
       await tester.pumpAndSettle();
-      web.onPageChanged();
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.byType(WebViewChallengePage), findsOneWidget);
       expect(web.captures, 1);
-      expect(web.cookieReads, 0);
-
-      await tester.tap(find.byIcon(Icons.arrow_forward_rounded));
-      await tester.pumpAndSettle();
-      expect(web.captures, 2);
       expect(web.cookieReads, 1);
       expect(web.disposed, isTrue);
       final result = await solution;

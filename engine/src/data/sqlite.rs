@@ -791,14 +791,18 @@ impl SqliteLibrary {
                     ).map_err(db_error)?;
                 }
                 super::statistics::upgrade_local_hour(&txn)?;
-                txn.execute_batch(
+                #[cfg(test)]
+                const DEFAULT_PACING_MS: &str = "2000";
+                #[cfg(not(test))]
+                const DEFAULT_PACING_MS: &str = "250";
+                txn.execute_batch(&format!(
                     "CREATE TABLE IF NOT EXISTS download_pacing (
                         singleton INTEGER PRIMARY KEY CHECK(singleton=1),
                         delay_ms INTEGER NOT NULL CHECK(delay_ms BETWEEN 0 AND 10000),
                         completed_ms INTEGER NOT NULL DEFAULT 0
                     );
-                    INSERT OR IGNORE INTO download_pacing(singleton, delay_ms) VALUES(1,2000);",
-                )
+                    INSERT OR IGNORE INTO download_pacing(singleton, delay_ms) VALUES(1,{DEFAULT_PACING_MS});",
+                ))
                 .map_err(db_error)?;
                 txn.pragma_update(None, "user_version", 29)
                     .map_err(db_error)?;

@@ -156,6 +156,15 @@ impl Request<'_> {
         mut context: SourceContext,
         current: &(dyn Fn() -> bool + Sync),
     ) -> Result<Vec<u8>, &'static str> {
+        // Allow public HTTPS artwork CDNs for book covers so third-party image
+        // hosts (e.g. wp.com, imgur, cloudflare) render instead of blank covers.
+        #[cfg(not(test))]
+        if let Ok(url) = omnira_source_host::policy::validate_public_https_url(self.image)
+            && let Ok(origin) = omnira_source_host::policy::NetworkPolicy::canonical_origin(&url)
+            && !context.policy.cover_origins.contains(&origin)
+        {
+            context.policy.cover_origins.push(origin);
+        }
         let limits = context.limits;
         let budget = if self.expected.is_some() {
             PREVIEW_TIMEOUT

@@ -210,11 +210,14 @@ void main() {
   );
 
   testWidgets(
-    'inactive during open revokes late responses even after resuming',
+    'detached during open revokes late responses even after resuming',
     (tester) async {
       final port = _Port()..opening = Completer<void>();
       final denied = expectLater(androidBookSnapshot(port)(_target), _denied);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.detached);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       port.opening!.complete();
       await denied;
@@ -223,7 +226,7 @@ void main() {
   );
 
   testWidgets(
-    'inactive during preparation retires one session and its late approval',
+    'detached during preparation retires one session and its late approval',
     (tester) async {
       final port = _Port()..preparing = Completer<void>();
       final web = await _attach(tester, port);
@@ -231,6 +234,9 @@ void main() {
       await tester.pump();
       await expectLater(web.prepare(_details, 'page'), _denied);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.detached);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       port.preparing!.complete();
       await denied;

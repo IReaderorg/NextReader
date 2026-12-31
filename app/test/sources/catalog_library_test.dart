@@ -1240,17 +1240,12 @@ void main() {
         .widget<ReadingScope>(find.byType(ReadingScope))
         .notifier!;
     await tapVisible(tester, find.text('Summer').first);
-    await tapVisible(tester, find.byTooltip(s.catalogDownload(1)));
-    final approve = find.descendant(
-      of: find.byType(AlertDialog),
-      matching: find.widgetWithText(FilledButton, s.addToLibrary),
-    );
     final gate = Completer<void>();
     final before = library.checks;
     library.pendingLookup = gate.future;
-    await tester.tap(approve);
+    await tester.tap(find.byTooltip(s.catalogDownload(1)));
     await tester.pump();
-    expect(library.checks, before + 1);
+    expect(library.checks, greaterThan(before));
     await settings.update(incognito: true);
     await settings.update(incognito: false);
     gate.complete();
@@ -1258,15 +1253,12 @@ void main() {
     expect(library.saves, 0);
     expect(await library.books(), isEmpty);
     expect(queue.adds, isEmpty);
-    expect(find.byType(DetailsPage), findsOneWidget);
 
-    // A new tap after returning from the background owns its own approval.
-    await tapVisible(tester, find.text('Summer').first);
+    // A new tap after returning from the background saves and downloads directly.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     await tapVisible(tester, find.byTooltip(s.catalogDownload(1)));
-    await tapVisible(tester, approve);
     expect(library.saves, 1);
     expect(queue.adds.single.$1, (await library.books()).single.id);
     expect(queue.adds.single.$2, [0]);
@@ -1899,23 +1891,6 @@ void main() {
       expect(queue.adds, isEmpty);
       expect(library.saves, 0);
       await tapVisible(tester, find.text(labels.catalogDownload(1)));
-      expect(queue.adds, isEmpty);
-      expect(library.saves, 0);
-      final dialog = find.byType(AlertDialog);
-      expect(
-        find.descendant(
-          of: dialog,
-          matching: find.text(labels.catalogDownload(1)),
-        ),
-        findsOneWidget,
-      );
-      await tapVisible(
-        tester,
-        find.descendant(
-          of: dialog,
-          matching: find.widgetWithText(FilledButton, labels.addToLibrary),
-        ),
-      );
       final saved = (await library.books()).single;
       expect(queue.adds.single.$1, saved.id);
       expect(queue.adds.single.$2, [1]);

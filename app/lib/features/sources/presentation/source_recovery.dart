@@ -20,6 +20,7 @@ class SourceRecovery extends StatelessWidget {
     this.registry,
     this.name,
     this.retry,
+    this.details,
     this.onPlaybackSettingsClosed,
   });
 
@@ -28,7 +29,32 @@ class SourceRecovery extends StatelessWidget {
   final SourceRegistry? registry;
   final String? name;
   final VoidCallback? retry;
+  final String? details;
   final VoidCallback? onPlaybackSettingsClosed;
+
+  static final _safeCode = RegExp(r'^[a-zA-Z0-9._:/ -]{2,64}$');
+
+  /// Build a privacy-safe diagnostic summary (never exposes URLs, paths,
+  /// query strings, tokens or raw guest prose).
+  static String safeDetails(Object? error, {Source? source}) {
+    final parts = <String>[];
+    final issue = SourceFailure.reason(error);
+    parts.add(issue.name);
+    if (error is SourceFailure) {
+      parts.add(error.operation.name);
+      final causeText = error.cause?.toString().trim();
+      if (causeText != null &&
+          causeText.isNotEmpty &&
+          !causeText.contains('://') &&
+          !causeText.contains('?') &&
+          !causeText.contains('=') &&
+          _safeCode.hasMatch(causeText)) {
+        parts.add(causeText);
+      }
+    }
+    if (source != null) parts.add(source.id);
+    return parts.join(' · ');
+  }
 
   // Only an empty host-managed playback schema can offer setup. Never
   // interpret a source's error message as a request to configure a server.
@@ -244,6 +270,7 @@ class SourceRecovery extends StatelessWidget {
               textAlign: TextAlign.center,
             )
           : action,
+      details: details,
     );
   }
 }

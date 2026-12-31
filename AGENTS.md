@@ -102,6 +102,12 @@ Use [the engineering roadmap](docs/engineering-roadmap.md) to plan related work.
 - Verify affected changes with both existing compiled guests, Test Source and FreeWebNovel, using deterministic offline fixtures. Exercise direct SDK builds separately. Check packaged bytes, manifest metadata, permissions and size. For compatibility changes also check upgrade, reopen and rollback with saved data. Never claim CLI parity for untested operations.
 - Default automated tests to offline. Require explicit opt-in for live traffic. Keep secrets, cookies, personal data and raw response bodies out of diagnostics and committed fixtures. Use synthetic data. Never automate challenge solving or impersonation.
 
+## Response handoff rule
+
+- Whenever completing a task or making changes, always end the response with:
+  1. **What to do next**: Concrete next steps (e.g., rebuild/test commands or immediate follow-up actions).
+  2. **Recommendations**: 1–3 concise, codebase-grounded improvements worth tackling next.
+
 ## App integration checks
 
 - Keep the CLI in `engine/source_cli` and the sandbox in `engine/source_host`. Reuse engine operations for catalog, publication, filter and chapter checks beyond the sandbox. Never ship development commands or fixture assets in the reader.
