@@ -22,21 +22,37 @@ import 'custom_backup.dart';
 part 'legacy_text_selection.dart';
 
 class BackupPage extends StatelessWidget {
-  const BackupPage({super.key, required this.library, required this.onChanged});
+  const BackupPage({
+    super.key,
+    required this.library,
+    required this.onChanged,
+    this.embedded = false,
+    this.header,
+  });
   final BackupRepository library;
   final VoidCallback onChanged;
+  final bool embedded;
+  final Widget? header;
 
   // Keep the result with the review. Otherwise a later route can inherit
   // the message and cover its first actions after a quick return.
   @override
-  Widget build(BuildContext context) =>
-      ScaffoldMessenger(child: _BackupView(library, onChanged));
+  Widget build(BuildContext context) => ScaffoldMessenger(
+    child: _BackupView(library, onChanged, embedded: embedded, header: header),
+  );
 }
 
 class _BackupView extends StatefulWidget {
-  const _BackupView(this.library, this.onChanged);
+  const _BackupView(
+    this.library,
+    this.onChanged, {
+    required this.embedded,
+    this.header,
+  });
   final BackupRepository library;
   final VoidCallback onChanged;
+  final bool embedded;
+  final Widget? header;
 
   @override
   State<_BackupView> createState() => _BackupPageState();
@@ -1115,8 +1131,11 @@ class _BackupPageState extends State<_BackupView> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(strings.backupAndRestore)),
+      appBar: widget.embedded
+          ? null
+          : AppBar(title: Text(strings.backupAndRestore)),
       body: SafeArea(
+        top: !widget.embedded,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
@@ -1174,6 +1193,10 @@ class _BackupPageState extends State<_BackupView> {
                       onTap: busy ? null : _restore,
                     ),
                     ...recoveryActions,
+                    if (widget.header case final extra?) ...[
+                      const SizedBox(height: Space.lg),
+                      extra,
+                    ],
                     const SizedBox(height: Space.lg),
                     SectionHeader(
                       strings.backupImportApps,

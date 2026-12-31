@@ -6,6 +6,9 @@ import 'package:omnira/features/downloads/domain/source_library.dart';
 import 'package:omnira/features/downloads/presentation/storage_cleanup_page.dart';
 import 'package:omnira/features/reader/domain/reader_options.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/wasm_backend.dart';
+import 'package:omnira/features/sources/presentation/advanced_network_page.dart';
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/preview.dart';
 import 'package:omnira/settings.dart';
@@ -13,6 +16,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'queue_probe.dart';
 import 'source_library_test.dart' show Store, TestCatalog;
+
+final class _NetworkStore extends Store implements SourceSessionControls {
+  @override
+  Future<String> hostUserAgent() async => 'OmniraTest/1.0';
+
+  @override
+  Future<void> clearSession(
+    Source source, {
+    required bool Function() approved,
+  }) async {}
+}
 
 void main() {
   testWidgets(
@@ -261,6 +275,41 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(ar.storageHubClearImageCache), findsOneWidget);
       expect(find.text(ar.storageHubResetReader), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'StorageCleanupPage embeds AdvancedNetworkPage as a tab when session controls exist',
+    (tester) async {
+      final settings = ReadingPreferences(null);
+      final library = PreviewLibrary(empty: true);
+      final service = SourceLibrary(
+        library,
+        SourceRegistry(_NetworkStore()),
+        TestCatalog(),
+        QueueProbe(),
+      );
+      addTearDown(settings.dispose);
+      addTearDown(service.dispose);
+
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: settings,
+          child: MaterialApp(home: StorageCleanupPage(service: service)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final s = tester.element(find.byType(StorageCleanupPage)).l10n;
+      expect(find.widgetWithText(Tab, s.appHomeStorage), findsOneWidget);
+      expect(find.widgetWithText(Tab, s.networkAdvanced), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(Tab, s.networkAdvanced));
+      await tester.pumpAndSettle();
+      expect(find.byType(AdvancedNetworkPage), findsOneWidget);
+      expect(find.text('OmniraTest/1.0'), findsOneWidget);
+      expect(find.text(s.networkClear), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

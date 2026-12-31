@@ -17,10 +17,14 @@ class AdvancedNetworkPage extends StatefulWidget {
     super.key,
     required this.registry,
     required this.backend,
+    this.embedded = false,
+    this.extra,
   });
 
   final SourceRegistry registry;
   final SourceSessionControls backend;
+  final bool embedded;
+  final Widget? extra;
 
   @override
   State<AdvancedNetworkPage> createState() => _AdvancedNetworkPageState();
@@ -149,242 +153,257 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final security = SecurityScope.maybeOf(context);
-    if (security?.sealed == true) return const Scaffold();
-    return Scaffold(
-      appBar: AppBar(title: Text(s.networkAdvanced)),
-      body: SafeArea(
-        child: FutureBuilder<void>(
-          future: _loaded,
-          builder: (context, load) {
-            if (load.hasError) {
-              return Center(
-                child: TextButton(
-                  onPressed: () =>
-                      setState(() => _loaded = widget.registry.reload()),
-                  child: Text(s.retry),
-                ),
-              );
-            }
-            if (load.connectionState != ConnectionState.done) {
-              return const Center(child: LoadingSpinner.page());
-            }
-            return StreamBuilder<void>(
-              stream: widget.registry.changes,
-              builder: (context, _) {
-                final sources = security?.session.adultLocked == true
-                    ? widget.registry.entries
-                          .where((e) => !e.source.adult)
-                          .toList()
-                    : widget.registry.entries;
-                final hasBookCache = _bookCache != null;
-                final hasCoverCache = _coverCache != null;
-                final hasUpdateCache = _updateCache != null;
-                var nextHeader = 1;
-                final bookCacheIndex = hasBookCache ? nextHeader++ : -1;
-                final coverCacheIndex = hasCoverCache ? nextHeader++ : -1;
-                final updateCacheIndex = hasUpdateCache ? nextHeader++ : -1;
-                final headerCount = nextHeader + 1;
-                return ListView.builder(
-                  itemCount: headerCount + (sources.isEmpty ? 1 : sources.length),
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return FutureBuilder<String>(
-                        future: _agent,
-                        builder: (context, result) {
-                          final agent = result.data;
-                          return ListTile(
-                            title: Text(s.networkAgent),
-                            subtitle: result.hasError
-                                ? Text(s.networkFailed)
-                                : agent == null
-                                ? null
-                                : Text(agent, textDirection: TextDirection.ltr),
-                            onTap:
-                                widget.backend is SourceUserAgentControls &&
-                                    !_busy
-                                ? _editGlobalAgent
-                                : null,
-                            trailing: result.hasError
-                                ? IconButton(
-                                    tooltip: s.retry,
-                                    onPressed: () => setState(
-                                      () => _agent = widget.backend
-                                          .hostUserAgent(),
-                                    ),
-                                    icon: const Icon(Icons.refresh),
-                                  )
-                                : agent == null
-                                ? const LoadingSpinner()
-                                : IconButton(
-                                    tooltip: s.copy,
-                                    onPressed: () => copyText(context, agent),
-                                    icon: const Icon(Icons.copy_outlined),
-                                  ),
-                          );
-                        },
-                      );
-                    }
-                    if (index == bookCacheIndex) {
-                      return FutureBuilder<BookCacheStats>(
-                        future: _bookCache,
-                        builder: (context, result) {
-                          final stats = result.data;
-                          return ListTile(
-                            title: Text(s.networkBookCache),
-                            subtitle: result.hasError
-                                ? Text(s.networkFailed)
-                                : stats == null
-                                ? null
-                                : Text(
-                                    stats.bookCount == 0
-                                        ? s.networkBookCacheEmpty
-                                        : s.networkBookCacheCount(
-                                            s.formatNumber(stats.bookCount),
-                                            _formatBytes(s, stats.totalBytes),
-                                          ),
-                                  ),
-                            trailing: result.hasError
-                                ? IconButton(
-                                    tooltip: s.retry,
-                                    onPressed: () => setState(
-                                      () => _bookCache = _readBookCache(),
-                                    ),
-                                    icon: const Icon(Icons.refresh),
-                                  )
-                                : stats == null
-                                ? const LoadingSpinner()
-                                : IconButton(
-                                    tooltip: s.clear,
-                                    onPressed:
-                                        _busy || stats.bookCount == 0
-                                        ? null
-                                        : _clearBookCache,
-                                    icon: const Icon(Icons.delete_outline),
-                                  ),
-                          );
-                        },
-                      );
-                    }
-                    if (index == coverCacheIndex) {
-                      return FutureBuilder<CoverCacheStats>(
-                        future: _coverCache,
-                        builder: (context, result) {
-                          final stats = result.data;
-                          return ListTile(
-                            title: Text(s.networkCoverCache),
-                            subtitle: result.hasError
-                                ? Text(s.networkFailed)
-                                : stats == null
-                                ? null
-                                : Text(
-                                    stats.fileCount == 0
-                                        ? s.networkCoverCacheEmpty
-                                        : s.networkCoverCacheCount(
-                                            s.formatNumber(stats.fileCount),
-                                            _formatBytes(s, stats.totalBytes),
-                                          ),
-                                  ),
-                            trailing: result.hasError
-                                ? IconButton(
-                                    tooltip: s.retry,
-                                    onPressed: () => setState(
-                                      () => _coverCache = _readCoverCache(),
-                                    ),
-                                    icon: const Icon(Icons.refresh),
-                                  )
-                                : stats == null
-                                ? const LoadingSpinner()
-                                : IconButton(
-                                    tooltip: s.clear,
-                                    onPressed:
-                                        _busy || stats.fileCount == 0
-                                        ? null
-                                        : _clearCoverCache,
-                                    icon: const Icon(Icons.delete_outline),
-                                  ),
-                          );
-                        },
-                      );
-                    }
-                    if (index == updateCacheIndex) {
-                      return FutureBuilder<UpdateCacheStats>(
-                        future: _updateCache,
-                        builder: (context, result) {
-                          final stats = result.data;
-                          return ListTile(
-                            title: Text(s.networkUpdateCache),
-                            subtitle: result.hasError
-                                ? Text(s.networkFailed)
-                                : stats == null
-                                ? null
-                                : Text(
-                                    stats.fileCount == 0
-                                        ? s.networkUpdateCacheEmpty
-                                        : s.networkUpdateCacheCount(
-                                            s.formatNumber(stats.fileCount),
-                                            _formatBytes(s, stats.totalBytes),
-                                          ),
-                                  ),
-                            trailing: result.hasError
-                                ? IconButton(
-                                    tooltip: s.retry,
-                                    onPressed: () => setState(
-                                      () => _updateCache = _readUpdateCache(),
-                                    ),
-                                    icon: const Icon(Icons.refresh),
-                                  )
-                                : stats == null
-                                ? const LoadingSpinner()
-                                : IconButton(
-                                    tooltip: s.clear,
-                                    onPressed: _busy || stats.fileCount == 0
-                                        ? null
-                                        : _clearUpdateCache,
-                                    icon: const Icon(Icons.delete_outline),
-                                  ),
-                          );
-                        },
-                      );
-                    }
-                    if (index == headerCount - 1) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SectionHeader(s.networkClear),
-                          ListTile(subtitle: Text(s.networkBrowser)),
-                          if (_busy) const LoadingBar(),
-                        ],
-                      );
-                    }
-                    if (sources.isEmpty) {
-                      return ListTile(title: Text(s.noSources));
-                    }
-                    final entry = sources[index - headerCount];
-                    final source = entry.source;
-                    final identified = source.sha256.length == 64;
-                    return ListTile(
-                      leading: SourceBadge(source.name),
-                      title: Text(
-                        source.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        identified
-                            ? sourceSubtitle(source)
-                            : s.sourceReportMissing,
-                      ),
-                      trailing: const Icon(Icons.delete_outline),
-                      enabled: identified && !_busy,
-                      onTap: () => _clear(entry),
-                    );
-                  },
+    if (security?.sealed == true) {
+      return widget.embedded ? const SizedBox.shrink() : const Scaffold();
+    }
+    final content = SafeArea(
+      top: !widget.embedded,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: FutureBuilder<void>(
+            future: _loaded,
+            builder: (context, load) {
+              if (load.hasError) {
+                return Center(
+                  child: TextButton(
+                    onPressed: () =>
+                        setState(() => _loaded = widget.registry.reload()),
+                    child: Text(s.retry),
+                  ),
                 );
-              },
-            );
-          },
+              }
+              if (load.connectionState != ConnectionState.done) {
+                return const Center(child: LoadingSpinner.page());
+              }
+              return StreamBuilder<void>(
+                stream: widget.registry.changes,
+                builder: (context, _) {
+                  final sources = security?.session.adultLocked == true
+                      ? widget.registry.entries
+                            .where((e) => !e.source.adult)
+                            .toList()
+                      : widget.registry.entries;
+                  final hasExtra = widget.extra != null;
+                  final hasBookCache = _bookCache != null;
+                  final hasCoverCache = _coverCache != null;
+                  final hasUpdateCache = _updateCache != null;
+                  var nextHeader = 1;
+                  final extraIndex = hasExtra ? nextHeader++ : -1;
+                  final bookCacheIndex = hasBookCache ? nextHeader++ : -1;
+                  final coverCacheIndex = hasCoverCache ? nextHeader++ : -1;
+                  final updateCacheIndex = hasUpdateCache ? nextHeader++ : -1;
+                  final headerCount = nextHeader + 1;
+                  return ListView.builder(
+                    itemCount:
+                        headerCount + (sources.isEmpty ? 1 : sources.length),
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return FutureBuilder<String>(
+                          future: _agent,
+                          builder: (context, result) {
+                            final agent = result.data;
+                            return ListTile(
+                              title: Text(s.networkAgent),
+                              subtitle: result.hasError
+                                  ? Text(s.networkFailed)
+                                  : agent == null
+                                  ? null
+                                  : Text(
+                                      agent,
+                                      textDirection: TextDirection.ltr,
+                                    ),
+                              onTap:
+                                  widget.backend is SourceUserAgentControls &&
+                                      !_busy
+                                  ? _editGlobalAgent
+                                  : null,
+                              trailing: result.hasError
+                                  ? IconButton(
+                                      tooltip: s.retry,
+                                      onPressed: () => setState(
+                                        () => _agent = widget.backend
+                                            .hostUserAgent(),
+                                      ),
+                                      icon: const Icon(Icons.refresh),
+                                    )
+                                  : agent == null
+                                  ? const LoadingSpinner()
+                                  : IconButton(
+                                      tooltip: s.copy,
+                                      onPressed: () => copyText(context, agent),
+                                      icon: const Icon(Icons.copy_outlined),
+                                    ),
+                            );
+                          },
+                        );
+                      }
+                      if (index == extraIndex) return widget.extra!;
+                      if (index == bookCacheIndex) {
+                        return FutureBuilder<BookCacheStats>(
+                          future: _bookCache,
+                          builder: (context, result) {
+                            final stats = result.data;
+                            return ListTile(
+                              title: Text(s.networkBookCache),
+                              subtitle: result.hasError
+                                  ? Text(s.networkFailed)
+                                  : stats == null
+                                  ? null
+                                  : Text(
+                                      stats.bookCount == 0
+                                          ? s.networkBookCacheEmpty
+                                          : s.networkBookCacheCount(
+                                              s.formatNumber(stats.bookCount),
+                                              _formatBytes(s, stats.totalBytes),
+                                            ),
+                                    ),
+                              trailing: result.hasError
+                                  ? IconButton(
+                                      tooltip: s.retry,
+                                      onPressed: () => setState(
+                                        () => _bookCache = _readBookCache(),
+                                      ),
+                                      icon: const Icon(Icons.refresh),
+                                    )
+                                  : stats == null
+                                  ? const LoadingSpinner()
+                                  : IconButton(
+                                      tooltip: s.clear,
+                                      onPressed: _busy || stats.bookCount == 0
+                                          ? null
+                                          : _clearBookCache,
+                                      icon: const Icon(Icons.delete_outline),
+                                    ),
+                            );
+                          },
+                        );
+                      }
+                      if (index == coverCacheIndex) {
+                        return FutureBuilder<CoverCacheStats>(
+                          future: _coverCache,
+                          builder: (context, result) {
+                            final stats = result.data;
+                            return ListTile(
+                              title: Text(s.networkCoverCache),
+                              subtitle: result.hasError
+                                  ? Text(s.networkFailed)
+                                  : stats == null
+                                  ? null
+                                  : Text(
+                                      stats.fileCount == 0
+                                          ? s.networkCoverCacheEmpty
+                                          : s.networkCoverCacheCount(
+                                              s.formatNumber(stats.fileCount),
+                                              _formatBytes(s, stats.totalBytes),
+                                            ),
+                                    ),
+                              trailing: result.hasError
+                                  ? IconButton(
+                                      tooltip: s.retry,
+                                      onPressed: () => setState(
+                                        () => _coverCache = _readCoverCache(),
+                                      ),
+                                      icon: const Icon(Icons.refresh),
+                                    )
+                                  : stats == null
+                                  ? const LoadingSpinner()
+                                  : IconButton(
+                                      tooltip: s.clear,
+                                      onPressed: _busy || stats.fileCount == 0
+                                          ? null
+                                          : _clearCoverCache,
+                                      icon: const Icon(Icons.delete_outline),
+                                    ),
+                            );
+                          },
+                        );
+                      }
+                      if (index == updateCacheIndex) {
+                        return FutureBuilder<UpdateCacheStats>(
+                          future: _updateCache,
+                          builder: (context, result) {
+                            final stats = result.data;
+                            return ListTile(
+                              title: Text(s.networkUpdateCache),
+                              subtitle: result.hasError
+                                  ? Text(s.networkFailed)
+                                  : stats == null
+                                  ? null
+                                  : Text(
+                                      stats.fileCount == 0
+                                          ? s.networkUpdateCacheEmpty
+                                          : s.networkUpdateCacheCount(
+                                              s.formatNumber(stats.fileCount),
+                                              _formatBytes(s, stats.totalBytes),
+                                            ),
+                                    ),
+                              trailing: result.hasError
+                                  ? IconButton(
+                                      tooltip: s.retry,
+                                      onPressed: () => setState(
+                                        () => _updateCache = _readUpdateCache(),
+                                      ),
+                                      icon: const Icon(Icons.refresh),
+                                    )
+                                  : stats == null
+                                  ? const LoadingSpinner()
+                                  : IconButton(
+                                      tooltip: s.clear,
+                                      onPressed: _busy || stats.fileCount == 0
+                                          ? null
+                                          : _clearUpdateCache,
+                                      icon: const Icon(Icons.delete_outline),
+                                    ),
+                            );
+                          },
+                        );
+                      }
+                      if (index == headerCount - 1) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SectionHeader(s.networkClear),
+                            ListTile(subtitle: Text(s.networkBrowser)),
+                            if (_busy) const LoadingBar(),
+                          ],
+                        );
+                      }
+                      if (sources.isEmpty) {
+                        return ListTile(title: Text(s.noSources));
+                      }
+                      final entry = sources[index - headerCount];
+                      final source = entry.source;
+                      final identified = source.sha256.length == 64;
+                      return ListTile(
+                        leading: SourceBadge(source.name),
+                        title: Text(
+                          source.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          identified
+                              ? sourceSubtitle(source)
+                              : s.sourceReportMissing,
+                        ),
+                        trailing: const Icon(Icons.delete_outline),
+                        enabled: identified && !_busy,
+                        onTap: () => _clear(entry),
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          ),
         ),
       ),
+    );
+    if (widget.embedded) return content;
+    return Scaffold(
+      appBar: AppBar(title: Text(s.networkAdvanced)),
+      body: content,
     );
   }
 }

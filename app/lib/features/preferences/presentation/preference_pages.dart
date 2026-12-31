@@ -13,6 +13,8 @@ import '../../library/domain/shelf/shelf_view.dart';
 import '../../downloads/download_services.dart';
 import '../../downloads/presentation/download_delay.dart';
 import '../../more/presentation/info_pages.dart' show AppUpdateSettings;
+import '../../platform/presentation/platform_controls.dart'
+    show BookWindowPreference, DownloadPolicySection;
 import '../../plugins/plugin_scope.dart';
 import '../../translation/translation.dart' show showTranslationSettings;
 import '../../sources/presentation/source_visibility_tile.dart';
@@ -393,13 +395,26 @@ Future<void> showGeneralPreferences(
   BuildContext context,
   ReadingPreferences settings,
   LibraryRepository library,
-  VoidCallback onChanged,
-) => openPreferencePage(
+  VoidCallback onChanged, {
+  VoidCallback? onDownloads,
+}) => openPreferencePage(
   context,
   settings,
   title: (s) => s.general,
-  observe: () =>
-      (settings.languageTag, settings.showHistoryTab, settings.confirmExit),
+  observe: () => (
+    settings.languageTag,
+    settings.showHistoryTab,
+    settings.confirmExit,
+    settings.maxPerformanceMode,
+    settings.effectiveThumbnailQuality,
+    settings.hapticsDisabled,
+    settings.staticLoading,
+    settings.reduceMotion,
+    settings.showMira,
+    settings.leaderboardRefresh,
+    settings.donationLeaderboardRefresh,
+    settings.savingLeaderboardRefresh,
+  ),
   content: (context) {
     final s = context.l10n;
     final pacing = context
@@ -407,6 +422,7 @@ Future<void> showGeneralPreferences(
         ?.downloads
         .queue
         .pacing;
+    final windowPreference = BookWindowPreference.maybeBuild(context);
     return [
       _heading(context, s.generalLanguages, Icons.language_rounded),
       ListTile(
@@ -445,21 +461,24 @@ Future<void> showGeneralPreferences(
             icon: Icons.library_books_outlined,
             title: s.library,
             subtitle: s.communityPair(s.layout, s.categories),
-            onTap: () =>
-                showLibraryPreferences(context, settings, library, onChanged),
+            onTap: () => showLibraryPreferences(
+              context,
+              settings,
+              library,
+              onChanged,
+              onDownloads: onDownloads,
+            ),
           ),
-          ActionTile(
-            icon: Icons.speed_rounded,
-            title: s.optionsPerformance,
-            subtitle: s.optionsPerformanceHint,
-            onTap: () => showPerformancePreferences(context, settings),
-          ),
-          ActionTile(
-            icon: Icons.leaderboard_outlined,
-            title: s.leaderboard,
-            subtitle: s.leaderboardRefreshHint,
-            onTap: () => showLeaderboardPreferences(context, settings),
-          ),
+          ?windowPreference,
+        ],
+      ),
+      _heading(context, s.optionsPerformance, Icons.speed_rounded),
+      SettingsGroup(children: _performanceRows(context, settings)),
+      _heading(context, s.leaderboard, Icons.leaderboard_outlined),
+      SettingsGroup(
+        children: [
+          LeaderboardRefreshTile(settings: settings, donations: false),
+          LeaderboardRefreshTile(settings: settings, donations: true),
         ],
       ),
       if (pacing != null) ...[
@@ -473,24 +492,6 @@ Future<void> showGeneralPreferences(
       ],
     ];
   },
-);
-
-Future<void> showPerformancePreferences(
-  BuildContext context,
-  ReadingPreferences settings,
-) => openPreferencePage(
-  context,
-  settings,
-  title: (s) => s.optionsPerformance,
-  observe: () => (
-    settings.maxPerformanceMode,
-    settings.effectiveThumbnailQuality,
-    settings.hapticsDisabled,
-    settings.staticLoading,
-    settings.reduceMotion,
-    settings.showMira,
-  ),
-  content: (context) => _performanceRows(context, settings),
 );
 
 List<Widget> _performanceRows(
@@ -630,34 +631,13 @@ Future<void> showReaderPreferences(
   },
 );
 
-Future<void> showLeaderboardPreferences(
-  BuildContext context,
-  ReadingPreferences settings,
-) => openPreferencePage(
-  context,
-  settings,
-  title: (s) => s.leaderboard,
-  observe: () => (
-    settings.leaderboardRefresh,
-    settings.donationLeaderboardRefresh,
-    settings.savingLeaderboardRefresh,
-  ),
-  content: (context) => [
-    SettingsGroup(
-      children: [
-        LeaderboardRefreshTile(settings: settings, donations: false),
-        LeaderboardRefreshTile(settings: settings, donations: true),
-      ],
-    ),
-  ],
-);
-
 Future<void> showLibraryPreferences(
   BuildContext context,
   ReadingPreferences settings,
   LibraryRepository library,
-  VoidCallback onChanged,
-) => openPreferencePage(
+  VoidCallback onChanged, {
+  VoidCallback? onDownloads,
+}) => openPreferencePage(
   context,
   settings,
   title: (s) => s.library,
@@ -671,6 +651,7 @@ Future<void> showLibraryPreferences(
     settings.onlyUpdateOnFinding,
     settings.showLastUpdateTime,
     settings.downloadNewChapters,
+    settings.similarTitles,
   ),
   content: (context) {
     final strings = context.l10n;
@@ -755,6 +736,8 @@ Future<void> showLibraryPreferences(
         const LibraryScheduleControls(),
       ],
       const SizedBox(height: Space.lg),
+      DownloadPolicySection(onDownloads: onDownloads),
+      const SizedBox(height: Space.lg),
       SettingsGroup(
         children: [
           const DefaultCategoryTile(),
@@ -770,27 +753,13 @@ Future<void> showLibraryPreferences(
             },
           ),
           ..._libraryDefaults(context, settings, library, onChanged),
-          ActionTile(
-            icon: Icons.manage_search_rounded,
-            title: strings.similarSettings,
-            subtitle: strings.similarLocalHint,
-            onTap: () => showSimilarPreferences(context, settings),
-          ),
         ],
       ),
+      const SizedBox(height: Space.lg),
+      SectionHeader(strings.similarSettings, icon: Icons.manage_search_rounded),
+      _SimilarControls(settings),
     ];
   },
-);
-
-Future<void> showSimilarPreferences(
-  BuildContext context,
-  ReadingPreferences settings,
-) => openPreferencePage(
-  context,
-  settings,
-  title: (s) => s.similarSettings,
-  observe: () => (settings.similarTitles,),
-  content: (context) => [_SimilarControls(settings)],
 );
 
 class _SimilarControls extends StatefulWidget {

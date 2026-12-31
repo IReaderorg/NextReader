@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omnira/app.dart';
 import 'package:omnira/design/theme.dart';
 import 'package:omnira/features/downloads/presentation/downloads_page.dart';
-import 'package:omnira/features/platform/presentation/platform_settings_page.dart';
 import 'package:omnira/app_services.dart';
 import 'package:omnira/features/library/presentation/backup_page.dart';
+import 'package:omnira/features/more/presentation/diagnostics_page.dart';
+import 'package:omnira/features/platform/presentation/platform_controls.dart';
+import 'package:omnira/features/storage/presentation/sync_backup_page.dart';
 import 'package:omnira/features/translation/presentation/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:omnira/features/preferences/presentation/library_display.dart';
@@ -138,17 +140,20 @@ void main() {
       await tester.tap(find.text('More').last);
       await tester.pumpAndSettle();
       await select(tester, 'Settings');
-      await select(tester, 'Notifications & Platform');
+      await select(tester, 'Library');
 
+      await tester.scrollUntilVisible(
+        find.text('Downloads can use mobile data'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Downloads can use mobile data'), findsOneWidget);
       expect(find.text('Background downloads on Wi-Fi only'), findsNothing);
-      expect(find.byType(SwitchListTile), findsNothing);
-      expect(find.byType(ChoiceChip), findsNothing);
       await select(tester, 'Downloads');
       expect(find.byType(DownloadsPage), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byType(PlatformSettingsPage), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Library'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -193,12 +198,14 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await select(tester, 'Backup and restore');
+    expect(find.byType(SyncAndBackupPage), findsOneWidget);
     expect(find.byType(BackupPage), findsOneWidget);
   });
 
   testWidgets(
     'Library changes apply directly, independent of filter and sort',
     (tester) async {
+      useManualDownloads(tester);
       final settings = await openSettings(tester);
       await select(tester, 'Library');
       expect(find.byType(LibraryDisplayControls), findsOneWidget);
@@ -237,6 +244,55 @@ void main() {
       expect(settings.trackReading, isFalse);
       expect(settings.incognito, isTrue);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'merged General, Library, and Diagnostics screens host their folded sections inline',
+    (tester) async {
+      useManualDownloads(tester);
+      final settings = await openSettings(tester);
+
+      await select(tester, 'General');
+      await tester.scrollUntilVisible(
+        find.text('Max performance mode'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Max performance mode'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Leaderboard'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Leaderboard'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await select(tester, 'Library');
+      await tester.scrollUntilVisible(
+        find.text('Similar titles (experimental)'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Similar titles (experimental)'), findsOneWidget);
+      expect(find.text('Show similar titles'), findsOneWidget);
+      expect(settings.similarTitles.enabled, isFalse);
+      await select(tester, 'Show similar titles');
+      expect(settings.similarTitles.enabled, isTrue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DiagnosticsPage(library: PreviewLibrary(empty: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byType(DeepLinkTesterSection),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byType(DeepLinkTesterSection), findsOneWidget);
     },
   );
 }

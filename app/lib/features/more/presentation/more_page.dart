@@ -22,8 +22,8 @@ import '../../preferences/presentation/reader_controls.dart'
 import '../../statistics/reading_activity.dart';
 import '../../statistics/presentation/reading_hub.dart';
 import '../../library/domain/library.dart';
-import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/collections_sheet.dart';
+import '../../storage/presentation/sync_backup_page.dart';
 import 'diagnostics_page.dart';
 export 'diagnostics_page.dart' show DiagnosticsPage;
 import 'info_pages.dart';
@@ -194,14 +194,11 @@ class MorePage extends StatelessWidget {
                         icon: Icons.settings_backup_restore_rounded,
                         title: strings.backupAndRestore,
                         subtitle: strings.saveLibrary,
-                        onTap: () => Navigator.push<void>(
+                        onTap: () => showSyncAndBackupConfig(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => BackupPage(
-                              library: library,
-                              onChanged: onChanged,
-                            ),
-                          ),
+                          library: library,
+                          onChanged: onChanged,
+                          initialTab: SyncBackupTab.backup,
                         ),
                       ),
                     ],
@@ -315,8 +312,10 @@ class MorePage extends StatelessWidget {
                                       foregroundColor:
                                           colors.onPrimaryContainer,
                                     ),
-                                    onPressed: () =>
-                                        openDetectedAppUpdate(context, settings),
+                                    onPressed: () => openDetectedAppUpdate(
+                                      context,
+                                      settings,
+                                    ),
                                     icon: const Icon(
                                       Icons.system_update_rounded,
                                       size: 16,

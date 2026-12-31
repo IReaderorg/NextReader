@@ -94,6 +94,7 @@ void main() {
         ),
         home: SyncAndBackupPage(
           library: PreviewLibrary(),
+          initialTab: SyncBackupTab.backup,
           store: SyncConfigFixture(
             state: const SyncConfig(
               autoBackupEnabled: true,
@@ -280,6 +281,11 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(340, 760));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final s = await mount(tester, language: 'ar', scale: 1.25);
+      await tester.scrollUntilVisible(
+        find.byKey(schedule),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await _press(tester, find.byKey(schedule));
       final notice = find.text(s.cloudScheduleConsent);
       expect(Directionality.of(tester.element(notice)), TextDirection.rtl);

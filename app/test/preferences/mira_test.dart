@@ -122,16 +122,16 @@ void main() {
       expect(s.optionsShowMira, 'Mostrar a Mira');
       expect(
         find.descendant(
-          of: find.byKey(ValueKey(s.optionsPerformance)),
+          of: find.byKey(ValueKey(s.general)),
           matching: find.text(s.optionsShowMira),
         ),
         findsOneWidget,
       );
-      final performance = find.text(s.optionsPerformance);
-      await tester.ensureVisible(performance);
-      await tester.tap(performance);
+      final general = find.text(s.general);
+      await tester.ensureVisible(general);
+      await tester.tap(general);
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, s.optionsPerformance), findsOneWidget);
+      expect(find.widgetWithText(AppBar, s.general), findsOneWidget);
       final mira = find.widgetWithText(SwitchListTile, s.optionsShowMira);
       await tester.scrollUntilVisible(
         mira,

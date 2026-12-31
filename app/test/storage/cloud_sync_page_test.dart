@@ -268,10 +268,11 @@ void main() {
   ) async {
     final cloud = CloudFixture();
     await _show(tester, cloud);
-    await _press(tester, find.text('Create or restore backup now'));
+    await tester.tap(find.text('Backup and restore'));
+    await tester.pumpAndSettle();
     await _press(tester, find.text('Restore Backup'));
     await _press(tester, find.text('Restore'));
-    await tester.pageBack();
+    await tester.tap(find.text('Sync & Cloud Backup'));
     await tester.pumpAndSettle();
     expect(
       tester
@@ -567,7 +568,11 @@ void main() {
         ..failure = const CloudException(CloudIssue.storage);
       await _show(tester, cloud, language: 'es');
       expect(find.text('Sincronización y copia en la nube'), findsOneWidget);
+      await tester.tap(find.text('Sincronización WiFi'));
+      await tester.pumpAndSettle();
       await _press(tester, find.text('Activar el acceso por WiFi local'));
+      await tester.tap(find.text('Sincronización y copia en la nube'));
+      await tester.pumpAndSettle();
       final retry = find.byKey(const ValueKey('cloud-retry'));
       cloud.failure = null;
       await _press(tester, retry);
