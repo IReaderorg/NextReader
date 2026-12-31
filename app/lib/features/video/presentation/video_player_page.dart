@@ -19,6 +19,7 @@ import '../domain/offline_media.dart'
     show CaptionDownloads, OfflineEpisode, OfflineMediaError;
 import '../domain/playback_history.dart';
 import '../domain/subtitles.dart';
+import '../domain/video_quality_profile.dart';
 import '../video_services.dart';
 import 'mx_player_overlay.dart';
 import 'offline_media_page.dart';
@@ -187,6 +188,7 @@ class VideoPlayerPage extends StatefulWidget {
       episodeLinks = null,
       episodeOptions = null,
       autoResolve = null,
+      onPreloadNextEpisode = null,
       offlineAudioOnly = false,
       offlineSubtitle = null,
       offlineTracks = null,
@@ -214,6 +216,7 @@ class VideoPlayerPage extends StatefulWidget {
        episodeLinks = null,
        episodeOptions = null,
        autoResolve = null,
+       onPreloadNextEpisode = null,
        edition = null,
        editions = const [],
        approvedBackups = const [],
@@ -240,6 +243,7 @@ class VideoPlayerPage extends StatefulWidget {
   }) : _requestedTrack = initialTrack,
        _requestedLabels = initialTrackLabels,
        autoResolve = null,
+       onPreloadNextEpisode = null,
        offlineAudioOnly = false,
        offlineSubtitle = null,
        offlineTracks = null,
@@ -253,6 +257,7 @@ class VideoPlayerPage extends StatefulWidget {
     this.episodeOptions,
     this.editions = const [],
     required VideoAutoResolver this.autoResolve,
+    this.onPreloadNextEpisode,
     required this.switchEdition,
     required this.previewEdition,
     this.expandServer,
@@ -297,6 +302,7 @@ class VideoPlayerPage extends StatefulWidget {
   final VideoEpisodeLinks? episodeLinks;
   final VideoEpisodeOptions? episodeOptions;
   final VideoAutoResolver? autoResolve;
+  final Future<void> Function(PlaybackEpisode)? onPreloadNextEpisode;
   final bool offlineAudioOnly;
   final String? offlineSubtitle;
   final List<String>? offlineTracks;
@@ -374,8 +380,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   int _autoTotalProviders = 0;
   bool _autoResolving = false;
   bool _autoStarting = false;
+  bool _preloadedNext = false;
   int _autoGeneration = 0;
   int? _preferredSubtitleTrack;
+  VideoQualityCap _qualityCap = VideoQualityCap.auto;
   final Set<String> _autoTriedIds = <String>{};
   final ValueNotifier<int> _autoUpdates = ValueNotifier<int>(0);
 
@@ -438,8 +446,48 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       unawaited(_release());
     });
     if (widget.autoResolve != null) {
+      unawaited(_loadQualityCap());
       _startAutoResolve();
     }
+    if (widget.onPreloadNextEpisode != null) {
+      _controls.hudState.addListener(_checkPreloadNext);
+    }
+  }
+
+  void _checkPreloadNext() {
+    if (_preloadedNext || _leaving || _retired) return;
+    final next = _episodeLinks?.next;
+    final preload = widget.onPreloadNextEpisode;
+    if (next == null || preload == null) return;
+    final hud = _controls.hudState.value;
+    if (hud.durationMs > 60000 && hud.positionMs >= hud.durationMs * 0.85) {
+      _preloadedNext = true;
+      unawaited(preload(next));
+    }
+  }
+
+  Future<void> _loadQualityCap() async {
+    final cap = await videoQualityStore.load();
+    if (!mounted || cap == _qualityCap) return;
+    setState(() {
+      _qualityCap = cap;
+      if (_autoStreams.isNotEmpty) {
+        _autoStreams = rankVideoStreams(_autoStreams, cap: _qualityCap);
+      }
+    });
+    _autoUpdates.value++;
+  }
+
+  Future<void> _setQualityCap(VideoQualityCap cap) async {
+    if (_qualityCap == cap) return;
+    setState(() {
+      _qualityCap = cap;
+      if (_autoStreams.isNotEmpty) {
+        _autoStreams = rankVideoStreams(_autoStreams, cap: _qualityCap);
+      }
+    });
+    _autoUpdates.value++;
+    await videoQualityStore.save(cap);
   }
 
   void _startAutoResolve() {
@@ -459,7 +507,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       (snapshot) {
         if (!mounted || gen != _autoGeneration || _leaving || _retired) return;
         setState(() {
-          _autoStreams = snapshot.streams;
+          _autoStreams = rankVideoStreams(snapshot.streams, cap: _qualityCap);
           _autoResolvedProviders = snapshot.resolvedProviders;
           _autoTotalProviders = snapshot.totalProviders;
           _autoResolving = !snapshot.done;
@@ -520,6 +568,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
             unawaited(lease.close().catchError((Object _) {}));
             return;
           }
+          VideoHostHealth.recordSuccess(candidate.host);
           final previous = _lease;
           setState(() {
             _lease = lease;
@@ -537,7 +586,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
           _autoUpdates.value++;
           return;
         } catch (_) {
-          // Dead or incompatible stream: silently advance to the next stream.
+          // Dead or incompatible stream: penalize host & advance to next.
+          VideoHostHealth.recordFailure(candidate.host);
         }
       }
     } finally {
@@ -594,7 +644,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       currentEdition?.subtitles ?? const <String>[],
     );
     final result = await showModalBottomSheet<
-      ({PlaybackEdition? edition, int? subtitleTrack, bool openFullSubtitles})
+      ({
+        PlaybackEdition? edition,
+        int? subtitleTrack,
+        OnlineSubtitleHit? onlineSubtitle,
+        bool openFullSubtitles,
+        bool saveOffline,
+      })
     >(
       context: context,
       isScrollControlled: true,
@@ -611,9 +667,24 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         activeEdition: () => _edition,
         subtitleTracks: tracks,
         initialSubtitleTrack: _preferredSubtitleTrack,
+        qualityCap: () => _qualityCap,
+        onQualityCapChanged: _setQualityCap,
+        searchQuery: widget.episode?.workTitle ?? widget.title ?? '',
+        season: widget.episode?.season,
+        episodeNumber: widget.episode?.episode,
+        canSaveOffline:
+            _lease != null &&
+            currentEdition != null &&
+            !currentEdition.live &&
+            !currentEdition.adaptive &&
+            currentEdition.downloadAllowed,
       ),
     );
     if (!mounted || result == null || _leaving || _retired) return;
+    if (result.saveOffline) {
+      unawaited(_downloads(save: true));
+      return;
+    }
     if (result.openFullSubtitles) {
       if (_selected) unawaited(_subtitles());
       return;
@@ -622,6 +693,21 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       await _activateAutoStream(result.edition!);
     }
     if (!mounted || _leaving || _retired) return;
+    if (result.onlineSubtitle case final hit?) {
+      try {
+        final cues = await onlineSubtitles.download(hit);
+        if (!mounted || _leaving || _retired) return;
+        if (cues.isEmpty) {
+          notify(context, context.l10n.videoCaptionError);
+        } else {
+          await _controls.append(cues, first: true, last: true);
+          if (mounted) setState(() => _showingCaptions = true);
+        }
+      } catch (_) {
+        if (mounted) notify(context, context.l10n.videoCaptionError);
+      }
+      return;
+    }
     if (result.subtitleTrack != _preferredSubtitleTrack) {
       _preferredSubtitleTrack = result.subtitleTrack;
       final lease = _lease;
@@ -2094,6 +2180,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       }
     }
     if (_backups.isEmpty || expired() && edition.lookup != null) {
+      VideoHostHealth.recordFailure(edition.host);
       if (widget.autoResolve != null && !expired()) {
         final next = _nextUntestedAutoStream();
         if (next != null) {
@@ -2632,6 +2719,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
 
   @override
   void dispose() {
+    if (widget.onPreloadNextEpisode != null) {
+      _controls.hudState.removeListener(_checkPreloadNext);
+    }
     unawaited(_autoSub?.cancel());
     _autoUpdates.dispose();
     unawaited(_redirectChanges?.cancel());
@@ -3001,6 +3091,12 @@ class _CloudStreamSourcesSheet extends StatefulWidget {
     required this.activeEdition,
     required this.subtitleTracks,
     required this.initialSubtitleTrack,
+    required this.qualityCap,
+    required this.onQualityCapChanged,
+    required this.searchQuery,
+    this.season,
+    this.episodeNumber,
+    this.canSaveOffline = false,
   });
 
   final ValueNotifier<int> updates;
@@ -3011,6 +3107,12 @@ class _CloudStreamSourcesSheet extends StatefulWidget {
   final PlaybackEdition? Function() activeEdition;
   final List<String> subtitleTracks;
   final int? initialSubtitleTrack;
+  final VideoQualityCap Function() qualityCap;
+  final Future<void> Function(VideoQualityCap) onQualityCapChanged;
+  final String searchQuery;
+  final int? season;
+  final int? episodeNumber;
+  final bool canSaveOffline;
 
   @override
   State<_CloudStreamSourcesSheet> createState() =>
@@ -3020,7 +3122,28 @@ class _CloudStreamSourcesSheet extends StatefulWidget {
 class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
   PlaybackEdition? _pickedEdition;
   late int? _pickedSubtitle = widget.initialSubtitleTrack;
+  OnlineSubtitleHit? _pickedOnlineSubtitle;
+  List<OnlineSubtitleHit>? _onlineHits;
+  bool _searchingOnline = false;
+  VideoQualityFilter _qualityFilter = VideoQualityFilter.all;
   bool _showSubtitlesTab = false;
+
+  Future<void> _searchOnlineSubtitles() async {
+    if (_searchingOnline || widget.searchQuery.trim().isEmpty) return;
+    setState(() => _searchingOnline = true);
+    try {
+      final hits = await onlineSubtitles.search(
+        query: widget.searchQuery,
+        season: widget.season,
+        episode: widget.episodeNumber,
+      );
+      if (mounted) setState(() => _onlineHits = hits);
+    } catch (_) {
+      if (mounted) setState(() => _onlineHits = const []);
+    } finally {
+      if (mounted) setState(() => _searchingOnline = false);
+    }
+  }
 
   @override
   void initState() {
@@ -3034,13 +3157,38 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
     return ValueListenableBuilder<int>(
       valueListenable: widget.updates,
       builder: (context, _, _) {
-        final sources = widget.sources();
+        final allSources = widget.sources();
+        final sources = _qualityFilter == VideoQualityFilter.all
+            ? allSources
+            : allSources
+                  .where((item) => matchesQualityFilter(item, _qualityFilter))
+                  .toList(growable: false);
+        final availableBuckets = <VideoQualityFilter>[
+          VideoQualityFilter.all,
+          for (final bucket in const [
+            VideoQualityFilter.uhd4k,
+            VideoQualityFilter.fhd1080,
+            VideoQualityFilter.hd720,
+            VideoQualityFilter.sd,
+          ])
+            if (allSources.any((item) => matchesQualityFilter(item, bucket)))
+              bucket,
+        ];
+        final currentCap = widget.qualityCap();
         final resolving = widget.resolving();
         final resolved = widget.resolvedCount();
         final total = widget.totalCount();
         final active = _pickedEdition ?? widget.activeEdition();
         final size = MediaQuery.sizeOf(context);
         final landscape = size.width >= 600;
+
+        String bucketLabel(VideoQualityFilter bucket) => switch (bucket) {
+          VideoQualityFilter.all => s.all,
+          VideoQualityFilter.uhd4k => '4K',
+          VideoQualityFilter.fhd1080 => '1080p',
+          VideoQualityFilter.hd720 => '720p',
+          VideoQualityFilter.sd => 'SD',
+        };
 
         Widget sourcesPane() => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3062,7 +3210,44 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
                     style: const TextStyle(color: Colors.white70, fontSize: 13),
                   ),
                 const Spacer(),
-                if (resolving)
+                PopupMenuButton<VideoQualityCap>(
+                  tooltip: currentCap.shortLabel,
+                  initialValue: currentCap,
+                  onSelected: (cap) => unawaited(widget.onQualityCapChanged(cap)),
+                  itemBuilder: (_) => [
+                    for (final cap in VideoQualityCap.values)
+                      PopupMenuItem(
+                        value: cap,
+                        child: Text(cap.shortLabel),
+                      ),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Space.xs,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          currentCap.shortLabel,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Icon(
+                          Icons.arrow_drop_down_rounded,
+                          color: Colors.white70,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (resolving) ...[
+                  const SizedBox(width: Space.xs),
                   const SizedBox(
                     width: 16,
                     height: 16,
@@ -3071,8 +3256,32 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
                       color: Colors.white70,
                     ),
                   ),
+                ],
               ],
             ),
+            if (availableBuckets.length > 2) ...[
+              const SizedBox(height: Space.xs),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final bucket in availableBuckets)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          end: Space.xs,
+                        ),
+                        child: ChoiceChip(
+                          label: Text(bucketLabel(bucket)),
+                          selected: _qualityFilter == bucket,
+                          onSelected: (_) =>
+                              setState(() => _qualityFilter = bucket),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: Space.sm),
             Expanded(
               child: sources.isEmpty
@@ -3161,16 +3370,22 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
           children: [
             Row(
               children: [
-                Text(
-                  s.videoCaptions,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+                Flexible(
+                  flex: 2,
+                  child: Text(
+                    s.videoCaptions,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                const SizedBox(width: Space.sm),
+                const SizedBox(width: Space.xs),
                 Expanded(
+                  flex: 2,
                   child: Text(
                     _pickedSubtitle == null
                         ? s.videoAutomatic
@@ -3184,8 +3399,39 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                if (widget.searchQuery.trim().isNotEmpty)
+                  IconButton(
+                    tooltip: s.search,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    icon: _searchingOnline
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white70,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.travel_explore_rounded,
+                            color: Colors.white70,
+                            size: 20,
+                          ),
+                    onPressed: _searchingOnline ? null : _searchOnlineSubtitles,
+                  ),
                 IconButton(
                   tooltip: s.settings,
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
                   icon: const Icon(
                     Icons.settings_outlined,
                     color: Colors.white70,
@@ -3194,7 +3440,9 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
                   onPressed: () => Navigator.of(context).pop((
                     edition: null,
                     subtitleTrack: null,
+                    onlineSubtitle: null,
                     openFullSubtitles: true,
+                    saveOffline: false,
                   )),
                 ),
               ],
@@ -3207,6 +3455,66 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
                   _subtitleRow(s.off, -1),
                   for (final (i, label) in widget.subtitleTracks.indexed)
                     _subtitleRow(label, i),
+                  if (_onlineHits case final hits?) ...[
+                    const Divider(color: Colors.white24),
+                    if (hits.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(Space.sm),
+                        child: Text(
+                          s.noResultsFound,
+                          style: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 13,
+                          ),
+                        ),
+                      )
+                    else
+                      for (final hit in hits)
+                        InkWell(
+                          onTap: () => setState(() {
+                            _pickedOnlineSubtitle = hit;
+                            _pickedSubtitle = null;
+                          }),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: Space.sm,
+                              horizontal: Space.xs,
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 28,
+                                  child: _pickedOnlineSubtitle?.id == hit.id
+                                      ? const Icon(
+                                          Icons.check_rounded,
+                                          color: Colors.white,
+                                          size: 20,
+                                        )
+                                      : const Icon(
+                                          Icons.public_rounded,
+                                          color: Colors.white38,
+                                          size: 16,
+                                        ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    '${hit.display} (${hit.format.toUpperCase()})',
+                                    style: TextStyle(
+                                      color: _pickedOnlineSubtitle?.id == hit.id
+                                          ? Colors.white
+                                          : Colors.white70,
+                                      fontSize: 14,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                  ],
                 ],
               ),
             ),
@@ -3264,6 +3572,23 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
+                      if (widget.canSaveOffline) ...[
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white70,
+                          ),
+                          icon: const Icon(Icons.download_outlined, size: 18),
+                          label: Text(s.download),
+                          onPressed: () => Navigator.of(context).pop((
+                            edition: null,
+                            subtitleTrack: null,
+                            onlineSubtitle: null,
+                            openFullSubtitles: false,
+                            saveOffline: true,
+                          )),
+                        ),
+                        const Spacer(),
+                      ],
                       FilledButton(
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.white,
@@ -3272,7 +3597,9 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
                         onPressed: () => Navigator.of(context).pop((
                           edition: _pickedEdition,
                           subtitleTrack: _pickedSubtitle,
+                          onlineSubtitle: _pickedOnlineSubtitle,
                           openFullSubtitles: false,
+                          saveOffline: false,
                         )),
                         child: Text(s.apply),
                       ),
@@ -3296,9 +3623,13 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
   }
 
   Widget _subtitleRow(String label, int? track) {
-    final selected = _pickedSubtitle == track;
+    final selected =
+        _pickedOnlineSubtitle == null && _pickedSubtitle == track;
     return InkWell(
-      onTap: () => setState(() => _pickedSubtitle = track),
+      onTap: () => setState(() {
+        _pickedOnlineSubtitle = null;
+        _pickedSubtitle = track;
+      }),
       borderRadius: BorderRadius.circular(10),
       child: Padding(
         padding: const EdgeInsets.symmetric(

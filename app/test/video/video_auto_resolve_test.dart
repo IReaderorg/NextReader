@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/sources/domain/source_video.dart';
+import 'package:omnira/features/video/data/online_subtitles.dart';
+import 'package:omnira/features/video/domain/video_quality_profile.dart';
 import 'package:omnira/features/video/presentation/video_player_page.dart';
 import 'package:omnira/l10n/app_strings.dart';
 
@@ -138,4 +140,85 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('rankVideoStreams respects VideoQualityCap and matchesQualityFilter buckets', () {
+    final s4k = _stream('4k', 'Hub', 2160);
+    final s1080 = _stream('1080', 'GDFlix', 1080);
+    final s720 = _stream('720', 'Hexload', 720);
+    final s480 = _stream('480', 'Vinovo', 480);
+
+    // Auto puts highest resolution first.
+    expect(
+      rankVideoStreams([s480, s720, s4k, s1080]).map((e) => e.id).toList(),
+      ['4k', '1080', '720', '480'],
+    );
+
+    // 1080p cap puts 1080p first, then 720p, 480p, and 4K as last-resort fallback.
+    expect(
+      rankVideoStreams(
+        [s4k, s480, s1080, s720],
+        cap: VideoQualityCap.fhd1080,
+      ).map((e) => e.id).toList(),
+      ['1080', '720', '480', '4k'],
+    );
+
+    expect(matchesQualityFilter(s4k, VideoQualityFilter.uhd4k), isTrue);
+    expect(matchesQualityFilter(s1080, VideoQualityFilter.fhd1080), isTrue);
+    expect(matchesQualityFilter(s720, VideoQualityFilter.hd720), isTrue);
+    expect(matchesQualityFilter(s480, VideoQualityFilter.sd), isTrue);
+    expect(matchesQualityFilter(s4k, VideoQualityFilter.fhd1080), isFalse);
+  });
+
+  test('VideoHostHealth circuit-breaker demotes failing hosts and recovers on success', () {
+    final fast = _stream('fast-1', 'Bollyflix', 1080);
+    final flaky = _stream('flaky-1', 'Hub', 1080);
+
+    VideoHostHealth.recordSuccess(fast.host);
+    VideoHostHealth.recordSuccess(flaky.host);
+
+    // Trigger 2 failures on flaky host -> enters circuit-breaker cooldown.
+    VideoHostHealth.recordFailure(flaky.host);
+    VideoHostHealth.recordFailure(flaky.host);
+    expect(VideoHostHealth.penalty(flaky.host), lessThan(0));
+
+    final ranked = rankVideoStreams([flaky, fast]);
+    expect(ranked.first.id, fast.id);
+    expect(ranked.last.id, flaky.id);
+
+    // A subsequent success clears the penalty immediately.
+    VideoHostHealth.recordSuccess(flaky.host);
+    expect(VideoHostHealth.penalty(flaky.host), 0);
+  });
+
+  test('parseSubtitleText parses both SRT and WebVTT with HTML tag stripping', () {
+    const srt = '''
+1
+00:00:01,000 --> 00:00:03,500
+Hello <i>world</i>!
+
+2
+00:01:02,250 --> 00:01:05,000
+Second line
+continues here
+''';
+    final srtCues = parseSubtitleText(srt);
+    expect(srtCues.length, 2);
+    expect(srtCues[0].startMs, 1000);
+    expect(srtCues[0].endMs, 3500);
+    expect(srtCues[0].text, 'Hello world!');
+    expect(srtCues[1].startMs, 62250);
+    expect(srtCues[1].text, 'Second line\ncontinues here');
+
+    const vtt = '''
+WEBVTT
+
+00:02.000 --> 00:04.750 align:middle
+<b>Cue one</b>
+''';
+    final vttCues = parseSubtitleText(vtt);
+    expect(vttCues.length, 1);
+    expect(vttCues[0].startMs, 2000);
+    expect(vttCues[0].endMs, 4750);
+    expect(vttCues[0].text, 'Cue one');
+  });
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omnira/features/sources/domain/extractor_auto_sync.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/repositories/directory.dart';
 import 'package:omnira/features/sources/domain/source.dart';
@@ -301,6 +302,75 @@ void main() {
         containsAll(['provider.bollyflix', 'provider.4khdhub']),
       );
       expect(backend.installedIds, isNot(contains('movie.cine')));
+    },
+  );
+
+  test(
+    'ExtractorAutoSync throttles periodic sync to 6h and self-heals a video source on 0 streams',
+    () async {
+      ExtractorAutoSync.resetForTesting();
+      final repoUrl = Uri.parse('https://heal.example.org/index.json');
+      final backend = _ProviderRepoBackend();
+      final movieSource = _entry(
+        'movie.cine',
+        'CineStream',
+        repo: repoUrl,
+        types: const ['movie'],
+      );
+      final extractor = _entry(
+        'provider.gdflix',
+        'GDFlix',
+        repo: repoUrl,
+        types: const [],
+        extractorOnly: true,
+        sha: 'f' * 64,
+      );
+      backend.repoIndex = WasmRepoIndex(
+        repoVersion: 1,
+        name: 'Heal Repo',
+        sources: [movieSource, extractor],
+      );
+      final pin = RepositoryPin(
+        name: 'Heal Repo',
+        url: repoUrl.toString(),
+        checkedAt: DateTime.utc(2026),
+        count: 2,
+      );
+      final directory = RepositoryDirectory(
+        _PinStore([pin]),
+        fetchIndex: backend.fetchRepositoryIndex,
+        fetchCachedIndex: backend.fetchRepositoryIndexCached,
+      );
+      final registry = SourceRegistry(backend);
+      // Install only CineStream initially (simulating an outdated repo state).
+      await backend.installFromRepo(
+        movieSource,
+        approvedOrigins: movieSource.origins,
+        coverOrigins: const [],
+        repository: repoUrl,
+      );
+      await registry.load();
+      backend.installedIds.clear();
+
+      // Within the 6-hour window: syncAll skips without touching the network.
+      final skipped = await ExtractorAutoSync.syncAll(
+        directory: directory,
+        registry: registry,
+        backend: backend,
+        lastSyncedAt: DateTime.now().subtract(const Duration(hours: 1)),
+      );
+      expect(skipped, 0);
+      expect(backend.networkFetches, isEmpty);
+
+      // Self-heal for CineStream refreshes its repo and installs the missing extractor!
+      final healed = await ExtractorAutoSync.refreshForSource(
+        sourceId: 'movie.cine',
+        directory: directory,
+        registry: registry,
+        backend: backend,
+      );
+      expect(healed, 1);
+      expect(backend.installedIds, ['provider.gdflix']);
     },
   );
 }

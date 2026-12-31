@@ -14,8 +14,12 @@ import '../../security/security_controller.dart';
 import '../../sources/domain/registry.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/domain/source_video.dart';
+import '../../sources/domain/extractor_auto_sync.dart'
+    show ExtractorAutoSync;
 import '../../sources/domain/use_cases.dart';
 import '../../sources/presentation/source_recovery.dart';
+import '../domain/video_quality_profile.dart';
+import '../video_services.dart' show videoQualityStore;
 import 'subtitle_controls.dart' show sourceCaptionLabels;
 import 'video_player_options.dart'
     show VideoLookupIssue, playbackIssueLabel, canBackUp, videoBackupLimit;
@@ -530,6 +534,13 @@ class _VideoChoicesState extends State<_VideoChoices>
   final _search = TextEditingController();
   // Server IDs are scoped to the selected episode, including interrupted lookups.
   final _resolved = <(String, String), List<PlaybackEdition>>{};
+  // Multi-episode rows whose manual Servers drawer has been expanded inline.
+  final _expandedServerEpisodes = <String>{};
+  // Short-TTL session cache of auto-resolved streams per episode so reopening
+  // an episode starts playback almost instantaneously.
+  static const _streamCacheTtl = Duration(minutes: 10);
+  final _autoStreamCache =
+      <String, ({DateTime at, List<PlaybackEdition> streams})>{};
   ({String episode, PlaybackEdition edition, int track})? _captionChoice;
   // Only a page position survives switching episodes. Each tap still owns
   // its own exact selection, and a new catalog has no previous positions.
@@ -1479,6 +1490,68 @@ class _VideoChoicesState extends State<_VideoChoices>
     );
   }
 
+  Future<void> _preloadEpisode(PlaybackEpisode next) async {
+    if (!mounted || !_authorized) return;
+    final cached = _autoStreamCache[next.key];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < _streamCacheTtl) {
+      return;
+    }
+    final Object backend = widget.selection.backend;
+    if (backend is! VideoOptionSource) return;
+    final index = _episodeIndex(_episodes, next);
+    if (index < 0) return;
+    final activeEpisode = _episodeAt(index);
+    final found = <PlaybackEdition>[];
+    final seen = <(String, String)>{};
+    for (final item in activeEpisode.choices) {
+      if (!item.deferred && item.host.isNotEmpty && seen.add((item.id, item.host))) {
+        found.add(item);
+      }
+    }
+    final servers = [
+      for (final item in activeEpisode.choices)
+        if (item.deferred) item,
+    ];
+    final request = _revision;
+    bool valid() => mounted && request == _revision && _authorized;
+    var cursor = 0;
+    Future<void> worker() async {
+      while (valid() && cursor < servers.length && found.length < 6) {
+        final server = servers[cursor++];
+        try {
+          await for (final batch in _options(
+            context,
+            backend,
+            activeEpisode,
+            server,
+            valid,
+          )) {
+            if (!valid()) break;
+            for (final item in batch) {
+              if (!item.deferred &&
+                  item.host.isNotEmpty &&
+                  seen.add((item.id, item.host))) {
+                found.add(item);
+              }
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    await Future.wait([
+      for (var i = 0; i < 2 && i < servers.length; i++) worker(),
+    ]);
+    if (found.isNotEmpty && valid()) {
+      final cap = await videoQualityStore.load();
+      _autoStreamCache[next.key] = (
+        at: DateTime.now(),
+        streams: rankVideoStreams(found, cap: cap),
+      );
+    }
+  }
+
   Future<void> _autoPlay(PlaybackEpisode episode) async {
     if (_busy || !_canOpen) return;
     if (!_authorized) {
@@ -1508,15 +1581,14 @@ class _VideoChoicesState extends State<_VideoChoices>
       final found = <PlaybackEdition>[];
       final seen = <(String, String)>{};
       var resolvedProviders = 0;
+      var qualityCap = VideoQualityCap.auto;
 
-      List<PlaybackEdition> sortedStreams() {
-        final copy = List<PlaybackEdition>.of(found);
-        copy.sort((a, b) => (b.resolution ?? 0).compareTo(a.resolution ?? 0));
-        return List<PlaybackEdition>.unmodifiable(copy);
-      }
+      List<PlaybackEdition> sortedStreams() =>
+          rankVideoStreams(found, cap: qualityCap);
 
       void addPlayable(PlaybackEdition item) {
         if (item.deferred || item.host.isEmpty) return;
+        if (item.expiresAt?.isAfter(DateTime.now()) == false) return;
         if (seen.add((item.id, item.host))) {
           found.add(item);
         }
@@ -1534,6 +1606,19 @@ class _VideoChoicesState extends State<_VideoChoices>
       }
 
       Future<void> run() async {
+        qualityCap = await videoQualityStore.load();
+        final now = DateTime.now();
+        final cached = _autoStreamCache[episode.key];
+        if (cached != null && now.difference(cached.at) < _streamCacheTtl) {
+          for (final item in cached.streams) {
+            addPlayable(item);
+          }
+          if (found.isNotEmpty) {
+            emit(total: found.length, done: true);
+            await controller.close();
+            return;
+          }
+        }
         final currentIndex = _episodeIndex(_episodes, episode);
         final activeEpisode = currentIndex >= 0
             ? _episodeAt(currentIndex)
@@ -1552,56 +1637,83 @@ class _VideoChoicesState extends State<_VideoChoices>
           return;
         }
         const maxConcurrent = 4;
-        var cursor = 0;
 
-        Future<void> resolveOne(PlaybackEdition server, {int depth = 0}) async {
-          if (cancelled || !sameSession() || !_authorized) return;
-          final nested = <PlaybackEdition>[];
-          try {
-            final stream = _options(
-              context,
-              backend,
-              activeEpisode,
-              server,
-              () => !cancelled && sameSession() && _authorized,
-            );
-            await for (final batch in stream) {
-              if (cancelled || !sameSession() || !_authorized) break;
-              var added = false;
-              for (final item in batch) {
-                if (item.deferred) {
-                  if (depth == 0) nested.add(item);
-                } else if (seen.add((item.id, item.host))) {
-                  found.add(item);
-                  added = true;
+        Future<void> resolvePass() async {
+          var cursor = 0;
+          resolvedProviders = 0;
+
+          Future<void> resolveOne(
+            PlaybackEdition server, {
+            int depth = 0,
+          }) async {
+            if (cancelled || !sameSession() || !_authorized) return;
+            final nested = <PlaybackEdition>[];
+            try {
+              final stream = _options(
+                context,
+                backend,
+                activeEpisode,
+                server,
+                () => !cancelled && sameSession() && _authorized,
+              );
+              await for (final batch in stream) {
+                if (cancelled || !sameSession() || !_authorized) break;
+                var added = false;
+                for (final item in batch) {
+                  if (item.deferred) {
+                    if (depth == 0) nested.add(item);
+                  } else if (item.host.isNotEmpty &&
+                      seen.add((item.id, item.host))) {
+                    found.add(item);
+                    added = true;
+                  }
                 }
+                if (added) emit(total: total);
               }
-              if (added) emit(total: total);
+            } catch (_) {
+              // Individual provider failure never stops sibling providers.
             }
-          } catch (_) {
-            // Individual provider failure never stops sibling providers.
-          }
-          if (depth == 0 && nested.isNotEmpty && !cancelled) {
-            for (final child in nested.take(4)) {
-              if (cancelled || !sameSession() || !_authorized) break;
-              await resolveOne(child, depth: 1);
+            if (depth == 0 && nested.isNotEmpty && !cancelled) {
+              for (final child in nested.take(4)) {
+                if (cancelled || !sameSession() || !_authorized) break;
+                await resolveOne(child, depth: 1);
+              }
             }
           }
+
+          Future<void> worker() async {
+            while (!cancelled && cursor < servers.length) {
+              final server = servers[cursor++];
+              await resolveOne(server);
+              resolvedProviders++;
+              emit(total: total);
+            }
+          }
+
+          await Future.wait([
+            for (var i = 0; i < maxConcurrent && i < servers.length; i++)
+              worker(),
+          ]);
         }
 
-        Future<void> worker() async {
-          while (!cancelled && cursor < servers.length) {
-            final server = servers[cursor++];
-            await resolveOne(server);
-            resolvedProviders++;
-            emit(total: total);
+        await resolvePass();
+        // Self-healing: if every provider returned 0 playable streams, check
+        // the source's repository for newly updated extractors and retry once!
+        if (found.isEmpty && !cancelled && sameSession() && _authorized) {
+          final updated = await ExtractorAutoSync.healSource(
+            selection.source.id,
+            active: () => !cancelled && sameSession() && _authorized,
+          );
+          if (updated > 0 && !cancelled && sameSession() && _authorized) {
+            await resolvePass();
           }
         }
-
-        await Future.wait([
-          for (var i = 0; i < maxConcurrent && i < servers.length; i++)
-            worker(),
-        ]);
+        if (found.isNotEmpty) {
+          _autoStreamCache[episode.key] = (
+            at: DateTime.now(),
+            streams: sortedStreams(),
+          );
+        }
         emit(total: total, done: true);
         if (!controller.isClosed) await controller.close();
       }
@@ -1629,6 +1741,7 @@ class _VideoChoicesState extends State<_VideoChoices>
               ),
         editions: episode.choices,
         autoResolve: resolveStream,
+        onPreloadNextEpisode: _preloadEpisode,
         episodeOptions: (
           choices: () {
             if (!sameSession() || !_authorized) {
@@ -1716,7 +1829,14 @@ class _VideoChoicesState extends State<_VideoChoices>
       await player.completed;
       if (mounted && sameSession() && _authorized) {
         final original = _episodes.indexWhere((row) => row.key == key);
-        if (original >= 0) _revealEpisode(original);
+        if (original >= 0) {
+          if (key == links.next?.key || key == links.previous?.key) {
+            // Seamlessly auto-play Next / Previous episode without stopping!
+            unawaited(_autoPlay(_episodes[original]));
+            return;
+          }
+          _revealEpisode(original);
+        }
       }
     }
     if (mounted) _refreshIfDue();
@@ -2703,7 +2823,7 @@ class _VideoChoicesState extends State<_VideoChoices>
                               children: [?subtitle, Text(s.videoNoStream)],
                             ),
                           )
-                        else if (hasDeferred && _episodes.length > 1)
+                        else if (hasDeferred && _episodes.length > 1) ...[
                           ListTile(
                             focusNode: row.key == _revealedKey
                                 ? _episodeFocus
@@ -2719,21 +2839,30 @@ class _VideoChoicesState extends State<_VideoChoices>
                             subtitle: subtitle,
                             trailing: IconButton(
                               tooltip: s.videoServers,
-                              icon: const Icon(Icons.dns_outlined, size: 20),
+                              icon: Icon(
+                                _expandedServerEpisodes.contains(row.key)
+                                    ? Icons.expand_less_rounded
+                                    : Icons.dns_outlined,
+                                size: 20,
+                              ),
                               onPressed: _busy
                                   ? null
-                                  : () => sheet<void>(
-                                      context,
-                                      ListView(
-                                        shrinkWrap: true,
-                                        padding: Space.sheet,
-                                        children: _episodeRows(row),
-                                      ),
-                                    ),
+                                  : () => setState(() {
+                                      if (!_expandedServerEpisodes.remove(
+                                        row.key,
+                                      )) {
+                                        _expandedServerEpisodes.add(row.key);
+                                      } else if (_serverProgress != null &&
+                                          _resolving?.$1 == row.key) {
+                                        _cancelResolution();
+                                      }
+                                    }),
                             ),
                             onTap: _busy ? null : () => _autoPlay(row),
-                          )
-                        else if (hasDeferred && _episodes.length == 1) ...[
+                          ),
+                          if (_expandedServerEpisodes.contains(row.key))
+                            ..._episodeRows(row),
+                        ] else if (hasDeferred && _episodes.length == 1) ...[
                           Padding(
                             padding: const EdgeInsets.all(Space.md),
                             child: SizedBox(
@@ -2752,7 +2881,7 @@ class _VideoChoicesState extends State<_VideoChoices>
                             key: PageStorageKey(('servers', row.key)),
                             initiallyExpanded: false,
                             shape: const Border(),
-                            title: Text(s.videoServers),
+                            title: Text(s.sources),
                             subtitle: Text(
                               s.formatNumber(row.choices.length),
                             ),

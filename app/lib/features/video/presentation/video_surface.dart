@@ -1044,6 +1044,8 @@ class _VideoSurfaceState extends State<VideoSurface>
 
   PlatformVideoSurface _createSurface(String label) => PlatformVideoSurface(
     document: _document!,
+    address: _documentAddress,
+    resumeMs: _canResume ? widget.resumeMs : 0,
     label: label,
     passThroughPointers: widget.passThroughPointers,
     onReady: (send) {

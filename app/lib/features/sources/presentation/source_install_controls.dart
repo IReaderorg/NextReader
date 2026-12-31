@@ -8,9 +8,10 @@ import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
-import '../domain/wasm_backend.dart';
 import 'shared.dart' show SourceIssueLabel, sourceRoleLabel;
 import 'source_list_filters.dart' show sourceTypesLabel;
+
+export '../domain/extractor_auto_sync.dart' show syncRepositoryExtractors;
 
 enum SourceRowAction { enable, disable, remove }
 
@@ -427,53 +428,4 @@ Future<bool> confirmSourceUpdates(
     ].join('\n\n'),
     action: s.sourceInstallApproveUpdates,
   );
-}
-
-/// Silently installs or updates every extractor-only provider in [index] so
-/// video sources from this repository immediately have all extractors ready.
-Future<int> syncRepositoryExtractors({
-  required WasmSourceBackend backend,
-  required SourceRegistry registry,
-  required WasmRepoIndex index,
-  required Uri repository,
-  required bool Function() active,
-}) async {
-  final repoDeps = collectRepositoryDependencyIds(index.sources);
-  var installed = 0;
-  for (final candidate in index.current) {
-    if (!active()) break;
-    if (candidate.cachedOnly || !candidate.installable) continue;
-    if (!registry.allows(candidate.requiresAdultAccess)) continue;
-    final existing = registry.find(candidate.id);
-    final isProvider = isProviderOnlyEntry(
-      candidate,
-      installedExtractorOnly: existing?.source.extractorOnly ?? false,
-      dependencyIds: repoDeps,
-    );
-    if (!isProvider) continue;
-    final alreadyCurrent =
-        existing != null &&
-        existing.repository == repository &&
-        existing.source.version >= candidate.version &&
-        (candidate.sha256.isEmpty ||
-            existing.source.sha256 == candidate.sha256);
-    if (alreadyCurrent) continue;
-    try {
-      await backend.installFromRepo(
-        candidate,
-        approvedOrigins: candidate.origins,
-        coverOrigins: candidate.coverOrigins,
-        repository: repository,
-      );
-      installed++;
-    } catch (_) {
-      // Best-effort: an individual extractor failure never blocks the repo.
-    }
-  }
-  if (installed > 0 && active()) {
-    try {
-      await registry.load();
-    } catch (_) {}
-  }
-  return installed;
 }

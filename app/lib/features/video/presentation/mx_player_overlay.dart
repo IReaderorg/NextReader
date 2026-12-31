@@ -10,6 +10,8 @@ import '../../../design/controls.dart' show sheet;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart' show ReadingPreferences;
+import '../../../platform/native_video_init_stub.dart'
+    if (dart.library.io) '../../../platform/native_video_init_io.dart';
 import '../domain/subtitles.dart' show PlaybackMarker;
 import 'video_orientation.dart';
 import 'video_surface.dart';
@@ -18,7 +20,9 @@ import 'video_surface.dart';
 /// Windows WebView2 uses a native child HWND that paints above overlapping
 /// Flutter layers, so Windows docks the Flutter MX bars around the video.
 bool get supportsFloatingVideoOverlay =>
-    kIsWeb || defaultTargetPlatform != TargetPlatform.windows;
+    kIsWeb ||
+    nativeVideoAvailable ||
+    defaultTargetPlatform != TargetPlatform.windows;
 
 enum _VideoFit { contain, cover, fill }
 
@@ -114,6 +118,14 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
   // Double-tap seek feedback.
   int _doubleTapSide = 0; // -1 left, +1 right
   int _doubleTapAccumSec = 0;
+
+  // Long-press temporary 2x playback speed boost.
+  double? _boostSavedSpeed;
+
+  // Automatic 5-second countdown to Next Episode when playback ends.
+  int? _nextCountdownSec;
+  bool _nextCountdownCancelled = false;
+  Timer? _nextCountdownTimer;
 
   // Brief center toast (e.g. aspect fit or lock state).
   String? _toastText;
@@ -225,12 +237,57 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
     _toastTimer?.cancel();
     _meterTimer?.cancel();
     _doubleTapTimer?.cancel();
+    _nextCountdownTimer?.cancel();
     super.dispose();
+  }
+
+  void _startNextCountdown() {
+    if (_nextCountdownCancelled ||
+        _nextCountdownTimer != null ||
+        widget.nextEpisodeLabel == null ||
+        widget.onNextEpisode == null) {
+      return;
+    }
+    setState(() => _nextCountdownSec = 5);
+    _nextCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || !_hud.value.ended || _nextCountdownCancelled) {
+        _cancelNextCountdown();
+        return;
+      }
+      final left = (_nextCountdownSec ?? 1) - 1;
+      if (left <= 0) {
+        timer.cancel();
+        _nextCountdownTimer = null;
+        setState(() => _nextCountdownSec = null);
+        widget.onNextEpisode?.call();
+      } else {
+        setState(() => _nextCountdownSec = left);
+      }
+    });
+  }
+
+  void _cancelNextCountdown({bool userCancelled = false}) {
+    _nextCountdownTimer?.cancel();
+    _nextCountdownTimer = null;
+    if (userCancelled) _nextCountdownCancelled = true;
+    if (_nextCountdownSec != null && mounted) {
+      setState(() => _nextCountdownSec = null);
+    } else {
+      _nextCountdownSec = null;
+    }
   }
 
   void _onHudState() {
     final s = _hud.value;
     if (widget.local) _syncOrientation();
+    if (s.ended &&
+        widget.nextEpisodeLabel != null &&
+        widget.onNextEpisode != null) {
+      _startNextCountdown();
+    } else if (!s.ended) {
+      _nextCountdownCancelled = false;
+      if (_nextCountdownTimer != null) _cancelNextCountdown();
+    }
     final stopped = !s.playing || s.ended || s.hasError;
     if (stopped || s.buffering) {
       _hudTimer?.cancel();
@@ -397,7 +454,32 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
       !_hud.value.live &&
       !_hud.value.hasError;
 
+  void _startSpeedBoost() {
+    if (_locked ||
+        widget.busy ||
+        _boostSavedSpeed != null ||
+        !_hud.value.hasMedia ||
+        !_hud.value.supportsSpeed ||
+        !_hud.value.playing) {
+      return;
+    }
+    setState(() => _boostSavedSpeed = _hud.value.speed);
+    unawaited(widget.controls.setSpeed(2.0));
+  }
+
+  void _endSpeedBoost() {
+    final saved = _boostSavedSpeed;
+    if (saved == null) return;
+    if (mounted) {
+      setState(() => _boostSavedSpeed = null);
+    } else {
+      _boostSavedSpeed = null;
+    }
+    unawaited(widget.controls.setSpeed(saved));
+  }
+
   void _cancelGestures() {
+    _endSpeedBoost();
     if (_scrubSession == null && _panSession == null) return;
     setState(() {
       _scrubSession = _panSession = null;
@@ -677,6 +759,9 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                           }
                         },
                         onDoubleTap: () {},
+                        onLongPressStart: (_) => _startSpeedBoost(),
+                        onLongPressEnd: (_) => _endSpeedBoost(),
+                        onLongPressCancel: _endSpeedBoost,
                         onPanStart: (d) => _onPanStart(d, size),
                         onPanUpdate: (d) => _onPanUpdate(d, size),
                         onPanEnd: _onPanEnd,
@@ -686,6 +771,47 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                   ),
 
                 // 3. Double-tap curved seek ripple feedback.
+                if (_boostSavedSpeed != null)
+                  Positioned(
+                    top: MediaQuery.paddingOf(context).top + Space.md,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: .72),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: Space.md,
+                              vertical: Space.xs,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '2×',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                SizedBox(width: 4),
+                                Icon(
+                                  Icons.fast_forward_rounded,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_doubleTapSide != 0)
                   Positioned(
                     top: 0,
@@ -1277,10 +1403,31 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                   widget.onNextEpisode != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: Space.sm),
-                  child: FilledButton.icon(
-                    onPressed: widget.onNextEpisode,
-                    icon: const Icon(Icons.skip_next_rounded),
-                    label: Text(widget.nextEpisodeLabel!),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () {
+                          _cancelNextCountdown();
+                          widget.onNextEpisode?.call();
+                        },
+                        icon: const Icon(Icons.skip_next_rounded),
+                        label: Text(
+                          _nextCountdownSec != null
+                              ? '${widget.nextEpisodeLabel!} · $_nextCountdownSec'
+                              : widget.nextEpisodeLabel!,
+                        ),
+                      ),
+                      if (_nextCountdownSec != null) ...[
+                        const SizedBox(width: Space.xs),
+                        IconButton.filledTonal(
+                          tooltip: s.cancel,
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () =>
+                              _cancelNextCountdown(userCancelled: true),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
 

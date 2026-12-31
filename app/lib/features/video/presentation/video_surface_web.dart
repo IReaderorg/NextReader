@@ -37,11 +37,15 @@ class PlatformVideoSurface extends StatefulWidget {
     required this.onText,
     required this.onStatus,
     required this.onUnavailable,
+    this.address,
+    this.resumeMs = 0,
     this.passThroughPointers = false,
     this.onAction,
   });
 
   final String document;
+  final String? address;
+  final int resumeMs;
   final String label;
   final ValueChanged<Future<void> Function(String)> onReady;
   final VoidCallback onItem;
