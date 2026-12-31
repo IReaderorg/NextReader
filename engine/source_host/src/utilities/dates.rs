@@ -78,14 +78,14 @@ fn relative(raw: &str, reference: i64) -> Option<i64> {
 
 pub(super) fn batch(input: &Value) -> Result<Value, String> {
     let texts = input["texts"].as_array().ok_or(INVALID)?;
-    if texts.len() > 10_000 {
+    if texts.len() > 50_000 {
         return Err(LIMIT.into());
     }
     let reference = input["reference"]
         .as_str()
         .filter(|s| s.len() <= 128)
         .and_then(timestamp);
-    let mut budget = 512_usize * 1024;
+    let mut budget = 4_usize * 1024 * 1024;
     let mut dates = Vec::with_capacity(texts.len());
     for text in texts {
         let raw = text.as_str().ok_or(INVALID)?;

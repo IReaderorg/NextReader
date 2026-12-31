@@ -2,8 +2,8 @@ use crate::runtime::MAX_GUEST_PAYLOAD;
 use scraper::{Element, ElementRef, Html, Node, Selector};
 use std::collections::HashMap;
 
-const MAX_HTML_BYTES: usize = 4 * 1024 * 1024;
-const MAX_HANDLES: usize = 8192;
+const MAX_HTML_BYTES: usize = 16 * 1024 * 1024;
+const MAX_HANDLES: usize = 65_536;
 const BYTE_LIMIT: &str = "HTML byte limit reached";
 
 enum Entry {
@@ -95,7 +95,7 @@ impl HtmlTable {
 
     pub fn parse(&mut self, html: &str) -> Result<i32, String> {
         if html.len() > MAX_HTML_BYTES {
-            return Err("HTML document exceeds 4 MiB limit".into());
+            return Err("HTML document exceeds 16 MiB limit".into());
         }
         self.check_handles(1)?;
         if html.len() > MAX_GUEST_PAYLOAD - self.live_bytes {

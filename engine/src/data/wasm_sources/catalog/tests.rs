@@ -125,7 +125,7 @@ fn an_incomplete_later_page_rejects_the_entire_catalog() {
 }
 
 #[test]
-fn page_one_hundred_must_be_terminal() {
+fn last_page_must_be_terminal() {
     for continues in [true, false] {
         let mut pages = 0;
         let result = collect_pages(|number| {
@@ -133,14 +133,14 @@ fn page_one_hundred_must_be_terminal() {
             pages += 1;
             Ok(ChapterPage {
                 chapters: vec![row(&number.to_string(), "Title")],
-                has_next_page: number < 100 || continues,
+                has_next_page: number < MAX_PAGES || continues,
             })
         });
-        assert_eq!(pages, 100);
+        assert_eq!(pages, MAX_PAGES);
         if continues {
             assert_eq!(result.expect_err("never truncate"), LIMIT);
         } else {
-            assert_eq!(result.expect("all pages").len(), 100);
+            assert_eq!(result.expect("all pages").len(), MAX_PAGES as usize);
         }
     }
 }

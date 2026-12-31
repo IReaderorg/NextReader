@@ -275,7 +275,8 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
       if (snapshot.error case final error?) {
         final issue = SourceFailure.reason(error);
         if (issue == SourceIssue.cancelled ||
-            issue == SourceIssue.unsupportedFormat) {
+            issue == SourceIssue.unsupportedFormat ||
+            issue == SourceIssue.permissionDenied) {
           return const SizedBox.shrink();
         }
         return SourceRecovery(

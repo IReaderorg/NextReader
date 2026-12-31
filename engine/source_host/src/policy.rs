@@ -83,7 +83,7 @@ impl NetworkPolicy {
         Ok(())
     }
 
-    pub(crate) fn validate_cached_url(&self, raw: &str, is_cover: bool) -> Result<Url, String> {
+    pub fn validate_cached_url(&self, raw: &str, is_cover: bool) -> Result<Url, String> {
         if raw.is_empty() || raw.len() > 4096 {
             return Err("invalid URL length".into());
         }
@@ -107,12 +107,12 @@ impl NetworkPolicy {
         let allowed = self
             .approved_origins
             .iter()
-            .any(|o| o.eq_ignore_ascii_case(&origin))
+            .any(|o| origins_match(o, &origin))
             || (is_cover
                 && self
                     .cover_origins
                     .iter()
-                    .any(|o| o.eq_ignore_ascii_case(&origin)));
+                    .any(|o| origins_match(o, &origin)));
         if !allowed {
             return Err(format!("origin not approved: {origin}"));
         }
@@ -123,6 +123,7 @@ impl NetworkPolicy {
     pub fn validate_request_url(&self, raw: &str, is_cover: bool) -> Result<Url, String> {
         let url = self.validate_cached_url(raw, is_cover)?;
         // Resolve DNS and verify every returned IP address is public (SSRF defense).
+        // Distinguish real private-IP blocks from transient DNS/network failures.
         if !self.allow_loopback {
             let host = url
                 .host_str()
@@ -130,12 +131,38 @@ impl NetworkPolicy {
                 .to_ascii_lowercase();
             let port = url.port_or_known_default().unwrap_or(443);
             if matches!(url.host(), Some(url::Host::Domain(_))) {
-                public_addresses(&host, port, false).map_err(|_| "source.permission")?;
+                public_addresses(&host, port, false).map_err(|err| {
+                    if err.kind() == std::io::ErrorKind::PermissionDenied {
+                        "source.permission"
+                    } else {
+                        "source.network"
+                    }
+                })?;
             }
         }
 
         Ok(url)
     }
+}
+
+/// Treat apex and `www.` forms of the same HTTPS/HTTP origin as equivalent
+/// (e.g. `https://example.com` <-> `https://www.example.com`).
+pub(crate) fn origins_match(approved: &str, candidate: &str) -> bool {
+    if approved.eq_ignore_ascii_case(candidate) {
+        return true;
+    }
+    let Some((a_scheme, a_rest)) = approved.split_once("://") else {
+        return false;
+    };
+    let Some((c_scheme, c_rest)) = candidate.split_once("://") else {
+        return false;
+    };
+    if !a_scheme.eq_ignore_ascii_case(c_scheme) {
+        return false;
+    }
+    let a = a_rest.to_ascii_lowercase();
+    let c = c_rest.to_ascii_lowercase();
+    a.strip_prefix("www.").unwrap_or(&a) == c.strip_prefix("www.").unwrap_or(&c)
 }
 
 pub(crate) fn public_addresses(
@@ -226,11 +253,12 @@ pub fn is_public_ip(ip: IpAddr) -> bool {
 
 fn is_public_ipv4(ip: Ipv4Addr) -> bool {
     let [a, b, c, _] = ip.octets();
-    let is_cgnat = a == 100 && (64..=127).contains(&b);
-    let is_benchmark = a == 198 && (b == 18 || b == 19);
     let is_doc = (a == 192 && b == 0 && c == 2)
         || (a == 198 && b == 51 && c == 100)
         || (a == 203 && b == 0 && c == 113);
+    // Allow CGNAT (100.64.0.0/10) and RFC 2544 (198.18.0.0/15) so users behind
+    // carrier-grade NAT or VPN Fake-IP tunnels (Clash/sing-box/Hiddify/Tailscale)
+    // are not falsely rejected with permission errors.
     !(ip.is_private()
         || ip.is_loopback()
         || ip.is_link_local()
@@ -239,8 +267,6 @@ fn is_public_ipv4(ip: Ipv4Addr) -> bool {
         || ip.is_unspecified()
         || a == 0
         || a >= 240
-        || is_cgnat
-        || is_benchmark
         || is_doc)
 }
 
@@ -273,7 +299,8 @@ mod tests {
         assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1))));
         assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 1))));
         assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254))));
-        assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1))));
+        assert!(is_public_ip(IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1))));
+        assert!(is_public_ip(IpAddr::V4(Ipv4Addr::new(198, 18, 0, 1))));
         assert!(is_public_ip(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34))));
         assert!(!is_public_ip(IpAddr::V6(Ipv6Addr::LOCALHOST)));
     }

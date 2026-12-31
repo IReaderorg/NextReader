@@ -32,7 +32,7 @@ struct Operation {
 }
 
 pub(crate) fn dispatch(bytes: &[u8], html: &mut HtmlTable) -> Result<Vec<u8>, String> {
-    let output = if bytes.len() > 6 * 1024 * 1024 {
+    let output = if bytes.len() > 32 * 1024 * 1024 {
         Err(LIMIT.to_owned())
     } else {
         serde_json::from_slice::<Operation>(bytes)

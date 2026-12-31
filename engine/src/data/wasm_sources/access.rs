@@ -20,7 +20,7 @@ use std::{
 };
 use zeroize::Zeroizing;
 
-const LIFETIME: Duration = Duration::from_secs(30 * 60);
+const LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
 const DENIED: &str = "source.permission";
 const STALE: &str = "source.conflict";
 

@@ -180,7 +180,8 @@ impl BookSource {
             features,
             ..
         } = snapshot;
-        let mut work = work_key(book_url, &grant.policy.approved_origins).map_err(|_| DENIED)?;
+        let mut work =
+            work_key(book_url, &grant.policy.approved_origins).map_err(|_| "source.unsupported")?;
         if features
             .enabled
             .iter()

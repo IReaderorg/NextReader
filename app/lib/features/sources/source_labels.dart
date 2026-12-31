@@ -8,6 +8,7 @@ extension SourceIssueLabel on SourceIssue {
     SourceIssue.network ||
     SourceIssue.timeout ||
     SourceIssue.contentUnavailable ||
+    SourceIssue.permissionDenied ||
     SourceIssue.busy ||
     SourceIssue.verification ||
     SourceIssue.readChapter ||

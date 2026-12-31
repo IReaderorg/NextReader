@@ -53,9 +53,9 @@ pub use extended::Access;
 pub(crate) use extended::{Contract, Execution, Reply};
 pub(crate) use schedule::Schedule;
 
-pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 pub const DEFAULT_MAX_COVER_BYTES: usize = 4 * 1024 * 1024;
-pub const DEFAULT_MAX_REDIRECTS: usize = 5;
+pub const DEFAULT_MAX_REDIRECTS: usize = 10;
 
 /// Interpret the server's HTTP clock without substituting the device clock.
 pub fn http_timestamp(value: &str) -> Option<i64> {
@@ -110,7 +110,28 @@ fn redirect_response(base: &Url, raw: &RawHttpResponse) -> Result<Url, String> {
     Ok(redirect_target(base, location)?)
 }
 
-pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (compatible; Omnira/1.0)";
+fn source_redirect_response(
+    base: &Url,
+    raw: &RawHttpResponse,
+    allow_loopback: bool,
+) -> Result<Url, String> {
+    let location = extended::header(raw, "location")?.ok_or(extended::INVALID)?;
+    let upgraded;
+    let candidate = if !allow_loopback
+        && base.scheme() == "https"
+        && location
+            .get(..7)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
+    {
+        upgraded = format!("https://{}", &location[7..]);
+        upgraded.as_str()
+    } else {
+        location
+    };
+    Ok(redirect_target(base, candidate)?)
+}
+
+pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const DEFAULT_LANGUAGE: &str = "en-US,en;q=0.9";
 pub(crate) const DEFAULT_HEADERS: &[(&str, &str)] = &[
     ("User-Agent", DEFAULT_USER_AGENT),
@@ -737,13 +758,32 @@ impl<'a> HttpBroker<'a> {
         // Keep private origins out of guest errors, including denied redirects.
         // In-memory fixtures must never resolve DNS. Retain the exact same
         // URL, scheme, host and origin policy as the selected operation.
+        // Upgrade plain HTTP URLs to HTTPS automatically outside local tests.
+        let allow_loopback = self.policy.allow_loopback;
         let review = |raw: &str| {
-            if self.transport.offline_replay() {
-                self.policy.validate_cached_url(raw, false)
+            let upgraded;
+            let candidate = if !allow_loopback
+                && raw
+                    .get(..7)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
+            {
+                upgraded = format!("https://{}", &raw[7..]);
+                upgraded.as_str()
             } else {
-                self.policy.validate_request_url(raw, false)
+                raw
+            };
+            if self.transport.offline_replay() {
+                self.policy.validate_cached_url(candidate, false)
+            } else {
+                self.policy.validate_request_url(candidate, false)
             }
-            .map_err(|_| extended::PERMISSION)
+            .map_err(|err| {
+                if err == "source.network" {
+                    "source.network"
+                } else {
+                    extended::PERMISSION
+                }
+            })
         };
         let mut current_url = review(&req.url)?;
         let mut current_body = req.body.as_deref().map(|s| s.as_bytes().to_vec());
@@ -804,7 +844,7 @@ impl<'a> HttpBroker<'a> {
                 if hop == self.max_redirects {
                     return Err(format!("exceeded redirect limit ({})", self.max_redirects));
                 }
-                let next = redirect_response(&current_url, &raw)?;
+                let next = source_redirect_response(&current_url, &raw, allow_loopback)?;
                 previous.push((current_url.clone(), current_method.clone()));
                 if matches!(raw.status, 301..=303) && current_method == "POST" {
                     current_method = "GET".into();

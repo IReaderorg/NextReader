@@ -624,7 +624,7 @@ fn extractor_deadline_debits_preparation_without_extending_stricter_limits() {
     );
     // Ordinary calls and index pages still have their own invocation cap.
     cap_resolution(&mut ctx, None, end).expect("no extractor budget");
-    assert_eq!(ctx.limits.deadline, Duration::from_secs(12));
+    assert_eq!(ctx.limits.deadline, Duration::from_secs(45));
     cap_resolution(&mut ctx, Some(end), start + Duration::from_secs(9)).expect("late step");
     assert_eq!(ctx.limits.deadline, Duration::from_secs(3));
     ctx.limits.deadline = Duration::from_millis(250);

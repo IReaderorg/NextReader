@@ -23,9 +23,9 @@ const INVALID: &str = "catalog.invalid";
 const STALE: &str = "catalog.stale";
 const UNAVAILABLE: &str = "catalog.unavailable";
 const VERIFICATION: &str = "catalog.verification";
-const MAX_PAGES: u32 = 100;
-const MAX_TEXT: usize = 16 * 1024 * 1024;
-const MAX_DURATION: Duration = Duration::from_secs(120);
+const MAX_PAGES: u32 = 500;
+const MAX_TEXT: usize = 64 * 1024 * 1024;
+const MAX_DURATION: Duration = Duration::from_secs(300);
 
 // The v1 SDK permits a free-form publication label. Keep the original label
 // on WasmBookDetails. Only known states should replace saved metadata.
@@ -75,8 +75,10 @@ fn collect_pages(
     let mut chapters = Vec::new();
     let mut seen = HashSet::new();
     let mut remaining = MAX_TEXT;
+    let mut stale_pages: u32 = 0;
     for page in 1..=MAX_PAGES {
         let batch = load(page)?;
+        let before = chapters.len();
         for row in batch.chapters {
             check_key(&row.key)?;
             if !seen.insert(row.key.clone()) {
@@ -97,7 +99,12 @@ fn collect_pages(
                 url: row.key,
             });
         }
-        if !batch.has_next_page {
+        if page > 1 && chapters.len() == before {
+            stale_pages += 1;
+        } else {
+            stale_pages = 0;
+        }
+        if !batch.has_next_page || stale_pages >= 3 {
             return Ok(chapters);
         }
     }

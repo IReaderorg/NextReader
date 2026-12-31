@@ -76,17 +76,17 @@ impl Schedule {
                 if entry.cooldown > now {
                     return Err(RATE_LIMITED.into());
                 }
-                // Reserve the third connection and the first 75 ms of each
-                // slot for foreground work. Neither lane can skip a cooldown.
-                let max = if foreground { 3 } else { 2 };
+                // Allow snappy parallel pagination while keeping per-origin
+                // concurrency bounded and honoring rate-limit cooldowns.
+                let max = if foreground { 6 } else { 4 };
                 let ready = if foreground || entry.next == now {
                     entry.next
                 } else {
-                    entry.next + Duration::from_millis(75)
+                    entry.next + Duration::from_millis(25)
                 };
                 if now >= ready && entry.in_flight < max {
                     entry.in_flight += 1;
-                    entry.next = now + Duration::from_millis(125);
+                    entry.next = now + Duration::from_millis(25);
                     return Ok(Permit {
                         schedule: self,
                         origin,

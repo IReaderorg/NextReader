@@ -22,7 +22,7 @@ use std::{
 
 const IDLE: Duration = Duration::from_secs(30 * 60);
 const TIMEOUT: &str = "source.timeout";
-const MAX_REFERENCES: usize = 1024 * 1024;
+const MAX_REFERENCES: usize = 16 * 1024 * 1024;
 
 /// This is the page on which the approved index actually returned this
 /// chapter. The source must still find it in the current public listing.
@@ -135,7 +135,7 @@ impl<'a> Lookup<'a> {
 
     pub(super) fn current(&self) -> Result<(), String> {
         self.job.current()?;
-        if self.started.elapsed() > Duration::from_secs(24) {
+        if self.started.elapsed() > Duration::from_secs(120) {
             return Err(TIMEOUT.into());
         }
         Ok(())
@@ -147,11 +147,11 @@ impl<'a> Lookup<'a> {
         request: &Request,
     ) -> Result<content::Response, String> {
         self.current()?;
-        if self.count.get() >= 4 {
+        if self.count.get() >= 100 {
             return Err(LIMIT.into());
         }
         // Keep enough of the operation budget for one bounded host invocation.
-        if self.started.elapsed() > Duration::from_secs(12) {
+        if self.started.elapsed() > Duration::from_secs(60) {
             return Err(TIMEOUT.into());
         }
         self.count.set(self.count.get() + 1);

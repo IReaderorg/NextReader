@@ -104,8 +104,50 @@ class SourceRecovery extends StatelessWidget {
           retry: retry,
           showLabel: true,
         );
-      case SourceIssue.contentUnavailable when onPlaybackSettingsClosed != null:
       case SourceIssue.permissionDenied:
+        final actions = <Widget>[
+          if (item.source.website != null)
+            SourceSiteButton(
+              key: ValueKey(issue),
+              registry: owner,
+              source: item.source,
+              recoverSession: true,
+              retry: retry,
+              showLabel: true,
+            ),
+          if (backend is WasmSourceBackend)
+            TextButton.icon(
+              icon: const Icon(Icons.tune_rounded),
+              label: Text(s.sourceReportSettings),
+              onPressed: () async {
+                if (!identical(_current(), item)) return;
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => sourceAccess(
+                      owner,
+                      item.source.adult,
+                      (_) => SourceSettingsPage(
+                        source: item.source,
+                        registry: owner,
+                        backend: backend,
+                      ),
+                    ),
+                  ),
+                );
+                if (context.mounted && identical(_current(), item)) {
+                  onPlaybackSettingsClosed?.call();
+                }
+              },
+            ),
+        ];
+        if (actions.isEmpty) return null;
+        if (actions.length == 1) return actions.single;
+        return Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          children: actions,
+        );
+      case SourceIssue.contentUnavailable when onPlaybackSettingsClosed != null:
         if (backend is! WasmSourceBackend) return null;
         return TextButton.icon(
           icon: const Icon(Icons.tune_rounded),

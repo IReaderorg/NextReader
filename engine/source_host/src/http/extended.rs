@@ -308,7 +308,7 @@ impl Execution<'_> {
         let cap = if req.bytes || req.range.is_some() {
             CHUNK
         } else {
-            1024 * 1024
+            16 * 1024 * 1024
         };
         let max_bytes = self.limits.max_response_bytes.min(cap);
         let foreground = self.access.is_some_and(|access| access.foreground());
@@ -332,7 +332,13 @@ impl Execution<'_> {
             if !self.transport.offline_replay() {
                 self.policy
                     .validate_request_url(url.as_str(), false)
-                    .map_err(|_| PERMISSION)?;
+                    .map_err(|err| {
+                        if err == "source.network" {
+                            "source.network"
+                        } else {
+                            PERMISSION
+                        }
+                    })?;
             }
             remaining(deadline, self.cancelled)?;
             let mut approved = self.approve(

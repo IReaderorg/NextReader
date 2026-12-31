@@ -11,11 +11,11 @@ fn query(value: &str) -> Result<Selector, String> {
 }
 
 pub(super) fn project(input: &Value) -> Result<Value, String> {
-    let source = field(input, "html", 4 * 1024 * 1024)?;
+    let source = field(input, "html", 16 * 1024 * 1024)?;
     let selector = query(field(input, "rows", 512)?)?;
     let fields = input["fields"].as_array().ok_or(INVALID)?;
     let limit = count(input, "limit")?;
-    if !(1..=10_000).contains(&limit) || !(1..=12).contains(&fields.len()) {
+    if !(1..=50_000).contains(&limit) || !(1..=12).contains(&fields.len()) {
         return Err(LIMIT.into());
     }
     let columns = fields
@@ -39,11 +39,11 @@ pub(super) fn project(input: &Value) -> Result<Value, String> {
         .collect::<Result<Vec<_>, String>>()?;
 
     let doc = Html::parse_document(source);
-    if doc.tree.nodes().take(262_145).count() > 262_144 {
+    if doc.tree.nodes().take(1_000_001).count() > 1_000_000 {
         return Err(LIMIT.into());
     }
-    let mut budget = 4_usize * 1024 * 1024;
-    let mut visits = 2_000_000_usize;
+    let mut budget = 24_usize * 1024 * 1024;
+    let mut visits = 15_000_000_usize;
     let mut result = Vec::new();
     for row in doc.select(&selector) {
         if result.len() >= limit as usize {

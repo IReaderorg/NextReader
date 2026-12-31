@@ -1,9 +1,9 @@
 //! Offline WASM discovery and an explicit, revocable selection. Neither
 //! descriptors nor origin URLs with temporary credentials cross the bridge.
 use super::{
-    SourceContext, WasmSourceSelection,
+    NetworkPolicy, SourceContext, WasmSourceSelection,
     attachments::CaptionScope,
-    check_linked_origin, host,
+    host,
     resolution::{Grant, book},
     sha256_hex, validate_public_https_url,
 };
@@ -428,20 +428,20 @@ pub(super) fn work_key(book_url: &str, origins: &[String]) -> Result<String, Str
         return Err(LIMIT.into());
     }
     let clean = book_url.split(['?', '#']).next().ok_or(INVALID)?;
-    check_linked_origin(clean, origins).map_err(|_| DENIED)?;
-    let url = validate_public_https_url(clean).map_err(|_| DENIED)?;
+    let url = NetworkPolicy::strict(origins.to_vec())
+        .validate_cached_url(clean, false)
+        .map_err(|_| DENIED)?;
     let key = url.path().strip_prefix('/').ok_or(INVALID)?;
-    if url.as_str() != clean
-        || key.is_empty()
-        || key.len() > 256
+    let lower = key.to_ascii_lowercase();
+    if key.is_empty()
+        || key.len() > 1024
         || key.starts_with('/')
         || key.contains("//")
-        || key.contains(':')
-        || key.split('%').skip(1).any(|s| {
-            s.get(..2)
-                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
-                .is_none_or(|b| b.is_ascii() && b != b' ')
-        })
+        || key.split('/').any(|part| matches!(part, "." | ".."))
+        || key.chars().any(char::is_control)
+        || ["%3f", "%23", "%5c", "%2f%2f", "%25"]
+            .into_iter()
+            .any(|s| lower.contains(s))
     {
         return Err(INVALID.into());
     }

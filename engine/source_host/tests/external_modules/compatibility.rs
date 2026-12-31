@@ -143,7 +143,7 @@ fn legacy_requests_and_covers_identify_omnira_without_browser_metadata() {
             .iter()
             .filter(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
             .map(|(_, value)| value.as_str());
-        assert!(agents.eq(["Mozilla/5.0 (compatible; Omnira/1.0)"]));
+        assert!(agents.eq([omnira_source_host::http::DEFAULT_USER_AGENT]));
         assert!(headers.iter().all(|(name, _)| {
             !name.to_ascii_lowercase().starts_with("sec-")
                 && !name.eq_ignore_ascii_case("upgrade-insecure-requests")

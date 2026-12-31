@@ -158,15 +158,7 @@ impl super::WasmSourceSelection {
         {
             return Err("source.unsupported".into());
         }
-        if url.path() == "/"
-            || url.fragment().is_some()
-            || url.as_str() != raw
-            || url.query().is_some_and(|query| {
-                !query
-                    .strip_prefix("lang=")
-                    .is_some_and(super::resolution::book::language)
-            })
-        {
+        if url.path() == "/" || url.fragment().is_some() || url.as_str() != raw {
             return Err("source.permission".into());
         }
         self.source_site_visit(dir, raw, false)

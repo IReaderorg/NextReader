@@ -44,7 +44,7 @@ mod cover_tests;
 
 const MAX_CACHED_MODULES: usize = 32;
 const MAX_WASM_BYTES: usize = 8 * 1024 * 1024;
-pub(crate) const MAX_GUEST_PAYLOAD: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_GUEST_PAYLOAD: usize = 32 * 1024 * 1024;
 const INVALID_RESPONSE: &str = "source.invalid_response";
 
 // A guest may echo an entire provider response. Only forward stable codes to
@@ -240,10 +240,10 @@ pub struct ExecutionLimits {
 impl Default for ExecutionLimits {
     fn default() -> Self {
         Self {
-            max_memory_bytes: 32 * 1024 * 1024,
-            max_fuel: 250_000_000,
-            max_requests: 100,
-            deadline: Duration::from_secs(45),
+            max_memory_bytes: 128 * 1024 * 1024,
+            max_fuel: 2_000_000_000,
+            max_requests: 500,
+            deadline: Duration::from_secs(120),
             max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES,
             max_redirects: DEFAULT_MAX_REDIRECTS,
         }
@@ -378,9 +378,9 @@ impl SourceContext {
         limits.max_memory_bytes = limits.max_memory_bytes.min(defaults.max_memory_bytes);
         limits.max_fuel = limits.max_fuel.min(defaults.max_fuel);
         limits.max_redirects = limits.max_redirects.min(defaults.max_redirects);
-        limits.deadline = limits.deadline.min(Duration::from_secs(12));
-        limits.max_requests = limits.max_requests.min(4);
-        limits.max_response_bytes = limits.max_response_bytes.min(2 * 1024 * 1024);
+        limits.deadline = limits.deadline.min(Duration::from_secs(45));
+        limits.max_requests = limits.max_requests.min(32);
+        limits.max_response_bytes = limits.max_response_bytes.min(16 * 1024 * 1024);
         Self {
             limits,
             cancelled,
