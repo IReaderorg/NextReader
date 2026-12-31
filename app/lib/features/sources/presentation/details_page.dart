@@ -412,12 +412,19 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       });
     }
 
-    const pipelineWidth = 4;
+    const pipelineWidth = 2;
+    var sequentialOnly = false;
+    var rateLimitRetries = 0;
     while (active()) {
       final startPage = _nextChapterPage;
       // Keep pages 1-2 sequential so short books never over-fetch, then
-      // pipeline 4 chapter pages concurrently for multi-page novels.
-      final batchSize = startPage >= 3 ? pipelineWidth : 1;
+      // pipeline at most 2 pages concurrently with gentle pacing so large
+      // multi-thousand-chapter novels do not trigger site rate limits.
+      if (startPage >= 4) {
+        await Future<void>.delayed(const Duration(milliseconds: 180));
+        if (!active()) return;
+      }
+      final batchSize = (!sequentialOnly && startPage >= 3) ? pipelineWidth : 1;
       final pageNumbers = [for (var i = 0; i < batchSize; i++) startPage + i];
       final results = await Future.wait<({ChapterBatch? batch, Object? error})>(
         [
@@ -455,6 +462,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           }
         }
         _nextChapterPage = pageNumber + 1;
+        rateLimitRetries = 0;
         if (pageNumber > 1 && chapters.length == before) {
           stalePages++;
         } else {
@@ -514,6 +522,14 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       if (done) return;
       if (batchError != null) {
         final issue = SourceFailure.reason(batchError);
+        if (issue == SourceIssue.rateLimited && rateLimitRetries < 3) {
+          sequentialOnly = true;
+          final wait = Duration(seconds: 2 << rateLimitRetries);
+          rateLimitRetries++;
+          await Future<void>.delayed(wait);
+          if (!active()) return;
+          continue;
+        }
         setState(() {
           _loadingMoreChapters = false;
           _chaptersFailure = issue;

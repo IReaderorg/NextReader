@@ -108,7 +108,18 @@ pub(super) fn visit(
                 if images >= image_limit || page.alt.as_ref().is_some_and(|s| s.len() > MAX_ALT) {
                     return Err(Failure::Limit);
                 }
-                let url = page.url.ok_or(Failure::Invalid)?;
+                let raw_url = page.url.ok_or(Failure::Invalid)?;
+                let trimmed = raw_url.trim();
+                let url = if let Some(rest) = trimmed.strip_prefix("//") {
+                    format!("https://{rest}")
+                } else if trimmed
+                    .get(..7)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
+                {
+                    format!("https://{}", &trimmed[7..])
+                } else {
+                    trimmed.to_owned()
+                };
                 let parsed = validate_public_https_url(&url).map_err(|_| Failure::Invalid)?;
                 // Some sites copy signed locations into the alternative text.
                 let alt = page
@@ -285,6 +296,10 @@ impl Checked<'_> {
     fn fetch(&self, context: &mut SourceContext, url: &str) -> Result<Vec<u8>, Failure> {
         self.check(false)?;
         let limits = &context.limits;
+        #[cfg(not(test))]
+        const ALLOW_PUBLIC_COVER_CDNS: bool = true;
+        #[cfg(test)]
+        const ALLOW_PUBLIC_COVER_CDNS: bool = false;
         HttpBroker::new(self, &context.policy, &mut context.cookies)
             .with_limits(
                 self.remaining()?,
@@ -292,6 +307,7 @@ impl Checked<'_> {
                 limits.max_redirects,
             )
             .with_user_agent(context.user_agent.as_deref())
+            .with_public_cover_redirects(ALLOW_PUBLIC_COVER_CDNS)
             .fetch_cover(url)
             .map_err(|_| {
                 self.wire

@@ -112,7 +112,8 @@ _IllustratedBook? _chapterOwner(
   if (entry == null || !entry.enabled || !registry.allows(source.adult)) {
     throw const SourceFailure(SourceIssue.disabled);
   }
-  if (!identical(entry.source, source) || !source.sameOrigin(book.url)) {
+  if (!_sameSourceInstall(entry.source, source) ||
+      !source.sameOrigin(book.url)) {
     throw const SourceFailure(SourceIssue.changed);
   }
   return _IllustratedBook(

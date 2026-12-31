@@ -45,7 +45,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     offlineOnly: () => _cachedOnly,
     loadOnline: () => unawaited(_reloadSelected()),
   );
-  late final _IllustratedBook _owner;
+  late _IllustratedBook _owner;
   bool _tickerEnabled = false;
   IllustratedIndex? _resolved;
   Future<void> Function()? _cancelLookup;
@@ -139,15 +139,22 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         suggested;
   }
 
+  bool _sameSelection(_IllustratedBook a, _IllustratedBook b) =>
+      identical(a, b) ||
+      (identical(a.registry, b.registry) &&
+          _sameSourceInstall(a.source, b.source) &&
+          a.book.url == b.book.url &&
+          a.bookId == b.bookId);
+
   bool get _authorized =>
       mounted &&
-      identical(widget.selection, _owner) &&
+      _sameSelection(widget.selection, _owner) &&
       !_expired &&
       _security?.sealed != true &&
       _security?.coverSession == _session &&
       _settings?.incognito == _private &&
       (!widget.selection.source.adult ||
-          _security?.session.adultLocked == false) &&
+          _security?.session.adultLocked != true) &&
       widget.selection.authorized;
   bool get _active =>
       _authorized &&
@@ -167,7 +174,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   @override
   void didUpdateWidget(_IllustratedOnlineReader oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.selection, _owner)) {
+    if (_sameSelection(widget.selection, _owner)) {
+      _owner = widget.selection;
+    } else {
       _expire();
       _syncDisplay();
     }
@@ -425,7 +434,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         adultConsent:
             _owner.source.adult &&
             _owner.registry.allows(true) &&
-            _security?.session.adultLocked == false,
+            _security?.session.adultLocked != true,
         privateReading: private,
         current: current,
       );

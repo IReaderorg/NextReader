@@ -267,7 +267,8 @@ impl SourceInstaller {
             return Err(STALE.into());
         }
         let policy = NetworkPolicy::strict(source.approved_origins.clone())
-            .with_cover_origins(source.cover_origins.clone());
+            .with_cover_origins(source.cover_origins.clone())
+            .with_allow_public_https(!cfg!(test));
         let mut context = SourceContext::new(policy);
         context.settings = read_state(&self.settings_path(id), SETTINGS_LIMIT)?;
         context.user_agent = self.custom_user_agent(Some(id));

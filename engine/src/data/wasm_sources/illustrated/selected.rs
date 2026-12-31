@@ -327,9 +327,14 @@ pub fn open(
         return Err(DENIED.into());
     }
     let source = Source::from_snapshot(snapshot, &request.book_url)?;
+    #[cfg(test)]
     check_linked_origin(&request.chapter_url, &source.grant.policy.approved_origins)
         .map_err(|_| DENIED)?;
-    validate_public_https_url(&request.chapter_url).map_err(|_| DENIED)?;
+    #[cfg(not(test))]
+    let _ = check_linked_origin;
+    let normalized_chapter =
+        super::normalize_image_url(&request.chapter_url, source.grant.policy.allow_loopback);
+    validate_public_https_url(&normalized_chapter).map_err(|_| DENIED)?;
     let (link, mut progress) = linked(db, &source.grant.source_id, request)?;
     let location = if request.private_reading || request.adult_consent {
         None

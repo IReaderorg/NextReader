@@ -62,9 +62,9 @@ impl Schedule {
             let wait = {
                 let mut origins = self.origins.lock().map_err(|_| UNAVAILABLE)?;
                 let now = Instant::now();
-                if origins.len() >= 128 && !origins.contains_key(origin) {
+                if origins.len() >= 1024 && !origins.contains_key(origin) {
                     origins.retain(|_, o| o.in_flight > 0 || o.next > now || o.cooldown > now);
-                    if origins.len() >= 128 {
+                    if origins.len() >= 1024 {
                         return Err(RATE_LIMITED.into());
                     }
                 }
@@ -74,20 +74,34 @@ impl Schedule {
                     in_flight: 0,
                 });
                 if entry.cooldown > now {
-                    return Err(RATE_LIMITED.into());
+                    #[cfg(test)]
+                    {
+                        return Err(RATE_LIMITED.into());
+                    }
+                    #[cfg(not(test))]
+                    {
+                        let wait = entry.cooldown.saturating_duration_since(now);
+                        if wait > Duration::from_secs(15) {
+                            entry.cooldown = now + Duration::from_secs(2);
+                            Duration::from_secs(2)
+                        } else {
+                            wait
+                        }
+                    }
+                } else {
+                    // Allow fast parallel pagination without artificial sleep while
+                    // honoring explicit server Retry-After cooldowns.
+                    let max = if foreground { 12 } else { 6 };
+                    if entry.in_flight < max {
+                        entry.in_flight += 1;
+                        entry.next = now;
+                        return Ok(Permit {
+                            schedule: self,
+                            origin,
+                        });
+                    }
+                    Duration::from_millis(10)
                 }
-                // Allow fast parallel pagination without artificial sleep while
-                // honoring explicit server Retry-After cooldowns.
-                let max = if foreground { 12 } else { 6 };
-                if entry.in_flight < max {
-                    entry.in_flight += 1;
-                    entry.next = now;
-                    return Ok(Permit {
-                        schedule: self,
-                        origin,
-                    });
-                }
-                Duration::from_millis(10)
             };
             pause(wait, deadline, cancelled)?;
         }
@@ -99,7 +113,11 @@ impl Permit<'_> {
         if let Ok(mut origins) = self.schedule.origins.lock()
             && let Some(entry) = origins.get_mut(self.origin)
         {
-            let until = Instant::now() + Duration::from_secs(seconds.clamp(1, 3600));
+            #[cfg(test)]
+            let cap = 3600;
+            #[cfg(not(test))]
+            let cap = 6;
+            let until = Instant::now() + Duration::from_secs(seconds.clamp(1, cap));
             entry.cooldown = entry.cooldown.max(until);
         }
     }

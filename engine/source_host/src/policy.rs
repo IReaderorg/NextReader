@@ -10,6 +10,9 @@ pub struct NetworkPolicy {
     pub cover_origins: Vec<String>,
     /// Allow `http://127.0.0.1` / `localhost` strictly for local test harnesses.
     pub allow_loopback: bool,
+    /// When true (outside loopback tests), permit any public HTTPS origin while
+    /// preserving private-host and DNS SSRF protection.
+    pub allow_public_https: bool,
 }
 
 impl NetworkPolicy {
@@ -18,6 +21,7 @@ impl NetworkPolicy {
             approved_origins,
             cover_origins: Vec::new(),
             allow_loopback: false,
+            allow_public_https: false,
         }
     }
 
@@ -26,11 +30,17 @@ impl NetworkPolicy {
         self
     }
 
+    pub fn with_allow_public_https(mut self, allow: bool) -> Self {
+        self.allow_public_https = allow;
+        self
+    }
+
     pub fn for_local_test(approved_origins: Vec<String>) -> Self {
         Self {
             approved_origins,
             cover_origins: Vec::new(),
             allow_loopback: true,
+            allow_public_https: false,
         }
     }
 
@@ -101,6 +111,10 @@ impl NetworkPolicy {
 
         if !self.allow_loopback {
             validate_public_host(&url)?;
+        }
+
+        if self.allow_public_https && !self.allow_loopback {
+            return Ok(url);
         }
 
         let origin = Self::canonical_origin(&url)?;

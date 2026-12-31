@@ -12,6 +12,7 @@ class ChapterList extends StatelessWidget {
     this.anchor,
     this.anchorPosition = .3,
     this.shrinkWrap = false,
+    this.physics,
     this.endPadding = 0,
     this.padding = const EdgeInsets.symmetric(horizontal: Space.lg),
     required this.row,
@@ -22,6 +23,7 @@ class ChapterList extends StatelessWidget {
   final Widget? header;
   final double anchorPosition;
   final bool shrinkWrap;
+  final ScrollPhysics? physics;
   final double endPadding;
   final EdgeInsetsGeometry padding;
   final int count;
@@ -42,6 +44,7 @@ class ChapterList extends StatelessWidget {
       child: CustomScrollView(
         controller: controller,
         shrinkWrap: shrinkWrap && !anchored,
+        physics: physics,
         semanticChildCount: count,
         center: anchored ? center : null,
         anchor: anchored ? anchorPosition : 0,

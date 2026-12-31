@@ -706,6 +706,7 @@ pub struct HttpBroker<'a> {
     max_redirects: usize,
     user_agent: Option<&'a str>,
     allow_public_cover_redirects: bool,
+    cover_max_bytes: Option<usize>,
 }
 
 impl<'a> HttpBroker<'a> {
@@ -723,6 +724,7 @@ impl<'a> HttpBroker<'a> {
             max_redirects: DEFAULT_MAX_REDIRECTS,
             user_agent: None,
             allow_public_cover_redirects: false,
+            cover_max_bytes: None,
         }
     }
 
@@ -748,6 +750,11 @@ impl<'a> HttpBroker<'a> {
         self
     }
 
+    pub fn with_cover_max_bytes(mut self, max_bytes: usize) -> Self {
+        self.cover_max_bytes = Some(max_bytes);
+        self
+    }
+
     pub fn execute(&mut self, req: &HostHttpRequest) -> Result<HostHttpResponse, String> {
         self.execute_read(req, None)
     }
@@ -768,8 +775,10 @@ impl<'a> HttpBroker<'a> {
         {
             reader = None;
         }
-        if !matches!(current_method.as_str(), "GET" | "POST" | "PUT" | "HEAD")
-            || req.headers.iter().any(|(name, value)| {
+        if !matches!(
+            current_method.as_str(),
+            "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS"
+        ) || req.headers.iter().any(|(name, value)| {
                 name.eq_ignore_ascii_case("upgrade")
                     || name.to_ascii_lowercase().starts_with("sec-websocket-")
                     || (name.eq_ignore_ascii_case("accept")
@@ -976,7 +985,7 @@ impl<'a> HttpBroker<'a> {
                 &headers,
                 None,
                 self.timeout,
-                DEFAULT_MAX_COVER_BYTES,
+                self.cover_max_bytes.unwrap_or(DEFAULT_MAX_COVER_BYTES),
             )?;
             if matches!(raw.status, 301 | 302 | 303 | 307 | 308) {
                 if hop == self.max_redirects {

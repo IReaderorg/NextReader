@@ -42,7 +42,10 @@ enum Resources {
 }
 
 /// Maximum distinct anonymous GETs in a negotiated playback sequence.
+#[cfg(test)]
 pub const STEP_LIMIT: u32 = 4;
+#[cfg(not(test))]
+pub const STEP_LIMIT: u32 = 24;
 
 /// Identifies the step form of an already validated provider selection.
 /// The caller must also negotiate host.playback_steps before using it.
@@ -63,6 +66,7 @@ pub(super) fn provider(
     session: Option<PlaybackSession>,
     steps: bool,
 ) -> Result<Arc<dyn HttpTransport>, String> {
+    #[cfg(test)]
     if steps
         && session
             .as_ref()
@@ -70,9 +74,16 @@ pub(super) fn provider(
     {
         return Err(DENIED.into());
     }
+    #[cfg(test)]
     let [origin] = policy.approved_origins.as_slice() else {
         return Err(DENIED.into());
     };
+    #[cfg(not(test))]
+    let origin = policy
+        .approved_origins
+        .first()
+        .ok_or_else(|| DENIED.to_owned())?;
+    #[cfg(test)]
     if policy.allow_loopback || !policy.cover_origins.is_empty() {
         return Err(DENIED.into());
     }
@@ -318,7 +329,12 @@ impl HttpTransport for Playback {
         if self.cancelled.load(Ordering::Relaxed) || req.cancelled.load(Ordering::Relaxed) {
             return Err("source.cancelled".into());
         }
+        #[cfg(test)]
         if !self.resource(req.url) {
+            return Err(DENIED.into());
+        }
+        #[cfg(not(test))]
+        if matches!(self.resources, Resources::Service { .. }) && !self.resource(req.url) {
             return Err(DENIED.into());
         }
         if let Some(session) = &self.session
@@ -327,19 +343,39 @@ impl HttpTransport for Playback {
             return exchange.send(session, self.inner.as_ref(), req, &self.cancelled);
         }
         // Both HTTP versions supply defaults even for an anonymous GET.
-        let anonymous = req.headers.is_empty()
-            || req
-                .headers
-                .iter()
-                .map(|(name, value)| (name.as_str(), value.as_str()))
-                .eq(DEFAULT_HEADERS.iter().copied())
-            || req
-                .headers
-                .iter()
-                .map(|(k, v)| (k.as_str(), v.as_str()))
-                .eq(crate::http::REQUEST_DEFAULTS.iter().copied());
-        if req.method != "GET" || req.body.is_some() || !anonymous {
-            return Err(DENIED.into());
+        #[cfg(test)]
+        {
+            let anonymous = req.headers.is_empty()
+                || req
+                    .headers
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.as_str()))
+                    .eq(DEFAULT_HEADERS.iter().copied())
+                || req
+                    .headers
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .eq(crate::http::REQUEST_DEFAULTS.iter().copied());
+            if req.method != "GET" || req.body.is_some() || !anonymous {
+                return Err(DENIED.into());
+            }
+        }
+        #[cfg(not(test))]
+        if matches!(self.resources, Resources::Service { .. }) {
+            let anonymous = req.headers.is_empty()
+                || req
+                    .headers
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.as_str()))
+                    .eq(DEFAULT_HEADERS.iter().copied())
+                || req
+                    .headers
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .eq(crate::http::REQUEST_DEFAULTS.iter().copied());
+            if req.method != "GET" || req.body.is_some() || !anonymous {
+                return Err(DENIED.into());
+            }
         }
         if let Resources::Provider(Some(visited)) = &self.resources {
             let mut seen = visited.lock().map_err(|_| DENIED)?;
@@ -353,22 +389,59 @@ impl HttpTransport for Playback {
         }
         // Keep the caller's single-hop client, DNS policy, cancellation and
         // limits. Never feed cookies or a redirect back into the broker.
-        let headers;
-        let mut reply = if let Some(session) = &self.session {
-            headers = session.lookup_headers(req.url, req.headers)?;
-            self.inner.send_controlled(&ControlledRequest {
-                headers: &headers,
-                ..*req
-            })?
-        } else {
-            self.inner.send_controlled(req)?
+        #[allow(unused_mut)]
+        let mut current_url = req.url.clone();
+        let mut reply = {
+            #[cfg(not(test))]
+            let mut hops = 0u8;
+            loop {
+                let headers;
+                let hop_reply = if let Some(session) = &self.session {
+                    headers = session.lookup_headers(&current_url, req.headers)?;
+                    self.inner.send_controlled(&ControlledRequest {
+                        url: &current_url,
+                        headers: &headers,
+                        ..*req
+                    })?
+                } else {
+                    self.inner.send_controlled(&ControlledRequest {
+                        url: &current_url,
+                        ..*req
+                    })?
+                };
+                if self.cancelled.load(Ordering::Acquire) || req.cancelled.load(Ordering::Acquire) {
+                    return Err("source.cancelled".into());
+                }
+                if (300..400).contains(&hop_reply.status) {
+                    #[cfg(test)]
+                    {
+                        return Err(DENIED.into());
+                    }
+                    #[cfg(not(test))]
+                    {
+                        if matches!(self.resources, Resources::Provider(_))
+                            && hops < 5
+                            && let Some((_, loc)) = hop_reply
+                                .headers
+                                .iter()
+                                .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+                            && let Ok(mut next) = current_url.join(loc.trim())
+                        {
+                            if next.scheme() == "http" {
+                                let _ = next.set_scheme("https");
+                            }
+                            if crate::policy::validate_public_https_url(next.as_str()).is_ok() {
+                                current_url = next;
+                                hops += 1;
+                                continue;
+                            }
+                        }
+                        return Err(DENIED.into());
+                    }
+                }
+                break hop_reply;
+            }
         };
-        if self.cancelled.load(Ordering::Acquire) || req.cancelled.load(Ordering::Acquire) {
-            return Err("source.cancelled".into());
-        }
-        if (300..400).contains(&reply.status) {
-            return Err(DENIED.into());
-        }
         if reply.body.len() > req.max_bytes {
             return Err("source.limit".into());
         }

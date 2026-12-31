@@ -1,7 +1,9 @@
 //! One read snapshot for tab counts and ordered IDs, then bounded metadata
 //! pages in the caller's captured order. No connection-local snapshot cache.
 use super::categories;
-use super::sqlite::{FIELDS, SqliteLibrary, db_error, shelf_fields, shelf_values, summary};
+use super::sqlite::{
+    SqliteLibrary, db_error, shelf_fields_with_legacy, shelf_values, summary,
+};
 use crate::domain::{
     BookSummary,
     category_rules::CategoryEntry,
@@ -349,7 +351,7 @@ pub(super) fn hydrate(
     }
     let mut sql = format!(
         "{} WHERE id IN ({})",
-        shelf_fields(conn)?,
+        shelf_fields_with_legacy(conn)?,
         placeholders(ids.len())
     );
     if shelf_db.is_some() {
@@ -513,17 +515,20 @@ pub fn page(db: &str, ids: Vec<u32>) -> Result<Vec<BookSummary>, String> {
 /// Pick a global random book independently of the current search and filters.
 /// Only the chosen row needs cover availability and chapter counts.
 pub fn random(db: &str) -> Result<Option<BookSummary>, String> {
-    SqliteLibrary::open(db)?
-        .connection()
-        .query_row(
-            &format!("{FIELDS} WHERE id=(SELECT b.id FROM books b
+    let mut library = SqliteLibrary::open(db)?;
+    let conn = library.connection();
+    let fields = shelf_fields_with_legacy(conn)?;
+    conn.query_row(
+        &format!(
+            "{fields} WHERE id=(SELECT b.id FROM books b
                 WHERE NOT EXISTS(SELECT 1 FROM book_organization o WHERE o.book_id=b.id AND o.archived)
-                ORDER BY random() LIMIT 1)"),
-            [],
-            summary,
-        )
-        .optional()
-        .map_err(db_error)
+                ORDER BY random() LIMIT 1)"
+        ),
+        [],
+        summary,
+    )
+    .optional()
+    .map_err(db_error)
 }
 
 /// Report zero, partial or full membership of the selected books only.

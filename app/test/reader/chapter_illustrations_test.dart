@@ -640,8 +640,17 @@ void main() {
     await tester.pump();
     expect(backend.checks, hasLength(2));
     final stale = backend.checks.last;
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final navigator = Navigator.of(
+      tester.element(find.byType(ImageChapterViewer)),
+    );
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute<void>(builder: (_) => const SizedBox.shrink()),
+      ),
+    );
+    await tester.pump();
+    navigator.pop();
+    await tester.pump();
     await tester.pump();
     expect(backend.cancellations, 1);
     final latest = backend.nextPlan = Completer<void>();
