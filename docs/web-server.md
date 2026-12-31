@@ -78,6 +78,42 @@ For the normal app, open the URL printed by `serve`. The built UI and the API sh
 
 For hot restart with a separate development server, set `$env:OMNIRA_ALLOWED_ORIGIN = 'http://localhost:8080'` in the terminal launching `./tool/dev.ps1 serve`. Run `./tool/dev.ps1 web` in a second terminal and open that exact origin. If you browse with `127.0.0.1`, set the matching origin instead. Only grant this access to a trusted local development server. Clear the variable after testing.
 
+### Auto-rebuilding the Rust server during development
+
+Rust compiles ahead of time to native binaries rather than running on a JIT VM, so it does not offer general in-memory stateful hot reload like Flutter. Instead, use **incremental auto-restart** with a file watcher paired with Flutter's hot reload. Because `omnira-server` persists library, preference, and queue state in SQLite under `--data-dir`, restarting the server keeps your data intact.
+
+Install [`watchexec`](https://github.com/watchexec/watchexec) (the maintained successor to `cargo-watch`):
+
+```powershell
+winget install watchexec.watchexec
+```
+
+Then run the Rust server and Flutter UI in two terminals from the repository root:
+
+1. **Terminal 1 — Auto-rebuilding Rust server (skips rebuilding `app/build/web`):**
+
+   ```powershell
+   watchexec -r -w engine -e rs,toml -- cargo run --locked --manifest-path engine/Cargo.toml -p omnira_server -- --headless --bind 127.0.0.1:8787 --allow-origin http://localhost:8080
+   ```
+
+   Pass `--data-dir "$PWD/.local/demo"` if you want an isolated library. On every `.rs` or `.toml` save under `engine/`, `watchexec -r` stops the previous process, runs an incremental Cargo build reusing `engine/target/debug`, and restarts the server.
+
+2. **Terminal 2 — Flutter web UI with live hot reload:**
+
+   ```powershell
+   ./tool/dev.ps1 web
+   ```
+
+   Open `http://localhost:8080` (matching `--allow-origin`). UI edits hot-reload in Flutter while Rust edits automatically rebuild and restart the backend in seconds.
+
+**Keeping rebuilds incremental (without rebuilding from scratch):**
+
+- Keep the profile, feature flags, and environment variables (such as `CARGO_PROFILE_DEV_DEBUG`) unchanged between runs. The workspace already defaults to `debug = 0` with incremental compilation enabled (see [Rust build measurements](engineering/rust-builds.md#measured-baseline)).
+- Running `cargo run` directly via `watchexec` avoids triggering the `app/build/web` check/build performed by `./tool/dev.ps1 serve`.
+- Edits confined to `engine/server` recompile only `omnira_server` instead of the full `omnira_engine` crate. If you do not change signatures or wire types in `engine/src/api.rs`, you do not need to rerun `./tool/dev.ps1 generate`.
+- If `sccache` is installed globally, prefer leaving it off during tight single-crate edit loops: `sccache` speeds up cold and cross-worktree builds, but it can disable Cargo's per-crate incremental compilation.
+- Only pass `--allow-origin` for a trusted local development UI, and never combine it with `--lan`.
+
 ## WiFi access on a trusted network
 
 The default server only accepts loopback connections. WiFi access is a
