@@ -10,6 +10,24 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+class WasmBookCacheStats {
+  final int bookCount;
+  final int totalBytes;
+
+  const WasmBookCacheStats({required this.bookCount, required this.totalBytes});
+
+  @override
+  int get hashCode => bookCount.hashCode ^ totalBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmBookCacheStats &&
+          runtimeType == other.runtimeType &&
+          bookCount == other.bookCount &&
+          totalBytes == other.totalBytes;
+}
+
 class WasmBookDetails {
   final String key;
   final String title;
@@ -356,6 +374,27 @@ class WasmCookie {
           domain == other.domain &&
           path == other.path &&
           secure == other.secure;
+}
+
+class WasmCoverCacheStats {
+  final int fileCount;
+  final int totalBytes;
+
+  const WasmCoverCacheStats({
+    required this.fileCount,
+    required this.totalBytes,
+  });
+
+  @override
+  int get hashCode => fileCount.hashCode ^ totalBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmCoverCacheStats &&
+          runtimeType == other.runtimeType &&
+          fileCount == other.fileCount &&
+          totalBytes == other.totalBytes;
 }
 
 /// Read-only ABI 1 schema. User-entered values stay in the current request.

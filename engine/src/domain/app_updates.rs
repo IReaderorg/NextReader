@@ -8,6 +8,14 @@ pub struct ReleaseCheck {
     pub update_available: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateProgress {
+    pub received_bytes: u32,
+    pub total_bytes: u32,
+    pub cached: bool,
+}
+
 pub(crate) fn version(value: &str) -> Option<Version> {
     let value = value.trim();
     if value.len() > 128 {

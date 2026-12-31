@@ -44,4 +44,26 @@ extension NetworkAdvancedStrings on AppStrings {
   );
   String get networkAgentSaved =>
       _text('networkAdvanced.agentSaved', 'User agent updated');
+  String get networkBookCache =>
+      _text('networkAdvanced.bookCache', 'Cached books');
+  String networkBookCacheCount(String count, String size) => _text(
+    'networkAdvanced.bookCacheCount',
+    '{0} cached books · {1}',
+    [count, size],
+  );
+  String get networkBookCacheEmpty =>
+      _text('networkAdvanced.bookCacheEmpty', 'No cached books');
+  String get networkBookCacheCleared =>
+      _text('networkAdvanced.bookCacheCleared', 'Cached books cleared');
+  String get networkCoverCache =>
+      _text('networkAdvanced.coverCache', 'Cached covers');
+  String networkCoverCacheCount(String count, String size) => _text(
+    'networkAdvanced.coverCacheCount',
+    '{0} cached covers · {1}',
+    [count, size],
+  );
+  String get networkCoverCacheEmpty =>
+      _text('networkAdvanced.coverCacheEmpty', 'No cached covers');
+  String get networkCoverCacheCleared =>
+      _text('networkAdvanced.coverCacheCleared', 'Cached covers cleared');
 }

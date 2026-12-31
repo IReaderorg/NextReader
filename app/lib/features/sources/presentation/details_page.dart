@@ -218,6 +218,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
 
   bool _selecting = false;
   bool _busy = false;
+  bool _savedWhileStreaming = false;
   int _catalogToken = 0;
   int _streamGeneration = 0;
   bool _loadingMoreChapters = false;
@@ -411,19 +412,46 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       });
     }
 
+    const pipelineWidth = 4;
     while (active()) {
-      final pageNumber = _nextChapterPage;
-      try {
-        final batch = await base.visit.loadChapterPage(
-          chaptersKey,
-          pageNumber,
-          selection: backgroundSelection,
-        );
-        if (!active()) return;
+      final startPage = _nextChapterPage;
+      // Keep pages 1-2 sequential so short books never over-fetch, then
+      // pipeline 4 chapter pages concurrently for multi-page novels.
+      final batchSize = startPage >= 3 ? pipelineWidth : 1;
+      final pageNumbers = [for (var i = 0; i < batchSize; i++) startPage + i];
+      final results = await Future.wait<({ChapterBatch? batch, Object? error})>(
+        [
+          for (final pageNumber in pageNumbers)
+            base.visit
+                .loadChapterPage(
+                  chaptersKey,
+                  pageNumber,
+                  selection: backgroundSelection,
+                )
+                .then<({ChapterBatch? batch, Object? error})>(
+                  (b) => (batch: b, error: null),
+                  onError: (Object err) => (batch: null, error: err),
+                ),
+        ],
+      );
+      if (!active()) return;
+
+      var done = false;
+      Object? batchError;
+      var addedAny = false;
+      for (var i = 0; i < pageNumbers.length; i++) {
+        final pageNumber = pageNumbers[i];
+        final outcome = results[i];
+        if (outcome.error != null) {
+          batchError = outcome.error;
+          break;
+        }
+        final batch = outcome.batch!;
         final before = chapters.length;
         for (final item in batch.chapters) {
           if (seen.add(item.url)) {
             chapters.add(item);
+            addedAny = true;
           }
         }
         _nextChapterPage = pageNumber + 1;
@@ -432,7 +460,13 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         } else {
           stalePages = 0;
         }
-        final done = !batch.hasNext || stalePages >= 3;
+        if (!batch.hasNext || stalePages >= 3) {
+          done = true;
+          break;
+        }
+      }
+
+      if (addedAny || done || batchError == null) {
         final currentShown = _shown ?? base;
         final currentDetails = currentShown.details ?? base.details!;
         final updatedDetails = (
@@ -471,15 +505,20 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           _snapshot = SynchronousFuture(nextSnap);
           if (done) _loadingMoreChapters = false;
         });
-        if (done) return;
-      } catch (error) {
-        if (!active()) return;
-        final issue = SourceFailure.reason(error);
+        if (done && _savedWhileStreaming) {
+          _savedWhileStreaming = false;
+          unawaited(_syncSavedChapters(nextSnap, updatedDetails, active));
+        }
+      }
+
+      if (done) return;
+      if (batchError != null) {
+        final issue = SourceFailure.reason(batchError);
         setState(() {
           _loadingMoreChapters = false;
           _chaptersFailure = issue;
           _chaptersFailureDetails = SourceRecovery.safeDetails(
-            error,
+            batchError,
             source: base.visit.source,
           );
         });
@@ -488,6 +527,43 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     }
     if (mounted && generation == _streamGeneration) {
       setState(() => _loadingMoreChapters = false);
+    }
+  }
+
+  Future<void> _syncSavedChapters(
+    _Snapshot base,
+    BookDetails fullDetails,
+    bool Function() active,
+  ) async {
+    final link = _shown?.link ?? base.link;
+    if (link == null || fullDetails.chapters.length <= link.book.count) return;
+    try {
+      final downloads = DownloadScope.of(context);
+      await downloads.library.refreshLinked(
+        link.book.id,
+        link.revision,
+        base.visit.source.id,
+        fullDetails,
+      );
+      if (!active()) return;
+      final refreshed = await base.visit.lookup();
+      if (!active() || refreshed == null) return;
+      final latest = _shown ?? base;
+      final merged = (
+        visit: latest.visit,
+        installation: latest.installation,
+        link: refreshed,
+        details: latest.details,
+        selectedChapter: latest.selectedChapter,
+        failure: latest.failure,
+        libraryIssue: latest.libraryIssue,
+      );
+      setState(() {
+        _shown = merged;
+        _snapshot = SynchronousFuture(merged);
+      });
+    } catch (_) {
+      // Silent best-effort sync; user can still refresh manually.
     }
   }
 
@@ -521,6 +597,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     _catalogToken++;
     _streamGeneration++;
     _loadingMoreChapters = false;
+    _savedWhileStreaming = false;
     _chaptersFailure = null;
     _chaptersFailureDetails = null;
     _failureDetails = null;
@@ -552,6 +629,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         _shown?.visit.invalidateCache();
         _streamGeneration++;
         _loadingMoreChapters = false;
+        _savedWhileStreaming = false;
         _chaptersFailure = null;
         _chaptersFailureDetails = null;
         _failureDetails = null;
@@ -775,6 +853,9 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       if (save.isEmpty && saved == null) {
         throw const SourceFailure(SourceIssue.catalogLibrary);
       }
+      if (_loadingMoreChapters && saved != null) {
+        _savedWhileStreaming = true;
+      }
       showMembership(saved);
       notify(
         context,
@@ -969,7 +1050,11 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           cover: (width) => SizedBox(
             width: width,
             height: width * 1.5,
-            child: CatalogCover(source: widget.match.source, book: book.url),
+            child: CatalogCover(
+              source: widget.match.source,
+              book: book.url,
+              allowTapRetry: true,
+            ),
           ),
         ),
         const SizedBox(height: Space.md),
@@ -1177,6 +1262,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                         child: CatalogCover(
                           source: widget.match.source,
                           book: book.url,
+                          allowTapRetry: true,
                         ),
                       ),
                     ),

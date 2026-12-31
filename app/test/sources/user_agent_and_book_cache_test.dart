@@ -1,10 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omnira/features/downloads/domain/source_covers.dart';
 import 'package:omnira/features/downloads/domain/source_library.dart';
 import 'package:omnira/features/downloads/download_services.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/source.dart';
 import 'package:omnira/features/sources/domain/wasm_backend.dart';
+import 'package:omnira/features/sources/presentation/advanced_network_page.dart';
+import 'package:omnira/features/sources/presentation/catalog_cover.dart';
 import 'package:omnira/features/sources/presentation/details_page.dart';
 import 'package:omnira/features/sources/presentation/source_settings_page.dart';
 import 'package:omnira/l10n/app_strings.dart';
@@ -15,11 +20,51 @@ import '../downloads/source_library_test.dart' show Store, TestCatalog;
 import 'fixtures.dart';
 
 class _UserAgentBackend extends Store
-    implements WasmSourceBackend, SourceUserAgentControls {
+    implements
+        WasmSourceBackend,
+        SourceUserAgentControls,
+        SourceSessionControls,
+        SourceBookCacheControls,
+        SourceCoverCacheControls {
   static const defaultUa = 'DefaultAgent/1.0';
   String? globalUa;
   final sourceUas = <String, String>{};
   final _settings = <String, List<SourceSetting>>{};
+  int cachedBookCount = 3;
+  int cachedBookBytes = 12 * 1024;
+  int clearCacheCalls = 0;
+  int cachedCoverCount = 14;
+  int cachedCoverBytes = 256 * 1024;
+  int clearCoverCacheCalls = 0;
+
+  @override
+  Future<String> hostUserAgent() async => globalUa ?? defaultUa;
+
+  @override
+  Future<void> clearSession(
+    Source source, {
+    required bool Function() approved,
+  }) async {}
+
+  @override
+  Future<BookCacheStats> bookCacheStats({bool clear = false}) async {
+    if (clear) {
+      clearCacheCalls++;
+      cachedBookCount = 0;
+      cachedBookBytes = 0;
+    }
+    return (bookCount: cachedBookCount, totalBytes: cachedBookBytes);
+  }
+
+  @override
+  Future<CoverCacheStats> coverCacheStats({bool clear = false}) async {
+    if (clear) {
+      clearCoverCacheCalls++;
+      cachedCoverCount = 0;
+      cachedCoverBytes = 0;
+    }
+    return (fileCount: cachedCoverCount, totalBytes: cachedCoverBytes);
+  }
 
   @override
   Future<List<SourceSetting>> getSettings(String sourceId) async =>
@@ -277,4 +322,122 @@ void main() {
       expect(catalog.chapterPageCalls, 2);
     },
   );
+
+  testWidgets(
+    'AdvancedNetworkPage shows cached book stats and clears them in one tap',
+    (tester) async {
+      final backend = _UserAgentBackend();
+      final registry = SourceRegistry(backend);
+      await registry.install([testSource], null);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: AdvancedNetworkPage(registry: registry, backend: backend),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final s = tester.element(find.byType(AdvancedNetworkPage)).l10n;
+      expect(find.text(s.networkBookCache), findsOneWidget);
+      expect(
+        find.text(s.networkBookCacheCount(s.formatNumber(3), '12 KB')),
+        findsOneWidget,
+      );
+      expect(find.text(s.networkCoverCache), findsOneWidget);
+      expect(
+        find.text(s.networkCoverCacheCount(s.formatNumber(14), '256 KB')),
+        findsOneWidget,
+      );
+
+      final clearButtons = find.byTooltip(s.clear);
+      expect(clearButtons, findsNWidgets(2));
+      await tester.tap(clearButtons.first);
+      await tester.pumpAndSettle();
+
+      expect(backend.clearCacheCalls, 1);
+      expect(find.text(s.networkBookCacheEmpty), findsOneWidget);
+
+      await tester.tap(clearButtons.last);
+      await tester.pumpAndSettle();
+
+      expect(backend.clearCoverCacheCalls, 1);
+      expect(find.text(s.networkCoverCacheEmpty), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CatalogCover retries a failed cover on tap and on source session refresh',
+    (tester) async {
+      final png = Uint8List.fromList(<int>[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+        0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+        0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+      ]);
+      var attempts = 0;
+      final store = _FlakyCoverStore(
+        onPreview: () async => ++attempts >= 2 ? png : null,
+      );
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final covers = SourceCovers((_, _) async => png);
+      final bookUrl = testSource.base.resolve('/novel/cover-retry');
+      final imageUrl = testSource.base.resolve('/images/cover.png');
+      covers.remember(testSource, bookUrl, imageUrl);
+
+      final downloads = SourceLibrary(
+        PreviewLibrary(),
+        registry,
+        TestCatalog(),
+        store,
+        covers: covers,
+      );
+      addTearDown(downloads.dispose);
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: MaterialApp(
+            localizationsDelegates: AppStrings.delegates,
+            supportedLocales: AppStrings.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 120,
+                height: 180,
+                child: CatalogCover(
+                  source: testSource,
+                  book: bookUrl,
+                  allowTapRetry: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Attempt 1 failed (returned null), so tapping the cover retries!
+      expect(attempts, 1);
+
+      await tester.tap(find.byType(CatalogCover));
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+
+      // Session change (e.g. after site verification) also reloads the cover.
+      covers.sessionChanged(testSource);
+      await tester.pumpAndSettle();
+      expect(attempts, 3);
+    },
+  );
+}
+
+class _FlakyCoverStore extends QueueProbe implements CoverRenderer {
+  _FlakyCoverStore({required this.onPreview});
+  final Future<Uint8List?> Function() onPreview;
+
+  @override
+  Future<Uint8List?> coverPreview(Source source, Uri image) => onPreview();
 }

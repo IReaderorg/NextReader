@@ -2696,6 +2696,20 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "bookUrl")?,
             )?)
         }
+        "wasm_source_book_cache_stats" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_book_cache_stats(
+                dir(),
+                bool_of(params, "clear")?,
+            )?)
+        }
+        "wasm_source_cover_cache_stats" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_cover_cache_stats(
+                dir(),
+                bool_of(params, "clear")?,
+            )?)
+        }
         "wasm_source_begin_webview" => {
             if params.len() != 2 {
                 return Err("source.permission".into());

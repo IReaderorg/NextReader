@@ -66,6 +66,8 @@ final class NativeWasmBackend
         SourcePageSiteAccess,
         SourcePreferenceStore,
         SourceUserAgentControls,
+        SourceBookCacheControls,
+        SourceCoverCacheControls,
         SourceRollback,
         SourceRollbackSet,
         SourceDiagnosticsReader,
@@ -249,6 +251,29 @@ final class NativeWasmBackend
       );
     } catch (_) {
       // Cache invalidation is strictly best-effort.
+    }
+  }
+
+  @override
+  Future<BookCacheStats> bookCacheStats({bool clear = false}) async {
+    try {
+      final dir = await _dir();
+      final raw = await api.wasmSourceBookCacheStats(dir: dir, clear: clear);
+      if (clear) _coverUrls.clear();
+      return (bookCount: raw.bookCount, totalBytes: raw.totalBytes);
+    } catch (error, stack) {
+      _fail(SourceOperation.diagnostics, error, stack);
+    }
+  }
+
+  @override
+  Future<CoverCacheStats> coverCacheStats({bool clear = false}) async {
+    try {
+      final dir = await _dir();
+      final raw = await api.wasmSourceCoverCacheStats(dir: dir, clear: clear);
+      return (fileCount: raw.fileCount, totalBytes: raw.totalBytes);
+    } catch (error, stack) {
+      _fail(SourceOperation.diagnostics, error, stack);
     }
   }
 

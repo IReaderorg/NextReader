@@ -22,6 +22,20 @@ abstract interface class SourceUserAgentControls {
   Future<UserAgentConfig> setUserAgent({String? sourceId, String? userAgent});
 }
 
+typedef BookCacheStats = ({int bookCount, int totalBytes});
+
+/// Inspect or clear persisted streamed book snapshots without touching cookies.
+abstract interface class SourceBookCacheControls {
+  Future<BookCacheStats> bookCacheStats({bool clear = false});
+}
+
+typedef CoverCacheStats = ({int fileCount, int totalBytes});
+
+/// Inspect or clear cached browse/disk cover images without touching cookies or library covers.
+abstract interface class SourceCoverCacheControls {
+  Future<CoverCacheStats> coverCacheStats({bool clear = false});
+}
+
 /// Session controls expose neither raw cookie values nor cached content.
 abstract interface class SourceSessionControls {
   Future<String> hostUserAgent();

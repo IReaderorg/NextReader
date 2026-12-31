@@ -8138,6 +8138,31 @@ class UserBadgeItem {
   };
 }
 
+class AppUpdateProgress {
+  final int receivedBytes;
+  final int totalBytes;
+  final bool cached;
+
+  const AppUpdateProgress({
+    required this.receivedBytes,
+    required this.totalBytes,
+    required this.cached,
+  });
+
+  factory AppUpdateProgress.fromJson(Map<String, dynamic> json) =>
+      AppUpdateProgress(
+        receivedBytes: (json['receivedBytes'] as num).toInt(),
+        totalBytes: (json['totalBytes'] as num).toInt(),
+        cached: json['cached'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'receivedBytes': receivedBytes,
+    'totalBytes': totalBytes,
+    'cached': cached,
+  };
+}
+
 class ReleaseCheck {
   final String version;
   final String notes;
@@ -11386,6 +11411,24 @@ class RestoreReport {
   };
 }
 
+class WasmBookCacheStats {
+  final int bookCount;
+  final int totalBytes;
+
+  const WasmBookCacheStats({required this.bookCount, required this.totalBytes});
+
+  factory WasmBookCacheStats.fromJson(Map<String, dynamic> json) =>
+      WasmBookCacheStats(
+        bookCount: (json['bookCount'] as num).toInt(),
+        totalBytes: (json['totalBytes'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookCount': bookCount,
+    'totalBytes': totalBytes,
+  };
+}
+
 class WasmBookDetails {
   final String key;
   final String title;
@@ -11727,6 +11770,27 @@ class WasmCookie {
     'domain': domain,
     'path': path,
     'secure': secure,
+  };
+}
+
+class WasmCoverCacheStats {
+  final int fileCount;
+  final int totalBytes;
+
+  const WasmCoverCacheStats({
+    required this.fileCount,
+    required this.totalBytes,
+  });
+
+  factory WasmCoverCacheStats.fromJson(Map<String, dynamic> json) =>
+      WasmCoverCacheStats(
+        fileCount: (json['fileCount'] as num).toInt(),
+        totalBytes: (json['totalBytes'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'fileCount': fileCount,
+    'totalBytes': totalBytes,
   };
 }
 

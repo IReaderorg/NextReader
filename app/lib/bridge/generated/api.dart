@@ -130,6 +130,9 @@ Future<String> appUpdateInstall({
   approved: approved,
 );
 
+Future<AppUpdateProgress?> appUpdateProgress({required String operationId}) =>
+    RustLib.instance.api.crateApiAppUpdateProgress(operationId: operationId);
+
 Future<void> appUpdateDiscard({required String operationId}) =>
     RustLib.instance.api.crateApiAppUpdateDiscard(operationId: operationId);
 
@@ -3265,6 +3268,26 @@ Future<void> wasmSourceInvalidateCachedBook({
   dir: dir,
   sourceId: sourceId,
   bookUrl: bookUrl,
+);
+
+/// Inspect or clear persisted streamed book snapshots across all sources
+/// without touching cookies, sessions, or saved library books.
+Future<WasmBookCacheStats> wasmSourceBookCacheStats({
+  required String dir,
+  required bool clear,
+}) => RustLib.instance.api.crateApiWasmSourceBookCacheStats(
+  dir: dir,
+  clear: clear,
+);
+
+/// Inspect or clear cached cover images (in-memory thumbnails and disk cover cache)
+/// without touching cookies, sessions, or saved library book covers.
+Future<WasmCoverCacheStats> wasmSourceCoverCacheStats({
+  required String dir,
+  required bool clear,
+}) => RustLib.instance.api.crateApiWasmSourceCoverCacheStats(
+  dir: dir,
+  clear: clear,
 );
 
 /// Approve one bounded, single-use handoff for this installation and account.

@@ -264,6 +264,51 @@ impl SourceInstaller {
         let _ = fs::remove_file(path.with_extension("tmp"));
         let _ = fs::remove_file(path);
     }
+
+    /// Inspect or clear persisted streamed book snapshots across all sources
+    /// without touching login cookies, HTTP sessions, or saved library books.
+    pub fn book_cache_stats(&self, clear: bool) -> (u32, u64) {
+        let dir = self.book_cache_dir();
+        let Ok(entries) = fs::read_dir(&dir) else {
+            return (0, 0);
+        };
+        if clear {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_file() {
+                    let _ = fs::remove_file(path);
+                }
+            }
+            return (0, 0);
+        }
+        let now = now_unix();
+        let mut books: u32 = 0;
+        let mut total_bytes: u64 = 0;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if !meta.file_type().is_file()
+                || path.extension().and_then(|e| e.to_str()) != Some("json")
+                || meta.len() > MAX_BOOK_CACHE_BYTES as u64
+            {
+                continue;
+            }
+            total_bytes = total_bytes.saturating_add(meta.len());
+            if let Ok(bytes) = fs::read(&path)
+                && let Ok(file) = serde_json::from_slice::<BookCacheFile>(&bytes)
+            {
+                let active = file
+                    .entries
+                    .iter()
+                    .filter(|e| now.saturating_sub(e.stored_at_unix) < BOOK_CACHE_TTL_SECS)
+                    .count();
+                books = books.saturating_add(active as u32);
+            }
+        }
+        (books, total_bytes)
+    }
 }
 
 #[cfg(test)]
@@ -305,7 +350,10 @@ mod tests {
     fn user_agent_precedence_sanitization_and_restart_persistence() {
         let dir = tempfile::tempdir().unwrap();
         let installer = SourceInstaller::new(dir.path());
-        assert_eq!(installer.effective_user_agent(Some("novel")), DEFAULT_USER_AGENT);
+        assert_eq!(
+            installer.effective_user_agent(Some("novel")),
+            DEFAULT_USER_AGENT
+        );
         assert!(installer.custom_user_agent(Some("novel")).is_none());
 
         // Reject header-injection control characters.
@@ -422,10 +470,15 @@ mod tests {
                 .is_none()
         );
 
-        // Manual refresh invalidates that book.
-        reopened
-            .invalidate_cached_book("novel", "https://example.test/novel/1")
-            .unwrap();
+        // Stats report 1 cached book and non-zero bytes, and clear removes it
+        // without touching other state files like user_agents.json.
+        reopened.set_user_agent(None, Some("KeepMe/1.0")).unwrap();
+        let (count, bytes) = reopened.book_cache_stats(false);
+        assert_eq!(count, 1);
+        assert!(bytes > 0);
+        let (after_count, after_bytes) = reopened.book_cache_stats(true);
+        assert_eq!((after_count, after_bytes), (0, 0));
+        assert_eq!(reopened.effective_user_agent(None), "KeepMe/1.0");
         assert!(
             reopened
                 .load_cached_book("novel", "sha-v1", "https://example.test/novel/1")

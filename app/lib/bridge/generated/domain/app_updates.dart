@@ -7,6 +7,31 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+class AppUpdateProgress {
+  final int receivedBytes;
+  final int totalBytes;
+  final bool cached;
+
+  const AppUpdateProgress({
+    required this.receivedBytes,
+    required this.totalBytes,
+    required this.cached,
+  });
+
+  @override
+  int get hashCode =>
+      receivedBytes.hashCode ^ totalBytes.hashCode ^ cached.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppUpdateProgress &&
+          runtimeType == other.runtimeType &&
+          receivedBytes == other.receivedBytes &&
+          totalBytes == other.totalBytes &&
+          cached == other.cached;
+}
+
 class ReleaseCheck {
   final String version;
   final String notes;

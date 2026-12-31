@@ -172,5 +172,29 @@
     "es": "Hay otra actualización en curso. Ciérrala antes de volver a intentarlo.",
     "fa": "به‌روزرسانی دیگری در حال انجام است. پیش از تلاش دوباره آن را ببندید.",
     "ar": "هناك تحديث آخر جارٍ. أغلقه قبل المحاولة مجددًا."
+  },
+  "updater.updaterDownloadingProgress": {
+    "en": "Downloading update… {0}% ({1} / {2})",
+    "es": "Descargando actualización… {0}% ({1} / {2})",
+    "fa": "در حال دریافت به‌روزرسانی… {0}% ({1} / {2})",
+    "ar": "جارٍ تنزيل التحديث… {0}% ({1} / {2})"
+  },
+  "updater.updaterDownloadingBytes": {
+    "en": "Downloading update… {0}",
+    "es": "Descargando actualización… {0}",
+    "fa": "در حال دریافت به‌روزرسانی… {0}",
+    "ar": "جارٍ تنزيل التحديث… {0}"
+  },
+  "updater.updaterCachedVerified": {
+    "en": "Using cached download. Signature and file verified. Choose Install to continue.",
+    "es": "Usando la descarga en caché. Firma y archivo verificados. Elige Instalar para continuar.",
+    "fa": "استفاده از فایل ذخیره‌شده. امضا و فایل تأیید شد. برای ادامه نصب را انتخاب کنید.",
+    "ar": "استخدام التنزيل المحفوظ. تم التحقق من التوقيع والملف. اختر «تثبيت» للمتابعة."
+  },
+  "updater.updaterStepAllow": {
+    "en": "Allow installs",
+    "es": "Permitir instalaciones",
+    "fa": "مجوز نصب",
+    "ar": "السماح بالتثبيت"
   }
 }

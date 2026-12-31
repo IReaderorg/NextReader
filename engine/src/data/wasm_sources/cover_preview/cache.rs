@@ -45,9 +45,43 @@ const DISK_MAX_FILES: usize = 1024;
 #[cfg(not(test))]
 const DISK_MAX_BYTES: u64 = 64 * 1024 * 1024;
 
-#[cfg(not(test))]
 fn disk_cover_dir(dir: &str) -> std::path::PathBuf {
     std::path::Path::new(dir).join("state").join("cover_cache")
+}
+
+/// Inspect or clear the persistent cover image cache on disk (`<dir>/state/cover_cache`).
+pub(super) fn disk_stats(dir: &str, clear: bool) -> (u32, u32) {
+    let cache_dir = disk_cover_dir(dir);
+    let Ok(entries) = std::fs::read_dir(&cache_dir) else {
+        return (0, 0);
+    };
+    if clear {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+        return (0, 0);
+    }
+    let mut files: u32 = 0;
+    let mut total: u64 = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.file_type().is_file() {
+            continue;
+        }
+        let ext = path.extension().and_then(|e| e.to_str());
+        if !matches!(ext, Some("thumb" | "full")) {
+            continue;
+        }
+        files = files.saturating_add(1);
+        total = total.saturating_add(meta.len());
+    }
+    (files, total.min(u32::MAX as u64) as u32)
 }
 
 #[cfg(not(test))]
@@ -117,9 +151,7 @@ pub(super) fn disk_store(dir: &str, id: &str, image: &str, preview: bool, bytes:
             }
             let len = meta.len();
             total = total.saturating_add(len);
-            let modified = meta
-                .modified()
-                .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+            let modified = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
             files.push((modified, len, entry.path()));
         }
         if files.len() > DISK_MAX_FILES || total > DISK_MAX_BYTES {
@@ -242,6 +274,29 @@ impl Cache {
             self.changed.notify_all();
         }
         bytes as u32 // bounded by MAX_BYTES
+    }
+
+    pub(super) fn all_memory_stats(&self, clear: bool) -> (u32, u32) {
+        let mut state = self.lock();
+        let now = Instant::now();
+        let mut count: u32 = 0;
+        let mut bytes: u64 = 0;
+        state.ready.retain(|entry| {
+            if now.saturating_duration_since(entry.created) >= LIFETIME {
+                return false;
+            }
+            count = count.saturating_add(1);
+            bytes = bytes.saturating_add(entry.bytes.len() as u64);
+            !clear
+        });
+        if clear {
+            for job in &state.jobs {
+                let _ = job.result.set(Ok(None));
+            }
+            self.changed.notify_all();
+            return (0, 0);
+        }
+        (count, bytes.min(u32::MAX as u64) as u32)
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

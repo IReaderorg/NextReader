@@ -17,13 +17,38 @@ static CACHE: LazyLock<cache::Cache> = LazyLock::new(cache::Cache::default);
 const UNAVAILABLE: &str = "cover.unavailable";
 const PREVIEW_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Only transient catalog thumbnails. Saved covers belong to the library.
+/// Only transient catalog thumbnails and disk cover cache. Saved covers belong to the library.
 pub fn cover_cache_size(db: &str, clear: bool) -> Result<u32, String> {
     if db.is_empty() {
         return Err(UNAVAILABLE.into());
     }
     let _guard = source_guard();
-    Ok(CACHE.library_bytes(&sha256_hex(db.as_bytes()), clear))
+    let ram = CACHE.library_bytes(&sha256_hex(db.as_bytes()), clear);
+    #[cfg(not(test))]
+    let disk = std::path::Path::new(db)
+        .parent()
+        .and_then(|parent| parent.join("wasm_sources").to_str().map(str::to_owned))
+        .map(|dir| cache::disk_stats(&dir, clear).1)
+        .unwrap_or(0);
+    #[cfg(test)]
+    let disk = 0u32;
+    Ok(ram.saturating_add(disk))
+}
+
+/// Inspect or clear both in-memory thumbnails and `<dir>/state/cover_cache` on disk.
+pub fn cover_cache_stats(dir: &str, clear: bool) -> Result<(u32, u32), String> {
+    if dir.is_empty() {
+        return Err(UNAVAILABLE.into());
+    }
+    let _guard = source_guard();
+    let (disk_count, disk_bytes) = cache::disk_stats(dir, clear);
+    let (ram_count, ram_bytes) = CACHE.all_memory_stats(clear);
+    if clear {
+        return Ok((0, 0));
+    }
+    // Disk cache stores thumbnails persisted from RAM; avoid double-counting when
+    // disk entries already exist, while still surfacing RAM-only entries.
+    Ok((disk_count.max(ram_count), disk_bytes.max(ram_bytes)))
 }
 
 // Store neither the location of the library nor private URLs or cookies.

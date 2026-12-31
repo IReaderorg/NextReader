@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../l10n/app_strings.dart';
+import '../../downloads/download_services.dart';
 import '../../security/security_controller.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
@@ -176,7 +177,12 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
               ),
             )
           : visit == SiteVisit.completed;
-      if (accepted == true && current() && route?.isCurrent == true) {
+      if (mounted && accepted == true && current() && route?.isCurrent == true) {
+        context
+            .getInheritedWidgetOfExactType<DownloadScope>()
+            ?.downloads
+            .covers
+            ?.sessionChanged(entry.source);
         retry?.call();
       }
     } catch (error) {

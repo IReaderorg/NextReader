@@ -300,7 +300,8 @@ open class MainActivity : FlutterFragmentActivity() {
                 val on = call.arguments as? Boolean
                 when {
                     call.method == "appVersion" || call.method == "installAppUpdate" ||
-                        call.method == "cancelAppUpdate" || call.method == "appUpdatePermission" ->
+                        call.method == "cancelAppUpdate" || call.method == "appUpdatePermission" ||
+                        call.method == "canInstallAppUpdate" ->
                         updater.handle(call, result)
                     call.method == "systemAccents" -> result.success(systemAccents())
                     call.method == "openAudioPlayer" || call.method == "openVideoPlayer" ->

@@ -5272,6 +5272,22 @@ Future<void> wasmSourceInvalidateCachedBook({
   });
 }
 
+Future<WasmBookCacheStats> wasmSourceBookCacheStats({
+  required String dir,
+  required bool clear,
+}) async => WasmBookCacheStats.fromJson(
+  await httpApiClient.call('wasm_source_book_cache_stats', {'clear': clear})
+      as Map<String, Object?>,
+);
+
+Future<WasmCoverCacheStats> wasmSourceCoverCacheStats({
+  required String dir,
+  required bool clear,
+}) async => WasmCoverCacheStats.fromJson(
+  await httpApiClient.call('wasm_source_cover_cache_stats', {'clear': clear})
+      as Map<String, Object?>,
+);
+
 Future<String> wasmSourceBeginWebview({
   required String dir,
   required String sourceId,

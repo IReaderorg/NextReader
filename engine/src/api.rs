@@ -1,5 +1,5 @@
 use crate::data::{local, sqlite::SqliteLibrary};
-use crate::domain::app_updates::ReleaseCheck;
+use crate::domain::app_updates::{AppUpdateProgress, ReleaseCheck};
 use crate::domain::{
     BookSummary, Chapter, ImportedBookDetails, LibraryRepository, PositionUpdate, ReaderPosition,
     import_book, save_position,
@@ -71,6 +71,10 @@ pub fn app_update_install(
     approved: bool,
 ) -> Result<String, String> {
     crate::data::app_updates::package::install(&operation_id, &version, &destination, approved)
+}
+
+pub fn app_update_progress(operation_id: String) -> Option<AppUpdateProgress> {
+    crate::data::app_updates::package::progress(&operation_id)
 }
 
 pub fn app_update_discard(operation_id: String) -> Result<(), String> {
@@ -1296,13 +1300,14 @@ pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
 
 use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
-    self, WasmBookDetails, WasmBookPage, WasmBookPageReview, WasmBookPageSnapshot, WasmCachedBook,
-    WasmChapterPage, WasmChapterPageContent, WasmCookie, WasmFilterField, WasmFilterValue,
-    WasmIllustratedVisit, WasmInstalledSource, WasmLegacyMatch, WasmLibraryMediaPage, WasmListing,
-    WasmMediaVisitTarget, WasmMediaVisits, WasmRepoEntry, WasmRepoIndex, WasmRequestAccess,
-    WasmRequestApproval, WasmSavedMedia, WasmSavedMediaPage, WasmSavedMediaReview,
-    WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter, WasmSourceInspect, WasmSourceProfile,
-    WasmSourceRecovery, WasmSourceSelection, WasmUserAgentConfig, approved,
+    self, WasmBookCacheStats, WasmBookDetails, WasmBookPage, WasmBookPageReview,
+    WasmBookPageSnapshot, WasmCachedBook, WasmChapterPage, WasmChapterPageContent, WasmCookie,
+    WasmCoverCacheStats, WasmFilterField, WasmFilterValue, WasmIllustratedVisit,
+    WasmInstalledSource, WasmLegacyMatch, WasmLibraryMediaPage, WasmListing, WasmMediaVisitTarget,
+    WasmMediaVisits, WasmRepoEntry, WasmRepoIndex, WasmRequestAccess, WasmRequestApproval,
+    WasmSavedMedia, WasmSavedMediaPage, WasmSavedMediaReview, WasmSettingEntry, WasmSourceCatalog,
+    WasmSourceFilter, WasmSourceInspect, WasmSourceProfile, WasmSourceRecovery,
+    WasmSourceSelection, WasmUserAgentConfig, approved,
 };
 
 use crate::data::plugins;
@@ -3020,6 +3025,24 @@ pub fn wasm_source_invalidate_cached_book(
     book_url: String,
 ) -> Result<(), String> {
     wasm_sources::source_invalidate_cached_book(&dir, &source_id, &book_url)
+}
+
+/// Inspect or clear persisted streamed book snapshots across all sources
+/// without touching cookies, sessions, or saved library books.
+pub fn wasm_source_book_cache_stats(
+    dir: String,
+    clear: bool,
+) -> Result<WasmBookCacheStats, String> {
+    wasm_sources::source_book_cache_stats(&dir, clear)
+}
+
+/// Inspect or clear cached cover images (in-memory thumbnails and disk cover cache)
+/// without touching cookies, sessions, or saved library book covers.
+pub fn wasm_source_cover_cache_stats(
+    dir: String,
+    clear: bool,
+) -> Result<WasmCoverCacheStats, String> {
+    wasm_sources::source_cover_cache_stats(&dir, clear)
 }
 
 /// Approve one bounded, single-use handoff for this installation and account.

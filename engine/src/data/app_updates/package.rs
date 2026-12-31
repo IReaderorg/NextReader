@@ -2,20 +2,20 @@
 //! asset name, redirect destination or executable path comes from the UI.
 use super::version;
 use crate::data::{ownership, service_http};
+use crate::domain::app_updates::AppUpdateProgress;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{File, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{Read, Seek, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
-use tempfile::TempPath;
 use url::Url;
 
 const INVALID: &str = "update.signature";
@@ -36,6 +36,9 @@ struct Transfer {
     version: String,
     started: Instant,
     cancelled: AtomicBool,
+    received_bytes: AtomicU64,
+    total_bytes: AtomicU64,
+    cached: AtomicBool,
     ready: Mutex<Option<Verified>>,
 }
 
@@ -46,7 +49,24 @@ impl Transfer {
             version: version.into(),
             started: Instant::now(),
             cancelled: AtomicBool::new(false),
+            received_bytes: AtomicU64::new(0),
+            total_bytes: AtomicU64::new(0),
+            cached: AtomicBool::new(false),
             ready: Mutex::new(None),
+        }
+    }
+
+    fn snapshot(&self) -> AppUpdateProgress {
+        AppUpdateProgress {
+            received_bytes: self
+                .received_bytes
+                .load(Ordering::Acquire)
+                .min(u32::MAX as u64) as u32,
+            total_bytes: self
+                .total_bytes
+                .load(Ordering::Acquire)
+                .min(u32::MAX as u64) as u32,
+            cached: self.cached.load(Ordering::Acquire),
         }
     }
 
@@ -61,8 +81,17 @@ impl Transfer {
 }
 
 struct Verified {
-    file: TempPath,
+    file: PathBuf,
     digest: [u8; 32],
+    remove_on_drop: AtomicBool,
+}
+
+impl Drop for Verified {
+    fn drop(&mut self) {
+        if self.remove_on_drop.load(Ordering::Acquire) {
+            let _ = fs::remove_file(&self.file);
+        }
+    }
 }
 
 impl Verified {
@@ -79,10 +108,12 @@ impl Verified {
             ownership::open_single(&self.file, options.read(true)).map_err(|_| INVALID)?;
         let size = file.metadata().map_err(|_| STORAGE)?.len();
         if size == 0 || size > MAX_PACKAGE as u64 {
+            self.remove_on_drop.store(true, Ordering::Release);
             return Err(INVALID.into());
         }
-        let digest = copy_verified(transfer, &mut file, &mut std::io::sink(), Some(size))?;
+        let digest = copy_verified(transfer, &mut file, &mut std::io::sink(), Some(size), false)?;
         if digest != self.digest {
+            self.remove_on_drop.store(true, Ordering::Release);
             return Err(INVALID.into());
         }
         file.rewind().map_err(|_| STORAGE)?;
@@ -189,6 +220,15 @@ pub(crate) fn install(
         drop(file);
         Err(UNSUPPORTED.into())
     }
+}
+
+pub(crate) fn progress(id: &str) -> Option<AppUpdateProgress> {
+    let active = ACTIVE.lock().ok()?;
+    let item = active.as_ref().filter(|item| item.id == id)?;
+    if item.check().is_err() {
+        return None;
+    }
+    Some(item.snapshot())
 }
 
 pub(crate) fn discard(id: &str) -> Result<(), String> {
@@ -320,13 +360,40 @@ fn fetch(transfer: &Transfer, cache: &Path, name: &str, public: &[u8]) -> Result
     let sums = small("SHA256SUMS", 64 * 1024)?;
     let signature = small("SHA256SUMS.sig", 64)?;
     let digest = signed_digest(&sums, &signature, public, name)?;
+    let hex = crate::domain::hex_digest(&digest);
+    // Keep a deterministic verified filename in the private cache directory so
+    // granting Android's "Install unknown apps" permission (which can restart
+    // the app process) never loses the already-downloaded APK.
+    let cached_name = if name.ends_with(".apk") {
+        format!("omnira-update-cached-{hex}.apk")
+    } else {
+        format!("omnira-update-cached-{hex}.zip")
+    };
+    let cached_path = cache.join(&cached_name);
+    let candidate = Verified {
+        file: cached_path.clone(),
+        digest,
+        remove_on_drop: AtomicBool::new(false),
+    };
+    if let Ok(existing) = candidate.reopen(transfer) {
+        let size = existing.metadata().map(|m| m.len()).unwrap_or(0);
+        transfer.cached.store(true, Ordering::Release);
+        transfer.total_bytes.store(size, Ordering::Release);
+        transfer.received_bytes.store(size, Ordering::Release);
+        return Ok(candidate);
+    }
+    // Remove any stale or corrupted cached file before downloading fresh bytes.
+    let _ = fs::remove_file(&cached_path);
+
     let mut response = get(transfer, name, MAX_PACKAGE)?;
     transfer.check()?;
-    // PackageInstaller reopens the private file after the Rust handle has
-    // closed. Pass the signed digest with the random basename so Android can
-    // authenticate the exact stream it writes into the installation session.
+    transfer.cached.store(false, Ordering::Release);
+    transfer
+        .total_bytes
+        .store(response.content_length.unwrap_or(0), Ordering::Release);
+    transfer.received_bytes.store(0, Ordering::Release);
     let suffix = if name.ends_with(".apk") {
-        format!("-{}.apk", crate::domain::hex_digest(&digest))
+        format!("-{hex}.apk")
     } else {
         ".zip".to_owned()
     };
@@ -340,14 +407,31 @@ fn fetch(transfer: &Transfer, cache: &Path, name: &str, public: &[u8]) -> Result
         &mut response.body,
         &mut file,
         response.content_length,
+        true,
     )? != digest
     {
         return Err(INVALID.into());
     }
     file.as_file().sync_all().map_err(|_| STORAGE)?;
+    // Clean up older cached update packages before persisting the new verified copy.
+    if let Ok(entries) = fs::read_dir(cache) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path != cached_path
+                && path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("omnira-update-cached-"))
+            {
+                let _ = fs::remove_file(path);
+            }
+        }
+    }
+    file.persist(&cached_path).map_err(|_| STORAGE)?;
     Ok(Verified {
-        file: file.into_temp_path(),
+        file: cached_path,
         digest,
+        remove_on_drop: AtomicBool::new(false),
     })
 }
 
@@ -356,6 +440,7 @@ fn copy_verified(
     source: &mut impl Read,
     output: &mut impl Write,
     expected: Option<u64>,
+    track_progress: bool,
 ) -> Result<[u8; 32], String> {
     let mut sha = Sha256::new();
     let mut bytes = 0u64;
@@ -373,9 +458,15 @@ fn copy_verified(
         transfer.check()?;
         sha.update(&buffer[..count]);
         output.write_all(&buffer[..count]).map_err(|_| STORAGE)?;
+        if track_progress {
+            transfer.received_bytes.store(bytes, Ordering::Release);
+        }
     }
     if bytes == 0 || expected.is_some_and(|length| length != bytes) {
         return Err(INVALID.into());
+    }
+    if track_progress && expected.is_none() {
+        transfer.total_bytes.store(bytes, Ordering::Release);
     }
     Ok(sha.finalize().into())
 }

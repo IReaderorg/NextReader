@@ -103,6 +103,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnnotationEntry dco_decode_annotation_entry(dynamic raw);
 
   @protected
+  AppUpdateProgress dco_decode_app_update_progress(dynamic raw);
+
+  @protected
   ArtModel dco_decode_art_model(dynamic raw);
 
   @protected
@@ -145,6 +148,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnnotationDraft dco_decode_box_autoadd_annotation_draft(dynamic raw);
+
+  @protected
+  AppUpdateProgress dco_decode_box_autoadd_app_update_progress(dynamic raw);
 
   @protected
   AttachmentItem dco_decode_box_autoadd_attachment_item(dynamic raw);
@@ -1513,6 +1519,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ActiveBookLink? dco_decode_opt_box_autoadd_active_book_link(dynamic raw);
 
   @protected
+  AppUpdateProgress? dco_decode_opt_box_autoadd_app_update_progress(
+    dynamic raw,
+  );
+
+  @protected
   AttachmentItem? dco_decode_opt_box_autoadd_attachment_item(dynamic raw);
 
   @protected
@@ -2401,6 +2412,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VideoTimeline dco_decode_video_timeline(dynamic raw);
 
   @protected
+  WasmBookCacheStats dco_decode_wasm_book_cache_stats(dynamic raw);
+
+  @protected
   WasmBookDetails dco_decode_wasm_book_details(dynamic raw);
 
   @protected
@@ -2432,6 +2446,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmCookie dco_decode_wasm_cookie(dynamic raw);
+
+  @protected
+  WasmCoverCacheStats dco_decode_wasm_cover_cache_stats(dynamic raw);
 
   @protected
   WasmFilterField dco_decode_wasm_filter_field(dynamic raw);
@@ -2544,6 +2561,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnnotationEntry sse_decode_annotation_entry(SseDeserializer deserializer);
 
   @protected
+  AppUpdateProgress sse_decode_app_update_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ArtModel sse_decode_art_model(SseDeserializer deserializer);
 
   @protected
@@ -2590,6 +2612,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnnotationDraft sse_decode_box_autoadd_annotation_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AppUpdateProgress sse_decode_box_autoadd_app_update_progress(
     SseDeserializer deserializer,
   );
 
@@ -4440,6 +4467,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  AppUpdateProgress? sse_decode_opt_box_autoadd_app_update_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AttachmentItem? sse_decode_opt_box_autoadd_attachment_item(
     SseDeserializer deserializer,
   );
@@ -5536,6 +5568,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VideoTimeline sse_decode_video_timeline(SseDeserializer deserializer);
 
   @protected
+  WasmBookCacheStats sse_decode_wasm_book_cache_stats(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WasmBookDetails sse_decode_wasm_book_details(SseDeserializer deserializer);
 
   @protected
@@ -5575,6 +5612,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmCookie sse_decode_wasm_cookie(SseDeserializer deserializer);
+
+  @protected
+  WasmCoverCacheStats sse_decode_wasm_cover_cache_stats(
+    SseDeserializer deserializer,
+  );
 
   @protected
   WasmFilterField sse_decode_wasm_filter_field(SseDeserializer deserializer);
@@ -5730,6 +5772,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_app_update_progress(
+    AppUpdateProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_art_model(ArtModel self, SseSerializer serializer);
 
   @protected
@@ -5795,6 +5843,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_annotation_draft(
     AnnotationDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_app_update_progress(
+    AppUpdateProgress self,
     SseSerializer serializer,
   );
 
@@ -8163,6 +8217,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_app_update_progress(
+    AppUpdateProgress? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_attachment_item(
     AttachmentItem? self,
     SseSerializer serializer,
@@ -9612,6 +9672,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_video_timeline(VideoTimeline self, SseSerializer serializer);
 
   @protected
+  void sse_encode_wasm_book_cache_stats(
+    WasmBookCacheStats self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_wasm_book_details(
     WasmBookDetails self,
     SseSerializer serializer,
@@ -9667,6 +9733,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_wasm_cookie(WasmCookie self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wasm_cover_cache_stats(
+    WasmCoverCacheStats self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_wasm_filter_field(

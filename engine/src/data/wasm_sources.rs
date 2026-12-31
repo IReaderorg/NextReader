@@ -169,6 +169,20 @@ pub struct WasmCachedBook {
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmBookCacheStats {
+    pub book_count: u32,
+    pub total_bytes: u32,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmCoverCacheStats {
+    pub file_count: u32,
+    pub total_bytes: u32,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WasmSourceRecovery {
     pub current: WasmInstalledSource,
@@ -1574,6 +1588,28 @@ pub fn source_invalidate_cached_book(
 ) -> Result<(), String> {
     let _guard = source_write_guard();
     SourceInstaller::new(dir).invalidate_cached_book(source_id, book_url)
+}
+
+pub fn source_book_cache_stats(dir: &str, clear: bool) -> Result<WasmBookCacheStats, String> {
+    let (book_count, total_bytes) = if clear {
+        let _guard = source_write_guard();
+        SourceInstaller::new(dir).book_cache_stats(true)
+    } else {
+        let _guard = source_guard();
+        SourceInstaller::new(dir).book_cache_stats(false)
+    };
+    Ok(WasmBookCacheStats {
+        book_count,
+        total_bytes: total_bytes.min(u32::MAX as u64) as u32,
+    })
+}
+
+pub fn source_cover_cache_stats(dir: &str, clear: bool) -> Result<WasmCoverCacheStats, String> {
+    let (file_count, total_bytes) = cover_preview::cover_cache_stats(dir, clear)?;
+    Ok(WasmCoverCacheStats {
+        file_count,
+        total_bytes,
+    })
 }
 
 pub fn clear_session(dir: &str, source_id: &str, expected_sha256: &str) -> Result<(), String> {

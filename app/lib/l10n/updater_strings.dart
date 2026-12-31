@@ -96,4 +96,24 @@ extension UpdaterStrings on AppStrings {
     'updater.updaterBusy',
     'Another update is in progress. Close it before retrying.',
   );
+  String updaterDownloadingProgress(
+    String percent,
+    String received,
+    String total,
+  ) => _text(
+    'updater.updaterDownloadingProgress',
+    'Downloading update… {0}% ({1} / {2})',
+    [percent, received, total],
+  );
+  String updaterDownloadingBytes(String received) => _text(
+    'updater.updaterDownloadingBytes',
+    'Downloading update… {0}',
+    [received],
+  );
+  String get updaterCachedVerified => _text(
+    'updater.updaterCachedVerified',
+    'Using cached download. Signature and file verified. Choose Install to continue.',
+  );
+  String get updaterStepAllow =>
+      _text('updater.updaterStepAllow', 'Allow installs');
 }

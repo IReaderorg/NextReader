@@ -9,6 +9,7 @@ import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/source.dart';
 import 'package:omnira/features/sources/presentation/details_page.dart';
 import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 
 import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store;
@@ -215,7 +216,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final catalog = _ProgressiveFake();
-      final library = _EmptyLibrary();
+      final library = PreviewLibrary();
       final registry = SourceRegistry(Store());
       await registry.install([testSource], null);
       final downloads = SourceLibrary(
@@ -229,7 +230,7 @@ void main() {
       final book = (
         title: 'Streaming Save Novel',
         author: 'Jane Author',
-        url: Uri.parse('https://example.org/novel/streaming-save'),
+        url: testSource.base.resolve('/novel/streaming-save'),
       );
       final saveGate = Completer<void>();
 
@@ -267,7 +268,7 @@ void main() {
         chapters: [
           (
             title: 'Chapter 1',
-            url: Uri.parse('https://example.org/novel/streaming-save/1'),
+            url: testSource.base.resolve('/novel/streaming-save/1'),
             uploadedAtMs: null,
           ),
         ],
@@ -279,31 +280,43 @@ void main() {
       final s = tester.element(find.byType(DetailsPage)).l10n;
       expect(find.text(s.addToLibrary), findsOneWidget);
 
-      // Tap Add to library while page 2 is still streaming.
+      // Tap Add to library while page 2 is still streaming and let save finish
+      // BEFORE page 2 arrives so we also verify automatic chapter sync on finish!
       await tester.tap(find.text(s.addToLibrary));
       await tester.pump();
+      saveGate.complete();
+      await tester.pump();
+      await tester.pump();
 
-      // Page 2 completes RIGHT IN THE MIDDLE of onSave!
+      // Saved with 1 chapter so far; now page 2 finishes streaming.
+      final beforeSync = await library.linkedCatalog(testSource.id, book.url);
+      expect(beforeSync?.book.count, 1);
+
       catalog.page2Gate.complete((
         chapters: [
           (
             title: 'Chapter 2',
-            url: Uri.parse('https://example.org/novel/streaming-save/2'),
+            url: testSource.base.resolve('/novel/streaming-save/2'),
             uploadedAtMs: null,
           ),
         ],
         hasNext: false,
       ));
-      await tester.pump();
-      await tester.pump();
-
-      // Now onSave finishes.
-      saveGate.complete();
       await tester.pumpAndSettle();
 
-      // UI must NOT stay greyed out or stuck loading: "Open in library" is enabled
-      // and both streamed chapters remain visible!
-      expect(find.byType(LinearProgressIndicator), findsNothing);
+      // Saved library book was automatically synced to all 2 streamed chapters!
+      final afterSync = await library.linkedCatalog(testSource.id, book.url);
+      expect(afterSync?.book.count, 2);
+
+      // UI must NOT stay greyed out or stuck loading: no indeterminate loading
+      // bar remains, "Open in library" is enabled, and both streamed chapters
+      // remain visible!
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is LinearProgressIndicator && w.value == null,
+        ),
+        findsNothing,
+      );
       expect(find.text(s.catalogOpenLibrary), findsOneWidget);
       final openBtn = tester.widget<FilledButton>(
         find.ancestor(
@@ -312,9 +325,165 @@ void main() {
         ),
       );
       expect(openBtn.onPressed, isNotNull);
+      await tester.scrollUntilVisible(find.text('Chapter 1'), 200);
       expect(find.text('Chapter 1'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Chapter 2'), 200);
       expect(find.text('Chapter 2'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'DetailsPage pipelines 4 chapter pages concurrently from page 3 onward in exact order',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final inFlight = <int>{};
+      var maxConcurrent = 0;
+      final gates = <int, Completer<ChapterBatch>>{};
+
+      final catalog = _PipelinedFake(
+        onPage: (page) {
+          inFlight.add(page);
+          if (inFlight.length > maxConcurrent) {
+            maxConcurrent = inFlight.length;
+          }
+          final gate = Completer<ChapterBatch>();
+          gates[page] = gate;
+          return gate.future.whenComplete(() => inFlight.remove(page));
+        },
+      );
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final downloads = SourceLibrary(
+        _EmptyLibrary(),
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      final book = (
+        title: 'Multi-Page Epic',
+        author: 'Author',
+        url: Uri.parse('https://example.org/novel/multi-page'),
+      );
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: localizedFeature(
+            DetailsPage(
+              match: (source: testSource, book: book),
+              onSave: (_, _, _, {existing}) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      // Page 1 & 2 run sequentially.
+      expect(gates.keys, [1]);
+      gates[1]!.complete((
+        chapters: [
+          (
+            title: 'Ch 1',
+            url: Uri.parse('https://example.org/novel/multi-page/1'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: true,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      expect(gates.keys, [1, 2]);
+      gates[2]!.complete((
+        chapters: [
+          (
+            title: 'Ch 2',
+            url: Uri.parse('https://example.org/novel/multi-page/2'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: true,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      // Pages 3, 4, 5, 6 are all launched concurrently in one 4x pipeline batch!
+      expect(gates.keys, containsAll([3, 4, 5, 6]));
+      expect(maxConcurrent, 4);
+
+      // Complete them out of order (6, 4, 5, 3) to verify strict chapter ordering.
+      for (final p in [6, 4, 5, 3]) {
+        gates[p]!.complete((
+          chapters: [
+            (
+              title: 'Ch $p',
+              url: Uri.parse('https://example.org/novel/multi-page/$p'),
+              uploadedAtMs: null,
+            ),
+          ],
+          hasNext: p < 6,
+        ));
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ch 1'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Ch 6'), 200);
+      expect(find.text('Ch 6'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _PipelinedFake implements ProgressiveCatalog {
+  _PipelinedFake({required this.onPage});
+  final Future<ChapterBatch> Function(int page) onPage;
+
+  @override
+  Future<List<RemoteBook>> browse(Source source, String query, int page) async =>
+      const [];
+
+  @override
+  Future<BookDetails> details(
+    Source source,
+    RemoteBook book, {
+    CatalogSelection? selection,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<BookInfoResult> bookInfo(
+    Source source,
+    RemoteBook book, {
+    CatalogSelection? selection,
+  }) async => (
+    details: (
+      book: book,
+      summary: 'Epic synopsis',
+      genres: null,
+      publicationStatus: null,
+      chapters: const <RemoteChapter>[],
+    ),
+    chaptersKey: book.url.toString(),
+  );
+
+  @override
+  Future<ChapterBatch> chapterPage(
+    Source source,
+    String chaptersKey,
+    int page, {
+    CatalogSelection? selection,
+  }) => onPage(page);
+
+  @override
+  Future<String> read(
+    Source source,
+    RemoteChapter chapter, {
+    CatalogSelection? selection,
+  }) async => 'body';
 }
