@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -368,6 +369,17 @@ class _AddSourcePageState extends State<AddSourcePage> {
       if (!active()) return;
       if (!_currentPin(uri, report?.pin)) {
         throw const SourceFailure(SourceIssue.repoChanged);
+      }
+      if (force) {
+        unawaited(
+          syncRepositoryExtractors(
+            backend: _backend,
+            registry: _registry,
+            index: idx,
+            repository: uri,
+            active: session,
+          ),
+        );
       }
       setState(() {
         _origin = uri;

@@ -360,6 +360,25 @@ class SavedMediaShelf extends StatelessWidget {
         savedMediaAccess(context, watchReading: false) != access) {
       return;
     }
+    if (await DownloadScope.openLinkedBook(
+      context,
+      item.sourceId,
+      item.url,
+      stillCurrent: () =>
+          stillCurrent?.call() != false &&
+          access.current &&
+          route?.isCurrent == true &&
+          savedMediaAccess(context, watchReading: false) == access,
+    )) {
+      return;
+    }
+    if (!context.mounted ||
+        stillCurrent?.call() == false ||
+        !access.current ||
+        route?.isCurrent != true ||
+        savedMediaAccess(context, watchReading: false) != access) {
+      return;
+    }
     await _actions(
       context,
       access,

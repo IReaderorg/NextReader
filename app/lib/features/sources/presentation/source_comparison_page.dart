@@ -237,15 +237,29 @@ class _SourceComparisonPageState extends State<SourceComparisonPage> {
                         return _ComparisonCard(
                           entry: entry,
                           currentChapters: widget.currentChapters,
-                          onOpen: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => DetailsPage(
-                                fromSearch: true,
-                                match: (source: entry.source, book: entry.book),
-                                onSave: widget.onSave,
+                          onOpen: () async {
+                            if (await DownloadScope.openLinkedBook(
+                              this.context,
+                              entry.source.id,
+                              entry.book.url,
+                              stillCurrent: () => mounted,
+                            )) {
+                              return;
+                            }
+                            if (!mounted) return;
+                            await Navigator.of(this.context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => DetailsPage(
+                                  fromSearch: true,
+                                  match: (
+                                    source: entry.source,
+                                    book: entry.book,
+                                  ),
+                                  onSave: widget.onSave,
+                                ),
                               ),
-                            ),
-                          ),
+                            );
+                          },
                         );
                       },
                     ),

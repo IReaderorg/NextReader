@@ -125,10 +125,12 @@ class BookPage extends StatefulWidget {
     required this.book,
     required this.library,
     required this.settings,
+    this.initialChapter,
   });
   final Book book;
   final LinkedLibrary library;
   final ReadingPreferences settings;
+  final int? initialChapter;
 
   @override
   State<BookPage> createState() => _BookPageState();
@@ -142,6 +144,7 @@ class _BookPageState extends State<BookPage> {
   late final StreamSubscription<void> _subscription;
   StreamSubscription<BookChapterStreamState>? _chapterStreamSub;
   bool _streamingChapters = false;
+  int? _streamingChapterCount;
   final _download = ValueNotifier<_BookDownload?>(null);
   bool get downloading => _download.value != null;
   _BookDownload? get _currentDownload {
@@ -518,11 +521,18 @@ class _BookPageState extends State<BookPage> {
     _tracked = ValueNotifier(isTracked(book.id));
     trackingChanges.addListener(_checkTracking);
     _download.value = _currentDownload;
-    _streamingChapters = service.chapterStreamFor(book.id)?.streaming == true;
+    final activeStream = service.chapterStreamFor(book.id);
+    _streamingChapters = activeStream?.streaming == true;
+    _streamingChapterCount = activeStream?.chapterCount;
     _chapterStreamSub = service.chapterStreamUpdates.listen((event) {
       if (!mounted || event.bookId != book.id) return;
-      if (_streamingChapters != event.streaming) {
-        setState(() => _streamingChapters = event.streaming);
+      final nextCount = event.streaming ? event.chapterCount : null;
+      if (_streamingChapters != event.streaming ||
+          _streamingChapterCount != nextCount) {
+        setState(() {
+          _streamingChapters = event.streaming;
+          _streamingChapterCount = nextCount;
+        });
       }
       if (_opening || _resuming || _pendingReturn != null) {
         _pendingReturn ??= true;
@@ -622,7 +632,10 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  int? _anchor;
+  late int? _anchor =
+      widget.initialChapter != null && widget.initialChapter! > 0
+      ? widget.initialChapter
+      : null;
   int _anchorSlot = -1;
   double? _restoredFraction;
   int _listGeneration = 0;
@@ -3850,9 +3863,23 @@ class _BookPageState extends State<BookPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_streamingChapters)
-          const Padding(
-            padding: EdgeInsets.only(bottom: Space.xs),
-            child: LinearProgressIndicator(),
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.xs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  context.l10n.bookLoadingChapters(
+                    _streamingChapterCount ?? parts.length,
+                  ),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: Space.xs),
+                const LinearProgressIndicator(),
+              ],
+            ),
           ),
         ChapterTools(
           view: _view,

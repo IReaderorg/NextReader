@@ -47,6 +47,9 @@ class MxVideoPlayerShell extends StatefulWidget {
     this.local = false,
     this.audioOnly = false,
     this.onBack,
+    this.onSources,
+    this.sourceCount = 0,
+    this.sourcesLoading = false,
     this.onSubtitles,
     this.onOptions,
     this.onOfflineLibrary,
@@ -67,6 +70,9 @@ class MxVideoPlayerShell extends StatefulWidget {
   final bool local;
   final bool audioOnly;
   final VoidCallback? onBack;
+  final VoidCallback? onSources;
+  final int sourceCount;
+  final bool sourcesLoading;
   final VoidCallback? onSubtitles;
   final VoidCallback? onOptions;
   final VoidCallback? onOfflineLibrary;
@@ -1019,6 +1025,16 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                 ),
               ),
               if (hud.audioTracks.length > 1) _audioButton(s),
+              if (widget.onSources != null)
+                _MxTopIconButton(
+                  tooltip: widget.sourceCount > 0
+                      ? '${s.sources} (${widget.sourceCount})'
+                      : s.sources,
+                  icon: Icons.layers_rounded,
+                  selected: widget.sourcesLoading,
+                  accent: primary,
+                  onPressed: widget.busy ? null : widget.onSources,
+                ),
               if (widget.onSubtitles != null)
                 _MxTopIconButton(
                   tooltip: s.videoCaptions,
@@ -1539,6 +1555,18 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                               icon: _fitIcon(_fit),
                               onPressed: _cycleFit,
                             ),
+                            if (widget.theater && widget.onSources != null)
+                              _MxTopIconButton(
+                                tooltip: widget.sourceCount > 0
+                                    ? '${s.sources} (${widget.sourceCount})'
+                                    : s.sources,
+                                icon: Icons.layers_rounded,
+                                selected: widget.sourcesLoading,
+                                accent: primary,
+                                onPressed: widget.busy
+                                    ? null
+                                    : widget.onSources,
+                              ),
                             if (widget.theater && widget.onSubtitles != null)
                               _MxTopIconButton(
                                 tooltip: s.videoCaptions,

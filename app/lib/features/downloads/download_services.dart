@@ -67,6 +67,35 @@ class DownloadScope extends InheritedWidget {
       context.getInheritedWidgetOfExactType<DownloadScope>()?.downloads;
   static SourceLibrary of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<DownloadScope>()!.downloads;
+
+  /// Opens [BookPage] directly if `(sourceId, bookUrl)` is already linked in
+  /// the library and this scope supplies an [onOpenBook] handler.
+  static Future<bool> openLinkedBook(
+    BuildContext context,
+    String sourceId,
+    Uri bookUrl, {
+    bool Function()? stillCurrent,
+  }) async {
+    final scope = context.getInheritedWidgetOfExactType<DownloadScope>();
+    final open = scope?.onOpenBook;
+    if (scope == null || open == null) return false;
+    try {
+      final existing = await scope.downloads.library.linkedCatalog(
+        sourceId,
+        bookUrl,
+      );
+      if (existing == null ||
+          !context.mounted ||
+          stillCurrent?.call() == false) {
+        return false;
+      }
+      await open(context, existing.book);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   bool updateShouldNotify(DownloadScope oldWidget) =>
       oldWidget.downloads != downloads || oldWidget.onOpenBook != onOpenBook;

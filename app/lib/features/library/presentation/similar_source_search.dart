@@ -216,6 +216,25 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
 
   Future<void> _open(BookMatch match) async {
     if (!_current || !(_results?.contains(match) ?? false)) return;
+    try {
+      final existing = await page.service.library.linkedCatalog(
+        match.source.id,
+        match.book.url,
+      );
+      if (!mounted || !_current) return;
+      if (existing != null) {
+        await openLibraryBook(
+          context,
+          book: existing.book,
+          library: page.service.library,
+          settings: page.settings,
+          stillCurrent: () => _current,
+        );
+        if (mounted && _current) page.onReturn();
+        return;
+      }
+    } catch (_) {}
+    if (!mounted || !_current) return;
     var changed = false;
     await Navigator.push<void>(
       context,

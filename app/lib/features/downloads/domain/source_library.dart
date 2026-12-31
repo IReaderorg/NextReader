@@ -1054,8 +1054,13 @@ class SourceLibrary {
     final book = target.book;
     final entry = _authorized(target.sourceId, book.url);
     bool current() => !stopped();
-    if (bulk == null && catalog is ProgressiveCatalog) {
-      return _refreshProgressive(target, entry, stopped);
+    if (catalog is ProgressiveCatalog) {
+      if (bulk != null && _activeLibraryStreams.contains(target.bookId)) {
+        // Already streaming chapters for this book (e.g. from DetailsPage
+        // handoff); skip duplicate network requests during bulk updates.
+        return 0;
+      }
+      return _refreshProgressive(target, entry, stopped, bulk: bulk);
     }
     final BookDetails latest;
     try {
@@ -1110,8 +1115,9 @@ class SourceLibrary {
   Future<int?> _refreshProgressive(
     RefreshTarget target,
     InstalledSource entry,
-    bool Function() stopped,
-  ) async {
+    bool Function() stopped, {
+    BulkRefreshLibrary? bulk,
+  }) async {
     bool current() => !stopped();
     final selection = (current: current, whilePresented: current);
     final info = await _bookInfo(entry, target.book, selection);
@@ -1126,6 +1132,7 @@ class SourceLibrary {
     final seen = <Uri>{for (final c in chapters) c.url};
     var totalAdded = 0;
     var currentRevision = target.revision;
+    var hasCommitted = false;
     final repo = library;
     final enqueue =
         repo is RefreshDownloads && downloadNewChapters?.call() == true;
@@ -1133,13 +1140,31 @@ class SourceLibrary {
         ? (repo as RefreshDownloads).refreshAndDownload
         : repo.refreshLinked;
 
-    Future<Book> commit(BookDetails details, {required bool streaming}) async {
+    Future<bool> bulkStillValid() async {
+      if (bulk == null) return true;
+      final latest = await bulk.bulkRefreshTargets([target.bookId]);
+      if (stopped()) return false;
+      final match = latest.singleOrNull;
+      if (match == null ||
+          match.bookId != target.bookId ||
+          match.sourceId != target.sourceId ||
+          match.book.url != target.book.url ||
+          match.revision != currentRevision) {
+        return false;
+      }
+      _recheck(entry, target.book.url);
+      return true;
+    }
+
+    Future<Book?> commit(BookDetails details, {required bool streaming}) async {
+      if (!await bulkStillValid()) return null;
       final saved = await refreshBook(
         target.bookId,
         currentRevision,
         target.sourceId,
         details,
       );
+      hasCommitted = true;
       forget(target.bookId);
       totalAdded += saved.added;
       final refreshed = await library.linkedCatalog(
@@ -1158,6 +1183,7 @@ class SourceLibrary {
 
     if (chaptersKey.isEmpty) {
       final savedBook = await commit(baseDetails, streaming: false);
+      if (savedBook == null) return stopped() ? 0 : null;
       _storeBookDetails(entry, baseDetails.book.url, baseDetails);
       await _cover(
         savedBook,
@@ -1176,6 +1202,8 @@ class SourceLibrary {
     var sequentialOnly = await isSlowMode(target.sourceId);
     var rateLimitRetries = 0;
     Book? lastBook;
+    var bulkAborted = false;
+    final claimedStream = _activeLibraryStreams.add(target.bookId);
     _emitChapterStream(target.bookId, chapters.length, true);
     try {
       while (!stopped()) {
@@ -1236,7 +1264,12 @@ class SourceLibrary {
             chapters: List<RemoteChapter>.unmodifiable(chapters),
           );
           if (done) _storeBookDetails(entry, updated.book.url, updated);
-          lastBook = await commit(updated, streaming: !done);
+          final saved = await commit(updated, streaming: !done);
+          if (saved == null) {
+            bulkAborted = true;
+            break;
+          }
+          lastBook = saved;
           lastCommitted = chapters.length;
           batchesSinceCommit = 0;
         }
@@ -1254,7 +1287,10 @@ class SourceLibrary {
           break;
         }
       }
-      if (chapters.isNotEmpty && chapters.length > lastCommitted && !stopped()) {
+      if (!bulkAborted &&
+          chapters.isNotEmpty &&
+          chapters.length > lastCommitted &&
+          !stopped()) {
         _recheck(entry, target.book.url);
         final updated = (
           book: baseDetails.book,
@@ -1263,10 +1299,21 @@ class SourceLibrary {
           publicationStatus: baseDetails.publicationStatus,
           chapters: List<RemoteChapter>.unmodifiable(chapters),
         );
-        lastBook = await commit(updated, streaming: false);
-      } else if (lastBook == null && !stopped()) {
-        lastBook = await commit(baseDetails, streaming: false);
+        final saved = await commit(updated, streaming: false);
+        if (saved == null) {
+          bulkAborted = true;
+        } else {
+          lastBook = saved;
+        }
+      } else if (!bulkAborted && lastBook == null && !stopped()) {
+        final saved = await commit(baseDetails, streaming: false);
+        if (saved == null) {
+          bulkAborted = true;
+        } else {
+          lastBook = saved;
+        }
       }
+      if (bulkAborted && !hasCommitted) return stopped() ? 0 : null;
       if (lastBook != null && !stopped()) {
         await _cover(
           lastBook,
@@ -1278,6 +1325,7 @@ class SourceLibrary {
       }
       return totalAdded;
     } finally {
+      if (claimedStream) _activeLibraryStreams.remove(target.bookId);
       _emitChapterStream(target.bookId, chapters.length, false);
     }
   }

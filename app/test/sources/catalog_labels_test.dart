@@ -518,21 +518,6 @@ void main() {
       await tapVisible(tester, find.text(s.selectChapters));
       await tapVisible(tester, find.text('Summer'));
       await tapVisible(tester, find.text('Descargar 1'));
-      expect(selections, isEmpty);
-      final dialog = find.byType(AlertDialog);
-      final confirm = find.descendant(
-        of: dialog,
-        matching: find.widgetWithText(FilledButton, s.addToLibrary),
-      );
-      expect(confirm, findsOneWidget);
-      await tapVisible(
-        tester,
-        find.descendant(of: dialog, matching: find.text(s.cancel)),
-      );
-      expect(dialog, findsNothing);
-      expect(selections, isEmpty);
-      await tapVisible(tester, find.text('Descargar 1'));
-      await tapVisible(tester, confirm);
       expect(selections, [
         ['Summer'],
       ]);

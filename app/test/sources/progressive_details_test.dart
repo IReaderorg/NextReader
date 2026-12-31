@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omnira/design/chapter_body.dart';
 import 'package:omnira/features/downloads/domain/linked_library.dart';
 import 'package:omnira/features/downloads/domain/source_library.dart';
 import 'package:omnira/features/downloads/download_services.dart';
@@ -631,13 +632,15 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      // BookPage should show the live streaming indicator while SourceLibrary continues streaming.
+      // BookPage should show the live streaming indicator and count label
+      // while SourceLibrary continues streaming.
       expect(
         find.byWidgetPredicate(
           (w) => w is LinearProgressIndicator && w.value == null,
         ),
         findsOneWidget,
       );
+      expect(find.text(s.bookLoadingChapters(1)), findsOneWidget);
 
       // Complete page 2 & page 3 on the handed-off stream.
       gates[2]!.complete((
@@ -680,11 +683,336 @@ void main() {
         ),
         findsNothing,
       );
+      expect(find.text(s.bookLoadingChapters(1)), findsNothing);
       await tester.scrollUntilVisible(find.text('Handoff Ch 3'), 200);
       expect(find.text('Handoff Ch 3'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  test(
+    'Bulk category refreshAll uses progressive streaming, respects Slow Mode, and emits live chapterStreamUpdates',
+    () async {
+      final inFlight = <int>{};
+      var maxConcurrent = 0;
+      var pageCalls = 0;
+      final catalog = _PipelinedFake(
+        onPage: (page) async {
+          pageCalls++;
+          inFlight.add(page);
+          if (inFlight.length > maxConcurrent) {
+            maxConcurrent = inFlight.length;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+          inFlight.remove(page);
+          return (
+            chapters: [
+              (
+                title: 'Bulk Ch $page',
+                url: testSource.base.resolve('/novel/bulk/$page'),
+                uploadedAtMs: null,
+              ),
+            ],
+            hasNext: page < 4,
+          );
+        },
+      );
+      final library = _BulkPreviewLibrary();
+      final saved = (await library.addSource(testSource.id, (
+        book: (
+          title: 'Bulk Novel',
+          author: 'Author',
+          url: testSource.base.resolve('/novel/bulk'),
+        ),
+        summary: 'Summary',
+        genres: null,
+        publicationStatus: 1,
+        chapters: [
+          (
+            title: 'Bulk Ch 1',
+            url: testSource.base.resolve('/novel/bulk/1'),
+            uploadedAtMs: null,
+          ),
+        ],
+      )))!;
+
+      final registry = SourceRegistry(_SlowModeStore(delayMs: 1500));
+      await registry.install([testSource], null);
+      final downloads = SourceLibrary(
+        library,
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      final events = <BookChapterStreamState>[];
+      final sub = downloads.chapterStreamUpdates.listen(events.add);
+      addTearDown(sub.cancel);
+
+      final report = await downloads.refreshAll(bookIds: [saved.id]);
+      expect(report.checked, 1);
+      expect(report.added, 3);
+      expect(report.failed, 0);
+      expect(maxConcurrent, 1);
+      expect(pageCalls, 4);
+      expect(events.any((e) => e.bookId == saved.id && e.streaming), isTrue);
+      expect(events.last.streaming, isFalse);
+      expect(events.last.chapterCount, 4);
+
+      final linked = await library.linkedCatalog(
+        testSource.id,
+        testSource.base.resolve('/novel/bulk'),
+      );
+      expect(linked?.book.count, 4);
+    },
+  );
+
+  testWidgets(
+    'DownloadScope.openLinkedBook opens BookPage callback only when book is in library',
+    (tester) async {
+      final library = PreviewLibrary();
+      final savedUrl = testSource.base.resolve('/novel/saved-direct');
+      final unsavedUrl = testSource.base.resolve('/novel/unsaved-direct');
+      final saved = (await library.addSource(testSource.id, (
+        book: (title: 'Saved Direct', author: 'Author', url: savedUrl),
+        summary: 'Summary',
+        genres: null,
+        publicationStatus: 1,
+        chapters: [
+          (
+            title: 'Ch 1',
+            url: testSource.base.resolve('/novel/saved-direct/1'),
+            uploadedAtMs: null,
+          ),
+        ],
+      )))!;
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final downloads = SourceLibrary(
+        library,
+        registry,
+        _ProgressiveFake(),
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      final openedIds = <int>[];
+      late BuildContext captured;
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          onOpenBook: (_, book) async => openedIds.add(book.id),
+          child: localizedFeature(
+            Builder(
+              builder: (context) {
+                captured = context;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        await DownloadScope.openLinkedBook(captured, testSource.id, unsavedUrl),
+        isFalse,
+      );
+      expect(openedIds, isEmpty);
+
+      expect(
+        await DownloadScope.openLinkedBook(captured, testSource.id, savedUrl),
+        isTrue,
+      );
+      expect(openedIds, [saved.id]);
+    },
+  );
+
+  testWidgets(
+    'Add to library in live DownloadScope seamlessly replaces DetailsPage with BookPage and streams remaining chapters',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final prefs = ReadingPreferences(await SharedPreferences.getInstance());
+      addTearDown(prefs.dispose);
+
+      final gates = <int, Completer<ChapterBatch>>{};
+      final catalog = _PipelinedFake(
+        onPage: (page) =>
+            gates.putIfAbsent(page, Completer<ChapterBatch>.new).future,
+      );
+      final library = PreviewLibrary();
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final downloads = SourceLibrary(
+        library,
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      final book = (
+        title: 'Unified Single Screen Novel',
+        author: 'Author',
+        url: testSource.base.resolve('/novel/unified-screen'),
+      );
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          onOpenBook: (_, _) async {},
+          child: ReadingScope(
+            preferences: prefs,
+            child: localizedFeature(
+              DetailsPage(
+                match: (source: testSource, book: book),
+                onSave: (source, details, selection, {existing}) async {
+                  await library.addSource(source.id, details);
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      gates[1]!.complete((
+        chapters: [
+          (
+            title: 'Unified Ch 1',
+            url: testSource.base.resolve('/novel/unified-screen/1'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: true,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      final s = tester.element(find.byType(DetailsPage)).l10n;
+      // Wide screen renders BookPage-identical Start reading CTA + book title!
+      expect(find.text(s.bookStart), findsOneWidget);
+      expect(find.text(s.addToLibrary), findsOneWidget);
+
+      // Tap Add to library -> seamlessly replaces DetailsPage with BookPage!
+      await tester.tap(find.text(s.addToLibrary));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(DetailsPage), findsNothing);
+      expect(find.byType(BookPage), findsOneWidget);
+      expect(find.text(s.bookLoadingChapters(1)), findsOneWidget);
+
+      // Complete page 2 (final page) on the handed-off stream.
+      gates[2]!.complete((
+        chapters: [
+          (
+            title: 'Unified Ch 2',
+            url: testSource.base.resolve('/novel/unified-screen/2'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: false,
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unified Ch 2'), findsOneWidget);
+      expect(find.text(s.bookLoadingChapters(1)), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DetailsPage shows Start reading FAB on narrow portrait and preserves chapter scroll across Add to library swap',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final prefs = ReadingPreferences(await SharedPreferences.getInstance());
+      addTearDown(prefs.dispose);
+
+      final chapters = [
+        for (var i = 1; i <= 40; i++)
+          (
+            title: 'Scroll Ch $i',
+            url: testSource.base.resolve('/novel/scroll-keep/$i'),
+            uploadedAtMs: null,
+          ),
+      ];
+      final catalog = _PipelinedFake(
+        onPage: (page) async => (chapters: chapters, hasNext: false),
+      );
+      final library = PreviewLibrary();
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final downloads = SourceLibrary(
+        library,
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      final book = (
+        title: 'Scroll Keep Novel',
+        author: 'Author',
+        url: testSource.base.resolve('/novel/scroll-keep'),
+      );
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          onOpenBook: (_, _) async {},
+          child: ReadingScope(
+            preferences: prefs,
+            child: localizedFeature(
+              DetailsPage(
+                match: (source: testSource, book: book),
+                onSave: (source, details, selection, {existing}) async {
+                  await library.addSource(source.id, details);
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final s = tester.element(find.byType(DetailsPage)).l10n;
+      // Mobile portrait shows floating Start reading button without shifting chapters.
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.text(s.bookStart), findsOneWidget);
+
+      // Resize to wide 2-column layout so we can scroll the right-hand chapter
+      // list to chapter 25 while tapping Add to library on the left card!
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).last, const Offset(0, -1000));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(s.addToLibrary));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DetailsPage), findsNothing);
+      final bookPage = tester.widget<BookPage>(find.byType(BookPage));
+      expect(bookPage.initialChapter, isNotNull);
+      expect(bookPage.initialChapter, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _BulkPreviewLibrary extends PreviewLibrary implements BulkRefreshLibrary {
+  @override
+  Future<List<RefreshTarget>> bulkRefreshTargets(List<int> bookIds) =>
+      refreshTargets(bookIds);
 }
 
 class _SlowModeStore extends Store implements WasmSourceBackend {

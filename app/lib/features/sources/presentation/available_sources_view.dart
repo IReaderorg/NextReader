@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/controls.dart' hide notify;
@@ -387,6 +389,17 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               ? await _directory.refresh(pin)
               : await _directory.loadCached(pin);
           if (!active()) return;
+          if (force) {
+            unawaited(
+              syncRepositoryExtractors(
+                backend: _backend,
+                registry: _registry,
+                index: report.index,
+                repository: report.pin.url,
+                active: _sameOwner(),
+              ),
+            );
+          }
           for (final entry in report.index.current) {
             collected.add(
               AvailableSourceItem(
@@ -477,11 +490,19 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         }
         _loading = false;
       });
-      final enabled = _directory.pins.where((pin) => pin.enabled);
-      if (!restored &&
-          enabled.isNotEmpty &&
-          enabled.every((pin) => pin.checkedAt != null)) {
-        await _refresh(fallback: previous, force: !restore);
+      final enabled = _directory.pins.where((pin) => pin.enabled).toList();
+      if (!restored && enabled.isNotEmpty) {
+        if (enabled.every((pin) => pin.checkedAt != null)) {
+          await _refresh(fallback: previous, force: !restore);
+        } else if (!restore) {
+          // A newly added repository: refresh immediately and auto-install its
+          // extractor providers without making the user tap Review again.
+          await _refresh(
+            reviewedPin: enabled.length == 1 ? enabled.single : null,
+            fallback: previous,
+            force: true,
+          );
+        }
       }
     } catch (_) {
       if (!mounted || generation != _generation) return;

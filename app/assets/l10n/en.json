@@ -1074,6 +1074,8 @@
   "book.spacingExtra": "Extra vertical spacing for long chapters",
   "book.spacingNormal": "Standard EPUB prose spacing",
   "book.dateUploaded": "Date Uploaded",
+  "book.loadingChapters": "Loading chapters… ({0})",
+  "book.loadingChaptersEmpty": "Loading chapters…",
   "bookExtra.website": "Open book website",
   "bookExtra.readCount": "Chapters read: {0} of {1}",
   "bookExtra.tabCount": "({0})",

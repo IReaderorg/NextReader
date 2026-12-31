@@ -191,4 +191,9 @@ extension BookStrings on AppStrings {
       _text('book.spacingExtra', 'Extra vertical spacing for long chapters');
   String get bookSpacingNormal =>
       _text('book.spacingNormal', 'Standard EPUB prose spacing');
+  String bookLoadingChapters(int count) => count > 0
+      ? _text('book.loadingChapters', 'Loading chapters… ({0})', [
+          formatNumber(count),
+        ])
+      : _text('book.loadingChaptersEmpty', 'Loading chapters…');
 }

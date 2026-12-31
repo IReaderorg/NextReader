@@ -162,6 +162,21 @@ typedef VideoEpisodeOptions = ({
   Future<bool> Function(BuildContext owner, bool Function() active)? refresh,
 });
 
+/// Progressive snapshot of playable streams discovered across providers while
+/// the video player is open.
+typedef VideoAutoResolveSnapshot = ({
+  List<PlaybackEdition> streams,
+  int resolvedProviders,
+  int totalProviders,
+  bool done,
+  Object? error,
+});
+
+/// Background stream resolver owned by the episode launcher so playback starts
+/// on the first working stream while all other providers keep populating the
+/// in-player Sources picker.
+typedef VideoAutoResolver = Stream<VideoAutoResolveSnapshot> Function();
+
 class VideoPlayerPage extends StatefulWidget {
   const VideoPlayerPage.local({super.key})
     : title = null,
@@ -171,6 +186,7 @@ class VideoPlayerPage extends StatefulWidget {
       episode = null,
       episodeLinks = null,
       episodeOptions = null,
+      autoResolve = null,
       offlineAudioOnly = false,
       offlineSubtitle = null,
       offlineTracks = null,
@@ -197,6 +213,7 @@ class VideoPlayerPage extends StatefulWidget {
        redirectAccess = null,
        episodeLinks = null,
        episodeOptions = null,
+       autoResolve = null,
        edition = null,
        editions = const [],
        approvedBackups = const [],
@@ -222,6 +239,29 @@ class VideoPlayerPage extends StatefulWidget {
     required PlaybackLease this.lease,
   }) : _requestedTrack = initialTrack,
        _requestedLabels = initialTrackLabels,
+       autoResolve = null,
+       offlineAudioOnly = false,
+       offlineSubtitle = null,
+       offlineTracks = null,
+       canChooseSaved = false;
+
+  const VideoPlayerPage.autoResolve({
+    super.key,
+    required String this.title,
+    this.episode,
+    this.episodeLinks,
+    this.episodeOptions,
+    this.editions = const [],
+    required VideoAutoResolver this.autoResolve,
+    required this.switchEdition,
+    required this.previewEdition,
+    this.expandServer,
+    this.redirectAccess,
+  }) : _requestedTrack = null,
+       _requestedLabels = null,
+       edition = null,
+       approvedBackups = const [],
+       lease = null,
        offlineAudioOnly = false,
        offlineSubtitle = null,
        offlineTracks = null,
@@ -256,6 +296,7 @@ class VideoPlayerPage extends StatefulWidget {
   final OfflineEpisode? episode;
   final VideoEpisodeLinks? episodeLinks;
   final VideoEpisodeOptions? episodeOptions;
+  final VideoAutoResolver? autoResolve;
   final bool offlineAudioOnly;
   final String? offlineSubtitle;
   final List<String>? offlineTracks;
@@ -326,20 +367,43 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   ModalRoute<dynamic>? _captionRoute;
   VoidCallback? _dismissRecovery;
 
-  bool get _offline => widget.lease != null && widget.edition == null;
+  // In-player CloudStream-style background provider resolver state.
+  StreamSubscription<VideoAutoResolveSnapshot>? _autoSub;
+  List<PlaybackEdition> _autoStreams = const [];
+  int _autoResolvedProviders = 0;
+  int _autoTotalProviders = 0;
+  bool _autoResolving = false;
+  bool _autoStarting = false;
+  int _autoGeneration = 0;
+  int? _preferredSubtitleTrack;
+  final Set<String> _autoTriedIds = <String>{};
+  final ValueNotifier<int> _autoUpdates = ValueNotifier<int>(0);
+
+  bool get _offline =>
+      widget.autoResolve == null &&
+      widget.lease != null &&
+      widget.edition == null;
   bool get _privacyBlocked => _sealed || _offline && _incognito;
 
-  List<PlaybackEdition> get _editions =>
-      widget.episodeOptions?.choices() ?? widget.editions;
+  List<PlaybackEdition> get _editions {
+    if (_autoStreams.isNotEmpty) return _autoStreams;
+    return widget.episodeOptions?.choices() ?? widget.editions;
+  }
 
   bool get _hasAlternatives =>
       widget.switchEdition != null &&
       widget.previewEdition != null &&
-      _editions.any(
-        (item) => item.deferred
-            ? widget.expandServer != null
-            : !_isPlayingOffer(item),
-      );
+      (_autoResolving ||
+          _editions.any(
+            (item) => item.deferred
+                ? widget.expandServer != null
+                : !_isPlayingOffer(item),
+          ));
+
+  bool get _canShowSources =>
+      widget.switchEdition != null &&
+      widget.previewEdition != null &&
+      (widget.autoResolve != null || _hasAlternatives);
 
   @override
   void initState() {
@@ -357,7 +421,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     }
     _captions.addListener(_captionState);
     _controls.trackChanges.addListener(_autoCaptions);
-    if (widget.lease == null && supportsFloatingVideoOverlay) {
+    if (widget.lease == null &&
+        widget.autoResolve == null &&
+        supportsFloatingVideoOverlay) {
       _controls.hudState.addListener(_localMediaChanged);
     }
     _controls.sleep.addListener(_sleepChanged);
@@ -371,6 +437,214 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       });
       unawaited(_release());
     });
+    if (widget.autoResolve != null) {
+      _startAutoResolve();
+    }
+  }
+
+  void _startAutoResolve() {
+    final resolver = widget.autoResolve;
+    if (resolver == null) return;
+    unawaited(_autoSub?.cancel());
+    final gen = ++_autoGeneration;
+    _autoTriedIds.clear();
+    _autoStreams = const [];
+    _autoResolvedProviders = 0;
+    _autoTotalProviders = 0;
+    _autoResolving = true;
+    _autoStarting = false;
+    if (_lease == null) _opening = true;
+    _autoUpdates.value++;
+    _autoSub = resolver().listen(
+      (snapshot) {
+        if (!mounted || gen != _autoGeneration || _leaving || _retired) return;
+        setState(() {
+          _autoStreams = snapshot.streams;
+          _autoResolvedProviders = snapshot.resolvedProviders;
+          _autoTotalProviders = snapshot.totalProviders;
+          _autoResolving = !snapshot.done;
+          if (snapshot.done && _lease == null && !_autoStarting) {
+            _opening = false;
+          }
+        });
+        _autoUpdates.value++;
+        if (_lease == null && !_autoStarting && _autoStreams.isNotEmpty) {
+          unawaited(_tryNextAutoStream(gen));
+        }
+      },
+      onError: (Object _) {
+        if (!mounted || gen != _autoGeneration) return;
+        setState(() {
+          _autoResolving = false;
+          if (_lease == null && !_autoStarting) _opening = false;
+        });
+        _autoUpdates.value++;
+      },
+      onDone: () {
+        if (!mounted || gen != _autoGeneration) return;
+        setState(() {
+          _autoResolving = false;
+          if (_lease == null && !_autoStarting) _opening = false;
+        });
+        _autoUpdates.value++;
+      },
+    );
+  }
+
+  PlaybackEdition? _nextUntestedAutoStream() {
+    for (final item in _autoStreams) {
+      if (item.deferred || _autoTriedIds.contains(item.id)) continue;
+      if (item.expiresAt?.isAfter(DateTime.now()) == false) continue;
+      return item;
+    }
+    return null;
+  }
+
+  Future<void> _tryNextAutoStream(int gen) async {
+    if (_autoStarting || _leaving || _retired || widget.switchEdition == null) {
+      return;
+    }
+    _autoStarting = true;
+    try {
+      while (mounted && gen == _autoGeneration && !_leaving && !_retired) {
+        final candidate = _nextUntestedAutoStream();
+        if (candidate == null) break;
+        _autoTriedIds.add(candidate.id);
+        try {
+          final lease = await widget.switchEdition!(candidate);
+          if (!mounted ||
+              gen != _autoGeneration ||
+              _leaving ||
+              _retired ||
+              lease.closing) {
+            unawaited(lease.close().catchError((Object _) {}));
+            return;
+          }
+          final previous = _lease;
+          setState(() {
+            _lease = lease;
+            _edition = candidate;
+            _playingOffer = candidate;
+            _selected = true;
+            _opening = _canRemember;
+          });
+          if (previous != null && !identical(previous, lease)) {
+            unawaited(previous.close().catchError((Object _) {}));
+          }
+          if (_canRemember) {
+            unawaited(_openProgress(lease, initial: true));
+          }
+          _autoUpdates.value++;
+          return;
+        } catch (_) {
+          // Dead or incompatible stream: silently advance to the next stream.
+        }
+      }
+    } finally {
+      _autoStarting = false;
+      if (mounted &&
+          gen == _autoGeneration &&
+          _lease == null &&
+          !_autoResolving) {
+        setState(() => _opening = false);
+      }
+    }
+  }
+
+  Future<void> _activateAutoStream(PlaybackEdition choice) async {
+    if (!mounted || _leaving || _retired || widget.switchEdition == null) return;
+    if (_lease != null) {
+      await _switch(
+        choice,
+        tappedHost: choice.deferred ? null : EditionInfo.tappedHost(choice),
+      );
+      return;
+    }
+    final gen = _autoGeneration;
+    _autoTriedIds.add(choice.id);
+    setState(() => _opening = true);
+    try {
+      final lease = await widget.switchEdition!(choice);
+      if (!mounted || gen != _autoGeneration || _leaving || _retired) {
+        unawaited(lease.close().catchError((Object _) {}));
+        return;
+      }
+      setState(() {
+        _lease = lease;
+        _edition = choice;
+        _playingOffer = choice;
+        _selected = true;
+        _opening = _canRemember;
+      });
+      if (_canRemember) unawaited(_openProgress(lease, initial: true));
+      _autoUpdates.value++;
+    } catch (error) {
+      if (mounted) {
+        setState(() => _opening = false);
+        notify(context, _failureLabel(context.l10n, error));
+      }
+    }
+  }
+
+  Future<void> _showSourcesSheet() async {
+    if (!mounted || _leaving || _retired || !_authorized) return;
+    final currentEdition = _edition;
+    final tracks = sourceCaptionLabels(
+      context.l10n,
+      currentEdition?.subtitles ?? const <String>[],
+    );
+    final result = await showModalBottomSheet<
+      ({PlaybackEdition? edition, int? subtitleTrack, bool openFullSubtitles})
+    >(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0E1015),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetCtx) => _CloudStreamSourcesSheet(
+        updates: _autoUpdates,
+        sources: () => _editions.where((e) => !e.deferred).toList(),
+        resolving: () => _autoResolving,
+        resolvedCount: () => _autoResolvedProviders,
+        totalCount: () => _autoTotalProviders,
+        activeEdition: () => _edition,
+        subtitleTracks: tracks,
+        initialSubtitleTrack: _preferredSubtitleTrack,
+      ),
+    );
+    if (!mounted || result == null || _leaving || _retired) return;
+    if (result.openFullSubtitles) {
+      if (_selected) unawaited(_subtitles());
+      return;
+    }
+    if (result.edition != null && result.edition != _edition) {
+      await _activateAutoStream(result.edition!);
+    }
+    if (!mounted || _leaving || _retired) return;
+    if (result.subtitleTrack != _preferredSubtitleTrack) {
+      _preferredSubtitleTrack = result.subtitleTrack;
+      final lease = _lease;
+      final edition = _edition;
+      if (lease != null && edition != null) {
+        if (result.subtitleTrack == -1) {
+          _captions.reset();
+        } else {
+          final reading = ReadingScope.maybeOf(context);
+          unawaited(
+            _captions.autoSelect(
+              preferred: reading?.captionLanguage ?? '',
+              initialTrack: result.subtitleTrack,
+              strings: context.l10n,
+              lease: lease,
+              languages: edition.subtitles,
+              current: () =>
+                  mounted && !_leaving && identical(lease, _lease),
+            ),
+          );
+        }
+      }
+    }
   }
 
   // Only the transition between the local picker and its video changes
@@ -1820,6 +2094,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       }
     }
     if (_backups.isEmpty || expired() && edition.lookup != null) {
+      if (widget.autoResolve != null && !expired()) {
+        final next = _nextUntestedAutoStream();
+        if (next != null) {
+          _autoTriedIds.add(next.id);
+          try {
+            await _switch(next, fallback: true);
+            return;
+          } catch (_) {}
+          if (!mounted) return;
+        }
+      }
       final s = context.l10n;
       final stale = expired();
       _recovery(
@@ -2347,6 +2632,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
 
   @override
   void dispose() {
+    unawaited(_autoSub?.cancel());
+    _autoUpdates.dispose();
     unawaited(_redirectChanges?.cancel());
     _retireActions();
     _renewal?.cancel();
@@ -2379,7 +2666,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         (_progress != null || _switchHistory != null);
     final nextEpisode = _episodeLinks?.next;
     final showPlayer =
-        !unavailable && !(_opening && !_selected) && !_historyUnavailable;
+        !unavailable &&
+        !(_opening && !_selected) &&
+        !(widget.autoResolve != null && _lease == null) &&
+        !_historyUnavailable;
     final cinema = !unavailable && !_historyUnavailable;
     final edition = _edition;
     final playerTitle = _offline && unavailable
@@ -2511,6 +2801,79 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                       ),
                     ),
                   )
+                else if (widget.autoResolve != null && _lease == null)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(Space.xl),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_autoResolving || _autoStarting || _opening) ...[
+                            const LoadingSpinner(),
+                            const SizedBox(height: Space.lg),
+                            Text(
+                              _autoTotalProviders > 0
+                                  ? s.videoServerProgress(
+                                      _autoResolvedProviders,
+                                      _autoTotalProviders,
+                                    )
+                                  : s.loading,
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(color: Colors.white),
+                              textAlign: TextAlign.center,
+                            ),
+                            if (_autoStreams.isNotEmpty) ...[
+                              const SizedBox(height: Space.md),
+                              FilledButton.tonalIcon(
+                                onPressed: _showSourcesSheet,
+                                icon: const Icon(Icons.layers_rounded),
+                                label: Text(
+                                  '${s.sources} (${_autoStreams.length})',
+                                ),
+                              ),
+                            ],
+                          ] else ...[
+                            const Icon(
+                              Icons.videocam_off_outlined,
+                              size: 40,
+                              color: Colors.white70,
+                            ),
+                            const SizedBox(height: Space.md),
+                            Text(
+                              s.videoNoStream,
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(color: Colors.white),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: Space.lg),
+                            Wrap(
+                              spacing: Space.sm,
+                              alignment: WrapAlignment.center,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: _startAutoResolve,
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  label: Text(s.retry),
+                                ),
+                                if (_autoStreams.isNotEmpty)
+                                  OutlinedButton.icon(
+                                    onPressed: _showSourcesSheet,
+                                    icon: const Icon(Icons.layers_rounded),
+                                    label: Text(
+                                      '${s.sources} (${_autoStreams.length})',
+                                    ),
+                                  ),
+                                OutlinedButton(
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  child: Text(s.back),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  )
                 else if (_opening && !_selected)
                   const Center(child: LoadingSpinner())
                 else if (_historyUnavailable)
@@ -2555,6 +2918,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                       local: _lease == null,
                       audioOnly: edition?.audioOnly ?? widget.offlineAudioOnly,
                       onBack: () => Navigator.of(context).maybePop(),
+                      onSources: _canShowSources && !_leaving
+                          ? _showSourcesSheet
+                          : null,
+                      sourceCount: _editions.where((e) => !e.deferred).length,
+                      sourcesLoading: _autoResolving,
                       onSubtitles: _selected && !_leaving ? _subtitles : null,
                       onOptions: _selected && !_leaving ? _actions : null,
                       onOfflineLibrary: widget.lease == null
@@ -2617,6 +2985,349 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CloudStreamSourcesSheet extends StatefulWidget {
+  const _CloudStreamSourcesSheet({
+    required this.updates,
+    required this.sources,
+    required this.resolving,
+    required this.resolvedCount,
+    required this.totalCount,
+    required this.activeEdition,
+    required this.subtitleTracks,
+    required this.initialSubtitleTrack,
+  });
+
+  final ValueNotifier<int> updates;
+  final List<PlaybackEdition> Function() sources;
+  final bool Function() resolving;
+  final int Function() resolvedCount;
+  final int Function() totalCount;
+  final PlaybackEdition? Function() activeEdition;
+  final List<String> subtitleTracks;
+  final int? initialSubtitleTrack;
+
+  @override
+  State<_CloudStreamSourcesSheet> createState() =>
+      _CloudStreamSourcesSheetState();
+}
+
+class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
+  PlaybackEdition? _pickedEdition;
+  late int? _pickedSubtitle = widget.initialSubtitleTrack;
+  bool _showSubtitlesTab = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pickedEdition = widget.activeEdition();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return ValueListenableBuilder<int>(
+      valueListenable: widget.updates,
+      builder: (context, _, _) {
+        final sources = widget.sources();
+        final resolving = widget.resolving();
+        final resolved = widget.resolvedCount();
+        final total = widget.totalCount();
+        final active = _pickedEdition ?? widget.activeEdition();
+        final size = MediaQuery.sizeOf(context);
+        final landscape = size.width >= 600;
+
+        Widget sourcesPane() => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  s.sources,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                if (resolving)
+                  Text(
+                    total > 0 ? '$resolved / $total' : '…',
+                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+                const Spacer(),
+                if (resolving)
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white70,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: Space.sm),
+            Expanded(
+              child: sources.isEmpty
+                  ? Center(
+                      child: Text(
+                        resolving ? s.loading : s.videoNoStream,
+                        style: const TextStyle(color: Colors.white70),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: sources.length,
+                      itemBuilder: (context, index) {
+                        final item = sources[index];
+                        final selected =
+                            active != null &&
+                            active.id == item.id &&
+                            active.host == item.host;
+                        final title = EditionInfo.choiceTitle(s, item);
+                        final summary = EditionInfo.summary(item);
+                        return InkWell(
+                          onTap: () => setState(() => _pickedEdition = item),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: Space.sm,
+                              horizontal: Space.xs,
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(
+                                  width: 28,
+                                  child: selected
+                                      ? const Icon(
+                                          Icons.check_rounded,
+                                          color: Colors.white,
+                                          size: 20,
+                                        )
+                                      : null,
+                                ),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        title,
+                                        style: TextStyle(
+                                          color: selected
+                                              ? Colors.white
+                                              : Colors.white70,
+                                          fontWeight: selected
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                      if (summary.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 2,
+                                          ),
+                                          child: Text(
+                                            summary,
+                                            style: const TextStyle(
+                                              color: Colors.white60,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        );
+
+        Widget subtitlesPane() => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  s.videoCaptions,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  child: Text(
+                    _pickedSubtitle == null
+                        ? s.videoAutomatic
+                        : _pickedSubtitle == -1
+                        ? s.off
+                        : _pickedSubtitle! < widget.subtitleTracks.length
+                        ? widget.subtitleTracks[_pickedSubtitle!]
+                        : '',
+                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                IconButton(
+                  tooltip: s.settings,
+                  icon: const Icon(
+                    Icons.settings_outlined,
+                    color: Colors.white70,
+                    size: 20,
+                  ),
+                  onPressed: () => Navigator.of(context).pop((
+                    edition: null,
+                    subtitleTrack: null,
+                    openFullSubtitles: true,
+                  )),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.sm),
+            Expanded(
+              child: ListView(
+                children: [
+                  _subtitleRow(s.videoAutomatic, null),
+                  _subtitleRow(s.off, -1),
+                  for (final (i, label) in widget.subtitleTracks.indexed)
+                    _subtitleRow(label, i),
+                ],
+              ),
+            ),
+          ],
+        );
+
+        return SafeArea(
+          child: SizedBox(
+            height: size.height * (landscape ? 0.85 : 0.72),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.lg,
+                Space.md,
+                Space.lg,
+                Space.md,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!landscape) ...[
+                    Row(
+                      children: [
+                        ChoiceChip(
+                          label: Text('${s.sources} (${sources.length})'),
+                          selected: !_showSubtitlesTab,
+                          onSelected: (_) =>
+                              setState(() => _showSubtitlesTab = false),
+                        ),
+                        const SizedBox(width: Space.sm),
+                        ChoiceChip(
+                          label: Text(s.videoCaptions),
+                          selected: _showSubtitlesTab,
+                          onSelected: (_) =>
+                              setState(() => _showSubtitlesTab = true),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: Space.sm),
+                  ],
+                  Expanded(
+                    child: landscape
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(flex: 3, child: sourcesPane()),
+                              const SizedBox(width: Space.lg),
+                              Expanded(flex: 2, child: subtitlesPane()),
+                            ],
+                          )
+                        : _showSubtitlesTab
+                        ? subtitlesPane()
+                        : sourcesPane(),
+                  ),
+                  const SizedBox(height: Space.sm),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: Colors.black,
+                        ),
+                        onPressed: () => Navigator.of(context).pop((
+                          edition: _pickedEdition,
+                          subtitleTrack: _pickedSubtitle,
+                          openFullSubtitles: false,
+                        )),
+                        child: Text(s.apply),
+                      ),
+                      const SizedBox(width: Space.sm),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white70,
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(s.cancel),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _subtitleRow(String label, int? track) {
+    final selected = _pickedSubtitle == track;
+    return InkWell(
+      onTap: () => setState(() => _pickedSubtitle = track),
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          vertical: Space.sm,
+          horizontal: Space.xs,
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 28,
+              child: selected
+                  ? const Icon(
+                      Icons.check_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    )
+                  : null,
+            ),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: selected ? Colors.white : Colors.white70,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

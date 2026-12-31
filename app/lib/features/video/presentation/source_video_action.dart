@@ -1479,6 +1479,249 @@ class _VideoChoicesState extends State<_VideoChoices>
     );
   }
 
+  Future<void> _autoPlay(PlaybackEpisode episode) async {
+    if (_busy || !_canOpen) return;
+    if (!_authorized) {
+      setState(() => _issue = PlaybackIssue.permission);
+      return;
+    }
+    final index = _episodeIndex(_episodes, episode);
+    if (index < 0) return;
+    episode = _episodeAt(index);
+    final selection = widget.selection;
+    final Object backend = selection.backend;
+    if (backend is! VideoOptionSource) {
+      final first = episode.choices.firstOrNull;
+      if (first != null) await _play(episode, first);
+      return;
+    }
+    if (_resolving != null) setState(_cancelResolution);
+    final session = _scope();
+    final installation = selection.registry.find(selection.source.id);
+    final request = _revision;
+    bool sameSession() =>
+        mounted && request == _revision && session == _scope();
+
+    Stream<VideoAutoResolveSnapshot> resolveStream() {
+      late final StreamController<VideoAutoResolveSnapshot> controller;
+      var cancelled = false;
+      final found = <PlaybackEdition>[];
+      final seen = <(String, String)>{};
+      var resolvedProviders = 0;
+
+      List<PlaybackEdition> sortedStreams() {
+        final copy = List<PlaybackEdition>.of(found);
+        copy.sort((a, b) => (b.resolution ?? 0).compareTo(a.resolution ?? 0));
+        return List<PlaybackEdition>.unmodifiable(copy);
+      }
+
+      void addPlayable(PlaybackEdition item) {
+        if (item.deferred || item.host.isEmpty) return;
+        if (seen.add((item.id, item.host))) {
+          found.add(item);
+        }
+      }
+
+      void emit({required int total, bool done = false, Object? error}) {
+        if (cancelled || controller.isClosed) return;
+        controller.add((
+          streams: sortedStreams(),
+          resolvedProviders: resolvedProviders,
+          totalProviders: total,
+          done: done,
+          error: error,
+        ));
+      }
+
+      Future<void> run() async {
+        final currentIndex = _episodeIndex(_episodes, episode);
+        final activeEpisode = currentIndex >= 0
+            ? _episodeAt(currentIndex)
+            : episode;
+        for (final item in activeEpisode.choices) {
+          if (!item.deferred) addPlayable(item);
+        }
+        final servers = [
+          for (final item in activeEpisode.choices)
+            if (item.deferred) item,
+        ];
+        final total = servers.length;
+        emit(total: total, done: servers.isEmpty);
+        if (servers.isEmpty) {
+          await controller.close();
+          return;
+        }
+        const maxConcurrent = 4;
+        var cursor = 0;
+
+        Future<void> resolveOne(PlaybackEdition server, {int depth = 0}) async {
+          if (cancelled || !sameSession() || !_authorized) return;
+          final nested = <PlaybackEdition>[];
+          try {
+            final stream = _options(
+              context,
+              backend,
+              activeEpisode,
+              server,
+              () => !cancelled && sameSession() && _authorized,
+            );
+            await for (final batch in stream) {
+              if (cancelled || !sameSession() || !_authorized) break;
+              var added = false;
+              for (final item in batch) {
+                if (item.deferred) {
+                  if (depth == 0) nested.add(item);
+                } else if (seen.add((item.id, item.host))) {
+                  found.add(item);
+                  added = true;
+                }
+              }
+              if (added) emit(total: total);
+            }
+          } catch (_) {
+            // Individual provider failure never stops sibling providers.
+          }
+          if (depth == 0 && nested.isNotEmpty && !cancelled) {
+            for (final child in nested.take(4)) {
+              if (cancelled || !sameSession() || !_authorized) break;
+              await resolveOne(child, depth: 1);
+            }
+          }
+        }
+
+        Future<void> worker() async {
+          while (!cancelled && cursor < servers.length) {
+            final server = servers[cursor++];
+            await resolveOne(server);
+            resolvedProviders++;
+            emit(total: total);
+          }
+        }
+
+        await Future.wait([
+          for (var i = 0; i < maxConcurrent && i < servers.length; i++)
+            worker(),
+        ]);
+        emit(total: total, done: true);
+        if (!controller.isClosed) await controller.close();
+      }
+
+      controller = StreamController<VideoAutoResolveSnapshot>(
+        onListen: () => unawaited(run()),
+        onCancel: () => cancelled = true,
+      );
+      return controller.stream;
+    }
+
+    final links = episode.choices.isEmpty
+        ? null
+        : _episodeLinks(episode, episode.choices.first);
+    final player = MaterialPageRoute<String>(
+      builder: (_) => VideoPlayerPage.autoResolve(
+        title: episode.title.isEmpty ? selection.book.title : episode.title,
+        episodeLinks: links,
+        episode: selection.book.title.trim().isEmpty
+            ? null
+            : (
+                workTitle: selection.book.title,
+                season: episode.season,
+                episode: episode.episode,
+              ),
+        editions: episode.choices,
+        autoResolve: resolveStream,
+        episodeOptions: (
+          choices: () {
+            if (!sameSession() || !_authorized) {
+              return const <PlaybackEdition>[];
+            }
+            final currentIndex = _episodeIndex(_episodes, episode);
+            return currentIndex < 0
+                ? const <PlaybackEdition>[]
+                : _episodeAt(currentIndex).choices;
+          },
+          refresh: !_online
+              ? null
+              : (owner, active) => _refreshEpisode(
+                  owner,
+                  episode,
+                  () =>
+                      sameSession() &&
+                      _authorized &&
+                      owner.mounted &&
+                      active(),
+                ),
+        ),
+        redirectAccess: (
+          current: () =>
+              sameSession() &&
+              _authorized &&
+              identical(
+                installation,
+                selection.registry.find(selection.source.id),
+              ),
+          changes: selection.registry.changes,
+        ),
+        previewEdition: (edition, {bool refresh = false}) {
+          if (!sameSession() || !_authorized) {
+            throw const PlaybackFailure(PlaybackIssue.permission, null);
+          }
+          return selection.backend.previewVideo(
+            selection.source,
+            selection.book.url,
+            edition,
+            refresh: refresh,
+          );
+        },
+        expandServer: (owner, server) {
+          final turn = _launchSession;
+          bool current() =>
+              sameSession() &&
+              _authorized &&
+              turn == _launchSession &&
+              owner.mounted &&
+              WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed &&
+              ModalRoute.of(owner)?.isCurrent == true &&
+              SecurityScope.maybeOf(owner)?.sealed != true;
+          final currentIndex = _episodeIndex(_episodes, episode);
+          if (!current() ||
+              currentIndex < 0 ||
+              !_episodeAt(currentIndex).choices.contains(server)) {
+            return Stream.error(
+              const PlaybackFailure(PlaybackIssue.permission, null),
+            );
+          }
+          return _options(owner, backend, episode, server, current);
+        },
+        switchEdition: (edition) {
+          if (!sameSession() || !_authorized) {
+            throw const PlaybackFailure(PlaybackIssue.permission, null);
+          }
+          return selection.backend.playVideo(
+            selection.source,
+            selection.book.url,
+            edition,
+            consent: true,
+          );
+        },
+      ),
+    );
+    final key = await Navigator.of(context).push<String>(player);
+    _cancelCatalog();
+    if (key != null &&
+        links != null &&
+        (key == links.current.key ||
+            key == links.previous?.key ||
+            key == links.next?.key)) {
+      await player.completed;
+      if (mounted && sameSession() && _authorized) {
+        final original = _episodes.indexWhere((row) => row.key == key);
+        if (original >= 0) _revealEpisode(original);
+      }
+    }
+    if (mounted) _refreshIfDue();
+  }
+
   Future<void> _play(
     PlaybackEpisode episode,
     PlaybackEdition choice, {
@@ -2434,6 +2677,9 @@ class _VideoChoicesState extends State<_VideoChoices>
                   final subtitle = number != null && number != title
                       ? Text(number)
                       : null;
+                  final hasDeferred =
+                      widget.selection.backend is VideoOptionSource &&
+                      row.choices.any((item) => item.deferred);
                   return Padding(
                     key: ValueKey(row.key),
                     padding: const EdgeInsets.only(bottom: Space.sm),
@@ -2457,7 +2703,67 @@ class _VideoChoicesState extends State<_VideoChoices>
                               children: [?subtitle, Text(s.videoNoStream)],
                             ),
                           )
-                        else if (_episodes.length > 1)
+                        else if (hasDeferred && _episodes.length > 1)
+                          ListTile(
+                            focusNode: row.key == _revealedKey
+                                ? _episodeFocus
+                                : null,
+                            leading: Icon(
+                              Icons.play_circle_filled_rounded,
+                              color: _busy
+                                  ? theme.disabledColor
+                                  : theme.colorScheme.primary,
+                              size: 32,
+                            ),
+                            title: Text(title),
+                            subtitle: subtitle,
+                            trailing: IconButton(
+                              tooltip: s.videoServers,
+                              icon: const Icon(Icons.dns_outlined, size: 20),
+                              onPressed: _busy
+                                  ? null
+                                  : () => sheet<void>(
+                                      context,
+                                      ListView(
+                                        shrinkWrap: true,
+                                        padding: Space.sheet,
+                                        children: _episodeRows(row),
+                                      ),
+                                    ),
+                            ),
+                            onTap: _busy ? null : () => _autoPlay(row),
+                          )
+                        else if (hasDeferred && _episodes.length == 1) ...[
+                          Padding(
+                            padding: const EdgeInsets.all(Space.md),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, Space.target),
+                                ),
+                                icon: const Icon(Icons.play_arrow_rounded),
+                                label: Text(s.videoWatch),
+                                onPressed: _busy ? null : () => _autoPlay(row),
+                              ),
+                            ),
+                          ),
+                          ExpansionTile(
+                            key: PageStorageKey(('servers', row.key)),
+                            initiallyExpanded: false,
+                            shape: const Border(),
+                            title: Text(s.videoServers),
+                            subtitle: Text(
+                              s.formatNumber(row.choices.length),
+                            ),
+                            children: [
+                              Builder(
+                                builder: (_) =>
+                                    Column(children: _episodeRows(row)),
+                              ),
+                            ],
+                          ),
+                        ] else if (_episodes.length > 1)
                           ExpansionTile(
                             key: row.key == _revealedKey
                                 ? PageStorageKey((row.key, _revealId))

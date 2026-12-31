@@ -225,4 +225,82 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'Refreshing a repository automatically installs all extractor-only providers in the background',
+    (tester) async {
+      final repoUrl = Uri.parse('https://extractors.example.org/index.json');
+      final backend = _ProviderRepoBackend();
+      final movieSource = _entry(
+        'movie.cine',
+        'CineStream',
+        repo: repoUrl,
+        types: const ['movie', 'series'],
+      );
+      final extractorA = _entry(
+        'provider.bollyflix',
+        'Bollyflix Extractor',
+        repo: repoUrl,
+        types: const [],
+        extractorOnly: true,
+        sha: 'd' * 64,
+      );
+      final extractorB = _entry(
+        'provider.4khdhub',
+        '4KHDHub Extractor',
+        repo: repoUrl,
+        types: const [],
+        extractorOnly: true,
+        sha: 'e' * 64,
+      );
+      backend.repoIndex = WasmRepoIndex(
+        repoVersion: 1,
+        name: 'Cinema Repo',
+        sources: [movieSource, extractorA, extractorB],
+      );
+
+      final pin = RepositoryPin(
+        name: 'Cinema Repo',
+        url: repoUrl.toString(),
+        checkedAt: DateTime.utc(2026),
+        count: 3,
+      );
+      final directory = RepositoryDirectory(
+        _PinStore([pin]),
+        fetchIndex: backend.fetchRepositoryIndex,
+        fetchCachedIndex: backend.fetchRepositoryIndexCached,
+      );
+      final registry = SourceRegistry(backend);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: Scaffold(
+            body: AvailableSourcesView(
+              directory: directory,
+              registry: registry,
+              backend: backend,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Cached open did not install anything yet.
+      expect(backend.installedIds, isEmpty);
+
+      // Refreshing the repository auto-installs ALL extractor-only providers
+      // even before the user installs CineStream!
+      final s = tester.element(find.byType(AvailableSourcesView)).l10n;
+      await tester.tap(find.text(s.sourceInstallRefresh));
+      await tester.pumpAndSettle();
+
+      expect(
+        backend.installedIds,
+        containsAll(['provider.bollyflix', 'provider.4khdhub']),
+      );
+      expect(backend.installedIds, isNot(contains('movie.cine')));
+    },
+  );
 }
