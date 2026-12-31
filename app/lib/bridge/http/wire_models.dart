@@ -8138,6 +8138,27 @@ class UserBadgeItem {
   };
 }
 
+class AppUpdateCacheStats {
+  final int fileCount;
+  final int totalBytes;
+
+  const AppUpdateCacheStats({
+    required this.fileCount,
+    required this.totalBytes,
+  });
+
+  factory AppUpdateCacheStats.fromJson(Map<String, dynamic> json) =>
+      AppUpdateCacheStats(
+        fileCount: (json['fileCount'] as num).toInt(),
+        totalBytes: (json['totalBytes'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'fileCount': fileCount,
+    'totalBytes': totalBytes,
+  };
+}
+
 class AppUpdateProgress {
   final int receivedBytes;
   final int totalBytes;

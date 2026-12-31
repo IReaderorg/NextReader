@@ -1,5 +1,5 @@
 use crate::data::{local, sqlite::SqliteLibrary};
-use crate::domain::app_updates::{AppUpdateProgress, ReleaseCheck};
+use crate::domain::app_updates::{AppUpdateCacheStats, AppUpdateProgress, ReleaseCheck};
 use crate::domain::{
     BookSummary, Chapter, ImportedBookDetails, LibraryRepository, PositionUpdate, ReaderPosition,
     import_book, save_position,
@@ -75,6 +75,17 @@ pub fn app_update_install(
 
 pub fn app_update_progress(operation_id: String) -> Option<AppUpdateProgress> {
     crate::data::app_updates::package::progress(&operation_id)
+}
+
+pub fn app_update_cache_stats(
+    cache_dir: String,
+    clear: bool,
+) -> Result<AppUpdateCacheStats, String> {
+    crate::data::app_updates::package::cache_stats(&cache_dir, clear)
+}
+
+pub fn app_update_prune_cache(cache_dir: String, current_version: String) -> Result<u32, String> {
+    crate::data::app_updates::package::prune_cache(&cache_dir, &current_version)
 }
 
 pub fn app_update_discard(operation_id: String) -> Result<(), String> {

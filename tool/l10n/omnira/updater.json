@@ -196,5 +196,41 @@
     "es": "Permitir instalaciones",
     "fa": "مجوز نصب",
     "ar": "السماح بالتثبيت"
+  },
+  "updater.updaterDownloadingProgressSpeed": {
+    "en": "Downloading update… {0}% ({1} / {2}) · {3}",
+    "es": "Descargando actualización… {0}% ({1} / {2}) · {3}",
+    "fa": "در حال دریافت به‌روزرسانی… {0}% ({1} / {2}) · {3}",
+    "ar": "جارٍ تنزيل التحديث… {0}% ({1} / {2}) · {3}"
+  },
+  "updater.updaterDownloadingBytesSpeed": {
+    "en": "Downloading update… {0} · {1}",
+    "es": "Descargando actualización… {0} · {1}",
+    "fa": "در حال دریافت به‌روزرسانی… {0} · {1}",
+    "ar": "جارٍ تنزيل التحديث… {0} · {1}"
+  },
+  "updater.updaterCancelTitle": {
+    "en": "Cancel download?",
+    "es": "¿Cancelar descarga?",
+    "fa": "لغو دریافت؟",
+    "ar": "إلغاء التنزيل؟"
+  },
+  "updater.updaterCancelPrompt": {
+    "en": "Stop downloading this update? You can restart it anytime from About.",
+    "es": "¿Detener la descarga de esta actualización? Puedes reiniciarla en cualquier momento desde Acerca de.",
+    "fa": "دریافت این به‌روزرسانی متوقف شود؟ هر زمان می‌توانید از بخش درباره دوباره شروع کنید.",
+    "ar": "إيقاف تنزيل هذا التحديث؟ يمكنك إعادة تشغيله في أي وقت من «حول»."
+  },
+  "updater.updaterCancelAction": {
+    "en": "Stop download",
+    "es": "Detener descarga",
+    "fa": "توقف دریافت",
+    "ar": "إيقاف التنزيل"
+  },
+  "updater.updaterBadge": {
+    "en": "Update {0}",
+    "es": "Actualizar {0}",
+    "fa": "نسخه {0}",
+    "ar": "تحديث {0}"
   }
 }

@@ -334,4 +334,26 @@ fn verified_apk_is_reused_without_redownload_after_permission_restart() {
     assert_eq!(second_progress.received_bytes as usize, BODY.len());
     assert_eq!(second_progress.total_bytes as usize, BODY.len());
     assert!(second_verified.reopen(&second_session).is_ok());
+    drop(second_verified);
+
+    // Cache stats report the cached APK, prune keeps it while installed < 2.0.0,
+    // and auto-prunes it once installed >= 2.0.0.
+    let cache_dir = cache.path().to_str().expect("utf8 path");
+    let stats = cache_stats(cache_dir, false).expect("stats");
+    assert_eq!(stats.file_count, 1);
+    assert_eq!(stats.total_bytes as usize, BODY.len());
+    assert_eq!(prune_cache(cache_dir, "1.4.0").expect("keep newer"), 0);
+    assert!(cached_path.exists());
+    assert_eq!(prune_cache(cache_dir, "2.0.0").expect("prune installed"), 1);
+    assert!(!cached_path.exists());
+    let after = cache_stats(cache_dir, false).expect("empty stats");
+    assert_eq!(after.file_count, 0);
+    assert_eq!(after.total_bytes, 0);
+
+    // Manual clear removes cached packages even when newer than installed.
+    std::fs::write(&cached_path, BODY).expect("recreate cached apk");
+    let cleared = cache_stats(cache_dir, true).expect("clear stats");
+    assert_eq!(cleared.file_count, 0);
+    assert_eq!(cleared.total_bytes, 0);
+    assert!(!cached_path.exists());
 }

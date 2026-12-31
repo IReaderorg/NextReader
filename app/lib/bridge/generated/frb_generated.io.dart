@@ -103,6 +103,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnnotationEntry dco_decode_annotation_entry(dynamic raw);
 
   @protected
+  AppUpdateCacheStats dco_decode_app_update_cache_stats(dynamic raw);
+
+  @protected
   AppUpdateProgress dco_decode_app_update_progress(dynamic raw);
 
   @protected
@@ -2559,6 +2562,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnnotationEntry sse_decode_annotation_entry(SseDeserializer deserializer);
+
+  @protected
+  AppUpdateCacheStats sse_decode_app_update_cache_stats(
+    SseDeserializer deserializer,
+  );
 
   @protected
   AppUpdateProgress sse_decode_app_update_progress(
@@ -5768,6 +5776,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_annotation_entry(
     AnnotationEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_app_update_cache_stats(
+    AppUpdateCacheStats self,
     SseSerializer serializer,
   );
 

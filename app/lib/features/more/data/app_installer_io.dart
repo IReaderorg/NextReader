@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../../bridge/api_client_io.dart' as api;
+import '../../../bridge/app_update_cache.dart' show pruneAppUpdateCache;
 import '../../../bridge/engine.dart' show ensureEngine, useTestStores;
 import '../../../bridge/picked_file.dart' show pickBackupDirectory;
 import '../../../platform/display.dart';
@@ -49,6 +50,11 @@ final class PlatformAppInstaller implements AppInstaller {
     } catch (_) {
       return true;
     }
+  }
+
+  @override
+  Future<void> pruneStalePackages(String installed) async {
+    await pruneAppUpdateCache(installed);
   }
 
   @override

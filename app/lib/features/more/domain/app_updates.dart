@@ -26,6 +26,7 @@ abstract interface class AppInstaller {
   InstallTarget get target;
   Future<String> installedVersion(String fallback);
   Future<bool> canInstallPackages();
+  Future<void> pruneStalePackages(String installed);
   UpdateTransfer start({required String installed, required String version});
   Future<void> openSettings();
 }

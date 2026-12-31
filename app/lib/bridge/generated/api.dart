@@ -133,6 +133,22 @@ Future<String> appUpdateInstall({
 Future<AppUpdateProgress?> appUpdateProgress({required String operationId}) =>
     RustLib.instance.api.crateApiAppUpdateProgress(operationId: operationId);
 
+Future<AppUpdateCacheStats> appUpdateCacheStats({
+  required String cacheDir,
+  required bool clear,
+}) => RustLib.instance.api.crateApiAppUpdateCacheStats(
+  cacheDir: cacheDir,
+  clear: clear,
+);
+
+Future<int> appUpdatePruneCache({
+  required String cacheDir,
+  required String currentVersion,
+}) => RustLib.instance.api.crateApiAppUpdatePruneCache(
+  cacheDir: cacheDir,
+  currentVersion: currentVersion,
+);
+
 Future<void> appUpdateDiscard({required String operationId}) =>
     RustLib.instance.api.crateApiAppUpdateDiscard(operationId: operationId);
 

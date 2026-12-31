@@ -32,6 +32,7 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
   late Future<String> _agent = widget.backend.hostUserAgent();
   late Future<BookCacheStats>? _bookCache = _readBookCache();
   late Future<CoverCacheStats>? _coverCache = _readCoverCache();
+  late Future<UpdateCacheStats>? _updateCache = _readUpdateCache();
 
   Future<BookCacheStats>? _readBookCache() {
     final Object backend = widget.backend;
@@ -42,6 +43,13 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
     final Object backend = widget.backend;
     return backend is SourceCoverCacheControls
         ? backend.coverCacheStats()
+        : null;
+  }
+
+  Future<UpdateCacheStats>? _readUpdateCache() {
+    final Object backend = widget.backend;
+    return backend is SourceUpdateCacheControls
+        ? backend.updateCacheStats()
         : null;
   }
 
@@ -70,6 +78,22 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
       if (!mounted) return;
       setState(() => _coverCache = Future.value(stats));
       notify(context, context.l10n.networkCoverCacheCleared);
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.networkFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _clearUpdateCache() async {
+    final Object backend = widget.backend;
+    if (_busy || backend is! SourceUpdateCacheControls) return;
+    setState(() => _busy = true);
+    try {
+      final stats = await backend.updateCacheStats(clear: true);
+      if (!mounted) return;
+      setState(() => _updateCache = Future.value(stats));
+      notify(context, context.l10n.networkUpdateCacheCleared);
     } catch (_) {
       if (mounted) notify(context, context.l10n.networkFailed);
     } finally {
@@ -154,12 +178,12 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
                     : widget.registry.entries;
                 final hasBookCache = _bookCache != null;
                 final hasCoverCache = _coverCache != null;
-                final bookCacheIndex = hasBookCache ? 1 : -1;
-                final coverCacheIndex = hasCoverCache
-                    ? (hasBookCache ? 2 : 1)
-                    : -1;
-                final headerCount =
-                    2 + (hasBookCache ? 1 : 0) + (hasCoverCache ? 1 : 0);
+                final hasUpdateCache = _updateCache != null;
+                var nextHeader = 1;
+                final bookCacheIndex = hasBookCache ? nextHeader++ : -1;
+                final coverCacheIndex = hasCoverCache ? nextHeader++ : -1;
+                final updateCacheIndex = hasUpdateCache ? nextHeader++ : -1;
+                final headerCount = nextHeader + 1;
                 return ListView.builder(
                   itemCount: headerCount + (sources.isEmpty ? 1 : sources.length),
                   itemBuilder: (context, index) {
@@ -276,6 +300,46 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
                                         _busy || stats.fileCount == 0
                                         ? null
                                         : _clearCoverCache,
+                                    icon: const Icon(Icons.delete_outline),
+                                  ),
+                          );
+                        },
+                      );
+                    }
+                    if (index == updateCacheIndex) {
+                      return FutureBuilder<UpdateCacheStats>(
+                        future: _updateCache,
+                        builder: (context, result) {
+                          final stats = result.data;
+                          return ListTile(
+                            title: Text(s.networkUpdateCache),
+                            subtitle: result.hasError
+                                ? Text(s.networkFailed)
+                                : stats == null
+                                ? null
+                                : Text(
+                                    stats.fileCount == 0
+                                        ? s.networkUpdateCacheEmpty
+                                        : s.networkUpdateCacheCount(
+                                            s.formatNumber(stats.fileCount),
+                                            _formatBytes(s, stats.totalBytes),
+                                          ),
+                                  ),
+                            trailing: result.hasError
+                                ? IconButton(
+                                    tooltip: s.retry,
+                                    onPressed: () => setState(
+                                      () => _updateCache = _readUpdateCache(),
+                                    ),
+                                    icon: const Icon(Icons.refresh),
+                                  )
+                                : stats == null
+                                ? const LoadingSpinner()
+                                : IconButton(
+                                    tooltip: s.clear,
+                                    onPressed: _busy || stats.fileCount == 0
+                                        ? null
+                                        : _clearUpdateCache,
                                     icon: const Icon(Icons.delete_outline),
                                   ),
                           );

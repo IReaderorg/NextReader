@@ -13,6 +13,9 @@ final class PlatformAppInstaller implements AppInstaller {
   Future<bool> canInstallPackages() async => true;
 
   @override
+  Future<void> pruneStalePackages(String installed) async {}
+
+  @override
   UpdateTransfer start({required String installed, required String version}) =>
       throw PackageIssue.unsupported;
 

@@ -36,6 +36,13 @@ abstract interface class SourceCoverCacheControls {
   Future<CoverCacheStats> coverCacheStats({bool clear = false});
 }
 
+typedef UpdateCacheStats = ({int fileCount, int totalBytes});
+
+/// Inspect or clear cached verified app update packages (APK/ZIP).
+abstract interface class SourceUpdateCacheControls {
+  Future<UpdateCacheStats> updateCacheStats({bool clear = false});
+}
+
 /// Session controls expose neither raw cookie values nor cached content.
 abstract interface class SourceSessionControls {
   Future<String> hostUserAgent();

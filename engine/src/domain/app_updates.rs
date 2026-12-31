@@ -16,6 +16,13 @@ pub struct AppUpdateProgress {
     pub cached: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateCacheStats {
+    pub file_count: u32,
+    pub total_bytes: u32,
+}
+
 pub(crate) fn version(value: &str) -> Option<Version> {
     let value = value.trim();
     if value.len() > 128 {

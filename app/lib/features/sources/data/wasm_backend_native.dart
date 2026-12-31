@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
     show kIsWeb, listEquals, visibleForTesting;
 
 import '../../../bridge/api_client.dart' as api;
+import '../../../bridge/app_update_cache.dart' show readAppUpdateCacheStats;
 import '../../../bridge/engine.dart';
 import '../../../bridge/saved_media.dart';
 import '../../../bridge/platform_paths.dart';
@@ -68,6 +69,7 @@ final class NativeWasmBackend
         SourceUserAgentControls,
         SourceBookCacheControls,
         SourceCoverCacheControls,
+        SourceUpdateCacheControls,
         SourceRollback,
         SourceRollbackSet,
         SourceDiagnosticsReader,
@@ -271,6 +273,16 @@ final class NativeWasmBackend
     try {
       final dir = await _dir();
       final raw = await api.wasmSourceCoverCacheStats(dir: dir, clear: clear);
+      return (fileCount: raw.fileCount, totalBytes: raw.totalBytes);
+    } catch (error, stack) {
+      _fail(SourceOperation.diagnostics, error, stack);
+    }
+  }
+
+  @override
+  Future<UpdateCacheStats> updateCacheStats({bool clear = false}) async {
+    try {
+      final raw = await readAppUpdateCacheStats(clear: clear);
       return (fileCount: raw.fileCount, totalBytes: raw.totalBytes);
     } catch (error, stack) {
       _fail(SourceOperation.diagnostics, error, stack);

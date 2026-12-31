@@ -142,5 +142,29 @@
     "es": "Caché de portadas borrada",
     "fa": "کش کاورها پاک شد",
     "ar": "تم مسح ذاكرة الأغلفة المؤقتة"
+  },
+  "networkAdvanced.updateCache": {
+    "en": "Cached app updates",
+    "es": "Actualizaciones en caché",
+    "fa": "به‌روزرسانی‌های ذخیره‌شدهٔ برنامه",
+    "ar": "تحديثات التطبيق المخزنة مؤقتًا"
+  },
+  "networkAdvanced.updateCacheCount": {
+    "en": "{0} cached update packages · {1}",
+    "es": "{0} paquetes de actualización en caché · {1}",
+    "fa": "{0} بستهٔ به‌روزرسانی ذخیره‌شده · {1}",
+    "ar": "{0} حزم تحديث مخزنة مؤقتًا · {1}"
+  },
+  "networkAdvanced.updateCacheEmpty": {
+    "en": "No cached app updates",
+    "es": "No hay actualizaciones en caché",
+    "fa": "به‌روزرسانی ذخیره‌شده‌ای وجود ندارد",
+    "ar": "لا توجد تحديثات تطبيق مخزنة مؤقتًا"
+  },
+  "networkAdvanced.updateCacheCleared": {
+    "en": "Cached app updates cleared",
+    "es": "Actualizaciones en caché borradas",
+    "fa": "به‌روزرسانی‌های ذخیره‌شده پاک شدند",
+    "ar": "تم مسح تحديثات التطبيق المخزنة مؤقتًا"
   }
 }

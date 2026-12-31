@@ -25,7 +25,8 @@ class _UserAgentBackend extends Store
         SourceUserAgentControls,
         SourceSessionControls,
         SourceBookCacheControls,
-        SourceCoverCacheControls {
+        SourceCoverCacheControls,
+        SourceUpdateCacheControls {
   static const defaultUa = 'DefaultAgent/1.0';
   String? globalUa;
   final sourceUas = <String, String>{};
@@ -36,6 +37,9 @@ class _UserAgentBackend extends Store
   int cachedCoverCount = 14;
   int cachedCoverBytes = 256 * 1024;
   int clearCoverCacheCalls = 0;
+  int cachedUpdateCount = 1;
+  int cachedUpdateBytes = 48 * 1024 * 1024;
+  int clearUpdateCacheCalls = 0;
 
   @override
   Future<String> hostUserAgent() async => globalUa ?? defaultUa;
@@ -64,6 +68,16 @@ class _UserAgentBackend extends Store
       cachedCoverBytes = 0;
     }
     return (fileCount: cachedCoverCount, totalBytes: cachedCoverBytes);
+  }
+
+  @override
+  Future<UpdateCacheStats> updateCacheStats({bool clear = false}) async {
+    if (clear) {
+      clearUpdateCacheCalls++;
+      cachedUpdateCount = 0;
+      cachedUpdateBytes = 0;
+    }
+    return (fileCount: cachedUpdateCount, totalBytes: cachedUpdateBytes);
   }
 
   @override
@@ -350,20 +364,31 @@ void main() {
         find.text(s.networkCoverCacheCount(s.formatNumber(14), '256 KB')),
         findsOneWidget,
       );
+      expect(find.text(s.networkUpdateCache), findsOneWidget);
+      expect(
+        find.text(s.networkUpdateCacheCount(s.formatNumber(1), '48.0 MB')),
+        findsOneWidget,
+      );
 
       final clearButtons = find.byTooltip(s.clear);
-      expect(clearButtons, findsNWidgets(2));
-      await tester.tap(clearButtons.first);
+      expect(clearButtons, findsNWidgets(3));
+      await tester.tap(clearButtons.at(0));
       await tester.pumpAndSettle();
 
       expect(backend.clearCacheCalls, 1);
       expect(find.text(s.networkBookCacheEmpty), findsOneWidget);
 
-      await tester.tap(clearButtons.last);
+      await tester.tap(clearButtons.at(1));
       await tester.pumpAndSettle();
 
       expect(backend.clearCoverCacheCalls, 1);
       expect(find.text(s.networkCoverCacheEmpty), findsOneWidget);
+
+      await tester.tap(clearButtons.at(2));
+      await tester.pumpAndSettle();
+
+      expect(backend.clearUpdateCacheCalls, 1);
+      expect(find.text(s.networkUpdateCacheEmpty), findsOneWidget);
     },
   );
 

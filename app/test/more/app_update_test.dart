@@ -5,7 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/chapter_body.dart' show ReadingScope;
 import 'package:omnira/features/more/app_updates.dart';
 import 'package:omnira/features/more/presentation/info_pages.dart';
+import 'package:omnira/features/more/presentation/more_page.dart';
+import 'package:omnira/features/statistics/reading_activity.dart';
 import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -37,6 +40,7 @@ class _Installer implements AppInstaller {
   @override
   final InstallTarget target;
   final downloads = <_Transfer>[];
+  final prunedVersions = <String>[];
   bool installPermission;
   int settings = 0;
 
@@ -45,6 +49,11 @@ class _Installer implements AppInstaller {
 
   @override
   Future<bool> canInstallPackages() async => installPermission;
+
+  @override
+  Future<void> pruneStalePackages(String installed) async {
+    prunedVersions.add(installed);
+  }
 
   @override
   UpdateTransfer start({required String installed, required String version}) {
@@ -616,6 +625,118 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(s.updaterCachedVerified), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'download speed displays in MB/s and Cancel confirms before stopping an active download',
+    (tester) async {
+      final installer = _Installer();
+      final s = await _start(
+        tester,
+        await _preferences(),
+        _Releases(),
+        installer,
+      );
+      await _tap(tester, s.updaterReview);
+      await tester.pumpAndSettle();
+      await _tap(tester, s.download);
+      final transfer = installer.downloads.single;
+
+      // Advance frame clock by 1s and emit 4 MB downloaded => 4.0 MB/s.
+      await tester.pump(const Duration(seconds: 1));
+      transfer.emitProgress((
+        receivedBytes: 4 * 1024 * 1024,
+        totalBytes: 20 * 1024 * 1024,
+        cached: false,
+      ));
+      await tester.pump();
+      expect(
+        find.text(
+          s.updaterDownloadingProgressSpeed(
+            '20',
+            '4.0 MB',
+            '20.0 MB',
+            '4.0 MB/s',
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      // Tapping Cancel asks for confirmation; dismissing keeps downloading.
+      await _tap(tester, s.cancel);
+      await tester.pump();
+      expect(find.text(s.updaterCancelTitle), findsOneWidget);
+      expect(transfer.discarded, isFalse);
+
+      // Dismiss confirmation dialog by tapping its Cancel button.
+      await _tap(tester, s.cancel);
+      await tester.pump();
+      expect(find.text(s.updaterCancelTitle), findsNothing);
+      expect(transfer.discarded, isFalse);
+
+      // Tapping Cancel again and confirming stops and discards the download.
+      await _tap(tester, s.cancel);
+      await tester.pump();
+      await _tap(tester, s.updaterCancelAction);
+      await tester.pumpAndSettle();
+      expect(transfer.discarded, isTrue);
+      expect(find.byType(AlertDialog), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'MorePage surfaces a one-tap update badge next to About after Home banner is dismissed and clears on skip',
+    (tester) async {
+      final prefs = await _preferences();
+      final installer = _Installer();
+      final s = await _start(tester, prefs, _Releases(), installer);
+
+      // Auto-check pruned stale packages and recorded the detected update.
+      expect(installer.prunedVersions, ['1.4.0']);
+      expect(appUpdateBadgeFor(prefs).value?.release.version, '2.0.0');
+
+      // Dismiss the Home banner; badge persists for MorePage.
+      await tester.tap(find.byTooltip(s.close));
+      await tester.pumpAndSettle();
+      expect(appUpdateBadgeFor(prefs).value?.release.version, '2.0.0');
+
+      // Render MorePage and verify the one-tap badge appears next to About.
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: prefs,
+          child: StatisticsScope(
+            activity: null,
+            child: MaterialApp(
+              localizationsDelegates: AppStrings.delegates,
+              supportedLocales: AppStrings.supportedLocales,
+              home: Scaffold(
+                body: MorePage(
+                  library: PreviewLibrary(),
+                  settings: prefs,
+                  onChanged: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final badgeFinder = find.text(s.updaterBadge('2.0.0'));
+      await tester.scrollUntilVisible(badgeFinder, 250);
+      expect(badgeFinder, findsOneWidget);
+
+      // Tapping the badge opens the update dialog directly without entering About.
+      await tester.tap(badgeFinder);
+      await tester.pumpAndSettle();
+      expect(find.text(s.appUpdateAvailable('2.0.0')), findsOneWidget);
+
+      // Choosing "Remind me in 7 days" clears the badge immediately.
+      await _tap(tester, s.updaterLater);
+      await tester.pumpAndSettle();
+      expect(appUpdateBadgeFor(prefs).value, isNull);
+      expect(find.text(s.updaterBadge('2.0.0')), findsNothing);
     },
   );
 }

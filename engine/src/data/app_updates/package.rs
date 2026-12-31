@@ -2,7 +2,7 @@
 //! asset name, redirect destination or executable path comes from the UI.
 use super::version;
 use crate::data::{ownership, service_http};
-use crate::domain::app_updates::AppUpdateProgress;
+use crate::domain::app_updates::{AppUpdateCacheStats, AppUpdateProgress};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use sha2::{Digest, Sha256};
@@ -231,6 +231,115 @@ pub(crate) fn progress(id: &str) -> Option<AppUpdateProgress> {
     Some(item.snapshot())
 }
 
+fn is_cached_package_name(name: &str) -> bool {
+    name.starts_with("omnira-update-cached") && (name.ends_with(".apk") || name.ends_with(".zip"))
+}
+
+fn cached_package_filename(release_version: &str, asset_name: &str, hex: &str) -> String {
+    let ext = if asset_name.ends_with(".apk") {
+        "apk"
+    } else {
+        "zip"
+    };
+    let safe_version = release_version.replace('.', "_");
+    format!("omnira-update-cached_v{safe_version}-{hex}.{ext}")
+}
+
+fn cached_package_version(name: &str) -> Option<semver::Version> {
+    let rest = name.strip_prefix("omnira-update-cached_v")?;
+    let (raw_version, _) = rest.split_once('-')?;
+    version(&raw_version.replace('_', "."))
+}
+
+fn active_cached_path() -> Option<PathBuf> {
+    let active = ACTIVE.lock().ok()?;
+    let item = active.as_ref()?;
+    if item.check().is_err() {
+        return None;
+    }
+    let ready = item.ready.try_lock().ok()?;
+    ready.as_ref().map(|verified| verified.file.clone())
+}
+
+pub(crate) fn cache_stats(cache: &str, clear: bool) -> Result<AppUpdateCacheStats, String> {
+    let cache = Path::new(cache);
+    if !cache.is_absolute() {
+        return Err(STORAGE.into());
+    }
+    let Ok(metadata) = cache.symlink_metadata() else {
+        return Ok(AppUpdateCacheStats {
+            file_count: 0,
+            total_bytes: 0,
+        });
+    };
+    if !metadata.is_dir() || ownership::link(&metadata) {
+        return Err(STORAGE.into());
+    }
+    let protected = active_cached_path();
+    let mut file_count = 0u32;
+    let mut total_bytes = 0u64;
+    if let Ok(entries) = fs::read_dir(cache) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if !is_cached_package_name(name) {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            if clear && protected.as_ref() != Some(&path) && fs::remove_file(&path).is_ok() {
+                continue;
+            }
+            file_count = file_count.saturating_add(1);
+            total_bytes = total_bytes.saturating_add(meta.len());
+        }
+    }
+    Ok(AppUpdateCacheStats {
+        file_count,
+        total_bytes: total_bytes.min(u32::MAX as u64) as u32,
+    })
+}
+
+pub(crate) fn prune_cache(cache: &str, installed: &str) -> Result<u32, String> {
+    let current = version(installed).ok_or("update.version")?;
+    let cache = Path::new(cache);
+    if !cache.is_absolute() {
+        return Err(STORAGE.into());
+    }
+    let Ok(metadata) = cache.symlink_metadata() else {
+        return Ok(0);
+    };
+    if !metadata.is_dir() || ownership::link(&metadata) {
+        return Err(STORAGE.into());
+    }
+    let protected = active_cached_path();
+    let mut removed = 0u32;
+    if let Ok(entries) = fs::read_dir(cache) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if !is_cached_package_name(name) || protected.as_ref() == Some(&path) {
+                continue;
+            }
+            let Some(cached_ver) = cached_package_version(name) else {
+                continue;
+            };
+            if !cached_ver.cmp_precedence(&current).is_gt() && fs::remove_file(&path).is_ok() {
+                removed = removed.saturating_add(1);
+            }
+        }
+    }
+    Ok(removed)
+}
+
 pub(crate) fn discard(id: &str) -> Result<(), String> {
     let mut active = ACTIVE.lock().map_err(|_| BUSY)?;
     if active.as_ref().is_some_and(|item| item.id == id)
@@ -361,14 +470,11 @@ fn fetch(transfer: &Transfer, cache: &Path, name: &str, public: &[u8]) -> Result
     let signature = small("SHA256SUMS.sig", 64)?;
     let digest = signed_digest(&sums, &signature, public, name)?;
     let hex = crate::domain::hex_digest(&digest);
-    // Keep a deterministic verified filename in the private cache directory so
-    // granting Android's "Install unknown apps" permission (which can restart
-    // the app process) never loses the already-downloaded APK.
-    let cached_name = if name.ends_with(".apk") {
-        format!("omnira-update-cached-{hex}.apk")
-    } else {
-        format!("omnira-update-cached-{hex}.zip")
-    };
+    // Keep a deterministic version-tagged filename in the private cache
+    // directory so granting Android's "Install unknown apps" permission never
+    // loses the already-downloaded APK, and stale APKs can be auto-pruned once
+    // the installed version catches up.
+    let cached_name = cached_package_filename(&transfer.version, name, &hex);
     let cached_path = cache.join(&cached_name);
     let candidate = Verified {
         file: cached_path.clone(),
@@ -421,7 +527,7 @@ fn fetch(transfer: &Transfer, cache: &Path, name: &str, public: &[u8]) -> Result
                 && path
                     .file_name()
                     .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.starts_with("omnira-update-cached-"))
+                    .is_some_and(is_cached_package_name)
             {
                 let _ = fs::remove_file(path);
             }

@@ -7,6 +7,27 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+class AppUpdateCacheStats {
+  final int fileCount;
+  final int totalBytes;
+
+  const AppUpdateCacheStats({
+    required this.fileCount,
+    required this.totalBytes,
+  });
+
+  @override
+  int get hashCode => fileCount.hashCode ^ totalBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppUpdateCacheStats &&
+          runtimeType == other.runtimeType &&
+          fileCount == other.fileCount &&
+          totalBytes == other.totalBytes;
+}
+
 class AppUpdateProgress {
   final int receivedBytes;
   final int totalBytes;

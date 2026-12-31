@@ -66,4 +66,15 @@ extension NetworkAdvancedStrings on AppStrings {
       _text('networkAdvanced.coverCacheEmpty', 'No cached covers');
   String get networkCoverCacheCleared =>
       _text('networkAdvanced.coverCacheCleared', 'Cached covers cleared');
+  String get networkUpdateCache =>
+      _text('networkAdvanced.updateCache', 'Cached app updates');
+  String networkUpdateCacheCount(String count, String size) => _text(
+    'networkAdvanced.updateCacheCount',
+    '{0} cached update packages · {1}',
+    [count, size],
+  );
+  String get networkUpdateCacheEmpty =>
+      _text('networkAdvanced.updateCacheEmpty', 'No cached app updates');
+  String get networkUpdateCacheCleared =>
+      _text('networkAdvanced.updateCacheCleared', 'Cached app updates cleared');
 }

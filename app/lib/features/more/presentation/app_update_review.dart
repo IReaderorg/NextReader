@@ -30,6 +30,10 @@ class _UpdateReviewState extends State<_UpdateReview>
   UpdateTransfer? _transfer;
   StreamSubscription<UpdateProgress>? _progressSub;
   UpdateProgress? _progress;
+  DateTime? _lastProgressAt;
+  Duration? _lastFrameStamp;
+  int _lastProgressBytes = 0;
+  double? _bytesPerSecond;
   Timer? _resumeInstallTimer;
   PackageIssue? _failure;
   String? _folder;
@@ -37,9 +41,13 @@ class _UpdateReviewState extends State<_UpdateReview>
   bool _eligible = true;
   bool _openedSettings = false;
   bool _canInstallNow = true;
+  bool _confirmingCancel = false;
 
   bool get _busy =>
       _step == _InstallStep.downloading || _step == _InstallStep.installing;
+
+  bool get _confirmBackCancel =>
+      _step == _InstallStep.downloading && (_progress?.receivedBytes ?? 0) > 0;
 
   bool get _autoAllowed {
     final owner = widget.preferences;
@@ -155,6 +163,57 @@ class _UpdateReviewState extends State<_UpdateReview>
     super.dispose();
   }
 
+  void _onProgress(UpdateProgress update) {
+    final now = DateTime.now();
+    final frame = WidgetsBinding.instance.currentFrameTimeStamp;
+    if (!update.cached && update.receivedBytes > _lastProgressBytes) {
+      if (_lastProgressAt != null && _lastFrameStamp != null) {
+        final wallMs = now.difference(_lastProgressAt!).inMilliseconds;
+        final frameMs = (frame - _lastFrameStamp!).inMilliseconds;
+        final elapsedMs = wallMs > frameMs ? wallMs : frameMs;
+        if (elapsedMs >= 100) {
+          final instant =
+              (update.receivedBytes - _lastProgressBytes) * 1000.0 / elapsedMs;
+          _bytesPerSecond = _bytesPerSecond == null
+              ? instant
+              : (_bytesPerSecond! * 0.65) + (instant * 0.35);
+          _lastProgressAt = now;
+          _lastFrameStamp = frame;
+          _lastProgressBytes = update.receivedBytes;
+        }
+      } else {
+        _lastProgressAt = now;
+        _lastFrameStamp = frame;
+        _lastProgressBytes = update.receivedBytes;
+      }
+    }
+    setState(() => _progress = update);
+  }
+
+  Future<void> _requestCancel() async {
+    if (_confirmingCancel || !mounted || _closed) return;
+    if (_step != _InstallStep.downloading) {
+      Navigator.pop(context);
+      return;
+    }
+    _confirmingCancel = true;
+    try {
+      final s = context.l10n;
+      final stop = await confirmReaderAction(
+        context,
+        s.updaterCancelTitle,
+        s.updaterCancelPrompt,
+        action: s.updaterCancelAction,
+      );
+      if (stop && mounted && !_closed) {
+        _close();
+        Navigator.pop(context);
+      }
+    } finally {
+      _confirmingCancel = false;
+    }
+  }
+
   Future<void> _download() async {
     final release = widget.release;
     if (!_current ||
@@ -165,6 +224,10 @@ class _UpdateReviewState extends State<_UpdateReview>
         !_canInstall(widget.installer.target)) {
       return;
     }
+    _lastProgressAt = DateTime.now();
+    _lastFrameStamp = WidgetsBinding.instance.currentFrameTimeStamp;
+    _lastProgressBytes = 0;
+    _bytesPerSecond = null;
     setState(() {
       _step = _InstallStep.downloading;
       _failure = null;
@@ -180,13 +243,14 @@ class _UpdateReviewState extends State<_UpdateReview>
       _progress = transfer.latestProgress;
       _progressSub = transfer.progress.listen((update) {
         if (!mounted || _closed || _transfer != transfer) return;
-        setState(() => _progress = update);
+        _onProgress(update);
       });
       await transfer.verified;
       if (!mounted || _closed || _transfer != transfer) return;
       final latest = transfer.latestProgress ?? _progress;
       final allowed = await _refreshPermission();
       if (!mounted || _closed || _transfer != transfer) return;
+      _bytesPerSecond = null;
       setState(() {
         _progress = latest;
         _step = _InstallStep.verified;
@@ -195,6 +259,7 @@ class _UpdateReviewState extends State<_UpdateReview>
       });
     } on PackageIssue catch (issue) {
       if (!mounted || _closed || _transfer != transfer) return;
+      _bytesPerSecond = null;
       _retire();
       setState(() {
         _step = _InstallStep.review;
@@ -216,6 +281,9 @@ class _UpdateReviewState extends State<_UpdateReview>
         isCurrent: () => _current && _transfer == transfer,
       );
       if (!mounted || _closed || _transfer != transfer) return;
+      if (widget.preferences case final prefs?) {
+        clearDetectedAppUpdate(prefs);
+      }
       _retire();
       setState(() {
         _step = _InstallStep.complete;
@@ -255,6 +323,13 @@ class _UpdateReviewState extends State<_UpdateReview>
       return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
     }
     return '${(bytes / 1024).ceil()} KB';
+  }
+
+  String _formatSpeed(double bytesPerSecond) {
+    if (bytesPerSecond >= 1024 * 1024) {
+      return '${(bytesPerSecond / (1024 * 1024)).toStringAsFixed(1)} MB/s';
+    }
+    return '${(bytesPerSecond / 1024).ceil()} KB/s';
   }
 
   double? get _downloadFraction {
@@ -311,18 +386,34 @@ class _UpdateReviewState extends State<_UpdateReview>
         if (progress == null || progress.receivedBytes <= 0) {
           return s.updaterCheckingPackage;
         }
+        final speed = _bytesPerSecond;
+        final speedLabel = speed != null && speed > 0
+            ? _formatSpeed(speed)
+            : null;
         final total = progress.totalBytes;
         if (total != null && total > 0) {
           final pct = ((progress.receivedBytes * 100) / total)
               .clamp(0, 100)
               .round();
-          return s.updaterDownloadingProgress(
-            '$pct',
-            _formatBytes(progress.receivedBytes),
-            _formatBytes(total),
-          );
+          return speedLabel != null
+              ? s.updaterDownloadingProgressSpeed(
+                  '$pct',
+                  _formatBytes(progress.receivedBytes),
+                  _formatBytes(total),
+                  speedLabel,
+                )
+              : s.updaterDownloadingProgress(
+                  '$pct',
+                  _formatBytes(progress.receivedBytes),
+                  _formatBytes(total),
+                );
         }
-        return s.updaterDownloadingBytes(_formatBytes(progress.receivedBytes));
+        return speedLabel != null
+            ? s.updaterDownloadingBytesSpeed(
+                _formatBytes(progress.receivedBytes),
+                speedLabel,
+              )
+            : s.updaterDownloadingBytes(_formatBytes(progress.receivedBytes));
       }(),
       _InstallStep.verified =>
         _progress?.cached == true
@@ -495,8 +586,13 @@ class _UpdateReviewState extends State<_UpdateReview>
         !_busy &&
         !complete;
     return PopScope<_ReleaseDecision>(
+      canPop: !_confirmBackCancel,
       onPopInvokedWithResult: (popped, _) {
-        if (popped) _close();
+        if (popped) {
+          _close();
+        } else if (_confirmBackCancel) {
+          unawaited(_requestCancel());
+        }
       },
       child: AlertDialog(
         scrollable: true,
@@ -656,7 +752,9 @@ class _UpdateReviewState extends State<_UpdateReview>
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: _step == _InstallStep.downloading
+                ? _requestCancel
+                : () => Navigator.pop(context),
             child: Text(_busy ? s.cancel : s.close),
           ),
           if (offer)
