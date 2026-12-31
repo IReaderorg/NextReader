@@ -151,6 +151,51 @@ class DevEntryPoints(unittest.TestCase):
             report = self.ps("workspace", *args, expected=2)
             self.assertEqual(report["status"], "error")
 
+    @unittest.skipUnless(SHELL, "requires PowerShell")
+    def test_serve_watch_and_allow_origin_options(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for name in ("app", "engine", "tool"):
+                (root / name).mkdir()
+            shutil.copyfile(TOOL / "dev.ps1", root / "tool" / "dev.ps1")
+            (root / "app/pubspec.lock").write_text("packages: {}\n", encoding="utf-8")
+            probe = r"""
+                $ErrorActionPreference = 'Stop'
+                $global:LASTEXITCODE = 0
+                function flutter { throw "Unexpected flutter invocation: $($args -join ' ')" }
+                function python { throw "Unexpected python invocation: $($args -join ' ')" }
+                function cargo { Write-Output "CARGO: $($args -join ' ')" }
+                function watchexec { Write-Output "WATCH: $($args -join ' ')" }
+                & ./tool/dev.ps1 serve -Watch -Bind 127.0.0.1:8787 -AllowOrigin http://localhost:8080 -DataDir demo-data
+                try { & ./tool/dev.ps1 preview -Watch; exit 8 }
+                catch { if ($_.Exception.Message -notlike '-Watch requires*') { throw } }
+                try { & ./tool/dev.ps1 serve -Watch -Release; exit 9 }
+                catch { if ($_.Exception.Message -notlike '-Watch requires*') { throw } }
+                try { & ./tool/dev.ps1 serve -Watch -Lan; exit 10 }
+                catch { if ($_.Exception.Message -notlike '-Watch requires*') { throw } }
+                try { & ./tool/dev.ps1 serve -Watch -SkipWebBuild; exit 11 }
+                catch { if ($_.Exception.Message -notlike '-Watch requires*') { throw } }
+                try { & ./tool/dev.ps1 serve -Lan -AllowOrigin http://localhost:8080; exit 12 }
+                catch { if ($_.Exception.Message -notlike '-AllowOrigin requires*') { throw } }
+                try { & ./tool/dev.ps1 preview -AllowOrigin http://localhost:8080; exit 13 }
+                catch { if ($_.Exception.Message -notlike '-AllowOrigin requires*') { throw } }
+                Remove-Item Function:\watchexec
+                $env:PATH = ''
+                try { & ./tool/dev.ps1 serve -Watch; exit 14 }
+                catch { if ($_.Exception.Message -notlike 'watchexec is required*') { throw } }
+                Write-Output 'Validated serve -Watch and -AllowOrigin.'
+            """
+            result = subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-Command", probe],
+                                    cwd=root, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace")[:400])
+            lines = result.stdout.decode().splitlines()
+            expected_engine = str(root.resolve() / "engine")
+            expected_manifest = str(root.resolve() / "engine" / "Cargo.toml")
+            self.assertEqual(lines, [
+                f"WATCH: -r -w {expected_engine} -e rs,toml -- cargo run --locked --manifest-path {expected_manifest} -p omnira_server -- --headless --bind 127.0.0.1:8787 --allow-origin http://localhost:8080 --data-dir demo-data",
+                "Validated serve -Watch and -AllowOrigin.",
+            ])
+
 
 if __name__ == "__main__":
     unittest.main()

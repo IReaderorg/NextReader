@@ -70,6 +70,8 @@ Options:
 | `-Lan` | Use HTTPS and require a client certificate on every connection. See the setup below. |
 | `-DataDir <dir>` | Use another data directory (also `OMNIRA_DATA_DIR`) |
 | `-SkipWebBuild` | Require an already validated `app/build/web` build and fail on stale or missing assets |
+| `-Watch` | Auto-rebuild and restart `omnira_server` via `watchexec` on `.rs`/`.toml` saves under `engine/` (skips `flutter pub get` and `app/build/web`) |
+| `-AllowOrigin <origin>` | Pass `--allow-origin` to local `serve` without `-Lan` (same as `OMNIRA_ALLOWED_ORIGIN`) |
 | `OMNIRA_WEB_ROOT` | Serve a different web build directory |
 | `OMNIRA_ALLOWED_ORIGIN` or server flag `--allow-origin` | Allow one exact local development origin, including its port and without a trailing slash |
 | `--dart-define=OMNIRA_SERVER=http://127.0.0.1:8787` | Point a separately served UI (for example `./tool/dev.ps1 web`) at the server |
@@ -93,10 +95,16 @@ Then run the Rust server and Flutter UI in two terminals from the repository roo
 1. **Terminal 1 — Auto-rebuilding Rust server (skips rebuilding `app/build/web`):**
 
    ```powershell
+   ./tool/dev.ps1 serve -Watch -AllowOrigin http://localhost:8080
+   ```
+
+   Pass `-DataDir "$PWD/.local/demo"` if you want an isolated library. Under the hood this runs:
+
+   ```powershell
    watchexec -r -w engine -e rs,toml -- cargo run --locked --manifest-path engine/Cargo.toml -p omnira_server -- --headless --bind 127.0.0.1:8787 --allow-origin http://localhost:8080
    ```
 
-   Pass `--data-dir "$PWD/.local/demo"` if you want an isolated library. On every `.rs` or `.toml` save under `engine/`, `watchexec -r` stops the previous process, runs an incremental Cargo build reusing `engine/target/debug`, and restarts the server.
+   On every `.rs` or `.toml` save under `engine/`, `watchexec -r` stops the previous process, runs an incremental Cargo build reusing `engine/target/debug`, and restarts the server.
 
 2. **Terminal 2 — Flutter web UI with live hot reload:**
 

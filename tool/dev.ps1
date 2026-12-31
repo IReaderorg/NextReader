@@ -6,8 +6,10 @@ param(
     [string] $Story,
     [string] $TestPath = 'test',
     [string] $Bind = '127.0.0.1:8787',
+    [string] $AllowOrigin,
     [string] $DataDir,
     [switch] $Lan,
+    [switch] $Watch,
     [switch] $SkipWebBuild,
     [switch] $CommunityDefaults,
     [switch] $NoCommunityDefaults,
@@ -66,6 +68,15 @@ if (($instrumentation -or $DownloadProbe) -and ($Task -ne 'native' -or !$Device 
 }
 if ($ShowProgress -and $Task -notin @('test','verify')) { throw '-ShowProgress requires test or verify.' }
 if ($Lan -and $Task -ne 'serve') { throw '-Lan requires the serve task.' }
+if ($Watch) {
+    if ($Task -ne 'serve') { throw '-Watch requires the serve task.' }
+    if ($Lan -or $Release -or $Name -or $SkipWebBuild -or $CommunityDefaults) {
+        throw '-Watch requires local debug serve without -Lan, -Release, -Name, -SkipWebBuild or -CommunityDefaults.'
+    }
+}
+if ($AllowOrigin -and ($Task -ne 'serve' -or $Lan -or $Name)) {
+    throw '-AllowOrigin requires local serve without -Lan or -Name.'
+}
 $communityTasks = @('preview','windows','android','web','serve','app','apk')
 if (($CommunityDefaults -and $NoCommunityDefaults) -or ($DefinesFile -and ($CommunityDefaults -or $NoCommunityDefaults))) {
     throw 'Choose only one of -CommunityDefaults, -NoCommunityDefaults or -DefinesFile.'
@@ -273,10 +284,10 @@ try {
         try { & python -B $maintenance }
         catch { Write-Verbose 'Build cache maintenance was unavailable.' }
     }
-    if ($Task -notin @('doctor','check')) {
+    if ($Task -notin @('doctor','check') -and !($Task -eq 'serve' -and $Watch)) {
         Invoke-ReaderTool flutter @('pub','get','--enforce-lockfile')
     }
-    if ($Task -in @('serve','app')) {
+    if ($Task -in @('serve','app') -and !($Task -eq 'serve' -and $Watch)) {
         $action = if ($SkipWebBuild) { 'check' } else { 'ensure' }
         $webArgs = @('-B',(Join-Path $PSScriptRoot 'dev.py'),'cache',$action)
         if ($useCommunityDefaults) { $webArgs += '--community-defaults' }
@@ -297,6 +308,7 @@ try {
             if ($Release) { $serverArgs += @('--release') }
             $serverArgs += @('--','--headless','--bind',$Bind)
             if ($Lan) { $serverArgs += '--lan' }
+            if ($AllowOrigin) { $serverArgs += @('--allow-origin',$AllowOrigin) }
             if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
             $webRoot = Join-Path $root 'app/build/web'
             if (Test-Path (Join-Path $webRoot 'index.html')) {
@@ -313,6 +325,12 @@ try {
                     }
                     & cargo @serverArgs
                     if ($LASTEXITCODE) { throw 'The workspace server exited with a failure.' }
+                } elseif ($Watch) {
+                    if (!(Get-Command watchexec -ErrorAction SilentlyContinue)) {
+                        throw 'watchexec is required for -Watch. Install it with: winget install watchexec.watchexec'
+                    }
+                    $watchArgs = @('-r','-w',(Join-Path $root 'engine'),'-e','rs,toml','--','cargo') + $serverArgs
+                    Invoke-ReaderTool watchexec $watchArgs
                 } else {
                     Invoke-ReaderTool cargo $serverArgs
                 }
