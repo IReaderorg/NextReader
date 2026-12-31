@@ -1,97 +1,91 @@
-<h1 align="center">
-  <a href="#install">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/omnira-still.webp">
-      <img src="docs/media/omnira.svg" width="100%" alt="Omnira — Open The Night Ferry from your library, read offline and switch to Night Focus. Jump to installation.">
-    </picture>
-  </a>
-</h1>
+<a name="omnira"></a>
 
-<p align="center">
-  <strong>Official offline reader &amp; player for novels, ebooks, manga, manhwa, comics, movies and series.</strong><br>
-  Bring your own library, listen to chapters, watch episodes and pick up where you left off.
-</p>
+# Omnira · Offline ebook & manga reader
 
-<p align="center">
-  <a href="https://github.com/IReaderorg/Omnira/releases/latest">
-    <img src="https://img.shields.io/github/v/release/IReaderorg/Omnira?include_prereleases&style=for-the-badge&label=Download%20Latest&color=071839" alt="Download latest release on GitHub">
-  </a>
-</p>
+Omnira is an open-source reader and video player for **Android and Windows**. Read EPUB books and CBZ comics offline without an account. Listen to web novels with text-to-speech or watch movies with subtitles.
 
-<p align="center">
-  <img src="docs/media/platforms.svg" width="218" height="28" alt="Android and Windows">
-</p>
+[![Download Omnira for Android and Windows](docs/media/download.svg)](https://github.com/IReaderorg/Omnira/releases/latest)
 
-<p align="center">
-  <a href="#install"><strong>Install</strong></a> ·
-  <a href="https://github.com/IReaderorg/Omnira/releases/latest">GitHub Releases</a> ·
-  <a href="#get-started">Get started</a> ·
-  <a href="#install-sources">Sources</a> ·
-  <a href="#contributing">Contribute</a> ·
-  <a href="#disclaimer">Disclaimer</a> ·
-  <a href="docs/engineering/cli-reference.md">CLI guide</a>
-</p>
+<a href="#install">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/omnira-still.webp">
+    <img src="docs/media/omnira.svg" width="100%" alt="Install Omnira. Preview of The Night Ferry opening offline in Night Focus.">
+  </picture>
+</a>
 
-<p align="center">
-  <a href="docs/media/library.png"><img src="docs/media/library.png" width="23.5%" alt="Library grid with four illustrated sample books and unread and downloaded chapter counts"></a>
-  <a href="docs/media/book.png"><img src="docs/media/book.png" width="23.5%" alt="The Night Ferry by Nora Vale with eight chapters available offline"></a>
-  <a href="docs/media/appearance.png"><img src="docs/media/appearance.png" width="23.5%" alt="Reading preferences with a Lora font preview and scroll, page and infinite modes"></a>
-  <a href="docs/media/night.png"><img src="docs/media/night.png" width="23.5%" alt="The Last Crossing in Night Focus with chapter, playback and auto-scroll controls"></a>
-</p>
-
-<p align="center">
-  <a href="docs/media/omnira-tour.mp4"><strong>From the library to Night Focus</strong> (17-second MP4)</a><br>
-  Flutter previews with sample books. Select a screenshot to enlarge it.
-</p>
+[Install](#install) · [Import a book](#open-your-first-book) · [Move from IReader or LNReader](#move-from-ireader-or-lnreader) · [Add sources](#install-sources) · [Contribute](#contributing)
 
 ## Install
 
-Omnira is now **official** and ready for daily use on Android and Windows. It supports **novels, ebooks, manga, manhwa, comics, movies and series** — with local library management, offline downloads, TTS listening, video & subtitle playback, highlights and notes, backups, IReader migration, and sandboxed WebAssembly sources all working end-to-end.
+Open the [latest GitHub release](https://github.com/IReaderorg/Omnira/releases/latest) and choose a file under **Assets**.
 
-**[Download the latest release on GitHub →](https://github.com/IReaderorg/Omnira/releases/latest)** · [Browse all releases](https://github.com/IReaderorg/Omnira/releases)
+- **Android APK** — Most phones use the file ending in `android-arm64.apk`. Open the APK to install it. For older 32-bit ARM devices, choose `armeabi-v7a`. For x86-64 devices, choose `x86_64`.
+- **Windows x64** — Download the portable `windows-x64.zip` package, extract the entire folder and run `omnira.exe`.
+- **Command line** — The separate `omnira-cli-*.zip` packages run the [engine and source tools](docs/engineering/cli-reference.md) on Windows and Linux.
 
-| Platform | Package on GitHub Releases | How to install |
-| --- | --- | --- |
-| **Android** | `Omnira-*-android-arm64.apk` *(also `armeabi-v7a` and `x86_64`)* | Download the APK from [GitHub Releases](https://github.com/IReaderorg/Omnira/releases/latest) and install it on your device. Most modern phones use `arm64`. |
-| **Windows** | `Omnira-*-windows-x64.zip` | Download the portable ZIP from [GitHub Releases](https://github.com/IReaderorg/Omnira/releases/latest), extract it, and run `omnira.exe`. |
-| **CLI** | `omnira-cli-*.zip` | Standalone engine and source CLI packages for Windows and Linux on [GitHub Releases](https://github.com/IReaderorg/Omnira/releases/latest). |
-
-Every official release includes Ed25519 signatures (`.sig`), `SHA256SUMS`, and GitHub build attestations — see [Verify a download](docs/engineering/signed-releases.md#verify-a-download). You can also [run the app from source](#run-the-app).
+[Verify your download](docs/engineering/signed-releases.md#verify-a-download) using the release signatures, `SHA256SUMS` and GitHub build attestations. You can also [browse all releases](https://github.com/IReaderorg/Omnira/releases) or [build from source](#run-the-app).
 
 ## Get started
 
-Omnira is the official Flutter and Rust successor to [IReader](https://github.com/IReaderorg/IReader). Your library lives on your device — reading local books requires no account, source repository, or internet connection.
-
 ### Open your first book
 
-1. Complete [setup](docs/onboarding.md). Choose a backup folder or use app storage. Cloud and [community services](docs/community.md) are optional.
-2. Open **Library → ⋮ → Import a file**. Choose an EPUB, CBZ, TXT, Markdown or [supported PDF](docs/pdf.md). For TXT and Markdown, use UTF-8 or UTF-16 with a byte order mark.
-3. Open the book and choose **Start reading**. Tap the middle of the page to show or hide the controls.
-4. To try the look shown above, open **Settings → Reader** in the chapter, swipe through **Reading Presets** and choose **Night Focus**.
+1. Finish [setup](docs/onboarding.md) and choose a backup folder or app storage. Cloud and [community services](docs/community.md) are optional.
+2. Open **Library → ⋮ → Import a file** and choose a book on your device.
+3. Select the book and tap **Start reading**. Tap the middle of the page to show or hide the controls.
 
-### Bring your library
+### Which files can I read offline?
 
-Omnira uses its own profile and Android package, `dev.omnira.app`. If you are moving from IReader, download the chapters you want offline before exporting. Include chapter content, metadata and history. A metadata-only backup cannot restore missing text.
+| Format | How it opens |
+| --- | --- |
+| EPUB | Adjust the font, margins and line spacing, or listen to the text aloud. |
+| CBZ | Read manga and comics page by page, including right to left, or scroll vertically through manhwa and webtoons. |
+| TXT and Markdown | Import UTF-8 files or UTF-16 files with a byte order mark. |
+| PDF | Import [supported PDFs](docs/pdf.md) up to 32 MiB. Text reflows in the reader, so complex layouts may lose their original spacing and reading order. |
 
-Open **More → Backup and restore → Restore backup**, select a [supported IReader backup](docs/legacy-import.md) or an [Omnira `.nrb` file](docs/backup.md) and review the preview before applying it.
+Omnira comes without books or built-in sources. If you're reading from an [optional source](#install-sources), [download the chapters](#keep-chapters-offline) before going offline.
+
+<a name="bring-your-library"></a>
+
+### Move from IReader or LNReader
+
+Omnira is the official successor to [IReader](https://github.com/IReaderorg/IReader). It uses a separate profile and Android package, `dev.omnira.app`. Keep your old app and backup until you've checked the imported books.
+
+- **IReader** — Download the chapters you want to keep, then export a backup with chapter content, metadata and history.
+- **LNReader** — Export a ZIP backup with `download.zip` enabled to include downloaded text.
+
+In Omnira, open **More → Backup and restore → Restore backup**. Choose your [IReader or LNReader backup](docs/legacy-import.md) or an [Omnira `.nrb` archive](docs/backup.md). Check the preview for duplicates and chapters missing offline text before you restore.
 
 > [!IMPORTANT]
 > Omnira backups are **unencrypted** and can include book text, history, highlights and private notes. Keep them private. [App Lock](docs/privacy.md) limits access through the app. It leaves the database and exported files unencrypted.
 
 ## Reading and listening
 
-| To do this | Start here |
-| --- | --- |
-| Organize a collection | Long-press a book in [Library](docs/library.md) to select several titles, change categories or mark chapters as read. Switch between a grid, covers and a list under **Display**. |
-| Adjust the page | In [reader settings](docs/reader.md), change spacing, margins and colors, or import a trusted TTF or OTF font. **Infinite** scrolls across chapters already on the device. |
-| Annotate a passage | Enable **Selectable Mode**, then long-press text to highlight it or add a note. [Highlights and notes](docs/backup.md#highlights-and-notes) travel with your backup. |
-| Listen from a paragraph | Tap the headphones in the reader, select a paragraph and press **Play**. The [listening player](docs/speech.md) offers voice controls, a sleep timer and its own layout. |
-| Change the language | Use **More → App Language** for the [interface](docs/localization.md). **More → Text & translation** manages [local text rules and translation](docs/translation.md). Translating a chapter sends its text to your chosen service after confirmation. |
-| Track reading time | Open **More → Reading Hub** for [daily goals, badges and reading or listening time](docs/reading-insights.md). The profile works offline. |
+To try the night theme in the preview, open **Settings → Reader → Reading Presets** inside a chapter and choose **Night Focus**.
+
+<p align="center">
+  <a href="docs/media/library.png"><img src="docs/media/library.png" width="23.5%" alt="Omnira library grid with unread and downloaded chapter counts"></a>
+  <a href="docs/media/book.png"><img src="docs/media/book.png" width="23.5%" alt="The Night Ferry by Nora Vale with eight chapters available offline"></a>
+  <a href="docs/media/appearance.png"><img src="docs/media/appearance.png" width="23.5%" alt="Reader settings showing Lora type and scroll, page and infinite modes"></a>
+  <a href="docs/media/night.png"><img src="docs/media/night.png" width="23.5%" alt="Night Focus with chapter, playback and auto-scroll controls"></a>
+</p>
+
+[Watch the 17-second reading tour](docs/media/omnira-tour.mp4) or select a screenshot to enlarge it. The previews use sample books.
+
+### Listen with text-to-speech
+
+Open a text chapter, choose **Listen**, tap the paragraph where you want to start and press **Play**. Use **TTS Settings** to change the voice or speed. The [listening player](docs/speech.md) can highlight the current paragraph and pause when the sleep timer expires.
+
+### Customize your reader
+
+- **Bookshelf** — Long-press a book in [Library](docs/library.md) to organize titles into categories. Choose **Display** to switch between covers, a grid and a list.
+- **Typography** — Change colors and spacing or import a trusted TTF or OTF font in [reader settings](docs/reader.md). **Infinite** scrolls across chapters already on your device.
+- **Highlights and notes** — Turn on **Selectable Mode**, then long-press a passage to annotate it. [Backups include your annotations](docs/backup.md#highlights-and-notes).
+- **Language** — Change the [interface language](docs/localization.md) under **More → App Language**. **More → Text & translation** manages [local text rules and translation](docs/translation.md). Translating a chapter sends its text to your chosen service after confirmation.
+- **Reading goals** — Open **More → Reading Hub** to see [daily goals, badges and reading or listening time](docs/reading-insights.md) offline.
 
 ## Install sources
 
-Omnira ships without built-in sources or repositories. Skip this section if you only read local files.
+To browse an external catalog, add a repository and install a source. You can skip this step for local files.
 
 1. Open **Sources → More source options (⋮) → Add repository**.
 2. Enter a name such as **Omnira Sources** and paste the [catalog](https://github.com/IReaderorg/Omnira-sources) address.
@@ -190,20 +184,21 @@ After changing the typed Rust API, run `./tool/dev.ps1 generate` with `flutter_r
 
 ## Contributing
 
-Contributions are very welcome — both on the core app and on community sources!
+You can contribute to the Flutter app, Rust engine or community sources.
 
 Start with the [architecture](ARCHITECTURE.md), [design guide](DESIGN.md) and [project instructions](AGENTS.md). Pick a workflow from the [migration plan](MIGRATION.md), reproduce it with sample data and run the [affected checks](docs/engineering/smart-tests.md). When [reporting a problem](https://github.com/IReaderorg/Omnira/issues), include the platform, version and steps to reproduce. Omit private books, backups and credentials.
 
 ### Help build and maintain sources
 
-Omnira runs external sources as sandboxed Rust-compiled WebAssembly (`.wasm`) modules, and **we are actively looking for developers to help build, fix, and maintain sources** for novels, manga, manhwa, comics, movies, and series.
+Omnira runs external sources as sandboxed WebAssembly (`.wasm`) modules compiled from Rust. We welcome developers who want to build and maintain sources for novels, manga, comics, movies and series.
 
 - Browse existing sources, open issues, or submit a pull request in **[IReaderorg/Omnira-sources](https://github.com/IReaderorg/Omnira-sources)**.
 - Review the [WebAssembly source contract](docs/wasm-sources.md) and the [Rust guest SDK (`engine/source_sdk`)](engine/source_sdk/).
 - Test and debug your `.wasm` modules locally and offline with `omnira-source` before opening a PR.
 
+### Developer references
+
 - **App development** · [Feature coverage](PARITY.md) · [Reference inventory](inventory.tsv) · [Roadmap](docs/engineering/productivity-roadmap.md) · [Engineering log](docs/engineering/progress.md)
-- **Extensions** · [WebAssembly source contract](docs/wasm-sources.md) · [Rust SDK](engine/source_sdk/) · [Sources and plugins](https://github.com/IReaderorg/Omnira-sources)
 - **Automation** · [Source and download commands](docs/engineering/source-cli.md) · [Library updates](docs/engineering/update-cli.md) · [Isolated profiles](docs/engineering/fixtures.md)
 
 ## Disclaimer

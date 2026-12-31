@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="270" height="44" viewBox="0 0 270 44" role="img" aria-labelledby="title">
+  <title id="title">Download Omnira for Android and Windows</title>
+  <rect width="270" height="44" rx="9" fill="#0057ce"/>
+  <g stroke="white" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 13v13m-5-5 5 5 5-5m-13 5v4h16v-4"/>
+  </g>
+  <text x="44" y="27.5" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="bold" fill="white">Download Omnira</text>
+  <path stroke="#ffffff" stroke-opacity=".4" d="M190 10v24"/>
+  <g fill="#bcffce">
+    <path d="M203 27a10 10 0 0 1 20 0Z"/>
+    <path stroke="#bcffce" stroke-width="1.5" stroke-linecap="round" d="m206 14 3 5m11-5-3 5"/>
+  </g>
+  <g fill="#0057ce">
+    <circle cx="208.5" cy="23" r="1"/>
+    <circle cx="217.5" cy="23" r="1"/>
+  </g>
+  <path fill="white" d="M236 14h7.3v7.3H236zm8.7 0h7.3v7.3h-7.3zM236 22.7h7.3V30H236zm8.7 0h7.3V30h-7.3z"/>
+</svg>
