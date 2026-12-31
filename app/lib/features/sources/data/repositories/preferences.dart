@@ -10,10 +10,31 @@ import '../../domain/source.dart';
 final class RepositoryPreferences implements RepositoryStore {
   const RepositoryPreferences();
   static const key = 'sourceRepositories.v1';
+  static const _lastExtractorSyncKey = 'omnira.extractors.last_sync_ms';
 
   /// An explicitly empty list must survive removal of the final repository.
   Future<bool> hasSavedList() async =>
       (await SharedPreferences.getInstance()).containsKey(key);
+
+  Future<DateTime?> lastExtractorSync() async {
+    try {
+      final ms = (await SharedPreferences.getInstance()).getInt(
+        _lastExtractorSyncKey,
+      );
+      return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveLastExtractorSync(DateTime at) async {
+    try {
+      await (await SharedPreferences.getInstance()).setInt(
+        _lastExtractorSyncKey,
+        at.millisecondsSinceEpoch,
+      );
+    } catch (_) {}
+  }
 
   @override
   Future<List<RepositoryPin>> load() async {

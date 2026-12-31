@@ -37,11 +37,19 @@ class PlatformVideoSurface extends StatefulWidget {
     required this.onText,
     required this.onStatus,
     required this.onUnavailable,
+    this.address,
+    this.resumeMs = 0,
+    this.httpHeaders = const <String, String>{},
+    this.hardwareDecoding = true,
     this.passThroughPointers = false,
     this.onAction,
   });
 
   final String document;
+  final String? address;
+  final int resumeMs;
+  final Map<String, String> httpHeaders;
+  final bool hardwareDecoding;
   final String label;
   final ValueChanged<Future<void> Function(String)> onReady;
   final VoidCallback onItem;

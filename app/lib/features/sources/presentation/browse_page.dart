@@ -874,9 +874,11 @@ abstract class _CatalogState<T extends _CatalogPage> extends State<T> {
     final fromSearch = _fromSearch;
     final review = _review;
     bool? saved;
-    final downloads = DownloadScope.of(context);
+    final scope = context.getInheritedWidgetOfExactType<DownloadScope>();
+    final downloads = scope!.downloads;
     final preferences = ReadingScope.maybeOf(context);
-    if (visit == null && preferences != null) {
+    final openBook = scope.onOpenBook;
+    if (visit == null && (preferences != null || openBook != null)) {
       try {
         final existing = await downloads.library.linkedCatalog(
           match.source.id,
@@ -889,12 +891,16 @@ abstract class _CatalogState<T extends _CatalogPage> extends State<T> {
           return;
         }
         if (existing != null) {
-          await openLibraryBook(
-            context,
-            book: existing.book,
-            library: downloads.library,
-            settings: preferences,
-          );
+          if (preferences != null) {
+            await openLibraryBook(
+              context,
+              book: existing.book,
+              library: downloads.library,
+              settings: preferences,
+            );
+          } else {
+            await openBook!(context, existing.book);
+          }
           if (!mounted ||
               _expired ||
               !identical(review, _review) ||

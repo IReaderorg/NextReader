@@ -576,5 +576,17 @@
     "es": "Fecha de publicación",
     "fa": "تاریخ انتشار",
     "ar": "تاريخ النشر"
+  },
+  "book.loadingChapters": {
+    "en": "Loading chapters… ({0})",
+    "es": "Cargando capítulos… ({0})",
+    "fa": "در حال بارگیری فصل‌ها… ({0})",
+    "ar": "جارٍ تحميل الفصول… ({0})"
+  },
+  "book.loadingChaptersEmpty": {
+    "en": "Loading chapters…",
+    "es": "Cargando capítulos…",
+    "fa": "در حال بارگیری فصل‌ها…",
+    "ar": "جارٍ تحميل الفصول…"
   }
 }

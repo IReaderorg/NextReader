@@ -59,7 +59,7 @@ impl SourceInstaller {
         owner: &str,
         references: &[&str],
     ) -> Result<HashMap<String, InstalledWasmSource>, String> {
-        if references.len() > 16 {
+        if references.len() > 64 {
             return Err("source.limit".into());
         }
         let directory = self.extractor_directory(owner)?;
@@ -81,7 +81,7 @@ impl SourceInstaller {
 }
 
 struct Route<'a> {
-    priority: (bool, bool),
+    priority: (bool, bool, bool, u32),
     // No winner on a tie. A later, higher-ranked registration can resolve it.
     best: Vec<&'a InstalledWasmSource>,
 }
@@ -185,6 +185,11 @@ impl RegistryFile {
     // or scan the registry once per link on a long season index.
     fn routes(&self, owner: &str, site: Option<&str>) -> HashMap<&str, Route<'_>> {
         let required = self.requirements.get(owner);
+        let owner_repo = self
+            .sources
+            .iter()
+            .find(|s| s.id == owner)
+            .and_then(|s| s.repository_url.as_deref());
         let mut routes = HashMap::new();
         for candidate in self.sources.iter().filter(|s| eligible(owner, s)) {
             // Losing a pinned role cannot open routing to an unrelated module.
@@ -198,12 +203,19 @@ impl RegistryFile {
             else {
                 continue;
             };
+            let same_repo = owner_repo.is_some()
+                && candidate.repository_url.as_deref() == owner_repo;
             for (index, origin) in candidate.approved_origins.iter().enumerate() {
                 if site.is_some_and(|s| s != origin) {
                     continue;
                 }
-                // No suffix, cover grant, previous version or install order.
-                let priority = (index == 0, profile.hints.extractor_only);
+                // Primary origin > dedicated extractor > same repository > newer version.
+                let priority = (
+                    index == 0,
+                    profile.hints.extractor_only,
+                    same_repo,
+                    candidate.version,
+                );
                 match routes.entry(origin.as_str()) {
                     Entry::Vacant(entry) => {
                         entry.insert(Route {

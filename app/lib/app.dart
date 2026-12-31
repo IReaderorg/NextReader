@@ -205,6 +205,15 @@ class _OmniraState extends State<Omnira> {
         if (mounted) unawaited(services.plugins?.restore());
       });
     }
+    if (widget.downloads == null && !settings.incognito) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !settings.incognito) {
+          unawaited(
+            syncExtractorsIfDue(active: () => mounted && !settings.incognito),
+          );
+        }
+      });
+    }
   }
 
   bool _private = false;

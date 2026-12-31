@@ -10,7 +10,11 @@ import '../../../design/controls.dart' show sheet;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart' show ReadingPreferences;
+import '../../../platform/native_video_init_stub.dart'
+    if (dart.library.io) '../../../platform/native_video_init_io.dart';
 import '../domain/subtitles.dart' show PlaybackMarker;
+import '../domain/video_quality_profile.dart'
+    show VideoDecoderMode, videoAudioBoostSteps;
 import 'video_orientation.dart';
 import 'video_surface.dart';
 
@@ -18,7 +22,9 @@ import 'video_surface.dart';
 /// Windows WebView2 uses a native child HWND that paints above overlapping
 /// Flutter layers, so Windows docks the Flutter MX bars around the video.
 bool get supportsFloatingVideoOverlay =>
-    kIsWeb || defaultTargetPlatform != TargetPlatform.windows;
+    kIsWeb ||
+    nativeVideoAvailable ||
+    defaultTargetPlatform != TargetPlatform.windows;
 
 enum _VideoFit { contain, cover, fill }
 
@@ -47,11 +53,21 @@ class MxVideoPlayerShell extends StatefulWidget {
     this.local = false,
     this.audioOnly = false,
     this.onBack,
+    this.onSources,
+    this.sourceCount = 0,
+    this.sourcesLoading = false,
     this.onSubtitles,
     this.onOptions,
     this.onOfflineLibrary,
     this.onToggleTheater,
     this.onNextEpisode,
+    this.hardwareDecoding = true,
+    this.onHardwareDecodingChanged,
+    this.audioBoost = 100,
+    this.onAudioBoostChanged,
+    this.inPipMode = false,
+    this.onEnterPip,
+    this.onRememberIntro,
   });
 
   final Widget surface;
@@ -67,11 +83,21 @@ class MxVideoPlayerShell extends StatefulWidget {
   final bool local;
   final bool audioOnly;
   final VoidCallback? onBack;
+  final VoidCallback? onSources;
+  final int sourceCount;
+  final bool sourcesLoading;
   final VoidCallback? onSubtitles;
   final VoidCallback? onOptions;
   final VoidCallback? onOfflineLibrary;
   final VoidCallback? onToggleTheater;
   final VoidCallback? onNextEpisode;
+  final bool hardwareDecoding;
+  final ValueChanged<bool>? onHardwareDecodingChanged;
+  final int audioBoost;
+  final ValueChanged<int>? onAudioBoostChanged;
+  final bool inPipMode;
+  final VoidCallback? onEnterPip;
+  final VoidCallback? onRememberIntro;
 
   @override
   State<MxVideoPlayerShell> createState() => _MxVideoPlayerShellState();
@@ -108,6 +134,14 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
   // Double-tap seek feedback.
   int _doubleTapSide = 0; // -1 left, +1 right
   int _doubleTapAccumSec = 0;
+
+  // Long-press temporary 2x playback speed boost.
+  double? _boostSavedSpeed;
+
+  // Automatic 5-second countdown to Next Episode when playback ends.
+  int? _nextCountdownSec;
+  bool _nextCountdownCancelled = false;
+  Timer? _nextCountdownTimer;
 
   // Brief center toast (e.g. aspect fit or lock state).
   String? _toastText;
@@ -219,12 +253,57 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
     _toastTimer?.cancel();
     _meterTimer?.cancel();
     _doubleTapTimer?.cancel();
+    _nextCountdownTimer?.cancel();
     super.dispose();
+  }
+
+  void _startNextCountdown() {
+    if (_nextCountdownCancelled ||
+        _nextCountdownTimer != null ||
+        widget.nextEpisodeLabel == null ||
+        widget.onNextEpisode == null) {
+      return;
+    }
+    setState(() => _nextCountdownSec = 5);
+    _nextCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || !_hud.value.ended || _nextCountdownCancelled) {
+        _cancelNextCountdown();
+        return;
+      }
+      final left = (_nextCountdownSec ?? 1) - 1;
+      if (left <= 0) {
+        timer.cancel();
+        _nextCountdownTimer = null;
+        setState(() => _nextCountdownSec = null);
+        widget.onNextEpisode?.call();
+      } else {
+        setState(() => _nextCountdownSec = left);
+      }
+    });
+  }
+
+  void _cancelNextCountdown({bool userCancelled = false}) {
+    _nextCountdownTimer?.cancel();
+    _nextCountdownTimer = null;
+    if (userCancelled) _nextCountdownCancelled = true;
+    if (_nextCountdownSec != null && mounted) {
+      setState(() => _nextCountdownSec = null);
+    } else {
+      _nextCountdownSec = null;
+    }
   }
 
   void _onHudState() {
     final s = _hud.value;
     if (widget.local) _syncOrientation();
+    if (s.ended &&
+        widget.nextEpisodeLabel != null &&
+        widget.onNextEpisode != null) {
+      _startNextCountdown();
+    } else if (!s.ended) {
+      _nextCountdownCancelled = false;
+      if (_nextCountdownTimer != null) _cancelNextCountdown();
+    }
     final stopped = !s.playing || s.ended || s.hasError;
     if (stopped || s.buffering) {
       _hudTimer?.cancel();
@@ -391,7 +470,32 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
       !_hud.value.live &&
       !_hud.value.hasError;
 
+  void _startSpeedBoost() {
+    if (_locked ||
+        widget.busy ||
+        _boostSavedSpeed != null ||
+        !_hud.value.hasMedia ||
+        !_hud.value.supportsSpeed ||
+        !_hud.value.playing) {
+      return;
+    }
+    setState(() => _boostSavedSpeed = _hud.value.speed);
+    unawaited(widget.controls.setSpeed(2.0));
+  }
+
+  void _endSpeedBoost() {
+    final saved = _boostSavedSpeed;
+    if (saved == null) return;
+    if (mounted) {
+      setState(() => _boostSavedSpeed = null);
+    } else {
+      _boostSavedSpeed = null;
+    }
+    unawaited(widget.controls.setSpeed(saved));
+  }
+
   void _cancelGestures() {
+    _endSpeedBoost();
     if (_scrubSession == null && _panSession == null) return;
     setState(() {
       _scrubSession = _panSession = null;
@@ -476,7 +580,16 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
     final s = context.l10n;
     final chosen = await sheet<double>(
       context,
-      _MxSpeedSheet(initial: _hud.value.speed, rates: _rates, title: s.speed),
+      _MxSpeedSheet(
+        initial: _hud.value.speed,
+        rates: _rates,
+        title: s.speed,
+        audioBoost: widget.audioBoost,
+        onAudioBoostChanged: widget.onAudioBoostChanged,
+        hardwareDecoding: widget.hardwareDecoding,
+        onHardwareDecodingChanged: widget.onHardwareDecodingChanged,
+        onRememberIntro: widget.onRememberIntro,
+      ),
     );
     if (chosen != null && mounted) await WidgetsBinding.instance.endOfFrame;
     if (mounted) _scheduleHide();
@@ -538,6 +651,9 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
   @override
   Widget build(BuildContext context) {
     final surface = KeyedSubtree(key: _surfaceKey, child: widget.surface);
+    if (widget.inPipMode) {
+      return ColoredBox(color: Colors.black, child: surface);
+    }
     return ValueListenableBuilder<VideoHudState>(
       valueListenable: _hud,
       builder: (context, hud, _) {
@@ -671,6 +787,9 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                           }
                         },
                         onDoubleTap: () {},
+                        onLongPressStart: (_) => _startSpeedBoost(),
+                        onLongPressEnd: (_) => _endSpeedBoost(),
+                        onLongPressCancel: _endSpeedBoost,
                         onPanStart: (d) => _onPanStart(d, size),
                         onPanUpdate: (d) => _onPanUpdate(d, size),
                         onPanEnd: _onPanEnd,
@@ -680,6 +799,47 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                   ),
 
                 // 3. Double-tap curved seek ripple feedback.
+                if (_boostSavedSpeed != null)
+                  Positioned(
+                    top: MediaQuery.paddingOf(context).top + Space.md,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: .72),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: Space.md,
+                              vertical: Space.xs,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '2×',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                SizedBox(width: 4),
+                                Icon(
+                                  Icons.fast_forward_rounded,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_doubleTapSide != 0)
                   Positioned(
                     top: 0,
@@ -1019,6 +1179,22 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                 ),
               ),
               if (hud.audioTracks.length > 1) _audioButton(s),
+              if (widget.onEnterPip != null && !widget.audioOnly)
+                _MxTopIconButton(
+                  tooltip: s.videoCollapse,
+                  icon: Icons.picture_in_picture_alt_rounded,
+                  onPressed: widget.busy ? null : widget.onEnterPip,
+                ),
+              if (widget.onSources != null)
+                _MxTopIconButton(
+                  tooltip: widget.sourceCount > 0
+                      ? '${s.sources} (${widget.sourceCount})'
+                      : s.sources,
+                  icon: Icons.layers_rounded,
+                  selected: widget.sourcesLoading,
+                  accent: primary,
+                  onPressed: widget.busy ? null : widget.onSources,
+                ),
               if (widget.onSubtitles != null)
                 _MxTopIconButton(
                   tooltip: s.videoCaptions,
@@ -1261,10 +1437,31 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                   widget.onNextEpisode != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: Space.sm),
-                  child: FilledButton.icon(
-                    onPressed: widget.onNextEpisode,
-                    icon: const Icon(Icons.skip_next_rounded),
-                    label: Text(widget.nextEpisodeLabel!),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () {
+                          _cancelNextCountdown();
+                          widget.onNextEpisode?.call();
+                        },
+                        icon: const Icon(Icons.skip_next_rounded),
+                        label: Text(
+                          _nextCountdownSec != null
+                              ? '${widget.nextEpisodeLabel!} · $_nextCountdownSec'
+                              : widget.nextEpisodeLabel!,
+                        ),
+                      ),
+                      if (_nextCountdownSec != null) ...[
+                        const SizedBox(width: Space.xs),
+                        IconButton.filledTonal(
+                          tooltip: s.cancel,
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () =>
+                              _cancelNextCountdown(userCancelled: true),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
 
@@ -1513,7 +1710,22 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                             if (hud.supportsSpeed) ...[
                               _MxGlassPill(
                                 label: _formatSpeed(hud.speed),
-                                highlighted: (hud.speed - 1.0).abs() > 0.01,
+                                highlighted:
+                                    (hud.speed - 1.0).abs() > 0.01 ||
+                                    widget.audioBoost > 100 ||
+                                    !widget.hardwareDecoding,
+                                onTap: widget.busy ? null : _openSpeedSheet,
+                              ),
+                              const SizedBox(width: Space.xs),
+                            ],
+                            if (widget.onHardwareDecodingChanged != null &&
+                                (!widget.hardwareDecoding ||
+                                    widget.audioBoost > 100)) ...[
+                              _MxGlassPill(
+                                label: widget.audioBoost > 100
+                                    ? '${widget.audioBoost}%'
+                                    : VideoDecoderMode.sw.badge,
+                                highlighted: true,
                                 onTap: widget.busy ? null : _openSpeedSheet,
                               ),
                               const SizedBox(width: Space.xs),
@@ -1539,6 +1751,18 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                               icon: _fitIcon(_fit),
                               onPressed: _cycleFit,
                             ),
+                            if (widget.theater && widget.onSources != null)
+                              _MxTopIconButton(
+                                tooltip: widget.sourceCount > 0
+                                    ? '${s.sources} (${widget.sourceCount})'
+                                    : s.sources,
+                                icon: Icons.layers_rounded,
+                                selected: widget.sourcesLoading,
+                                accent: primary,
+                                onPressed: widget.busy
+                                    ? null
+                                    : widget.onSources,
+                              ),
                             if (widget.theater && widget.onSubtitles != null)
                               _MxTopIconButton(
                                 tooltip: s.videoCaptions,
@@ -2035,11 +2259,21 @@ class _MxSpeedSheet extends StatefulWidget {
     required this.initial,
     required this.rates,
     required this.title,
+    this.audioBoost = 100,
+    this.onAudioBoostChanged,
+    this.hardwareDecoding = true,
+    this.onHardwareDecodingChanged,
+    this.onRememberIntro,
   });
 
   final double initial;
   final List<double> rates;
   final String title;
+  final int audioBoost;
+  final ValueChanged<int>? onAudioBoostChanged;
+  final bool hardwareDecoding;
+  final ValueChanged<bool>? onHardwareDecodingChanged;
+  final VoidCallback? onRememberIntro;
 
   @override
   State<_MxSpeedSheet> createState() => _MxSpeedSheetState();
@@ -2047,6 +2281,8 @@ class _MxSpeedSheet extends StatefulWidget {
 
 class _MxSpeedSheetState extends State<_MxSpeedSheet> {
   late double _value = widget.initial.clamp(0.5, 2.0);
+  late int _boost = widget.audioBoost.clamp(100, 200);
+  late bool _hwDec = widget.hardwareDecoding;
 
   @override
   Widget build(BuildContext context) {
@@ -2101,6 +2337,74 @@ class _MxSpeedSheetState extends State<_MxSpeedSheet> {
                   ),
               ],
             ),
+            if (widget.onAudioBoostChanged != null) ...[
+              const SizedBox(height: Space.md),
+              Row(
+                children: [
+                  const Icon(Icons.volume_up_rounded, size: 18),
+                  const SizedBox(width: Space.xs),
+                  Text(
+                    '$_boost%',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: _boost > 100 ? theme.colorScheme.primary : null,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.xs),
+              Wrap(
+                spacing: Space.xs,
+                runSpacing: Space.xs,
+                children: [
+                  for (final step in videoAudioBoostSteps)
+                    ChoiceChip(
+                      label: Text('$step%'),
+                      selected: _boost == step,
+                      onSelected: (_) {
+                        setState(() => _boost = step);
+                        widget.onAudioBoostChanged?.call(step);
+                      },
+                    ),
+                ],
+              ),
+            ],
+            if (widget.onHardwareDecodingChanged != null) ...[
+              const SizedBox(height: Space.md),
+              Row(
+                children: [
+                  const Icon(Icons.memory_rounded, size: 18),
+                  const SizedBox(width: Space.sm),
+                  for (final mode in VideoDecoderMode.values) ...[
+                    ChoiceChip(
+                      label: Text(mode.badge),
+                      selected:
+                          (mode == VideoDecoderMode.hw) == _hwDec,
+                      onSelected: (_) {
+                        final next = mode == VideoDecoderMode.hw;
+                        setState(() => _hwDec = next);
+                        widget.onHardwareDecodingChanged?.call(next);
+                      },
+                    ),
+                    const SizedBox(width: Space.xs),
+                  ],
+                ],
+              ),
+            ],
+            if (widget.onRememberIntro != null) ...[
+              const SizedBox(height: Space.md),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ActionChip(
+                  avatar: const Icon(Icons.skip_next_rounded, size: 18),
+                  label: Text(context.l10n.listeningSkipIntro),
+                  onPressed: () {
+                    widget.onRememberIntro?.call();
+                    Navigator.of(context).pop();
+                  },
+                ),
+              ),
+            ],
           ],
         ),
       ),

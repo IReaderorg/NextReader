@@ -15,11 +15,8 @@ import 'video_timeline.dart' show playbackTime;
 bool canShareVideo(BuildContext context, PlaybackEdition? edition) =>
     videoDestinations != null &&
     edition != null &&
-    edition.castAllowed &&
     !edition.live &&
-    !edition.adaptive &&
     !edition.deferred &&
-    edition.format != null &&
     SecurityScope.maybeOf(context)?.sealed == false &&
     ReadingScope.maybeOf(context)?.incognito == false;
 

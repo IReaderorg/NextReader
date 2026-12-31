@@ -95,6 +95,8 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
   SourceLibrary? _downloads;
   Future<CatalogVisit>? _translatedVisit;
   String? _translatedSummary;
+  bool _replacedWithBookPage = false;
+  final _chapterScroll = ScrollController();
 
   @override
   void initState() {
@@ -111,14 +113,15 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     catalogSession.removeListener(_permissionChanged);
     _preferences?.removeListener(_privacyChanged);
     _chapterFilter.dispose();
+    _chapterScroll.dispose();
     super.dispose();
   }
 
-  void _handoffActiveStream() {
+  void _handoffActiveStream({CatalogLink? linkOverride}) {
     final downloads = _downloads;
     final snap = _shown;
     final key = _chaptersKey;
-    final link = snap?.link;
+    final link = linkOverride ?? snap?.link;
     final details = snap?.details;
     if (downloads == null ||
         !_loadingMoreChapters ||
@@ -134,6 +137,47 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       nextPage: _nextChapterPage,
       bookId: link.book.id,
     );
+  }
+
+  int? _currentVisibleChapterIndex() {
+    final chapters = _shown?.details?.chapters;
+    if (chapters == null ||
+        chapters.isEmpty ||
+        !_chapterScroll.hasClients ||
+        _chapterScroll.offset <= 0) {
+      return null;
+    }
+    const estimatedRowHeight = 56.0;
+    final approx = (_chapterScroll.offset / estimatedRowHeight).floor();
+    if (approx <= 0) return null;
+    final clamped = approx.clamp(0, chapters.length - 1);
+    return _reverseChapters ? (chapters.length - 1 - clamped) : clamped;
+  }
+
+  bool _replaceWithBookPage(CatalogLink link) {
+    if (_replacedWithBookPage || !mounted || widget.chapterUrl != null) {
+      return false;
+    }
+    final scope = context.getInheritedWidgetOfExactType<DownloadScope>();
+    final settings = ReadingScope.maybeOf(context);
+    if (scope?.onOpenBook == null || settings == null) return false;
+    final initialChapter = _currentVisibleChapterIndex();
+    _replacedWithBookPage = true;
+    _handoffActiveStream(linkOverride: link);
+    _streamGeneration++;
+    _loadingMoreChapters = false;
+    widget.onMembership?.call(true);
+    unawaited(
+      openLibraryBook(
+        context,
+        book: link.book,
+        library: scope!.downloads.library,
+        settings: settings,
+        initialChapter: initialChapter,
+        replace: true,
+      ),
+    );
+    return true;
   }
 
   void _permissionChanged() {
@@ -925,6 +969,9 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         context,
         save.isEmpty ? context.l10n.addedToLibrary : context.l10n.catalogSaved,
       );
+      if (saved != null && _replaceWithBookPage(saved)) {
+        return;
+      }
     } catch (error) {
       if (mounted && sameVisit() && active()) {
         if (error is SourceFailure &&
@@ -1019,6 +1066,18 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       // pending. Keep the same list mounted, including its scroll offset.
       final view = snapshot.data;
       final link = view?.link;
+      if (link != null &&
+          view != null &&
+          view.libraryIssue == null &&
+          !_replacedWithBookPage &&
+          widget.chapterUrl == null &&
+          context.getInheritedWidgetOfExactType<DownloadScope>()?.onOpenBook !=
+              null &&
+          ReadingScope.maybeOf(context) != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _replaceWithBookPage(link);
+        });
+      }
       final registry = DownloadScope.of(context).registry;
       final installed = registry.find(widget.match.source.id);
       if (view != null && !identical(installed, view.installation)) {
@@ -1030,54 +1089,114 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           body: SourceBody(child: SourceMessage(issue.label(context.l10n))),
         );
       }
-      return Scaffold(
-        appBar: AppBar(
-          title: MetadataLabel(widget.match.source.name),
-          actions: [
-            if (link != null && view != null)
-              BookFavoriteButton(
-                book: link.book,
-                onPressed:
-                    !ready || view.libraryIssue != null || _busy || _selecting
-                    ? null
-                    : () => _act(view, edit: _LibraryEdit.favorite),
+      final rawTitle = view?.details?.book.title ?? widget.match.book.title;
+      final displayTitle = widget.match.source.adult
+          ? rawTitle
+          : catalogSession.value?.title(rawTitle) ?? rawTitle;
+      final theme = Theme.of(context);
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final textScale = MediaQuery.textScalerOf(context).scale(16);
+          final wide =
+              constraints.maxWidth >= 920 &&
+              constraints.maxHeight >= 520 &&
+              textScale <= 26;
+          final maxWidth = wide ? Space.maxWidth : 720.0;
+          final inset = constraints.maxWidth > maxWidth
+              ? (constraints.maxWidth - maxWidth) / 2
+              : 0.0;
+          final showMobileStartFab =
+              !wide &&
+              view != null &&
+              view.details != null &&
+              view.details!.chapters.isNotEmpty &&
+              !_selecting &&
+              !_busy &&
+              ready &&
+              view.failure == null &&
+              view.libraryIssue == null;
+          return Scaffold(
+            floatingActionButton: showMobileStartFab
+                ? FloatingActionButton.extended(
+                    onPressed: () => _act(
+                      view,
+                      chapter: view.selectedChapter ?? 0,
+                    ),
+                    icon: const Icon(Icons.auto_stories_rounded),
+                    label: Text(context.l10n.bookStart),
+                  )
+                : null,
+            appBar: AppBar(
+              leadingWidth: kToolbarHeight + inset,
+              leading: const Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: BackButton(),
               ),
-            if (!_selecting &&
-                !_busy &&
-                SourceSiteButton.hasPublicLocation(widget.match.book.url))
-              SourceSiteButton(
-                registry: registry,
-                source: widget.match.source,
-                page: widget.match.book.url,
-                retry: () => _reload(catalog: true),
+              centerTitle: false,
+              titleSpacing: Space.sm,
+              title: wide
+                  ? MetadataLabel(
+                      displayTitle,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+              actions: [
+                if (link != null && view != null)
+                  BookFavoriteButton(
+                    book: link.book,
+                    onPressed:
+                        !ready || view.libraryIssue != null || _busy || _selecting
+                        ? null
+                        : () => _act(view, edit: _LibraryEdit.favorite),
+                  ),
+                if (!_selecting &&
+                    !_busy &&
+                    SourceSiteButton.hasPublicLocation(widget.match.book.url))
+                  SourceSiteButton(
+                    registry: registry,
+                    source: widget.match.source,
+                    page: widget.match.book.url,
+                    retry: () => _reload(catalog: true),
+                  ),
+                if (!_selecting)
+                  IconButton(
+                    tooltip: context.l10n.sourceReportTitle,
+                    icon: const Icon(Icons.outlined_flag_rounded),
+                    onPressed: _busy ? null : _report,
+                  ),
+                SizedBox(width: inset + Space.xs),
+              ],
+            ),
+            // The pending operation stays guarded while a confirmation is open.
+            // Do not keep animating its progress underneath the modal route.
+            body: TickerMode(
+              enabled: ModalRoute.isCurrentOf(context) == true,
+              child: SafeArea(
+                top: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxWidth),
+                    child: view == null
+                        ? ready
+                              ? _initialShell(
+                                  context,
+                                  wide: wide,
+                                  error: SourceFailure.reason(snapshot.error),
+                                  details: SourceRecovery.safeDetails(
+                                    snapshot.error,
+                                    source: widget.match.source,
+                                  ),
+                                )
+                              : _initialShell(context, wide: wide)
+                        : _result(context, view, loading: !ready, wide: wide),
+                  ),
+                ),
               ),
-            if (!_selecting)
-              IconButton(
-                tooltip: context.l10n.sourceReportTitle,
-                icon: const Icon(Icons.outlined_flag_rounded),
-                onPressed: _busy ? null : _report,
-              ),
-          ],
-        ),
-        // The pending operation stays guarded while a confirmation is open.
-        // Do not keep animating its progress underneath the modal route.
-        body: TickerMode(
-          enabled: ModalRoute.isCurrentOf(context) == true,
-          child: SourceBody(
-            child: view == null
-                ? ready
-                      ? _initialShell(
-                          context,
-                          error: SourceFailure.reason(snapshot.error),
-                          details: SourceRecovery.safeDetails(
-                            snapshot.error,
-                            source: widget.match.source,
-                          ),
-                        )
-                      : _initialShell(context)
-                : _result(context, view, loading: !ready),
-          ),
-        ),
+            ),
+          );
+        },
       );
     },
   );
@@ -1093,34 +1212,88 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     showSourceReportSheet(context, installed, registry: registry);
   }
 
+  Widget _wideCardLayout(
+    BuildContext context,
+    Widget details,
+    Widget chapters, {
+    Widget? primaryAction,
+  }) => Padding(
+    padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.lg),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 2,
+          child: Material(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: Space.card,
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: Space.md),
+                      child: details,
+                    ),
+                  ),
+                ),
+                if (primaryAction != null)
+                  Padding(
+                    padding: const EdgeInsets.all(Space.lg),
+                    child: primaryAction,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: Space.lg),
+        Expanded(flex: 3, child: chapters),
+      ],
+    ),
+  );
+
   Widget _initialShell(
     BuildContext context, {
+    required bool wide,
     SourceIssue? error,
     String? details,
   }) {
     final book = widget.match.book;
     final covers = DownloadScope.of(context).covers;
+    final header = BookHeader(
+      title: book.title,
+      author: book.author,
+      source: widget.match.source.name,
+      chapters: 0,
+      read: 0,
+      showBackdrop: covers?.imageFor(widget.match.source, book.url) != null,
+      cover: (width) => SizedBox(
+        width: width,
+        height: width * 1.5,
+        child: CatalogCover(
+          source: widget.match.source,
+          book: book.url,
+          allowTapRetry: true,
+        ),
+      ),
+    );
+    if (wide) {
+      return _wideCardLayout(
+        context,
+        header,
+        error != null
+            ? Center(child: _recovery(error, catalog: true, details: details))
+            : const Center(child: LoadingSpinner.page()),
+      );
+    }
     return ListView(
       key: PageStorageKey(_page),
-      padding: Space.sheet,
+      padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
       children: [
-        BookHeader(
-          title: book.title,
-          author: book.author,
-          source: widget.match.source.name,
-          chapters: 0,
-          read: 0,
-          showBackdrop: covers?.imageFor(widget.match.source, book.url) != null,
-          cover: (width) => SizedBox(
-            width: width,
-            height: width * 1.5,
-            child: CatalogCover(
-              source: widget.match.source,
-              book: book.url,
-              allowTapRetry: true,
-            ),
-          ),
-        ),
+        header,
         const SizedBox(height: Space.md),
         if (error != null)
           _recovery(error, catalog: true, details: details)
@@ -1146,6 +1319,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     BuildContext context,
     _Snapshot view, {
     required bool loading,
+    required bool wide,
   }) {
     if (view.details == null) {
       return ListView(
@@ -1198,10 +1372,10 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         ],
       );
     }
-    return _body(view, loading: loading);
+    return _body(view, loading: loading, wide: wide);
   }
 
-  Widget _body(_Snapshot view, {required bool loading}) {
+  Widget _body(_Snapshot view, {required bool loading, required bool wide}) {
     final detail = view.details!;
     final link = view.link;
     final busy = loading || _busy;
@@ -1235,13 +1409,25 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     final hasChaptersFooter =
         _chaptersFailure != null && !_loadingMoreChapters;
     final media = MediaQuery.of(context);
-    final wide =
-        media.size.width >= 920 &&
-        media.size.height >= 520 &&
-        media.textScaler.scale(16) <= 26 &&
-        (chapters.isNotEmpty || _loadingMoreChapters);
+    final useWide = wide && (chapters.isNotEmpty || _loadingMoreChapters);
+    Widget? startReadingButton() {
+      if (chapters.isEmpty || _selecting || _busy) return null;
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, Space.target),
+          ),
+          icon: const Icon(Icons.auto_stories_rounded),
+          label: Text(s.bookStart),
+          onPressed: chapterBlocked
+              ? null
+              : () => _act(view, chapter: view.selectedChapter ?? 0),
+        ),
+      );
+    }
     Widget metadataSection() => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!widget.match.source.adult) const CatalogTranslationStatus(),
         BookHeader(
@@ -1420,61 +1606,133 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     Widget chapterToolsSection() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_loadingMoreChapters)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.xs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  s.bookLoadingChapters(chapters.length),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: Space.xs),
+                const LinearProgressIndicator(),
+              ],
+            ),
+          ),
         if (chapters.isNotEmpty || _loadingMoreChapters)
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.xs,
+            runSpacing: Space.xs,
             children: [
-              Text(
-                link == null
-                    ? s.bookCount(chapters.length)
-                    : s.catalogSourceChapters(chapters.length),
-                style: theme.textTheme.titleMedium,
+              if (useWide)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      s.chapters,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      link == null
+                          ? s.bookCount(chapters.length)
+                          : s.catalogSourceChapters(chapters.length),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Text(
+                  link == null
+                      ? s.bookCount(chapters.length)
+                      : s.catalogSourceChapters(chapters.length),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (chapters.isNotEmpty &&
+                      !_selecting &&
+                      view.failure == null)
+                    useWide
+                        ? IconButton.filledTonal(
+                            tooltip: s.downloadAll,
+                            icon: const Icon(Icons.download_outlined, size: 20),
+                            onPressed: chapterBlocked
+                                ? null
+                                : () => _act(view, save: chapters),
+                          )
+                        : TextButton.icon(
+                            icon: const Icon(Icons.download_outlined, size: 18),
+                            label: Text(s.downloadAll),
+                            onPressed: chapterBlocked
+                                ? null
+                                : () => _act(view, save: chapters),
+                          ),
+                  if (!_selecting && view.failure == null)
+                    SourceRefreshButton(
+                      onPressed: localBlocked
+                          ? null
+                          : () => _reload(catalog: true),
+                    ),
+                  if (chapters.length > 1)
+                    IconButton(
+                      tooltip: s.reverseChapterOrder,
+                      icon: Icon(
+                        Icons.swap_vert_rounded,
+                        color: _reverseChapters
+                            ? theme.colorScheme.primary
+                            : null,
+                      ),
+                      onPressed: () =>
+                          setState(() => _reverseChapters = !_reverseChapters),
+                    ),
+                  if (chapters.length > 5)
+                    IconButton(
+                      tooltip: s.searchChapters,
+                      icon: Icon(
+                        _filteringChapters
+                            ? Icons.search_off_rounded
+                            : Icons.search_rounded,
+                        color: _filteringChapters
+                            ? theme.colorScheme.primary
+                            : null,
+                      ),
+                      onPressed: () => setState(() {
+                        _filteringChapters = !_filteringChapters;
+                        if (!_filteringChapters) {
+                          _chapterFilter.clear();
+                        }
+                      }),
+                    ),
+                  if (chapters.isNotEmpty)
+                    TextButton(
+                      onPressed: busy || chapterBlocked && !_selecting
+                          ? null
+                          : () => setState(() {
+                              _selecting = !_selecting;
+                              _selected.clear();
+                            }),
+                      child: Text(
+                        _selecting
+                            ? s.catalogCancelSelection
+                            : s.selectChapters,
+                      ),
+                    ),
+                ],
               ),
-              if (!_selecting && view.failure == null)
-                SourceRefreshButton(
-                  onPressed: localBlocked ? null : () => _reload(catalog: true),
-                ),
-              if (chapters.length > 1)
-                IconButton(
-                  tooltip: s.reverseChapterOrder,
-                  icon: Icon(
-                    Icons.swap_vert_rounded,
-                    color: _reverseChapters ? theme.colorScheme.primary : null,
-                  ),
-                  onPressed: () =>
-                      setState(() => _reverseChapters = !_reverseChapters),
-                ),
-              if (chapters.length > 5)
-                IconButton(
-                  tooltip: s.searchChapters,
-                  icon: Icon(
-                    _filteringChapters
-                        ? Icons.search_off_rounded
-                        : Icons.search_rounded,
-                    color: _filteringChapters
-                        ? theme.colorScheme.primary
-                        : null,
-                  ),
-                  onPressed: () => setState(() {
-                    _filteringChapters = !_filteringChapters;
-                    if (!_filteringChapters) {
-                      _chapterFilter.clear();
-                    }
-                  }),
-                ),
-              if (chapters.isNotEmpty)
-                TextButton(
-                  onPressed: busy || chapterBlocked && !_selecting
-                      ? null
-                      : () => setState(() {
-                          _selecting = !_selecting;
-                          _selected.clear();
-                        }),
-                  child: Text(
-                    _selecting ? s.catalogCancelSelection : s.selectChapters,
-                  ),
-                ),
             ],
           ),
         if (_filteringChapters && chapters.isNotEmpty)
@@ -1495,11 +1753,6 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
               ),
               onChanged: (_) => setState(() {}),
             ),
-          ),
-        if (_loadingMoreChapters)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: Space.xs),
-            child: LinearProgressIndicator(),
           ),
         if (chapters.isNotEmpty) const Divider(),
       ],
@@ -1528,47 +1781,67 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       return ListTile(
         minTileHeight: compact ? Space.target : null,
         contentPadding: EdgeInsets.zero,
+        leading: SizedBox(
+          width: 32,
+          child: Text(
+            '${realIndex + 1}',
+            textAlign: TextAlign.end,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
         title: Text(chapter.title),
-        trailing: const Icon(Icons.chevron_right_rounded),
+        trailing: IconButton(
+          tooltip: s.download,
+          icon: const Icon(Icons.download_outlined, size: 20),
+          onPressed: chapterBlocked
+              ? null
+              : () => _act(view, save: [chapter]),
+        ),
         onTap: chapterBlocked ? null : () => _act(view, chapter: realIndex),
       );
     }
 
-    final Widget mainContent = wide
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 400,
-                child: SingleChildScrollView(
-                  primary: false,
-                  padding: Space.sheet,
-                  child: metadataSection(),
-                ),
+    final Widget mainContent = useWide
+        ? _wideCardLayout(
+            context,
+            metadataSection(),
+            ListView.builder(
+              key: PageStorageKey(_page),
+              controller: _chapterScroll,
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.md,
+                vertical: Space.xs,
               ),
-              const VerticalDivider(width: 1),
-              Expanded(
-                child: ListView.builder(
-                  key: PageStorageKey(_page),
-                  padding: Space.sheet,
-                  itemCount:
-                      visibleChapters.length + 1 + (hasChaptersFooter ? 1 : 0),
-                  itemBuilder: (context, index) => index == 0
-                      ? chapterToolsSection()
-                      : chapterRow(index - 1),
-                ),
-              ),
-            ],
+              itemCount:
+                  visibleChapters.length + 1 + (hasChaptersFooter ? 1 : 0),
+              itemBuilder: (context, index) => index == 0
+                  ? chapterToolsSection()
+                  : chapterRow(index - 1),
+            ),
+            primaryAction: startReadingButton(),
           )
         : ListView.builder(
             key: PageStorageKey(_page),
-            padding: Space.sheet,
+            controller: _chapterScroll,
+            padding: const EdgeInsets.fromLTRB(
+              Space.lg,
+              Space.sm,
+              Space.lg,
+              Space.target + 2 * Space.lg,
+            ),
             itemCount: visibleChapters.length + 1 + (hasChaptersFooter ? 1 : 0),
             itemBuilder: (context, index) {
               if (index == 0) {
                 return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [metadataSection(), chapterToolsSection()],
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    metadataSection(),
+                    const Divider(height: Space.md),
+                    chapterToolsSection(),
+                  ],
                 );
               }
               return chapterRow(index - 1);
@@ -1577,7 +1850,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     return Column(
       children: [
         Expanded(child: mainContent),
-        if (loading) const LinearProgressIndicator(),
+        if (loading || _busy) const LinearProgressIndicator(),
         if (!loading && (view.failure != null || view.libraryIssue != null))
           ConstrainedBox(
             constraints: BoxConstraints(
@@ -1596,7 +1869,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
               ),
             ),
           )
-        else if (chapters.isNotEmpty)
+        else if (_selecting && chapters.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(
               Space.page,
@@ -1604,22 +1877,16 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
               Space.page,
               Space.md,
             ),
-            child: _busy
-                ? const LinearProgressIndicator()
-                : SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      icon: const Icon(Icons.download_outlined),
-                      onPressed: chapterBlocked || batch.isEmpty
-                          ? null
-                          : () => _act(view, save: batch),
-                      label: Text(
-                        _selecting
-                            ? s.catalogDownload(batch.length)
-                            : s.downloadAll,
-                      ),
-                    ),
-                  ),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                icon: const Icon(Icons.download_outlined),
+                onPressed: chapterBlocked || batch.isEmpty
+                    ? null
+                    : () => _act(view, save: batch),
+                label: Text(s.catalogDownload(batch.length)),
+              ),
+            ),
           ),
       ],
     );

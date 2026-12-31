@@ -241,7 +241,7 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
     );
   }
 
-  void _details(DiscoveryItem item) {
+  Future<void> _details(DiscoveryItem item) async {
     if (!_current) return;
     final host = _host;
     final save = widget.onSave;
@@ -251,7 +251,17 @@ class _DiscoveryResultsState extends State<_DiscoveryResults> {
           row.key == submitted.section &&
           (row.kind == 'search' || row.kind == 'externalId'),
     );
-    Navigator.of(context).push<void>(
+    if (item.chapterUrl == null &&
+        await DownloadScope.openLinkedBook(
+          context,
+          host.source.id,
+          item.book.url,
+          stillCurrent: () => _current,
+        )) {
+      return;
+    }
+    if (!mounted || !_current) return;
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => sourceAccess(
           host.registry,

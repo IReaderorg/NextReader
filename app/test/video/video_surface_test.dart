@@ -526,6 +526,39 @@ class _Guide extends _Media {
   }
 }
 
+Future<void> _openManualServers(
+  WidgetTester tester, {
+  String? episode,
+}) async {
+  final s = tester.element(find.byType(Scaffold).last).l10n;
+  if (episode != null) {
+    final row = find.widgetWithText(ListTile, episode);
+    final btn = find.descendant(
+      of: row,
+      matching: find.byIcon(Icons.dns_outlined),
+    );
+    if (btn.evaluate().isNotEmpty) {
+      await tester.ensureVisible(btn.first);
+      await tester.tap(btn.first);
+      await tester.pumpAndSettle();
+      return;
+    }
+  }
+  final iconBtns = find.byIcon(Icons.dns_outlined);
+  if (iconBtns.evaluate().isNotEmpty) {
+    await tester.ensureVisible(iconBtns.first);
+    await tester.tap(iconBtns.first);
+    await tester.pumpAndSettle();
+    return;
+  }
+  final tile = find.widgetWithText(ExpansionTile, s.sources);
+  if (tile.evaluate().isNotEmpty) {
+    await tester.ensureVisible(tile.first);
+    await tester.tap(tile.first);
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
   testWidgets('inline episodes stay on Details and require a catalog tap', (
     tester,
@@ -543,6 +576,7 @@ void main() {
     expect(find.text('Second'), findsOneWidget);
     expect(media.catalogs, 1);
     expect(media.lookups, 0);
+    await _openManualServers(tester, episode: 'First');
     await tester.tap(find.text('Studio').first);
     await tester.pumpAndSettle();
     expect(media.requestedServers, ['one-a']);
@@ -557,6 +591,7 @@ void main() {
   ) async {
     final media = _Media();
     await _mountCatalog(tester, media, inline: true);
+    await _openManualServers(tester);
     expect(find.text('Studio'), findsOneWidget);
     expect(media.lookups, 0);
     expect(media.attempts, isEmpty);
@@ -617,6 +652,7 @@ void main() {
 
       await tap(find.text(s.videoServers));
       expect(media.attempts, isEmpty);
+      await _openManualServers(tester);
       await tap(find.text(s.videoPlayWithBackups));
       expect(find.byType(AlertDialog), findsNothing);
       // The first lease expires. The second refuses permission. No further
@@ -719,8 +755,7 @@ void main() {
     }
 
     await tap(find.text(s.videoServers));
-    await tap(find.text('First'));
-    await tap(find.text('First'));
+    await _openManualServers(tester, episode: 'First');
     await tap(find.text(s.videoTryServers));
     expect(find.byType(AlertDialog), findsNothing);
     expect(media.requestedServers, ['a', 'b']);
@@ -749,6 +784,7 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
+    await _openManualServers(tester);
     await tester.tap(find.text(s.videoTryServers));
     await tester.pumpAndSettle();
     expect(media.planned, ['miss', 'extra', 'delegate', 'ok', 'last']);
@@ -789,6 +825,7 @@ void main() {
     }
 
     await tap(find.text(s.videoServers));
+    await _openManualServers(tester);
     await tap(find.byTooltip(s.listeningNextGroup));
     await tap(find.byTooltip(s.listeningNextGroup));
     await tap(find.text(s.videoTryServers));
@@ -815,6 +852,7 @@ void main() {
 
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
+    await _openManualServers(tester);
     await resolve();
     expect(media.requestedServers, [for (var n = 1; n <= 5; n++) 'miss-$n']);
     expect(find.text(s.retry), findsNWidgets(5));
@@ -885,7 +923,8 @@ void main() {
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
     expect(matches, 1);
-    expect(find.widgetWithText(ExpansionTile, 'Chapter 570'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Chapter 570'), findsOneWidget);
+    await _openManualServers(tester, episode: 'Chapter 570');
     expect(find.text('Provider 570-1'), findsOneWidget);
     expect(media.planned, isEmpty);
     expect(media.attemptedIds, isEmpty);
@@ -902,10 +941,11 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ExpansionTile, 'Chapter 600'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Chapter 600'), findsNothing);
     await tester.enterText(find.byType(TextField), 'Chapter 600');
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ExpansionTile, 'Chapter 600'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Chapter 600'), findsOneWidget);
+    await _openManualServers(tester, episode: 'Chapter 600');
     await tester.tap(find.byTooltip(s.listeningNextGroup));
     await tester.pumpAndSettle();
     await tester.tap(find.text(s.videoTryServers));
@@ -915,7 +955,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Chapter 599');
     await tester.pumpAndSettle();
     expect(find.text('Provider 600-6 HD'), findsNothing);
-    expect(find.widgetWithText(ExpansionTile, 'Chapter 599'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Chapter 599'), findsOneWidget);
     expect(media.planned, ['600-6', '600-7']);
     expect(media.attempts, isEmpty);
     expect(tester.takeException(), isNull);
@@ -935,6 +975,7 @@ void main() {
       final s = tester.element(find.byType(SourceVideoAction)).l10n;
       await tester.tap(find.text(s.videoServers));
       await tester.pumpAndSettle();
+      await _openManualServers(tester);
       await tester.tap(find.text(s.videoTryServers));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -970,6 +1011,7 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
+    await _openManualServers(tester);
     await tester.tap(find.text(s.videoTryServers));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
@@ -1000,6 +1042,7 @@ void main() {
     }
 
     await pick(s.videoServers);
+    await _openManualServers(tester);
     await pick('Studio');
     expect(media.requestedServers, ['menu']);
     expect(find.text('Direct SD'), findsOneWidget);
@@ -1030,6 +1073,7 @@ void main() {
     }
 
     await choose(s.videoServers);
+    await _openManualServers(tester);
     await choose('Studio');
     await choose('Mirror');
     expect(find.text('Mirror HD'), findsOneWidget);
@@ -1059,6 +1103,7 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
+    await _openManualServers(tester);
     await tester.tap(find.text(s.videoTryServers));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
@@ -1077,6 +1122,7 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
+    await _openManualServers(tester, episode: 'First');
     await tester.tap(find.text(s.videoTryServers));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -1109,6 +1155,7 @@ void main() {
       }
 
       await tap(s.videoServers);
+      await _openManualServers(tester, episode: 'First');
       await tap('Studio');
       await tap('Other');
       expect(find.text('Studio HD'), findsOneWidget);
@@ -1120,7 +1167,7 @@ void main() {
       expect(find.text('Studio HD'), findsOneWidget);
       expect(find.text('Early SD'), findsNothing);
       expect(find.text('Other HD'), findsOneWidget);
-      await tap('Second');
+      await _openManualServers(tester, episode: 'Second');
       expect(find.text('Later'), findsOneWidget);
       expect(find.text('Studio HD'), findsOneWidget);
       expect(media.requestedServers, ['a', 'b', 'b']);
@@ -1144,6 +1191,7 @@ void main() {
     }
 
     await pick(s.videoServers);
+    await _openManualServers(tester, episode: 'First');
     await pick('Studio');
     await pick('Other');
     expect(find.text('Early SD'), findsOneWidget);
@@ -1163,6 +1211,7 @@ void main() {
       final s = tester.element(find.byType(SourceVideoAction)).l10n;
       await tester.tap(find.text(s.videoServers));
       await tester.pumpAndSettle();
+      await _openManualServers(tester, episode: 'First');
       await tester.tap(find.text('Studio'));
       await tester.pumpAndSettle();
       expect(find.text(s.videoBusy), findsOneWidget);
@@ -1189,6 +1238,7 @@ void main() {
       }
 
       await tap(s.videoServers);
+      await _openManualServers(tester, episode: 'First');
       await tap('Other');
       await tap('Studio');
       await tap('Studio HD');
@@ -1204,6 +1254,7 @@ void main() {
       expect(media.attempts, ['Studio HD']);
       await tap(s.videoLoadEpisodes);
       expect(media.catalogs, 2);
+      await _openManualServers(tester, episode: 'First');
       expect(find.text('Studio'), findsOneWidget);
       expect(find.text('Other'), findsOneWidget);
       expect(media.requestedServers, ['b', 'a', 'a']);
@@ -1220,6 +1271,7 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
+    await _openManualServers(tester, episode: 'First');
     await tester.tap(find.text('Studio'));
     await tester.pump();
     await tester.pump();
@@ -1330,6 +1382,7 @@ void main() {
     expect(media.lookups, 0);
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.text(s.videoLoadEpisodes), findsNothing);
+    await _openManualServers(tester, episode: 'First');
     expect(find.text('resolver.example.test'), findsOneWidget);
     expect(find.textContaining('Studio'), findsOneWidget);
     await tester.tap(find.text('Studio'));
@@ -1355,6 +1408,7 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
+    await _openManualServers(tester, episode: 'First');
     for (final (row, provider, origins) in [
       ('Studio', 'another.provider', ['https://resolver.example.test']),
       ('Studio', media.source.id, ['https://resolver.example.test.other.test']),
@@ -1387,6 +1441,7 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
+    await _openManualServers(tester, episode: 'First');
     for (final origin in [
       'http://resolver.example.test',
       'https://127.0.0.1',
@@ -1411,6 +1466,7 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
+    await _openManualServers(tester, episode: 'First');
     await tester.tap(find.text('Studio'));
     await tester.pumpAndSettle();
     expect(find.text(s.videoBusy), findsOneWidget);
@@ -1439,6 +1495,7 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
+    await _openManualServers(tester, episode: 'First');
     await tester.tap(find.text('Studio'));
     await tester.pumpAndSettle();
     expect(find.text(s.sourceRemoved), findsNothing);
@@ -1464,11 +1521,12 @@ void main() {
     // The second episode already has no choices. It must not supply the
     // empty-state message for the selected episode.
     Finder first(String label) => find.descendant(
-      of: find.widgetWithText(ExpansionTile, 'First'),
+      of: find.byKey(const ValueKey('one')),
       matching: find.text(label),
     );
 
     await tap(s.videoServers);
+    await _openManualServers(tester, episode: 'First');
     await tap('Studio');
     expect(first(s.videoNoStream), findsOneWidget);
     expect(first(s.retry), findsOneWidget);
@@ -1532,6 +1590,7 @@ void main() {
     final s = tester.element(find.byType(SourceVideoAction)).l10n;
     await tester.tap(find.text(s.videoServers));
     await tester.pumpAndSettle();
+    await _openManualServers(tester, episode: 'First');
     for (final disable in [false, true]) {
       final gate = media.waitForLookup = Completer<void>();
       await tester.tap(find.text('Studio'));
@@ -1630,6 +1689,7 @@ void main() {
       await tap(s.videoServers);
       expect(find.text(s.videoServers), findsOneWidget);
       expect(find.text(s.videoQuality), findsNothing);
+      await _openManualServers(tester);
       await tap('Studio');
       await tap('HD 1');
       expect(find.byType(AlertDialog), findsNothing);

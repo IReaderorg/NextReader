@@ -14,7 +14,9 @@ Future<void> openLibraryBook(
   required LinkedLibrary library,
   required ReadingPreferences settings,
   int? chapter,
+  int? initialChapter,
   bool Function()? stillCurrent,
+  bool replace = false,
 }) async {
   if (chapter != null) {
     await openChapter(
@@ -27,11 +29,31 @@ Future<void> openLibraryBook(
     );
     return;
   }
+  if (replace) {
+    await Navigator.pushReplacement<void, void>(
+      context,
+      PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => BookPage(
+          book: book,
+          library: library,
+          settings: settings,
+          initialChapter: initialChapter,
+        ),
+      ),
+    );
+    return;
+  }
   await Navigator.push<void>(
     context,
     MaterialPageRoute(
-      builder: (_) =>
-          BookPage(book: book, library: library, settings: settings),
+      builder: (_) => BookPage(
+        book: book,
+        library: library,
+        settings: settings,
+        initialChapter: initialChapter,
+      ),
     ),
   );
 }

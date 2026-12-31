@@ -5,6 +5,8 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../platform/webview_environment_io.dart';
+import '../../../platform/native_media_surface.dart';
+import '../../../platform/native_video_init_io.dart' show nativeVideoAvailable;
 
 // Native input focus is entirely represented by the app lifecycle.
 bool hasVideoDocumentFocus() => false;
@@ -21,11 +23,19 @@ class PlatformVideoSurface extends StatefulWidget {
     required this.onText,
     required this.onStatus,
     required this.onUnavailable,
+    this.address,
+    this.resumeMs = 0,
+    this.httpHeaders = const <String, String>{},
+    this.hardwareDecoding = true,
     this.passThroughPointers = false,
     this.onAction,
   });
 
   final String document;
+  final String? address;
+  final int resumeMs;
+  final Map<String, String> httpHeaders;
+  final bool hardwareDecoding;
   final String label;
   final ValueChanged<Future<void> Function(String)> onReady;
   final VoidCallback onItem;
@@ -47,10 +57,16 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
   bool _ready = false;
   bool _connected = false;
 
+  bool get _useNative =>
+      widget.address != null &&
+      widget.address!.isNotEmpty &&
+      nativeVideoAvailable &&
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
   @override
   void initState() {
     super.initState();
-    unawaited(_open());
+    if (!_useNative) unawaited(_open());
   }
 
   Future<void> _open() async {
@@ -86,6 +102,23 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
 
   @override
   Widget build(BuildContext context) {
+    if (_useNative) {
+      return NativeMediaSurface(
+        address: widget.address!,
+        resumeMs: widget.resumeMs,
+        httpHeaders: widget.httpHeaders,
+        hardwareDecoding: widget.hardwareDecoding,
+        label: widget.label,
+        passThroughPointers: widget.passThroughPointers,
+        onReady: widget.onReady,
+        onItem: widget.onItem,
+        onSeek: widget.onSeek,
+        onProgress: widget.onProgress,
+        onText: widget.onText,
+        onStatus: widget.onStatus,
+        onUnavailable: widget.onUnavailable,
+      );
+    }
     if (!_ready) return const Center(child: CircularProgressIndicator());
     return IgnorePointer(
       ignoring: widget.passThroughPointers,

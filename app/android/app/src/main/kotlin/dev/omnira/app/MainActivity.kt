@@ -1,12 +1,15 @@
 package dev.omnira.app
 
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.result.ActivityResult
@@ -120,6 +123,7 @@ open class MainActivity : FlutterFragmentActivity() {
     private var tracking: MethodChannel? = null
     private var translation: MethodChannel? = null
     private var display: MethodChannel? = null
+    private var pip: MethodChannel? = null
     private var deepLinks: MethodChannel? = null
     private var folders: BackupFolders? = null
     private var downloads: DownloadPlugin? = null
@@ -158,6 +162,39 @@ open class MainActivity : FlutterFragmentActivity() {
         } catch (_: IllegalArgumentException) {
             false
         }
+    }
+
+    private fun pipSupported(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun enterPipMode(width: Int, height: Int): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        if (!pipSupported() || !readerResumed || isFinishing || isDestroyed) return false
+        return try {
+            val safeW = width.coerceAtLeast(1)
+            val safeH = height.coerceAtLeast(1)
+            val ratio = safeW.toDouble() / safeH.toDouble()
+            val aspect = when {
+                ratio < 0.42 -> Rational(42, 100)
+                ratio > 2.38 -> Rational(238, 100)
+                else -> Rational(safeW, safeH)
+            }
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(aspect)
+                .build()
+            enterPictureInPictureMode(params)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pip?.invokeMethod("onPipChanged", isInPictureInPictureMode)
     }
 
     private fun readerImmersive(enabled: Boolean) {
@@ -339,6 +376,21 @@ open class MainActivity : FlutterFragmentActivity() {
         }
 
         readerLinks.detach()
+        pip?.setMethodCallHandler(null)
+        pip = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.omnira.app/pip").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isSupported" -> result.success(pipSupported())
+                    "enter" -> {
+                        val args = call.arguments as? Map<*, *>
+                        val w = (args?.get("width") as? Number)?.toInt() ?: 16
+                        val h = (args?.get("height") as? Number)?.toInt() ?: 9
+                        result.success(enterPipMode(w, h))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         deepLinks?.setMethodCallHandler(null)
         deepLinks = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.omnira.app/deep_links").apply {
             setMethodCallHandler { call, result ->
@@ -460,6 +512,8 @@ open class MainActivity : FlutterFragmentActivity() {
         downloads = null
         display?.setMethodCallHandler(null)
         display = null
+        pip?.setMethodCallHandler(null)
+        pip = null
         readerLinks.detach()
         deepLinks?.setMethodCallHandler(null)
         deepLinks = null

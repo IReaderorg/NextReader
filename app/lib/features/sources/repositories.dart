@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'data/repositories/preferences.dart';
+import 'domain/extractor_auto_sync.dart';
 import 'domain/repositories/directory.dart';
 import 'domain/repositories/releases.dart';
 import 'domain/source.dart' show SaveSelection;
@@ -20,10 +21,71 @@ final _directory = RepositoryDirectory(
   onForget: (url) async {
     final Object backend = wasmBackend;
     if (backend is RepositoryPolicyStore) await backend.forgetRepository(url);
+    try {
+      await sourceRegistry.load();
+      final orphans = sourceRegistry.entries
+          .where(
+            (item) => item.source.extractorOnly && item.repository == url,
+          )
+          .toList(growable: false);
+      for (final item in orphans) {
+        try {
+          await sourceRegistry.remove(item.source.id);
+        } catch (_) {}
+      }
+    } catch (_) {}
   },
 );
 
 RepositoryDirectory get sourceRepositories => _directory;
+
+bool _extractorRefresherWired = false;
+
+void _ensureExtractorRefresher() {
+  if (_extractorRefresherWired) return;
+  _extractorRefresherWired = true;
+  ExtractorAutoSync.registerSourceRefresher(refreshExtractorsForSource);
+  ExtractorAutoSync.registerAllRefresher(
+    ({bool Function()? active}) =>
+        syncExtractorsIfDue(active: active, force: true),
+  );
+}
+
+/// Silently updates installed extractor-only providers across enabled
+/// repositories at most once every 6 hours (or immediately when [force] is true).
+Future<int> syncExtractorsIfDue({
+  bool Function()? active,
+  bool force = false,
+}) async {
+  _ensureExtractorRefresher();
+  try {
+    final last = await _preferences.lastExtractorSync();
+    return await ExtractorAutoSync.syncAll(
+      directory: _directory,
+      registry: sourceRegistry,
+      backend: wasmBackend,
+      lastSyncedAt: last,
+      active: active,
+      force: force,
+      onSynced: _preferences.saveLastExtractorSync,
+    );
+  } catch (_) {
+    return 0;
+  }
+}
+
+/// Self-heals a video source when all providers return 0 streams by refreshing
+/// its owning repository and installing any newly updated extractors.
+Future<int> refreshExtractorsForSource(
+  String sourceId, {
+  bool Function()? active,
+}) => ExtractorAutoSync.refreshForSource(
+  sourceId: sourceId,
+  directory: _directory,
+  registry: sourceRegistry,
+  backend: wasmBackend,
+  active: active,
+);
 
 /// Ensures a repository URL used to install a source is persisted in the user's
 /// saved repository list so it survives restarts.

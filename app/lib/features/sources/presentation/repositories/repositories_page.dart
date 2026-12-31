@@ -6,6 +6,7 @@ import 'package:omnira/design/theme.dart';
 import '../../../../l10n/app_strings.dart';
 import '../../../plugins/plugin_scope.dart';
 import '../../../plugins/presentation/plugins_page.dart';
+import '../../domain/extractor_auto_sync.dart';
 import '../../domain/registry.dart';
 import '../../domain/repositories/directory.dart';
 import '../../domain/repositories/releases.dart';
@@ -44,8 +45,27 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   RepositoryDirectory get directory => widget.directory;
   late Future<void> _ready = _load();
   RepositoryPin? _checking;
+  bool _syncingExtractors = false;
   RepositoryReport? _report;
   ({RepositoryPin pin, SourceIssue issue})? _failure;
+
+  Future<void> _syncAllExtractors() async {
+    if (_syncingExtractors || _checking != null) return;
+    setState(() => _syncingExtractors = true);
+    try {
+      final changed = await ExtractorAutoSync.syncAllNow(
+        active: () => mounted,
+      );
+      if (!mounted) return;
+      final s = context.l10n;
+      notify(
+        context,
+        changed > 0 ? s.repositoryInstalled : s.repositoryCurrent,
+      );
+    } finally {
+      if (mounted) setState(() => _syncingExtractors = false);
+    }
+  }
 
   Future<void> _load() async {
     await directory.load();
@@ -169,6 +189,16 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
         appBar: AppBar(
           title: Text(s.sourceInstallRepositories),
           actions: [
+            if (ready &&
+                directory.pins.any((p) => p.enabled) &&
+                ExtractorAutoSync.canSyncAll)
+              IconButton(
+                tooltip: s.refresh,
+                icon: const Icon(Icons.sync_rounded),
+                onPressed: _syncingExtractors || _checking != null
+                    ? null
+                    : _syncAllExtractors,
+              ),
             IconButton(
               tooltip: s.repositoryAdd,
               icon: const Icon(Icons.add_rounded),
@@ -215,6 +245,10 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     return ListView(
       padding: Space.sheet,
       children: [
+        if (_syncingExtractors) ...[
+          const LinearProgressIndicator(),
+          const SizedBox(height: Space.sm),
+        ],
         Text(
           s.repositoryRefreshHint,
           style: theme.textTheme.bodyMedium?.copyWith(

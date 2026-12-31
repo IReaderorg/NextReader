@@ -19,12 +19,15 @@ import 'features/security/preview_security.dart'
     if (dart.library.io) 'features/security/security_services.dart';
 import 'features/storage/data/preview_folders.dart'
     if (dart.library.io) 'features/storage/data/native_folders.dart';
+import 'platform/native_video_init_stub.dart'
+    if (dart.library.io) 'platform/native_video_init_io.dart';
 import 'platform/domain/secure_vault.dart' show DesktopProfileUnavailable;
 import 'platform/server_preferences.dart';
 import 'startup_recovery.dart';
 
 Future<void> main([List<String> arguments = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
+  ensureNativeVideoReady();
   if (arguments.isNotEmpty) deepLinkChannel.captureWindowLaunch(arguments);
   configureServerPreferences();
   final security = createSecurity();

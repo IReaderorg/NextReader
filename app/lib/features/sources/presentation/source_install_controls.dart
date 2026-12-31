@@ -11,6 +11,8 @@ import '../domain/source.dart';
 import 'shared.dart' show SourceIssueLabel, sourceRoleLabel;
 import 'source_list_filters.dart' show sourceTypesLabel;
 
+export '../domain/extractor_auto_sync.dart' show syncRepositoryExtractors;
+
 enum SourceRowAction { enable, disable, remove }
 
 /// Both lists act on the installation the user saw. A refresh can replace

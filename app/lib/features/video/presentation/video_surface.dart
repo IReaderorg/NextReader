@@ -567,6 +567,18 @@ class VideoControls {
   Future<void> seekTo(int milliseconds) => _command('seek', milliseconds);
   Future<void> setVolume(double volume) =>
       _command('setVolume', (volume.clamp(0.0, 1.0) * 100).round());
+  int _audioBoost = 100;
+  bool _hardwareDecoding = true;
+  Future<void> setAudioBoost(int percent) {
+    _audioBoost = percent.clamp(100, 200);
+    return _command('setAudioBoost', _audioBoost);
+  }
+
+  Future<void> setHardwareDecoding(bool enabled) {
+    _hardwareDecoding = enabled;
+    return _command('setHwDec', _hardwareDecoding);
+  }
+
   Future<void> setMuted(bool muted) => _command('setMuted', muted);
   Future<void> setSpeed(double rate) => _command('setSpeed', rate);
   Future<void> setFit(String mode) => _command('setFit', mode);
@@ -712,6 +724,8 @@ class VideoSurface extends StatefulWidget {
     this.seekable = true,
     this.live = false,
     this.resumeMs = 0,
+    this.httpHeaders = const <String, String>{},
+    this.hardwareDecoding = true,
     this.progressPending = false,
     this.onProgress,
     this.theater = false,
@@ -735,6 +749,8 @@ class VideoSurface extends StatefulWidget {
   final bool seekable;
   final bool live;
   final int resumeMs;
+  final Map<String, String> httpHeaders;
+  final bool hardwareDecoding;
   final bool progressPending;
   final void Function(int positionMs, int durationMs, bool ended)? onProgress;
   final bool theater;
@@ -1044,6 +1060,10 @@ class _VideoSurfaceState extends State<VideoSurface>
 
   PlatformVideoSurface _createSurface(String label) => PlatformVideoSurface(
     document: _document!,
+    address: _documentAddress,
+    resumeMs: _canResume ? widget.resumeMs : 0,
+    httpHeaders: widget.httpHeaders,
+    hardwareDecoding: widget.hardwareDecoding,
     label: label,
     passThroughPointers: widget.passThroughPointers,
     onReady: (send) {
@@ -1070,6 +1090,18 @@ class _VideoSurfaceState extends State<VideoSurface>
       }
       _syncView(sections: widget.markers.isNotEmpty);
       if (controls._captionInset > 0) controls._syncCaptionInset();
+      if (controls._audioBoost != 100) {
+        unawaited(
+          controls.setAudioBoost(controls._audioBoost).catchError((Object _) {}),
+        );
+      }
+      if (!controls._hardwareDecoding) {
+        unawaited(
+          controls
+              .setHardwareDecoding(controls._hardwareDecoding)
+              .catchError((Object _) {}),
+        );
+      }
       controls._syncSleep();
       if (widget.address != null) widget.onItem();
     },
