@@ -11,6 +11,7 @@ import '../../../design/reading_bottom_bar.dart'
     show ReadingControlTray, readingOverlayBorderColor;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../platform/video_pip.dart';
 import '../../../shared/domain/numbers.dart' show positiveInteger;
 import '../../security/security_controller.dart';
 import '../../sources/domain/source_video.dart';
@@ -383,6 +384,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   bool _preloadedNext = false;
   int _autoGeneration = 0;
   int? _preferredSubtitleTrack;
+  String? _preferredSubtitleLang;
+  bool _hardwareDecoding = true;
+  int _audioBoost = 100;
+  int _autoSubtitleRequest = 0;
+  bool _pipSupported = false;
+  bool _inPipMode = VideoPip.active.value;
   VideoQualityCap _qualityCap = VideoQualityCap.auto;
   final Set<String> _autoTriedIds = <String>{};
   final ValueNotifier<int> _autoUpdates = ValueNotifier<int>(0);
@@ -445,8 +452,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       });
       unawaited(_release());
     });
+    unawaited(_loadPlayerPreferences());
+    VideoPip.active.addListener(_pipChanged);
+    unawaited(_checkPipSupport());
     if (widget.autoResolve != null) {
-      unawaited(_loadQualityCap());
       _startAutoResolve();
     }
     if (widget.onPreloadNextEpisode != null) {
@@ -466,16 +475,83 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     }
   }
 
-  Future<void> _loadQualityCap() async {
-    final cap = await videoQualityStore.load();
-    if (!mounted || cap == _qualityCap) return;
+  void _pipChanged() {
+    final active = VideoPip.active.value;
+    if (mounted && active != _inPipMode) {
+      setState(() => _inPipMode = active);
+    }
+  }
+
+  Future<void> _checkPipSupport() async {
+    final supported = await VideoPip.isSupported();
+    if (mounted && supported != _pipSupported) {
+      setState(() => _pipSupported = supported);
+    }
+  }
+
+  void _enterPip() {
+    unawaited(VideoPip.enter());
+  }
+
+  Future<void> _rememberIntroAtCurrentPosition() async {
+    final workTitle = widget.episode?.workTitle.trim() ?? '';
+    if (workTitle.isEmpty || _incognito) return;
+    final posMs = _controls.hudState.value.positionMs;
+    if (posMs < 15000 || posMs > 600000) return;
+    final startMs = posMs > 95000 ? posMs - 85000 : 0;
+    await skipMarkers.saveSeriesIntro(
+      workTitle,
+      startMs: startMs,
+      endMs: posMs,
+    );
+    if (!mounted) return;
+    final current = _timelineState.value;
+    final updated = mergePlaybackMarkers(current.markers, [
+      (startMs: startMs, endMs: posMs, kind: 'intro'),
+    ]);
+    _timelineState.value = (
+      markers: updated,
+      transcript: current.transcript,
+      previewIntervalMs: current.previewIntervalMs,
+    );
+    setState(() {});
+  }
+
+  Future<void> _loadPlayerPreferences() async {
+    final results = await Future.wait<Object?>([
+      videoQualityStore.load(),
+      videoQualityStore.loadPreferredSubtitleLanguage(),
+      videoQualityStore.loadHardwareDecoding(),
+      videoQualityStore.loadAudioBoost(),
+    ]);
+    if (!mounted) return;
+    final cap = results[0] as VideoQualityCap;
+    final subLang = results[1] as String?;
+    final hwDec = results[2] as bool;
+    final boost = results[3] as int;
+    final changed =
+        cap != _qualityCap ||
+        subLang != _preferredSubtitleLang ||
+        hwDec != _hardwareDecoding ||
+        boost != _audioBoost;
+    if (!changed) return;
     setState(() {
       _qualityCap = cap;
+      _preferredSubtitleLang = subLang;
+      _hardwareDecoding = hwDec;
+      _audioBoost = boost;
       if (_autoStreams.isNotEmpty) {
         _autoStreams = rankVideoStreams(_autoStreams, cap: _qualityCap);
       }
     });
+    if (_controls.ready) {
+      unawaited(
+        _controls.setHardwareDecoding(hwDec).catchError((Object _) {}),
+      );
+      unawaited(_controls.setAudioBoost(boost).catchError((Object _) {}));
+    }
     _autoUpdates.value++;
+    if (subLang != null && _selected) _autoCaptions();
   }
 
   Future<void> _setQualityCap(VideoQualityCap cap) async {
@@ -488,6 +564,33 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     });
     _autoUpdates.value++;
     await videoQualityStore.save(cap);
+  }
+
+  Future<void> _setPreferredSubtitleLang(String? code) async {
+    final clean = code?.trim().toLowerCase();
+    final normalized = (clean == null || clean.isEmpty) ? null : clean;
+    if (_preferredSubtitleLang == normalized) return;
+    setState(() => _preferredSubtitleLang = normalized);
+    _autoUpdates.value++;
+    await videoQualityStore.savePreferredSubtitleLanguage(normalized);
+    if (mounted && _selected) _autoCaptions();
+  }
+
+  void _setHardwareDecoding(bool enabled) {
+    if (_hardwareDecoding == enabled) return;
+    setState(() => _hardwareDecoding = enabled);
+    unawaited(
+      _controls.setHardwareDecoding(enabled).catchError((Object _) {}),
+    );
+    unawaited(videoQualityStore.saveHardwareDecoding(enabled));
+  }
+
+  void _setAudioBoost(int percent) {
+    final clamped = percent.clamp(100, 200);
+    if (_audioBoost == clamped) return;
+    setState(() => _audioBoost = clamped);
+    unawaited(_controls.setAudioBoost(clamped).catchError((Object _) {}));
+    unawaited(videoQualityStore.saveAudioBoost(clamped));
   }
 
   void _startAutoResolve() {
@@ -669,6 +772,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         initialSubtitleTrack: _preferredSubtitleTrack,
         qualityCap: () => _qualityCap,
         onQualityCapChanged: _setQualityCap,
+        preferredSubtitleLang: () => _preferredSubtitleLang,
+        onPreferredSubtitleLangChanged: _setPreferredSubtitleLang,
         searchQuery: widget.episode?.workTitle ?? widget.title ?? '',
         season: widget.episode?.season,
         episodeNumber: widget.episode?.episode,
@@ -1101,7 +1206,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   void _autoCaptions() {
     final lease = _lease;
     final edition = _edition;
-    final initialTrack =
+    final explicitTrack =
         identical(lease, widget.lease) && edition == widget.edition
         ? widget.initialTrack
         : widget._trackFor(edition);
@@ -1116,20 +1221,80 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         edition?.expiresAt?.isAfter(DateTime.now()) != false;
     if (!current()) return;
     final reading = ReadingScope.maybeOf(context);
-    if (reading == null) return;
-    unawaited(
-      _captions.autoSelect(
-        preferred: reading.captionLanguage,
-        initialTrack: initialTrack,
-        strings: context.l10n,
-        lease: lease,
-        languages:
-            edition?.subtitles ??
-            widget.offlineTracks ??
-            [?widget.offlineSubtitle],
-        current: current,
-      ),
-    );
+    final languages =
+        edition?.subtitles ??
+        widget.offlineTracks ??
+        [?widget.offlineSubtitle];
+    final prefLang = _preferredSubtitleLang;
+    final matchedPref = explicitTrack == null
+        ? matchPreferredSubtitleTrack(languages, prefLang)
+        : null;
+    final effectiveInitial = explicitTrack ?? matchedPref;
+    if (reading != null || effectiveInitial != null) {
+      unawaited(
+        _captions.autoSelect(
+          preferred:
+              (prefLang != null && prefLang != 'off')
+              ? prefLang
+              : (reading?.captionLanguage ?? ''),
+          initialTrack: effectiveInitial,
+          strings: context.l10n,
+          lease: lease,
+          languages: languages,
+          current: current,
+        ),
+      );
+    }
+    if (effectiveInitial == null &&
+        prefLang != null &&
+        prefLang != 'off' &&
+        lease != null &&
+        !_offline) {
+      unawaited(_autoFetchOnlineSubtitle(lease, edition, prefLang, current));
+    }
+  }
+
+  Future<void> _autoFetchOnlineSubtitle(
+    PlaybackLease lease,
+    PlaybackEdition? edition,
+    String langCode,
+    bool Function() current,
+  ) async {
+    final query = (widget.episode?.workTitle ?? widget.title ?? '').trim();
+    if (query.isEmpty) return;
+    final req = ++_autoSubtitleRequest;
+    try {
+      final hits = await onlineSubtitles.search(
+        query: query,
+        season: widget.episode?.season,
+        episode: widget.episode?.episode,
+      );
+      if (!mounted || req != _autoSubtitleRequest || !current()) return;
+      final hit = hits
+          .where(
+            (h) => matchesOnlineSubtitleLanguage(
+              h.language,
+              h.display,
+              langCode,
+            ),
+          )
+          .firstOrNull;
+      if (hit == null) return;
+      final cues = await onlineSubtitles.download(hit);
+      if (!mounted ||
+          req != _autoSubtitleRequest ||
+          !current() ||
+          cues.isEmpty ||
+          !_controls.ready) {
+        return;
+      }
+      await _controls.append(cues, first: true, last: true);
+      if (mounted && req == _autoSubtitleRequest && current()) {
+        setState(() => _showingCaptions = true);
+      }
+    } catch (_) {
+      // Best-effort online subtitle fallback never interrupts playback.
+    }
   }
 
   Future<void> _loadTimeline() async {
@@ -1158,6 +1323,36 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       }
     } catch (_) {
       // Chapter markers are optional. Playback and picked tracks remain available.
+    }
+    final workTitle = widget.episode?.workTitle.trim() ?? '';
+    if (workTitle.isNotEmpty && !_incognito) {
+      try {
+        final extra = await skipMarkers.lookupMarkers(
+          workTitle: workTitle,
+          episode: widget.episode?.episode,
+          allowNetwork: !_offline,
+        );
+        if (mounted &&
+            extra.isNotEmpty &&
+            request == _timelineRequest &&
+            !_unavailable &&
+            !_leaving &&
+            !_privacyBlocked &&
+            !_retired &&
+            !lease.closing &&
+            identical(lease, _lease)) {
+          final current = _timelineState.value;
+          final merged = mergePlaybackMarkers(current.markers, extra);
+          if (merged.length != current.markers.length) {
+            _timelineState.value = (
+              markers: merged,
+              transcript: current.transcript,
+              previewIntervalMs: current.previewIntervalMs,
+            );
+            setState(() {});
+          }
+        }
+      } catch (_) {}
     }
   }
 
@@ -2719,6 +2914,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
 
   @override
   void dispose() {
+    VideoPip.active.removeListener(_pipChanged);
     if (widget.onPreloadNextEpisode != null) {
       _controls.hudState.removeListener(_checkPreloadNext);
     }
@@ -3024,8 +3220,24 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                       onNextEpisode: nextEpisodeLabel != null
                           ? () => _playerAction('nextEpisode')
                           : null,
+                      hardwareDecoding: _hardwareDecoding,
+                      onHardwareDecodingChanged: _setHardwareDecoding,
+                      audioBoost: _audioBoost,
+                      onAudioBoostChanged: _setAudioBoost,
+                      inPipMode: _inPipMode,
+                      onEnterPip: _pipSupported && _selected && !_leaving
+                          ? _enterPip
+                          : null,
+                      onRememberIntro:
+                          widget.episode?.workTitle.trim().isNotEmpty == true &&
+                              !_incognito &&
+                              _selected &&
+                              !_leaving
+                          ? () => unawaited(_rememberIntroAtCurrentPosition())
+                          : null,
                       surface: VideoSurface(
                         address: _lease?.address,
+                        hardwareDecoding: _hardwareDecoding,
                         markers: markers,
                         nextEpisodeLabel: nextEpisodeLabel,
                         theater: wide,
@@ -3093,6 +3305,8 @@ class _CloudStreamSourcesSheet extends StatefulWidget {
     required this.initialSubtitleTrack,
     required this.qualityCap,
     required this.onQualityCapChanged,
+    required this.preferredSubtitleLang,
+    required this.onPreferredSubtitleLangChanged,
     required this.searchQuery,
     this.season,
     this.episodeNumber,
@@ -3109,6 +3323,8 @@ class _CloudStreamSourcesSheet extends StatefulWidget {
   final int? initialSubtitleTrack;
   final VideoQualityCap Function() qualityCap;
   final Future<void> Function(VideoQualityCap) onQualityCapChanged;
+  final String? Function() preferredSubtitleLang;
+  final Future<void> Function(String?) onPreferredSubtitleLangChanged;
   final String searchQuery;
   final int? season;
   final int? episodeNumber;
@@ -3386,17 +3602,62 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
                 const SizedBox(width: Space.xs),
                 Expanded(
                   flex: 2,
-                  child: Text(
-                    _pickedSubtitle == null
-                        ? s.videoAutomatic
-                        : _pickedSubtitle == -1
-                        ? s.off
-                        : _pickedSubtitle! < widget.subtitleTracks.length
-                        ? widget.subtitleTracks[_pickedSubtitle!]
-                        : '',
-                    style: const TextStyle(color: Colors.white70, fontSize: 13),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: PopupMenuButton<String>(
+                    tooltip: s.videoCaptions,
+                    onSelected: (code) => unawaited(
+                      widget.onPreferredSubtitleLangChanged(
+                        code == '_auto' ? null : code,
+                      ),
+                    ),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: '_auto',
+                        child: Text(s.videoAutomatic),
+                      ),
+                      PopupMenuItem(value: 'off', child: Text(s.off)),
+                      for (final preset in preferredSubtitleLanguages)
+                        PopupMenuItem(
+                          value: preset.code,
+                          child: Text(preset.label),
+                        ),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              () {
+                                final pref = widget.preferredSubtitleLang();
+                                if (pref == 'off') return s.off;
+                                final prefLabel = subtitleLanguageLabel(pref);
+                                if (prefLabel != null) return prefLabel;
+                                return _pickedSubtitle == null
+                                    ? s.videoAutomatic
+                                    : _pickedSubtitle == -1
+                                    ? s.off
+                                    : _pickedSubtitle! <
+                                          widget.subtitleTracks.length
+                                    ? widget.subtitleTracks[_pickedSubtitle!]
+                                    : s.videoAutomatic;
+                              }(),
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 13,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const Icon(
+                            Icons.arrow_drop_down_rounded,
+                            color: Colors.white70,
+                            size: 16,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
                 if (widget.searchQuery.trim().isNotEmpty)

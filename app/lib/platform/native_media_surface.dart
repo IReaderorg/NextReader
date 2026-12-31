@@ -26,12 +26,16 @@ class NativeMediaSurface extends StatefulWidget {
     required this.onStatus,
     required this.onUnavailable,
     this.resumeMs = 0,
+    this.httpHeaders = const <String, String>{},
+    this.hardwareDecoding = true,
     this.passThroughPointers = false,
   });
 
   final String address;
   final String label;
   final int resumeMs;
+  final Map<String, String> httpHeaders;
+  final bool hardwareDecoding;
   final bool passThroughPointers;
   final ValueChanged<Future<void> Function(String)> onReady;
   final VoidCallback onItem;
@@ -56,6 +60,7 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
   BoxFit _fit = BoxFit.contain;
   double _brightness = 1.0;
   double _lastVolume = 100.0;
+  int _audioBoost = 100;
   bool _muted = false;
   bool _hasMedia = false;
   bool _hasError = false;
@@ -65,6 +70,7 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
   int _lastProgressSentAt = 0;
   int _lastHudSentAt = 0;
   String _currentAddress = '';
+  Map<String, String> _currentHeaders = const <String, String>{};
 
   // Custom subtitle overlay cues (for provider tracks & live translations).
   final List<_Cue> _cues = [];
@@ -85,19 +91,44 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
   void initState() {
     super.initState();
     _currentAddress = widget.address;
+    _currentHeaders = widget.httpHeaders;
     _player = Player(
       configuration: const PlayerConfiguration(
         bufferSize: 64 * 1024 * 1024,
       ),
     );
-    _controller = VideoController(_player);
+    _controller = VideoController(
+      _player,
+      configuration: VideoControllerConfiguration(
+        enableHardwareAcceleration: widget.hardwareDecoding,
+      ),
+    );
+    unawaited(_configureNativeProperties(hwDec: widget.hardwareDecoding));
     _attachStreams();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.onReady(_handleCommand);
-      unawaited(_openMedia(_currentAddress, resumeMs: widget.resumeMs));
+      unawaited(
+        _openMedia(
+          _currentAddress,
+          resumeMs: widget.resumeMs,
+          headers: _currentHeaders,
+        ),
+      );
     });
   }
+
+  Future<void> _configureNativeProperties({required bool hwDec}) async {
+    final platform = _player.platform;
+    if (platform is! NativePlayer) return;
+    try {
+      await platform.setProperty('volume-max', '200');
+      await platform.setProperty('hwdec', hwDec ? 'auto-safe' : 'no');
+    } catch (_) {}
+  }
+
+  double _effectiveVolume() =>
+      _muted ? 0.0 : (_lastVolume * (_audioBoost / 100.0)).clamp(0.0, 200.0);
 
   void _attachStreams() {
     _subs.add(
@@ -183,12 +214,19 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
     widget.onStatus(ok ? seq : -seq);
   }
 
-  Future<void> _openMedia(String url, {int resumeMs = 0}) async {
+  Future<void> _openMedia(
+    String url, {
+    int resumeMs = 0,
+    Map<String, String> headers = const <String, String>{},
+  }) async {
     _hasMedia = false;
     _hasError = false;
     _seekedResume = resumeMs <= 0;
     try {
-      await _player.open(Media(url), play: true);
+      await _player.open(
+        Media(url, httpHeaders: headers.isEmpty ? null : headers),
+        play: true,
+      );
     } catch (_) {
       if (!mounted) return;
       _hasError = true;
@@ -253,7 +291,7 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
       'en': st.completed,
       'lk': durMs > 0,
       'lv': false,
-      'v': _muted ? 0 : st.volume.round().clamp(0, 100),
+      'v': _muted ? 0 : _lastVolume.round().clamp(0, 100),
       'm': _muted,
       'r': st.rate,
       'sr': true,
@@ -339,11 +377,20 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
           final v = value.toDouble().clamp(0.0, 100.0);
           _lastVolume = v > 0 ? v : _lastVolume;
           _muted = v == 0;
-          await _player.setVolume(v);
+          await _player.setVolume(_effectiveVolume());
+        }
+      case 'setAudioBoost':
+        if (value is num) {
+          _audioBoost = value.round().clamp(100, 200);
+          await _player.setVolume(_effectiveVolume());
+        }
+      case 'setHwDec':
+        if (value is bool) {
+          await _configureNativeProperties(hwDec: value);
         }
       case 'setMuted':
         _muted = value == true;
-        await _player.setVolume(_muted ? 0.0 : _lastVolume);
+        await _player.setVolume(_effectiveVolume());
       case 'setSpeed':
         if (value is num) {
           await _player.setRate(value.toDouble().clamp(0.25, 4.0));
@@ -377,16 +424,29 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
         await _openMedia(
           _currentAddress,
           resumeMs: _player.state.position.inMilliseconds,
+          headers: _currentHeaders,
         );
       case 'quality':
         if (value is Map<String, dynamic>) {
           final seq = value['sequence'] as int? ?? 0;
           final ticket = value['ticket'] as String? ?? '';
+          final rawHeaders = value['headers'];
+          final nextHeaders = <String, String>{
+            if (rawHeaders is Map)
+              for (final entry in rawHeaders.entries)
+                if (entry.key is String && entry.value is String)
+                  entry.key as String: entry.value as String,
+          };
           if (ticket.isNotEmpty) {
             final resumePos = _player.state.position.inMilliseconds;
             _pendingSequence = seq;
             _currentAddress = ticket;
-            await _openMedia(ticket, resumeMs: resumePos);
+            _currentHeaders = nextHeaders;
+            await _openMedia(
+              ticket,
+              resumeMs: resumePos,
+              headers: nextHeaders,
+            );
           } else {
             widget.onStatus(-seq);
           }

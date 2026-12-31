@@ -13,6 +13,8 @@ import '../../../settings.dart' show ReadingPreferences;
 import '../../../platform/native_video_init_stub.dart'
     if (dart.library.io) '../../../platform/native_video_init_io.dart';
 import '../domain/subtitles.dart' show PlaybackMarker;
+import '../domain/video_quality_profile.dart'
+    show VideoDecoderMode, videoAudioBoostSteps;
 import 'video_orientation.dart';
 import 'video_surface.dart';
 
@@ -59,6 +61,13 @@ class MxVideoPlayerShell extends StatefulWidget {
     this.onOfflineLibrary,
     this.onToggleTheater,
     this.onNextEpisode,
+    this.hardwareDecoding = true,
+    this.onHardwareDecodingChanged,
+    this.audioBoost = 100,
+    this.onAudioBoostChanged,
+    this.inPipMode = false,
+    this.onEnterPip,
+    this.onRememberIntro,
   });
 
   final Widget surface;
@@ -82,6 +91,13 @@ class MxVideoPlayerShell extends StatefulWidget {
   final VoidCallback? onOfflineLibrary;
   final VoidCallback? onToggleTheater;
   final VoidCallback? onNextEpisode;
+  final bool hardwareDecoding;
+  final ValueChanged<bool>? onHardwareDecodingChanged;
+  final int audioBoost;
+  final ValueChanged<int>? onAudioBoostChanged;
+  final bool inPipMode;
+  final VoidCallback? onEnterPip;
+  final VoidCallback? onRememberIntro;
 
   @override
   State<MxVideoPlayerShell> createState() => _MxVideoPlayerShellState();
@@ -564,7 +580,16 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
     final s = context.l10n;
     final chosen = await sheet<double>(
       context,
-      _MxSpeedSheet(initial: _hud.value.speed, rates: _rates, title: s.speed),
+      _MxSpeedSheet(
+        initial: _hud.value.speed,
+        rates: _rates,
+        title: s.speed,
+        audioBoost: widget.audioBoost,
+        onAudioBoostChanged: widget.onAudioBoostChanged,
+        hardwareDecoding: widget.hardwareDecoding,
+        onHardwareDecodingChanged: widget.onHardwareDecodingChanged,
+        onRememberIntro: widget.onRememberIntro,
+      ),
     );
     if (chosen != null && mounted) await WidgetsBinding.instance.endOfFrame;
     if (mounted) _scheduleHide();
@@ -626,6 +651,9 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
   @override
   Widget build(BuildContext context) {
     final surface = KeyedSubtree(key: _surfaceKey, child: widget.surface);
+    if (widget.inPipMode) {
+      return ColoredBox(color: Colors.black, child: surface);
+    }
     return ValueListenableBuilder<VideoHudState>(
       valueListenable: _hud,
       builder: (context, hud, _) {
@@ -1151,6 +1179,12 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                 ),
               ),
               if (hud.audioTracks.length > 1) _audioButton(s),
+              if (widget.onEnterPip != null && !widget.audioOnly)
+                _MxTopIconButton(
+                  tooltip: s.videoCollapse,
+                  icon: Icons.picture_in_picture_alt_rounded,
+                  onPressed: widget.busy ? null : widget.onEnterPip,
+                ),
               if (widget.onSources != null)
                 _MxTopIconButton(
                   tooltip: widget.sourceCount > 0
@@ -1676,7 +1710,22 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                             if (hud.supportsSpeed) ...[
                               _MxGlassPill(
                                 label: _formatSpeed(hud.speed),
-                                highlighted: (hud.speed - 1.0).abs() > 0.01,
+                                highlighted:
+                                    (hud.speed - 1.0).abs() > 0.01 ||
+                                    widget.audioBoost > 100 ||
+                                    !widget.hardwareDecoding,
+                                onTap: widget.busy ? null : _openSpeedSheet,
+                              ),
+                              const SizedBox(width: Space.xs),
+                            ],
+                            if (widget.onHardwareDecodingChanged != null &&
+                                (!widget.hardwareDecoding ||
+                                    widget.audioBoost > 100)) ...[
+                              _MxGlassPill(
+                                label: widget.audioBoost > 100
+                                    ? '${widget.audioBoost}%'
+                                    : VideoDecoderMode.sw.badge,
+                                highlighted: true,
                                 onTap: widget.busy ? null : _openSpeedSheet,
                               ),
                               const SizedBox(width: Space.xs),
@@ -2210,11 +2259,21 @@ class _MxSpeedSheet extends StatefulWidget {
     required this.initial,
     required this.rates,
     required this.title,
+    this.audioBoost = 100,
+    this.onAudioBoostChanged,
+    this.hardwareDecoding = true,
+    this.onHardwareDecodingChanged,
+    this.onRememberIntro,
   });
 
   final double initial;
   final List<double> rates;
   final String title;
+  final int audioBoost;
+  final ValueChanged<int>? onAudioBoostChanged;
+  final bool hardwareDecoding;
+  final ValueChanged<bool>? onHardwareDecodingChanged;
+  final VoidCallback? onRememberIntro;
 
   @override
   State<_MxSpeedSheet> createState() => _MxSpeedSheetState();
@@ -2222,6 +2281,8 @@ class _MxSpeedSheet extends StatefulWidget {
 
 class _MxSpeedSheetState extends State<_MxSpeedSheet> {
   late double _value = widget.initial.clamp(0.5, 2.0);
+  late int _boost = widget.audioBoost.clamp(100, 200);
+  late bool _hwDec = widget.hardwareDecoding;
 
   @override
   Widget build(BuildContext context) {
@@ -2276,6 +2337,74 @@ class _MxSpeedSheetState extends State<_MxSpeedSheet> {
                   ),
               ],
             ),
+            if (widget.onAudioBoostChanged != null) ...[
+              const SizedBox(height: Space.md),
+              Row(
+                children: [
+                  const Icon(Icons.volume_up_rounded, size: 18),
+                  const SizedBox(width: Space.xs),
+                  Text(
+                    '$_boost%',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: _boost > 100 ? theme.colorScheme.primary : null,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.xs),
+              Wrap(
+                spacing: Space.xs,
+                runSpacing: Space.xs,
+                children: [
+                  for (final step in videoAudioBoostSteps)
+                    ChoiceChip(
+                      label: Text('$step%'),
+                      selected: _boost == step,
+                      onSelected: (_) {
+                        setState(() => _boost = step);
+                        widget.onAudioBoostChanged?.call(step);
+                      },
+                    ),
+                ],
+              ),
+            ],
+            if (widget.onHardwareDecodingChanged != null) ...[
+              const SizedBox(height: Space.md),
+              Row(
+                children: [
+                  const Icon(Icons.memory_rounded, size: 18),
+                  const SizedBox(width: Space.sm),
+                  for (final mode in VideoDecoderMode.values) ...[
+                    ChoiceChip(
+                      label: Text(mode.badge),
+                      selected:
+                          (mode == VideoDecoderMode.hw) == _hwDec,
+                      onSelected: (_) {
+                        final next = mode == VideoDecoderMode.hw;
+                        setState(() => _hwDec = next);
+                        widget.onHardwareDecodingChanged?.call(next);
+                      },
+                    ),
+                    const SizedBox(width: Space.xs),
+                  ],
+                ],
+              ),
+            ],
+            if (widget.onRememberIntro != null) ...[
+              const SizedBox(height: Space.md),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ActionChip(
+                  avatar: const Icon(Icons.skip_next_rounded, size: 18),
+                  label: Text(context.l10n.listeningSkipIntro),
+                  onPressed: () {
+                    widget.onRememberIntro?.call();
+                    Navigator.of(context).pop();
+                  },
+                ),
+              ),
+            ],
           ],
         ),
       ),

@@ -4,9 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/sources/domain/source_video.dart';
 import 'package:omnira/features/video/data/online_subtitles.dart';
+import 'package:omnira/features/video/data/video_quality_store.dart';
 import 'package:omnira/features/video/domain/video_quality_profile.dart';
 import 'package:omnira/features/video/presentation/video_player_page.dart';
 import 'package:omnira/l10n/app_strings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 PlaybackEdition _stream(String id, String server, int resolution) => (
   id: id,
@@ -220,5 +222,42 @@ WEBVTT
     expect(vttCues[0].startMs, 2000);
     expect(vttCues[0].endMs, 4750);
     expect(vttCues[0].text, 'Cue one');
+  });
+
+  test('matchPreferredSubtitleTrack and matchesOnlineSubtitleLanguage match aliases and Off', () {
+    const tracks = ['Spanish (ES)', 'Farsi / Persian', 'English (CC)'];
+    expect(matchPreferredSubtitleTrack(tracks, null), isNull);
+    expect(matchPreferredSubtitleTrack(tracks, 'off'), -1);
+    expect(matchPreferredSubtitleTrack(tracks, 'fa'), 1);
+    expect(matchPreferredSubtitleTrack(tracks, 'en'), 2);
+    expect(matchPreferredSubtitleTrack(tracks, 'ja'), isNull);
+
+    expect(matchesOnlineSubtitleLanguage('fa', 'Persian', 'fa'), isTrue);
+    expect(matchesOnlineSubtitleLanguage('per', 'Farsi', 'fa'), isTrue);
+    expect(matchesOnlineSubtitleLanguage('en', 'English', 'fa'), isFalse);
+    expect(matchesOnlineSubtitleLanguage('en', 'English', 'off'), isFalse);
+  });
+
+  test('VideoQualityStore persists quality cap, subtitle language, HW decoding, and audio boost', () async {
+    SharedPreferences.setMockInitialValues({});
+    const store = VideoQualityStore();
+
+    expect(await store.load(), VideoQualityCap.auto);
+    expect(await store.loadPreferredSubtitleLanguage(), isNull);
+    expect(await store.loadHardwareDecoding(), isTrue);
+    expect(await store.loadAudioBoost(), 100);
+
+    await store.save(VideoQualityCap.fhd1080);
+    await store.savePreferredSubtitleLanguage('FA');
+    await store.saveHardwareDecoding(false);
+    await store.saveAudioBoost(175);
+
+    expect(await store.load(), VideoQualityCap.fhd1080);
+    expect(await store.loadPreferredSubtitleLanguage(), 'fa');
+    expect(await store.loadHardwareDecoding(), isFalse);
+    expect(await store.loadAudioBoost(), 175);
+
+    await store.savePreferredSubtitleLanguage(null);
+    expect(await store.loadPreferredSubtitleLanguage(), isNull);
   });
 }

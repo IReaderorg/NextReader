@@ -85,6 +85,7 @@ final class ExtractorAutoSync {
   static final Map<String, DateTime> _lastHealBySource = <String, DateTime>{};
   static Future<int> Function(String sourceId, {bool Function()? active})?
   _sourceRefresher;
+  static Future<int> Function({bool Function()? active})? _allRefresher;
 
   /// Registers the application-level repository refresher used for zero-stream
   /// self-healing without introducing presentation import cycles.
@@ -92,6 +93,23 @@ final class ExtractorAutoSync {
     Future<int> Function(String sourceId, {bool Function()? active}) refresher,
   ) {
     _sourceRefresher = refresher;
+  }
+
+  /// Registers an on-demand refresher for all enabled repositories.
+  static void registerAllRefresher(
+    Future<int> Function({bool Function()? active}) refresher,
+  ) {
+    _allRefresher = refresher;
+  }
+
+  /// True when an application-level bulk extractor refresher is wired.
+  static bool get canSyncAll => _allRefresher != null;
+
+  /// Forces an immediate extractor sync across all enabled repositories.
+  static Future<int> syncAllNow({bool Function()? active}) async {
+    final refresher = _allRefresher;
+    if (refresher == null) return 0;
+    return refresher(active: active);
   }
 
   /// Invokes the registered self-healing refresher for [sourceId], if wired.
@@ -128,7 +146,7 @@ final class ExtractorAutoSync {
       await registry.load();
       await directory.load();
       final pins = directory.pins
-          .where((pin) => pin.enabled && pin.checkedAt != null)
+          .where((pin) => pin.enabled && (force || pin.checkedAt != null))
           .toList(growable: false);
       if (pins.isEmpty) return 0;
       for (final pin in pins) {

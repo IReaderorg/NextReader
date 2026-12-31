@@ -45,11 +45,18 @@ void _ensureExtractorRefresher() {
   if (_extractorRefresherWired) return;
   _extractorRefresherWired = true;
   ExtractorAutoSync.registerSourceRefresher(refreshExtractorsForSource);
+  ExtractorAutoSync.registerAllRefresher(
+    ({bool Function()? active}) =>
+        syncExtractorsIfDue(active: active, force: true),
+  );
 }
 
 /// Silently updates installed extractor-only providers across enabled
-/// repositories at most once every 6 hours.
-Future<int> syncExtractorsIfDue({bool Function()? active}) async {
+/// repositories at most once every 6 hours (or immediately when [force] is true).
+Future<int> syncExtractorsIfDue({
+  bool Function()? active,
+  bool force = false,
+}) async {
   _ensureExtractorRefresher();
   try {
     final last = await _preferences.lastExtractorSync();
@@ -59,6 +66,7 @@ Future<int> syncExtractorsIfDue({bool Function()? active}) async {
       backend: wasmBackend,
       lastSyncedAt: last,
       active: active,
+      force: force,
       onSynced: _preferences.saveLastExtractorSync,
     );
   } catch (_) {
