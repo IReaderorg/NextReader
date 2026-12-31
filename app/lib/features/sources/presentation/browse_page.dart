@@ -874,6 +874,50 @@ abstract class _CatalogState<T extends _CatalogPage> extends State<T> {
     final fromSearch = _fromSearch;
     final review = _review;
     bool? saved;
+    final downloads = DownloadScope.of(context);
+    final preferences = ReadingScope.maybeOf(context);
+    if (visit == null && preferences != null) {
+      try {
+        final existing = await downloads.library.linkedCatalog(
+          match.source.id,
+          match.book.url,
+        );
+        if (!mounted ||
+            _expired ||
+            !identical(review, _review) ||
+            !_allowed(match.source)) {
+          return;
+        }
+        if (existing != null) {
+          await openLibraryBook(
+            context,
+            book: existing.book,
+            library: downloads.library,
+            settings: preferences,
+          );
+          if (!mounted ||
+              _expired ||
+              !identical(review, _review) ||
+              !_allowed(match.source)) {
+            return;
+          }
+          final after = await downloads.library.linkedCatalog(
+            match.source.id,
+            match.book.url,
+          );
+          if (!mounted || _expired || !identical(review, _review)) return;
+          setState(() {
+            if (after != null) {
+              _saved.add(key);
+            } else {
+              _saved.remove(key);
+            }
+          });
+          return;
+        }
+      } catch (_) {}
+    }
+    if (!mounted || _expired || !identical(review, _review)) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => DetailsPage(

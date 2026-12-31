@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import '../../library/domain/library.dart';
@@ -6,12 +7,19 @@ import '../../sources/domain/registry.dart';
 import '../../sources/domain/use_cases.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/domain/source_comparison.dart';
+import '../../sources/domain/wasm_backend.dart' show WasmSourceBackend;
 import 'downloads.dart';
 import 'linked_library.dart';
 import 'source_covers.dart';
 
 part 'catalog_visit.dart';
 part 'source_migration.dart';
+
+typedef BookChapterStreamState = ({
+  int bookId,
+  int chapterCount,
+  bool streaming,
+});
 
 /// One foreground refresh and any explicitly selected retries. Keep only a
 /// bounded review window. A retry never broadens to a provider the user
@@ -97,7 +105,250 @@ class SourceLibrary {
   bool _disposed = false;
   static const _missingSource = SourceFailure(SourceIssue.noLink);
   static const _maxCachedBooks = 64;
+  static const _requestDelaySettingKey = '__omnira_request_delay_ms';
   final _bookDetailsCache = <(InstalledSource, Uri), BookDetails>{};
+  final _chapterStreamController =
+      StreamController<BookChapterStreamState>.broadcast();
+  final _chapterStreams = <int, BookChapterStreamState>{};
+  final _chapterSyncChains = <int, Future<void>>{};
+  final _activeLibraryStreams = <int>{};
+
+  Stream<BookChapterStreamState> get chapterStreamUpdates =>
+      _chapterStreamController.stream;
+
+  BookChapterStreamState? chapterStreamFor(int bookId) =>
+      _chapterStreams[bookId];
+
+  void _emitChapterStream(int bookId, int chapterCount, bool streaming) {
+    if (_disposed) return;
+    final state = (
+      bookId: bookId,
+      chapterCount: chapterCount,
+      streaming: streaming,
+    );
+    if (streaming) {
+      _chapterStreams[bookId] = state;
+    } else {
+      _chapterStreams.remove(bookId);
+    }
+    if (!_chapterStreamController.isClosed) {
+      _chapterStreamController.add(state);
+    }
+  }
+
+  /// Whether the user enabled per-source request delay (Slow mode) for [sourceId].
+  Future<bool> isSlowMode(String sourceId) async {
+    final Object repo = registry.repository;
+    if (repo is! WasmSourceBackend) return false;
+    try {
+      final settings = await repo.getSettings(sourceId);
+      for (final entry in settings) {
+        if (entry.key == _requestDelaySettingKey) {
+          return (int.tryParse(entry.value.trim()) ?? 0) > 0;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /// Incrementally sync streamed chapters for an in-library book into SQLite
+  /// without revision collisions, broadcasting live updates to any open BookPage.
+  Future<CatalogLink?> syncStreamedChapters(
+    int bookId,
+    String sourceId,
+    BookDetails details, {
+    required bool streaming,
+  }) {
+    final previous = _chapterSyncChains[bookId] ?? Future<void>.value();
+    final completer = Completer<CatalogLink?>();
+    final next = previous.then((_) async {
+      try {
+        if (_disposed) {
+          completer.complete(null);
+          return;
+        }
+        final current = await library.linkedCatalog(sourceId, details.book.url);
+        if (_disposed || current == null || current.book.id != bookId) {
+          _emitChapterStream(bookId, details.chapters.length, false);
+          completer.complete(current);
+          return;
+        }
+        var count = current.book.count;
+        if (details.chapters.length > current.book.count) {
+          final saved = await library.refreshLinked(
+            bookId,
+            current.revision,
+            sourceId,
+            details,
+          );
+          forget(bookId);
+          count = saved.book.count;
+        }
+        _emitChapterStream(bookId, count, streaming);
+        final refreshed = await library.linkedCatalog(
+          sourceId,
+          details.book.url,
+        );
+        completer.complete(refreshed ?? current);
+      } catch (_) {
+        if (!streaming) {
+          _emitChapterStream(bookId, details.chapters.length, false);
+        }
+        completer.complete(null);
+      }
+    });
+    _chapterSyncChains[bookId] = next.whenComplete(() {
+      if (identical(_chapterSyncChains[bookId], next)) {
+        _chapterSyncChains.remove(bookId);
+      }
+    });
+    return completer.future;
+  }
+
+  /// Continue an in-flight progressive chapter stream directly into SQLite
+  /// when a user saves a book mid-stream or navigates into BookPage.
+  void continueStreamingToLibrary({
+    required CatalogVisit visit,
+    required String chaptersKey,
+    required BookDetails initialDetails,
+    required int nextPage,
+    required int bookId,
+  }) {
+    if (_disposed || !_activeLibraryStreams.add(bookId)) return;
+    unawaited(
+      _runLibraryChapterStream(
+        visit: visit,
+        chaptersKey: chaptersKey,
+        initialDetails: initialDetails,
+        startPage: nextPage,
+        bookId: bookId,
+      ),
+    );
+  }
+
+  Future<void> _runLibraryChapterStream({
+    required CatalogVisit visit,
+    required String chaptersKey,
+    required BookDetails initialDetails,
+    required int startPage,
+    required int bookId,
+  }) async {
+    final chapters = List<RemoteChapter>.of(initialDetails.chapters);
+    final seen = <Uri>{for (final c in chapters) c.url};
+    var page = startPage;
+    var stalePages = 0;
+    var lastSynced = chapters.length;
+    var batchesSinceSync = 0;
+    var sequentialOnly = await isSlowMode(visit.source.id);
+    var rateLimitRetries = 0;
+    bool active() {
+      if (_disposed) return false;
+      final installed = registry.find(visit.source.id);
+      return installed != null &&
+          installed.enabled &&
+          installed.source.sha256 == visit.source.sha256;
+    }
+
+    BookDetails buildDetails() => (
+      book: initialDetails.book,
+      summary: initialDetails.summary,
+      genres: initialDetails.genres,
+      publicationStatus: initialDetails.publicationStatus,
+      chapters: List<RemoteChapter>.unmodifiable(chapters),
+    );
+
+    _emitChapterStream(bookId, chapters.length, true);
+    try {
+      while (active()) {
+        if (page >= 4) {
+          await Future<void>.delayed(const Duration(milliseconds: 180));
+          if (!active()) break;
+        }
+        final batchSize = (!sequentialOnly && page >= 3) ? 2 : 1;
+        final pages = [for (var i = 0; i < batchSize; i++) page + i];
+        final selection = (current: active, whilePresented: active);
+        final results =
+            await Future.wait<({ChapterBatch? batch, Object? error})>([
+              for (final p in pages)
+                visit
+                    .loadChapterPage(chaptersKey, p, selection: selection)
+                    .then<({ChapterBatch? batch, Object? error})>(
+                      (b) => (batch: b, error: null),
+                      onError: (Object err) => (batch: null, error: err),
+                    ),
+            ]);
+        if (!active()) break;
+        var done = false;
+        Object? batchError;
+        for (var i = 0; i < pages.length; i++) {
+          final outcome = results[i];
+          if (outcome.error != null) {
+            batchError = outcome.error;
+            break;
+          }
+          final batch = outcome.batch!;
+          final before = chapters.length;
+          for (final item in batch.chapters) {
+            if (seen.add(item.url)) chapters.add(item);
+          }
+          page = pages[i] + 1;
+          rateLimitRetries = 0;
+          if (pages[i] > 1 && chapters.length == before) {
+            stalePages++;
+          } else {
+            stalePages = 0;
+          }
+          if (!batch.hasNext || stalePages >= 3) {
+            done = true;
+            break;
+          }
+        }
+        batchesSinceSync++;
+        final shouldFlush =
+            done ||
+            batchesSinceSync >= 2 ||
+            chapters.length - lastSynced >= 100;
+        if (shouldFlush) {
+          final updated = buildDetails();
+          visit.cacheDetails(updated, persist: done);
+          if (done) unawaited(visit.persistDetails(updated));
+          await syncStreamedChapters(
+            bookId,
+            visit.source.id,
+            updated,
+            streaming: !done,
+          );
+          lastSynced = chapters.length;
+          batchesSinceSync = 0;
+        }
+        if (done) break;
+        if (batchError != null) {
+          final issue = SourceFailure.reason(batchError);
+          if (issue == SourceIssue.rateLimited && rateLimitRetries < 3) {
+            sequentialOnly = true;
+            final wait = Duration(seconds: 2 << rateLimitRetries);
+            rateLimitRetries++;
+            await Future<void>.delayed(wait);
+            continue;
+          }
+          break;
+        }
+      }
+    } finally {
+      _activeLibraryStreams.remove(bookId);
+      final finalDetails = buildDetails();
+      if (chapters.length > lastSynced) {
+        await syncStreamedChapters(
+          bookId,
+          visit.source.id,
+          finalDetails,
+          streaming: false,
+        );
+      } else {
+        _emitChapterStream(bookId, chapters.length, false);
+      }
+    }
+  }
 
   BookDetails? _cachedBookDetails(InstalledSource entry, Uri url) {
     final key = (entry, url);
@@ -803,6 +1054,9 @@ class SourceLibrary {
     final book = target.book;
     final entry = _authorized(target.sourceId, book.url);
     bool current() => !stopped();
+    if (bulk == null && catalog is ProgressiveCatalog) {
+      return _refreshProgressive(target, entry, stopped);
+    }
     final BookDetails latest;
     try {
       latest = await _details(entry, book, (
@@ -853,8 +1107,185 @@ class SourceLibrary {
     return saved.added;
   }
 
+  Future<int?> _refreshProgressive(
+    RefreshTarget target,
+    InstalledSource entry,
+    bool Function() stopped,
+  ) async {
+    bool current() => !stopped();
+    final selection = (current: current, whilePresented: current);
+    final info = await _bookInfo(entry, target.book, selection);
+    if (stopped()) return 0;
+    _recheck(entry, target.book.url);
+    if (target.book.url != info.details.book.url) {
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    final baseDetails = info.details;
+    final chaptersKey = info.chaptersKey;
+    final chapters = List<RemoteChapter>.of(baseDetails.chapters);
+    final seen = <Uri>{for (final c in chapters) c.url};
+    var totalAdded = 0;
+    var currentRevision = target.revision;
+    final repo = library;
+    final enqueue =
+        repo is RefreshDownloads && downloadNewChapters?.call() == true;
+    final refreshBook = enqueue
+        ? (repo as RefreshDownloads).refreshAndDownload
+        : repo.refreshLinked;
+
+    Future<Book> commit(BookDetails details, {required bool streaming}) async {
+      final saved = await refreshBook(
+        target.bookId,
+        currentRevision,
+        target.sourceId,
+        details,
+      );
+      forget(target.bookId);
+      totalAdded += saved.added;
+      final refreshed = await library.linkedCatalog(
+        target.sourceId,
+        details.book.url,
+      );
+      if (refreshed != null && refreshed.book.id == target.bookId) {
+        currentRevision = refreshed.revision;
+      }
+      _emitChapterStream(target.bookId, saved.book.count, streaming);
+      if (enqueue && saved.added > 0 && !_disposed) {
+        await queue.retry();
+      }
+      return saved.book;
+    }
+
+    if (chaptersKey.isEmpty) {
+      final savedBook = await commit(baseDetails, streaming: false);
+      _storeBookDetails(entry, baseDetails.book.url, baseDetails);
+      await _cover(
+        savedBook,
+        entry,
+        baseDetails.book.url,
+        cancelled: stopped,
+        expectedRevision: currentRevision,
+      );
+      return totalAdded;
+    }
+
+    var page = 1;
+    var stalePages = 0;
+    var lastCommitted = 0;
+    var batchesSinceCommit = 0;
+    var sequentialOnly = await isSlowMode(target.sourceId);
+    var rateLimitRetries = 0;
+    Book? lastBook;
+    _emitChapterStream(target.bookId, chapters.length, true);
+    try {
+      while (!stopped()) {
+        if (page >= 4) {
+          await Future<void>.delayed(const Duration(milliseconds: 180));
+          if (stopped()) break;
+        }
+        final batchSize = (!sequentialOnly && page >= 3) ? 2 : 1;
+        final pages = [for (var i = 0; i < batchSize; i++) page + i];
+        final results =
+            await Future.wait<({ChapterBatch? batch, Object? error})>([
+              for (final p in pages)
+                _chapterPage(entry, chaptersKey, p, selection).then<
+                  ({ChapterBatch? batch, Object? error})
+                >(
+                  (b) => (batch: b, error: null),
+                  onError: (Object err) => (batch: null, error: err),
+                ),
+            ]);
+        if (stopped()) break;
+        var done = false;
+        Object? batchError;
+        for (var i = 0; i < pages.length; i++) {
+          final outcome = results[i];
+          if (outcome.error != null) {
+            batchError = outcome.error;
+            break;
+          }
+          final batch = outcome.batch!;
+          final before = chapters.length;
+          for (final item in batch.chapters) {
+            if (seen.add(item.url)) chapters.add(item);
+          }
+          page = pages[i] + 1;
+          rateLimitRetries = 0;
+          if (pages[i] > 1 && chapters.length == before) {
+            stalePages++;
+          } else {
+            stalePages = 0;
+          }
+          if (!batch.hasNext || stalePages >= 3) {
+            done = true;
+            break;
+          }
+        }
+        batchesSinceCommit++;
+        final shouldCommit =
+            done ||
+            batchesSinceCommit >= 2 ||
+            chapters.length - lastCommitted >= 100;
+        if (shouldCommit && chapters.isNotEmpty) {
+          _recheck(entry, target.book.url);
+          final updated = (
+            book: baseDetails.book,
+            summary: baseDetails.summary,
+            genres: baseDetails.genres,
+            publicationStatus: baseDetails.publicationStatus,
+            chapters: List<RemoteChapter>.unmodifiable(chapters),
+          );
+          if (done) _storeBookDetails(entry, updated.book.url, updated);
+          lastBook = await commit(updated, streaming: !done);
+          lastCommitted = chapters.length;
+          batchesSinceCommit = 0;
+        }
+        if (done) break;
+        if (batchError != null) {
+          final issue = SourceFailure.reason(batchError);
+          if (issue == SourceIssue.rateLimited && rateLimitRetries < 3) {
+            sequentialOnly = true;
+            final wait = Duration(seconds: 2 << rateLimitRetries);
+            rateLimitRetries++;
+            await Future<void>.delayed(wait);
+            continue;
+          }
+          if (chapters.isEmpty) throw batchError;
+          break;
+        }
+      }
+      if (chapters.isNotEmpty && chapters.length > lastCommitted && !stopped()) {
+        _recheck(entry, target.book.url);
+        final updated = (
+          book: baseDetails.book,
+          summary: baseDetails.summary,
+          genres: baseDetails.genres,
+          publicationStatus: baseDetails.publicationStatus,
+          chapters: List<RemoteChapter>.unmodifiable(chapters),
+        );
+        lastBook = await commit(updated, streaming: false);
+      } else if (lastBook == null && !stopped()) {
+        lastBook = await commit(baseDetails, streaming: false);
+      }
+      if (lastBook != null && !stopped()) {
+        await _cover(
+          lastBook,
+          entry,
+          baseDetails.book.url,
+          cancelled: stopped,
+          expectedRevision: currentRevision,
+        );
+      }
+      return totalAdded;
+    } finally {
+      _emitChapterStream(target.bookId, chapters.length, false);
+    }
+  }
+
   void dispose() {
     _disposed = true;
+    _chapterStreams.clear();
+    unawaited(_chapterStreamController.close());
     queue.dispose();
   }
 }

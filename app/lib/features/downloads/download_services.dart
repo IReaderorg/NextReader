@@ -13,6 +13,8 @@ import 'domain/linked_library.dart';
 import 'domain/source_library.dart';
 import 'domain/storage_cleanup.dart';
 
+export 'domain/source_library.dart' show BookChapterStreamState;
+
 StorageMaintenance? maintenanceFor(LinkedLibrary library) =>
     library is NativeLibrary
     ? EngineStorageMaintenance(library.database, library.importBook, library)

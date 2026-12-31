@@ -106,11 +106,34 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _handoffActiveStream();
     WidgetsBinding.instance.removeObserver(this);
     catalogSession.removeListener(_permissionChanged);
     _preferences?.removeListener(_privacyChanged);
     _chapterFilter.dispose();
     super.dispose();
+  }
+
+  void _handoffActiveStream() {
+    final downloads = _downloads;
+    final snap = _shown;
+    final key = _chaptersKey;
+    final link = snap?.link;
+    final details = snap?.details;
+    if (downloads == null ||
+        !_loadingMoreChapters ||
+        key == null ||
+        link == null ||
+        details == null) {
+      return;
+    }
+    downloads.continueStreamingToLibrary(
+      visit: snap!.visit,
+      chaptersKey: key,
+      initialDetails: details,
+      nextPage: _nextChapterPage,
+      bookId: link.book.id,
+    );
   }
 
   void _permissionChanged() {
@@ -412,15 +435,22 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       });
     }
 
+    final downloads = DownloadScope.of(context);
+    final slowMode = await downloads.isSlowMode(base.visit.source.id);
+    if (!active()) return;
+
     const pipelineWidth = 2;
-    var sequentialOnly = false;
+    var sequentialOnly = slowMode;
     var rateLimitRetries = 0;
+    var batchesSinceLibrarySync = 0;
+    var lastLibrarySyncedCount =
+        (_shown?.link ?? base.link)?.book.count ?? 0;
     while (active()) {
       final startPage = _nextChapterPage;
-      // Keep pages 1-2 sequential so short books never over-fetch, then
-      // pipeline at most 2 pages concurrently with gentle pacing so large
-      // multi-thousand-chapter novels do not trigger site rate limits.
-      if (startPage >= 4) {
+      // Keep pages 1-2 sequential so short books never over-fetch, and stay
+      // strictly sequential when per-source Slow mode is enabled; otherwise
+      // pipeline at most 2 pages concurrently with gentle pacing.
+      if (!slowMode && startPage >= 4) {
         await Future<void>.delayed(const Duration(milliseconds: 180));
         if (!active()) return;
       }
@@ -513,9 +543,27 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           _snapshot = SynchronousFuture(nextSnap);
           if (done) _loadingMoreChapters = false;
         });
-        if (done && _savedWhileStreaming) {
-          _savedWhileStreaming = false;
-          unawaited(_syncSavedChapters(nextSnap, updatedDetails, active));
+        final liveLink = nextSnap.link;
+        if (liveLink != null && (addedAny || done || _savedWhileStreaming)) {
+          batchesSinceLibrarySync++;
+          final shouldFlush =
+              done ||
+              _savedWhileStreaming ||
+              batchesSinceLibrarySync >= 2 ||
+              chapters.length - lastLibrarySyncedCount >= 100;
+          if (shouldFlush) {
+            _savedWhileStreaming = false;
+            batchesSinceLibrarySync = 0;
+            lastLibrarySyncedCount = chapters.length;
+            unawaited(
+              _syncSavedChapters(
+                nextSnap,
+                updatedDetails,
+                active,
+                streaming: !done,
+              ),
+            );
+          }
         }
       }
 
@@ -549,20 +597,19 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
   Future<void> _syncSavedChapters(
     _Snapshot base,
     BookDetails fullDetails,
-    bool Function() active,
-  ) async {
+    bool Function() active, {
+    bool streaming = false,
+  }) async {
     final link = _shown?.link ?? base.link;
-    if (link == null || fullDetails.chapters.length <= link.book.count) return;
+    if (link == null) return;
     try {
       final downloads = DownloadScope.of(context);
-      await downloads.library.refreshLinked(
+      final refreshed = await downloads.syncStreamedChapters(
         link.book.id,
-        link.revision,
         base.visit.source.id,
         fullDetails,
+        streaming: streaming,
       );
-      if (!active()) return;
-      final refreshed = await base.visit.lookup();
       if (!active() || refreshed == null) return;
       final latest = _shown ?? base;
       final merged = (
@@ -831,6 +878,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         if (settings == null) {
           throw const SourceFailure(SourceIssue.catalogLibrary);
         }
+        _handoffActiveStream();
         await openLibraryBook(
           context,
           book: current.book,
@@ -1186,10 +1234,333 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         : chapters;
     final hasChaptersFooter =
         _chaptersFailure != null && !_loadingMoreChapters;
-    return Column(
+    final media = MediaQuery.of(context);
+    final wide =
+        media.size.width >= 920 &&
+        media.size.height >= 520 &&
+        media.textScaler.scale(16) <= 26 &&
+        (chapters.isNotEmpty || _loadingMoreChapters);
+    Widget metadataSection() => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: ListView.builder(
+        if (!widget.match.source.adult) const CatalogTranslationStatus(),
+        BookHeader(
+          title: widget.match.source.adult
+              ? book.title
+              : catalogSession.value?.title(book.title) ?? book.title,
+          onSearch: busy || _selecting ? null : () => _searchTitle(book.title),
+          author: book.author,
+          source: widget.match.source.name,
+          publicationStatus: detail.publicationStatus,
+          savedPublicationStatus: link?.book.publicationStatus,
+          inLibrary: link != null,
+          showBackdrop:
+              DownloadScope.of(
+                context,
+              ).covers?.imageFor(widget.match.source, book.url) !=
+              null,
+          offlineStatus: link == null ? null : s.inLibrary,
+          onRemove: localBlocked || _selecting
+              ? null
+              : () => _act(view, edit: _LibraryEdit.remove),
+          libraryAction: view.libraryIssue != null && link == null
+              ? const SizedBox.shrink()
+              : chapters.isEmpty && link == null
+              ? _saveMedia(view, loading: loading)
+              : FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, Space.target),
+                  ),
+                  icon: Icon(
+                    requireSearch
+                        ? Icons.search_rounded
+                        : link == null
+                        ? Icons.library_add_outlined
+                        : Icons.library_books_rounded,
+                  ),
+                  label: Text(
+                    requireSearch
+                        ? s.readerSearchToAdd
+                        : link == null
+                        ? s.addToLibrary
+                        : s.catalogOpenLibrary,
+                  ),
+                  onPressed:
+                      localBlocked ||
+                          _selecting ||
+                          (link == null && chapterBlocked)
+                      ? null
+                      : requireSearch
+                      ? () => _searchTitle(book.title)
+                      : () => _act(view, save: link == null ? const [] : null),
+                ),
+          sourceAction: IconButton.filledTonal(
+            tooltip: s.comparisonTitle,
+            icon: const Icon(Icons.compare_arrows_rounded),
+            onPressed: busy || _selecting
+                ? null
+                : () => _browse(
+                    (_) => SourceComparisonPage(
+                      bookTitle: book.title,
+                      currentChapters: chapters.length,
+                      adult: widget.match.source.adult,
+                      currentSourceId: widget.match.source.id,
+                      onSave: widget.onSave,
+                    ),
+                  ),
+          ),
+          chapters: link?.book.count ?? chapters.length,
+          read: link?.read ?? 0,
+          cover: (width) => SizedBox(
+            width: width,
+            height: width * 1.5,
+            child: CatalogCover(
+              source: widget.match.source,
+              book: book.url,
+              allowTapRetry: true,
+            ),
+          ),
+        ),
+        if (!_selecting)
+          SourceVideoAction.forSource(
+            key: ValueKey((_page, link?.book.id, link?.revision)),
+            match: match,
+            inline: true,
+          ),
+        if (!_selecting &&
+            (widget.chapterUrl == null || view.selectedChapter != null))
+          Visibility(
+            visible: chapters.isEmpty || !chapterBlocked,
+            maintainState: true,
+            child: SourceIllustratedAction.forSource(
+              match: match,
+              onOpenChapter: chapters.isEmpty
+                  ? null
+                  : () => unawaited(
+                      _act(
+                        view,
+                        chapter:
+                            view.selectedChapter ?? (link == null ? 0 : null),
+                        reviewCheckpoint: widget.reviewHistoryChapter,
+                        resume: view.selectedChapter == null && link != null,
+                      ),
+                    ),
+            ),
+          ),
+        if (!_selecting) SourceAttachmentAction.forSource(match: match),
+        if (!_selecting && widget.chapterUrl != null)
+          if (view.selectedChapter case final selected?)
+            ListTile(
+              minTileHeight: Space.target,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.menu_book_rounded),
+              title: Text(s.sourceDiscoverSelected),
+              subtitle: Text(chapters[selected].title),
+              onTap: chapterBlocked
+                  ? null
+                  : () => _act(
+                      view,
+                      chapter: selected,
+                      reviewCheckpoint: widget.reviewHistoryChapter,
+                    ),
+            )
+          else
+            Text(s.sourceDiscoverMapping),
+        if (!_selecting)
+          SourceDiscoveryEntry(
+            source: widget.match.source,
+            book: book,
+            open: _browse,
+            onSave: widget.onSave,
+          ),
+        const SizedBox(height: Space.sm),
+        BookSynopsis(text: _translatedSummary ?? detail.summary),
+        if (detail.genres case final genres?)
+          BookTagChips(title: s.genres, tags: genres),
+        if (preferences?.showCharacterArtInDetails == true)
+          ActionTile(
+            icon: Icons.palette_outlined,
+            title: s.characterArtGallery,
+            onTap: busy || _selecting
+                ? null
+                : () => showCharacterArtGalleryPage(context),
+          ),
+        if (preferences case final settings?)
+          SimilarTitles(
+            service: DownloadScope.of(context),
+            settings: settings,
+            bookId: link?.book.id,
+            title: book.title,
+            sourceId: widget.match.source.id,
+            originalUrl: book.url.toString(),
+            onSave: widget.onSave,
+            genres: detail.genres,
+            explore: true,
+            enabled: !localBlocked && !_selecting,
+            onReturn: _reload,
+          ),
+        if (widget.match.source.canSearch)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => _browse(
+                      (_) => BrowsePage(
+                        sources: [widget.match.source],
+                        onSave: widget.onSave,
+                      ),
+                    ),
+              icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+              label: Text(s.catalogRelated),
+            ),
+          ),
+      ],
+    );
+    Widget chapterToolsSection() => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (chapters.isNotEmpty || _loadingMoreChapters)
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                link == null
+                    ? s.bookCount(chapters.length)
+                    : s.catalogSourceChapters(chapters.length),
+                style: theme.textTheme.titleMedium,
+              ),
+              if (!_selecting && view.failure == null)
+                SourceRefreshButton(
+                  onPressed: localBlocked ? null : () => _reload(catalog: true),
+                ),
+              if (chapters.length > 1)
+                IconButton(
+                  tooltip: s.reverseChapterOrder,
+                  icon: Icon(
+                    Icons.swap_vert_rounded,
+                    color: _reverseChapters ? theme.colorScheme.primary : null,
+                  ),
+                  onPressed: () =>
+                      setState(() => _reverseChapters = !_reverseChapters),
+                ),
+              if (chapters.length > 5)
+                IconButton(
+                  tooltip: s.searchChapters,
+                  icon: Icon(
+                    _filteringChapters
+                        ? Icons.search_off_rounded
+                        : Icons.search_rounded,
+                    color: _filteringChapters
+                        ? theme.colorScheme.primary
+                        : null,
+                  ),
+                  onPressed: () => setState(() {
+                    _filteringChapters = !_filteringChapters;
+                    if (!_filteringChapters) {
+                      _chapterFilter.clear();
+                    }
+                  }),
+                ),
+              if (chapters.isNotEmpty)
+                TextButton(
+                  onPressed: busy || chapterBlocked && !_selecting
+                      ? null
+                      : () => setState(() {
+                          _selecting = !_selecting;
+                          _selected.clear();
+                        }),
+                  child: Text(
+                    _selecting ? s.catalogCancelSelection : s.selectChapters,
+                  ),
+                ),
+            ],
+          ),
+        if (_filteringChapters && chapters.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.xs, bottom: Space.xs),
+            child: TextField(
+              controller: _chapterFilter,
+              decoration: InputDecoration(
+                hintText: s.searchChapters,
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _chapterFilter.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear_rounded),
+                        onPressed: () => setState(() => _chapterFilter.clear()),
+                      ),
+                isDense: true,
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+        if (_loadingMoreChapters)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: Space.xs),
+            child: LinearProgressIndicator(),
+          ),
+        if (chapters.isNotEmpty) const Divider(),
+      ],
+    );
+    Widget chapterRow(int rowIndex) {
+      if (rowIndex >= visibleChapters.length) {
+        return SourceRecovery(
+          issue: _chaptersFailure!,
+          source: widget.match.source,
+          registry: DownloadScope.of(context).registry,
+          details: _chaptersFailureDetails,
+          retry: _resumeChapters,
+        );
+      }
+      final (realIndex, chapter) = visibleChapters[rowIndex];
+      final compact = media.size.width < Space.tablet;
+      if (_selecting) {
+        return CheckboxListTile(
+          minTileHeight: compact ? Space.target : null,
+          contentPadding: EdgeInsets.zero,
+          title: Text(chapter.title),
+          value: _selected.contains(chapter.url),
+          onChanged: chapterBlocked ? null : (_) => _toggle(chapter.url),
+        );
+      }
+      return ListTile(
+        minTileHeight: compact ? Space.target : null,
+        contentPadding: EdgeInsets.zero,
+        title: Text(chapter.title),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: chapterBlocked ? null : () => _act(view, chapter: realIndex),
+      );
+    }
+
+    final Widget mainContent = wide
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 400,
+                child: SingleChildScrollView(
+                  primary: false,
+                  padding: Space.sheet,
+                  child: metadataSection(),
+                ),
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(
+                child: ListView.builder(
+                  key: PageStorageKey(_page),
+                  padding: Space.sheet,
+                  itemCount:
+                      visibleChapters.length + 1 + (hasChaptersFooter ? 1 : 0),
+                  itemBuilder: (context, index) => index == 0
+                      ? chapterToolsSection()
+                      : chapterRow(index - 1),
+                ),
+              ),
+            ],
+          )
+        : ListView.builder(
             key: PageStorageKey(_page),
             padding: Space.sheet,
             itemCount: visibleChapters.length + 1 + (hasChaptersFooter ? 1 : 0),
@@ -1197,325 +1568,15 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
               if (index == 0) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (!widget.match.source.adult)
-                      const CatalogTranslationStatus(),
-                    BookHeader(
-                      title: widget.match.source.adult
-                          ? book.title
-                          : catalogSession.value?.title(book.title) ??
-                                book.title,
-                      onSearch: busy || _selecting
-                          ? null
-                          : () => _searchTitle(book.title),
-                      author: book.author,
-                      source: widget.match.source.name,
-                      publicationStatus: detail.publicationStatus,
-                      savedPublicationStatus: link?.book.publicationStatus,
-                      inLibrary: link != null,
-                      showBackdrop:
-                          DownloadScope.of(context).covers
-                              ?.imageFor(widget.match.source, book.url) !=
-                          null,
-                      offlineStatus: link == null ? null : s.inLibrary,
-                      onRemove: localBlocked || _selecting
-                          ? null
-                          : () => _act(view, edit: _LibraryEdit.remove),
-                      libraryAction: view.libraryIssue != null && link == null
-                          ? const SizedBox.shrink()
-                          : chapters.isEmpty && link == null
-                          ? _saveMedia(view, loading: loading)
-                          : FilledButton.tonalIcon(
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(0, Space.target),
-                              ),
-                              icon: Icon(
-                                requireSearch
-                                    ? Icons.search_rounded
-                                    : link == null
-                                    ? Icons.library_add_outlined
-                                    : Icons.library_books_rounded,
-                              ),
-                              label: Text(
-                                requireSearch
-                                    ? s.readerSearchToAdd
-                                    : link == null
-                                    ? s.addToLibrary
-                                    : s.catalogOpenLibrary,
-                              ),
-                              onPressed:
-                                  localBlocked ||
-                                      _selecting ||
-                                      (link == null && chapterBlocked)
-                                  ? null
-                                  : requireSearch
-                                  ? () => _searchTitle(book.title)
-                                  : () => _act(
-                                      view,
-                                      save: link == null ? const [] : null,
-                                    ),
-                            ),
-                      sourceAction: IconButton.filledTonal(
-                        tooltip: s.comparisonTitle,
-                        icon: const Icon(Icons.compare_arrows_rounded),
-                        onPressed: busy || _selecting
-                            ? null
-                            : () => _browse(
-                                (_) => SourceComparisonPage(
-                                  bookTitle: book.title,
-                                  currentChapters: chapters.length,
-                                  adult: widget.match.source.adult,
-                                  currentSourceId: widget.match.source.id,
-                                  onSave: widget.onSave,
-                                ),
-                              ),
-                      ),
-                      chapters: link?.book.count ?? chapters.length,
-                      read: link?.read ?? 0,
-                      cover: (width) => SizedBox(
-                        width: width,
-                        height: width * 1.5,
-                        child: CatalogCover(
-                          source: widget.match.source,
-                          book: book.url,
-                          allowTapRetry: true,
-                        ),
-                      ),
-                    ),
-                    if (!_selecting)
-                      SourceVideoAction.forSource(
-                        key: ValueKey((_page, link?.book.id, link?.revision)),
-                        match: match,
-                        inline: true,
-                      ),
-                    if (!_selecting &&
-                        (widget.chapterUrl == null ||
-                            view.selectedChapter != null))
-                      Visibility(
-                        visible: chapters.isEmpty || !chapterBlocked,
-                        maintainState: true,
-                        child: SourceIllustratedAction.forSource(
-                          match: match,
-                          onOpenChapter: chapters.isEmpty
-                              ? null
-                              : () => unawaited(
-                                  _act(
-                                    view,
-                                    chapter:
-                                        view.selectedChapter ??
-                                        (link == null ? 0 : null),
-                                    reviewCheckpoint:
-                                        widget.reviewHistoryChapter,
-                                    resume:
-                                        view.selectedChapter == null &&
-                                        link != null,
-                                  ),
-                                ),
-                        ),
-                      ),
-                    if (!_selecting)
-                      SourceAttachmentAction.forSource(match: match),
-                    if (!_selecting && widget.chapterUrl != null)
-                      if (view.selectedChapter case final selected?)
-                        ListTile(
-                          minTileHeight: Space.target,
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.menu_book_rounded),
-                          title: Text(s.sourceDiscoverSelected),
-                          subtitle: Text(chapters[selected].title),
-                          onTap: chapterBlocked
-                              ? null
-                              : () => _act(
-                                  view,
-                                  chapter: selected,
-                                  reviewCheckpoint: widget.reviewHistoryChapter,
-                                ),
-                        )
-                      else
-                        Text(s.sourceDiscoverMapping),
-                    if (!_selecting)
-                      SourceDiscoveryEntry(
-                        source: widget.match.source,
-                        book: book,
-                        open: _browse,
-                        onSave: widget.onSave,
-                      ),
-                    const SizedBox(height: Space.sm),
-                    BookSynopsis(text: _translatedSummary ?? detail.summary),
-                    if (detail.genres case final genres?)
-                      BookTagChips(title: s.genres, tags: genres),
-                    if (preferences?.showCharacterArtInDetails == true)
-                      ActionTile(
-                        icon: Icons.palette_outlined,
-                        title: s.characterArtGallery,
-                        onTap: busy || _selecting
-                            ? null
-                            : () => showCharacterArtGalleryPage(context),
-                      ),
-                    if (preferences case final settings?)
-                      SimilarTitles(
-                        service: DownloadScope.of(context),
-                        settings: settings,
-                        bookId: link?.book.id,
-                        title: book.title,
-                        sourceId: widget.match.source.id,
-                        originalUrl: book.url.toString(),
-                        onSave: widget.onSave,
-                        genres: detail.genres,
-                        explore: true,
-                        enabled: !localBlocked && !_selecting,
-                        onReturn: _reload,
-                      ),
-                    if (widget.match.source.canSearch)
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton.icon(
-                          onPressed: busy
-                              ? null
-                              : () => _browse(
-                                  (_) => BrowsePage(
-                                    sources: [widget.match.source],
-                                    onSave: widget.onSave,
-                                  ),
-                                ),
-                          icon: const Icon(
-                            Icons.auto_awesome_outlined,
-                            size: 18,
-                          ),
-                          label: Text(s.catalogRelated),
-                        ),
-                      ),
-                    if (chapters.isNotEmpty || _loadingMoreChapters)
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            link == null
-                                ? s.bookCount(chapters.length)
-                                : s.catalogSourceChapters(chapters.length),
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          if (!_selecting && view.failure == null)
-                            SourceRefreshButton(
-                              onPressed: localBlocked
-                                  ? null
-                                  : () => _reload(catalog: true),
-                            ),
-                          if (chapters.length > 1)
-                            IconButton(
-                              tooltip: s.reverseChapterOrder,
-                              icon: Icon(
-                                Icons.swap_vert_rounded,
-                                color: _reverseChapters
-                                    ? theme.colorScheme.primary
-                                    : null,
-                              ),
-                              onPressed: () => setState(
-                                () => _reverseChapters = !_reverseChapters,
-                              ),
-                            ),
-                          if (chapters.length > 5)
-                            IconButton(
-                              tooltip: s.searchChapters,
-                              icon: Icon(
-                                _filteringChapters
-                                    ? Icons.search_off_rounded
-                                    : Icons.search_rounded,
-                                color: _filteringChapters
-                                    ? theme.colorScheme.primary
-                                    : null,
-                              ),
-                              onPressed: () => setState(() {
-                                _filteringChapters = !_filteringChapters;
-                                if (!_filteringChapters) {
-                                  _chapterFilter.clear();
-                                }
-                              }),
-                            ),
-                          if (chapters.isNotEmpty)
-                            TextButton(
-                              onPressed: busy || chapterBlocked && !_selecting
-                                  ? null
-                                  : () => setState(() {
-                                      _selecting = !_selecting;
-                                      _selected.clear();
-                                    }),
-                              child: Text(
-                                _selecting
-                                    ? s.catalogCancelSelection
-                                    : s.selectChapters,
-                              ),
-                            ),
-                        ],
-                      ),
-                    if (_filteringChapters && chapters.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          top: Space.xs,
-                          bottom: Space.xs,
-                        ),
-                        child: TextField(
-                          controller: _chapterFilter,
-                          decoration: InputDecoration(
-                            hintText: s.searchChapters,
-                            prefixIcon: const Icon(Icons.search_rounded),
-                            suffixIcon: _chapterFilter.text.isEmpty
-                                ? null
-                                : IconButton(
-                                    icon: const Icon(Icons.clear_rounded),
-                                    onPressed: () => setState(
-                                      () => _chapterFilter.clear(),
-                                    ),
-                                  ),
-                            isDense: true,
-                          ),
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                    if (_loadingMoreChapters)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: Space.xs),
-                        child: LinearProgressIndicator(),
-                      ),
-                    if (chapters.isNotEmpty) const Divider(),
-                  ],
+                  children: [metadataSection(), chapterToolsSection()],
                 );
               }
-              if (index > visibleChapters.length) {
-                return SourceRecovery(
-                  issue: _chaptersFailure!,
-                  source: widget.match.source,
-                  registry: DownloadScope.of(context).registry,
-                  details: _chaptersFailureDetails,
-                  retry: _resumeChapters,
-                );
-              }
-              final (realIndex, chapter) = visibleChapters[index - 1];
-              final compact = MediaQuery.sizeOf(context).width < Space.tablet;
-              if (_selecting) {
-                return CheckboxListTile(
-                  minTileHeight: compact ? Space.target : null,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(chapter.title),
-                  value: _selected.contains(chapter.url),
-                  onChanged: chapterBlocked
-                      ? null
-                      : (_) => _toggle(chapter.url),
-                );
-              }
-              return ListTile(
-                minTileHeight: compact ? Space.target : null,
-                contentPadding: EdgeInsets.zero,
-                title: Text(chapter.title),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: chapterBlocked
-                    ? null
-                    : () => _act(view, chapter: realIndex),
-              );
+              return chapterRow(index - 1);
             },
-          ),
-        ),
+          );
+    return Column(
+      children: [
+        Expanded(child: mainContent),
         if (loading) const LinearProgressIndicator(),
         if (!loading && (view.failure != null || view.libraryIssue != null))
           ConstrainedBox(
