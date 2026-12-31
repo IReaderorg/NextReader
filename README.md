@@ -1,19 +1,19 @@
 <a name="omnira"></a>
 
-# Omnira · Offline ebook & manga reader
+# Omnira · Novels, manga, movies and series
 
-Omnira is an open-source reader and video player for **Android and Windows**. Read EPUB books and CBZ comics offline without an account. Listen to web novels with text-to-speech or watch movies with subtitles.
+Omnira is an open-source reader and video player for **Android and Windows**. Read EPUB novels and CBZ manga offline, listen with text-to-speech or watch movies and series with subtitles. Local reading needs no account.
 
 [![Download Omnira for Android and Windows](docs/media/download.svg)](https://github.com/IReaderorg/Omnira/releases/latest)
 
 <a href="#install">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/omnira-still.webp">
-    <img src="docs/media/omnira.svg" width="100%" alt="Install Omnira. Illustrated books fill the library, then The Night Ferry opens offline in Night Focus.">
+    <img src="docs/media/omnira.svg" width="100%" alt="Install Omnira. The Night Ferry moves from a novel in Night Focus to a manga panel and a filmstrip.">
   </picture>
 </a>
 
-[Watch the trailer with sound](docs/media/omnira-trailer.mp4) (18 seconds)
+[Watch the 18-second trailer with sound](docs/media/omnira-trailer.mp4) · [Reading and playback guide](#read-listen-or-watch)
 
 [Install](#install) · [Import a book](#open-your-first-book) · [Move from IReader or LNReader](#move-from-ireader-or-lnreader) · [Add sources](#install-sources) · [Contribute](#contributing)
 
@@ -28,6 +28,14 @@ Open the [latest GitHub release](https://github.com/IReaderorg/Omnira/releases/l
 [Verify your download](docs/engineering/signed-releases.md#verify-a-download) using the release signatures, `SHA256SUMS` and GitHub build attestations. You can also [browse all releases](https://github.com/IReaderorg/Omnira/releases) or [build from source](#run-the-app).
 
 ## Get started
+
+### Read, listen or watch
+
+- **Web novels and ebooks** — [Open a book](#open-your-first-book), save chapters for offline reading or [listen with text-to-speech](#listen-with-text-to-speech).
+- **Manga, manhwa and comics** — Open a CBZ file, choose right-to-left paging for manga or scroll vertically through a webtoon. Double-tap a panel to zoom in.
+- **Movies and series** — [Install a compatible source](#install-sources), choose a movie or episode, then select an available quality and [subtitle track](#choose-video-subtitles). Resume playback where you left off.
+
+Bring your own files or add a source you trust. Omnira doesn't include a catalog of books, movies or series.
 
 ### Open your first book
 
@@ -44,7 +52,7 @@ Open the [latest GitHub release](https://github.com/IReaderorg/Omnira/releases/l
 | TXT and Markdown | Import UTF-8 files or UTF-16 files with a byte order mark. |
 | PDF | Import [supported PDFs](docs/pdf.md) up to 32 MiB. Text reflows in the reader, so complex layouts may lose their original spacing and reading order. |
 
-Omnira comes without books or built-in sources. If you're reading from an [optional source](#install-sources), [download the chapters](#keep-chapters-offline) before going offline.
+If you're reading from an [optional source](#install-sources), [download the chapters](#keep-chapters-offline) before going offline.
 
 <a name="bring-your-library"></a>
 
