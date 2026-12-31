@@ -123,6 +123,7 @@ impl SourceInstaller {
             remove(path.with_extension("tmp"))?;
             remove(path)?;
         }
+        self.clear_book_cache(id);
         super::atomic_write(&marker, done.to_string().as_bytes()).map_err(|_| STORAGE.into())
     }
 
@@ -145,6 +146,7 @@ impl SourceInstaller {
         let mut context =
             SourceContext::new(NetworkPolicy::strict(source.approved_origins.clone()));
         context.settings = read_state(&self.settings_path(id), SETTINGS_LIMIT)?;
+        context.user_agent = self.custom_user_agent(Some(id));
         read_browser_state(self, &source, binary, &mut context)?;
         Ok(context)
     }
@@ -268,6 +270,7 @@ impl SourceInstaller {
             .with_cover_origins(source.cover_origins.clone());
         let mut context = SourceContext::new(policy);
         context.settings = read_state(&self.settings_path(id), SETTINGS_LIMIT)?;
+        context.user_agent = self.custom_user_agent(Some(id));
         let generation = self.session_generation(id)?;
         let (cookies, cache) = read_browser_state(self, &source, binary, &mut context)?;
         let session = CatalogSession {

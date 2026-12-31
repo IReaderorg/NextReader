@@ -132,6 +132,16 @@ fn source_redirect_response(
 }
 
 pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+/// Validate and normalize a user-configured User-Agent string.
+/// Rejects empty values, overly long values, or any HTTP header control characters.
+pub fn sanitize_user_agent(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 512 || trimmed.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return None;
+    }
+    Some(trimmed.to_owned())
+}
 const DEFAULT_LANGUAGE: &str = "en-US,en;q=0.9";
 pub(crate) const DEFAULT_HEADERS: &[(&str, &str)] = &[
     ("User-Agent", DEFAULT_USER_AGENT),
@@ -694,6 +704,7 @@ pub struct HttpBroker<'a> {
     timeout: Duration,
     max_bytes: usize,
     max_redirects: usize,
+    user_agent: Option<&'a str>,
 }
 
 impl<'a> HttpBroker<'a> {
@@ -709,6 +720,7 @@ impl<'a> HttpBroker<'a> {
             timeout: Duration::from_secs(20),
             max_bytes: DEFAULT_MAX_RESPONSE_BYTES,
             max_redirects: DEFAULT_MAX_REDIRECTS,
+            user_agent: None,
         }
     }
 
@@ -721,6 +733,11 @@ impl<'a> HttpBroker<'a> {
         self.timeout = timeout;
         self.max_bytes = max_bytes;
         self.max_redirects = max_redirects;
+        self
+    }
+
+    pub fn with_user_agent(mut self, user_agent: Option<&'a str>) -> Self {
+        self.user_agent = user_agent.filter(|ua| !ua.trim().is_empty());
         self
     }
 
@@ -800,11 +817,18 @@ impl<'a> HttpBroker<'a> {
                     if matches!(lower.as_str(), "host" | "content-length" | "cookie") {
                         continue;
                     }
+                    if lower == "user-agent" && self.user_agent.is_some() {
+                        continue;
+                    }
                     seen_lower.push(lower);
                     out_headers.push((k.clone(), v.clone()));
                 }
             }
 
+            if let Some(custom_ua) = self.user_agent {
+                seen_lower.push("user-agent".into());
+                out_headers.push(("User-Agent".into(), custom_ua.into()));
+            }
             for &(name, value) in DEFAULT_HEADERS {
                 let lower = name.to_ascii_lowercase();
                 if !seen_lower.iter().any(|existing| existing == &lower) {
@@ -899,7 +923,10 @@ impl<'a> HttpBroker<'a> {
         let mut previous = Vec::new();
         for hop in 0..=self.max_redirects {
             let mut headers = vec![
-                ("User-Agent".into(), DEFAULT_USER_AGENT.into()),
+                (
+                    "User-Agent".into(),
+                    self.user_agent.unwrap_or(DEFAULT_USER_AGENT).into(),
+                ),
                 (
                     "Accept".into(),
                     "image/webp,image/png,image/jpeg,image/gif,image/apng,image/bmp,image/tiff,image/x-icon,*/*;q=0.1".into(),

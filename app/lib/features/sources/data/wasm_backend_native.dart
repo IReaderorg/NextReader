@@ -65,6 +65,7 @@ final class NativeWasmBackend
         SourceBookSiteAccess,
         SourcePageSiteAccess,
         SourcePreferenceStore,
+        SourceUserAgentControls,
         SourceRollback,
         SourceRollbackSet,
         SourceDiagnosticsReader,
@@ -79,6 +80,7 @@ final class NativeWasmBackend
         CatalogFilterFields,
         ScopedCatalog,
         ProgressiveCatalog,
+        PersistentBookCache,
         QuietChapterCatalog,
         SourceArtwork {
   NativeWasmBackend({
@@ -107,10 +109,136 @@ final class NativeWasmBackend
   @override
   Future<String> hostUserAgent() async {
     try {
-      await ensureEngine();
-      return await api.wasmSourceUserAgent();
+      final config = await userAgentConfig();
+      return config.effectiveUserAgent;
+    } catch (error, stack) {
+      try {
+        await ensureEngine();
+        return await api.wasmSourceUserAgent();
+      } catch (_) {
+        _fail(SourceOperation.diagnostics, error, stack);
+      }
+    }
+  }
+
+  UserAgentConfig _mapUserAgentConfig(wire.WasmUserAgentConfig raw) => (
+    defaultUserAgent: raw.defaultUserAgent,
+    globalUserAgent: raw.globalUserAgent,
+    sourceUserAgent: raw.sourceUserAgent,
+    effectiveUserAgent: raw.effectiveUserAgent,
+  );
+
+  @override
+  Future<UserAgentConfig> userAgentConfig({String? sourceId}) async {
+    try {
+      final dir = await _dir();
+      final raw = await api.wasmSourceUserAgentConfig(
+        dir: dir,
+        sourceId: sourceId,
+      );
+      return _mapUserAgentConfig(raw);
     } catch (error, stack) {
       _fail(SourceOperation.diagnostics, error, stack);
+    }
+  }
+
+  @override
+  Future<UserAgentConfig> setUserAgent({
+    String? sourceId,
+    String? userAgent,
+  }) async {
+    try {
+      final dir = await _dir();
+      final raw = await api.wasmSourceSetUserAgent(
+        dir: dir,
+        sourceId: sourceId,
+        userAgent: userAgent,
+      );
+      return _mapUserAgentConfig(raw);
+    } catch (error, stack) {
+      _fail(SourceOperation.diagnostics, error, stack);
+    }
+  }
+
+  @override
+  Future<BookDetails?> loadCachedBook(Source source, RemoteBook book) async {
+    if (source.sha256.isEmpty) return null;
+    try {
+      final dir = await _dir();
+      final raw = await api.wasmSourceCachedBook(
+        dir: dir,
+        sourceId: source.id,
+        expectedSha256: source.sha256,
+        bookUrl: book.url.toString(),
+      );
+      if (raw == null) return null;
+      final resolvedUrl = sourceUrl(raw.bookUrl, base: source.base);
+      if (resolvedUrl != book.url) return null;
+      if (raw.coverUrl case final cover?) {
+        final coverUri = Uri.tryParse(cover);
+        if (coverUri != null) onCover?.call(source, resolvedUrl, coverUri);
+      }
+      final chapters = <RemoteChapter>[];
+      for (final item in raw.chapters) {
+        final url = Uri.tryParse(item.url);
+        if (url == null) continue;
+        chapters.add((title: item.title, url: url, uploadedAtMs: null));
+      }
+      return (
+        book: (
+          title: raw.title.isNotEmpty ? raw.title : book.title,
+          author: raw.author.isNotEmpty ? raw.author : book.author,
+          url: resolvedUrl,
+        ),
+        summary: raw.summary,
+        genres: raw.genres == null ? null : List<String>.unmodifiable(raw.genres!),
+        publicationStatus: raw.publicationStatus,
+        chapters: List<RemoteChapter>.unmodifiable(chapters),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> storeCachedBook(Source source, BookDetails details) async {
+    if (source.sha256.isEmpty) return;
+    try {
+      final dir = await _dir();
+      await api.wasmSourceStoreCachedBook(
+        dir: dir,
+        sourceId: source.id,
+        expectedSha256: source.sha256,
+        book: wire.WasmCachedBook(
+          bookUrl: details.book.url.toString(),
+          title: details.book.title,
+          author: details.book.author,
+          summary: details.summary,
+          coverUrl: null,
+          genres: details.genres,
+          publicationStatus: details.publicationStatus,
+          chapters: [
+            for (final c in details.chapters)
+              wire.WasmCachedChapter(url: c.url.toString(), title: c.title),
+          ],
+        ),
+      );
+    } catch (_) {
+      // Cache persistence is strictly best-effort.
+    }
+  }
+
+  @override
+  Future<void> invalidateCachedBook(Source source, Uri bookUrl) async {
+    try {
+      final dir = await _dir();
+      await api.wasmSourceInvalidateCachedBook(
+        dir: dir,
+        sourceId: source.id,
+        bookUrl: bookUrl.toString(),
+      );
+    } catch (_) {
+      // Cache invalidation is strictly best-effort.
     }
   }
 
@@ -643,17 +771,29 @@ final class NativeWasmBackend
               ? await _beginVerification(sourceId, request, interrupted: true)
               : (request, await prepare(sourceId, request.url)));
       if (stale()) return false;
+      String? effectiveUa;
+      if (!prompt.sessionOnly && !prompt.renderedRead) {
+        try {
+          effectiveUa = (await userAgentConfig(sourceId: sourceId))
+              .effectiveUserAgent;
+        } catch (_) {
+          effectiveUa = null;
+        }
+      }
+      final effectivePrompt = effectiveUa == null
+          ? prompt
+          : prompt.withUserAgent(effectiveUa);
       final bridge = challengeBridge;
       final solution = bridge is ScopedWebViewChallengeBridge
           ? await bridge.solveWhileCurrent(
-              prompt,
+              effectivePrompt,
               changes: changes ?? const Stream<void>.empty(),
               current: () => !stale(),
               whilePresented: whilePresented == null
                   ? null
                   : () => epoch == _accessGeneration && whilePresented(),
             )
-          : await bridge.solveChallenge(prompt);
+          : await bridge.solveChallenge(effectivePrompt);
       // A replacement search or installation can make this handoff obsolete
       // while the native verification screen is open.
       if (stale()) return false;

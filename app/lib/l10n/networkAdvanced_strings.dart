@@ -24,4 +24,24 @@ extension NetworkAdvancedStrings on AppStrings {
   );
   String get networkCleared =>
       _text('networkAdvanced.cleared', 'Source session cleared');
+  String get networkAgentSource =>
+      _text('networkAdvanced.agentSource', 'Source user agent');
+  String get networkAgentGlobal =>
+      _text('networkAdvanced.agentGlobal', 'Global user agent');
+  String get networkAgentHint => _text(
+    'networkAdvanced.agentHint',
+    'Override the User-Agent header sent to sites (leave blank to inherit default).',
+  );
+  String get networkAgentReset =>
+      _text('networkAdvanced.agentReset', 'Reset to default');
+  String get networkAgentDefault =>
+      _text('networkAdvanced.agentDefault', 'Default');
+  String get networkAgentInherited =>
+      _text('networkAdvanced.agentInherited', 'Using global user agent');
+  String get networkAgentInvalid => _text(
+    'networkAdvanced.agentInvalid',
+    'Enter a single-line User-Agent up to 512 characters.',
+  );
+  String get networkAgentSaved =>
+      _text('networkAdvanced.agentSaved', 'User agent updated');
 }

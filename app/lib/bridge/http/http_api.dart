@@ -5212,6 +5212,66 @@ Future<void> wasmSourceMergeCookies({
 Future<String> wasmSourceUserAgent() async =>
     await httpApiClient.call('wasm_source_user_agent') as String;
 
+Future<WasmUserAgentConfig> wasmSourceUserAgentConfig({
+  required String dir,
+  String? sourceId,
+}) async => WasmUserAgentConfig.fromJson(
+  await httpApiClient.call('wasm_source_user_agent_config', {
+    'sourceId': ?sourceId,
+  }) as Map<String, Object?>,
+);
+
+Future<WasmUserAgentConfig> wasmSourceSetUserAgent({
+  required String dir,
+  String? sourceId,
+  String? userAgent,
+}) async => WasmUserAgentConfig.fromJson(
+  await httpApiClient.call('wasm_source_set_user_agent', {
+    'sourceId': ?sourceId,
+    'userAgent': ?userAgent,
+  }) as Map<String, Object?>,
+);
+
+Future<WasmCachedBook?> wasmSourceCachedBook({
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+  required String bookUrl,
+}) async {
+  final raw = await httpApiClient.call('wasm_source_cached_book', {
+    'sourceId': sourceId,
+    'expectedSha256': expectedSha256,
+    'bookUrl': bookUrl,
+  });
+  return raw == null
+      ? null
+      : WasmCachedBook.fromJson(raw as Map<String, Object?>);
+}
+
+Future<void> wasmSourceStoreCachedBook({
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+  required WasmCachedBook book,
+}) async {
+  await httpApiClient.call('wasm_source_store_cached_book', {
+    'sourceId': sourceId,
+    'expectedSha256': expectedSha256,
+    'book': book.toJson(),
+  });
+}
+
+Future<void> wasmSourceInvalidateCachedBook({
+  required String dir,
+  required String sourceId,
+  required String bookUrl,
+}) async {
+  await httpApiClient.call('wasm_source_invalidate_cached_book', {
+    'sourceId': sourceId,
+    'bookUrl': bookUrl,
+  });
+}
+
 Future<String> wasmSourceBeginWebview({
   required String dir,
   required String sourceId,

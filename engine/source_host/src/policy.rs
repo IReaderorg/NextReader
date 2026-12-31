@@ -108,11 +108,7 @@ impl NetworkPolicy {
             .approved_origins
             .iter()
             .any(|o| origins_match(o, &origin))
-            || (is_cover
-                && self
-                    .cover_origins
-                    .iter()
-                    .any(|o| origins_match(o, &origin)));
+            || (is_cover && self.cover_origins.iter().any(|o| origins_match(o, &origin)));
         if !allowed {
             return Err(format!("origin not approved: {origin}"));
         }

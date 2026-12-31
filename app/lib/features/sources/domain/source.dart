@@ -501,6 +501,14 @@ abstract interface class ProgressiveCatalog implements ScopedCatalog {
   });
 }
 
+/// Optional durable parsed book cache backed by the Rust engine so reopening
+/// unsaved books is instant even after restarting the app.
+abstract interface class PersistentBookCache {
+  Future<BookDetails?> loadCachedBook(Source source, RemoteBook book);
+  Future<void> storeCachedBook(Source source, BookDetails details);
+  Future<void> invalidateCachedBook(Source source, Uri bookUrl);
+}
+
 /// One attempt only. Never opens a challenge or requests new permissions.
 abstract interface class QuietChapterCatalog {
   Future<String?> readQuietly(

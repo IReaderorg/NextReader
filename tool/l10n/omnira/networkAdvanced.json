@@ -46,5 +46,53 @@
     "es": "Sesión de la fuente borrada",
     "fa": "نشست منبع پاک شد",
     "ar": "تم مسح جلسة المصدر"
+  },
+  "networkAdvanced.agentSource": {
+    "en": "Source user agent",
+    "es": "Agente de usuario de la fuente",
+    "fa": "عامل کاربر این منبع",
+    "ar": "وكيل مستخدم المصدر"
+  },
+  "networkAdvanced.agentGlobal": {
+    "en": "Global user agent",
+    "es": "Agente de usuario global",
+    "fa": "عامل کاربر سراسری",
+    "ar": "وكيل المستخدم العام"
+  },
+  "networkAdvanced.agentHint": {
+    "en": "Override the User-Agent header sent to sites (leave blank to inherit default).",
+    "es": "Sustituye la cabecera User-Agent enviada a los sitios (déjalo vacío para usar el valor predeterminado).",
+    "fa": "هدر User-Agent ارسالی به سایت‌ها را بازنویسی کنید (برای استفاده از پیش‌فرض خالی بگذارید).",
+    "ar": "تجاوز ترويسة User-Agent المرسلة إلى المواقع (اتركه فارغًا لاستخدام الإعداد الافتراضي)."
+  },
+  "networkAdvanced.agentReset": {
+    "en": "Reset to default",
+    "es": "Restablecer predeterminado",
+    "fa": "بازنشانی به پیش‌فرض",
+    "ar": "إعادة للافتراضي"
+  },
+  "networkAdvanced.agentDefault": {
+    "en": "Default",
+    "es": "Predeterminado",
+    "fa": "پیش‌فرض",
+    "ar": "افتراضي"
+  },
+  "networkAdvanced.agentInherited": {
+    "en": "Using global user agent",
+    "es": "Usando el agente de usuario global",
+    "fa": "در حال استفاده از عامل کاربر سراسری",
+    "ar": "يستخدم وكيل المستخدم العام"
+  },
+  "networkAdvanced.agentInvalid": {
+    "en": "Enter a single-line User-Agent up to 512 characters.",
+    "es": "Introduce un User-Agent de una sola línea de hasta 512 caracteres.",
+    "fa": "یک User-Agent تک‌خطی با حداکثر ۵۱۲ کاراکتر وارد کنید.",
+    "ar": "أدخل User-Agent في سطر واحد بحد أقصى 512 حرفًا."
+  },
+  "networkAdvanced.agentSaved": {
+    "en": "User agent updated",
+    "es": "Agente de usuario actualizado",
+    "fa": "عامل کاربر به‌روزرسانی شد",
+    "ar": "تم تحديث وكيل المستخدم"
   }
 }

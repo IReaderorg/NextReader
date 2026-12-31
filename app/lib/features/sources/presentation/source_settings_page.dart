@@ -17,6 +17,7 @@ import 'shared.dart';
 import 'source_access.dart' show reviewSourceAccess;
 import 'source_badge.dart';
 import 'source_site.dart';
+import 'user_agent_dialog.dart';
 
 part 'source_preference_controls.dart';
 
@@ -49,6 +50,7 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
   Object? _failure;
   List<SourceSetting> _entries = const [];
   SourcePreferences? _preferences;
+  UserAgentConfig? _userAgent;
 
   bool get _installed =>
       widget.registry == null ||
@@ -81,6 +83,7 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
       _saving = false;
       _failure = null;
       _preferences = null;
+      _userAgent = null;
       _entries = const [];
     });
     try {
@@ -95,8 +98,18 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
           ? await backend.getSettings(source.id)
           : const <SourceSetting>[];
       if (!mounted || revision != _revision || !_installed) return;
+      UserAgentConfig? userAgent;
+      if (store is SourceUserAgentControls) {
+        try {
+          userAgent = await store.userAgentConfig(sourceId: source.id);
+        } catch (_) {
+          userAgent = null;
+        }
+      }
+      if (!mounted || revision != _revision || !_installed) return;
       _preferences = preferences;
       _entries = legacy;
+      _userAgent = userAgent;
       _loaded = true;
     } catch (error) {
       if (mounted && revision == _revision) _failure = error;
@@ -225,6 +238,47 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
     }
   }
 
+  Future<void> _editUserAgent({required bool global}) async {
+    final Object store = _backend;
+    final current = _userAgent;
+    final approved = _approval();
+    if (_saving ||
+        current == null ||
+        store is! SourceUserAgentControls ||
+        !approved()) {
+      return;
+    }
+    final result = await showUserAgentDialog(
+      context,
+      title: global
+          ? context.l10n.networkAgentGlobal
+          : context.l10n.networkAgentSource,
+      initialValue: global
+          ? (current.globalUserAgent ?? '')
+          : (current.sourceUserAgent ?? ''),
+      defaultValue: current.defaultUserAgent,
+    );
+    if (result == null || !mounted || !approved()) return;
+    setState(() => _saving = true);
+    try {
+      final updated = await store.setUserAgent(
+        sourceId: global ? null : widget.source.id,
+        userAgent: result.isEmpty ? null : result,
+      );
+      if (!mounted || !approved()) return;
+      final refreshed = global
+          ? await store.userAgentConfig(sourceId: widget.source.id)
+          : updated;
+      if (!mounted || !approved()) return;
+      setState(() => _userAgent = refreshed);
+      notify(context, context.l10n.networkAgentSaved);
+    } catch (err) {
+      if (mounted) notify(context, sourceMessage(context.l10n, err));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => StreamBuilder<void>(
     stream: widget.registry?.changes,
@@ -309,6 +363,32 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
                           : entry.value,
                       onTap: _saving ? null : () => _edit(existing: entry),
                     ),
+                ],
+              ),
+            ],
+            if (_ready && _userAgent != null) ...[
+              const SizedBox(height: Space.lg),
+              SectionHeader(s.networkAgent),
+              SettingsGroup(
+                children: [
+                  ActionTile(
+                    icon: Icons.devices_other_rounded,
+                    title: s.networkAgentSource,
+                    subtitle: _userAgent!.sourceUserAgent ??
+                        (_userAgent!.globalUserAgent != null
+                            ? '${s.networkAgentInherited}\n${_userAgent!.effectiveUserAgent}'
+                            : '${s.networkAgentDefault}\n${_userAgent!.defaultUserAgent}'),
+                    onTap: _saving
+                        ? null
+                        : () => _editUserAgent(global: false),
+                  ),
+                  ActionTile(
+                    icon: Icons.public_rounded,
+                    title: s.networkAgentGlobal,
+                    subtitle: _userAgent!.globalUserAgent ??
+                        '${s.networkAgentDefault}\n${_userAgent!.defaultUserAgent}',
+                    onTap: _saving ? null : () => _editUserAgent(global: true),
+                  ),
                 ],
               ),
             ],

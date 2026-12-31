@@ -291,6 +291,7 @@ impl Checked<'_> {
                 limits.max_response_bytes,
                 limits.max_redirects,
             )
+            .with_user_agent(context.user_agent.as_deref())
             .fetch_cover(url)
             .map_err(|_| {
                 self.wire

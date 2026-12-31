@@ -180,6 +180,7 @@ impl Request<'_> {
         };
         let result = HttpBroker::new(&checked, &context.policy, &mut context.cookies)
             .with_limits(budget, limits.max_response_bytes, limits.max_redirects)
+            .with_user_agent(context.user_agent.as_deref())
             .fetch_cover(self.image)
             .map_err(|_| UNAVAILABLE);
         if let Some(trace) = trace {

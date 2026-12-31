@@ -1296,13 +1296,13 @@ pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
 
 use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
-    self, WasmBookDetails, WasmBookPage, WasmBookPageReview, WasmBookPageSnapshot, WasmChapterPage,
-    WasmChapterPageContent, WasmCookie, WasmFilterField, WasmFilterValue, WasmIllustratedVisit,
-    WasmInstalledSource, WasmLegacyMatch, WasmLibraryMediaPage, WasmListing, WasmMediaVisitTarget,
-    WasmMediaVisits, WasmRepoEntry, WasmRepoIndex, WasmRequestAccess, WasmRequestApproval,
-    WasmSavedMedia, WasmSavedMediaPage, WasmSavedMediaReview, WasmSettingEntry, WasmSourceCatalog,
-    WasmSourceFilter, WasmSourceInspect, WasmSourceProfile, WasmSourceRecovery,
-    WasmSourceSelection, approved,
+    self, WasmBookDetails, WasmBookPage, WasmBookPageReview, WasmBookPageSnapshot, WasmCachedBook,
+    WasmChapterPage, WasmChapterPageContent, WasmCookie, WasmFilterField, WasmFilterValue,
+    WasmIllustratedVisit, WasmInstalledSource, WasmLegacyMatch, WasmLibraryMediaPage, WasmListing,
+    WasmMediaVisitTarget, WasmMediaVisits, WasmRepoEntry, WasmRepoIndex, WasmRequestAccess,
+    WasmRequestApproval, WasmSavedMedia, WasmSavedMediaPage, WasmSavedMediaReview,
+    WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter, WasmSourceInspect, WasmSourceProfile,
+    WasmSourceRecovery, WasmSourceSelection, WasmUserAgentConfig, approved,
 };
 
 use crate::data::plugins;
@@ -2974,6 +2974,52 @@ pub fn wasm_source_merge_cookies(
 /// challenge screens should use the same value so clearance cookies stay valid.
 pub fn wasm_source_user_agent() -> String {
     omnira_source_host::http::DEFAULT_USER_AGENT.to_string()
+}
+
+/// Read the default, global, per-source, and effective User-Agent configuration.
+pub fn wasm_source_user_agent_config(
+    dir: String,
+    source_id: Option<String>,
+) -> Result<WasmUserAgentConfig, String> {
+    wasm_sources::source_user_agent_config(&dir, source_id.as_deref())
+}
+
+/// Set or clear (`None` or blank) the per-source or global User-Agent override.
+pub fn wasm_source_set_user_agent(
+    dir: String,
+    source_id: Option<String>,
+    user_agent: Option<String>,
+) -> Result<WasmUserAgentConfig, String> {
+    wasm_sources::source_set_user_agent(&dir, source_id.as_deref(), user_agent.as_deref())
+}
+
+/// Load a persisted streamed book snapshot for instant cold-start reopening.
+pub fn wasm_source_cached_book(
+    dir: String,
+    source_id: String,
+    expected_sha256: String,
+    book_url: String,
+) -> Result<Option<WasmCachedBook>, String> {
+    wasm_sources::source_cached_book(&dir, &source_id, &expected_sha256, &book_url)
+}
+
+/// Persist a completed streamed book snapshot across app restarts.
+pub fn wasm_source_store_cached_book(
+    dir: String,
+    source_id: String,
+    expected_sha256: String,
+    book: WasmCachedBook,
+) -> Result<(), String> {
+    wasm_sources::source_store_cached_book(&dir, &source_id, &expected_sha256, book)
+}
+
+/// Invalidate one persisted streamed book snapshot (e.g., on manual refresh).
+pub fn wasm_source_invalidate_cached_book(
+    dir: String,
+    source_id: String,
+    book_url: String,
+) -> Result<(), String> {
+    wasm_sources::source_invalidate_cached_book(&dir, &source_id, &book_url)
 }
 
 /// Approve one bounded, single-use handoff for this installation and account.

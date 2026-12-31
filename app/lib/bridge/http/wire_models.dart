@@ -11547,6 +11547,70 @@ class WasmBookPageSnapshot {
   };
 }
 
+class WasmCachedBook {
+  final String bookUrl;
+  final String title;
+  final String author;
+  final String summary;
+  final String? coverUrl;
+  final List<String>? genres;
+  final int? publicationStatus;
+  final List<WasmCachedChapter> chapters;
+
+  const WasmCachedBook({
+    required this.bookUrl,
+    required this.title,
+    required this.author,
+    required this.summary,
+    this.coverUrl,
+    this.genres,
+    this.publicationStatus,
+    required this.chapters,
+  });
+
+  factory WasmCachedBook.fromJson(Map<String, dynamic> json) => WasmCachedBook(
+    bookUrl: json['bookUrl'] as String,
+    title: json['title'] as String,
+    author: json['author'] as String,
+    summary: json['summary'] as String,
+    coverUrl: json['coverUrl'] as String?,
+    genres: json['genres'] == null
+        ? null
+        : List<String>.from(json['genres'] as List),
+    publicationStatus: (json['publicationStatus'] as num?)?.toInt(),
+    chapters: [
+      for (final e in json['chapters'] as List)
+        WasmCachedChapter.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookUrl': bookUrl,
+    'title': title,
+    'author': author,
+    'summary': summary,
+    'coverUrl': coverUrl,
+    'genres': genres?.toList(),
+    'publicationStatus': publicationStatus,
+    'chapters': [for (final e in chapters) e.toJson()],
+  };
+}
+
+class WasmCachedChapter {
+  final String url;
+  final String title;
+
+  const WasmCachedChapter({required this.url, required this.title});
+
+  factory WasmCachedChapter.fromJson(Map<String, dynamic> json) =>
+      WasmCachedChapter(
+        url: json['url'] as String,
+        title: json['title'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {'url': url, 'title': title};
+}
+
 class WasmChapterItem {
   final String key;
   final String title;
@@ -12536,5 +12600,34 @@ class WasmSourceSelection {
     'expectedSha256': expectedSha256,
     'expectedOrigins': List<String>.from(expectedOrigins),
     'expectedCoverOrigins': List<String>.from(expectedCoverOrigins),
+  };
+}
+
+class WasmUserAgentConfig {
+  final String defaultUserAgent;
+  final String? globalUserAgent;
+  final String? sourceUserAgent;
+  final String effectiveUserAgent;
+
+  const WasmUserAgentConfig({
+    required this.defaultUserAgent,
+    this.globalUserAgent,
+    this.sourceUserAgent,
+    required this.effectiveUserAgent,
+  });
+
+  factory WasmUserAgentConfig.fromJson(Map<String, dynamic> json) =>
+      WasmUserAgentConfig(
+        defaultUserAgent: json['defaultUserAgent'] as String,
+        globalUserAgent: json['globalUserAgent'] as String?,
+        sourceUserAgent: json['sourceUserAgent'] as String?,
+        effectiveUserAgent: json['effectiveUserAgent'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'defaultUserAgent': defaultUserAgent,
+    'globalUserAgent': globalUserAgent,
+    'sourceUserAgent': sourceUserAgent,
+    'effectiveUserAgent': effectiveUserAgent,
   };
 }

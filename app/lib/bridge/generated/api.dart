@@ -3210,6 +3210,63 @@ Future<void> wasmSourceMergeCookies({
 Future<String> wasmSourceUserAgent() =>
     RustLib.instance.api.crateApiWasmSourceUserAgent();
 
+/// Read the default, global, per-source, and effective User-Agent configuration.
+Future<WasmUserAgentConfig> wasmSourceUserAgentConfig({
+  required String dir,
+  String? sourceId,
+}) => RustLib.instance.api.crateApiWasmSourceUserAgentConfig(
+  dir: dir,
+  sourceId: sourceId,
+);
+
+/// Set or clear (`None` or blank) the per-source or global User-Agent override.
+Future<WasmUserAgentConfig> wasmSourceSetUserAgent({
+  required String dir,
+  String? sourceId,
+  String? userAgent,
+}) => RustLib.instance.api.crateApiWasmSourceSetUserAgent(
+  dir: dir,
+  sourceId: sourceId,
+  userAgent: userAgent,
+);
+
+/// Load a persisted streamed book snapshot for instant cold-start reopening.
+Future<WasmCachedBook?> wasmSourceCachedBook({
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+  required String bookUrl,
+}) => RustLib.instance.api.crateApiWasmSourceCachedBook(
+  dir: dir,
+  sourceId: sourceId,
+  expectedSha256: expectedSha256,
+  bookUrl: bookUrl,
+);
+
+/// Persist a completed streamed book snapshot across app restarts.
+Future<void> wasmSourceStoreCachedBook({
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+  required WasmCachedBook book,
+}) => RustLib.instance.api.crateApiWasmSourceStoreCachedBook(
+  dir: dir,
+  sourceId: sourceId,
+  expectedSha256: expectedSha256,
+  book: book,
+);
+
+/// Invalidate one persisted streamed book snapshot (e.g., on manual refresh).
+Future<void> wasmSourceInvalidateCachedBook({
+  required String dir,
+  required String sourceId,
+  required String bookUrl,
+}) => RustLib.instance.api.crateApiWasmSourceInvalidateCachedBook(
+  dir: dir,
+  sourceId: sourceId,
+  bookUrl: bookUrl,
+);
+
 /// Approve one bounded, single-use handoff for this installation and account.
 Future<String> wasmSourceBeginWebview({
   required String dir,

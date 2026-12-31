@@ -263,9 +263,14 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     final previous = identical(_shown?.installation, installation)
         ? _shown
         : null;
-    final cached = visit.supportsProgressive && !visit.hasLoadedDetails
-        ? visit.cachedDetails
-        : null;
+    BookDetails? cached;
+    if (visit.supportsProgressive && !visit.hasLoadedDetails) {
+      cached = visit.cachedDetails;
+      if (cached == null && _private != true) {
+        cached = await visit.loadPersistedDetails();
+        requireCurrent();
+      }
+    }
     if (cached != null) {
       visit.cacheDetails(cached);
     }
@@ -453,6 +458,9 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           link: currentShown.link,
         );
         base.visit.cacheDetails(updatedDetails, persist: done);
+        if (done && _private != true) {
+          unawaited(base.visit.persistDetails(updatedDetails));
+        }
         if (currentShown.libraryIssue == null &&
             (currentShown.link != null || chapters.isNotEmpty)) {
           widget.onMembership?.call(currentShown.link != null);

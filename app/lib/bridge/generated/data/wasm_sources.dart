@@ -173,6 +173,71 @@ class WasmBookPageSnapshot {
           paragraphs == other.paragraphs;
 }
 
+class WasmCachedBook {
+  final String bookUrl;
+  final String title;
+  final String author;
+  final String summary;
+  final String? coverUrl;
+  final List<String>? genres;
+  final int? publicationStatus;
+  final List<WasmCachedChapter> chapters;
+
+  const WasmCachedBook({
+    required this.bookUrl,
+    required this.title,
+    required this.author,
+    required this.summary,
+    this.coverUrl,
+    this.genres,
+    this.publicationStatus,
+    required this.chapters,
+  });
+
+  @override
+  int get hashCode =>
+      bookUrl.hashCode ^
+      title.hashCode ^
+      author.hashCode ^
+      summary.hashCode ^
+      coverUrl.hashCode ^
+      genres.hashCode ^
+      publicationStatus.hashCode ^
+      chapters.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmCachedBook &&
+          runtimeType == other.runtimeType &&
+          bookUrl == other.bookUrl &&
+          title == other.title &&
+          author == other.author &&
+          summary == other.summary &&
+          coverUrl == other.coverUrl &&
+          genres == other.genres &&
+          publicationStatus == other.publicationStatus &&
+          chapters == other.chapters;
+}
+
+class WasmCachedChapter {
+  final String url;
+  final String title;
+
+  const WasmCachedChapter({required this.url, required this.title});
+
+  @override
+  int get hashCode => url.hashCode ^ title.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmCachedChapter &&
+          runtimeType == other.runtimeType &&
+          url == other.url &&
+          title == other.title;
+}
+
 class WasmChapterItem {
   final String key;
   final String title;
@@ -1156,4 +1221,35 @@ class WasmSourceSelection {
           expectedSha256 == other.expectedSha256 &&
           expectedOrigins == other.expectedOrigins &&
           expectedCoverOrigins == other.expectedCoverOrigins;
+}
+
+class WasmUserAgentConfig {
+  final String defaultUserAgent;
+  final String? globalUserAgent;
+  final String? sourceUserAgent;
+  final String effectiveUserAgent;
+
+  const WasmUserAgentConfig({
+    required this.defaultUserAgent,
+    this.globalUserAgent,
+    this.sourceUserAgent,
+    required this.effectiveUserAgent,
+  });
+
+  @override
+  int get hashCode =>
+      defaultUserAgent.hashCode ^
+      globalUserAgent.hashCode ^
+      sourceUserAgent.hashCode ^
+      effectiveUserAgent.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmUserAgentConfig &&
+          runtimeType == other.runtimeType &&
+          defaultUserAgent == other.defaultUserAgent &&
+          globalUserAgent == other.globalUserAgent &&
+          sourceUserAgent == other.sourceUserAgent &&
+          effectiveUserAgent == other.effectiveUserAgent;
 }

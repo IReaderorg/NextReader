@@ -10,6 +10,7 @@ import '../domain/source.dart';
 import '../domain/wasm_backend.dart';
 import 'shared.dart' show sourceSubtitle;
 import 'source_badge.dart';
+import 'user_agent_dialog.dart';
 
 class AdvancedNetworkPage extends StatefulWidget {
   const AdvancedNetworkPage({
@@ -29,6 +30,33 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
   bool _busy = false;
   late Future<void> _loaded = widget.registry.load();
   late Future<String> _agent = widget.backend.hostUserAgent();
+
+  Future<void> _editGlobalAgent() async {
+    final Object backend = widget.backend;
+    if (_busy || backend is! SourceUserAgentControls) return;
+    setState(() => _busy = true);
+    try {
+      final config = await backend.userAgentConfig();
+      if (!mounted) return;
+      final edited = await showUserAgentDialog(
+        context,
+        title: context.l10n.networkAgentGlobal,
+        initialValue: config.globalUserAgent ?? '',
+        defaultValue: config.defaultUserAgent,
+      );
+      if (edited == null || !mounted) return;
+      final updated = await backend.setUserAgent(
+        userAgent: edited.isEmpty ? null : edited,
+      );
+      if (!mounted) return;
+      setState(() => _agent = Future.value(updated.effectiveUserAgent));
+      notify(context, context.l10n.networkAgentSaved);
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.networkFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _clear(InstalledSource entry) async {
     if (_busy) return;
@@ -86,6 +114,11 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
                                 : agent == null
                                 ? null
                                 : Text(agent, textDirection: TextDirection.ltr),
+                            onTap:
+                                widget.backend is SourceUserAgentControls &&
+                                    !_busy
+                                ? _editGlobalAgent
+                                : null,
                             trailing: result.hasError
                                 ? IconButton(
                                     tooltip: s.retry,

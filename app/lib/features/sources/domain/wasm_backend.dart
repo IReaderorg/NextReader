@@ -9,6 +9,19 @@ import 'webview_handoff.dart';
 
 typedef SourceSetting = ({String key, String value});
 
+typedef UserAgentConfig = ({
+  String defaultUserAgent,
+  String? globalUserAgent,
+  String? sourceUserAgent,
+  String effectiveUserAgent,
+});
+
+/// Read and update per-source or global HTTP/WebView User-Agent overrides.
+abstract interface class SourceUserAgentControls {
+  Future<UserAgentConfig> userAgentConfig({String? sourceId});
+  Future<UserAgentConfig> setUserAgent({String? sourceId, String? userAgent});
+}
+
 /// Session controls expose neither raw cookie values nor cached content.
 abstract interface class SourceSessionControls {
   Future<String> hostUserAgent();

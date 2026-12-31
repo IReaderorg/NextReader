@@ -341,6 +341,7 @@ pub struct SourceContext {
     pub settings: BTreeMap<String, String>,
     pub limits: ExecutionLimits,
     pub cancelled: Arc<AtomicBool>,
+    pub user_agent: Option<String>,
 }
 
 impl SourceContext {
@@ -349,11 +350,13 @@ impl SourceContext {
         transport: &'a dyn HttpTransport,
         started_at: Instant,
     ) -> HttpBroker<'a> {
-        HttpBroker::new(transport, &self.policy, &mut self.cookies).with_limits(
-            self.limits.deadline.saturating_sub(started_at.elapsed()),
-            self.limits.max_response_bytes,
-            self.limits.max_redirects,
-        )
+        HttpBroker::new(transport, &self.policy, &mut self.cookies)
+            .with_limits(
+                self.limits.deadline.saturating_sub(started_at.elapsed()),
+                self.limits.max_response_bytes,
+                self.limits.max_redirects,
+            )
+            .with_user_agent(self.user_agent.as_deref())
     }
 
     fn check_alive(&self, started_at: Instant) -> Result<(), String> {
@@ -403,6 +406,7 @@ impl SourceContext {
             settings: BTreeMap::new(),
             limits: ExecutionLimits::default(),
             cancelled: Arc::new(AtomicBool::new(false)),
+            user_agent: None,
         }
     }
 }
@@ -527,6 +531,7 @@ impl CallState<'_> {
                 self.ctx.limits.max_response_bytes,
                 self.ctx.limits.max_redirects,
             )
+            .with_user_agent(self.ctx.user_agent.as_deref())
             .execute(request);
         current()?;
         result.map(Some)
@@ -1944,7 +1949,8 @@ impl WasmSourceHost {
                 ctx.limits.deadline,
                 ctx.limits.max_response_bytes,
                 ctx.limits.max_redirects,
-            );
+            )
+            .with_user_agent(ctx.user_agent.as_deref());
         broker.fetch_cover(url)
     }
 }
