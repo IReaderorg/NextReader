@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart'
-    show ActionTile, MetadataLabel, confirmReaderAction, notify;
+    show ActionTile, MetadataLabel, notify;
 import '../../../design/motion.dart' show LoadingSpinner;
 import '../../community/presentation/stories_gallery_page.dart';
 import '../../translation/translation.dart'
@@ -716,16 +716,6 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         return;
       }
       if (current == null && save.isNotEmpty) {
-        // Downloading a new title also creates a permanent library entry.
-        // The reader alone must never grant that additional action.
-        final s = context.l10n;
-        final add = await confirmReaderAction(
-          context,
-          s.catalogDownload(save.length),
-          view.details!.book.title,
-          action: s.addToLibrary,
-        );
-        if (!add || !mounted || !currentRoute()) return;
         await visit.confirm(view.link);
         if (!mounted || !currentRoute()) return;
       }

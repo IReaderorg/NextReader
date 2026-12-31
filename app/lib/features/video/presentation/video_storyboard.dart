@@ -73,7 +73,7 @@ class _VideoStoryboardSheetState extends State<VideoStoryboardSheet>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_retired && state != AppLifecycleState.resumed) setState(_retire);
+    if (!_retired && state == AppLifecycleState.detached) setState(_retire);
   }
 
   @override

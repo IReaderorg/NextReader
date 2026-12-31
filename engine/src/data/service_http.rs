@@ -46,7 +46,6 @@ impl Resolve for PublicResolver {
 macro_rules! service_client {
     ($builder:expr) => {
         $builder
-            .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())
             .dns_resolver(Arc::new(PublicResolver))

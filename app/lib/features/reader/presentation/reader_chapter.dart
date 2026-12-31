@@ -498,7 +498,7 @@ class _PullToContinueState extends State<PullToContinue>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _cancel();
+    if (state == AppLifecycleState.detached) _cancel();
   }
 
   @override

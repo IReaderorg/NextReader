@@ -104,7 +104,7 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _endReview();
+    if (state == AppLifecycleState.detached) _endReview();
   }
 
   @override

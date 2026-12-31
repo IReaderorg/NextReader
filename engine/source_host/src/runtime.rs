@@ -213,7 +213,11 @@ pub(crate) fn guest_error(message: &str, policy: &NetworkPolicy) -> String {
         request.timeout_ms = request.timeout_ms.map(|n| n.clamp(1000, 90_000));
         return webview_required_error(&request);
     }
-    guest_code(message).into()
+    let code = guest_code(message);
+    if code != message && !message.is_empty() {
+        eprintln!("[omnira.source] guest error -> {code}: {message}");
+    }
+    code.into()
 }
 
 fn retain_catalog_covers(response: &mut SourceResponse, policy: &NetworkPolicy) {

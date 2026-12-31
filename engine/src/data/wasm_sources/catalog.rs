@@ -119,7 +119,7 @@ fn collect_pages(
 }
 
 pub(super) fn execution_error(error: &str, origins: &[String], gui: bool) -> String {
-    match verified_marker(error, origins.iter().map(String::as_str)) {
+    let mapped = match verified_marker(error, origins.iter().map(String::as_str)) {
         Some(marker) if gui => marker,
         Some(_) => VERIFICATION.into(),
         None if error == "page.incomplete" => INVALID.into(),
@@ -127,7 +127,11 @@ pub(super) fn execution_error(error: &str, origins: &[String], gui: bool) -> Str
             omnira_source_host::runtime::guest_code(error).to_owned()
         }
         None => UNAVAILABLE.into(),
+    };
+    if mapped != error && !error.is_empty() {
+        eprintln!("[omnira.catalog] error -> {mapped}: {error}");
     }
+    mapped
 }
 
 pub(in crate::data) fn fetch(
@@ -197,8 +201,18 @@ pub(in crate::data) fn check_linked_origin(
     origins: &[String],
 ) -> Result<(), String> {
     let book = parse_url(book_key).map_err(|_| STALE)?;
-    let base = origins.first().ok_or(STALE)?;
-    if parse_url(base).map_err(|_| STALE)?.origin() != book.origin() {
+    let book_host = book.host_str().unwrap_or_default().to_ascii_lowercase();
+    let book_norm = book_host.strip_prefix("www.").unwrap_or(&book_host);
+    let matched = origins.iter().any(|base| {
+        parse_url(base).ok().is_some_and(|candidate| {
+            let host = candidate.host_str().unwrap_or_default().to_ascii_lowercase();
+            let norm = host.strip_prefix("www.").unwrap_or(&host);
+            candidate.scheme() == book.scheme()
+                && candidate.port_or_known_default() == book.port_or_known_default()
+                && norm == book_norm
+        })
+    });
+    if !matched {
         return Err(STALE.into());
     }
     Ok(())

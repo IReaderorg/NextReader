@@ -252,7 +252,7 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
         route?.isCurrent == true &&
         _selectionOwner == _owner &&
         !_trackingPrivate(context) &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.detached;
 
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
@@ -260,7 +260,7 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
       ..addListener(privacyChanged);
     final lifecycle = AppLifecycleListener(
       onStateChange: (state) {
-        if (state != AppLifecycleState.resumed) interrupt();
+        if (state == AppLifecycleState.detached) interrupt();
       },
     );
     var confirmed = 0;

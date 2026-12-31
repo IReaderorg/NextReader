@@ -548,7 +548,7 @@ class _SamplePanelState extends State<_SamplePanel>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) setState(_reset);
+    if (state == AppLifecycleState.detached) setState(_reset);
   }
 
   @override

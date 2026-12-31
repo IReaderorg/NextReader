@@ -221,13 +221,11 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
       _flush();
-      if (!isReaderForegroundState(state)) _interrupt();
     }
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
+    if (state == AppLifecycleState.detached) {
       _expire();
     }
     _syncDisplay();

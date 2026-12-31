@@ -39,7 +39,6 @@ import 'catalog_cover.dart';
 import 'saved_media.dart' show SavedMediaShelf;
 import 'shared.dart';
 import 'source_discovery.dart';
-import 'source_list_filters.dart' show sourceTypesLabel;
 import 'source_recovery.dart';
 import 'source_settings_page.dart';
 import 'source_site.dart';

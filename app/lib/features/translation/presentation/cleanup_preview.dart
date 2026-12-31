@@ -433,7 +433,7 @@ class _PreviewComparisonState extends State<_PreviewComparison>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && mounted && _reviewing) {
+    if (state == AppLifecycleState.detached && mounted && _reviewing) {
       setState(() => _reviewing = false);
     }
   }

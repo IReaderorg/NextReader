@@ -427,7 +427,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.detached) {
       _forgetFind();
       _lastRate = null;
       _cancelledStart = true;
@@ -435,7 +435,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _cacheRevision.value++;
       _olderFor = null;
       _controls.revokeLocal();
-    } else if (mounted && !_leaving) {
+    } else if (state == AppLifecycleState.resumed && mounted && !_leaving) {
       // Reconcile the most recent background event once, without replaying
       // every word callback received while the route was covered.
       _followConfirmedChapter();

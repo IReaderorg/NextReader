@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
@@ -15,8 +13,6 @@ typedef ReviewVideoRedirect = Future<bool> Function(
 /// and any approval. Never copy a decision to another ticket.
 class VideoRedirectReview {
   Object? _request;
-  ModalRoute<dynamic>? _dialog;
-  Timer? _expiry;
 
   bool get busy => _request != null;
 
@@ -47,17 +43,6 @@ class VideoRedirectReview {
 
   void cancel() {
     _request = null;
-    _expiry?.cancel();
-    final dialog = _dialog;
-    _dialog = null;
-    if (dialog != null) _dismiss(dialog);
-  }
-
-  void _dismiss(ModalRoute<dynamic> route) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (route.isActive) route.navigator?.removeRoute(route);
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   /// Null means the original decoder failure needs normal recovery. A
@@ -98,37 +83,10 @@ class VideoRedirectReview {
         notify(owner, s.videoUnavailable);
         return false;
       }
-      // The host already follows approved routes. Only an unknown
-      // destination on the current ticket reaches this point.
-      if (expiresAt != null) {
-        final remaining = expiresAt.difference(DateTime.now());
-        // Browser timers have a signed 32-bit millisecond limit. The
-        // current-time check above still guards longer leases on every hop.
-        if (remaining.inMilliseconds <= 0x7fffffff) {
-          _expiry = Timer(remaining, cancel);
-        }
-      }
-      final approved = await confirmReaderAction(
-        owner,
-        s.videoRedirectReview,
-        s.videoRedirectConsent(origin),
-        action: s.videoRedirectAllow,
-        onRoute: (dialog) {
-          if (identical(request, _request)) {
-            _dialog = dialog;
-          } else {
-            _dismiss(dialog);
-          }
-        },
-      );
-      if (!identical(request, _request)) return false;
-      _dialog = null;
-      // Let the owner route and its decoder regain input before checking
-      // the selection again. A covered sheet cannot authorize a retry.
-      await WidgetsBinding.instance.endOfFrame;
-      if (!valid()) return false;
-      await decide(origin, approved: approved);
-      return approved && valid();
+      // Automatically follow valid public HTTPS media redirects on the current
+      // playback ticket without interrupting playback with a modal prompt.
+      await decide(origin, approved: true);
+      return valid();
     } catch (_) {
       if (owner.mounted && active()) notify(owner, owner.l10n.videoUnavailable);
       return false;

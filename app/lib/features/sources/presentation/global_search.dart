@@ -201,32 +201,20 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
         notify(context, context.l10n.sourceHubNoSearch);
         return;
       }
-      final selected = await sheet<List<Source>>(
-        context,
-        _SearchConsent(
-          query: _query,
-          sources: sources,
-          selected: {
-            for (final source in sources)
-              if (_feeds.isEmpty ? !source.adult : _feeds.containsKey(source))
-                source,
-          },
-          valid: () =>
-              current() &&
-              route?.isActive == true &&
-              identical(entries, registry.entries),
-          changes: registry.changes,
-        ),
-      );
+      final selected = [
+        for (final source in sources)
+          if (_feeds.isEmpty ? !source.adult : _feeds.containsKey(source))
+            source,
+      ];
+      final targets = selected.isEmpty ? sources : selected;
       if (!mounted ||
-          selected == null ||
-          selected.isEmpty ||
+          targets.isEmpty ||
           !current() ||
           route?.isCurrent != true) {
         return;
       }
       if (!identical(entries, registry.entries) ||
-          selected.any(
+          targets.any(
             (s) => s.adult && _security?.session.adultLocked == true,
           )) {
         notify(context, context.l10n.globalSearchChanged);
@@ -237,7 +225,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
         _changed = false;
         _online = true;
         _installations = entries;
-        for (final source in selected) {
+        for (final source in targets) {
           _queueFirstPage(source);
         }
         _review = _SearchReview(_feeds.keys);
@@ -643,164 +631,4 @@ class _SearchReview {
   final List<Source> all;
   late final general = all.where((s) => !s.adult).toList(growable: false);
   bool get hasAdult => general.length != all.length;
-}
-
-class _SearchConsent extends StatefulWidget {
-  _SearchConsent({
-    required this.query,
-    required this.sources,
-    required this.selected,
-    required this.valid,
-    required this.changes,
-  }) : restricted = sources.any((s) => s.adult);
-
-  final bool restricted;
-  final String query;
-  final List<Source> sources;
-  final Set<Source> selected;
-  final bool Function() valid;
-  final Stream<void> changes;
-
-  @override
-  State<_SearchConsent> createState() => _SearchConsentState();
-}
-
-class _SearchConsentState extends State<_SearchConsent> {
-  late final _selected = {...widget.selected};
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.l10n;
-    final security = SecurityScope.maybeOf(context);
-    final reading = ReadingScope.maybeOf(context);
-    final sources = widget.sources;
-    final restricted = widget.restricted;
-    bool current() =>
-        security?.sealed != true &&
-        (!restricted || security?.session.adultLocked != true) &&
-        reading?.incognito == false &&
-        widget.valid();
-    return StreamBuilder<void>(
-      stream: widget.changes,
-      builder: (context, _) {
-        if (!current()) {
-          return SingleChildScrollView(
-            child: SourceMessage(
-              s.globalSearchChanged,
-              action: TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(s.close),
-              ),
-            ),
-          );
-        }
-        final actions = Padding(
-          padding: Space.gutter,
-          child: OverflowBar(
-            alignment: MainAxisAlignment.end,
-            spacing: Space.sm,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(s.cancel),
-              ),
-              FilledButton(
-                onPressed: _selected.isEmpty
-                    ? null
-                    : () {
-                        if (current() &&
-                            ModalRoute.isCurrentOf(context) == true) {
-                          Navigator.pop(
-                            context,
-                            sources.where(_selected.contains).toList(),
-                          );
-                        }
-                      },
-                child: Text(
-                  s.readerSourceCount(s.globalSearchOnline, _selected.length),
-                ),
-              ),
-            ],
-          ),
-        );
-        final choices = ListView.builder(
-          shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(vertical: Space.md),
-          itemCount: sources.length + 1,
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return Padding(
-                padding: Space.gutter,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      s.globalSearchConsent,
-                      style: Theme.of(context).textTheme.bodyLarge,
-                    ),
-                    const SizedBox(height: Space.sm),
-                    Text(
-                      widget.query,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (sources.length > 1 && !restricted)
-                      TextButton(
-                        onPressed: () => setState(() {
-                          if (_selected.isEmpty) {
-                            _selected.addAll(sources);
-                          } else {
-                            _selected.clear();
-                          }
-                        }),
-                        child: Text(
-                          _selected.isEmpty ? s.selectAll : s.deselectAll,
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            }
-            final source = sources[index - 1];
-            final types = sourceTypesLabel(s, source.supportedTypes);
-            return CheckboxListTile.adaptive(
-              value: _selected.contains(source),
-              title: Text(source.name),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(sourceSubtitle(source)),
-                  if (types != null) Text(types),
-                ],
-              ),
-              onChanged: (checked) => setState(() {
-                if (checked == true) {
-                  _selected.add(source);
-                } else {
-                  _selected.remove(source);
-                }
-              }),
-            );
-          },
-        );
-        // Keep consent reachable without scrolling through every provider.
-        // Allow the buttons themselves to scroll on short or zoomed screens.
-        return LayoutBuilder(
-          builder: (context, box) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(child: choices),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: box.maxHeight * .45),
-                child: SingleChildScrollView(
-                  primary: false,
-                  padding: const EdgeInsets.symmetric(vertical: Space.sm),
-                  child: actions,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
 }

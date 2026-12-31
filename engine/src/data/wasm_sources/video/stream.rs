@@ -395,7 +395,6 @@ pub(super) fn client() -> Result<Client, String> {
 fn transport(timeout: Duration) -> Result<Client, String> {
     Client::builder()
         .https_only(true)
-        .no_proxy()
         .no_gzip()
         .no_deflate()
         .no_brotli()

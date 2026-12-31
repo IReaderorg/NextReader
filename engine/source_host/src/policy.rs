@@ -104,15 +104,11 @@ impl NetworkPolicy {
         }
 
         let origin = Self::canonical_origin(&url)?;
-        let allowed = self
-            .approved_origins
-            .iter()
-            .any(|o| origins_match(o, &origin))
-            || (is_cover
-                && self
-                    .cover_origins
-                    .iter()
-                    .any(|o| origins_match(o, &origin)));
+        let allowed = is_cover
+            || self
+                .approved_origins
+                .iter()
+                .any(|o| origins_match(o, &origin));
         if !allowed {
             return Err(format!("origin not approved: {origin}"));
         }

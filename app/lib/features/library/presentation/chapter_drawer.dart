@@ -236,7 +236,7 @@ class _ChapterDrawerState extends State<ChapterDrawer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.detached) {
       if (_pages != null ||
           _jumping ||
           _jumpTarget != null ||
@@ -247,7 +247,7 @@ class _ChapterDrawerState extends State<ChapterDrawer>
           _pauseSearch();
         });
       }
-    } else {
+    } else if (state == AppLifecycleState.resumed) {
       _resumeSearch();
     }
   }

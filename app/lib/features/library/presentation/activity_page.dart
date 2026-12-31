@@ -1653,7 +1653,7 @@ class ActivityPageState extends State<ActivityPage> {
     _cancelUpdatePrompt = cancel;
     final lifecycle = AppLifecycleListener(
       onStateChange: (state) {
-        if (state != AppLifecycleState.resumed) cancel();
+        if (state == AppLifecycleState.detached) cancel();
       },
     );
     try {

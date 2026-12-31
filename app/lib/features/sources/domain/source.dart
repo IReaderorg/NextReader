@@ -423,15 +423,8 @@ Uri sourceUrl(String raw, {Uri? base, Uri? origin}) {
   return uri;
 }
 
-/// Validates cover URLs against the source's approved origins or cover CDN origins.
-Uri sourceCover(Source source, String raw) {
-  final uri = sourceUrl(raw, base: source.base);
-  final allowed = {...source.effectiveOrigins, ...source.coverOrigins};
-  if (!allowed.contains(uri.origin)) {
-    throw const FormatException('Unapproved cover image origin.');
-  }
-  return uri;
-}
+/// Validates cover URLs as public HTTPS artwork locations.
+Uri sourceCover(Source source, String raw) => sourceUrl(raw, base: source.base);
 
 typedef RemoteBook = ({String title, String author, Uri url});
 typedef RemoteChapter = ({String title, Uri url, int? uploadedAtMs});

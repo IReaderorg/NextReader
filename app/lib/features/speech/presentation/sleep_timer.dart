@@ -83,7 +83,7 @@ class _SleepTimerTileState extends State<SleepTimerTile>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) ++_session;
+    if (state == AppLifecycleState.detached) ++_session;
     _sync();
     if (state == AppLifecycleState.resumed && _visible && mounted) {
       setState(() {});

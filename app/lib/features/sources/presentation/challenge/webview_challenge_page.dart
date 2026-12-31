@@ -259,13 +259,9 @@ class _WebViewChallengePageState extends State<WebViewChallengePage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _wakeAndroid();
-    } else if (!_androidSession) {
-      _revision++;
     }
     if ((_isolated || widget.manualCapture || widget.openWebView == null) &&
-        (state == AppLifecycleState.detached ||
-            state == AppLifecycleState.paused ||
-            _androidSession && state == AppLifecycleState.hidden)) {
+        state == AppLifecycleState.detached) {
       _retire();
     }
   }

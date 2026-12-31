@@ -15,7 +15,7 @@ mod tests;
 
 static CACHE: LazyLock<cache::Cache> = LazyLock::new(cache::Cache::default);
 const UNAVAILABLE: &str = "cover.unavailable";
-const PREVIEW_TIMEOUT: Duration = Duration::from_secs(8);
+const PREVIEW_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Only transient catalog thumbnails. Saved covers belong to the library.
 pub fn cover_cache_size(db: &str, clear: bool) -> Result<u32, String> {

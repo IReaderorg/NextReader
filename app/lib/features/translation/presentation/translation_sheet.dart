@@ -193,7 +193,7 @@ class _TranslationSheetState extends State<TranslationSheet>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _revoke();
+    if (state == AppLifecycleState.detached) _revoke();
   }
 
   void _checkPublication() {

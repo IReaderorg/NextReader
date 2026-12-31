@@ -66,7 +66,7 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _expire();
+    if (state == AppLifecycleState.detached) _expire();
   }
 
   bool get _allowed =>
@@ -76,7 +76,7 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
       identical(widget.options, page.settings.similarTitles) &&
       _owner?.sealed != true &&
       _owner?.coverSession == _session &&
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      WidgetsBinding.instance.lifecycleState != AppLifecycleState.detached;
 
   bool _eligible(InstalledSource entry) =>
       entry.enabled &&

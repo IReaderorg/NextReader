@@ -365,7 +365,7 @@ class PagedChapterState extends State<PagedChapter> {
         !controller.position.isScrollingNotifier.value &&
         host?.isCurrent == true &&
         host == ModalRoute.of(context) &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.detached &&
         canTurn?.call() != false &&
         widget.canTurn?.call() != false;
     if (!ready()) return;
@@ -373,7 +373,7 @@ class PagedChapterState extends State<PagedChapter> {
     _jumpCurrent = owns;
     final lifecycle = AppLifecycleListener(
       onStateChange: (state) {
-        if (state != AppLifecycleState.resumed && _jumpCurrent == owns) {
+        if (state == AppLifecycleState.detached && _jumpCurrent == owns) {
           _cancelPageJump();
         }
       },

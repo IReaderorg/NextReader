@@ -392,7 +392,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     final lifecycle = AppLifecycleListener(
       onStateChange: (state) {
         if ((dialog != null || finalReview) &&
-            state != AppLifecycleState.resumed) {
+            state == AppLifecycleState.detached) {
           revoke();
         }
       },

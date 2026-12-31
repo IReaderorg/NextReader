@@ -97,12 +97,30 @@ class SourceLibrary {
   bool _disposed = false;
   static const _missingSource = SourceFailure(SourceIssue.noLink);
 
+  bool _originMatches(Source source, Uri url) {
+    final host = url.host.toLowerCase();
+    final norm = host.startsWith('www.') ? host.substring(4) : host;
+    for (final origin in source.effectiveOrigins) {
+      final parsed = Uri.tryParse(origin);
+      if (parsed == null) continue;
+      final candidate = parsed.host.toLowerCase();
+      final candidateNorm =
+          candidate.startsWith('www.') ? candidate.substring(4) : candidate;
+      if (parsed.scheme == url.scheme &&
+          parsed.port == url.port &&
+          candidateNorm == norm) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   InstalledSource _authorized(String id, Uri url) {
     final entry = registry.find(id);
     if (_disposed || entry == null || !entry.enabled) {
       throw const SourceFailure(SourceIssue.disabled);
     }
-    if (url.origin != entry.source.base.origin) {
+    if (!_originMatches(entry.source, url)) {
       throw const SourceFailure(SourceIssue.origin);
     }
     return entry;
@@ -309,7 +327,7 @@ class SourceLibrary {
       _recheck(entry, url);
       final bytes = await cache
           .fetch(source, image)
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(seconds: 30));
       if (bytes == null || cancelled?.call() == true) return book;
       _recheck(entry, url);
       return await library.saveCover(book.id, record.revision, image, bytes);

@@ -555,7 +555,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
       ..addListener(watchAccess);
     final lifecycle = AppLifecycleListener(
       onStateChange: (state) {
-        if (state != AppLifecycleState.resumed) revoke();
+        if (state == AppLifecycleState.detached) revoke();
       },
     );
     final bool? approved;

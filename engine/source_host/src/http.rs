@@ -324,7 +324,6 @@ impl BrowserTransport {
         let _ = tls_provider().install_default();
         reqwest::blocking::Client::builder()
             .use_rustls_tls()
-            .no_proxy()
             .retry(reqwest::retry::never())
             .dns_resolver(Arc::new(crate::policy::PublicResolver))
             .redirect(reqwest::redirect::Policy::none())

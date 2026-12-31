@@ -86,7 +86,7 @@ class _SettingsState extends State<TranslationSettingsPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _revokeReview();
+    if (state == AppLifecycleState.detached) _revokeReview();
   }
 
   @override

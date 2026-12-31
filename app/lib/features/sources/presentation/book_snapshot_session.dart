@@ -111,7 +111,7 @@ abstract base class BookSnapshotSession extends ValueNotifier<BookWebStatus>
       actions: Set.unmodifiable(page.actions),
     );
     value = _status(page.origin);
-    _timeout = Timer(const Duration(seconds: 15), retire);
+    _timeout = Timer(const Duration(seconds: 120), retire);
   }
 
   @override
@@ -196,7 +196,7 @@ abstract base class BookSnapshotSession extends ValueNotifier<BookWebStatus>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) retire();
+    if (state == AppLifecycleState.detached) retire();
   }
 
   void _release(String id) {
