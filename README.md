@@ -9,9 +9,11 @@ Omnira is an open-source reader and video player for **Android and Windows**. Re
 <a href="#install">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/omnira-still.webp">
-    <img src="docs/media/omnira.svg" width="100%" alt="Install Omnira. Preview of The Night Ferry opening offline in Night Focus.">
+    <img src="docs/media/omnira.svg" width="100%" alt="Install Omnira. Illustrated books fill the library, then The Night Ferry opens offline in Night Focus.">
   </picture>
 </a>
+
+[Watch the trailer with sound](docs/media/omnira-trailer.mp4) (18 seconds)
 
 [Install](#install) · [Import a book](#open-your-first-book) · [Move from IReader or LNReader](#move-from-ireader-or-lnreader) · [Add sources](#install-sources) · [Contribute](#contributing)
 
