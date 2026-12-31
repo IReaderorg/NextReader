@@ -57,6 +57,17 @@ impl Schedule {
         deadline: Instant,
         cancelled: &AtomicBool,
     ) -> Result<Permit<'a>, String> {
+        self.acquire_paced(origin, foreground, Duration::ZERO, deadline, cancelled)
+    }
+
+    pub(super) fn acquire_paced<'a>(
+        &'a self,
+        origin: &'a str,
+        foreground: bool,
+        min_interval: Duration,
+        deadline: Instant,
+        cancelled: &AtomicBool,
+    ) -> Result<Permit<'a>, String> {
         loop {
             remaining(deadline, cancelled)?;
             let wait = {
@@ -88,6 +99,21 @@ impl Schedule {
                             wait
                         }
                     }
+                } else if !min_interval.is_zero() {
+                    // Slow mode serializes requests to this origin and enforces
+                    // the user-selected delay between consecutive requests.
+                    if entry.in_flight > 0 {
+                        Duration::from_millis(15)
+                    } else if entry.next > now {
+                        entry.next.saturating_duration_since(now)
+                    } else {
+                        entry.in_flight += 1;
+                        entry.next = now + min_interval;
+                        return Ok(Permit {
+                            schedule: self,
+                            origin,
+                        });
+                    }
                 } else {
                     // Allow fast parallel pagination without artificial sleep while
                     // honoring explicit server Retry-After cooldowns.
@@ -105,6 +131,32 @@ impl Schedule {
             };
             pause(wait, deadline, cancelled)?;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acquire_paced_enforces_minimum_delay_between_requests() {
+        let schedule = Schedule::default();
+        let cancelled = AtomicBool::new(false);
+        let interval = Duration::from_millis(60);
+        let deadline = Instant::now() + Duration::from_secs(2);
+
+        let started = Instant::now();
+        {
+            let _first = schedule
+                .acquire_paced("https://slow.example.test", true, interval, deadline, &cancelled)
+                .expect("first permit");
+        }
+        {
+            let _second = schedule
+                .acquire_paced("https://slow.example.test", true, interval, deadline, &cancelled)
+                .expect("second permit");
+        }
+        assert!(started.elapsed() >= Duration::from_millis(45));
     }
 }
 

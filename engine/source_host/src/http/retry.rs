@@ -17,6 +17,7 @@ pub(crate) struct ReadRetry<'a> {
     pub requests: &'a mut u32,
     pub max_requests: u32,
     pub budget: &'a mut u8,
+    pub min_interval: Duration,
 }
 
 impl ReadRetry<'_> {
@@ -32,9 +33,13 @@ impl ReadRetry<'_> {
         #[cfg(not(test))]
         let mut rate_limit_attempts = 0u8;
         loop {
-            let permit = self
-                .schedule
-                .acquire(&origin, true, self.deadline, self.cancelled)?;
+            let permit = self.schedule.acquire_paced(
+                &origin,
+                true,
+                self.min_interval,
+                self.deadline,
+                self.cancelled,
+            )?;
             if attempts != 0 {
                 if !broker.transport.offline_replay() {
                     broker

@@ -21,6 +21,9 @@ import 'user_agent_dialog.dart';
 
 part 'source_preference_controls.dart';
 
+const _requestDelaySettingKey = '__omnira_request_delay_ms';
+const _requestDelayPresets = <int>[0, 500, 1500, 3000];
+
 /// A declared schema replaces the legacy editor completely. Errors keep
 /// both paths closed until a successful read of the current installation.
 class SourceSettingsPage extends StatefulWidget {
@@ -51,6 +54,7 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
   List<SourceSetting> _entries = const [];
   SourcePreferences? _preferences;
   UserAgentConfig? _userAgent;
+  int _requestDelayMs = 0;
 
   bool get _installed =>
       widget.registry == null ||
@@ -94,10 +98,25 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
           ? await store.sourcePreferences(source)
           : null;
       if (!mounted || revision != _revision || !_installed) return;
-      final legacy = preferences == null
-          ? await backend.getSettings(source.id)
-          : const <SourceSetting>[];
+      List<SourceSetting> rawSettings = const [];
+      try {
+        rawSettings = await backend.getSettings(source.id);
+      } catch (_) {
+        if (preferences == null) rethrow;
+      }
       if (!mounted || revision != _revision || !_installed) return;
+      var requestDelayMs = 0;
+      final legacy = <SourceSetting>[];
+      for (final entry in rawSettings) {
+        if (entry.key == _requestDelaySettingKey) {
+          requestDelayMs = (int.tryParse(entry.value.trim()) ?? 0).clamp(
+            0,
+            10000,
+          );
+        } else if (preferences == null) {
+          legacy.add(entry);
+        }
+      }
       UserAgentConfig? userAgent;
       if (store is SourceUserAgentControls) {
         try {
@@ -110,6 +129,7 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
       _preferences = preferences;
       _entries = legacy;
       _userAgent = userAgent;
+      _requestDelayMs = requestDelayMs;
       _loaded = true;
     } catch (error) {
       if (mounted && revision == _revision) _failure = error;
@@ -233,6 +253,81 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
           error.issue == SourcePreferenceIssue.stale) {
         await _reload();
       }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  String _requestPaceLabel(AppStrings s, int ms) => switch (ms) {
+    <= 0 => s.networkRequestPaceOff,
+    <= 500 => s.networkRequestPaceGentle,
+    <= 1500 => s.networkRequestPaceSlow,
+    _ => s.networkRequestPaceVerySlow,
+  };
+
+  Future<void> _editRequestPace() async {
+    final approved = _approval();
+    if (_saving || !approved()) return;
+    final s = context.l10n;
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(s.networkRequestPace),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              s.networkRequestPaceHint,
+              style: Theme.of(dialogContext).textTheme.bodySmall,
+            ),
+            const SizedBox(height: Space.sm),
+            RadioGroup<int>(
+              groupValue: _requestDelayPresets.contains(_requestDelayMs)
+                  ? _requestDelayMs
+                  : _requestDelayPresets.last,
+              onChanged: (value) {
+                if (value != null) Navigator.pop(dialogContext, value);
+              },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final preset in _requestDelayPresets)
+                    RadioListTile<int>(
+                      value: preset,
+                      title: Text(_requestPaceLabel(s, preset)),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(s.cancel),
+          ),
+        ],
+      ),
+    );
+    if (selected == null ||
+        selected == _requestDelayMs ||
+        !mounted ||
+        !approved()) {
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await _backend.setSetting(
+        widget.source.id,
+        _requestDelaySettingKey,
+        selected.toString(),
+      );
+      if (!mounted || !approved()) return;
+      setState(() => _requestDelayMs = selected);
+      notify(context, context.l10n.networkRequestPaceSaved);
+    } catch (err) {
+      if (mounted) notify(context, sourceMessage(context.l10n, err));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -366,29 +461,39 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
                 ],
               ),
             ],
-            if (_ready && _userAgent != null) ...[
+            if (_ready) ...[
               const SizedBox(height: Space.lg),
               SectionHeader(s.networkAgent),
               SettingsGroup(
                 children: [
                   ActionTile(
-                    icon: Icons.devices_other_rounded,
-                    title: s.networkAgentSource,
-                    subtitle: _userAgent!.sourceUserAgent ??
-                        (_userAgent!.globalUserAgent != null
-                            ? '${s.networkAgentInherited}\n${_userAgent!.effectiveUserAgent}'
-                            : '${s.networkAgentDefault}\n${_userAgent!.defaultUserAgent}'),
-                    onTap: _saving
-                        ? null
-                        : () => _editUserAgent(global: false),
+                    icon: Icons.speed_rounded,
+                    title: s.networkRequestPace,
+                    subtitle: _requestPaceLabel(s, _requestDelayMs),
+                    onTap: _saving ? null : _editRequestPace,
                   ),
-                  ActionTile(
-                    icon: Icons.public_rounded,
-                    title: s.networkAgentGlobal,
-                    subtitle: _userAgent!.globalUserAgent ??
-                        '${s.networkAgentDefault}\n${_userAgent!.defaultUserAgent}',
-                    onTap: _saving ? null : () => _editUserAgent(global: true),
-                  ),
+                  if (_userAgent != null) ...[
+                    ActionTile(
+                      icon: Icons.devices_other_rounded,
+                      title: s.networkAgentSource,
+                      subtitle: _userAgent!.sourceUserAgent ??
+                          (_userAgent!.globalUserAgent != null
+                              ? '${s.networkAgentInherited}\n${_userAgent!.effectiveUserAgent}'
+                              : '${s.networkAgentDefault}\n${_userAgent!.defaultUserAgent}'),
+                      onTap: _saving
+                          ? null
+                          : () => _editUserAgent(global: false),
+                    ),
+                    ActionTile(
+                      icon: Icons.public_rounded,
+                      title: s.networkAgentGlobal,
+                      subtitle: _userAgent!.globalUserAgent ??
+                          '${s.networkAgentDefault}\n${_userAgent!.defaultUserAgent}',
+                      onTap: _saving
+                          ? null
+                          : () => _editUserAgent(global: true),
+                    ),
+                  ],
                 ],
               ),
             ],

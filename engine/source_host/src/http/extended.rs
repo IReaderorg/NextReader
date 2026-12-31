@@ -323,9 +323,14 @@ impl Execution<'_> {
                 return Err(LIMIT.into());
             }
             let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| PERMISSION)?;
-            let permit = self
-                .schedule
-                .acquire(&origin, foreground, deadline, self.cancelled)?;
+            let min_interval = Duration::from_millis(u64::from(self.limits.min_request_interval_ms));
+            let permit = self.schedule.acquire_paced(
+                &origin,
+                foreground,
+                min_interval,
+                deadline,
+                self.cancelled,
+            )?;
             *self.requests += 1;
             // destination() already checked the selected origin and URL.
             // Synthetic replay has no socket and must never perform DNS.

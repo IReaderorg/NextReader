@@ -117,6 +117,7 @@ fn permanent_failures_challenges_writes_and_exhausted_budgets_are_not_retried() 
             requests: &mut requests,
             max_requests,
             budget: &mut budget,
+            min_interval: Duration::ZERO,
         };
         let response = HttpBroker::new(
             &fixture,

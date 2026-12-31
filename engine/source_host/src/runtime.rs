@@ -234,6 +234,19 @@ fn retain_catalog_covers(response: &mut SourceResponse, policy: &NetworkPolicy) 
     }
 }
 
+pub const REQUEST_DELAY_SETTING_KEY: &str = "__omnira_request_delay_ms";
+pub const MAX_REQUEST_DELAY_MS: u32 = 10_000;
+
+/// Parse the optional per-source request delay setting (`__omnira_request_delay_ms`)
+/// clamped to `0..=10_000` ms.
+pub fn parse_request_delay_ms(settings: &BTreeMap<String, String>) -> u32 {
+    settings
+        .get(REQUEST_DELAY_SETTING_KEY)
+        .and_then(|raw| raw.trim().parse::<u32>().ok())
+        .map(|ms| ms.min(MAX_REQUEST_DELAY_MS))
+        .unwrap_or(0)
+}
+
 #[derive(Debug, Clone)]
 pub struct ExecutionLimits {
     pub max_memory_bytes: usize,
@@ -242,6 +255,7 @@ pub struct ExecutionLimits {
     pub deadline: Duration,
     pub max_response_bytes: usize,
     pub max_redirects: usize,
+    pub min_request_interval_ms: u32,
 }
 
 impl Default for ExecutionLimits {
@@ -253,6 +267,7 @@ impl Default for ExecutionLimits {
             deadline: Duration::from_secs(600),
             max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES,
             max_redirects: DEFAULT_MAX_REDIRECTS,
+            min_request_interval_ms: 0,
         }
     }
 }
@@ -345,6 +360,14 @@ pub struct SourceContext {
 }
 
 impl SourceContext {
+    pub fn request_delay(&self) -> Duration {
+        let ms = self
+            .limits
+            .min_request_interval_ms
+            .max(parse_request_delay_ms(&self.settings));
+        Duration::from_millis(u64::from(ms))
+    }
+
     fn broker<'a>(
         &'a mut self,
         transport: &'a dyn HttpTransport,
@@ -2262,6 +2285,7 @@ fn register_host_imports(
                         }
                         state.requests_made += 1;
                         let cancelled = Arc::clone(&state.ctx.cancelled);
+                        let min_interval = state.ctx.request_delay();
                         let retry = state.host.foreground_read.then_some(http::ReadRetry {
                             schedule: &state.host.schedule,
                             cancelled: &cancelled,
@@ -2269,6 +2293,7 @@ fn register_host_imports(
                             requests: &mut state.requests_made,
                             max_requests: state.ctx.limits.max_requests,
                             budget: &mut state.read_retries,
+                            min_interval,
                         });
                         // Only reviewed, anonymous projected index requests
                         // can reuse a read. They still consume the page budget.

@@ -95,6 +95,48 @@
     "fa": "عامل کاربر به‌روزرسانی شد",
     "ar": "تم تحديث وكيل المستخدم"
   },
+  "networkAdvanced.requestPace": {
+    "en": "Request pace (Slow mode)",
+    "es": "Ritmo de solicitudes (Modo lento)",
+    "fa": "سرعت درخواست‌ها (حالت آهسته)",
+    "ar": "وتيرة الطلبات (الوضع البطيء)"
+  },
+  "networkAdvanced.requestPaceHint": {
+    "en": "Add a pause between requests to this source to prevent rate limits on strict sites.",
+    "es": "Añade una pausa entre solicitudes a esta fuente para evitar límites en sitios estrictos.",
+    "fa": "بین درخواست‌ها به این منبع مکث اضافه کنید تا سایت‌های سخت‌گیر محدودیت اعمال نکنند.",
+    "ar": "أضف مهلة بين الطلبات لهذا المصدر لتجنب حدود الطلبات في المواقع الصارمة."
+  },
+  "networkAdvanced.requestPaceOff": {
+    "en": "Normal (no delay)",
+    "es": "Normal (sin retraso)",
+    "fa": "عادی (بدون تاخیر)",
+    "ar": "عادي (بدون تأخير)"
+  },
+  "networkAdvanced.requestPaceGentle": {
+    "en": "Gentle (0.5 s delay)",
+    "es": "Suave (0,5 s de retraso)",
+    "fa": "ملایم (۰٫۵ ثانیه تاخیر)",
+    "ar": "لطيف (تأخير 0.5 ثانية)"
+  },
+  "networkAdvanced.requestPaceSlow": {
+    "en": "Slow (1.5 s delay)",
+    "es": "Lento (1,5 s de retraso)",
+    "fa": "آهسته (۱٫۵ ثانیه تاخیر)",
+    "ar": "بطيء (تأخير 1.5 ثانية)"
+  },
+  "networkAdvanced.requestPaceVerySlow": {
+    "en": "Very slow (3 s delay)",
+    "es": "Muy lento (3 s de retraso)",
+    "fa": "خیلی آهسته (۳ ثانیه تاخیر)",
+    "ar": "بطيء جدًا (تأخير 3 ثوانٍ)"
+  },
+  "networkAdvanced.requestPaceSaved": {
+    "en": "Request pace updated",
+    "es": "Ritmo de solicitudes actualizado",
+    "fa": "سرعت درخواست‌ها به‌روزرسانی شد",
+    "ar": "تم تحديث وتيرة الطلبات"
+  },
   "networkAdvanced.bookCache": {
     "en": "Cached books",
     "es": "Libros en caché",

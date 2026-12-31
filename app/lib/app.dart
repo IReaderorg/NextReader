@@ -12,6 +12,8 @@ import 'features/library/domain/opds.dart';
 import 'features/library/presentation/opds_catalog.dart';
 import 'features/library/presentation/book_import_dialog.dart';
 import 'features/library/presentation/default_category.dart';
+import 'features/community/community_services.dart'
+    show triggerSilentReadingStatsSync;
 import 'features/community/presentation/community_hub_page.dart';
 import 'features/downloads/domain/downloads.dart'
     show DownloadAction, DownloadException, DownloadQueue, DownloadState;
@@ -323,7 +325,17 @@ class _OmniraState extends State<Omnira> {
   ReadingActivity? _activity() {
     final repo = widget.statistics ?? widget.library;
     return repo is StatisticsRepository
-        ? ReadingActivity(repo, settings)
+        ? ReadingActivity(
+            repo,
+            settings,
+            onSessionEnded: () {
+              if (widget.security?.sealed != true &&
+                  !settings.incognito &&
+                  settings.trackReading) {
+                triggerSilentReadingStatsSync();
+              }
+            },
+          )
         : null;
   }
 

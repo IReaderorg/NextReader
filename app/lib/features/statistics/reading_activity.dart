@@ -9,6 +9,8 @@ import 'data/quotes_store.dart';
 import 'domain/quotes.dart';
 import 'domain/reading_clock.dart';
 import 'domain/statistics.dart';
+export 'domain/statistics_sync_signal.dart'
+    show notifyStatisticsSynced, statisticsSyncEvents;
 export 'presentation/quotes_page.dart' show showQuoteEditor;
 
 final QuoteRepository quoteRepository = createQuoteStore();
@@ -16,11 +18,15 @@ final QuoteRepository quoteRepository = createQuoteStore();
 /// The visual reader and Android/Windows narration share one active interval.
 /// Only associate speech from this app session with a book, never a title match.
 final class ReadingActivity {
-  ReadingActivity(StatisticsRepository repository, this.preferences)
-    : clock = ReadingClock(
-        repository,
-        onError: () => debugPrint('Unable to record reading time.'),
-      ) {
+  ReadingActivity(
+    StatisticsRepository repository,
+    this.preferences, {
+    void Function()? onSessionEnded,
+  }) : clock = ReadingClock(
+         repository,
+         onError: () => debugPrint('Unable to record reading time.'),
+         onSessionEnded: onSessionEnded,
+       ) {
     preferences.addListener(_sync);
     _lifecycle = AppLifecycleListener(onStateChange: (state) => _sync());
     _sync();

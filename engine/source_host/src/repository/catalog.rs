@@ -146,6 +146,8 @@ impl SourceInstaller {
         let mut context =
             SourceContext::new(NetworkPolicy::strict(source.approved_origins.clone()));
         context.settings = read_state(&self.settings_path(id), SETTINGS_LIMIT)?;
+        context.limits.min_request_interval_ms =
+            crate::runtime::parse_request_delay_ms(&context.settings);
         context.user_agent = self.custom_user_agent(Some(id));
         read_browser_state(self, &source, binary, &mut context)?;
         Ok(context)
@@ -271,6 +273,8 @@ impl SourceInstaller {
             .with_allow_public_https(!cfg!(test));
         let mut context = SourceContext::new(policy);
         context.settings = read_state(&self.settings_path(id), SETTINGS_LIMIT)?;
+        context.limits.min_request_interval_ms =
+            crate::runtime::parse_request_delay_ms(&context.settings);
         context.user_agent = self.custom_user_agent(Some(id));
         let generation = self.session_generation(id)?;
         let (cookies, cache) = read_browser_state(self, &source, binary, &mut context)?;

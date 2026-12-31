@@ -44,6 +44,22 @@ extension NetworkAdvancedStrings on AppStrings {
   );
   String get networkAgentSaved =>
       _text('networkAdvanced.agentSaved', 'User agent updated');
+  String get networkRequestPace =>
+      _text('networkAdvanced.requestPace', 'Request pace (Slow mode)');
+  String get networkRequestPaceHint => _text(
+    'networkAdvanced.requestPaceHint',
+    'Add a pause between requests to this source to prevent rate limits on strict sites.',
+  );
+  String get networkRequestPaceOff =>
+      _text('networkAdvanced.requestPaceOff', 'Normal (no delay)');
+  String get networkRequestPaceGentle =>
+      _text('networkAdvanced.requestPaceGentle', 'Gentle (0.5 s delay)');
+  String get networkRequestPaceSlow =>
+      _text('networkAdvanced.requestPaceSlow', 'Slow (1.5 s delay)');
+  String get networkRequestPaceVerySlow =>
+      _text('networkAdvanced.requestPaceVerySlow', 'Very slow (3 s delay)');
+  String get networkRequestPaceSaved =>
+      _text('networkAdvanced.requestPaceSaved', 'Request pace updated');
   String get networkBookCache =>
       _text('networkAdvanced.bookCache', 'Cached books');
   String networkBookCacheCount(String count, String size) => _text(
