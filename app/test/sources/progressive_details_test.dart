@@ -207,4 +207,114 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Add to library while chapters are streaming finishes cleanly without freezing UI',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final catalog = _ProgressiveFake();
+      final library = _EmptyLibrary();
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final downloads = SourceLibrary(
+        library,
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      final book = (
+        title: 'Streaming Save Novel',
+        author: 'Jane Author',
+        url: Uri.parse('https://example.org/novel/streaming-save'),
+      );
+      final saveGate = Completer<void>();
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: localizedFeature(
+            DetailsPage(
+              match: (source: testSource, book: book),
+              onSave: (source, details, selection, {existing}) async {
+                await saveGate.future;
+                await library.addSource(source.id, details);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      catalog.infoGate.complete((
+        details: (
+          book: book,
+          summary: 'Synopsis',
+          genres: const ['Fantasy'],
+          publicationStatus: 1,
+          chapters: const <RemoteChapter>[],
+        ),
+        chaptersKey: book.url.toString(),
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      // Page 1 arrives so "Add to library" is active while Page 2 is still in flight.
+      catalog.page1Gate.complete((
+        chapters: [
+          (
+            title: 'Chapter 1',
+            url: Uri.parse('https://example.org/novel/streaming-save/1'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: true,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      final s = tester.element(find.byType(DetailsPage)).l10n;
+      expect(find.text(s.addToLibrary), findsOneWidget);
+
+      // Tap Add to library while page 2 is still streaming.
+      await tester.tap(find.text(s.addToLibrary));
+      await tester.pump();
+
+      // Page 2 completes RIGHT IN THE MIDDLE of onSave!
+      catalog.page2Gate.complete((
+        chapters: [
+          (
+            title: 'Chapter 2',
+            url: Uri.parse('https://example.org/novel/streaming-save/2'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: false,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      // Now onSave finishes.
+      saveGate.complete();
+      await tester.pumpAndSettle();
+
+      // UI must NOT stay greyed out or stuck loading: "Open in library" is enabled
+      // and both streamed chapters remain visible!
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text(s.catalogOpenLibrary), findsOneWidget);
+      final openBtn = tester.widget<FilledButton>(
+        find.ancestor(
+          of: find.text(s.catalogOpenLibrary),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      expect(openBtn.onPressed, isNotNull);
+      expect(find.text('Chapter 1'), findsOneWidget);
+      expect(find.text('Chapter 2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

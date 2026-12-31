@@ -218,6 +218,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
 
   bool _selecting = false;
   bool _busy = false;
+  int _catalogToken = 0;
   int _streamGeneration = 0;
   bool _loadingMoreChapters = false;
   SourceIssue? _chaptersFailure;
@@ -517,6 +518,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
 
   void _reset() {
     _page = Object();
+    _catalogToken++;
     _streamGeneration++;
     _loadingMoreChapters = false;
     _chaptersFailure = null;
@@ -545,6 +547,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       return;
     }
     setState(() {
+      _catalogToken++;
       if (catalog) {
         _shown?.visit.invalidateCache();
         _streamGeneration++;
@@ -577,19 +580,22 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     Future<void> Function(bool Function() current) open,
   ) async {
     if (!mounted || _busy || _snapshot == null) return;
-    final snapshot = _snapshot;
+    final page = _page;
+    final token = _catalogToken;
     final session = _readerSession;
+    bool sameVisit() =>
+        mounted && identical(page, _page) && token == _catalogToken;
     final current = catalogSelection(
       context,
       widget.match.source,
-      owns: () => identical(snapshot, _snapshot) && session == _readerSession,
+      owns: () => sameVisit() && session == _readerSession,
     ).current;
     if (!current()) return;
     setState(() => _busy = true);
     try {
       await open(current);
     } finally {
-      if (mounted && identical(snapshot, _snapshot)) {
+      if (sameVisit()) {
         setState(() => _busy = false);
         _reload();
       }
@@ -607,36 +613,31 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     if (!mounted ||
         _busy ||
         _snapshot == null ||
-        view != _shown ||
+        !identical(view.visit, _shown?.visit) ||
         view.libraryIssue != null ||
         view.failure != null && (chapter != null || save != null)) {
       return;
     }
-    final snapshot = _snapshot;
+    final page = _page;
+    final token = _catalogToken;
     final visit = view.visit;
     var session = _readerSession;
+    bool sameVisit() =>
+        mounted && identical(page, _page) && token == _catalogToken;
     final active = catalogSelection(context, visit.source).current;
     bool currentRoute() =>
-        mounted &&
-        identical(snapshot, _snapshot) &&
+        sameVisit() &&
         session == _readerSession &&
         (chapter == null || readerInForeground) &&
         active();
     if (!currentRoute()) return;
-    _Snapshot? updated;
+    ({CatalogLink? link, SourceIssue? issue})? membershipUpdate;
     void showMembership(CatalogLink? link, {SourceIssue? issue}) {
-      // Keep the same approved catalog, embedded media controls and scroll
-      // position while reflecting a completed local library operation.
-      updated = (
-        visit: visit,
-        installation: view.installation,
-        link: link,
-        details: view.details,
-        selectedChapter: view.selectedChapter,
-        failure: view.failure,
-        libraryIssue: issue,
-      );
-      if (issue == null && (link == null) != (view.link == null)) {
+      // Merge only membership changes onto the latest streamed snapshot so
+      // background chapter streaming never conflicts with library actions.
+      membershipUpdate = (link: link, issue: issue);
+      final latestLink = _shown?.link ?? view.link;
+      if (issue == null && (link == null) != (latestLink == null)) {
         widget.onMembership?.call(link != null);
       }
     }
@@ -648,20 +649,22 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         await reviewCheckpoint(currentRoute);
         if (!currentRoute()) return;
       }
+      final currentDetails = _shown?.details ?? view.details;
       var current = await visit.confirm(
-        view.link,
+        _shown?.link ?? view.link,
         chapterUrl: chapter == null
             ? null
-            : view.details!.chapters[chapter].url,
+            : currentDetails!.chapters[chapter].url,
       );
       if (!mounted || !currentRoute()) return;
-      if (current?.book.title != view.link?.book.title) {
+      final expectedLink = _shown?.link ?? view.link;
+      if (current?.book.title != expectedLink?.book.title) {
         throw const SourceFailure(SourceIssue.changed);
       }
       if (edit != null) {
         if (current == null) throw const SourceFailure(SourceIssue.changed);
         final library = DownloadScope.of(context).library;
-        final shown = view.link!.book;
+        final shown = expectedLink!.book;
         if (edit == _LibraryEdit.remove) {
           await removeReviewedBook(
             context,
@@ -670,14 +673,14 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
             active: active,
             current: currentRoute,
             recheck: () async {
-              final latest = await visit.confirm(view.link);
-              if (latest?.read != view.link!.read) {
+              final latest = await visit.confirm(expectedLink);
+              if (latest?.read != expectedLink.read) {
                 throw BookRemovalIssue.changed;
               }
               return latest?.book;
             },
             onRemoved: () {
-              if (mounted && identical(snapshot, _snapshot) && active()) {
+              if (sameVisit() && active()) {
                 _positions.clear();
                 showMembership(null);
               }
@@ -688,9 +691,9 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
             throw const SourceFailure(SourceIssue.changed);
           }
           await library.favorite(shown.id, !shown.favorite);
-          if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
-          final saved = await visit.confirm(view.link);
-          if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
+          if (!sameVisit() || !active()) return;
+          final saved = await visit.confirm(expectedLink);
+          if (!sameVisit() || !active()) return;
           if (saved == null ||
               saved.book.title != shown.title ||
               saved.book.favorite == shown.favorite) {
@@ -702,7 +705,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       }
       if (chapter != null &&
           (current?.ordinal == null || reviewCheckpoint != null)) {
-        final details = view.details!;
+        final details = _shown?.details ?? view.details!;
         final link = current;
         final selected = await Navigator.of(context).push<_PreviewResult>(
           MaterialPageRoute(
@@ -715,8 +718,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                   ? null
                   : details.chapters[chapter].url,
               chapters: details.chapters,
-              positions: () =>
-                  mounted && identical(snapshot, _snapshot) ? _positions : null,
+              positions: () => sameVisit() ? _positions : null,
               readerSession: () => _readerSession,
             ),
           ),
@@ -754,22 +756,22 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         return;
       }
       if (current == null && save.isNotEmpty) {
-        await visit.confirm(view.link);
+        await visit.confirm(expectedLink);
         if (!mounted || !currentRoute()) return;
       }
       await widget.onSave(
         visit.source,
-        view.details!,
+        _shown?.details ?? view.details!,
         save,
         existing: current == null
             ? null
             : (bookId: current.book.id, revision: current.revision),
       );
-      if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
+      if (!mounted || !sameVisit() || !active()) return;
       _selected.clear();
       _selecting = false;
       final saved = await visit.lookup();
-      if (!mounted || !identical(snapshot, _snapshot) || !active()) return;
+      if (!mounted || !sameVisit() || !active()) return;
       if (save.isEmpty && saved == null) {
         throw const SourceFailure(SourceIssue.catalogLibrary);
       }
@@ -779,12 +781,12 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         save.isEmpty ? context.l10n.addedToLibrary : context.l10n.catalogSaved,
       );
     } catch (error) {
-      if (mounted && identical(snapshot, _snapshot) && active()) {
+      if (mounted && sameVisit() && active()) {
         if (error is SourceFailure &&
             error.issue == SourceIssue.catalogLibrary) {
           // A write may already have succeeded. Retry only its local lookup
           // instead of immediately repeating it or exposing the action again.
-          showMembership(view.link, issue: error.issue);
+          showMembership(_shown?.link ?? view.link, issue: error.issue);
           return;
         }
         final s = context.l10n;
@@ -795,12 +797,26 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         });
       }
     } finally {
-      if (mounted && identical(snapshot, _snapshot)) {
-        final next = updated;
+      if (sameVisit()) {
+        final update = membershipUpdate;
         setState(() {
           _busy = false;
-          if (next != null) _shown = next;
-          _snapshot = next == null ? null : SynchronousFuture(next);
+          if (update != null) {
+            final latest = _shown ?? view;
+            final merged = (
+              visit: latest.visit,
+              installation: latest.installation,
+              link: update.link,
+              details: latest.details,
+              selectedChapter: latest.selectedChapter,
+              failure: latest.failure,
+              libraryIssue: update.issue,
+            );
+            _shown = merged;
+            _snapshot = SynchronousFuture(merged);
+          } else {
+            _snapshot = null;
+          }
         });
       }
     }

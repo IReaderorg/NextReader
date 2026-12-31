@@ -705,6 +705,7 @@ pub struct HttpBroker<'a> {
     max_bytes: usize,
     max_redirects: usize,
     user_agent: Option<&'a str>,
+    allow_public_cover_redirects: bool,
 }
 
 impl<'a> HttpBroker<'a> {
@@ -721,6 +722,7 @@ impl<'a> HttpBroker<'a> {
             max_bytes: DEFAULT_MAX_RESPONSE_BYTES,
             max_redirects: DEFAULT_MAX_REDIRECTS,
             user_agent: None,
+            allow_public_cover_redirects: false,
         }
     }
 
@@ -738,6 +740,11 @@ impl<'a> HttpBroker<'a> {
 
     pub fn with_user_agent(mut self, user_agent: Option<&'a str>) -> Self {
         self.user_agent = user_agent.filter(|ua| !ua.trim().is_empty());
+        self
+    }
+
+    pub fn with_public_cover_redirects(mut self, allow: bool) -> Self {
+        self.allow_public_cover_redirects = allow;
         self
     }
 
@@ -918,7 +925,31 @@ impl<'a> HttpBroker<'a> {
     /// Fetches a cover image from an approved origin or approved CDN cover origin
     /// and validates image magic bytes before returning.
     pub fn fetch_cover(&mut self, url: &str) -> Result<Vec<u8>, String> {
-        let mut current = self.policy.validate_request_url(url, true)?;
+        let validate_hop = |raw: &str| -> Result<Url, String> {
+            let upgraded;
+            let candidate = if self.allow_public_cover_redirects
+                && !self.policy.allow_loopback
+                && raw
+                    .get(..7)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
+            {
+                upgraded = format!("https://{}", &raw[7..]);
+                upgraded.as_str()
+            } else {
+                raw
+            };
+            if self.allow_public_cover_redirects {
+                self.policy.validate_public_cover_url(candidate)
+            } else {
+                self.policy.validate_request_url(candidate, true)
+            }
+        };
+        let mut current = validate_hop(url)?;
+        let referer = self
+            .policy
+            .approved_origins
+            .first()
+            .map(|origin| format!("{origin}/"));
         let mut original_scope = true;
         let mut previous = Vec::new();
         for hop in 0..=self.max_redirects {
@@ -933,6 +964,9 @@ impl<'a> HttpBroker<'a> {
                 ),
                 ("Accept-Language".into(), DEFAULT_LANGUAGE.into()),
             ];
+            if let Some(ref referer_value) = referer {
+                headers.push(("Referer".into(), referer_value.clone()));
+            }
             if original_scope && let Some(cookie_hdr) = self.cookies.cookie_header(&current) {
                 headers.push(("Cookie".into(), cookie_hdr));
             }
@@ -948,16 +982,17 @@ impl<'a> HttpBroker<'a> {
                 if hop == self.max_redirects {
                     return Err("cover redirect limit exceeded".into());
                 }
-                let next = redirect_response(&current, &raw)?;
+                let next = if self.allow_public_cover_redirects {
+                    source_redirect_response(&current, &raw, self.policy.allow_loopback)?
+                } else {
+                    redirect_response(&current, &raw)?
+                };
                 original_scope &= next.origin() == current.origin();
                 previous.push(current);
                 if previous.contains(&next) {
                     return Err(extended::LIMIT.into());
                 }
-                current = self
-                    .policy
-                    .validate_request_url(next.as_str(), true)
-                    .map_err(|_| extended::PERMISSION)?;
+                current = validate_hop(next.as_str()).map_err(|_| extended::PERMISSION)?;
                 continue;
             }
             if raw.status < 200 || raw.status >= 300 {

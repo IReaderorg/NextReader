@@ -103,6 +103,17 @@ final class NativeWasmBackend
   Future<void> _sessionWrites = Future<void>.value();
   @override
   int _accessGeneration = 0;
+  final _coverUrls = <(String, Uri), String>{};
+
+  void _rememberCover(Source source, Uri bookUrl, String rawCover) {
+    final image = Uri.tryParse(rawCover);
+    if (image == null) return;
+    final key = (source.id, bookUrl);
+    _coverUrls.remove(key);
+    if (_coverUrls.length >= 512) _coverUrls.remove(_coverUrls.keys.first);
+    _coverUrls[key] = rawCover;
+    onCover?.call(source, bookUrl, image);
+  }
 
   Future<String> get sourceDirectory => _dir();
 
@@ -175,8 +186,7 @@ final class NativeWasmBackend
       final resolvedUrl = sourceUrl(raw.bookUrl, base: source.base);
       if (resolvedUrl != book.url) return null;
       if (raw.coverUrl case final cover?) {
-        final coverUri = Uri.tryParse(cover);
-        if (coverUri != null) onCover?.call(source, resolvedUrl, coverUri);
+        _rememberCover(source, resolvedUrl, cover);
       }
       final chapters = <RemoteChapter>[];
       for (final item in raw.chapters) {
@@ -214,7 +224,7 @@ final class NativeWasmBackend
           title: details.book.title,
           author: details.book.author,
           summary: details.summary,
-          coverUrl: null,
+          coverUrl: _coverUrls[(source.id, details.book.url)],
           genres: details.genres,
           publicationStatus: details.publicationStatus,
           chapters: [
@@ -1343,8 +1353,7 @@ final class NativeWasmBackend
   }) {
     final bookUri = Uri.tryParse(key) ?? source.base.resolve(key);
     if (coverUrl != null) {
-      final cover = Uri.tryParse(coverUrl);
-      if (cover != null) onCover?.call(source, bookUri, cover);
+      _rememberCover(source, bookUri, coverUrl);
     }
     return (title: title, author: author ?? '', url: bookUri);
   }
@@ -2662,8 +2671,7 @@ final class NativeWasmBackend
         throw const SourceFailure(SourceIssue.cancelled);
       }
       if (info.coverUrl case final cover?) {
-        final image = Uri.tryParse(cover);
-        if (image != null) onCover?.call(source, book.url, image);
+        _rememberCover(source, book.url, cover);
       }
       return (
         details: (
@@ -2748,8 +2756,7 @@ final class NativeWasmBackend
       }
       final info = result.info;
       if (info.coverUrl case final cover?) {
-        final image = Uri.tryParse(cover);
-        if (image != null) onCover?.call(source, book.url, image);
+        _rememberCover(source, book.url, cover);
       }
       return (
         book: (

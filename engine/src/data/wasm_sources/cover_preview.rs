@@ -101,8 +101,24 @@ pub(super) fn fetch(dir: &str, id: &str, image: &str) -> Result<Vec<u8>, String>
         let _guard = source_guard();
         request.session(true)?
     };
-    let bytes = request.download(&session, context, &|| true)?;
-    let bytes = crate::data::cover::source_cover(bytes, false).map_err(|_| UNAVAILABLE)?;
+    if let Some(cached) = cache::disk_load(dir, id, image, false) {
+        let _guard = source_guard();
+        request.check(&session)?;
+        return Ok(cached);
+    }
+    let downloaded = request
+        .download(&session, context, &|| true)
+        .and_then(|bytes| crate::data::cover::source_cover(bytes, false).map_err(|_| UNAVAILABLE));
+    let bytes = match downloaded {
+        Ok(bytes) => {
+            cache::disk_store(dir, id, image, false, &bytes);
+            bytes
+        }
+        Err(err) => match cache::disk_load(dir, id, image, true) {
+            Some(thumb) => thumb,
+            None => return Err(err.into()),
+        },
+    };
     let _guard = source_guard();
     request.check(&session)?;
     Ok(bytes)
@@ -153,18 +169,10 @@ impl Request<'_> {
     fn download(
         &self,
         session: &str,
-        mut context: SourceContext,
+        context: SourceContext,
         current: &(dyn Fn() -> bool + Sync),
     ) -> Result<Vec<u8>, &'static str> {
-        // Allow public HTTPS artwork CDNs for book covers so third-party image
-        // hosts (e.g. wp.com, imgur, cloudflare) render instead of blank covers.
-        #[cfg(not(test))]
-        if let Ok(url) = omnira_source_host::policy::validate_public_https_url(self.image)
-            && let Ok(origin) = omnira_source_host::policy::NetworkPolicy::canonical_origin(&url)
-            && !context.policy.cover_origins.contains(&origin)
-        {
-            context.policy.cover_origins.push(origin);
-        }
+        let mut context = context;
         let limits = context.limits;
         let budget = if self.expected.is_some() {
             PREVIEW_TIMEOUT
@@ -178,11 +186,23 @@ impl Request<'_> {
             current,
             deadline: Instant::now() + budget,
         };
+        #[cfg(not(test))]
+        const ALLOW_PUBLIC_COVER_CDNS: bool = true;
+        #[cfg(test)]
+        const ALLOW_PUBLIC_COVER_CDNS: bool = false;
         let result = HttpBroker::new(&checked, &context.policy, &mut context.cookies)
             .with_limits(budget, limits.max_response_bytes, limits.max_redirects)
             .with_user_agent(context.user_agent.as_deref())
+            .with_public_cover_redirects(ALLOW_PUBLIC_COVER_CDNS)
             .fetch_cover(self.image)
-            .map_err(|_| UNAVAILABLE);
+            .map_err(|_err| {
+                #[cfg(not(test))]
+                eprintln!(
+                    "[omnira.cover] fetch failed for source '{}': {_err}",
+                    self.id
+                );
+                UNAVAILABLE
+            });
         if let Some(trace) = trace {
             trace.finish(
                 result.as_ref().err().map(|_| "unavailable"),

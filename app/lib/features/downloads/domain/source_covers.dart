@@ -63,7 +63,7 @@ final class SourceCovers {
       final key = (source, book);
       final safe = sourceCover(source, image.toString());
       _candidates.remove(key);
-      if (_candidates.length >= 256) _candidates.remove(_candidates.keys.first);
+      if (_candidates.length >= 1024) _candidates.remove(_candidates.keys.first);
       _candidates[key] = safe;
     } on FormatException {
       return;
@@ -88,14 +88,14 @@ final class SourceCovers {
     final key = (renderer, entry, image, revision);
     var job = _jobs[key];
     if (job == null) {
-      if (_waiting.length >= 32) {
+      if (_waiting.length >= 128) {
         // Check the whole queue only when a new card needs a free slot.
         _waiting.removeWhere((key) {
           if (_jobs[key]!.needed) return false;
           _jobs.remove(key)!.done.complete();
           return true;
         });
-        if (_waiting.length >= 32) return null;
+        if (_waiting.length >= 128) return null;
       }
       job = _jobs[key] = _Pending();
       _waiting.add(key);
@@ -108,7 +108,7 @@ final class SourceCovers {
 
   // Keep the native bridge available to interactive operations while scrolling.
   void _drain() {
-    while (_loading < 2 && _waiting.isNotEmpty) {
+    while (_loading < 8 && _waiting.isNotEmpty) {
       final key = _waiting.removeFirst();
       final job = _jobs[key]!;
       if (!job.needed) {

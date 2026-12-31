@@ -139,6 +139,30 @@ impl NetworkPolicy {
 
         Ok(url)
     }
+
+    /// Validate any public HTTPS artwork URL (including third-party CDNs and
+    /// redirect hops) while retaining private-host and DNS SSRF protection.
+    pub fn validate_public_cover_url(&self, raw: &str) -> Result<Url, String> {
+        if self.allow_loopback {
+            return self.validate_request_url(raw, true);
+        }
+        let url = validate_public_https_url(raw)?;
+        let host = url
+            .host_str()
+            .ok_or("missing hostname")?
+            .to_ascii_lowercase();
+        let port = url.port_or_known_default().unwrap_or(443);
+        if matches!(url.host(), Some(url::Host::Domain(_))) {
+            public_addresses(&host, port, false).map_err(|err| {
+                if err.kind() == std::io::ErrorKind::PermissionDenied {
+                    "source.permission"
+                } else {
+                    "source.network"
+                }
+            })?;
+        }
+        Ok(url)
+    }
 }
 
 /// Treat apex and `www.` forms of the same HTTPS/HTTP origin as equivalent

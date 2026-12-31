@@ -424,7 +424,39 @@ Uri sourceUrl(String raw, {Uri? base, Uri? origin}) {
 }
 
 /// Validates cover URLs as public HTTPS artwork locations.
-Uri sourceCover(Source source, String raw) => sourceUrl(raw, base: source.base);
+/// Automatically upgrades `http://` cover URLs to `https://` and normalizes
+/// uppercase hostnames so legacy/CDN cover links load cleanly.
+Uri sourceCover(Source source, String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty || trimmed.length > 4096 || trimmed.contains('\\')) {
+    throw const FormatException('Invalid link.');
+  }
+  var resolved = source.base.resolve(trimmed).removeFragment();
+  if (resolved.scheme == 'http') {
+    resolved = resolved.replace(
+      scheme: 'https',
+      port: resolved.port == 80 ? 443 : resolved.port,
+    );
+  }
+  final host = resolved.host.toLowerCase();
+  if (resolved.scheme != 'https' ||
+      resolved.userInfo.isNotEmpty ||
+      resolved.port < 1 ||
+      resolved.port > 65535 ||
+      !RegExp(r'^(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}$').hasMatch(host) ||
+      const [
+        '.local',
+        '.internal',
+        '.localhost',
+        '.lan',
+        '.home',
+        '.home.arpa',
+        '.onion',
+      ].any(host.endsWith)) {
+    throw const FormatException('Use the approved HTTPS origin.');
+  }
+  return host == resolved.host ? resolved : resolved.replace(host: host);
+}
 
 typedef RemoteBook = ({String title, String author, Uri url});
 typedef RemoteChapter = ({String title, Uri url, int? uploadedAtMs});
