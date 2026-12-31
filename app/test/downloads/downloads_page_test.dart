@@ -13,6 +13,7 @@ import 'package:omnira/features/downloads/presentation/downloads_page.dart';
 import 'package:omnira/features/library/domain/library.dart';
 import 'package:omnira/features/library/presentation/book_cover.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
+import 'package:omnira/features/video/presentation/offline_media_page.dart';
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/preview.dart';
 import 'package:omnira/settings.dart';
@@ -672,6 +673,49 @@ void main() {
       expect(find.textContaining('DownloadException'), findsNothing);
       expect(service.queue.jobs.single.failure, DownloadFailure.verification);
       expect(store.starts, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DownloadsPage embeds OfflineMediaPage in its third tab and hides it in incognito',
+    (tester) async {
+      final settings = ReadingPreferences(null);
+      addTearDown(settings.dispose);
+      store.response = const DownloadSnapshot(revision: 2);
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: settings,
+          child: DownloadScope(
+            downloads: service,
+            onOpenBook: (_, _) async {},
+            child: MaterialApp(
+              localizationsDelegates: AppStrings.delegates,
+              supportedLocales: AppStrings.supportedLocales,
+              home: const DownloadsPage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final s = tester.element(find.byType(DownloadsPage)).l10n;
+      expect(find.widgetWithText(Tab, s.downloadQueue), findsOneWidget);
+      expect(find.widgetWithText(Tab, s.downloaded), findsOneWidget);
+      expect(find.widgetWithText(Tab, s.videoOffline), findsOneWidget);
+      expect(find.byType(OfflineMediaPage), findsNothing);
+
+      await tester.tap(find.widgetWithText(Tab, s.videoOffline));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(OfflineMediaPage), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing);
+
+      await settings.update(incognito: true);
+      await tester.pumpAndSettle();
+      expect(find.byType(OfflineMediaPage), findsNothing);
+      expect(find.widgetWithText(Tab, s.videoOffline), findsNothing);
+      expect(find.widgetWithText(Tab, s.downloaded), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

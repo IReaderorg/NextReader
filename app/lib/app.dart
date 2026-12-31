@@ -35,7 +35,7 @@ import 'features/speech/presentation/audio_studio_page.dart';
 import 'features/translation/translation.dart';
 import 'features/video/video_services.dart' show mediaDownloads;
 import 'features/video/presentation/video_player_page.dart'
-    show VideoPlayerPage, showOfflineMedia;
+    show VideoPlayerPage;
 import 'design/chapter_body.dart';
 import 'design/command_palette.dart';
 import 'design/controls.dart';
@@ -1682,7 +1682,8 @@ class _HomeState extends State<_Home> {
           title: s.videoOffline,
           icon: Icons.offline_pin_outlined,
           category: s.appHomeTools,
-          onSelected: () => showOfflineMedia(context),
+          onSelected: () =>
+              showDownloads(context, initialTab: DownloadsTab.media),
         ),
       CommandAction(
         title: s.videoPlayer,

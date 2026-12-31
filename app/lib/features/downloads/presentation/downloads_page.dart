@@ -22,7 +22,8 @@ import '../../library/presentation/book_lookup.dart';
 import '../../library/presentation/selection_shortcut.dart';
 import '../../library/presentation/shelf_pages.dart';
 import '../../security/security_controller.dart';
-import '../../video/presentation/video_player_page.dart' show showOfflineMedia;
+import '../../video/presentation/video_player_page.dart'
+    show buildOfflineMediaView;
 import '../domain/downloads.dart';
 import '../domain/source_library.dart';
 import '../download_services.dart';
@@ -40,13 +41,20 @@ enum _QueueAction { pause, resume, retry, cancel, clear, storage, selectAll }
 // finishes and the toolbar rebuilds while that menu is open.
 typedef _QueueChoice = (_QueueAction, _QueueActions, _QueuePresentation);
 
-Future<void> showDownloads(BuildContext context) => Navigator.push<void>(
+enum DownloadsTab { queue, downloaded, media }
+
+Future<void> showDownloads(
+  BuildContext context, {
+  DownloadsTab initialTab = DownloadsTab.queue,
+}) => Navigator.push<void>(
   context,
-  MaterialPageRoute(builder: (_) => const DownloadsPage()),
+  MaterialPageRoute(builder: (_) => DownloadsPage(initialTab: initialTab)),
 );
 
 class DownloadsPage extends StatefulWidget {
-  const DownloadsPage({super.key});
+  const DownloadsPage({super.key, this.initialTab = DownloadsTab.queue});
+
+  final DownloadsTab initialTab;
 
   @override
   State<DownloadsPage> createState() => _DownloadsPageState();
@@ -64,7 +72,7 @@ class _DownloadsPageState extends State<DownloadsPage>
   int? _session;
   bool _incognito = false;
   bool _leaving = false;
-  bool _downloaded = false;
+  late DownloadsTab _tab = widget.initialTab;
   final _saved = GlobalKey<_DownloadedBooksState>();
 
   @override
@@ -104,7 +112,7 @@ class _DownloadsPageState extends State<DownloadsPage>
         _privacyRetired ||
         _incognito != incognito ||
         !identical(security, _security)) {
-      if (_window?.service != service) _downloaded = false;
+      if (_window?.service != service) _tab = widget.initialTab;
       _security = security;
       _session = security?.coverSession;
       _privacyRetired = false;
@@ -124,18 +132,22 @@ class _DownloadsPageState extends State<DownloadsPage>
     _sealed = sealed;
     _visible =
         !_leaving && !_sealed && (ModalRoute.isCurrentOf(context) ?? true);
-    if (settings?.incognito != false || scope.onOpenBook == null || _sealed) {
-      _downloaded = false;
+    final canDownloaded =
+        settings?.incognito == false && scope.onOpenBook != null && !_sealed;
+    final canMedia = settings?.incognito == false && !_sealed;
+    if ((_tab == DownloadsTab.downloaded && !canDownloaded) ||
+        (_tab == DownloadsTab.media && !canMedia)) {
+      _tab = DownloadsTab.queue;
     }
-    _window!.watch(_visible && _foreground && !_downloaded);
+    _window!.watch(_visible && _foreground && _tab == DownloadsTab.queue);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     if (!_foreground) _window?.background();
-    _window?.watch(_visible && _foreground && !_downloaded);
-    if (mounted && _downloaded) setState(() {});
+    _window?.watch(_visible && _foreground && _tab == DownloadsTab.queue);
+    if (mounted && _tab == DownloadsTab.downloaded) setState(() {});
   }
 
   @override
@@ -313,10 +325,8 @@ class _DownloadsPageState extends State<DownloadsPage>
     final selected = actions.selected > 0;
     final filtered = actions.filtered;
     final browsing = !selected && !actions.searching;
-    final localMedia =
-        browsing && ReadingScope.maybeOf(context)?.incognito == false;
     final compact =
-        localMedia &&
+        browsing &&
         actions.any &&
         (MediaQuery.sizeOf(context).width < 460 ||
             MediaQuery.textScalerOf(context).scale(12) > 18);
@@ -351,20 +361,6 @@ class _DownloadsPageState extends State<DownloadsPage>
                   owner.searchChanged('');
                 },
           icon: const Icon(Icons.clear_rounded),
-        ),
-      if (localMedia)
-        IconButton(
-          tooltip: s.videoOffline,
-          icon: const Icon(Icons.video_library_outlined),
-          onPressed: actions.busy
-              ? null
-              : () {
-                  if (_current(owner) &&
-                      !owner._busy &&
-                      ReadingScope.maybeOf(context)?.incognito == false) {
-                    showOfflineMedia(context);
-                  }
-                },
         ),
       if (browsing && !compact)
         IconButton(
@@ -746,58 +742,73 @@ class _DownloadsPageState extends State<DownloadsPage>
     if (_sealed) return const Scaffold();
     final owner = _window!;
     final settings = ReadingScope.maybeOf(context);
-    final canOpen =
+    final canDownloaded =
         settings?.incognito == false &&
         context
                 .dependOnInheritedWidgetOfExactType<DownloadScope>()
                 ?.onOpenBook !=
             null;
+    final canMedia = settings?.incognito == false;
+    final tabs = <DownloadsTab>[
+      DownloadsTab.queue,
+      if (canDownloaded) DownloadsTab.downloaded,
+      if (canMedia) DownloadsTab.media,
+    ];
+    final tab = tabs.contains(_tab) ? _tab : DownloadsTab.queue;
     final queue = ValueListenableBuilder<_QueueBody>(
       key: ObjectKey(owner),
       valueListenable: owner.body,
       builder: (_, state, _) => _body(owner, state),
     );
-    final body = _downloaded
-        ? _DownloadedBooks(
-            key: _saved,
-            owner: owner,
-            visible: _foreground && _visible,
-          )
-        : LayoutBuilder(
-            builder: (context, box) => Column(
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: box.maxHeight * .35),
-                  child: SingleChildScrollView(
-                    primary: false,
-                    child: _BatchStatus(owner),
+    final Widget pageBody;
+    if (tab == DownloadsTab.media) {
+      pageBody = buildOfflineMediaView(embedded: true);
+    } else {
+      final inner = tab == DownloadsTab.downloaded
+          ? _DownloadedBooks(
+              key: _saved,
+              owner: owner,
+              visible: _foreground && _visible,
+            )
+          : LayoutBuilder(
+              builder: (context, box) => Column(
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: box.maxHeight * .35),
+                    child: SingleChildScrollView(
+                      primary: false,
+                      child: _BatchStatus(owner),
+                    ),
                   ),
-                ),
-                Expanded(child: queue),
-              ],
-            ),
-          );
-    final s = context.l10n;
-    return ValueListenableBuilder<_QueueActions>(
-      key: ObjectKey(owner),
-      valueListenable: owner.actions,
-      child: SafeArea(
+                  Expanded(child: queue),
+                ],
+              ),
+            );
+      pageBody = SafeArea(
+        top: tabs.length <= 1,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
             child: settings == null || !owner.artwork
-                ? body
+                ? inner
                 : BookCoverWindow(
                     revision: owner,
                     settings: settings,
-                    child: body,
+                    child: inner,
                   ),
           ),
         ),
-      ),
+      );
+    }
+    final s = context.l10n;
+    return ValueListenableBuilder<_QueueActions>(
+      key: ObjectKey(owner),
+      valueListenable: owner.actions,
+      child: pageBody,
       builder: (context, actions, child) {
-        final selecting = actions.selected != 0;
-        final searching = actions.searching && !selecting;
+        final selecting = tab == DownloadsTab.queue && actions.selected != 0;
+        final searching =
+            tab == DownloadsTab.queue && actions.searching && !selecting;
         void close() {
           if (actions.busy) {
             owner.stopBatch();
@@ -823,7 +834,7 @@ class _DownloadsPageState extends State<DownloadsPage>
           },
           child: CallbackShortcuts(
             bindings: {
-              if (!_downloaded &&
+              if (tab == DownloadsTab.queue &&
                   actions.any &&
                   !actions.busy &&
                   !selecting &&
@@ -887,39 +898,54 @@ class _DownloadsPageState extends State<DownloadsPage>
                               : s.downloads,
                           overflow: TextOverflow.ellipsis,
                         ),
-                  actions: _downloaded
-                      ? [
-                          IconButton(
-                            tooltip: s.refresh,
-                            icon: const Icon(Icons.refresh_rounded),
-                            onPressed: () => _saved.currentState?.refresh(),
-                          ),
-                          IconButton(
-                            tooltip: s.videoOffline,
-                            icon: const Icon(Icons.video_library_outlined),
-                            onPressed: () {
-                              if (_current(owner)) showOfflineMedia(context);
-                            },
-                          ),
-                        ]
-                      : _actions(owner, actions),
-                  bottom: !canOpen || selecting || searching || actions.busy
+                  actions: switch (tab) {
+                    DownloadsTab.queue => _actions(owner, actions),
+                    DownloadsTab.downloaded => [
+                      IconButton(
+                        tooltip: s.refresh,
+                        icon: const Icon(Icons.refresh_rounded),
+                        onPressed: () => _saved.currentState?.refresh(),
+                      ),
+                      IconButton(
+                        tooltip: s.downloadStorageCleanup,
+                        icon: const Icon(Icons.cleaning_services_outlined),
+                        onPressed: actions.busy ? null : () => _storage(owner),
+                      ),
+                    ],
+                    DownloadsTab.media => [
+                      IconButton(
+                        tooltip: s.downloadStorageCleanup,
+                        icon: const Icon(Icons.cleaning_services_outlined),
+                        onPressed: actions.busy ? null : () => _storage(owner),
+                      ),
+                    ],
+                  },
+                  bottom:
+                      tabs.length <= 1 || selecting || searching || actions.busy
                       ? null
                       : PreferredSize(
                           preferredSize: const Size.fromHeight(Space.target),
                           child: DefaultTabController(
-                            length: 2,
-                            initialIndex: _downloaded ? 1 : 0,
+                            key: ValueKey((tabs.length, tab)),
+                            length: tabs.length,
+                            initialIndex: tabs.indexOf(tab),
                             child: ReaderTabs(
                               fill: true,
                               tabs: [
-                                Tab(text: s.downloadQueue),
-                                Tab(text: s.downloaded),
+                                for (final item in tabs)
+                                  Tab(
+                                    text: switch (item) {
+                                      DownloadsTab.queue => s.downloadQueue,
+                                      DownloadsTab.downloaded => s.downloaded,
+                                      DownloadsTab.media => s.videoOffline,
+                                    },
+                                  ),
                               ],
                               onTap: (index) {
                                 if (!_current(owner) || owner._busy) return;
-                                setState(() => _downloaded = index == 1);
-                                owner.watch(!_downloaded);
+                                final next = tabs[index];
+                                setState(() => _tab = next);
+                                owner.watch(next == DownloadsTab.queue);
                               },
                             ),
                           ),
