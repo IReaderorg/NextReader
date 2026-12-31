@@ -194,6 +194,12 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
     _subs.add(_player.stream.track.listen((_) {
       if (mounted) _emitHud();
     }));
+    _subs.add(_player.stream.width.listen((_) {
+      if (mounted) _emitHud();
+    }));
+    _subs.add(_player.stream.height.listen((_) {
+      if (mounted) _emitHud();
+    }));
     _subs.add(_player.stream.error.listen((err) {
       if (!mounted || err.isEmpty) return;
       _hasError = true;
@@ -282,6 +288,8 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
           ],
     ];
     final activeH = st.track.video.h;
+    final videoW = st.width ?? st.track.video.w ?? 0;
+    final videoH = st.height ?? st.track.video.h ?? 0;
     final payload = encodeNativeJson({
       'p': posMs,
       'd': durMs,
@@ -305,6 +313,8 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
       'er': _hasError,
       'hm': _hasMedia || st.playing || durMs > 0,
       'hv': true,
+      'vw': videoW > 0 ? videoW : 0,
+      'vh': videoH > 0 ? videoH : 0,
     });
     widget.onText('hud:$payload');
   }

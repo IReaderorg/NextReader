@@ -57,6 +57,8 @@ final class VideoHudState {
     this.localTitle = '',
     this.hasMedia = false,
     this.hasLocalVideo = false,
+    this.videoWidth = 0,
+    this.videoHeight = 0,
   });
 
   final int positionMs;
@@ -84,6 +86,8 @@ final class VideoHudState {
   final String localTitle;
   final bool hasMedia;
   final bool hasLocalVideo;
+  final int videoWidth;
+  final int videoHeight;
 }
 
 /// Commands only on explicit actions and subtitle batches. Play/pause, seek,
@@ -553,6 +557,8 @@ class VideoControls {
         localTitle: map['ln'] is String ? map['ln'] as String : '',
         hasMedia: map['hm'] == true,
         hasLocalVideo: map['hm'] == true && map['hv'] == true,
+        videoWidth: numInt(map['vw']).clamp(0, 16384),
+        videoHeight: numInt(map['vh']).clamp(0, 16384),
       );
     } catch (_) {
       // Ignore malformed telemetry frames.

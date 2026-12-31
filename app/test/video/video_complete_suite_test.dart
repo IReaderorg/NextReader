@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/video/data/skip_markers_service.dart';
+import 'package:omnira/features/video/data/video_quality_store.dart';
 import 'package:omnira/features/video/presentation/mx_player_overlay.dart';
 import 'package:omnira/features/video/presentation/video_surface.dart';
 import 'package:omnira/l10n/app_strings.dart';
@@ -85,12 +86,47 @@ void main() {
     });
 
     expect(await VideoPip.isSupported(), isTrue);
-    expect(await VideoPip.enter(width: 16, height: 9), isTrue);
+    await VideoPip.updateState(
+      playing: true,
+      autoEnter: true,
+      width: 2560,
+      height: 1080,
+    );
+    await VideoPip.setAudioFocus(true);
+    expect(await VideoPip.enter(width: 2560, height: 1080), isTrue);
     expect(VideoPip.active.value, isTrue);
-    expect(calls, ['isSupported', 'enter']);
+    expect(calls, ['isSupported', 'updateState', 'setAudioFocus', 'enter']);
+
+    final received = <String>[];
+    final sub = VideoPip.actions.listen(received.add);
+    addTearDown(sub.cancel);
+    VideoPip.dispatchActionForTesting('rewind');
+    VideoPip.dispatchActionForTesting('toggle');
+    VideoPip.dispatchActionForTesting('forward');
+    await Future<void>.delayed(Duration.zero);
+    expect(received, ['rewind', 'toggle', 'forward']);
+
+    final focusEvents = <String>[];
+    final focusSub = VideoPip.audioFocus.listen(focusEvents.add);
+    addTearDown(focusSub.cancel);
+    VideoPip.dispatchAudioFocusForTesting('transient');
+    VideoPip.dispatchAudioFocusForTesting('gain');
+    VideoPip.dispatchAudioFocusForTesting('loss');
+    await Future<void>.delayed(Duration.zero);
+    expect(focusEvents, ['transient', 'gain', 'loss']);
 
     VideoPip.setActiveForTesting(false);
     expect(VideoPip.active.value, isFalse);
+  });
+
+  test('VideoQualityStore persists autoSkipIntro toggle', () async {
+    SharedPreferences.setMockInitialValues({});
+    const store = VideoQualityStore();
+    expect(await store.loadAutoSkipIntro(), isFalse);
+    await store.saveAutoSkipIntro(true);
+    expect(await store.loadAutoSkipIntro(), isTrue);
+    await store.saveAutoSkipIntro(false);
+    expect(await store.loadAutoSkipIntro(), isFalse);
   });
 
   test('NativeMediaCodec round-trips 4K HEVC/EAC3 multi-track HUD & commands', () {
@@ -123,9 +159,13 @@ void main() {
       'er': false,
       'hm': true,
       'hv': true,
+      'vw': 2560,
+      'vh': 1080,
     });
     final decodedHud = jsonDecode(hud) as Map<String, dynamic>;
     expect(decodedHud['q'], '2160p');
+    expect(decodedHud['vw'], 2560);
+    expect(decodedHud['vh'], 1080);
     expect((decodedHud['as'] as List).length, 2);
 
     final cmd = decodeNativeCommand(
@@ -156,6 +196,7 @@ void main() {
       var rememberIntroTapped = false;
       var boostSelected = 100;
       var hwSelected = true;
+      var autoSkipSelected = false;
 
       Widget buildShell({required bool inPip}) => MaterialApp(
         localizationsDelegates: AppStrings.delegates,
@@ -170,6 +211,8 @@ void main() {
             onHardwareDecodingChanged: (v) => hwSelected = v,
             audioBoost: boostSelected,
             onAudioBoostChanged: (v) => boostSelected = v,
+            autoSkipIntro: autoSkipSelected,
+            onAutoSkipIntroChanged: (v) => autoSkipSelected = v,
             onRememberIntro: () => rememberIntroTapped = true,
             surface: const ColoredBox(
               key: ValueKey('video-stage'),
@@ -196,6 +239,55 @@ void main() {
       expect(find.text('Dune 4K HDR'), findsNothing);
       expect(find.byIcon(Icons.picture_in_picture_alt_rounded), findsNothing);
       expect(rememberIntroTapped, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'MxVideoPlayerShell starts 5s Next Episode countdown on outro when autoSkipIntro is enabled',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 500));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controls = VideoControls();
+      addTearDown(controls.dispose);
+
+      var nextAdvanced = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: Scaffold(
+            body: MxVideoPlayerShell(
+              controls: controls,
+              title: 'Episode 1',
+              nextEpisodeLabel: 'Episode 2',
+              autoSkipIntro: true,
+              onNextEpisode: () => nextAdvanced++,
+              surface: const ColoredBox(color: Colors.black),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Simulate HUD telemetry entering an outro marker while playing.
+      (controls.hudState as ValueNotifier<VideoHudState>).value =
+          const VideoHudState(
+            positionMs: 1320000,
+            durationMs: 1410000,
+            playing: true,
+            skipKind: 'outro',
+            skipEndMs: 1410000,
+            hasMedia: true,
+            videoWidth: 1920,
+            videoHeight: 1080,
+          );
+      await tester.pump();
+
+      expect(find.text('Episode 2 · 5'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(nextAdvanced, 1);
       expect(tester.takeException(), isNull);
     },
   );

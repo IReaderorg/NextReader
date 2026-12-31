@@ -387,9 +387,19 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   String? _preferredSubtitleLang;
   bool _hardwareDecoding = true;
   int _audioBoost = 100;
+  bool _autoSkipIntro = false;
   int _autoSubtitleRequest = 0;
   bool _pipSupported = false;
   bool _inPipMode = VideoPip.active.value;
+  bool? _lastPipPlaying;
+  bool? _lastPipAutoEnter;
+  int _lastPipWidth = 16;
+  int _lastPipHeight = 9;
+  bool _hasAudioFocus = false;
+  bool _pausedByAudioFocus = false;
+  StreamSubscription<String>? _pipActionsSub;
+  StreamSubscription<String>? _audioFocusSub;
+  final Set<String> _autoSkippedMarkers = <String>{};
   VideoQualityCap _qualityCap = VideoQualityCap.auto;
   final Set<String> _autoTriedIds = <String>{};
   final ValueNotifier<int> _autoUpdates = ValueNotifier<int>(0);
@@ -454,13 +464,21 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     });
     unawaited(_loadPlayerPreferences());
     VideoPip.active.addListener(_pipChanged);
+    _pipActionsSub = VideoPip.actions.listen(_onPipAction);
+    _audioFocusSub = VideoPip.audioFocus.listen(_onAudioFocus);
     unawaited(_checkPipSupport());
     if (widget.autoResolve != null) {
       _startAutoResolve();
     }
-    if (widget.onPreloadNextEpisode != null) {
-      _controls.hudState.addListener(_checkPreloadNext);
-    }
+    _controls.hudState.addListener(_onHudChanged);
+  }
+
+  void _onHudChanged() {
+    if (!mounted) return;
+    _checkPreloadNext();
+    _syncPipState();
+    _syncAudioFocus();
+    _checkAutoSkipIntro();
   }
 
   void _checkPreloadNext() {
@@ -475,6 +493,127 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     }
   }
 
+  void _syncPipState({bool forceOff = false}) {
+    if (!_pipSupported) return;
+    final hud = _controls.hudState.value;
+    final audioOnly = _edition?.audioOnly ?? widget.offlineAudioOnly;
+    final allow =
+        !forceOff && !_leaving && !_retired && !_sealed && !audioOnly;
+    final playing = allow && hud.playing;
+    final autoEnter = playing && _selected;
+    final w = hud.videoWidth > 0 && hud.videoHeight > 0 ? hud.videoWidth : 16;
+    final h = hud.videoWidth > 0 && hud.videoHeight > 0 ? hud.videoHeight : 9;
+    if (playing == _lastPipPlaying &&
+        autoEnter == _lastPipAutoEnter &&
+        w == _lastPipWidth &&
+        h == _lastPipHeight) {
+      return;
+    }
+    _lastPipPlaying = playing;
+    _lastPipAutoEnter = autoEnter;
+    _lastPipWidth = w;
+    _lastPipHeight = h;
+    unawaited(
+      VideoPip.updateState(
+        playing: playing,
+        autoEnter: autoEnter,
+        width: w,
+        height: h,
+      ),
+    );
+  }
+
+  void _syncAudioFocus({bool forceAbandon = false}) {
+    final playing =
+        !forceAbandon &&
+        !_leaving &&
+        !_retired &&
+        !_sealed &&
+        _controls.hudState.value.playing;
+    if (playing) {
+      _pausedByAudioFocus = false;
+      if (!_hasAudioFocus) {
+        _hasAudioFocus = true;
+        unawaited(VideoPip.setAudioFocus(true));
+      }
+    } else if (_hasAudioFocus && (forceAbandon || !_pausedByAudioFocus)) {
+      _hasAudioFocus = false;
+      _pausedByAudioFocus = false;
+      unawaited(VideoPip.setAudioFocus(false));
+    }
+  }
+
+  void _onAudioFocus(String event) {
+    if (!mounted || _leaving || _retired || _sealed || !_controls.ready) return;
+    switch (event) {
+      case 'transient':
+        if (_controls.hudState.value.playing) {
+          _pausedByAudioFocus = true;
+          unawaited(_controls.pause().catchError((Object _) {}));
+        }
+      case 'loss':
+        _pausedByAudioFocus = false;
+        _hasAudioFocus = false;
+        if (_controls.hudState.value.playing) {
+          unawaited(_controls.pause().catchError((Object _) {}));
+        }
+      case 'gain':
+        if (_pausedByAudioFocus) {
+          _pausedByAudioFocus = false;
+          unawaited(_controls.play().catchError((Object _) {}));
+        }
+    }
+  }
+
+  void _onPipAction(String action) {
+    if (!mounted || _leaving || _retired || _sealed || !_controls.ready) return;
+    switch (action) {
+      case 'toggle':
+        unawaited(_controls.togglePlayback().catchError((Object _) {}));
+      case 'rewind':
+        unawaited(_controls.seekBy(-10000).catchError((Object _) {}));
+      case 'forward':
+        unawaited(_controls.seekBy(10000).catchError((Object _) {}));
+    }
+  }
+
+  void _checkAutoSkipIntro() {
+    if (!_autoSkipIntro || _leaving || _retired || _sealed || !_controls.ready) {
+      return;
+    }
+    final hud = _controls.hudState.value;
+    if (!hud.playing || !hud.seekable || hud.live) return;
+    if (hud.skipKind != 'intro' && hud.skipKind != 'recap') return;
+    if (hud.skipEndMs <= hud.positionMs + 1500) return;
+    final key = '${hud.skipKind}:${hud.skipEndMs}';
+    if (!_autoSkippedMarkers.add(key)) return;
+    final fromMs = hud.positionMs;
+    unawaited(_controls.seekTo(hud.skipEndMs).catchError((Object _) {}));
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final s = context.l10n;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 4),
+          content: Text(
+            hud.skipKind == 'recap'
+                ? s.listeningSkipRecap
+                : s.listeningSkipIntro,
+          ),
+          action: SnackBarAction(
+            label: s.undo,
+            onPressed: () {
+              if (mounted && _controls.ready) {
+                unawaited(_controls.seekTo(fromMs).catchError((Object _) {}));
+              }
+            },
+          ),
+        ),
+      );
+  }
+
   void _pipChanged() {
     final active = VideoPip.active.value;
     if (mounted && active != _inPipMode) {
@@ -486,11 +625,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     final supported = await VideoPip.isSupported();
     if (mounted && supported != _pipSupported) {
       setState(() => _pipSupported = supported);
+      _syncPipState();
     }
   }
 
   void _enterPip() {
-    unawaited(VideoPip.enter());
+    _syncPipState();
+    unawaited(VideoPip.enter(width: _lastPipWidth, height: _lastPipHeight));
   }
 
   Future<void> _rememberIntroAtCurrentPosition() async {
@@ -523,23 +664,27 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       videoQualityStore.loadPreferredSubtitleLanguage(),
       videoQualityStore.loadHardwareDecoding(),
       videoQualityStore.loadAudioBoost(),
+      videoQualityStore.loadAutoSkipIntro(),
     ]);
     if (!mounted) return;
     final cap = results[0] as VideoQualityCap;
     final subLang = results[1] as String?;
     final hwDec = results[2] as bool;
     final boost = results[3] as int;
+    final autoSkip = results[4] as bool;
     final changed =
         cap != _qualityCap ||
         subLang != _preferredSubtitleLang ||
         hwDec != _hardwareDecoding ||
-        boost != _audioBoost;
+        boost != _audioBoost ||
+        autoSkip != _autoSkipIntro;
     if (!changed) return;
     setState(() {
       _qualityCap = cap;
       _preferredSubtitleLang = subLang;
       _hardwareDecoding = hwDec;
       _audioBoost = boost;
+      _autoSkipIntro = autoSkip;
       if (_autoStreams.isNotEmpty) {
         _autoStreams = rankVideoStreams(_autoStreams, cap: _qualityCap);
       }
@@ -552,6 +697,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     }
     _autoUpdates.value++;
     if (subLang != null && _selected) _autoCaptions();
+  }
+
+  void _setAutoSkipIntro(bool enabled) {
+    if (_autoSkipIntro == enabled) return;
+    setState(() => _autoSkipIntro = enabled);
+    unawaited(videoQualityStore.saveAutoSkipIntro(enabled));
+    if (enabled) _checkAutoSkipIntro();
   }
 
   Future<void> _setQualityCap(VideoQualityCap cap) async {
@@ -1162,6 +1314,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   }
 
   Future<void> _release({bool userExit = false}) async {
+    _syncPipState(forceOff: true);
+    _syncAudioFocus(forceAbandon: true);
     // An open sheet lives above the player route. Retire it with the lease,
     // not on every interruption (a file picker can background the app).
     final panel = _captionRoute;
@@ -1197,8 +1351,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     // The first decoder handshake selects the item that was just reviewed.
     // A subsequent item or document replacement invalidates its approvals.
     if (_selected) _retireActions();
+    _autoSkippedMarkers.clear();
     _captions.reset(clear: false);
     if (!_selected) setState(() => _selected = true);
+    _syncPipState();
     _autoCaptions();
     unawaited(_loadTimeline());
   }
@@ -2914,10 +3070,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
 
   @override
   void dispose() {
+    _syncPipState(forceOff: true);
+    _syncAudioFocus(forceAbandon: true);
     VideoPip.active.removeListener(_pipChanged);
-    if (widget.onPreloadNextEpisode != null) {
-      _controls.hudState.removeListener(_checkPreloadNext);
-    }
+    unawaited(_pipActionsSub?.cancel());
+    unawaited(_audioFocusSub?.cancel());
+    _controls.hudState.removeListener(_onHudChanged);
     unawaited(_autoSub?.cancel());
     _autoUpdates.dispose();
     unawaited(_redirectChanges?.cancel());
@@ -3224,6 +3382,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                       onHardwareDecodingChanged: _setHardwareDecoding,
                       audioBoost: _audioBoost,
                       onAudioBoostChanged: _setAudioBoost,
+                      autoSkipIntro: _autoSkipIntro,
+                      onAutoSkipIntroChanged: _setAutoSkipIntro,
                       inPipMode: _inPipMode,
                       onEnterPip: _pipSupported && _selected && !_leaving
                           ? _enterPip

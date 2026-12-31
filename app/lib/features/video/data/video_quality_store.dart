@@ -11,6 +11,7 @@ final class VideoQualityStore {
   static const _subtitleLangKey = 'omnira.video.subtitle_lang';
   static const _hwDecKey = 'omnira.video.hw_dec';
   static const _audioBoostKey = 'omnira.video.audio_boost';
+  static const _autoSkipIntroKey = 'omnira.video.auto_skip_intro';
 
   Future<VideoQualityCap> load() async {
     try {
@@ -79,6 +80,22 @@ final class VideoQualityStore {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_audioBoostKey, percent.clamp(100, 200));
+    } catch (_) {}
+  }
+
+  Future<bool> loadAutoSkipIntro() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_autoSkipIntroKey) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> saveAutoSkipIntro(bool enabled) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_autoSkipIntroKey, enabled);
     } catch (_) {}
   }
 }
