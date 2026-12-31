@@ -68,6 +68,8 @@ class MxVideoPlayerShell extends StatefulWidget {
     this.inPipMode = false,
     this.onEnterPip,
     this.onRememberIntro,
+    this.autoSkipIntro = false,
+    this.onAutoSkipIntroChanged,
   });
 
   final Widget surface;
@@ -98,6 +100,8 @@ class MxVideoPlayerShell extends StatefulWidget {
   final bool inPipMode;
   final VoidCallback? onEnterPip;
   final VoidCallback? onRememberIntro;
+  final bool autoSkipIntro;
+  final ValueChanged<bool>? onAutoSkipIntroChanged;
 
   @override
   State<MxVideoPlayerShell> createState() => _MxVideoPlayerShellState();
@@ -257,6 +261,15 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
     super.dispose();
   }
 
+  bool _shouldAutoAdvance(VideoHudState s) =>
+      widget.nextEpisodeLabel != null &&
+      widget.onNextEpisode != null &&
+      (s.ended ||
+          (widget.autoSkipIntro &&
+              s.playing &&
+              s.skipKind == 'outro' &&
+              s.skipEndMs > s.positionMs));
+
   void _startNextCountdown() {
     if (_nextCountdownCancelled ||
         _nextCountdownTimer != null ||
@@ -266,7 +279,9 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
     }
     setState(() => _nextCountdownSec = 5);
     _nextCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || !_hud.value.ended || _nextCountdownCancelled) {
+      if (!mounted ||
+          !_shouldAutoAdvance(_hud.value) ||
+          _nextCountdownCancelled) {
         _cancelNextCountdown();
         return;
       }
@@ -296,11 +311,9 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
   void _onHudState() {
     final s = _hud.value;
     if (widget.local) _syncOrientation();
-    if (s.ended &&
-        widget.nextEpisodeLabel != null &&
-        widget.onNextEpisode != null) {
+    if (_shouldAutoAdvance(s)) {
       _startNextCountdown();
-    } else if (!s.ended) {
+    } else {
       _nextCountdownCancelled = false;
       if (_nextCountdownTimer != null) _cancelNextCountdown();
     }
@@ -589,6 +602,8 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
         hardwareDecoding: widget.hardwareDecoding,
         onHardwareDecodingChanged: widget.onHardwareDecodingChanged,
         onRememberIntro: widget.onRememberIntro,
+        autoSkipIntro: widget.autoSkipIntro,
+        onAutoSkipIntroChanged: widget.onAutoSkipIntroChanged,
       ),
     );
     if (chosen != null && mounted) await WidgetsBinding.instance.endOfFrame;
@@ -983,8 +998,42 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                     ),
                   ),
 
-                // 10. Floating Skip Section Pill (visible even when HUD hidden).
-                if (!_locked && hud.skipKind.isNotEmpty && hud.skipEndMs > 0)
+                // 10. Floating Skip Section / Outro Auto-Advance Pill (visible even when HUD hidden).
+                if (!_locked &&
+                    _nextCountdownSec != null &&
+                    !hud.ended &&
+                    widget.nextEpisodeLabel != null &&
+                    widget.onNextEpisode != null)
+                  AnimatedPositioned(
+                    duration: fadeDuration,
+                    right: Space.md,
+                    bottom: skipBottom,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: () {
+                            _cancelNextCountdown();
+                            widget.onNextEpisode?.call();
+                          },
+                          icon: const Icon(Icons.skip_next_rounded),
+                          label: Text(
+                            '${widget.nextEpisodeLabel!} · $_nextCountdownSec',
+                          ),
+                        ),
+                        const SizedBox(width: Space.xs),
+                        IconButton.filledTonal(
+                          tooltip: s.cancel,
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () =>
+                              _cancelNextCountdown(userCancelled: true),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (!_locked &&
+                    hud.skipKind.isNotEmpty &&
+                    hud.skipEndMs > 0)
                   AnimatedPositioned(
                     duration: fadeDuration,
                     right: Space.md,
@@ -1432,7 +1481,7 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
                     ),
                   ),
                 ),
-              if (hud.ended &&
+              if ((hud.ended || (docked && _nextCountdownSec != null)) &&
                   widget.nextEpisodeLabel != null &&
                   widget.onNextEpisode != null)
                 Padding(
@@ -2264,6 +2313,8 @@ class _MxSpeedSheet extends StatefulWidget {
     this.hardwareDecoding = true,
     this.onHardwareDecodingChanged,
     this.onRememberIntro,
+    this.autoSkipIntro = false,
+    this.onAutoSkipIntroChanged,
   });
 
   final double initial;
@@ -2274,6 +2325,8 @@ class _MxSpeedSheet extends StatefulWidget {
   final bool hardwareDecoding;
   final ValueChanged<bool>? onHardwareDecodingChanged;
   final VoidCallback? onRememberIntro;
+  final bool autoSkipIntro;
+  final ValueChanged<bool>? onAutoSkipIntroChanged;
 
   @override
   State<_MxSpeedSheet> createState() => _MxSpeedSheetState();
@@ -2283,6 +2336,7 @@ class _MxSpeedSheetState extends State<_MxSpeedSheet> {
   late double _value = widget.initial.clamp(0.5, 2.0);
   late int _boost = widget.audioBoost.clamp(100, 200);
   late bool _hwDec = widget.hardwareDecoding;
+  late bool _autoSkip = widget.autoSkipIntro;
 
   @override
   Widget build(BuildContext context) {
@@ -2391,18 +2445,35 @@ class _MxSpeedSheetState extends State<_MxSpeedSheet> {
                 ],
               ),
             ],
-            if (widget.onRememberIntro != null) ...[
+            if (widget.onAutoSkipIntroChanged != null ||
+                widget.onRememberIntro != null) ...[
               const SizedBox(height: Space.md),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: ActionChip(
-                  avatar: const Icon(Icons.skip_next_rounded, size: 18),
-                  label: Text(context.l10n.listeningSkipIntro),
-                  onPressed: () {
-                    widget.onRememberIntro?.call();
-                    Navigator.of(context).pop();
-                  },
-                ),
+              Wrap(
+                spacing: Space.xs,
+                runSpacing: Space.xs,
+                children: [
+                  if (widget.onAutoSkipIntroChanged != null)
+                    FilterChip(
+                      avatar: const Icon(Icons.fast_forward_rounded, size: 18),
+                      label: Text(
+                        '${context.l10n.videoAutomatic} · ${context.l10n.listeningSkipIntro}',
+                      ),
+                      selected: _autoSkip,
+                      onSelected: (next) {
+                        setState(() => _autoSkip = next);
+                        widget.onAutoSkipIntroChanged?.call(next);
+                      },
+                    ),
+                  if (widget.onRememberIntro != null)
+                    ActionChip(
+                      avatar: const Icon(Icons.bookmark_add_outlined, size: 18),
+                      label: Text(context.l10n.listeningSkipIntro),
+                      onPressed: () {
+                        widget.onRememberIntro?.call();
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                ],
               ),
             ],
           ],

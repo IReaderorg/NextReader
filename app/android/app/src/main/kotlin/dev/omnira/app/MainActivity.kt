@@ -1,9 +1,18 @@
 package dev.omnira.app
 
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.drawable.Icon
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -26,6 +35,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 private const val LINK_CONSUMED = "dev.omnira.app.launchLinkConsumed"
+private const val PIP_ACTION_INTENT = "dev.omnira.app.PIP_ACTION"
+private const val PIP_EXTRA_COMMAND = "command"
 
 // Activity state owns one pending destination across engine attachments.
 // A fresh VIEW is a new request even when its URI is unchanged.
@@ -124,6 +135,22 @@ open class MainActivity : FlutterFragmentActivity() {
     private var translation: MethodChannel? = null
     private var display: MethodChannel? = null
     private var pip: MethodChannel? = null
+    private var pipReceiver: BroadcastReceiver? = null
+    private var pipPlaying = false
+    private var pipAutoEnter = false
+    private var pipWidth = 16
+    private var pipHeight = 9
+    private var videoAudioFocusRequest: Any? = null
+    private val videoAudioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        val event = when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> "gain"
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> "transient"
+            AudioManager.AUDIOFOCUS_LOSS -> "loss"
+            else -> null
+        }
+        if (event != null) pip?.invokeMethod("onAudioFocus", event)
+    }
     private var deepLinks: MethodChannel? = null
     private var folders: BackupFolders? = null
     private var downloads: DownloadPlugin? = null
@@ -164,28 +191,167 @@ open class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun updateVideoAudioFocus(active: Boolean) {
+        val manager = getSystemService(AudioManager::class.java) ?: return
+        try {
+            if (active) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val req = (videoAudioFocusRequest as? AudioFocusRequest)
+                        ?: AudioFocusRequest.Builder(
+                            AudioManager.AUDIOFOCUS_GAIN,
+                        )
+                            .setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                                    .build(),
+                            )
+                            .setOnAudioFocusChangeListener(videoAudioFocusListener)
+                            .build()
+                            .also { videoAudioFocusRequest = it }
+                    manager.requestAudioFocus(req)
+                } else {
+                    @Suppress("DEPRECATION")
+                    manager.requestAudioFocus(
+                        videoAudioFocusListener,
+                        AudioManager.STREAM_MUSIC,
+                        AudioManager.AUDIOFOCUS_GAIN,
+                    )
+                }
+            } else {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    (videoAudioFocusRequest as? AudioFocusRequest)?.let {
+                        manager.abandonAudioFocusRequest(it)
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    manager.abandonAudioFocus(videoAudioFocusListener)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun pipSupported(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun registerPipReceiver() {
+        if (pipReceiver != null || !pipSupported()) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != PIP_ACTION_INTENT) return
+                val command = intent.getStringExtra(PIP_EXTRA_COMMAND) ?: return
+                pip?.invokeMethod("onPipAction", command)
+            }
+        }
+        val filter = IntentFilter(PIP_ACTION_INTENT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(receiver, filter)
+        }
+        pipReceiver = receiver
+    }
+
+    private fun unregisterPipReceiver() {
+        val receiver = pipReceiver ?: return
+        pipReceiver = null
+        try {
+            unregisterReceiver(receiver)
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    private fun pipRemoteAction(
+        requestCode: Int,
+        command: String,
+        iconRes: Int,
+        label: String,
+    ): RemoteAction? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val intent = Intent(PIP_ACTION_INTENT)
+            .setPackage(packageName)
+            .putExtra(PIP_EXTRA_COMMAND, command)
+        val pending = PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return RemoteAction(Icon.createWithResource(this, iconRes), label, label, pending)
+    }
+
+    private fun buildPipParams(
+        width: Int,
+        height: Int,
+        playing: Boolean,
+        autoEnter: Boolean,
+    ): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val safeW = width.coerceAtLeast(1)
+        val safeH = height.coerceAtLeast(1)
+        val ratio = safeW.toDouble() / safeH.toDouble()
+        val aspect = when {
+            ratio < 0.42 -> Rational(42, 100)
+            ratio > 2.38 -> Rational(238, 100)
+            else -> Rational(safeW, safeH)
+        }
+        val actions = listOfNotNull(
+            pipRemoteAction(101, "rewind", android.R.drawable.ic_media_rew, "Rewind 10s"),
+            pipRemoteAction(
+                102,
+                "toggle",
+                if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                if (playing) "Pause" else "Play",
+            ),
+            pipRemoteAction(103, "forward", android.R.drawable.ic_media_ff, "Forward 10s"),
+        )
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(aspect)
+            .setActions(actions)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoEnter)
+            builder.setSeamlessResizeEnabled(true)
+        }
+        return builder.build()
+    }
+
+    private fun updatePipState(playing: Boolean, autoEnter: Boolean, width: Int, height: Int) {
+        pipPlaying = playing
+        pipAutoEnter = autoEnter
+        pipWidth = width.coerceAtLeast(1)
+        pipHeight = height.coerceAtLeast(1)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!pipSupported() || isFinishing || isDestroyed) return
+        try {
+            registerPipReceiver()
+            val params = buildPipParams(pipWidth, pipHeight, pipPlaying, pipAutoEnter) ?: return
+            setPictureInPictureParams(params)
+        } catch (_: Exception) {
+        }
+    }
 
     private fun enterPipMode(width: Int, height: Int): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         if (!pipSupported() || !readerResumed || isFinishing || isDestroyed) return false
         return try {
-            val safeW = width.coerceAtLeast(1)
-            val safeH = height.coerceAtLeast(1)
-            val ratio = safeW.toDouble() / safeH.toDouble()
-            val aspect = when {
-                ratio < 0.42 -> Rational(42, 100)
-                ratio > 2.38 -> Rational(238, 100)
-                else -> Rational(safeW, safeH)
-            }
-            val params = PictureInPictureParams.Builder()
-                .setAspectRatio(aspect)
-                .build()
+            registerPipReceiver()
+            pipWidth = width.coerceAtLeast(1)
+            pipHeight = height.coerceAtLeast(1)
+            val params = buildPipParams(pipWidth, pipHeight, pipPlaying, pipAutoEnter)
+                ?: return false
             enterPictureInPictureMode(params)
         } catch (_: Exception) {
             false
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipAutoEnter && pipPlaying && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            enterPipMode(pipWidth, pipHeight)
         }
     }
 
@@ -381,11 +547,24 @@ open class MainActivity : FlutterFragmentActivity() {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isSupported" -> result.success(pipSupported())
+                    "updateState" -> {
+                        val args = call.arguments as? Map<*, *>
+                        val playing = args?.get("playing") == true
+                        val autoEnter = args?.get("autoEnter") == true
+                        val w = (args?.get("width") as? Number)?.toInt() ?: 16
+                        val h = (args?.get("height") as? Number)?.toInt() ?: 9
+                        updatePipState(playing, autoEnter, w, h)
+                        result.success(null)
+                    }
                     "enter" -> {
                         val args = call.arguments as? Map<*, *>
                         val w = (args?.get("width") as? Number)?.toInt() ?: 16
                         val h = (args?.get("height") as? Number)?.toInt() ?: 9
                         result.success(enterPipMode(w, h))
+                    }
+                    "setAudioFocus" -> {
+                        updateVideoAudioFocus(call.arguments == true)
+                        result.success(null)
                     }
                     else -> result.notImplemented()
                 }
@@ -512,6 +691,10 @@ open class MainActivity : FlutterFragmentActivity() {
         downloads = null
         display?.setMethodCallHandler(null)
         display = null
+        unregisterPipReceiver()
+        updateVideoAudioFocus(false)
+        pipPlaying = false
+        pipAutoEnter = false
         pip?.setMethodCallHandler(null)
         pip = null
         readerLinks.detach()
