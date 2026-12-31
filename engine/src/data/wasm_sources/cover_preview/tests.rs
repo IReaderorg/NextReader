@@ -215,7 +215,10 @@ fn compiled_source_lists_a_cover_over_http_and_reuses_the_approved_thumbnail() {
         .as_deref()
         .expect("cover from listing");
     assert_eq!(image, IMAGE);
-    assert!(context.policy.validate_request_url(image, false).is_err());
+    // Installed sources are trusted with any public HTTPS origin, so the
+    // cover host is reachable even though it is listed only for artwork.
+    assert!(context.policy.allow_public_https);
+    assert!(context.policy.validate_request_url(image, false).is_ok());
 
     let request = Request {
         dir,

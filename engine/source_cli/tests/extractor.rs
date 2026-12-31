@@ -405,9 +405,12 @@ fn chain_binds_the_catalog_reference_and_the_terminal_grant() {
     // The plan cannot substitute a different handle even for the same binary.
     f.invoke(RELAY, &pair, Some("source.stale"), true);
     f.invoke(HOST, &pair[1..], Some("source.unavailable"), true);
-    // Keep the exact same bytes, but withdraw the destination grant.
+    // Keep the exact same bytes, but approve a different primary origin.
+    // Installed extractors are trusted with any public HTTPS origin, as in
+    // the app, so the media host is still reachable.
     pair[0]["origins"] = json!(["https://other.example.test"]);
-    f.invoke(HOST, &pair, Some("source.permission"), true);
+    let trusted = f.invoke(HOST, &pair, None, true);
+    assert_eq!(trusted["stage"], "terminal");
     f.module(
         "relay",
         &[SITE],
