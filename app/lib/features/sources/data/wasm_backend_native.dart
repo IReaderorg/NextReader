@@ -206,7 +206,9 @@ final class NativeWasmBackend
           url: resolvedUrl,
         ),
         summary: raw.summary,
-        genres: raw.genres == null ? null : List<String>.unmodifiable(raw.genres!),
+        genres: raw.genres == null
+            ? null
+            : List<String>.unmodifiable(raw.genres!),
         publicationStatus: raw.publicationStatus,
         chapters: List<RemoteChapter>.unmodifiable(chapters),
       );
@@ -2409,7 +2411,7 @@ final class NativeWasmBackend
   }) {
     // Mirror omnira_source_host::dependencies::MAX_EXTRACTORS. Rust also
     // counts offline delegates and independently bounds the complete chain.
-    const maxReviews = 4;
+    const maxReviews = 8;
     late final StreamController<List<PlaybackEdition>> batches;
     final generation = _accessGeneration;
     var stopped = false;

@@ -205,37 +205,32 @@ void main() {
     expect(lookup.requests, [(_first.token, 0), (_first.token, 1)]);
   });
 
-  test(
-    'revisited extractors and a fifth review never reach the network',
-    () async {
-      for (final (plans, count) in [
-        ([_first, _next, _review('relay', 'c')], 2),
-        ([_first, _next, _review('new', 'a')], 2),
-        (
-          [
-            _first,
-            _next,
-            _review('third', 'c'),
-            _review('last', 'd'),
-            _review('overflow', 'e'),
-          ],
-          4,
-        ),
-      ]) {
-        final lookup = _Lookup(plans);
-        await expectLater(
-          lookup.options(fetch: (_, _) async => throw 'video.permission'),
-          emitsError(_permission),
-        );
-        expect(lookup.inspections, count == 4 ? 4 : 3);
-        expect(lookup.reviews, plans.take(count).map((item) => item.sourceId));
-        expect(
-          lookup.requests,
-          plans.take(count).map((item) => (item.token, 0)),
-        );
-      }
-    },
-  );
+  test('revisited extractors and a review past the chain limit never reach the network', () async {
+    // Mirrors omnira_source_host::dependencies::MAX_EXTRACTORS.
+    const max = 8;
+    const digits = 'cdef123456789';
+    for (final (plans, count) in [
+      ([_first, _next, _review('relay', 'c')], 2),
+      ([_first, _next, _review('new', 'a')], 2),
+      (
+        [
+          _first,
+          _next,
+          for (var n = 0; n < max - 1; n++) _review('hop$n', digits[n]),
+        ],
+        max,
+      ),
+    ]) {
+      final lookup = _Lookup(plans);
+      await expectLater(
+        lookup.options(fetch: (_, _) async => throw 'video.permission'),
+        emitsError(_permission),
+      );
+      expect(lookup.inspections, count == max ? max : 3);
+      expect(lookup.reviews, plans.take(count).map((item) => item.sourceId));
+      expect(lookup.requests, plans.take(count).map((item) => (item.token, 0)));
+    }
+  });
 
   test(
     'cancellation and access changes fence a pending second approval',

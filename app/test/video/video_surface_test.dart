@@ -313,6 +313,49 @@ class _NestedRetry extends _FilmServers {
   }
 }
 
+// One server whose menu lists six extractors. The last one is itself a
+// link page that hands off to a player one level further down.
+class _NestedMenus extends _FilmServers {
+  _NestedMenus()
+    : super([
+        _option('menu', 'Studio', deferred: true, host: 'menu.example.test'),
+      ]);
+
+  @override
+  Stream<List<PlaybackEdition>> videoOptions(
+    Source source,
+    Uri book,
+    PlaybackEdition server, {
+    required Future<bool> Function(String, List<String>) approve,
+  }) async* {
+    if (!await approve(source.id, ['https://${server.host}'])) return;
+    requestedServers.add(server.id);
+    switch (server.id) {
+      case 'menu':
+        yield [
+          for (var n = 1; n <= 6; n++)
+            _option(
+              'mirror-$n',
+              'Mirror $n',
+              deferred: true,
+              host: 'm$n.example.test',
+            ),
+        ];
+      case 'mirror-6':
+        yield [
+          _option(
+            'deep',
+            'Player',
+            deferred: true,
+            host: 'player.example.test',
+          ),
+        ];
+      default:
+        yield [_option('${server.id}-hd', '${server.label} HD')];
+    }
+  }
+}
+
 class _CaptionBackups extends _FilmServers {
   _CaptionBackups()
     : super([
@@ -526,10 +569,7 @@ class _Guide extends _Media {
   }
 }
 
-Future<void> _openManualServers(
-  WidgetTester tester, {
-  String? episode,
-}) async {
+Future<void> _openManualServers(WidgetTester tester, {String? episode}) async {
   final s = tester.element(find.byType(Scaffold).last).l10n;
   if (episode != null) {
     final row = find.widgetWithText(ListTile, episode);
@@ -771,7 +811,7 @@ void main() {
     expect(media.attempts, isEmpty);
   });
 
-  testWidgets('film group is bounded and probes each shown host directly', (
+  testWidgets('film group is bounded and follows trusted extractor hops', (
     tester,
   ) async {
     final media = _FilmServers([
@@ -787,19 +827,19 @@ void main() {
     await _openManualServers(tester);
     await tester.tap(find.text(s.videoTryServers));
     await tester.pumpAndSettle();
+    // Only the first page of five servers is searched. A plan naming a
+    // second destination and an extractor hand-off are both followed.
     expect(media.planned, ['miss', 'extra', 'delegate', 'ok', 'last']);
-    expect(media.requestedServers, ['miss', 'delegate', 'ok', 'last']);
+    expect(
+      media.requestedServers,
+      unorderedEquals(['miss', 'extra', 'delegate', 'extractor', 'ok', 'last']),
+    );
     expect(find.byType(AlertDialog), findsNothing);
-    expect(find.text('ok HD'), findsOneWidget);
-    expect(find.text('last HD'), findsOneWidget);
-    expect(find.text(s.videoReviewServer), findsNWidgets(2));
-    await tester.ensureVisible(find.text('extra'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('extra'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(media.requestedServers, ['miss', 'delegate', 'ok', 'last', 'extra']);
-    expect(find.text('extra HD'), findsOneWidget);
+    for (final label in ['extra HD', 'delegate HD', 'ok HD', 'last HD']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text(s.videoReviewServer), findsNothing);
+    expect(find.text(s.videoNoStream), findsOneWidget);
     expect(media.attempts, isEmpty);
   });
 
@@ -961,43 +1001,75 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'two approved destinations stream separately and cancel together',
-    (tester) async {
-      final media = _FilmServers([
-        for (final id in ['first', 'second', 'third', 'fourth'])
-          _option(id, id, deferred: true, host: '$id.example.test'),
-      ]);
-      for (final id in ['first', 'second', 'third']) {
-        media.paused[id] = Completer<void>();
-      }
-      await _mountCatalog(tester, media);
-      final s = tester.element(find.byType(SourceVideoAction)).l10n;
-      await tester.tap(find.text(s.videoServers));
-      await tester.pumpAndSettle();
-      await _openManualServers(tester);
-      await tester.tap(find.text(s.videoTryServers));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(media.requestedServers, ['first', 'second']);
-      media.paused['second']!.complete();
-      await tester.pump();
-      await tester.pump();
-      expect(find.text('second HD'), findsOneWidget);
-      expect(media.requestedServers, ['first', 'second', 'third']);
-      await tester.tap(find.byTooltip(s.cancel));
-      media.paused['first']!.complete();
-      media.paused['third']!.complete();
-      await tester.pumpAndSettle();
-      expect(find.text('first HD'), findsNothing);
-      expect(find.text('third HD'), findsNothing);
-      expect(find.text('second HD'), findsOneWidget);
-      expect(media.planned, ['first', 'second', 'third']);
-      expect(media.attempts, isEmpty);
-    },
-  );
+  testWidgets('four destinations stream separately and cancel together', (
+    tester,
+  ) async {
+    const ids = ['first', 'second', 'third', 'fourth', 'fifth'];
+    final media = _FilmServers([
+      for (final id in ids)
+        _option(id, id, deferred: true, host: '$id.example.test'),
+    ]);
+    for (final id in ids) {
+      media.paused[id] = Completer<void>();
+    }
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    await _openManualServers(tester);
+    await tester.tap(find.text(s.videoTryServers));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(media.requestedServers, ids.take(4));
+    media.paused['second']!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('second HD'), findsOneWidget);
+    expect(media.requestedServers, ids);
+    await tester.tap(find.byTooltip(s.cancel));
+    for (final id in ['first', 'third', 'fourth', 'fifth']) {
+      media.paused[id]!.complete();
+    }
+    await tester.pumpAndSettle();
+    for (final id in ['first', 'third', 'fourth', 'fifth']) {
+      expect(find.text('$id HD'), findsNothing);
+    }
+    expect(find.text('second HD'), findsOneWidget);
+    expect(media.planned, ids);
+    expect(media.attempts, isEmpty);
+  });
+
+  testWidgets('watch follows every extractor menu below a server', (
+    tester,
+  ) async {
+    final media = _NestedMenus();
+    await _mountCatalog(tester, media);
+    final s = tester.element(find.byType(SourceVideoAction)).l10n;
+    await tester.tap(find.text(s.videoServers));
+    await tester.pumpAndSettle();
+    final watch = find.text(s.videoWatch);
+    await tester.ensureVisible(watch);
+    await tester.pumpAndSettle();
+    await tester.tap(watch);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    // All six children of the menu and the player behind the sixth one
+    // are looked up, without any approval prompt.
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      media.requestedServers,
+      unorderedEquals([
+        'menu',
+        for (var n = 1; n <= 6; n++) 'mirror-$n',
+        'deep',
+      ]),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
 
   testWidgets('denied origin is skipped without blocking another server', (
     tester,

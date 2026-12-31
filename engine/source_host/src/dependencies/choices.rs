@@ -510,8 +510,16 @@ mod tests {
             .expect("valid")
             .expect("menu");
         assert!(menu.groups[0].alternatives.is_empty());
+        let earlier = (1..MAX_EXTRACTORS)
+            .map(|n| format!("hop{n}"))
+            .collect::<Vec<_>>();
+        let trail = earlier
+            .iter()
+            .map(String::as_str)
+            .chain(["demo.source"])
+            .collect::<Vec<_>>();
         let full = Scope {
-            trail: &["a", "b", "c", "demo.source"],
+            trail: &trail,
             ..scope()
         };
         let menu = project(&page, full, 100, |_| panic!("no further lookup"))

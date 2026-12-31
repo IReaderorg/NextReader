@@ -14,8 +14,7 @@ import '../../security/security_controller.dart';
 import '../../sources/domain/registry.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/domain/source_video.dart';
-import '../../sources/domain/extractor_auto_sync.dart'
-    show ExtractorAutoSync;
+import '../../sources/domain/extractor_auto_sync.dart' show ExtractorAutoSync;
 import '../../sources/domain/use_cases.dart';
 import '../../sources/presentation/source_recovery.dart';
 import '../domain/video_quality_profile.dart';
@@ -545,6 +544,11 @@ class _VideoChoicesState extends State<_VideoChoices>
   // Only a page position survives switching episodes. Each tap still owns
   // its own exact selection, and a new catalog has no previous positions.
   static const _lookupGroupLimit = 5;
+  // Stream discovery: concurrent lookups, extractor menus followed below a
+  // server, and the child lookups one discovery may start in total.
+  static const _discoveryWorkers = 4;
+  static const _nestedDepth = 3;
+  static const _nestedLimit = 48;
   final _groupPages = <(String, bool), int>{};
   late List<int> _seasons;
   late bool _guide;
@@ -873,13 +877,11 @@ class _VideoChoicesState extends State<_VideoChoices>
     bool Function() current, {
     VoidCallback? onDeclined,
     ValueChanged<InstalledSource?>? reviewedSession,
-    bool reviewedOnly = false,
   }) {
     final target = widget.selection;
     final key = (episode.key, server.id);
     final previous = _resolved[key] ?? const <PlaybackEdition>[];
     final received = <String, PlaybackEdition>{};
-    var asked = false;
     var declined = false;
     var returnedPage = false;
     Stream<List<PlaybackEdition>> options;
@@ -889,19 +891,9 @@ class _VideoChoicesState extends State<_VideoChoices>
         target.book.url,
         server,
         approve: (source, origins) async {
-          final first = !asked;
-          asked = true;
           final allowed =
               !declined &&
-              (first || !reviewedOnly) &&
-              await _approveLookup(
-                owner,
-                server,
-                source,
-                origins,
-                current,
-                reviewedOnly: reviewedOnly,
-              );
+              await _approveLookup(owner, source, origins, current);
           if (!allowed) {
             declined = true;
             onDeclined?.call();
@@ -985,8 +977,8 @@ class _VideoChoicesState extends State<_VideoChoices>
     );
   }
 
-  // The approval names only the listed servers for this episode. A plan
-  // requiring a different extractor or more destinations stays manual.
+  // Root servers for a grouped search. Extractor hand-offs they reach are
+  // followed under the same trusted lookup.
   List<PlaybackEdition> _servers(PlaybackEpisode episode) {
     if (episode.broadcast != null || episode.choices.length < 2) {
       return const [];
@@ -1046,9 +1038,9 @@ class _VideoChoicesState extends State<_VideoChoices>
       if (group) {
         _resolving = (episode.key, servers.first.id);
       }
-      // Subscribe to two independent, already reviewed destinations at a
-      // time. The Rust host still validates and budgets each lookup. Keep
-      // mirrors of one origin serial so a denial stops the rest of that site.
+      // Look up several destinations at a time. The Rust host still
+      // validates and budgets each lookup. Keep mirrors of one origin
+      // serial so a denial stops the rest of that site.
       final waiting = servers.toList();
       final active = <String>{};
       final denied = <String>{};
@@ -1075,7 +1067,6 @@ class _VideoChoicesState extends State<_VideoChoices>
             episode,
             choice,
             current,
-            reviewedOnly: group,
             onDeclined: () => declined = true,
             reviewedSession: (owner) => sessionOwner = owner,
           ),
@@ -1151,7 +1142,9 @@ class _VideoChoicesState extends State<_VideoChoices>
         }
       }
 
-      await Future.wait<void>([subscribe(), if (group) subscribe()]);
+      await Future.wait<void>([
+        for (var i = 0; i < (group ? _discoveryWorkers : 1); i++) subscribe(),
+      ]);
     } finally {
       if (mounted && rev == _revision) {
         setState(_cancelResolution);
@@ -1160,34 +1153,23 @@ class _VideoChoicesState extends State<_VideoChoices>
     }
   }
 
+  // Installed sources and extractors are trusted. Every lookup, including a
+  // grouped search and an extractor hand-off it reaches, uses the host's
+  // grant-bound plan. Only non-public or malformed destinations are refused.
   Future<bool> _approveLookup(
     BuildContext owner,
-    PlaybackEdition server,
     String source,
     List<String> origins,
-    bool Function() current, {
-    required bool reviewedOnly,
-  }) async {
-    if (!mounted ||
-        !owner.mounted ||
-        !current() ||
-        !_authorized ||
-        source.isEmpty ||
-        source.trim() != source ||
-        origins.isEmpty ||
-        !origins.every(_publicOrigin)) {
-      return false;
-    }
-    // A manual tap uses the host's grant-bound plan. A group can cover
-    // only its listed origin and provider; extra hops stay manual.
-    if (!reviewedOnly) return true;
-    final host = EditionInfo.tappedHost(server);
-    return server.deferred &&
-        source == widget.selection.source.id &&
-        host != null &&
-        origins.length == 1 &&
-        origins.single == 'https://$host';
-  }
+    bool Function() current,
+  ) async =>
+      mounted &&
+      owner.mounted &&
+      current() &&
+      _authorized &&
+      source.isNotEmpty &&
+      source.trim() == source &&
+      origins.isNotEmpty &&
+      origins.every(_publicOrigin);
 
   bool get _authorized {
     if (!mounted) return false;
@@ -1490,6 +1472,85 @@ class _VideoChoicesState extends State<_VideoChoices>
     );
   }
 
+  /// Looks up every server in parallel and follows the extractor menus they
+  /// return, up to [_nestedDepth] levels and [_nestedLimit] child lookups,
+  /// so a stream behind a link page or a file host is still found. One
+  /// failing provider never stops its siblings. [found] receives each
+  /// playable rendition; [serverDone] fires once per root server.
+  Future<void> _discoverStreams(
+    VideoOptionSource backend,
+    PlaybackEpisode episode,
+    List<PlaybackEdition> servers, {
+    required bool Function() active,
+    required void Function(PlaybackEdition stream) found,
+    VoidCallback? serverDone,
+    bool Function()? enough,
+  }) async {
+    final queue = [for (final server in servers) (server, 0)];
+    final visited = {for (final server in servers) server.id};
+    var running = 0;
+    var nested = 0;
+    Completer<void>? wake;
+    void signal() {
+      final waiting = wake;
+      wake = null;
+      waiting?.complete();
+    }
+
+    bool stopped() => !active() || (enough?.call() ?? false);
+
+    Future<void> lookup(PlaybackEdition server, int depth) async {
+      try {
+        await for (final batch in _options(
+          context,
+          backend,
+          episode,
+          server,
+          active,
+        )) {
+          if (!active()) return;
+          for (final item in batch) {
+            if (!item.deferred) {
+              if (item.expiresAt?.isAfter(DateTime.now()) != false) {
+                found(item);
+              }
+            } else if (depth < _nestedDepth &&
+                nested < _nestedLimit &&
+                visited.add(item.id)) {
+              nested++;
+              queue.add((item, depth + 1));
+              signal();
+            }
+          }
+        }
+      } catch (_) {
+        // A provider failure is recorded by its own row, never by siblings.
+      }
+    }
+
+    Future<void> worker() async {
+      while (!stopped()) {
+        if (queue.isEmpty) {
+          if (running == 0) return;
+          await (wake ??= Completer<void>()).future;
+          continue;
+        }
+        final (server, depth) = queue.removeAt(0);
+        running++;
+        try {
+          await lookup(server, depth);
+        } finally {
+          running--;
+          if (depth == 0) serverDone?.call();
+          signal();
+        }
+      }
+      signal();
+    }
+
+    await Future.wait([for (var i = 0; i < _discoveryWorkers; i++) worker()]);
+  }
+
   Future<void> _preloadEpisode(PlaybackEpisode next) async {
     if (!mounted || !_authorized) return;
     final cached = _autoStreamCache[next.key];
@@ -1505,7 +1566,9 @@ class _VideoChoicesState extends State<_VideoChoices>
     final found = <PlaybackEdition>[];
     final seen = <(String, String)>{};
     for (final item in activeEpisode.choices) {
-      if (!item.deferred && item.host.isNotEmpty && seen.add((item.id, item.host))) {
+      if (!item.deferred &&
+          item.host.isNotEmpty &&
+          seen.add((item.id, item.host))) {
         found.add(item);
       }
     }
@@ -1515,34 +1578,19 @@ class _VideoChoicesState extends State<_VideoChoices>
     ];
     final request = _revision;
     bool valid() => mounted && request == _revision && _authorized;
-    var cursor = 0;
-    Future<void> worker() async {
-      while (valid() && cursor < servers.length && found.length < 6) {
-        final server = servers[cursor++];
-        try {
-          await for (final batch in _options(
-            context,
-            backend,
-            activeEpisode,
-            server,
-            valid,
-          )) {
-            if (!valid()) break;
-            for (final item in batch) {
-              if (!item.deferred &&
-                  item.host.isNotEmpty &&
-                  seen.add((item.id, item.host))) {
-                found.add(item);
-              }
-            }
-          }
-        } catch (_) {}
-      }
-    }
-
-    await Future.wait([
-      for (var i = 0; i < 2 && i < servers.length; i++) worker(),
-    ]);
+    // A background preload stops once it has a few streams to start with.
+    await _discoverStreams(
+      backend,
+      activeEpisode,
+      servers,
+      active: valid,
+      enough: () => found.length >= 6,
+      found: (item) {
+        if (item.host.isNotEmpty && seen.add((item.id, item.host))) {
+          found.add(item);
+        }
+      },
+    );
     if (found.isNotEmpty && valid()) {
       final cap = await videoQualityStore.load();
       _autoStreamCache[next.key] = (
@@ -1636,64 +1684,23 @@ class _VideoChoicesState extends State<_VideoChoices>
           await controller.close();
           return;
         }
-        const maxConcurrent = 4;
-
         Future<void> resolvePass() async {
-          var cursor = 0;
           resolvedProviders = 0;
-
-          Future<void> resolveOne(
-            PlaybackEdition server, {
-            int depth = 0,
-          }) async {
-            if (cancelled || !sameSession() || !_authorized) return;
-            final nested = <PlaybackEdition>[];
-            try {
-              final stream = _options(
-                context,
-                backend,
-                activeEpisode,
-                server,
-                () => !cancelled && sameSession() && _authorized,
-              );
-              await for (final batch in stream) {
-                if (cancelled || !sameSession() || !_authorized) break;
-                var added = false;
-                for (final item in batch) {
-                  if (item.deferred) {
-                    if (depth == 0) nested.add(item);
-                  } else if (item.host.isNotEmpty &&
-                      seen.add((item.id, item.host))) {
-                    found.add(item);
-                    added = true;
-                  }
-                }
-                if (added) emit(total: total);
-              }
-            } catch (_) {
-              // Individual provider failure never stops sibling providers.
-            }
-            if (depth == 0 && nested.isNotEmpty && !cancelled) {
-              for (final child in nested.take(4)) {
-                if (cancelled || !sameSession() || !_authorized) break;
-                await resolveOne(child, depth: 1);
-              }
-            }
-          }
-
-          Future<void> worker() async {
-            while (!cancelled && cursor < servers.length) {
-              final server = servers[cursor++];
-              await resolveOne(server);
+          await _discoverStreams(
+            backend,
+            activeEpisode,
+            servers,
+            active: () => !cancelled && sameSession() && _authorized,
+            found: (item) {
+              final before = found.length;
+              addPlayable(item);
+              if (found.length > before) emit(total: total);
+            },
+            serverDone: () {
               resolvedProviders++;
               emit(total: total);
-            }
-          }
-
-          await Future.wait([
-            for (var i = 0; i < maxConcurrent && i < servers.length; i++)
-              worker(),
-          ]);
+            },
+          );
         }
 
         await resolvePass();
@@ -1758,10 +1765,7 @@ class _VideoChoicesState extends State<_VideoChoices>
                   owner,
                   episode,
                   () =>
-                      sameSession() &&
-                      _authorized &&
-                      owner.mounted &&
-                      active(),
+                      sameSession() && _authorized && owner.mounted && active(),
                 ),
         ),
         redirectAccess: (
@@ -2882,9 +2886,7 @@ class _VideoChoicesState extends State<_VideoChoices>
                             initiallyExpanded: false,
                             shape: const Border(),
                             title: Text(s.sources),
-                            subtitle: Text(
-                              s.formatNumber(row.choices.length),
-                            ),
+                            subtitle: Text(s.formatNumber(row.choices.length)),
                             children: [
                               Builder(
                                 builder: (_) =>

@@ -15,7 +15,14 @@ pub const VERSION: u32 = 1;
 pub const MAX_REPLY_BYTES: usize = 16 * 1024;
 const MAX_REQUIREMENTS: usize = 16;
 /// Per selected track. Page counts and operation time remain bounded separately.
-pub const MAX_EXTRACTORS: usize = 4;
+/// Real relay chains (listing → link page → file host → mirror → player)
+/// regularly need more than four hops, so trusted installs get eight.
+pub const MAX_EXTRACTORS: usize = 8;
+/// Extractor handles in one choices menu. Download listings commonly offer
+/// one handle per quality and per mirror, which exceeded the old 16.
+pub const MAX_MENU_HANDLES: usize = 64;
+/// All tracks in one choices menu, including direct files and captions.
+pub const MAX_MENU_TRACKS: usize = 256;
 const INVALID: &str = "source.invalid_response";
 
 /// No URL, query, credentials or origin grants may travel with a lookup.
@@ -102,7 +109,7 @@ pub fn extractor_menu(reply: &Response, first: bool) -> Result<bool, String> {
             if let Some(handle) = track.deferred_key.as_deref() {
                 handles += 1;
                 if !first
-                    || handles > 16
+                    || handles > MAX_MENU_HANDLES
                     || track.url.is_some()
                     || !matches!(track.kind.as_str(), "video" | "audio")
                     || track.kind != segment.kind
@@ -121,7 +128,7 @@ pub fn extractor_menu(reply: &Response, first: bool) -> Result<bool, String> {
     };
     if reply.next_cursor.is_some()
         || invalid_direct
-        || tracks > 64
+        || tracks > MAX_MENU_TRACKS
         || !(1..=3).contains(&part.segments.len())
         || part.segments.iter().any(|s| {
             !matches!(s.kind.as_str(), "audio" | "video")

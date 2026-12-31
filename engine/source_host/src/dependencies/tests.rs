@@ -84,7 +84,7 @@ fn choices_keep_direct_tracks_and_only_the_requested_extractor_on_one_part() {
         assert!(super::extractor_menu(&partial, true).expect("never silently delegate"));
         let mut over = reply.clone();
         *over.pointer_mut(tracks).expect("tracks") = json!(
-            (0..17)
+            (0..=super::MAX_MENU_HANDLES)
                 .map(|n| json!({
                     "key":format!("item{n}"),"kind":"video","label":"Choice",
                     "deferred_key":format!("extract/first/item{n}")

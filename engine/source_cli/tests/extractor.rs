@@ -525,19 +525,29 @@ fn chain_rejects_replaced_roles_expiry_mixed_handoffs_and_wrong_work() {
 }
 
 #[test]
-fn chain_rejects_a_repeated_owner_and_a_fifth_hop() {
+fn chain_rejects_a_repeated_owner_and_a_hop_past_the_limit() {
+    let max = omnira_source_host::dependencies::MAX_EXTRACTORS;
     let f = Fixture::new("bounds");
     f.work(RELAY);
-    let mut modules = [
-        f.offline("relay", route("extract/fixture.b/private_key")),
-        f.offline("b", route("extract/fixture.relay/another_key")),
-        f.offline("c", route("extract/fixture.d/private_key")),
-        f.offline("d", route(END)),
-        f.offline("end", film()),
+    let hop = |n: usize| format!("extract/fixture.hop{n}/private_key");
+    // relay → hop1 → … → hop(max - 1) → end: `max` extractors before the
+    // terminal module, one more than a chain may use.
+    let mut modules = vec![
+        f.offline("relay", route(&hop(1))),
+        f.offline("hop1", route("extract/fixture.relay/another_key")),
     ];
+    for n in 2..max {
+        let next = if n + 1 == max {
+            END.to_owned()
+        } else {
+            hop(n + 1)
+        };
+        modules.push(f.offline(&format!("hop{n}"), route(&next)));
+    }
+    modules.push(f.offline("end", film()));
     f.invoke(RELAY, &modules, Some("source.permission"), true);
-    modules[1] = f.offline("b", route("extract/fixture.c/private_key"));
+    modules[1] = f.offline("hop1", route(&hop(2)));
     f.invoke(RELAY, &modules, Some("source.limit"), true);
-    modules[2] = f.offline("c", route(END));
-    assert_eq!(f.invoke(RELAY, &modules, None, true)["moduleIndex"], 4);
+    modules[max - 2] = f.offline(&format!("hop{}", max - 2), route(END));
+    assert_eq!(f.invoke(RELAY, &modules, None, true)["moduleIndex"], max);
 }

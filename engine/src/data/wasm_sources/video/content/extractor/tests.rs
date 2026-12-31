@@ -447,9 +447,11 @@ fn one_part_keeps_direct_and_independent_online_mirrors_without_sharing_approval
     assert!(remaining.choices.iter().any(|c| c.id == right.id));
     assert!(remaining.choices.iter().any(|c| c.id == direct.id));
     assert!(!remaining.choices.iter().any(|c| c.id == left.id));
-    assert!(video::selection_path(&"a".repeat(320), true));
-    assert!(!video::selection_path(&"a".repeat(320), false));
-    assert!(!video::selection_path(&"a".repeat(384), true));
+    // One digest per extractor step, plus a final rendition when terminal.
+    let max = omnira_source_host::dependencies::MAX_EXTRACTORS;
+    assert!(video::selection_path(&"a".repeat(64 * (max + 1)), true));
+    assert!(!video::selection_path(&"a".repeat(64 * (max + 1)), false));
+    assert!(!video::selection_path(&"a".repeat(64 * (max + 2)), true));
 }
 
 #[test]
@@ -591,21 +593,20 @@ fn loops_changing_asset_keys_and_long_chains_do_not_reach_the_destination() {
     );
     let resolve = || video::options(dir, &owner, BOOK, &server(dir, &owner), 0);
     assert!(matches!(resolve(), Err(code) if code == "source.permission"));
-    fixture_installer(dir, 2)(END, MEDIA, "output", OFFLINE, route("extract/test.c/third"));
-    install(
-        "test.c",
-        MEDIA,
-        "third",
-        OFFLINE,
-        route("extract/test.d/fourth"),
-    );
-    install(
-        "test.d",
-        MEDIA,
-        "fourth",
-        OFFLINE,
-        route("extract/test.e/fifth"),
-    );
+    fixture_installer(dir, 2)(END, MEDIA, "output", OFFLINE, route("extract/test.hop2/hop2"));
+    // relay → player → hop2 → … → hop(max - 1). Every one of the `max`
+    // extractors forwards again, so the chain stops before one more hop.
+    let max = omnira_source_host::dependencies::MAX_EXTRACTORS;
+    for n in 2..max {
+        let next = format!("extract/test.hop{}/hop{}", n + 1, n + 1);
+        install(
+            &format!("test.hop{n}"),
+            MEDIA,
+            &format!("hop{n}"),
+            OFFLINE,
+            route(&next),
+        );
+    }
     assert!(matches!(resolve(), Err(code) if code == LIMIT));
 }
 
