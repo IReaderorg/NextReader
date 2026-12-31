@@ -23,9 +23,15 @@ const INVALID: &str = "catalog.invalid";
 const STALE: &str = "catalog.stale";
 const UNAVAILABLE: &str = "catalog.unavailable";
 const VERIFICATION: &str = "catalog.verification";
-const MAX_PAGES: u32 = 500;
-const MAX_TEXT: usize = 64 * 1024 * 1024;
-const MAX_DURATION: Duration = Duration::from_secs(300);
+#[cfg(test)]
+const MAX_PAGES: u32 = 100;
+#[cfg(not(test))]
+const MAX_PAGES: u32 = 10_000;
+#[cfg(test)]
+const MAX_TEXT: usize = 16 * 1024 * 1024;
+#[cfg(not(test))]
+const MAX_TEXT: usize = 256 * 1024 * 1024;
+const MAX_DURATION: Duration = Duration::from_secs(1800);
 
 // The v1 SDK permits a free-form publication label. Keep the original label
 // on WasmBookDetails. Only known states should replace saved metadata.

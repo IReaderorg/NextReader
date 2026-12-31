@@ -100,7 +100,7 @@ impl Job {
         if running.jobs.iter().any(|job| job.key == key) {
             return Err("source.conflict".into());
         }
-        if running.jobs.len() >= 4 {
+        if running.jobs.len() >= 64 {
             return Err("source.rate_limited".into());
         }
         let flag = Arc::new(AtomicBool::new(false));

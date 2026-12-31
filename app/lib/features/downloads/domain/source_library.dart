@@ -157,6 +157,34 @@ class SourceLibrary {
     );
   }
 
+  Future<BookInfoResult> _bookInfo(
+    InstalledSource entry,
+    RemoteBook book,
+    CatalogSelection? selection,
+  ) {
+    final reader = catalog as ProgressiveCatalog;
+    return reader.bookInfo(
+      entry.source,
+      book,
+      selection: _bindSelection(entry, selection),
+    );
+  }
+
+  Future<ChapterBatch> _chapterPage(
+    InstalledSource entry,
+    String chaptersKey,
+    int page,
+    CatalogSelection? selection,
+  ) {
+    final reader = catalog as ProgressiveCatalog;
+    return reader.chapterPage(
+      entry.source,
+      chaptersKey,
+      page,
+      selection: _bindSelection(entry, selection),
+    );
+  }
+
   Future<LinkedBook> _linked(int id) async {
     if (_cachedId == id && _cached != null) return _cached!;
     final generation = _libraryGeneration;

@@ -1273,7 +1273,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('an unsaved turn cannot open a chapter in the background', (
+  testWidgets('an unsaved turn survives focus loss and opens the next chapter', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(360, 800));
@@ -1296,10 +1296,6 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     gate.complete();
-    await tester.pumpAndSettle();
-    expect(catalog.calls, ['Summer']);
-    expect(tester.widget<ReaderNavigationBar>(bar).index, 0);
-    tester.widget<ReaderNavigationBar>(bar).next!();
     await tester.pumpAndSettle();
     expect(catalog.calls, ['Summer', 'Changed title']);
     expect(tester.widget<ReaderNavigationBar>(bar).index, 1);

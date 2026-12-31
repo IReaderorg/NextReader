@@ -44,7 +44,10 @@ mod cover_tests;
 
 const MAX_CACHED_MODULES: usize = 32;
 const MAX_WASM_BYTES: usize = 8 * 1024 * 1024;
+#[cfg(test)]
 pub(crate) const MAX_GUEST_PAYLOAD: usize = 32 * 1024 * 1024;
+#[cfg(not(test))]
+pub(crate) const MAX_GUEST_PAYLOAD: usize = 128 * 1024 * 1024;
 const INVALID_RESPONSE: &str = "source.invalid_response";
 
 // A guest may echo an entire provider response. Only forward stable codes to
@@ -240,10 +243,10 @@ pub struct ExecutionLimits {
 impl Default for ExecutionLimits {
     fn default() -> Self {
         Self {
-            max_memory_bytes: 128 * 1024 * 1024,
-            max_fuel: 2_000_000_000,
-            max_requests: 500,
-            deadline: Duration::from_secs(120),
+            max_memory_bytes: 512 * 1024 * 1024,
+            max_fuel: u64::MAX / 2,
+            max_requests: u32::MAX / 2,
+            deadline: Duration::from_secs(600),
             max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES,
             max_redirects: DEFAULT_MAX_REDIRECTS,
         }

@@ -53,7 +53,7 @@ pub use extended::Access;
 pub(crate) use extended::{Contract, Execution, Reply};
 pub(crate) use schedule::Schedule;
 
-pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 pub const DEFAULT_MAX_COVER_BYTES: usize = 4 * 1024 * 1024;
 pub const DEFAULT_MAX_REDIRECTS: usize = 10;
 

@@ -488,6 +488,26 @@ abstract interface class ScopedCatalog implements Catalog {
   });
 }
 
+typedef ChapterBatch = ({List<RemoteChapter> chapters, bool hasNext});
+typedef BookInfoResult = ({BookDetails details, String chaptersKey});
+
+/// Optional progressive catalog that fetches book details first and streams
+/// chapter pages incrementally so large books open immediately.
+abstract interface class ProgressiveCatalog implements ScopedCatalog {
+  Future<BookInfoResult> bookInfo(
+    Source source,
+    RemoteBook book, {
+    CatalogSelection? selection,
+  });
+
+  Future<ChapterBatch> chapterPage(
+    Source source,
+    String chaptersKey,
+    int page, {
+    CatalogSelection? selection,
+  });
+}
+
 /// One attempt only. Never opens a challenge or requests new permissions.
 abstract interface class QuietChapterCatalog {
   Future<String?> readQuietly(

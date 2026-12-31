@@ -491,7 +491,7 @@ pub(super) fn response(
             segment_count += 1;
             cue_count += segment.transcript.len();
             track_count += segment.tracks.len();
-            if segment_count > 16_384 || cue_count > 30_000 || track_count > 32_768 {
+            if segment_count > 100_000 || cue_count > 200_000 || track_count > 200_000 {
                 return Err(LIMIT.into());
             }
             if !keys.insert(&segment.key)

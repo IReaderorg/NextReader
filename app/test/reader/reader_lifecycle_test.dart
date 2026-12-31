@@ -163,35 +163,26 @@ ResizeImage _stripDecode(WidgetTester tester) {
 }
 
 void main() {
-  test('isReaderForegroundState distinguishes startup, web inactive, and background', () {
-    expect(isReaderForegroundState(null, isWeb: false), isTrue);
-    expect(isReaderForegroundState(null, isWeb: true), isTrue);
-    expect(
-      isReaderForegroundState(AppLifecycleState.resumed, isWeb: false),
-      isTrue,
-    );
-    expect(
-      isReaderForegroundState(AppLifecycleState.resumed, isWeb: true),
-      isTrue,
-    );
+  test('isReaderForegroundState stays active across focus loss and only stops on detached', () {
+    for (final state in const [
+      null,
+      AppLifecycleState.resumed,
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      expect(isReaderForegroundState(state, isWeb: false), isTrue);
+      expect(isReaderForegroundState(state, isWeb: true), isTrue);
+    }
 
     expect(
-      isReaderForegroundState(AppLifecycleState.inactive, isWeb: false),
+      isReaderForegroundState(AppLifecycleState.detached, isWeb: false),
       isFalse,
     );
     expect(
-      isReaderForegroundState(AppLifecycleState.inactive, isWeb: true),
-      isTrue,
+      isReaderForegroundState(AppLifecycleState.detached, isWeb: true),
+      isFalse,
     );
-
-    for (final state in const [
-      AppLifecycleState.hidden,
-      AppLifecycleState.paused,
-      AppLifecycleState.detached,
-    ]) {
-      expect(isReaderForegroundState(state, isWeb: false), isFalse);
-      expect(isReaderForegroundState(state, isWeb: true), isFalse);
-    }
   });
 
   Future<
@@ -310,7 +301,7 @@ void main() {
   );
 
   testWidgets(
-    'ReaderPage on web cancels an in-flight chapter open on hidden and retries via _inReader',
+    'ReaderPage keeps an in-flight chapter open alive across inactive and hidden',
     (tester) async {
       debugReaderIsWeb = true;
       addTearDown(() => debugReaderIsWeb = null);
@@ -342,25 +333,18 @@ void main() {
       await tester.pump();
       await env.catalog.started.future;
 
-      // Follow Flutter's valid lifecycle transition: resumed -> inactive -> hidden.
+      // Losing window focus or temporarily hiding must never cancel the load.
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       await tester.pump();
       env.catalog.release.complete();
       await tester.pump();
 
-      // Re-entering a visible state paints the cancelled failure panel.
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
 
       final s = tester.element(find.byType(ReaderPage)).l10n;
-      expect(find.text(s.safeSourceReadTitle), findsOneWidget);
-      expect(find.text(SourceIssue.cancelled.label(s)), findsOneWidget);
-
-      // On web, Retry works even while the visible browser tab is `inactive`.
-      await tester.tap(find.widgetWithText(FilledButton, s.retry));
-      await tester.pumpAndSettle();
-
       expect(find.text(s.safeSourceReadTitle), findsNothing);
     },
   );

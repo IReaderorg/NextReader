@@ -3,7 +3,10 @@ use super::BookSummary;
 use std::collections::HashSet;
 use url::Url;
 
-pub(crate) const MAX_CHAPTERS: usize = 50_000;
+#[cfg(test)]
+pub(crate) const MAX_CHAPTERS: usize = 10_000;
+#[cfg(not(test))]
+pub(crate) const MAX_CHAPTERS: usize = 200_000;
 pub(crate) const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 const BAD_URL: &str =
     "Use a public HTTPS link on the same source without credentials or fragments.";

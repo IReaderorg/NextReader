@@ -308,7 +308,7 @@ impl Execution<'_> {
         let cap = if req.bytes || req.range.is_some() {
             CHUNK
         } else {
-            16 * 1024 * 1024
+            64 * 1024 * 1024
         };
         let max_bytes = self.limits.max_response_bytes.min(cap);
         let foreground = self.access.is_some_and(|access| access.foreground());

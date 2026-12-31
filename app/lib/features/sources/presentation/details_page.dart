@@ -23,7 +23,7 @@ import '../../library/domain/library.dart' show BookRemovalIssue;
 import '../../video/presentation/source_video_action.dart';
 import '../../reader/presentation/source_illustrated_action.dart';
 import '../../reader/presentation/reader_lifecycle.dart'
-    show isReaderForegroundState, readerInForeground;
+    show readerInForeground;
 import '../../reader/presentation/reader_page.dart' show CatalogChapterReader;
 import '../../reader/presentation/reader_site.dart';
 import '../../../settings.dart' show ReadingPreferences;
@@ -174,8 +174,9 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Revoke pending turns without losing the last visible reading position.
-    if (!isReaderForegroundState(state)) _readerSession++;
+    // Only revoke pending turns when the app is actually detaching; losing
+    // window focus or switching apps must never cancel in-flight reads.
+    if (state == AppLifecycleState.detached) _readerSession++;
   }
 
   void _retirePositions() {
@@ -216,6 +217,11 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
 
   bool _selecting = false;
   bool _busy = false;
+  int _streamGeneration = 0;
+  bool _loadingMoreChapters = false;
+  SourceIssue? _chaptersFailure;
+  String? _chaptersKey;
+  int _nextChapterPage = 1;
 
   Future<CatalogVisit> _fetch() =>
       DownloadScope.of(context).visitCatalog(widget.match);
@@ -233,7 +239,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       owns: () => identical(request, _catalog),
     );
     void requireCurrent() {
-      if (!identical(page, _page) || !selection.current()) {
+      if (!identical(page, _page) || !selection.whilePresented()) {
         throw const SourceFailure(SourceIssue.cancelled);
       }
     }
@@ -251,10 +257,18 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     final previous = identical(_shown?.installation, installation)
         ? _shown
         : null;
+    final progressive = visit.supportsProgressive && !visit.hasLoadedDetails;
     BookDetails? details;
+    String? chaptersKey;
     SourceIssue? failure;
     try {
-      details = await visit.loadDetails(selection: selection);
+      if (progressive) {
+        final info = await visit.loadBookInfo(selection: selection);
+        details = info.details;
+        chaptersKey = info.chaptersKey;
+      } else {
+        details = await visit.loadDetails(selection: selection);
+      }
     } catch (error) {
       // A transient failure can leave the last reviewed rows on screen, but
       // those rows cannot approve a save, download or new remote read.
@@ -316,7 +330,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
               .where((entry) => entry.$2.url == selected)
               .singleOrNull
               ?.$1;
-    return _shown = (
+    final snap = _shown = (
       visit: visit,
       installation: installation,
       details: details,
@@ -325,6 +339,132 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       libraryIssue: libraryIssue,
       link: link,
     );
+    if (progressive && failure == null && details != null && chaptersKey != null) {
+      _chaptersKey = chaptersKey;
+      _nextChapterPage = 1;
+      _chaptersFailure = null;
+      _loadingMoreChapters = true;
+      unawaited(_streamChapters(snap, chaptersKey, pageToken: page));
+    }
+    return snap;
+  }
+
+  Future<void> _streamChapters(
+    _Snapshot base,
+    String chaptersKey, {
+    required Object pageToken,
+  }) async {
+    final generation = ++_streamGeneration;
+    final registry = DownloadScope.of(context).registry;
+    final selection = catalogSelection(
+      context,
+      widget.match.source,
+      owns: () =>
+          mounted &&
+          generation == _streamGeneration &&
+          identical(pageToken, _page),
+    );
+    final backgroundSelection = (
+      current: selection.whilePresented,
+      whilePresented: selection.whilePresented,
+    );
+    bool active() =>
+        mounted &&
+        generation == _streamGeneration &&
+        identical(pageToken, _page) &&
+        selection.whilePresented() &&
+        identical(registry.find(base.visit.source.id), base.installation);
+
+    final existing = _shown?.details?.chapters ?? base.details?.chapters ?? const <RemoteChapter>[];
+    final chapters = List<RemoteChapter>.of(existing);
+    final seen = <Uri>{for (final c in chapters) c.url};
+    var stalePages = 0;
+
+    if (mounted && generation == _streamGeneration) {
+      setState(() {
+        _loadingMoreChapters = true;
+        _chaptersFailure = null;
+      });
+    }
+
+    while (active()) {
+      final pageNumber = _nextChapterPage;
+      try {
+        final batch = await base.visit.loadChapterPage(
+          chaptersKey,
+          pageNumber,
+          selection: backgroundSelection,
+        );
+        if (!active()) return;
+        final before = chapters.length;
+        for (final item in batch.chapters) {
+          if (seen.add(item.url)) {
+            chapters.add(item);
+          }
+        }
+        _nextChapterPage = pageNumber + 1;
+        if (pageNumber > 1 && chapters.length == before) {
+          stalePages++;
+        } else {
+          stalePages = 0;
+        }
+        final done = !batch.hasNext || stalePages >= 3;
+        final currentShown = _shown ?? base;
+        final currentDetails = currentShown.details ?? base.details!;
+        final updatedDetails = (
+          book: currentDetails.book,
+          summary: currentDetails.summary,
+          genres: currentDetails.genres,
+          publicationStatus: currentDetails.publicationStatus,
+          chapters: List<RemoteChapter>.unmodifiable(chapters),
+        );
+        final selected = widget.chapterUrl;
+        final selectedIndex = selected == null
+            ? null
+            : updatedDetails.chapters.indexed
+                  .where((entry) => entry.$2.url == selected)
+                  .singleOrNull
+                  ?.$1;
+        final nextSnap = (
+          visit: currentShown.visit,
+          installation: currentShown.installation,
+          details: updatedDetails,
+          selectedChapter: selectedIndex,
+          failure: currentShown.failure,
+          libraryIssue: currentShown.libraryIssue,
+          link: currentShown.link,
+        );
+        base.visit.cacheDetails(updatedDetails);
+        if (currentShown.libraryIssue == null &&
+            (currentShown.link != null || chapters.isNotEmpty)) {
+          widget.onMembership?.call(currentShown.link != null);
+        }
+        setState(() {
+          _shown = nextSnap;
+          _snapshot = SynchronousFuture(nextSnap);
+          if (done) _loadingMoreChapters = false;
+        });
+        if (done) return;
+      } catch (error) {
+        if (!active()) return;
+        final issue = SourceFailure.reason(error);
+        setState(() {
+          _loadingMoreChapters = false;
+          _chaptersFailure = issue;
+        });
+        return;
+      }
+    }
+    if (mounted && generation == _streamGeneration) {
+      setState(() => _loadingMoreChapters = false);
+    }
+  }
+
+  void _resumeChapters() {
+    final snap = _shown;
+    final key = _chaptersKey;
+    if (!mounted || snap == null || key == null || _loadingMoreChapters) return;
+    unawaited(_streamChapters(snap, key, pageToken: _page));
   }
 
   @override
@@ -347,6 +487,11 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
 
   void _reset() {
     _page = Object();
+    _streamGeneration++;
+    _loadingMoreChapters = false;
+    _chaptersFailure = null;
+    _chaptersKey = null;
+    _nextChapterPage = 1;
     _shown = null;
     _selected.clear();
     _retirePositions();
@@ -366,6 +511,11 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     }
     setState(() {
       if (catalog) {
+        _streamGeneration++;
+        _loadingMoreChapters = false;
+        _chaptersFailure = null;
+        _chaptersKey = null;
+        _nextChapterPage = 1;
         _catalog = null;
         _translatedSummary = null;
         _translatedVisit = null;
@@ -726,13 +876,11 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           child: SourceBody(
             child: view == null
                 ? ready
-                      ? SingleChildScrollView(
-                          child: _recovery(
-                            SourceFailure.reason(snapshot.error),
-                            catalog: true,
-                          ),
+                      ? _initialShell(
+                          context,
+                          error: SourceFailure.reason(snapshot.error),
                         )
-                      : const Center(child: LoadingSpinner.page())
+                      : _initialShell(context)
                 : _result(context, view, loading: !ready),
           ),
         ),
@@ -749,6 +897,35 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       return;
     }
     showSourceReportSheet(context, installed, registry: registry);
+  }
+
+  Widget _initialShell(BuildContext context, {SourceIssue? error}) {
+    final book = widget.match.book;
+    final covers = DownloadScope.of(context).covers;
+    return ListView(
+      key: PageStorageKey(_page),
+      padding: Space.sheet,
+      children: [
+        BookHeader(
+          title: book.title,
+          author: book.author,
+          source: widget.match.source.name,
+          chapters: 0,
+          read: 0,
+          showBackdrop: covers?.imageFor(widget.match.source, book.url) != null,
+          cover: (width) => SizedBox(
+            width: width,
+            height: width * 1.5,
+            child: CatalogCover(source: widget.match.source, book: book.url),
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        if (error != null)
+          _recovery(error, catalog: true)
+        else
+          const LinearProgressIndicator(),
+      ],
+    );
   }
 
   Widget _recovery(SourceIssue issue, {required bool catalog}) =>
@@ -837,13 +1014,15 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     final batch = _selecting
         ? chapters.where((c) => _selected.contains(c.url)).toList()
         : chapters;
+    final hasChaptersFooter =
+        _chaptersFailure != null && !_loadingMoreChapters;
     return Column(
       children: [
         Expanded(
           child: ListView.builder(
             key: PageStorageKey(_page),
             padding: Space.sheet,
-            itemCount: chapters.length + 1,
+            itemCount: chapters.length + 1 + (hasChaptersFooter ? 1 : 0),
             itemBuilder: (context, index) {
               if (index == 0) {
                 return Column(
@@ -1035,7 +1214,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                           label: Text(s.catalogRelated),
                         ),
                       ),
-                    if (chapters.isNotEmpty)
+                    if (chapters.isNotEmpty || _loadingMoreChapters)
                       Wrap(
                         alignment: WrapAlignment.spaceBetween,
                         crossAxisAlignment: WrapCrossAlignment.center,
@@ -1052,23 +1231,37 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                                   ? null
                                   : () => _reload(catalog: true),
                             ),
-                          TextButton(
-                            onPressed: busy || chapterBlocked && !_selecting
-                                ? null
-                                : () => setState(() {
-                                    _selecting = !_selecting;
-                                    _selected.clear();
-                                  }),
-                            child: Text(
-                              _selecting
-                                  ? s.catalogCancelSelection
-                                  : s.selectChapters,
+                          if (chapters.isNotEmpty)
+                            TextButton(
+                              onPressed: busy || chapterBlocked && !_selecting
+                                  ? null
+                                  : () => setState(() {
+                                      _selecting = !_selecting;
+                                      _selected.clear();
+                                    }),
+                              child: Text(
+                                _selecting
+                                    ? s.catalogCancelSelection
+                                    : s.selectChapters,
+                              ),
                             ),
-                          ),
                         ],
+                      ),
+                    if (_loadingMoreChapters)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: Space.xs),
+                        child: LinearProgressIndicator(),
                       ),
                     if (chapters.isNotEmpty) const Divider(),
                   ],
+                );
+              }
+              if (index > chapters.length) {
+                return SourceRecovery(
+                  issue: _chaptersFailure!,
+                  source: widget.match.source,
+                  registry: DownloadScope.of(context).registry,
+                  retry: _resumeChapters,
                 );
               }
               final chapter = chapters[index - 1];
@@ -1155,7 +1348,6 @@ CatalogSelection catalogSelection(
   final route = ModalRoute.of(context);
   final downloads = DownloadScope.of(context);
   final gate = SecurityScope.maybeOf(context);
-  final session = gate?.coverSession;
   final settings = ReadingScope.maybeOf(context);
   final private = settings?.incognito;
   bool active() =>
@@ -1165,7 +1357,6 @@ CatalogSelection catalogSelection(
       identical(downloads, DownloadScope.of(context)) &&
       identical(gate, SecurityScope.maybeOf(context)) &&
       gate?.sealed != true &&
-      gate?.coverSession == session &&
       identical(settings, ReadingScope.maybeOf(context)) &&
       settings?.incognito == private &&
       downloads.registry.allows(source.adult);

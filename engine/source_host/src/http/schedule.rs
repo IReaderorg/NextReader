@@ -76,25 +76,18 @@ impl Schedule {
                 if entry.cooldown > now {
                     return Err(RATE_LIMITED.into());
                 }
-                // Allow snappy parallel pagination while keeping per-origin
-                // concurrency bounded and honoring rate-limit cooldowns.
-                let max = if foreground { 6 } else { 4 };
-                let ready = if foreground || entry.next == now {
-                    entry.next
-                } else {
-                    entry.next + Duration::from_millis(25)
-                };
-                if now >= ready && entry.in_flight < max {
+                // Allow fast parallel pagination without artificial sleep while
+                // honoring explicit server Retry-After cooldowns.
+                let max = if foreground { 12 } else { 6 };
+                if entry.in_flight < max {
                     entry.in_flight += 1;
-                    entry.next = now + Duration::from_millis(25);
+                    entry.next = now;
                     return Ok(Permit {
                         schedule: self,
                         origin,
                     });
                 }
-                ready
-                    .saturating_duration_since(now)
-                    .max(Duration::from_millis(10))
+                Duration::from_millis(10)
             };
             pause(wait, deadline, cancelled)?;
         }

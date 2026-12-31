@@ -78,6 +78,7 @@ final class NativeWasmBackend
         VideoOptionSource,
         CatalogFilterFields,
         ScopedCatalog,
+        ProgressiveCatalog,
         QuietChapterCatalog,
         SourceArtwork {
   NativeWasmBackend({
@@ -146,7 +147,7 @@ final class NativeWasmBackend
 
   @override
   Future<void> revokeWebsiteAccess({bool preservePrompt = false}) {
-    _accessGeneration++;
+    if (!preservePrompt) _accessGeneration++;
     if (_root == null) return Future<void>.value();
     return _sessionWrite(() async {
       try {
@@ -2485,6 +2486,103 @@ final class NativeWasmBackend
     SourceOrder order,
     int page,
   ) async => (await browsePage(source, '', page, order: order)).books;
+
+  static int? _publicationStatus(String? label) {
+    final normalized = label?.trim().toLowerCase();
+    return switch (normalized) {
+      'ongoing' => 1,
+      'completed' => 2,
+      'licensed' => 3,
+      'publishing finished' => 4,
+      'cancelled' || 'canceled' => 5,
+      'hiatus' || 'on hiatus' => 6,
+      _ => null,
+    };
+  }
+
+  @override
+  Future<BookInfoResult> bookInfo(
+    Source source,
+    RemoteBook book, {
+    CatalogSelection? selection,
+  }) => _withChallenge(
+    SourceOperation.catalog,
+    source,
+    () async {
+      final dir = await _dir();
+      if (selection?.current() == false) {
+        throw const SourceFailure(SourceIssue.cancelled);
+      }
+      final info = await api.wasmSourceBookDetails(
+        dir: dir,
+        sourceId: source.id,
+        bookKey: book.url.toString(),
+      );
+      if (selection?.current() == false) {
+        throw const SourceFailure(SourceIssue.cancelled);
+      }
+      if (info.coverUrl case final cover?) {
+        final image = Uri.tryParse(cover);
+        if (image != null) onCover?.call(source, book.url, image);
+      }
+      return (
+        details: (
+          book: (
+            title: info.title.isEmpty ? book.title : info.title,
+            author: info.author ?? book.author,
+            url: book.url,
+          ),
+          summary: info.description ?? '',
+          genres: info.genres.isEmpty ? null : info.genres,
+          publicationStatus: _publicationStatus(info.status),
+          chapters: const <RemoteChapter>[],
+        ),
+        chaptersKey: info.key.isEmpty ? book.url.toString() : info.key,
+      );
+    },
+    cancelled: selection == null ? null : () => !selection.current(),
+    whilePresented: selection?.whilePresented,
+  );
+
+  @override
+  Future<ChapterBatch> chapterPage(
+    Source source,
+    String chaptersKey,
+    int page, {
+    CatalogSelection? selection,
+  }) => _withChallenge(
+    SourceOperation.catalog,
+    source,
+    () async {
+      final dir = await _dir();
+      if (selection?.current() == false) {
+        throw const SourceFailure(SourceIssue.cancelled);
+      }
+      final result = await api.wasmSourceChapters(
+        dir: dir,
+        sourceId: source.id,
+        bookKey: chaptersKey,
+        page: page,
+      );
+      if (selection?.current() == false) {
+        throw const SourceFailure(SourceIssue.cancelled);
+      }
+      return (
+        chapters: <RemoteChapter>[
+          for (final chapter in result.chapters)
+            (
+              title: chapter.title,
+              uploadedAtMs: chapter.dateUpload?.toInt(),
+              url:
+                  Uri.tryParse(chapter.key) ?? source.base.resolve(chapter.key),
+            ),
+        ],
+        hasNext: result.hasNextPage,
+      );
+    },
+    cancelled: selection == null ? null : () => !selection.current(),
+    whilePresented: selection?.whilePresented,
+  );
 
   @override
   Future<BookDetails> details(

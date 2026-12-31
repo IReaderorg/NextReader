@@ -36,8 +36,8 @@ const LIMIT: &str = "source.limit";
 const STALE: &str = "source.stale";
 const UNSUPPORTED: &str = "source.unsupported";
 const EXPIRED: &str = "source.expired";
-const MAX_CHAPTERS: usize = 20_000;
-const MAX_PAGES: usize = 4096;
+const MAX_CHAPTERS: usize = 100_000;
+const MAX_PAGES: usize = 10_000;
 const MAX_EXTRACTORS: usize = 4;
 const MAX_ORIGINS: usize = 32;
 
@@ -159,7 +159,7 @@ impl Source {
         let mut cursors = HashSet::new();
         let mut parts = HashSet::new();
         let mut work_kind = None;
-        for _ in 0..100 {
+        for _ in 0..500 {
             request.current()?;
             let response = runtime.content(&self.wasm, &query, &ctx)?;
             let work = response.work;
@@ -250,7 +250,7 @@ impl Source {
             ..Default::default()
         };
         let mut cursors = HashSet::new();
-        for _ in 0..100 {
+        for _ in 0..500 {
             request.current()?;
             let response = match lookup {
                 Some(active) => active.page(self, &query)?,

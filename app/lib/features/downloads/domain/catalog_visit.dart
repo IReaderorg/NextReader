@@ -14,6 +14,54 @@ final class CatalogVisit {
   Future<BookDetails>? _details;
   Future<BookDetails> get details => loadDetails();
 
+  bool get supportsProgressive => _service.catalog is ProgressiveCatalog;
+  bool get hasLoadedDetails => _details != null;
+
+  void cacheDetails(BookDetails details) {
+    _details = Future<BookDetails>.value(details);
+  }
+
+  Future<BookInfoResult> loadBookInfo({CatalogSelection? selection}) async {
+    if (selection?.current() == false) {
+      throw const SourceFailure(SourceIssue.cancelled);
+    }
+    _service._recheck(_entry, source.base);
+    final info = await _service._bookInfo(_entry, _book, selection);
+    if (selection?.current() == false) {
+      throw const SourceFailure(SourceIssue.cancelled);
+    }
+    _service._recheck(_entry, source.base);
+    if (info.details.book.url != _book.url) {
+      throw const SourceFailure(
+        SourceIssue.changed,
+        operation: SourceOperation.catalog,
+      );
+    }
+    return info;
+  }
+
+  Future<ChapterBatch> loadChapterPage(
+    String chaptersKey,
+    int page, {
+    CatalogSelection? selection,
+  }) async {
+    if (selection?.current() == false) {
+      throw const SourceFailure(SourceIssue.cancelled);
+    }
+    _service._recheck(_entry, source.base);
+    final batch = await _service._chapterPage(
+      _entry,
+      chaptersKey,
+      page,
+      selection,
+    );
+    if (selection?.current() == false) {
+      throw const SourceFailure(SourceIssue.cancelled);
+    }
+    _service._recheck(_entry, source.base);
+    return batch;
+  }
+
   Future<BookDetails> loadDetails({CatalogSelection? selection}) =>
       _details ??= _fetch(selection);
 

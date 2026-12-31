@@ -109,9 +109,10 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
+    if ((state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.paused ||
+            state == AppLifecycleState.detached) &&
+        _security?.sealed == true) {
       setState(_clear);
     }
   }

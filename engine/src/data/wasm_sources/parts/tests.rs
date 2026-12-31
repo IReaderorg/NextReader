@@ -66,7 +66,7 @@ impl<F: Fn(&url::Url, usize) -> Result<RawHttpResponse, String> + Send + Sync> H
                 .iter()
                 .any(|(name, _)| name.eq_ignore_ascii_case("cookie"))
         );
-        assert!(timeout <= Duration::from_secs(120));
+        assert!(timeout <= Duration::from_secs(600));
         assert!(max_bytes > 0 && max_bytes <= 4 * 1024 * 1024);
         (self.0)(url, max_bytes)
     }
