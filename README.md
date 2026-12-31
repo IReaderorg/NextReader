@@ -1,8 +1,11 @@
-<p align="center">
-  <img src="app/assets/mark.png" width="88" height="88" alt="Omnira logo">
-</p>
-
-<h1 align="center">Omnira</h1>
+<h1 align="center">
+  <a href="#install">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/omnira-still.webp">
+      <img src="docs/media/omnira.svg" width="100%" alt="Omnira — Open The Night Ferry from your library, read offline and switch to Night Focus. Jump to installation.">
+    </picture>
+  </a>
+</h1>
 
 <p align="center">
   <strong>Official offline reader &amp; player for novels, ebooks, manga, manhwa, comics, movies and series.</strong><br>
