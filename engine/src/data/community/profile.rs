@@ -157,6 +157,27 @@ pub(super) fn hydrate_after_patch(
     .to_owned();
     let (active_title_id, active_title_name) =
         titles::equipped(client, field(row, "active_title_id"))?;
+    #[allow(unused_mut)]
+    let mut remote_level = values::integer(&row["level"]).unwrap_or(1).max(1);
+    #[allow(unused_mut)]
+    let mut remote_xp = int(row, "xp").max(0);
+    #[cfg(not(test))]
+    if let Some(board) = super::reading::fetch_remote_leaderboard_row(client) {
+        super::reading::persist_leaderboard_totals(client.db, &board);
+        remote_level = remote_level.max(i64::from(board.level));
+        remote_xp = remote_xp.max(board.xp);
+    }
+    let _ = crate::data::statistics::merge_cloud_totals(
+        client.db,
+        &crate::domain::statistics::CloudReadingTotals {
+            level: remote_level.clamp(1, i64::from(u32::MAX)) as u32,
+            xp: remote_xp,
+            ..Default::default()
+        },
+    );
+    let stored = crate::data::statistics::read_cloud_totals(client.db);
+    let effective_level = remote_level.max(i64::from(stored.level.max(1)));
+    let effective_xp = remote_xp.max(stored.xp);
     let profile = CloudProfile {
         id: user.clone(),
         email,
@@ -167,8 +188,8 @@ pub(super) fn hydrate_after_patch(
         avatar_url: profile_image_field(row, "avatar_url"),
         cover_url: profile_image_field(row, "cover_image_url"),
         eth_wallet_address: text(row, "eth_wallet_address"),
-        level: values::integer(&row["level"]).unwrap_or(1),
-        xp: int(row, "xp"),
+        level: effective_level,
+        xp: effective_xp,
         level_title: text(row, "level_title"),
         active_title_id,
         active_title_name,

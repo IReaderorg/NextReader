@@ -1,8 +1,8 @@
 //! Offline reading milestones are a projection of one library snapshot.
 //! No separate profile, credentials or upload is involved.
 use super::{
-    BadgeUnit, ReadingBadge, ReadingInsights, ReadingLevelProgress, ReadingMilestones,
-    ReadingPrompt, ReadingRank, ReadingStatistics,
+    BadgeUnit, CloudReadingTotals, ReadingBadge, ReadingInsights, ReadingLevelProgress,
+    ReadingMilestones, ReadingPrompt, ReadingRank, ReadingStatistics,
 };
 
 // IReader's display order and one-time rewards. Keep the v1 badge array
@@ -62,10 +62,16 @@ fn badges(stats: &ReadingStatistics, history: &ReadingMilestones) -> Vec<Reading
     .collect()
 }
 
-fn reading_level(stats: &ReadingStatistics, awards: u64) -> ReadingLevelProgress {
-    let (level, hours, target) =
+fn reading_level(
+    stats: &ReadingStatistics,
+    awards: u64,
+    cloud: &CloudReadingTotals,
+) -> ReadingLevelProgress {
+    let (computed_level, hours, target) =
         crate::domain::community::reading_progress(i64::from(stats.total_seconds / 60));
-    let earned = u64::from(stats.chapters) * 5 + u64::from(stats.books) * 25 + awards;
+    let level = computed_level.max(cloud.level.max(1));
+    let local_earned = u64::from(stats.chapters) * 5 + u64::from(stats.books) * 25 + awards;
+    let earned = local_earned.max(cloud.xp.max(0) as u64);
     // Each level costs 100 * level. Invert 50 * level * (level - 1)
     // using whole numbers so a restored library never replays old events.
     let buddy = (1 + 4 * (earned / 50)).isqrt().div_ceil(2);
@@ -119,7 +125,11 @@ fn prompt(stats: &ReadingStatistics) -> (ReadingPrompt, u32) {
     )
 }
 
-pub(super) fn summarize(stats: &ReadingStatistics, history: &ReadingMilestones) -> ReadingInsights {
+pub(super) fn summarize(
+    stats: &ReadingStatistics,
+    history: &ReadingMilestones,
+    cloud: &CloudReadingTotals,
+) -> ReadingInsights {
     let badges = badges(stats, history);
     // Keep the 19 stable v1 records. Send only the index and points of each
     // rewarded badge, without repeating two field names on every record.
@@ -135,9 +145,10 @@ pub(super) fn summarize(stats: &ReadingStatistics, history: &ReadingMilestones) 
         })
         .unzip();
     let unlocked_badges = badges.iter().filter(|badge| badge.unlocked).count() as u32;
-    let xp = i64::from(stats.chapters) * 10
+    let local_xp = i64::from(stats.chapters) * 10
         + i64::from(stats.total_seconds / 60) * 2
         + i64::from(unlocked_badges) * 50;
+    let xp = local_xp.max(cloud.xp);
     let (rank, level, level_current, level_target) = rank(xp);
     let (buddy, remaining_minutes) = prompt(stats);
     let total = stats.total_seconds;
@@ -167,7 +178,7 @@ pub(super) fn summarize(stats: &ReadingStatistics, history: &ReadingMilestones) 
         favorite_genres: (!history.favorite_genres.is_empty())
             .then(|| history.favorite_genres.clone()),
         favorite_genre_counts: history.favorite_genre_counts.clone(),
-        reading_level: Some(reading_level(stats, awards)),
+        reading_level: Some(reading_level(stats, awards, cloud)),
         badge_order: Some(badge_order),
         badge_xp: Some(badge_xp),
         currently_reading: Some(history.currently_reading),

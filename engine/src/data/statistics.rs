@@ -4,8 +4,8 @@ pub(super) mod pending;
 mod reset;
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::statistics::{
-    COMPLETION_THRESHOLD, DayTotals, GenreCount, MAX_SESSION_MS, ReadingGoals, ReadingSession,
-    ReadingSnapshot, StatisticsRepository, completed_words,
+    COMPLETION_THRESHOLD, CloudReadingTotals, DayTotals, GenreCount, MAX_SESSION_MS, ReadingGoals,
+    ReadingSession, ReadingSnapshot, StatisticsRepository, completed_words,
 };
 pub use hours::reading_hours;
 pub use reset::{apply_reset, review_reset};
@@ -159,6 +159,98 @@ fn delete_sessions(conn: &Connection) -> rusqlite::Result<usize> {
     conn.execute("DELETE FROM reading_sessions", [])
 }
 
+const CLOUD_TOTALS_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS cloud_reading_totals(
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    total_minutes INTEGER NOT NULL DEFAULT 0,
+    chapters INTEGER NOT NULL DEFAULT 0,
+    books INTEGER NOT NULL DEFAULT 0,
+    streak INTEGER NOT NULL DEFAULT 0,
+    longest_streak INTEGER NOT NULL DEFAULT 0,
+    level INTEGER NOT NULL DEFAULT 1,
+    xp INTEGER NOT NULL DEFAULT 0
+)";
+
+fn load_cloud_totals(conn: &Connection) -> CloudReadingTotals {
+    if !super::restore::table_exists(conn, "cloud_reading_totals").unwrap_or(false) {
+        return CloudReadingTotals::default();
+    }
+    conn.query_row(
+        "SELECT total_minutes,chapters,books,streak,longest_streak,level,xp
+         FROM cloud_reading_totals WHERE id=1",
+        [],
+        |r| {
+            let clamp_u32 = |v: i64| v.clamp(0, i64::from(u32::MAX)) as u32;
+            Ok(CloudReadingTotals {
+                total_minutes: clamp_u32(r.get(0)?),
+                chapters: clamp_u32(r.get(1)?),
+                books: clamp_u32(r.get(2)?),
+                streak: clamp_u32(r.get(3)?),
+                longest_streak: clamp_u32(r.get(4)?),
+                level: clamp_u32(r.get::<_, i64>(5)?.max(1)),
+                xp: r.get::<_, i64>(6)?.max(0),
+            })
+        },
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .unwrap_or_default()
+}
+
+pub(crate) fn read_cloud_totals(db: &str) -> CloudReadingTotals {
+    let Ok(mut library) = SqliteLibrary::open(db) else {
+        return CloudReadingTotals::default();
+    };
+    load_cloud_totals(library.connection())
+}
+
+/// Strictly monotonic high-water-mark merge of Supabase / IReader progression
+/// totals into local SQLite. Never lowers or resets level, XP, reading time,
+/// chapters, books, or streak.
+pub(crate) fn merge_cloud_totals(db: &str, incoming: &CloudReadingTotals) -> Result<(), String> {
+    if incoming.total_minutes == 0
+        && incoming.chapters == 0
+        && incoming.books == 0
+        && incoming.streak == 0
+        && incoming.longest_streak == 0
+        && incoming.level <= 1
+        && incoming.xp <= 0
+    {
+        return Ok(());
+    }
+    let mut library = SqliteLibrary::open(db)?;
+    let tx = library
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    tx.execute_batch(CLOUD_TOTALS_SCHEMA).map_err(db_error)?;
+    tx.execute(
+        "INSERT INTO cloud_reading_totals(
+             id,total_minutes,chapters,books,streak,longest_streak,level,xp
+         ) VALUES(1,?1,?2,?3,?4,?5,?6,?7)
+         ON CONFLICT(id) DO UPDATE SET
+             total_minutes=max(total_minutes,excluded.total_minutes),
+             chapters=max(chapters,excluded.chapters),
+             books=max(books,excluded.books),
+             streak=max(streak,excluded.streak),
+             longest_streak=max(longest_streak,excluded.longest_streak),
+             level=max(level,excluded.level),
+             xp=max(xp,excluded.xp)",
+        params![
+            i64::from(incoming.total_minutes),
+            i64::from(incoming.chapters),
+            i64::from(incoming.books),
+            i64::from(incoming.streak),
+            i64::from(incoming.longest_streak.max(incoming.streak)),
+            i64::from(incoming.level.max(1)),
+            incoming.xp.max(0),
+        ],
+    )
+    .map_err(db_error)?;
+    tx.commit().map_err(db_error)?;
+    Ok(())
+}
+
 /// Profile and ranking consumers need daily totals without private library details.
 pub(crate) fn activity_snapshot(db: &str, today: u32) -> Result<ReadingSnapshot, String> {
     let mut library = SqliteLibrary::open(db)?;
@@ -197,11 +289,13 @@ fn activity_in(conn: &Connection, today: u32) -> Result<ReadingSnapshot, String>
         .map_err(db_error)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(db_error)?;
+    let cloud = load_cloud_totals(conn);
     Ok(ReadingSnapshot {
         milestones: Default::default(),
         goals,
         month_start,
         activity,
+        cloud,
     })
 }
 

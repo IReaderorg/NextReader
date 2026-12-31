@@ -41,6 +41,24 @@ class _ProfileHeaderState extends State<_ProfileHeader>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _summary = _loadSummary();
+  }
+
+  @override
+  void didUpdateWidget(_ProfileHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profile.id != widget.profile.id ||
+        oldWidget.profile.level != widget.profile.level ||
+        oldWidget.profile.xp != widget.profile.xp ||
+        !identical(oldWidget.repository, widget.repository)) {
+      _summary = _loadSummary();
+      if (oldWidget.profile.id != widget.profile.id ||
+          !identical(oldWidget.repository, widget.repository)) {
+        _requested = false;
+        _rank = null;
+        _requestStanding();
+      }
+    }
   }
 
   @override
@@ -108,7 +126,13 @@ class _ProfileHeaderState extends State<_ProfileHeader>
         final rank = await repository.ownRank(id);
         if (active() && rank != null && rank.userId == id && rank.rank > 0) {
           await widget.verify(active);
-          if (active()) setState(() => _rank = rank);
+          if (active()) {
+            setState(() {
+              _rank = rank;
+              // Re-read local summary after ownRank persisted remote high-water marks.
+              _summary = _loadSummary();
+            });
+          }
         }
       } catch (_) {
         // Keep the leaderboard link even if this reader is unranked.
@@ -130,7 +154,9 @@ class _ProfileHeaderState extends State<_ProfileHeader>
     unawaited(loadPresence());
   }
 
-  late final Future<ProfileSummary>? _summary = switch (widget.repository) {
+  Future<ProfileSummary>? _summary;
+
+  Future<ProfileSummary>? _loadSummary() => switch (widget.repository) {
     ProfileActivity activity => activity.localSummary(
       widget.profile,
       readingDay(DateTime.now()),
@@ -142,12 +168,34 @@ class _ProfileHeaderState extends State<_ProfileHeader>
   Widget build(BuildContext context) => FutureBuilder<ProfileSummary>(
     future: _private ? null : _summary,
     builder: (context, snapshot) {
-      final local = _private ? null : snapshot.data;
+      final rawLocal = _private ? null : snapshot.data;
       final profile = widget.profile;
       final s = context.l10n;
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
-      final level = local?.level ?? profile.level;
+      final rank = _rank;
+      int higher(int a, int b) => a >= b ? a : b;
+      final ProfileSummary? local = rawLocal == null
+          ? null
+          : rank == null
+          ? rawLocal
+          : (
+              hours: higher(rawLocal.hours, rank.totalReadingTimeMinutes ~/ 60),
+              books: higher(rawLocal.books, rank.booksCompleted),
+              chapters: higher(rawLocal.chapters, rank.totalChaptersRead),
+              streak: higher(rawLocal.streak, rank.readingStreak),
+              level: higher(rawLocal.level, higher(profile.level, rank.level)),
+              xp: rank.level > rawLocal.level
+                  ? rank.xp
+                  : higher(rawLocal.xp, rank.xp),
+              progress: rank.level > rawLocal.level && rank.xpToNextLevel > 0
+                  ? (rank.xp / rank.xpToNextLevel).clamp(0.0, 1.0)
+                  : rawLocal.progress,
+            );
+      final level = higher(
+        local?.level ?? profile.level,
+        rank?.level ?? profile.level,
+      );
       final account = s.accountName(profile);
       final name = account == profile.email ? s.communityReader : account;
       final equipped = switch (profile.activeTitleId) {
@@ -165,7 +213,6 @@ class _ProfileHeaderState extends State<_ProfileHeader>
       final dark = theme.brightness == Brightness.dark;
       final highContrast = MediaQuery.highContrastOf(context);
       final ink = colors.onSurface;
-      final rank = _rank;
       String socialCount(int value) => value >= 1000
           ? s.profileCountLimit(s.formatNumber(value))
           : s.formatNumber(value);

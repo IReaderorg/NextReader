@@ -26,6 +26,7 @@ fn snapshot(activity: Vec<DayTotals>, month_start: u32, daily_minutes: u32) -> R
         },
         month_start,
         milestones: Default::default(),
+        cloud: Default::default(),
     }
 }
 
