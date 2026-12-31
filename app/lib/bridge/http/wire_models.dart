@@ -9410,6 +9410,7 @@ class RepositoryRelease {
   final String name;
   final String lang;
   final List<String>? supportedTypes;
+  final bool? extractorOnly;
   final int version;
   final int abi;
   final bool nsfw;
@@ -9438,6 +9439,7 @@ class RepositoryRelease {
     required this.name,
     required this.lang,
     this.supportedTypes,
+    this.extractorOnly,
     required this.version,
     required this.abi,
     required this.nsfw,
@@ -9472,6 +9474,7 @@ class RepositoryRelease {
         supportedTypes: json['supportedTypes'] == null
             ? null
             : List<String>.from(json['supportedTypes'] as List),
+        extractorOnly: json['extractorOnly'] as bool?,
         version: (json['version'] as num).toInt(),
         abi: (json['abi'] as num).toInt(),
         nsfw: json['nsfw'] as bool,
@@ -9504,6 +9507,7 @@ class RepositoryRelease {
     'name': name,
     'lang': lang,
     'supportedTypes': supportedTypes?.toList(),
+    'extractorOnly': extractorOnly,
     'version': version,
     'abi': abi,
     'nsfw': nsfw,

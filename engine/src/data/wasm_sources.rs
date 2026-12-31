@@ -700,6 +700,11 @@ pub fn fetch_repository_index_for_preview(dir: &str, url: &str) -> Result<WasmRe
     repositories::catalog(dir, url)
 }
 
+/// Prefer the locally persisted repository cache before contacting the remote index.
+pub fn fetch_repository_index_cached(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
+    repositories::catalog_cached(dir, url)
+}
+
 fn map_index(parsed: RepositoryIndex, raw: &[u8]) -> Result<WasmRepoIndex, String> {
     // Read only the optional display fields from the same bounded, validated
     // index. Keep ABI 1 repository literals and their origin checks intact.

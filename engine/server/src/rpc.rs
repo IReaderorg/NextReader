@@ -1824,6 +1824,10 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "wasm_fetch_repository_index_for_preview" => encode(
             api::wasm_fetch_repository_index_for_preview(dir(), string(params, "url")?)?,
         ),
+        "wasm_fetch_repository_index_cached" => encode(api::wasm_fetch_repository_index_cached(
+            dir(),
+            string(params, "url")?,
+        )?),
         "wasm_repository_icon" => encode(
             api::wasm_repository_icon(
                 dir(),
@@ -2288,6 +2292,11 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             bool_of(params, "approved")?,
         )?),
         "wasm_repository_review" => encode(api::wasm_repository_review(
+            dir(),
+            string(params, "url")?,
+            bool_of(params, "consent")?,
+        )?),
+        "wasm_repository_review_cached" => encode(api::wasm_repository_review_cached(
             dir(),
             string(params, "url")?,
             bool_of(params, "consent")?,

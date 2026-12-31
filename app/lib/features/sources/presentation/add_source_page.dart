@@ -175,6 +175,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
   Uri? _origin;
   RepositoryPin? _pin;
   LocalWasmPreview? _local;
+  List<LocalWasmPreview> _localBundle = const [];
   InstalledSource? _localPrevious;
   bool Function()? _localSession;
   int _generation = 0;
@@ -213,7 +214,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
             generation == _generation &&
             ModalRoute.of(context)?.isCurrent == true &&
             SecurityScope.maybeOf(context)?.sealed != true) {
-          _loadRepository();
+          _loadRepository(force: false);
         }
       });
     }
@@ -245,6 +246,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
 
   void _clearLocal() {
     _local = null;
+    _localBundle = const [];
     _localPrevious = null;
     _localSession = null;
     _originsInput.clear();
@@ -325,7 +327,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
     });
   }
 
-  Future<void> _loadRepository() async {
+  Future<void> _loadRepository({bool force = true}) async {
     if (_busy || _installed != null || !_canStart()) return;
     FocusScope.of(context).unfocus();
     final generation = _generation;
@@ -352,8 +354,17 @@ class _AddSourcePageState extends State<AddSourcePage> {
       if (pin?.enabled == false) {
         throw const SourceFailure(SourceIssue.repoUnavailable);
       }
-      final report = pin == null ? null : await _directory.refresh(pin);
-      final idx = report?.index ?? await _backend.fetchRepositoryIndex(uri);
+      final report = pin == null
+          ? null
+          : force
+          ? await _directory.refresh(pin)
+          : await _directory.loadCached(pin);
+      final Object backend = _backend;
+      final idx =
+          report?.index ??
+          (!force && backend is CachedRepositoryReader
+              ? await backend.fetchRepositoryIndexCached(uri)
+              : await _backend.fetchRepositoryIndex(uri));
       if (!active()) return;
       if (!_currentPin(uri, report?.pin)) {
         throw const SourceFailure(SourceIssue.repoChanged);
@@ -435,52 +446,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
         });
         return;
       }
-      final preview = options.length == 1
-          ? visible.single
-          : await showDialog<LocalWasmPreview>(
-              context: context,
-              builder: (dialog) => StreamBuilder<void>(
-                stream: registry.changes,
-                builder: (dialog, _) {
-                  final s = dialog.l10n;
-                  final allowed =
-                      SecurityScope.maybeOf(dialog)?.sealed != true &&
-                      current();
-                  return SimpleDialog(
-                    title: Text(
-                      allowed
-                          ? s.sourceInstallVariant
-                          : s.sourceRecoveryUnavailable,
-                    ),
-                    children: [
-                      if (allowed)
-                        for (final item in visible)
-                          ListTile(
-                            title: Text(item.name),
-                            subtitle: Text(
-                              [
-                                item.id,
-                                item.language,
-                                ?sourceTypesLabel(s, item.supportedTypes),
-                              ].join('\n'),
-                            ),
-                            onTap: () => Navigator.pop(
-                              dialog,
-                              current() && registry.allows(item.adult)
-                                  ? item
-                                  : null,
-                            ),
-                          ),
-                      SimpleDialogOption(
-                        onPressed: () => Navigator.pop(dialog),
-                        child: Text(s.cancel),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            );
-      if (!mounted || !active() || preview == null) return;
+      final preview = visible.first;
       if (!current() || !registry.allows(preview.adult)) {
         _staleLocal();
         return;
@@ -488,6 +454,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
       _originsInput.text = preview.baseUrls.join('\n');
       setState(() {
         _local = preview;
+        _localBundle = List.unmodifiable(visible);
         _localPrevious = registry.find(preview.id);
         // A hidden adult package can have no installed row to invalidate.
         _localSession = preview.adult ? current : session;
@@ -589,12 +556,54 @@ class _AddSourcePageState extends State<AddSourcePage> {
       adult: entry.requiresAdultAccess,
       current: current,
       apply: () async {
+        final repoDeps = collectRepositoryDependencyIds(index.sources);
+        final companions = companionProvidersFor(
+          entry,
+          index.sources,
+          dependencyIds: repoDeps,
+          isProvider: (candidate) => isProviderOnlyEntry(
+            candidate,
+            installedExtractorOnly:
+                _registry.find(candidate.id)?.source.extractorOnly ?? false,
+            dependencyIds: repoDeps,
+          ),
+          isAlreadyCurrent: (candidate) {
+            final existing = _registry.find(candidate.id);
+            return existing != null &&
+                existing.repository == origin &&
+                existing.source.version >= candidate.version &&
+                (candidate.sha256.isEmpty ||
+                    existing.source.sha256 == candidate.sha256);
+          },
+        );
+        for (final dep in companions.before) {
+          if (!_registry.allows(dep.requiresAdultAccess)) break;
+          await _backend.installFromRepo(
+            dep,
+            approvedOrigins: dep.origins,
+            coverOrigins: dep.coverOrigins,
+            repository: origin,
+          );
+        }
         final installed = await _backend.installFromRepo(
           entry,
           approvedOrigins: entry.origins,
           coverOrigins: entry.coverOrigins,
           repository: origin,
         );
+        for (final provider in companions.after) {
+          if (!_registry.allows(provider.requiresAdultAccess)) break;
+          try {
+            await _backend.installFromRepo(
+              provider,
+              approvedOrigins: provider.origins,
+              coverOrigins: provider.coverOrigins,
+              repository: origin,
+            );
+          } catch (_) {
+            // Optional companion providers must never block the main source.
+          }
+        }
         // A saved pin may have been explicitly forgotten during installation.
         // Never re-add that pin or write an injected directory to global state.
         if (origin != null &&
@@ -644,11 +653,28 @@ class _AddSourcePageState extends State<AddSourcePage> {
       apply: () async {
         final Object installer = _backend;
         if (installer is VariantInstaller) {
-          return installer.installVariant(
+          final primary = await installer.installVariant(
             preview,
             approvedOrigins: origins,
             coverOrigins: const [],
           );
+          for (final sibling in _localBundle) {
+            if (sibling.id == preview.id ||
+                !_registry.allows(sibling.adult) ||
+                sibling.baseUrls.isEmpty) {
+              continue;
+            }
+            try {
+              await installer.installVariant(
+                sibling,
+                approvedOrigins: sibling.baseUrls,
+                coverOrigins: const [],
+              );
+            } catch (_) {
+              // Keep primary installation intact if a sibling provider fails.
+            }
+          }
+          return primary;
         }
         return _backend.installLocalWasm(
           Uint8List.fromList(preview.bytes),
@@ -901,14 +927,25 @@ class _AddSourcePageState extends State<AddSourcePage> {
         (index != null && index.partial
             ? s.sourceInstallPartial(_pin?.name ?? _origin?.host ?? index.name)
             : null);
-    final visible = index == null
+    final repoDeps = index == null
+        ? const <String>{}
+        : collectRepositoryDependencyIds(index.sources);
+    final browsable = index == null
         ? const <WasmRepoEntry>[]
         : index.sources
-              .where((entry) => _registry.allows(entry.requiresAdultAccess))
+              .where(
+                (entry) => !isProviderOnlyEntry(
+                  entry,
+                  installedExtractorOnly:
+                      _registry.find(entry.id)?.source.extractorOnly ?? false,
+                  dependencyIds: repoDeps,
+                ),
+              )
               .toList(growable: false);
-    final hiddenAdult = index == null
-        ? 0
-        : index.sources.length - visible.length;
+    final visible = browsable
+        .where((entry) => _registry.allows(entry.requiresAdultAccess))
+        .toList(growable: false);
+    final hiddenAdult = browsable.length - visible.length;
 
     return Scaffold(
       appBar: title,

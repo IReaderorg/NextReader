@@ -43,6 +43,12 @@ abstract interface class SourceUpdateCacheControls {
   Future<UpdateCacheStats> updateCacheStats({bool clear = false});
 }
 
+/// Optional cached repository index reader that serves locally cached indexes
+/// before hitting GitHub over the network.
+abstract interface class CachedRepositoryReader {
+  Future<WasmRepoIndex> fetchRepositoryIndexCached(Uri url);
+}
+
 /// Session controls expose neither raw cookie values nor cached content.
 abstract interface class SourceSessionControls {
   Future<String> hostUserAgent();

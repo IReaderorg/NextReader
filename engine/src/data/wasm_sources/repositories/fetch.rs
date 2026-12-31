@@ -5,11 +5,15 @@ use super::{
     preferences::{self, Saved},
     random, sha256_hex, source_guard, source_write_guard, validate_public_https_url,
 };
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use groups::Groups;
 use omnira_source_host::http::RawHttpResponse;
 use omnira_source_host::repository::releases::{SignedIndex, verify_signature};
+use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,
+    fs,
+    path::PathBuf,
     sync::{
         Arc, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
@@ -21,7 +25,9 @@ mod groups;
 #[cfg(test)]
 mod tests;
 
-const TTL: Duration = Duration::from_secs(300);
+const TTL: Duration = Duration::from_secs(24 * 60 * 60);
+const DISK_CACHE_TTL_SECS: i64 = 24 * 60 * 60;
+const MAX_DISK_CACHE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_INDEXES: usize = 6;
 static CACHE: Mutex<VecDeque<Arc<Index>>> = Mutex::new(VecDeque::new());
 static FETCHES: [Mutex<Weak<Flight>>; 8] = [const { Mutex::new(Weak::new()) }; 8];
@@ -131,6 +137,146 @@ pub(super) fn revoke(dir: &str, url: &str) {
     if let Ok(mut cache) = CACHE.lock() {
         cache.retain(|entry| entry.scope != key);
     }
+    delete_disk_cache(dir, &key);
+}
+
+#[derive(Serialize, Deserialize)]
+struct DiskCachedGroup {
+    url: String,
+    bytes_b64: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct DiskCachedIndex {
+    url: String,
+    policy_hash: String,
+    saved_at: i64,
+    bytes_b64: String,
+    expected_groups: usize,
+    groups: Vec<DiskCachedGroup>,
+    validator: Option<(String, String)>,
+    sequence: Option<i64>,
+    expires: Option<i64>,
+}
+
+fn disk_cache_path(dir: &str, key: &str) -> PathBuf {
+    PathBuf::from(dir)
+        .join("state")
+        .join("repo_cache")
+        .join(format!("{key}.json"))
+}
+
+fn policy_hash(saved: &Saved) -> Option<String> {
+    serde_json::to_vec(&saved.policy)
+        .ok()
+        .map(|raw| sha256_hex(&raw))
+}
+
+fn delete_disk_cache(dir: &str, key: &str) {
+    let _ = fs::remove_file(disk_cache_path(dir, key));
+}
+
+fn save_disk_cache(dir: &str, index: &Index) {
+    if index.partial() {
+        return;
+    }
+    let Some(p_hash) = policy_hash(&index.policy) else {
+        return;
+    };
+    let Ok(saved_at) = now() else {
+        return;
+    };
+    let groups = index
+        .groups
+        .snapshot()
+        .into_iter()
+        .map(|(url, bytes)| DiskCachedGroup {
+            url,
+            bytes_b64: STANDARD.encode(&*bytes),
+        })
+        .collect();
+    let payload = DiskCachedIndex {
+        url: index.policy.url.clone(),
+        policy_hash: p_hash,
+        saved_at,
+        bytes_b64: STANDARD.encode(&*index.bytes),
+        expected_groups: index.groups.expected,
+        groups,
+        validator: index.validator.clone(),
+        sequence: index.sequence,
+        expires: index.expires,
+    };
+    let Ok(encoded) = serde_json::to_vec(&payload) else {
+        return;
+    };
+    if encoded.len() as u64 > MAX_DISK_CACHE_BYTES {
+        return;
+    }
+    let path = disk_cache_path(dir, &index.scope);
+    if let Some(parent) = path.parent()
+        && fs::create_dir_all(parent).is_err()
+    {
+        return;
+    }
+    let tmp = path.with_extension("json.tmp");
+    if fs::write(&tmp, &encoded).is_ok() {
+        let _ = fs::rename(&tmp, &path);
+    } else {
+        let _ = fs::remove_file(&tmp);
+    }
+}
+
+fn load_disk_cache(dir: &str, saved: &Saved) -> Option<(Arc<Index>, bool)> {
+    let key = scope(dir, &saved.url);
+    let path = disk_cache_path(dir, &key);
+    let meta = fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_DISK_CACHE_BYTES {
+        return None;
+    }
+    let raw = fs::read(&path).ok()?;
+    let entry: DiskCachedIndex = serde_json::from_slice(&raw).ok()?;
+    if entry.url != saved.url || Some(entry.policy_hash) != policy_hash(saved) {
+        return None;
+    }
+    let bytes = STANDARD.decode(&entry.bytes_b64).ok()?;
+    if bytes.is_empty() || bytes.len() > MAX_REPO_INDEX_BYTES {
+        return None;
+    }
+    let digest = sha256_hex(&bytes);
+    if saved.policy.public_key.is_some()
+        && (saved.sequence != entry.sequence || saved.digest.as_ref() != Some(&digest))
+    {
+        return None;
+    }
+    let mut group_pages = Vec::with_capacity(entry.groups.len());
+    for page in entry.groups {
+        let decoded = STANDARD.decode(&page.bytes_b64).ok()?;
+        if decoded.is_empty() || decoded.len() > MAX_REPO_INDEX_BYTES {
+            return None;
+        }
+        group_pages.push((page.url, decoded));
+    }
+    let groups = Groups::restore(entry.expected_groups, group_pages, &saved.url).ok()?;
+    if groups.partial() {
+        return None;
+    }
+    let timestamp = now().ok()?;
+    let expired = entry.expires.is_some_and(|exp| exp <= timestamp);
+    let fresh = !expired && timestamp.saturating_sub(entry.saved_at) <= DISK_CACHE_TTL_SECS;
+    let index = Arc::new(Index {
+        scope: key,
+        policy: saved.clone(),
+        issued: Instant::now(),
+        nonce: random().ok()?,
+        bytes: bytes.into(),
+        groups,
+        digest,
+        validator: entry.validator,
+        unchanged: true,
+        sequence: entry.sequence,
+        expires: entry.expires,
+    });
+    Some((index, fresh))
 }
 
 fn cached(dir: &str, saved: &Saved) -> Result<Option<Arc<Index>>, String> {
@@ -241,6 +387,61 @@ pub(super) fn for_review(dir: &str, url: &str) -> Result<Pending, String> {
     fetch_with(dir, url, Purpose::Review, request)
 }
 
+pub(super) fn for_review_cached(dir: &str, url: &str) -> Result<Pending, String> {
+    for_review_cached_with(dir, url, request)
+}
+
+fn for_review_cached_with(
+    dir: &str,
+    url: &str,
+    send: impl FnMut(&str, Option<&(String, String)>) -> Result<RawHttpResponse, String>,
+) -> Result<Pending, String> {
+    let scope_key = icons::scope(dir, url).ok_or(icons::CONFLICT)?;
+    let canonical = address(url)?;
+    let cached_hit = {
+        let _guard = source_guard();
+        let flight = Flight::begin(dir, &scope_key)?;
+        let saved = preferences::load(dir, &canonical)?;
+        let timestamp = now()?;
+        let mem = cached(dir, &saved)?.filter(|idx| {
+            !idx.partial()
+                && idx.issued.elapsed() <= TTL
+                && !idx.expires.is_some_and(|exp| exp <= timestamp)
+        });
+        let hit = if let Some(idx) = mem {
+            Some(Arc::new(Index {
+                scope: idx.scope.clone(),
+                policy: idx.policy.clone(),
+                issued: Instant::now(),
+                nonce: random()?,
+                bytes: Arc::clone(&idx.bytes),
+                groups: idx.groups.clone(),
+                digest: idx.digest.clone(),
+                validator: idx.validator.clone(),
+                unchanged: true,
+                sequence: idx.sequence,
+                expires: idx.expires,
+            }))
+        } else {
+            load_disk_cache(dir, &saved).and_then(|(idx, fresh)| fresh.then_some(idx))
+        };
+        hit.map(|index| (index, flight))
+    };
+    if let Some((index, flight)) = cached_hit {
+        let signature = index
+            .sequence
+            .map(|_| serde_json::from_slice::<SignedIndex>(&index.bytes))
+            .transpose()
+            .map_err(|_| INVALID)?;
+        return Ok(Pending {
+            index,
+            signature,
+            flight,
+        });
+    }
+    fetch_with(dir, url, Purpose::Review, send)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Purpose {
     Review,
@@ -262,7 +463,8 @@ fn fetch_with(
         let _guard = source_guard();
         let flight = Flight::begin(dir, &scope)?;
         let saved = preferences::load(dir, &url)?;
-        let previous = cached(dir, &saved)?;
+        let previous =
+            cached(dir, &saved)?.or_else(|| load_disk_cache(dir, &saved).map(|(idx, _)| idx));
         (saved, previous, flight)
     };
     let address = saved.policy.mirror_url.as_deref().unwrap_or(&url);
@@ -400,6 +602,7 @@ impl Pending {
             cache.pop_front();
         }
         cache.push_back(Arc::clone(index));
+        save_disk_cache(dir, index);
         Ok(())
     }
 }
@@ -477,6 +680,71 @@ fn failed_refresh_keeps_the_receipt_and_revoked_responses_cannot_restore_it() {
     }
     assert_eq!(publish(pending).err().as_deref(), Some(STALE));
     assert_eq!(active().err().as_deref(), Some(STALE));
+}
+
+#[test]
+fn disk_cache_serves_cached_review_across_cold_restart_without_network() {
+    use crate::data::wasm_sources::{add_repository, remove_repository};
+
+    let _slot = tests::REFRESH.lock().expect("refresh test slot");
+    let root = tempfile::tempdir().expect("profile");
+    let dir = root.path().to_str().expect("path");
+    let url = "https://8.8.8.8/index.json";
+    add_repository(dir, url).expect("register");
+    let body = serde_json::json!({"repo_version": 1, "name": "Movies", "sources": [
+        {
+            "id": "test.movie.hub", "name": "MovieHub", "lang": "en",
+            "abi": 1, "version": 1, "sha256": "a".repeat(64),
+            "supportedTypes": ["movie", "series"],
+            "origins": ["https://movies.example.test"],
+            "wasm_url": "https://8.8.8.8/moviehub.wasm"
+        },
+        {
+            "id": "test.movie.vidsrc", "name": "VidSrc", "lang": "en",
+            "abi": 1, "version": 1, "sha256": "b".repeat(64),
+            "supportedTypes": ["movie"],
+            "extractor_only": true,
+            "origins": ["https://vidsrc.example.test"],
+            "wasm_url": "https://8.8.8.8/vidsrc.wasm"
+        }
+    ]})
+    .to_string();
+
+    // First review hits the network and persists to disk cache.
+    let mut hits = 0usize;
+    let first_pending = for_review_cached_with(dir, url, |_, _| {
+        hits += 1;
+        Ok(RawHttpResponse {
+            status: 200,
+            headers: vec![],
+            body: body.as_bytes().to_vec(),
+        })
+    })
+    .expect("initial fetch");
+    let first_review = super::review::review_pending(dir, first_pending).expect("initial review");
+    assert_eq!(hits, 1);
+    assert_eq!(first_review.releases.len(), 2);
+    assert_eq!(first_review.releases[0].extractor_only, None);
+    assert_eq!(first_review.releases[1].extractor_only, Some(true));
+
+    // Simulate a cold app restart by clearing in-memory CACHE.
+    {
+        let _guard = source_write_guard();
+        clear_reviews(dir);
+    }
+
+    // Cached review loads straight from disk with ZERO HTTP requests!
+    let cached_pending = for_review_cached_with(dir, url, |_, _| panic!("must not hit network"))
+        .expect("disk cache hit");
+    let cached_review = super::review::review_pending(dir, cached_pending).expect("disk review");
+    assert!(cached_review.unchanged);
+    assert_eq!(cached_review.releases.len(), 2);
+    assert_eq!(cached_review.releases[1].extractor_only, Some(true));
+    assert!(current(dir, url).is_ok());
+
+    // Removing the repository deletes the disk cache file.
+    remove_repository(dir, url).expect("remove");
+    assert!(!disk_cache_path(dir, &scope(dir, url)).exists());
 }
 
 #[cfg(test)]

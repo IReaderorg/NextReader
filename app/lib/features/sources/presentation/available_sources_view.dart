@@ -339,6 +339,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
   Future<void> _refresh({
     RepositoryPin? reviewedPin,
     List<AvailableSourceItem>? fallback,
+    bool force = true,
   }) async {
     if (_busy || _updateIssue == SourceInstallIssue.reload) return;
     final pins = _directory.pins.where((pin) => pin.enabled).toList();
@@ -382,7 +383,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         if (!active()) return;
         if (!_directory.active(pin)) continue;
         try {
-          final report = await _directory.refresh(pin);
+          final report = force
+              ? await _directory.refresh(pin)
+              : await _directory.loadCached(pin);
           if (!active()) return;
           for (final entry in report.index.current) {
             collected.add(
@@ -478,7 +481,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       if (!restored &&
           enabled.isNotEmpty &&
           enabled.every((pin) => pin.checkedAt != null)) {
-        await _refresh(fallback: previous);
+        await _refresh(fallback: previous, force: !restore);
       }
     } catch (_) {
       if (!mounted || generation != _generation) return;
@@ -573,9 +576,6 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     if (updates.isEmpty || _busy || _updateIssue == SourceInstallIssue.reload) {
       return;
     }
-    // Applying one set can change the installed members of another set.
-    // Each set needs a fresh review against the resulting registry.
-    if (updates.any((item) => item.entry.dependencyPlan.isNotEmpty)) return;
     final current = _currentReview();
     if (!current()) return;
     if (!identical(snapshot, _registry.entries) ||
@@ -626,6 +626,25 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     await _apply(updates, active);
   }
 
+  Map<RepositoryPin, Set<String>> _dependencyIdsByRepo() {
+    final grouped = <RepositoryPin, List<WasmRepoEntry>>{};
+    for (final item in _items) {
+      grouped.putIfAbsent(item.repository, () => []).add(item.entry);
+    }
+    return {
+      for (final pair in grouped.entries)
+        pair.key: collectRepositoryDependencyIds(pair.value),
+    };
+  }
+
+  bool _isInstalledCurrent(Uri repositoryUrl, WasmRepoEntry entry) {
+    final existing = _registry.find(entry.id);
+    return existing != null &&
+        existing.repository == repositoryUrl &&
+        existing.source.version >= entry.version &&
+        (entry.sha256.isEmpty || existing.source.sha256 == entry.sha256);
+  }
+
   Future<void> _apply(
     List<AvailableSourceItem> items,
     bool Function() active,
@@ -636,6 +655,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     final backend = _backend;
     final current = _currentReview();
     final sameOwner = _sameOwner();
+    final depsByRepo = _dependencyIdsByRepo();
     Source? receipt;
     var updated = 0;
     SourceInstallIssue? issue;
@@ -673,13 +693,54 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               ? s.sourceManagerUpdating
               : s.sourceManagerInstalling;
         });
+        final repoDeps = depsByRepo[item.repository] ?? const <String>{};
+        final siblings = _items
+            .where((other) => identical(other.repository, item.repository))
+            .map((other) => other.entry);
+        final companions = companionProvidersFor(
+          entry,
+          siblings,
+          dependencyIds: repoDeps,
+          isProvider: (candidate) => isProviderOnlyEntry(
+            candidate,
+            installedExtractorOnly:
+                _registry.find(candidate.id)?.source.extractorOnly ?? false,
+            dependencyIds: repoDeps,
+          ),
+          isAlreadyCurrent: (candidate) =>
+              _isInstalledCurrent(item.repository.url, candidate),
+        );
         try {
+          for (final dep in companions.before) {
+            if (!active() || !_registry.allows(dep.requiresAdultAccess)) break;
+            await backend.installFromRepo(
+              dep,
+              approvedOrigins: dep.origins,
+              coverOrigins: dep.coverOrigins,
+              repository: item.repository.url,
+            );
+          }
           final installed = await backend.installFromRepo(
             entry,
             approvedOrigins: entry.origins,
             coverOrigins: entry.coverOrigins,
             repository: item.repository.url,
           );
+          for (final provider in companions.after) {
+            if (!active() || !_registry.allows(provider.requiresAdultAccess)) {
+              break;
+            }
+            try {
+              await backend.installFromRepo(
+                provider,
+                approvedOrigins: provider.origins,
+                coverOrigins: provider.coverOrigins,
+                repository: item.repository.url,
+              );
+            } catch (_) {
+              // Optional companion providers must never block the main source.
+            }
+          }
           if (!batch) receipt = installed;
           updated++;
         } catch (error) {
@@ -827,9 +888,19 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     var hidden = 0;
     final updates = <AvailableSourceItem>[];
     final byLanguage = <String, List<AvailableSourceItem>>{};
+    final depsByRepo = _dependencyIdsByRepo();
     for (final item in _items) {
       if (!enabledPins.contains(item.repository)) continue;
       final entry = item.entry;
+      final current = _registry.find(entry.id);
+      final repoDeps = depsByRepo[item.repository] ?? const <String>{};
+      if (isProviderOnlyEntry(
+        entry,
+        installedExtractorOnly: current?.source.extractorOnly ?? false,
+        dependencyIds: repoDeps,
+      )) {
+        continue;
+      }
       if (!_registry.allows(entry.requiresAdultAccess)) {
         hidden++;
         continue;
@@ -841,7 +912,6 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           !entry.id.toLowerCase().contains(query)) {
         continue;
       }
-      final current = _registry.find(entry.id);
       final update =
           !stalePins.contains(item.repository) &&
           FindRepositoryUpdates.eligible(item.repository.url, entry, current);
@@ -920,9 +990,6 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         final batch = _rejected.isEmpty
             ? updates
             : updates.where((item) => !_rejected.containsKey(item)).toList();
-        final separate = batch.any(
-          (item) => item.entry.dependencyPlan.isNotEmpty,
-        );
 
         Widget row(AvailableSourceItem item) {
           final entry = item.entry;
@@ -1218,7 +1285,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                       ),
                     ),
                   ),
-                  if (batch.length > 1 && !separate)
+                  if (batch.length > 1)
                     TextButton(
                       onPressed: _busy
                           ? null
@@ -1228,11 +1295,6 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 ],
               ),
             ),
-            if (batch.length > 1 && separate)
-              Text(
-                s.sourceDependencyIndividual,
-                style: theme.textTheme.bodySmall,
-              ),
             ...updates,
             const SizedBox(height: Space.sm),
           ],

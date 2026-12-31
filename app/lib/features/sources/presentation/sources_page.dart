@@ -412,13 +412,12 @@ class _SourcesPageState extends State<SourcesPage> {
     final cached = _rows;
     if (cached != null && cached.key == key) return cached;
 
-    // Keep saved pins intact across an upgrade or rollback. The same
-    // catalog filter applies to last used, pinned and language sections.
-    final allEntries = discover
-        ? _registry.entries
-              .where((item) => !item.source.extractorOnly)
-              .toList(growable: false)
-        : _registry.entries;
+    // Keep saved pins intact across an upgrade or rollback. Provider-only
+    // (extractor-only) helper modules stay hidden from every source list so
+    // only browsable sources appear to the user.
+    final allEntries = _registry.entries
+        .where((item) => !item.source.extractorOnly)
+        .toList(growable: false);
     final entries = [
       for (final item in allEntries)
         if (_filters.matches(

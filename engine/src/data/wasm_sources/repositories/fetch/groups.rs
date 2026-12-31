@@ -25,6 +25,34 @@ pub(super) struct Groups {
 }
 
 impl Groups {
+    pub fn snapshot(&self) -> Vec<(String, Arc<[u8]>)> {
+        self.current
+            .iter()
+            .map(|page| (page.url.clone(), Arc::clone(&page.bytes)))
+            .collect()
+    }
+
+    pub fn restore(
+        expected: usize,
+        pages: Vec<(String, Vec<u8>)>,
+        primary: &str,
+    ) -> Result<Self, String> {
+        let mut current = Vec::with_capacity(pages.len());
+        for (url, bytes) in pages {
+            let page_ids = ids(&bytes, primary)?;
+            current.push(Page {
+                url,
+                ids: page_ids,
+                bytes: bytes.into(),
+            });
+        }
+        Ok(Self {
+            expected,
+            current,
+            cached: Vec::new(),
+        })
+    }
+
     pub fn partial(&self) -> bool {
         self.current.len() != self.expected
     }

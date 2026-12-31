@@ -725,6 +725,8 @@ void main() {
 
       final badgeFinder = find.text(s.updaterBadge('2.0.0'));
       await tester.scrollUntilVisible(badgeFinder, 250);
+      await tester.ensureVisible(badgeFinder);
+      await tester.pumpAndSettle();
       expect(badgeFinder, findsOneWidget);
 
       // Tapping the badge opens the update dialog directly without entering About.

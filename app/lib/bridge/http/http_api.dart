@@ -3409,6 +3409,14 @@ Future<WasmRepoIndex> wasmFetchRepositoryIndexForPreview({
   WasmRepoIndex.fromJson,
 );
 
+Future<WasmRepoIndex> wasmFetchRepositoryIndexCached({
+  required String dir,
+  required String url,
+}) async => _one(
+  await httpApiClient.call('wasm_fetch_repository_index_cached', {'url': url}),
+  WasmRepoIndex.fromJson,
+);
+
 Future<Uint8List?> wasmRepositoryIcon({
   required String dir,
   required String repositoryUrl,
@@ -4489,6 +4497,18 @@ Future<RepositoryReview> wasmRepositoryReview({
   required bool consent,
 }) async {
   final value = await httpApiClient.call('wasm_repository_review', {
+    'url': url,
+    'consent': consent,
+  });
+  return _one(value, RepositoryReview.fromJson);
+}
+
+Future<RepositoryReview> wasmRepositoryReviewCached({
+  required String dir,
+  required String url,
+  required bool consent,
+}) async {
+  final value = await httpApiClient.call('wasm_repository_review_cached', {
     'url': url,
     'consent': consent,
   });

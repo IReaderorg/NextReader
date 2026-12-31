@@ -1537,6 +1537,15 @@ Future<WasmRepoIndex> wasmFetchRepositoryIndexForPreview({
   url: url,
 );
 
+/// Return a fresh local cached repository index when available before hitting GitHub.
+Future<WasmRepoIndex> wasmFetchRepositoryIndexCached({
+  required String dir,
+  required String url,
+}) => RustLib.instance.api.crateApiWasmFetchRepositoryIndexCached(
+  dir: dir,
+  url: url,
+);
+
 Future<Uint8List?> wasmRepositoryIcon({
   required String dir,
   required String repositoryUrl,
@@ -2438,6 +2447,16 @@ Future<RepositoryReview> wasmRepositoryReview({
   required String url,
   required bool consent,
 }) => RustLib.instance.api.crateApiWasmRepositoryReview(
+  dir: dir,
+  url: url,
+  consent: consent,
+);
+
+Future<RepositoryReview> wasmRepositoryReviewCached({
+  required String dir,
+  required String url,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmRepositoryReviewCached(
   dir: dir,
   url: url,
   consent: consent,

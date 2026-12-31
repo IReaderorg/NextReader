@@ -70,6 +70,7 @@ final class NativeWasmBackend
         SourceBookCacheControls,
         SourceCoverCacheControls,
         SourceUpdateCacheControls,
+        CachedRepositoryReader,
         SourceRollback,
         SourceRollbackSet,
         SourceDiagnosticsReader,
@@ -1174,7 +1175,17 @@ final class NativeWasmBackend
   }
 
   @override
-  Future<WasmRepoIndex> fetchRepositoryIndex(Uri url) async {
+  Future<WasmRepoIndex> fetchRepositoryIndex(Uri url) =>
+      _fetchRepositoryIndex(url, cached: false);
+
+  @override
+  Future<WasmRepoIndex> fetchRepositoryIndexCached(Uri url) =>
+      _fetchRepositoryIndex(url, cached: true);
+
+  Future<WasmRepoIndex> _fetchRepositoryIndex(
+    Uri url, {
+    required bool cached,
+  }) async {
     try {
       final session = _accessGeneration;
       final dir = await _dir();
@@ -1183,11 +1194,17 @@ final class NativeWasmBackend
       }
       if (!url.hasQuery) {
         try {
-          final review = await api.wasmRepositoryReview(
-            dir: dir,
-            url: url.toString(),
-            consent: true,
-          );
+          final review = cached
+              ? await api.wasmRepositoryReviewCached(
+                  dir: dir,
+                  url: url.toString(),
+                  consent: true,
+                )
+              : await api.wasmRepositoryReview(
+                  dir: dir,
+                  url: url.toString(),
+                  consent: true,
+                );
           return _reviewedIndex(url, review);
         } catch (error) {
           // Only the engine can classify a canonical URL as legacy.
@@ -1197,10 +1214,15 @@ final class NativeWasmBackend
       if (session != _accessGeneration) {
         throw const SourceFailure(SourceIssue.locked);
       }
-      final idx = await api.wasmFetchRepositoryIndexForPreview(
-        dir: dir,
-        url: url.toString(),
-      );
+      final idx = cached
+          ? await api.wasmFetchRepositoryIndexCached(
+              dir: dir,
+              url: url.toString(),
+            )
+          : await api.wasmFetchRepositoryIndexForPreview(
+              dir: dir,
+              url: url.toString(),
+            );
       return WasmRepoIndex(
         repoVersion: idx.repoVersion,
         name: idx.name,

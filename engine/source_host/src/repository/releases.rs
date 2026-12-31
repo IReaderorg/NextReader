@@ -39,6 +39,13 @@ pub struct Release {
     pub entry: RepoSourceEntry,
     #[serde(default, rename = "supportedTypes", alias = "supported_types")]
     pub supported_types: Option<crate::media::SourceTypes>,
+    #[serde(
+        default,
+        alias = "extractorOnly",
+        alias = "provider_only",
+        alias = "providerOnly"
+    )]
+    pub extractor_only: bool,
     #[serde(flatten)]
     pins: IconPins,
     #[serde(skip)]

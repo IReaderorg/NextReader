@@ -1490,6 +1490,14 @@ pub fn wasm_fetch_repository_index_for_preview(
     wasm_sources::fetch_repository_index_for_preview(&dir, &url)
 }
 
+/// Return a fresh local cached repository index when available before hitting GitHub.
+pub fn wasm_fetch_repository_index_cached(
+    dir: String,
+    url: String,
+) -> Result<WasmRepoIndex, String> {
+    wasm_sources::fetch_repository_index_cached(&dir, &url)
+}
+
 pub fn wasm_repository_icon(
     dir: String,
     repository_url: String,
@@ -2299,6 +2307,15 @@ pub fn wasm_repository_review(
 ) -> Result<RepositoryReview, String> {
     let _ = consent;
     wasm_sources::repositories::review(&dir, &url)
+}
+
+pub fn wasm_repository_review_cached(
+    dir: String,
+    url: String,
+    consent: bool,
+) -> Result<RepositoryReview, String> {
+    let _ = consent;
+    wasm_sources::repositories::review_cached(&dir, &url)
 }
 
 pub fn wasm_repository_install_set(

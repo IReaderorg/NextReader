@@ -165,7 +165,7 @@ class _UpdateReviewState extends State<_UpdateReview>
 
   void _onProgress(UpdateProgress update) {
     final now = DateTime.now();
-    final frame = WidgetsBinding.instance.currentFrameTimeStamp;
+    final frame = WidgetsBinding.instance.currentSystemFrameTimeStamp;
     if (!update.cached && update.receivedBytes > _lastProgressBytes) {
       if (_lastProgressAt != null && _lastFrameStamp != null) {
         final wallMs = now.difference(_lastProgressAt!).inMilliseconds;
@@ -225,7 +225,7 @@ class _UpdateReviewState extends State<_UpdateReview>
       return;
     }
     _lastProgressAt = DateTime.now();
-    _lastFrameStamp = WidgetsBinding.instance.currentFrameTimeStamp;
+    _lastFrameStamp = WidgetsBinding.instance.currentSystemFrameTimeStamp;
     _lastProgressBytes = 0;
     _bytesPerSecond = null;
     setState(() {
