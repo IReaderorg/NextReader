@@ -8,8 +8,9 @@ use serde_json::{Value, json};
 const URL: &str = "https://catalog.example.test/books?page=2";
 
 #[test]
-fn only_anonymous_step_handles_can_replay_four_distinct_requests() {
+fn anonymous_lookups_replay_distinct_requests_up_to_the_step_limit() {
     const BASE: &str = "https://catalog.example.test";
+    let limit = omnira_source_host::runtime::PLAYBACK_STEP_LIMIT as usize;
     let accepted = |target: &str, paths: &[&str], session: bool| {
         let mut row = json!({
             "playbackProvider": "filmtest",
@@ -24,15 +25,23 @@ fn only_anonymous_step_handles_can_replay_four_distinct_requests() {
         let replies = paths
             .iter()
             .map(|s| {
-                response(&json!({"url":format!("{BASE}/{s}"),"body":"[]"})).expect("synthetic page")
+                let url = if s.starts_with("https://") {
+                    (*s).to_owned()
+                } else {
+                    format!("{BASE}/{s}")
+                };
+                response(&json!({"url":url,"body":"[]"})).expect("synthetic page")
             })
             .collect();
         super::provider(&row, command, &[BASE.into()], &replies).is_ok()
     };
-    let pages = ["find", "article", "season", "episode", "extra"];
-    assert!(accepted("steps.series.1.3", &pages[..4], false));
+    let lookup = omnira_source_host::runtime::PLAYBACK_LOOKUP_LIMIT as usize;
+    let owned = (0..=limit).map(|n| format!("page{n}")).collect::<Vec<_>>();
+    let pages = owned.iter().map(String::as_str).collect::<Vec<_>>();
+    assert!(accepted("steps.series.1.3", &pages[..limit], false));
     assert!(!accepted("steps.series.1.3", &pages, false));
-    assert!(!accepted("series.1.3", &pages[..3], false));
+    assert!(accepted("series.1.3", &pages[..lookup], false));
+    assert!(!accepted("series.1.3", &pages[..=lookup], false));
     assert!(!accepted("steps.series.1.3", &pages[..3], true));
     assert!(!accepted(
         "steps.series.1.3",
@@ -40,6 +49,14 @@ fn only_anonymous_step_handles_can_replay_four_distinct_requests() {
         false
     ));
     assert!(accepted("series.1.3", &pages[..2], true));
+    // A moved site: the old root, the public address list, then the new root.
+    let moved = [
+        "find",
+        "https://list.example.test/urls.json",
+        "https://new.example.test/find",
+    ];
+    assert!(accepted("series.1.3", &moved, false));
+    assert!(!accepted("series.1.3", &moved[..2], true));
 }
 
 #[test]

@@ -8,7 +8,8 @@ use omnira_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use omnira_source_host::protocol::{HostWebViewRequest, SourceRequest};
 use omnira_source_host::repository::is_valid_source_id;
 use omnira_source_host::runtime::{
-    PLAYBACK_STEP_LIMIT, guest_code, playback_provider_title, playback_step_handle,
+    PLAYBACK_LOOKUP_LIMIT, PLAYBACK_STEP_LIMIT, guest_code, playback_provider_title,
+    playback_step_handle,
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};
@@ -510,15 +511,20 @@ fn provider(
             );
         }
     };
-    // The guest features are negotiated when the replay session opens. Only
-    // the explicit anonymous sequence can request a larger fixture budget.
+    // Installed providers are trusted like the app treats them: an anonymous
+    // lookup may use several distinct GETs and other public HTTPS origins,
+    // for example to read a moved site's current address. Session and
+    // exchange fixtures stay on the single reviewed origin.
     let extended = replies.len() > 2;
+    let scoped = temporary || exchange.is_some();
+    // Same budgets as the host runtime for this handle.
+    let limit = if playback_step_handle(&request.work_key) {
+        PLAYBACK_STEP_LIMIT
+    } else {
+        PLAYBACK_LOOKUP_LIMIT
+    };
     let mut visited = BTreeSet::new();
-    if extended
-        && (!playback_step_handle(&request.work_key)
-            || temporary
-            || exchange.is_some()
-            || replies.len() > PLAYBACK_STEP_LIMIT as usize)
+    if extended && (scoped || replies.len() > limit as usize)
         || replies.iter().enumerate().any(|(i, reply)| {
             let post = exchange.is_some() && i == 1;
             let target_mismatch = exchange.as_ref().is_some_and(|(paths, allowed)| {
@@ -530,7 +536,7 @@ fn provider(
                             paths.bootstrap.as_str()
                         })
             });
-            &reply.origin != origin
+            scoped && &reply.origin != origin
                 || extended && !visited.insert(reply.url.as_str())
                 || target_mismatch
                 || reply.method != if post { "POST" } else { "GET" }
@@ -558,7 +564,7 @@ fn provider(
         return Err(if exchange.is_some() {
             "exchange fixtures require a reviewed bootstrap then POST on one origin with a synthetic original credential"
         } else {
-            "use two GETs or fewer, or up to four distinct anonymous GETs for a negotiated steps handle on one origin. Only a separately approved temporary jar can use setSession"
+            "use distinct anonymous GETs within the playback step limit. A temporary jar stays on the reviewed origin, and only a separately approved jar can use setSession"
         });
     }
     Ok(Command::Resolve(Resolution::Provider {

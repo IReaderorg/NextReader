@@ -722,7 +722,10 @@ fn provider_replay_binds_approval_and_returns_only_trace_counters() {
         json!({"playbackTitle":"https://other.example.test/title"}),
         json!({"grants":[]}),
         json!({"grants":[PROVIDER,CATALOG]}),
-        json!({"responses":[{"url":format!("{CATALOG}/private-selection"),"body":"private title"}]}),
+        // An anonymous provider may answer from another public origin, as
+        // in the app. A temporary jar must stay on the reviewed origin.
+        json!({"approveCookies":true,"playbackContext":{"cookies":"temporary"},
+            "responses":[{"url":format!("{CATALOG}/private-selection"),"body":"private title"}]}),
         json!({"request":{"op":"resolve","version":1,"work_key":BUILTIN,"cursor":NEXT}}),
         json!({"request":{"op":"resolve","version":1,"work_key":BUILTIN,"role":"playback_index"}}),
         json!({"preferences":{}}),

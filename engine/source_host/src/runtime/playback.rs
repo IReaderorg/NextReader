@@ -47,6 +47,11 @@ pub const STEP_LIMIT: u32 = 4;
 #[cfg(not(test))]
 pub const STEP_LIMIT: u32 = 24;
 
+/// Requests in an anonymous provider lookup that is not a step sequence.
+/// Search, article and one retry on a moved site's current address (old
+/// root, address list, search, article) need more than the original two.
+pub const LOOKUP_LIMIT: u32 = 8;
+
 /// Identifies the step form of an already validated provider selection.
 /// The caller must also negotiate host.playback_steps before using it.
 pub fn step_handle(handle: &str) -> bool {

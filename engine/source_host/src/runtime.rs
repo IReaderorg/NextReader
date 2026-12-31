@@ -34,7 +34,8 @@ mod snapshot;
 pub use library_keys::illustrated_path;
 pub use omnira_source_sdk::content::{PlaybackContext, PlaybackExchange};
 pub use playback::{
-    PlaybackSession, STEP_LIMIT as PLAYBACK_STEP_LIMIT, step_handle as playback_step_handle,
+    LOOKUP_LIMIT as PLAYBACK_LOOKUP_LIMIT, PlaybackSession, STEP_LIMIT as PLAYBACK_STEP_LIMIT,
+    step_handle as playback_step_handle,
 };
 pub use snapshot::PlaybackIndexSnapshot;
 mod variants;
@@ -1595,7 +1596,16 @@ impl WasmSourceHost {
                         session.cloned(),
                         steps,
                     )?;
-                    let budget = if steps { playback::STEP_LIMIT } else { 2 };
+                    // A reviewed session keeps its two-request budget. An
+                    // anonymous lookup of a trusted provider can search, open
+                    // the article and retry a moved site at its new address.
+                    let budget = if steps {
+                        playback::STEP_LIMIT
+                    } else if session.is_some() {
+                        2
+                    } else {
+                        playback::LOOKUP_LIMIT
+                    };
                     ctx.limits.max_requests = ctx.limits.max_requests.min(budget);
                     ctx.limits.max_redirects = 0;
                     ctx.settings.insert("playback.provider".into(), key.into());

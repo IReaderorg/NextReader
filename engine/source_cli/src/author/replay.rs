@@ -300,9 +300,11 @@ impl Sandbox {
             } else {
                 &origins
             };
+            // A trusted built-in provider may also answer from other public
+            // origins, as in the app. Its fixture shape is checked separately.
             case.replies
                 .iter()
-                .any(|reply| !allowed.contains(&reply.origin))
+                .any(|reply| !case.request.provider() && !allowed.contains(&reply.origin))
                 || case
                     .webview
                     .iter()
@@ -364,7 +366,10 @@ impl Session<'_> {
         // No DNS for the in-memory transport. Provider cases get only their
         // reviewed site. All other cases remain limited to manifest origins.
         let policy = if case.request.scoped_grants() {
-            NetworkPolicy::strict(approved)
+            // Same as the app: a built-in provider is trusted to reach any
+            // public HTTPS origin, for example a moved site's new address.
+            // The in-memory transport still answers only fixtures.
+            NetworkPolicy::strict(approved).with_allow_public_https(case.request.provider())
         } else {
             NetworkPolicy::for_local_test(approved)
         };
