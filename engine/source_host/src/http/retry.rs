@@ -17,6 +17,7 @@ pub(crate) struct ReadRetry<'a> {
     pub requests: &'a mut u32,
     pub max_requests: u32,
     pub budget: &'a mut u8,
+    pub min_interval: Duration,
 }
 
 impl ReadRetry<'_> {
@@ -29,10 +30,16 @@ impl ReadRetry<'_> {
     ) -> Result<RawHttpResponse, String> {
         let origin = NetworkPolicy::canonical_origin(url)?;
         let mut attempts = 0;
+        #[cfg(not(test))]
+        let mut rate_limit_attempts = 0u8;
         loop {
-            let permit = self
-                .schedule
-                .acquire(&origin, true, self.deadline, self.cancelled)?;
+            let permit = self.schedule.acquire_paced(
+                &origin,
+                true,
+                self.min_interval,
+                self.deadline,
+                self.cancelled,
+            )?;
             if attempts != 0 {
                 if !broker.transport.offline_replay() {
                     broker
@@ -60,8 +67,32 @@ impl ReadRetry<'_> {
             }
             match failure(&result)? {
                 Failure::Limited(seconds) => {
-                    permit.cooldown(seconds);
-                    return result;
+                    #[cfg(test)]
+                    {
+                        permit.cooldown(seconds);
+                        return result;
+                    }
+                    #[cfg(not(test))]
+                    {
+                        drop(permit);
+                        if rate_limit_attempts < 3 && *self.requests < self.max_requests {
+                            let jitter = RandomState::new().hash_one(Instant::now()) % 350;
+                            let backoff_secs = if seconds >= 60 {
+                                1u64 << rate_limit_attempts
+                            } else {
+                                seconds.clamp(1, 6)
+                            };
+                            let delay =
+                                Duration::from_secs(backoff_secs) + Duration::from_millis(jitter);
+                            if remaining(self.deadline, self.cancelled)? > delay {
+                                pause(delay, self.deadline, self.cancelled)?;
+                                rate_limit_attempts += 1;
+                                attempts += 1;
+                                continue;
+                            }
+                        }
+                        return result;
+                    }
                 }
                 Failure::Transient if *self.requests < self.max_requests => {}
                 _ => return result,

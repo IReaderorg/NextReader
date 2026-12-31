@@ -5,10 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/downloads/domain/linked_library.dart';
 import 'package:omnira/features/downloads/domain/source_library.dart';
 import 'package:omnira/features/downloads/download_services.dart';
+import 'package:omnira/features/library/presentation/book_page.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/source.dart';
+import 'package:omnira/features/sources/domain/wasm_backend.dart';
 import 'package:omnira/features/sources/presentation/details_page.dart';
 import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
+import 'package:omnira/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store;
@@ -207,4 +212,537 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Add to library while chapters are streaming finishes cleanly without freezing UI',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final catalog = _ProgressiveFake();
+      final library = PreviewLibrary();
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final downloads = SourceLibrary(
+        library,
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      final book = (
+        title: 'Streaming Save Novel',
+        author: 'Jane Author',
+        url: testSource.base.resolve('/novel/streaming-save'),
+      );
+      final saveGate = Completer<void>();
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: localizedFeature(
+            DetailsPage(
+              match: (source: testSource, book: book),
+              onSave: (source, details, selection, {existing}) async {
+                await saveGate.future;
+                await library.addSource(source.id, details);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      catalog.infoGate.complete((
+        details: (
+          book: book,
+          summary: 'Synopsis',
+          genres: const ['Fantasy'],
+          publicationStatus: 1,
+          chapters: const <RemoteChapter>[],
+        ),
+        chaptersKey: book.url.toString(),
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      // Page 1 arrives so "Add to library" is active while Page 2 is still in flight.
+      catalog.page1Gate.complete((
+        chapters: [
+          (
+            title: 'Chapter 1',
+            url: testSource.base.resolve('/novel/streaming-save/1'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: true,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      final s = tester.element(find.byType(DetailsPage)).l10n;
+      expect(find.text(s.addToLibrary), findsOneWidget);
+
+      // Tap Add to library while page 2 is still streaming and let save finish
+      // BEFORE page 2 arrives so we also verify automatic chapter sync on finish!
+      await tester.tap(find.text(s.addToLibrary));
+      await tester.pump();
+      saveGate.complete();
+      await tester.pump();
+      await tester.pump();
+
+      // Saved with 1 chapter so far; now page 2 finishes streaming.
+      final beforeSync = await library.linkedCatalog(testSource.id, book.url);
+      expect(beforeSync?.book.count, 1);
+
+      catalog.page2Gate.complete((
+        chapters: [
+          (
+            title: 'Chapter 2',
+            url: testSource.base.resolve('/novel/streaming-save/2'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: false,
+      ));
+      await tester.pumpAndSettle();
+
+      // Saved library book was automatically synced to all 2 streamed chapters!
+      final afterSync = await library.linkedCatalog(testSource.id, book.url);
+      expect(afterSync?.book.count, 2);
+
+      // UI must NOT stay greyed out or stuck loading: no indeterminate loading
+      // bar remains, "Open in library" is enabled, and both streamed chapters
+      // remain visible!
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is LinearProgressIndicator && w.value == null,
+        ),
+        findsNothing,
+      );
+      expect(find.text(s.catalogOpenLibrary), findsOneWidget);
+      final openBtn = tester.widget<FilledButton>(
+        find.ancestor(
+          of: find.text(s.catalogOpenLibrary),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      expect(openBtn.onPressed, isNotNull);
+      await tester.scrollUntilVisible(find.text('Chapter 1'), 200);
+      expect(find.text('Chapter 1'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Chapter 2'), 200);
+      expect(find.text('Chapter 2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DetailsPage pipelines 2 chapter pages concurrently from page 3 onward in exact order',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final inFlight = <int>{};
+      var maxConcurrent = 0;
+      final gates = <int, Completer<ChapterBatch>>{};
+
+      final catalog = _PipelinedFake(
+        onPage: (page) {
+          inFlight.add(page);
+          if (inFlight.length > maxConcurrent) {
+            maxConcurrent = inFlight.length;
+          }
+          final gate = Completer<ChapterBatch>();
+          gates[page] = gate;
+          return gate.future.whenComplete(() => inFlight.remove(page));
+        },
+      );
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final downloads = SourceLibrary(
+        _EmptyLibrary(),
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      final book = (
+        title: 'Multi-Page Epic',
+        author: 'Author',
+        url: Uri.parse('https://example.org/novel/multi-page'),
+      );
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: localizedFeature(
+            DetailsPage(
+              match: (source: testSource, book: book),
+              onSave: (_, _, _, {existing}) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      // Page 1 & 2 run sequentially.
+      expect(gates.keys, [1]);
+      gates[1]!.complete((
+        chapters: [
+          (
+            title: 'Ch 1',
+            url: Uri.parse('https://example.org/novel/multi-page/1'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: true,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      expect(gates.keys, [1, 2]);
+      gates[2]!.complete((
+        chapters: [
+          (
+            title: 'Ch 2',
+            url: Uri.parse('https://example.org/novel/multi-page/2'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: true,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      // Pages 3 & 4 launch together in a polite 2x batch (never hammering with 4+).
+      expect(gates.keys, [1, 2, 3, 4]);
+      expect(maxConcurrent, 2);
+
+      // Complete out of order (4 before 3) to verify strict chapter ordering.
+      for (final p in [4, 3]) {
+        gates[p]!.complete((
+          chapters: [
+            (
+              title: 'Ch $p',
+              url: Uri.parse('https://example.org/novel/multi-page/$p'),
+              uploadedAtMs: null,
+            ),
+          ],
+          hasNext: true,
+        ));
+      }
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump();
+
+      // Next 2x batch: pages 5 & 6.
+      expect(gates.keys, [1, 2, 3, 4, 5, 6]);
+      expect(maxConcurrent, 2);
+      for (final p in [6, 5]) {
+        gates[p]!.complete((
+          chapters: [
+            (
+              title: 'Ch $p',
+              url: Uri.parse('https://example.org/novel/multi-page/$p'),
+              uploadedAtMs: null,
+            ),
+          ],
+          hasNext: p < 6,
+        ));
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ch 1'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Ch 6'), 200);
+      expect(find.text('Ch 6'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DetailsPage respects Slow Mode (__omnira_request_delay_ms > 0) and fetches pages strictly sequentially',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final inFlight = <int>{};
+      var maxConcurrent = 0;
+      final gates = <int, Completer<ChapterBatch>>{};
+
+      final catalog = _PipelinedFake(
+        onPage: (page) {
+          inFlight.add(page);
+          if (inFlight.length > maxConcurrent) {
+            maxConcurrent = inFlight.length;
+          }
+          final gate = Completer<ChapterBatch>();
+          gates[page] = gate;
+          return gate.future.whenComplete(() => inFlight.remove(page));
+        },
+      );
+      final slowStore = _SlowModeStore(delayMs: 1500);
+      final registry = SourceRegistry(slowStore);
+      await registry.install([testSource], null);
+      final downloads = SourceLibrary(
+        _EmptyLibrary(),
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      final book = (
+        title: 'Slow Mode Novel',
+        author: 'Author',
+        url: Uri.parse('https://example.org/novel/slow-mode'),
+      );
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: localizedFeature(
+            DetailsPage(
+              match: (source: testSource, book: book),
+              onSave: (_, _, _, {existing}) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      for (var p = 1; p <= 4; p++) {
+        expect(
+          gates.keys,
+          [for (var i = 1; i <= p; i++) i],
+          reason: 'Slow mode must never launch page ${p + 1} before page $p completes',
+        );
+        expect(maxConcurrent, 1);
+        gates[p]!.complete((
+          chapters: [
+            (
+              title: 'Slow Ch $p',
+              url: Uri.parse('https://example.org/novel/slow-mode/$p'),
+              uploadedAtMs: null,
+            ),
+          ],
+          hasNext: p < 4,
+        ));
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+
+      expect(maxConcurrent, 1);
+      expect(find.text('Slow Ch 1'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Slow Ch 4'), 200);
+      expect(find.text('Slow Ch 4'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Leaving DetailsPage mid-stream hands off remaining pages to SourceLibrary and updates open BookPage live',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final prefs = ReadingPreferences(await SharedPreferences.getInstance());
+      final gates = <int, Completer<ChapterBatch>>{};
+      final catalog = _PipelinedFake(
+        onPage: (page) => gates.putIfAbsent(page, Completer<ChapterBatch>.new).future,
+      );
+      final library = PreviewLibrary();
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final downloads = SourceLibrary(
+        library,
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      final book = (
+        title: 'Handoff Novel',
+        author: 'Author',
+        url: testSource.base.resolve('/novel/handoff'),
+      );
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: localizedFeature(
+            DetailsPage(
+              match: (source: testSource, book: book),
+              onSave: (source, details, selection, {existing}) async {
+                await library.addSource(source.id, details);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      // Page 1 arrives, user saves book to library while Page 2 is still in flight.
+      gates[1]!.complete((
+        chapters: [
+          (
+            title: 'Handoff Ch 1',
+            url: testSource.base.resolve('/novel/handoff/1'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: true,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      final s = tester.element(find.byType(DetailsPage)).l10n;
+      await tester.tap(find.text(s.addToLibrary));
+      await tester.pump();
+      await tester.pump();
+
+      final linked = await library.linkedCatalog(testSource.id, book.url);
+      expect(linked, isNotNull);
+      expect(linked!.book.count, 1);
+
+      // Navigate away from DetailsPage directly into BookPage while page 2 is still pending.
+      // DetailsPage.dispose() hands off the remaining stream to SourceLibrary!
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: localizedFeature(
+            BookPage(
+              book: linked.book,
+              library: library,
+              settings: prefs,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // BookPage should show the live streaming indicator while SourceLibrary continues streaming.
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is LinearProgressIndicator && w.value == null,
+        ),
+        findsOneWidget,
+      );
+
+      // Complete page 2 & page 3 on the handed-off stream.
+      gates[2]!.complete((
+        chapters: [
+          (
+            title: 'Handoff Ch 2',
+            url: testSource.base.resolve('/novel/handoff/2'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: true,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      expect(gates.containsKey(3), isTrue);
+      expect(gates.containsKey(4), isTrue);
+      gates[3]!.complete((
+        chapters: [
+          (
+            title: 'Handoff Ch 3',
+            url: testSource.base.resolve('/novel/handoff/3'),
+            uploadedAtMs: null,
+          ),
+        ],
+        hasNext: false,
+      ));
+      gates[4]!.complete((
+        chapters: const <RemoteChapter>[],
+        hasNext: false,
+      ));
+      await tester.pumpAndSettle();
+
+      // Library DB and live BookPage both have all 3 chapters and streaming bar disappeared!
+      final synced = await library.linkedCatalog(testSource.id, book.url);
+      expect(synced?.book.count, 3);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is LinearProgressIndicator && w.value == null,
+        ),
+        findsNothing,
+      );
+      await tester.scrollUntilVisible(find.text('Handoff Ch 3'), 200);
+      expect(find.text('Handoff Ch 3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _SlowModeStore extends Store implements WasmSourceBackend {
+  _SlowModeStore({required this.delayMs});
+  final int delayMs;
+
+  @override
+  Future<List<SourceSetting>> getSettings(String sourceId) async => [
+    (key: '__omnira_request_delay_ms', value: '$delayMs'),
+  ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _PipelinedFake implements ProgressiveCatalog {
+  _PipelinedFake({required this.onPage});
+  final Future<ChapterBatch> Function(int page) onPage;
+
+  @override
+  Future<List<RemoteBook>> browse(Source source, String query, int page) async =>
+      const [];
+
+  @override
+  Future<BookDetails> details(
+    Source source,
+    RemoteBook book, {
+    CatalogSelection? selection,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<BookInfoResult> bookInfo(
+    Source source,
+    RemoteBook book, {
+    CatalogSelection? selection,
+  }) async => (
+    details: (
+      book: book,
+      summary: 'Epic synopsis',
+      genres: null,
+      publicationStatus: null,
+      chapters: const <RemoteChapter>[],
+    ),
+    chaptersKey: book.url.toString(),
+  );
+
+  @override
+  Future<ChapterBatch> chapterPage(
+    Source source,
+    String chaptersKey,
+    int page, {
+    CatalogSelection? selection,
+  }) => onPage(page);
+
+  @override
+  Future<String> read(
+    Source source,
+    RemoteChapter chapter, {
+    CatalogSelection? selection,
+  }) async => 'body';
 }

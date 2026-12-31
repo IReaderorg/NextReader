@@ -46,8 +46,20 @@ class _AppUpdateTileState extends State<_AppUpdateTile> {
       _installed = await widget.installer.installedVersion(
         AboutPage.appVersion,
       );
+      unawaited(widget.installer.pruneStalePackages(_installed));
       if (!current()) return;
       release = await _approvedCheck(prefs, widget.updates, _installed);
+      if (prefs != null && current()) {
+        if (release.updateAvailable && prefs.acceptsRelease(release.version)) {
+          recordDetectedAppUpdate(prefs, (
+            release: release,
+            installed: _installed,
+            installer: widget.installer,
+          ));
+        } else {
+          clearDetectedAppUpdate(prefs);
+        }
+      }
     } on ReleaseIssue catch (failure) {
       issue = failure;
     } finally {
@@ -114,6 +126,7 @@ Future<void> _releaseDialog(
       open == _ReleaseDecision.open) {
     return;
   }
+  clearDetectedAppUpdate(preferences);
   try {
     final saved = open == _ReleaseDecision.skip
         ? await preferences.skipRelease(release.version)

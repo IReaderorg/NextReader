@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omnira/bridge/native_library.dart';
 import 'package:omnira/features/platform/data/platform_services_impl.dart';
 import 'package:omnira/features/platform/platform_services.dart';
-import 'package:omnira/features/platform/presentation/platform_settings_page.dart';
+import 'package:omnira/features/platform/presentation/platform_controls.dart';
 import 'package:omnira/features/storage/data/cloud_sync_store.dart';
 import 'package:omnira/features/storage/presentation/sync_backup_page.dart';
 import 'package:omnira/features/storage/storage_scope.dart';
@@ -283,7 +283,9 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.delegates,
           supportedLocales: AppStrings.supportedLocales,
-          home: const PlatformSettingsPage(),
+          home: const Scaffold(
+            body: SingleChildScrollView(child: DeepLinkTesterSection()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -316,7 +318,16 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: PlatformSettingsPage(onDeepLink: (link) => received = link),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const DownloadPolicySection(),
+                  DeepLinkTesterSection(onDeepLink: (link) => received = link),
+                ],
+              ),
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();

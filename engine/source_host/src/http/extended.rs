@@ -323,9 +323,14 @@ impl Execution<'_> {
                 return Err(LIMIT.into());
             }
             let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| PERMISSION)?;
-            let permit = self
-                .schedule
-                .acquire(&origin, foreground, deadline, self.cancelled)?;
+            let min_interval = Duration::from_millis(u64::from(self.limits.min_request_interval_ms));
+            let permit = self.schedule.acquire_paced(
+                &origin,
+                foreground,
+                min_interval,
+                deadline,
+                self.cancelled,
+            )?;
             *self.requests += 1;
             // destination() already checked the selected origin and URL.
             // Synthetic replay has no socket and must never perform DNS.
@@ -386,8 +391,33 @@ impl Execution<'_> {
             }
             let failure = retry::failure(&result)?;
             if let Failure::Limited(seconds) = failure {
-                permit.cooldown(seconds);
-                return Err(RATE_LIMITED.into());
+                #[cfg(test)]
+                {
+                    permit.cooldown(seconds);
+                    return Err(RATE_LIMITED.into());
+                }
+                #[cfg(not(test))]
+                {
+                    drop(permit);
+                    if !req.write()
+                        && session.is_none()
+                        && retries < 3
+                        && *self.requests < self.limits.max_requests
+                    {
+                        let backoff_secs = if seconds >= 60 {
+                            1u64 << retries
+                        } else {
+                            seconds.clamp(1, 6)
+                        };
+                        let delay = Duration::from_secs(backoff_secs);
+                        if remaining(deadline, self.cancelled)? > delay {
+                            super::schedule::pause(delay, deadline, self.cancelled)?;
+                            retries += 1;
+                            continue;
+                        }
+                    }
+                    return Err(RATE_LIMITED.into());
+                }
             }
             drop(permit);
             if matches!(failure, Failure::Transient)

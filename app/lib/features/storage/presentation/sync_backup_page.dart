@@ -7,6 +7,7 @@ import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/input_prompt.dart';
 import '../../../design/navigation.dart';
+import '../../../design/reader_tabs.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../platform/text_share.dart';
@@ -28,11 +29,14 @@ part 'scheduled_backups.dart';
 part 'peer_controls.dart';
 part 'provider_cards.dart';
 
+enum SyncBackupTab { backup, sync, wifi }
+
 Future<void> showSyncAndBackupConfig(
   BuildContext context, {
   LibraryRepository? library,
   VoidCallback? onChanged,
   bool focusWifi = false,
+  SyncBackupTab? initialTab,
 }) => Navigator.push<void>(
   context,
   MaterialPageRoute(
@@ -40,6 +44,7 @@ Future<void> showSyncAndBackupConfig(
       library: library,
       onChanged: onChanged,
       focusWifi: focusWifi,
+      initialTab: initialTab,
     ),
   ),
 );
@@ -53,6 +58,7 @@ class SyncAndBackupPage extends StatelessWidget {
     this.library,
     this.onChanged,
     this.focusWifi = false,
+    this.initialTab,
   });
 
   final SyncConfigStore? store;
@@ -61,6 +67,7 @@ class SyncAndBackupPage extends StatelessWidget {
   final LibraryRepository? library;
   final VoidCallback? onChanged;
   final bool focusWifi;
+  final SyncBackupTab? initialTab;
 
   @override
   Widget build(BuildContext context) {
@@ -89,9 +96,17 @@ class _SyncSession extends StatefulWidget {
 }
 
 class _SyncAndBackupPageState extends State<_SyncSession>
-    with ProjectPromptOwner<_SyncSession> {
+    with ProjectPromptOwner<_SyncSession>, SingleTickerProviderStateMixin {
   PeerStore? get _peers => widget.page.peers ?? peerStore;
   SyncConfigStore get _store => widget.store;
+  SyncBackupTab get _initialTab => widget.page.focusWifi
+      ? SyncBackupTab.wifi
+      : (widget.page.initialTab ?? SyncBackupTab.sync);
+  late final TabController _tabs = TabController(
+    length: SyncBackupTab.values.length,
+    initialIndex: _initialTab.index,
+    vsync: this,
+  )..addListener(_tabChanged);
   int _editorRevision = 0;
   final _port = TextEditingController();
   bool _failed = false;
@@ -103,8 +118,16 @@ class _SyncAndBackupPageState extends State<_SyncSession>
   final _queue = GlobalKey();
   final _personal = GlobalKey();
   final _webDav = GlobalKey();
-  final _wifi = GlobalKey();
   bool _disabling = false;
+
+  void _tabChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _openTab(SyncBackupTab tab) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _tabs.animateTo(tab.index);
+  }
 
   Future<void> _disableSync(SyncConfig config) async {
     if (_saving || _disabling) return;
@@ -153,6 +176,8 @@ class _SyncAndBackupPageState extends State<_SyncSession>
 
   @override
   void dispose() {
+    _tabs.removeListener(_tabChanged);
+    _tabs.dispose();
     _port.dispose();
     super.dispose();
   }
@@ -473,67 +498,145 @@ class _SyncAndBackupPageState extends State<_SyncSession>
     widget.page.onChanged?.call();
   }
 
-  Widget _backup() {
+  Widget _backupSettings({bool showLocationHint = false}) {
     final s = context.l10n;
-    return _Section(s.cloudLocalTitle, [
-      if (SecurityScope.maybeOf(context) case final owner?
-          when platformBackupSchedule.supportedPlatform)
-        _ScheduledBackups(
-          owner,
-          _failed || _saving || widget.page.library == null ? null : _config,
-        )
-      else
-        Text(s.cloudManualBackup),
-      if (_config case final config? when !_failed)
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          title: Text(s.cloudCovers),
-          subtitle: Text(s.cloudManualCovers),
-          value: config.includeCovers,
-          onChanged: _saving
-              ? null
-              : (value) => _save(
-                  () => _store.update(config.revision, includeCovers: value),
-                ),
-        ),
-      const SizedBox(height: Space.sm),
-      if (widget.page.library case final library?)
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: OutlinedButton.icon(
-            onPressed: _saving || _disabling || _backupBusy
+    return KeyedSubtree(
+      key: const ValueKey('local-backup-settings'),
+      child: _Section(s.cloudLocalTitle, [
+        if (SecurityScope.maybeOf(context) case final owner?
+            when platformBackupSchedule.supportedPlatform)
+          _ScheduledBackups(
+            owner,
+            _failed || _saving || widget.page.library == null ? null : _config,
+          )
+        else
+          Text(s.cloudManualBackup),
+        if (_config case final config? when !_failed)
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: Text(s.cloudCovers),
+            subtitle: Text(s.cloudManualCovers),
+            value: config.includeCovers,
+            onChanged: _saving
                 ? null
-                : () => _runBackupAction(() async {
-                    if (!identical(library, widget.page.library)) return;
-                    await Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => BackupPage(
-                          library: library,
-                          onChanged: () => _libraryChanged(library),
-                        ),
-                      ),
-                    );
-                  }),
-            icon: const Icon(Icons.settings_backup_restore_rounded),
-            label: Text(s.backupManageNow),
+                : (value) => _save(
+                    () => _store.update(config.revision, includeCovers: value),
+                  ),
           ),
-        )
-      else
-        Text(s.cloudBackupLocation),
-    ]);
+        if (showLocationHint) ...[
+          const SizedBox(height: Space.sm),
+          Text(s.cloudBackupLocation),
+        ],
+      ]),
+    );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final s = context.l10n;
-    final config = _config;
-    final page = widget.page;
-    final services = AppServicesScope.maybeOf(context);
-    final cloud = page.cloudStore ?? services?.cloudSync ?? cloudSyncStore;
-    return Scaffold(
-      appBar: AppBar(title: Text(page.focusWifi ? s.cloudWifi : s.cloudTitle)),
-      body: SafeArea(
+  Widget _backupTab(SyncAndBackupPage page) {
+    if (page.library case final library?) {
+      return BackupPage(
+        library: library,
+        onChanged: () => _libraryChanged(library),
+        embedded: true,
+        header: _backupSettings(),
+      );
+    }
+    return SafeArea(
+      top: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            child: _backupSettings(showLocationHint: true),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _syncTab(
+    AppStrings s,
+    SyncAndBackupPage page,
+    SyncConfig? config,
+    AppServices? services,
+    CloudSyncStore cloud,
+  ) => SafeArea(
+    top: false,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: config == null && !_failed
+            ? const Center(child: CircularProgressIndicator())
+            : SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_failed)
+                      _Retry(s.cloudStorage, _load)
+                    else if (config != null) ...[
+                      _ProviderCards(
+                        drive: _drive,
+                        queue: _queue,
+                        personal: _personal,
+                        webDav: page.library == null ? null : _webDav,
+                        onOpenWifi: () => _openTab(SyncBackupTab.wifi),
+                        wifiEnabled: config.wifiSyncEnabled,
+                        disable: _saving || _disabling
+                            ? null
+                            : () => _disableSync(config),
+                      ),
+                      KeyedSubtree(
+                        key: _personal,
+                        child: PersonalSyncPanel(
+                          key: ObjectKey(services?.personalSync),
+                          config: config,
+                          onChanged: () => _libraryChanged(page.library),
+                        ),
+                      ),
+                      KeyedSubtree(
+                        key: const ValueKey('community-project'),
+                        child: _project(config),
+                      ),
+                      KeyedSubtree(
+                        key: _drive,
+                        child: _CloudPanel(
+                          key: ObjectKey(cloud),
+                          queueAnchor: _queue,
+                          backupBusy: _backupBusy || _saving || _disabling,
+                          runExclusive: _runBackupAction,
+                          localRestores: _localRestores,
+                          store: cloud,
+                          config: config,
+                          library: page.library,
+                          onChanged: () => _libraryChanged(
+                            page.library,
+                            refreshCloud: false,
+                          ),
+                        ),
+                      ),
+                      if (page.library != null)
+                        KeyedSubtree(
+                          key: _webDav,
+                          child: WebDavControls(
+                            key: ObjectKey(page.library),
+                            store: webDavStore,
+                            backupBusy: _backupBusy || _saving || _disabling,
+                            runExclusive: _runBackupAction,
+                            onChanged: () => _libraryChanged(page.library),
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+      ),
+    ),
+  );
+
+  Widget _wifiTab(AppStrings s, SyncAndBackupPage page, SyncConfig? config) =>
+      SafeArea(
+        top: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
@@ -547,28 +650,7 @@ class _SyncAndBackupPageState extends State<_SyncSession>
                         if (_failed)
                           _Retry(s.cloudStorage, _load)
                         else if (config != null) ...[
-                          if (!page.focusWifi) ...[
-                            _ProviderCards(
-                              drive: _drive,
-                              queue: _queue,
-                              personal: _personal,
-                              webDav: page.library == null ? null : _webDav,
-                              wifi: _wifi,
-                              wifiEnabled: config.wifiSyncEnabled,
-                              disable: _saving || _disabling
-                                  ? null
-                                  : () => _disableSync(config),
-                            ),
-                            KeyedSubtree(
-                              key: _personal,
-                              child: PersonalSyncPanel(
-                                key: ObjectKey(services?.personalSync),
-                                config: config,
-                                onChanged: () => _libraryChanged(page.library),
-                              ),
-                            ),
-                          ],
-                          KeyedSubtree(key: _wifi, child: _network(config)),
+                          _network(config),
                           if (config.wifiSyncEnabled)
                             if (_peers case final store?)
                               _PeerControls(
@@ -583,54 +665,53 @@ class _SyncAndBackupPageState extends State<_SyncSession>
                               )
                             else
                               _Section(s.peerTitle, [Text(s.peerNative)]),
-                          if (!page.focusWifi) ...[
-                            KeyedSubtree(
-                              key: const ValueKey('community-project'),
-                              child: _project(config),
-                            ),
-                            KeyedSubtree(
-                              key: _drive,
-                              child: _CloudPanel(
-                                key: ObjectKey(cloud),
-                                queueAnchor: _queue,
-                                backupBusy:
-                                    _backupBusy || _saving || _disabling,
-                                runExclusive: _runBackupAction,
-                                localRestores: _localRestores,
-                                store: cloud,
-                                config: config,
-                                library: page.library,
-                                onChanged: () => _libraryChanged(
-                                  page.library,
-                                  refreshCloud: false,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                        if (!page.focusWifi) ...[
-                          KeyedSubtree(
-                            key: const ValueKey('local-backup-settings'),
-                            child: _backup(),
-                          ),
-                          if (page.library != null)
-                            KeyedSubtree(
-                              key: _webDav,
-                              child: WebDavControls(
-                                key: ObjectKey(page.library),
-                                store: webDavStore,
-                                backupBusy:
-                                    _backupBusy || _saving || _disabling,
-                                runExclusive: _runBackupAction,
-                                onChanged: () => _libraryChanged(page.library),
-                              ),
-                            ),
                         ],
                       ],
                     ),
                   ),
           ),
         ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final config = _config;
+    final page = widget.page;
+    final services = AppServicesScope.maybeOf(context);
+    final cloud = page.cloudStore ?? services?.cloudSync ?? cloudSyncStore;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s.dataBackup),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(Space.target),
+          child: ReaderTabs(
+            controller: _tabs,
+            fill: true,
+            tabs: [
+              Tab(text: s.backupAndRestore),
+              Tab(text: s.cloudTitle),
+              Tab(text: s.cloudWifi),
+            ],
+          ),
+        ),
+      ),
+      body: IndexedStack(
+        index: _tabs.index,
+        children: [
+          TickerMode(
+            enabled: _tabs.index == SyncBackupTab.backup.index,
+            child: _backupTab(page),
+          ),
+          TickerMode(
+            enabled: _tabs.index == SyncBackupTab.sync.index,
+            child: _syncTab(s, page, config, services, cloud),
+          ),
+          TickerMode(
+            enabled: _tabs.index == SyncBackupTab.wifi.index,
+            child: _wifiTab(s, page, config),
+          ),
+        ],
       ),
     );
   }

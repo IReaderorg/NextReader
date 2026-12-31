@@ -20,10 +20,7 @@ use super::{
     sha256_hex, validate_public_https_url,
 };
 use crate::domain::illustrated::{IllustratedChapter, IllustratedPage, IllustratedPlan};
-use omnira_source_host::{
-    content::{self, Part, Request, Segment, Track},
-    http::DEFAULT_MAX_COVER_BYTES,
-};
+use omnira_source_host::content::{self, Part, Request, Segment, Track};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{
     Arc,
@@ -39,7 +36,8 @@ const EXPIRED: &str = "source.expired";
 const MAX_CHAPTERS: usize = 100_000;
 const MAX_PAGES: usize = 10_000;
 const MAX_EXTRACTORS: usize = 4;
-const MAX_ORIGINS: usize = 32;
+const MAX_ORIGINS: usize = 256;
+pub(super) const MAX_PAGE_BYTES: usize = 12 * 1024 * 1024;
 
 pub(super) fn revoke(dir: &str, id: Option<&str>) {
     cache::cancel_pending(dir, id);
@@ -347,7 +345,7 @@ fn supported(track: &Track) -> bool {
             .is_none_or(|(w, h)| crate::data::cover::page_dimensions(w, h))
         && track
             .size
-            .is_none_or(|n| n <= DEFAULT_MAX_COVER_BYTES as u64)
+            .is_none_or(|n| n <= MAX_PAGE_BYTES as u64)
         && track.format.as_ref().is_none_or(|s| {
             matches!(
                 s.to_ascii_lowercase().as_str(),
@@ -355,10 +353,12 @@ fn supported(track: &Track) -> bool {
                     | "jpeg"
                     | "png"
                     | "webp"
+                    | "gif"
                     | "image/jpeg"
                     | "image/jpg"
                     | "image/png"
                     | "image/webp"
+                    | "image/gif"
             )
         })
 }
@@ -371,12 +371,31 @@ pub fn catalog(
     Ok(index::review(dir, selection, book_url)?.chapters)
 }
 
+pub(super) fn normalize_image_url(raw: &str, allow_loopback: bool) -> String {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix("//") {
+        format!("https://{rest}")
+    } else if !allow_loopback
+        && trimmed
+            .get(..7)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
+    {
+        format!("https://{}", &trimmed[7..])
+    } else {
+        trimmed.to_owned()
+    }
+}
+
 fn origin(raw: &str, grant: &Grant) -> Result<String, String> {
-    grant
-        .policy
-        .validate_cached_response(raw, "")
-        .map_err(|_| DENIED)?;
-    let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
+    let normalized = normalize_image_url(raw, grant.policy.allow_loopback);
+    let url = if grant.policy.allow_loopback {
+        grant
+            .policy
+            .validate_cached_url(&normalized, true)
+            .map_err(|_| DENIED)?
+    } else {
+        validate_public_https_url(&normalized).map_err(|_| DENIED)?
+    };
     NetworkPolicy::canonical_origin(&url).map_err(|_| DENIED.into())
 }
 

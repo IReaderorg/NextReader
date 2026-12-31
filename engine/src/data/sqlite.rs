@@ -4,7 +4,7 @@ mod startup;
 pub(super) use startup::{create as create_fixture, publish as publish_fixture};
 
 use crate::domain::{BookSummary, Chapter, ChapterInfo, LibraryRepository, Manuscript};
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -166,12 +166,43 @@ macro_rules! book_projection {
 
 pub(super) const FIELDS: &str = book_projection!(organized);
 
+const FIELDS_WITH_LEGACY_COVER: &str = book_projection!(
+    organized,
+    "title,author",
+    "(SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND was_read=0)",
+    "(SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND available=1)",
+    "(cover IS NOT NULL OR EXISTS(SELECT 1 FROM legacy_books lb WHERE lb.book_id=books.id AND (trim(lb.cover_url) LIKE 'https://%' OR trim(lb.cover_url) LIKE 'http://%' OR trim(lb.cover_url) LIKE '//%' OR (trim(lb.cover_url) LIKE '/%' AND (trim(lb.book_key) LIKE 'https://%' OR trim(lb.book_key) LIKE 'http://%')))))"
+);
+
+const LEGACY_FIELDS_WITH_LEGACY_COVER: &str = book_projection!(
+    legacy,
+    "title,author",
+    "(SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND was_read=0)",
+    "(SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND available=1)",
+    "(cover IS NOT NULL OR EXISTS(SELECT 1 FROM legacy_books lb WHERE lb.book_id=books.id AND (trim(lb.cover_url) LIKE 'https://%' OR trim(lb.cover_url) LIKE 'http://%' OR trim(lb.cover_url) LIKE '//%' OR (trim(lb.cover_url) LIKE '/%' AND (trim(lb.book_key) LIKE 'https://%' OR trim(lb.book_key) LIKE 'http://%')))))"
+);
+
 /// Read-only libraries may predate v37. Decide once per batch.
 pub(super) fn shelf_fields(conn: &Connection) -> Result<&'static str, String> {
     if schema_version(conn, false)? >= 37 {
         Ok(FIELDS)
     } else {
         Ok(book_projection!(legacy))
+    }
+}
+
+/// Shelf UI queries also treat imported IReader books that have a fetchable
+/// remote `legacy_books.cover_url` as having a cover so the cover loader
+/// fetches and caches it into `books.cover` on demand.
+pub(super) fn shelf_fields_with_legacy(conn: &Connection) -> Result<&'static str, String> {
+    let has_legacy = super::restore::table_exists(conn, "legacy_books").unwrap_or(false);
+    if !has_legacy {
+        return shelf_fields(conn);
+    }
+    if schema_version(conn, false)? >= 37 {
+        Ok(FIELDS_WITH_LEGACY_COVER)
+    } else {
+        Ok(LEGACY_FIELDS_WITH_LEGACY_COVER)
     }
 }
 
@@ -1437,9 +1468,36 @@ impl LibraryRepository for SqliteLibrary {
     }
 
     fn cover(&self, id: u32) -> Result<Option<Vec<u8>>, String> {
-        self.conn()
+        let local: Option<Vec<u8>> = self
+            .conn()
             .query_row("SELECT cover FROM books WHERE id=?", [id], |r| r.get(0))
-            .map_err(db_error)
+            .map_err(db_error)?;
+        if local.is_some() {
+            return Ok(local);
+        }
+        if !super::restore::table_exists(self.conn(), "legacy_books").unwrap_or(false) {
+            return Ok(None);
+        }
+        let legacy: Option<(String, String)> = self
+            .conn()
+            .query_row(
+                "SELECT cover_url,book_key FROM legacy_books WHERE book_id=? LIMIT 1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db_error)?;
+        let Some((cover_url, book_key)) = legacy else {
+            return Ok(None);
+        };
+        let Some(bytes) = super::cover::fetch_legacy_cover(&cover_url, Some(&book_key)) else {
+            return Ok(None);
+        };
+        let _ = self.conn().execute(
+            "UPDATE books SET cover=? WHERE id=? AND cover IS NULL",
+            params![&bytes, id],
+        );
+        Ok(Some(bytes))
     }
 
     fn remove(&self, id: u32) -> Result<(), String> {

@@ -271,6 +271,7 @@ class WasmRepoEntry {
     required this.sha256,
     this.release,
     this.supportedTypes = const [],
+    this.extractorOnly = false,
     this.dependencyPlan = const [],
     this.iconUrl,
     this.description = '',
@@ -296,6 +297,16 @@ class WasmRepoEntry {
   /// All actions, including review, remain bound to the user's original pin.
   final String? childIndexUrl;
   final List<String> supportedTypes;
+
+  /// True for provider-only / extractor-only helper modules (e.g. movie/video
+  /// stream extractors) that should be bundled automatically and hidden from
+  /// the user-facing source list.
+  final bool extractorOnly;
+
+  bool get isVideoSource => supportedTypes.any(
+    (type) => type == 'movie' || type == 'series' || type == 'anime',
+  );
+
   final List<RepositoryMember> dependencyPlan;
   bool get requiresAdultAccess =>
       adult || dependencyPlan.any((member) => member.nsfw);
@@ -324,11 +335,76 @@ class WasmRepoEntry {
           sha256: sha256,
           release: release,
           supportedTypes: supportedTypes,
+          extractorOnly: extractorOnly,
           dependencyPlan: dependencyPlan,
           description: description,
           cachedOnly: true,
           childIndexUrl: childIndexUrl,
         );
+}
+
+/// Collects all package IDs referenced as dependencies/providers by any entry
+/// in a repository catalog.
+Set<String> collectRepositoryDependencyIds(Iterable<WasmRepoEntry> entries) {
+  final ids = <String>{};
+  for (final entry in entries) {
+    if (entry.release case final release?) {
+      ids.addAll(release.dependencies);
+    }
+    for (final member in entry.dependencyPlan) {
+      ids.add(member.id);
+    }
+  }
+  return ids;
+}
+
+/// True when a repository entry is a provider-only / extractor-only helper
+/// module that should not be shown as a standalone source in the list.
+bool isProviderOnlyEntry(
+  WasmRepoEntry entry, {
+  bool installedExtractorOnly = false,
+  Set<String> dependencyIds = const {},
+}) =>
+    entry.extractorOnly ||
+    installedExtractorOnly ||
+    dependencyIds.contains(entry.id);
+
+/// Companion provider entries in the same repository that should be installed
+/// automatically alongside [target]:
+/// 1. Any legacy `release.dependencies` entries not covered by `dependencyPlan`.
+/// 2. Any provider-only entries sharing the same `.wasm` bundle (`sha256`).
+/// 3. For movie/series/anime sources, all other installable provider-only
+///    entries in the same repository so video playback works out of the box.
+({List<WasmRepoEntry> before, List<WasmRepoEntry> after}) companionProvidersFor(
+  WasmRepoEntry target,
+  Iterable<WasmRepoEntry> siblings, {
+  required Set<String> dependencyIds,
+  required bool Function(WasmRepoEntry entry) isProvider,
+  required bool Function(WasmRepoEntry entry) isAlreadyCurrent,
+}) {
+  final plannedIds = {for (final m in target.dependencyPlan) m.id};
+  final declaredDeps = {
+    if (target.release case final release?) ...release.dependencies,
+  };
+  final before = <WasmRepoEntry>[];
+  final after = <WasmRepoEntry>[];
+  final seen = <String>{target.id};
+  for (final sibling in siblings) {
+    if (!seen.add(sibling.id)) continue;
+    if (plannedIds.contains(sibling.id) || !sibling.installable) continue;
+    if (isAlreadyCurrent(sibling)) continue;
+    if (declaredDeps.contains(sibling.id)) {
+      before.add(sibling);
+      continue;
+    }
+    if (!isProvider(sibling)) continue;
+    final sameBundle =
+        target.sha256.isNotEmpty && sibling.sha256 == target.sha256;
+    if (sameBundle || target.isVideoSource) {
+      after.add(sibling);
+    }
+  }
+  return (before: before, after: after);
 }
 
 class WasmRepoIndex {
@@ -424,7 +500,39 @@ Uri sourceUrl(String raw, {Uri? base, Uri? origin}) {
 }
 
 /// Validates cover URLs as public HTTPS artwork locations.
-Uri sourceCover(Source source, String raw) => sourceUrl(raw, base: source.base);
+/// Automatically upgrades `http://` cover URLs to `https://` and normalizes
+/// uppercase hostnames so legacy/CDN cover links load cleanly.
+Uri sourceCover(Source source, String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty || trimmed.length > 4096 || trimmed.contains('\\')) {
+    throw const FormatException('Invalid link.');
+  }
+  var resolved = source.base.resolve(trimmed).removeFragment();
+  if (resolved.scheme == 'http') {
+    resolved = resolved.replace(
+      scheme: 'https',
+      port: resolved.port == 80 ? 443 : resolved.port,
+    );
+  }
+  final host = resolved.host.toLowerCase();
+  if (resolved.scheme != 'https' ||
+      resolved.userInfo.isNotEmpty ||
+      resolved.port < 1 ||
+      resolved.port > 65535 ||
+      !RegExp(r'^(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}$').hasMatch(host) ||
+      const [
+        '.local',
+        '.internal',
+        '.localhost',
+        '.lan',
+        '.home',
+        '.home.arpa',
+        '.onion',
+      ].any(host.endsWith)) {
+    throw const FormatException('Use the approved HTTPS origin.');
+  }
+  return host == resolved.host ? resolved : resolved.replace(host: host);
+}
 
 typedef RemoteBook = ({String title, String author, Uri url});
 typedef RemoteChapter = ({String title, Uri url, int? uploadedAtMs});
@@ -499,6 +607,14 @@ abstract interface class ProgressiveCatalog implements ScopedCatalog {
     int page, {
     CatalogSelection? selection,
   });
+}
+
+/// Optional durable parsed book cache backed by the Rust engine so reopening
+/// unsaved books is instant even after restarting the app.
+abstract interface class PersistentBookCache {
+  Future<BookDetails?> loadCachedBook(Source source, RemoteBook book);
+  Future<void> storeCachedBook(Source source, BookDetails details);
+  Future<void> invalidateCachedBook(Source source, Uri bookUrl);
 }
 
 /// One attempt only. Never opens a challenge or requests new permissions.

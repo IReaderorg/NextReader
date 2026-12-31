@@ -34,6 +34,10 @@ struct Offer<'a> {
 impl Offer<'_> {
     fn view(&self, child_url: Option<&str>) -> RepositoryRelease {
         let entry = &self.row.entry;
+        let explicit_empty_types = self.row.supported_types.as_ref().is_some_and(|types| {
+            omnira_source_host::media::SourceTypes::labels(Some(types), None).is_empty()
+        });
+        let extractor_only = (self.row.extractor_only || explicit_empty_types).then_some(true);
         RepositoryRelease {
             release: self.token.clone(),
             cached_only: false,
@@ -45,6 +49,7 @@ impl Offer<'_> {
                 self.row.supported_types.as_ref(),
                 None,
             )),
+            extractor_only,
             version: entry.version,
             abi: entry.abi,
             nsfw: entry.nsfw,
@@ -286,7 +291,15 @@ fn preview(
 /// Existing v1 clients keep their original index rules unless the user has
 /// configured a policy. Managed installations require explicit release review.
 pub fn catalog(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
-    fetch::for_review(dir, url)?.review(dir, |index| {
+    catalog_pending(dir, fetch::for_review(dir, url)?)
+}
+
+pub fn catalog_cached(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
+    catalog_pending(dir, fetch::for_review_cached(dir, url)?)
+}
+
+fn catalog_pending(dir: &str, pending: fetch::Pending) -> Result<WasmRepoIndex, String> {
+    pending.review(dir, |index| {
         if !index.policy.managed() {
             return Ok(index
                 .pages()
@@ -301,6 +314,10 @@ pub fn catalog(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
 
 pub fn review(dir: &str, url: &str) -> Result<RepositoryReview, String> {
     review_pending(dir, fetch::for_review(dir, url)?)
+}
+
+pub fn review_cached(dir: &str, url: &str) -> Result<RepositoryReview, String> {
+    review_pending(dir, fetch::for_review_cached(dir, url)?)
 }
 
 pub(super) fn review_pending(

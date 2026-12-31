@@ -130,6 +130,25 @@ Future<String> appUpdateInstall({
   approved: approved,
 );
 
+Future<AppUpdateProgress?> appUpdateProgress({required String operationId}) =>
+    RustLib.instance.api.crateApiAppUpdateProgress(operationId: operationId);
+
+Future<AppUpdateCacheStats> appUpdateCacheStats({
+  required String cacheDir,
+  required bool clear,
+}) => RustLib.instance.api.crateApiAppUpdateCacheStats(
+  cacheDir: cacheDir,
+  clear: clear,
+);
+
+Future<int> appUpdatePruneCache({
+  required String cacheDir,
+  required String currentVersion,
+}) => RustLib.instance.api.crateApiAppUpdatePruneCache(
+  cacheDir: cacheDir,
+  currentVersion: currentVersion,
+);
+
 Future<void> appUpdateDiscard({required String operationId}) =>
     RustLib.instance.api.crateApiAppUpdateDiscard(operationId: operationId);
 
@@ -1518,6 +1537,15 @@ Future<WasmRepoIndex> wasmFetchRepositoryIndexForPreview({
   url: url,
 );
 
+/// Return a fresh local cached repository index when available before hitting GitHub.
+Future<WasmRepoIndex> wasmFetchRepositoryIndexCached({
+  required String dir,
+  required String url,
+}) => RustLib.instance.api.crateApiWasmFetchRepositoryIndexCached(
+  dir: dir,
+  url: url,
+);
+
 Future<Uint8List?> wasmRepositoryIcon({
   required String dir,
   required String repositoryUrl,
@@ -2424,6 +2452,16 @@ Future<RepositoryReview> wasmRepositoryReview({
   consent: consent,
 );
 
+Future<RepositoryReview> wasmRepositoryReviewCached({
+  required String dir,
+  required String url,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmRepositoryReviewCached(
+  dir: dir,
+  url: url,
+  consent: consent,
+);
+
 Future<WasmInstalledSource> wasmRepositoryInstallSet({
   required String dir,
   required String url,
@@ -3209,6 +3247,83 @@ Future<void> wasmSourceMergeCookies({
 /// challenge screens should use the same value so clearance cookies stay valid.
 Future<String> wasmSourceUserAgent() =>
     RustLib.instance.api.crateApiWasmSourceUserAgent();
+
+/// Read the default, global, per-source, and effective User-Agent configuration.
+Future<WasmUserAgentConfig> wasmSourceUserAgentConfig({
+  required String dir,
+  String? sourceId,
+}) => RustLib.instance.api.crateApiWasmSourceUserAgentConfig(
+  dir: dir,
+  sourceId: sourceId,
+);
+
+/// Set or clear (`None` or blank) the per-source or global User-Agent override.
+Future<WasmUserAgentConfig> wasmSourceSetUserAgent({
+  required String dir,
+  String? sourceId,
+  String? userAgent,
+}) => RustLib.instance.api.crateApiWasmSourceSetUserAgent(
+  dir: dir,
+  sourceId: sourceId,
+  userAgent: userAgent,
+);
+
+/// Load a persisted streamed book snapshot for instant cold-start reopening.
+Future<WasmCachedBook?> wasmSourceCachedBook({
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+  required String bookUrl,
+}) => RustLib.instance.api.crateApiWasmSourceCachedBook(
+  dir: dir,
+  sourceId: sourceId,
+  expectedSha256: expectedSha256,
+  bookUrl: bookUrl,
+);
+
+/// Persist a completed streamed book snapshot across app restarts.
+Future<void> wasmSourceStoreCachedBook({
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+  required WasmCachedBook book,
+}) => RustLib.instance.api.crateApiWasmSourceStoreCachedBook(
+  dir: dir,
+  sourceId: sourceId,
+  expectedSha256: expectedSha256,
+  book: book,
+);
+
+/// Invalidate one persisted streamed book snapshot (e.g., on manual refresh).
+Future<void> wasmSourceInvalidateCachedBook({
+  required String dir,
+  required String sourceId,
+  required String bookUrl,
+}) => RustLib.instance.api.crateApiWasmSourceInvalidateCachedBook(
+  dir: dir,
+  sourceId: sourceId,
+  bookUrl: bookUrl,
+);
+
+/// Inspect or clear persisted streamed book snapshots across all sources
+/// without touching cookies, sessions, or saved library books.
+Future<WasmBookCacheStats> wasmSourceBookCacheStats({
+  required String dir,
+  required bool clear,
+}) => RustLib.instance.api.crateApiWasmSourceBookCacheStats(
+  dir: dir,
+  clear: clear,
+);
+
+/// Inspect or clear cached cover images (in-memory thumbnails and disk cover cache)
+/// without touching cookies, sessions, or saved library book covers.
+Future<WasmCoverCacheStats> wasmSourceCoverCacheStats({
+  required String dir,
+  required bool clear,
+}) => RustLib.instance.api.crateApiWasmSourceCoverCacheStats(
+  dir: dir,
+  clear: clear,
+);
 
 /// Approve one bounded, single-use handoff for this installation and account.
 Future<String> wasmSourceBeginWebview({

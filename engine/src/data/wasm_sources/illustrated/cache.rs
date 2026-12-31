@@ -33,7 +33,7 @@ impl Metadata {
         cancelled: Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let mut active = DISCOVERY.lock().map_err(|_| STALE)?;
-        if active.len() >= 2 {
+        if active.len() >= 8 {
             return Err("source.rate_limited".into());
         }
         active.push(Pending {
@@ -80,7 +80,7 @@ impl Slot {
     pub(super) fn page() -> Result<Self, String> {
         REQUESTS
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                (n < 2).then_some(n + 1)
+                (n < 12).then_some(n + 1)
             })
             .map_err(|_| "source.rate_limited")?;
         Ok(Self)
@@ -195,7 +195,7 @@ pub(super) fn close(binding: &str, page_id: &str) -> Result<(), String> {
     Ok(())
 }
 
-const PNG_BYTES: usize = 2 * 1024 * 1024;
+const PNG_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Default)]
 pub(super) struct Images(Mutex<VecDeque<Cached>>);
@@ -223,7 +223,7 @@ impl Images {
             return;
         };
         images.retain(|image| image.id != id);
-        while images.len() >= 2
+        while images.len() >= 8
             || png.len() + images.iter().map(|entry| entry.png.len()).sum::<usize>() > PNG_BYTES
         {
             images.pop_front();

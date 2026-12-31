@@ -75,6 +75,12 @@ internal data class UpdateIdentity<T>(
 internal fun updatePermissionUri(packageName: String, active: Boolean, busy: Boolean): String? =
     if (active && !busy && packageName == READER) "package:$READER" else null
 
+internal fun canRequestInstallPermission(
+    packageName: String,
+    sdkInt: Int,
+    canRequest: Boolean,
+): Boolean? = if (packageName == READER) sdkInt < 26 || canRequest else null
+
 /** A single package-scoped callback can open one system consent prompt.
  * PackageInstaller already owns the bytes. No URI permissions are needed. */
 internal class UpdateConsent(private val session: Int) {
@@ -134,6 +140,14 @@ internal class AppUpdateInstaller(
                     // The synthetic probe applications cannot initiate app updates.
                     if (activity.packageName != READER) return result.error("unsupported", null, null)
                     result.success(packages.getPackageInfo(READER, 0).versionName)
+                }
+                "canInstallAppUpdate" -> {
+                    val allowed = canRequestInstallPermission(
+                        activity.packageName,
+                        Build.VERSION.SDK_INT,
+                        Build.VERSION.SDK_INT < 26 || packages.canRequestPackageInstalls(),
+                    ) ?: return result.error("unsupported", null, null)
+                    result.success(allowed)
                 }
                 "cancelAppUpdate" -> {
                     cancel(call.arguments as? String ?: return result.error("argument", null, null))

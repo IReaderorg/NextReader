@@ -7,7 +7,12 @@ use image::{
     codecs::{jpeg::JpegDecoder, png::PngDecoder},
 };
 use rusqlite::{Connection, params};
-use std::{io::Cursor, sync::Mutex};
+use std::{
+    collections::HashSet,
+    io::{Cursor, Read},
+    sync::Mutex,
+};
+use url::Url;
 
 const MIB: usize = 1024 * 1024;
 pub(super) const MAX_COVER: usize = 8 * MIB;
@@ -20,6 +25,159 @@ const INVALID: &str = "Choose a valid still PNG or JPEG cover.";
 const LIMIT: &str = "This cover exceeds the image limits.";
 // Concurrent requests must not multiply peak image decoding allocations.
 static DECODE: Mutex<()> = Mutex::new(());
+static FAILED_LEGACY_COVERS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+const LEGACY_COVER_UA: &str = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+
+/// Normalize an IReader backup `cover_url` (`https://`, `http://`, `//cdn...`,
+/// or a root-relative `/path` resolved against `book_key`) into a validated
+/// public HTTPS URL.
+pub(super) fn normalize_legacy_cover_url(
+    cover_url: &str,
+    book_key: Option<&str>,
+) -> Option<String> {
+    let trimmed = cover_url.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 4096
+        || trimmed.contains('\\')
+        || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return None;
+    }
+    let candidate = if trimmed.starts_with("https://") {
+        trimmed.to_owned()
+    } else if let Some(rest) = trimmed.strip_prefix("http://") {
+        format!("https://{rest}")
+    } else if trimmed.starts_with("//") {
+        format!("https:{trimmed}")
+    } else if trimmed.starts_with('/') {
+        let key = book_key?.trim();
+        let base_str = if key.starts_with("https://") {
+            key.to_owned()
+        } else if let Some(rest) = key.strip_prefix("http://") {
+            format!("https://{rest}")
+        } else {
+            return None;
+        };
+        let base = Url::parse(&base_str).ok()?;
+        base.join(trimmed).ok()?.to_string()
+    } else {
+        return None;
+    };
+    let validated = omnira_source_host::policy::validate_public_https_url(&candidate).ok()?;
+    Some(validated.to_string())
+}
+
+fn is_failed_legacy_cover(url: &str) -> bool {
+    FAILED_LEGACY_COVERS
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().map(|set| set.contains(url)))
+        .unwrap_or(false)
+}
+
+fn mark_failed_legacy_cover(url: &str) {
+    if let Ok(mut guard) = FAILED_LEGACY_COVERS.lock() {
+        let set = guard.get_or_insert_with(HashSet::new);
+        if set.len() >= 2048 {
+            set.clear();
+        }
+        set.insert(url.to_owned());
+    }
+}
+
+#[cfg(test)]
+pub(super) fn clear_failed_legacy_covers() {
+    if let Ok(mut guard) = FAILED_LEGACY_COVERS.lock() {
+        *guard = None;
+    }
+}
+
+fn download_legacy_cover_once(start_url: &str, with_referer: bool) -> Result<Vec<u8>, u16> {
+    let mut current = start_url.to_owned();
+    for _ in 0..=4 {
+        let referer = if with_referer {
+            Url::parse(&current)
+                .ok()
+                .map(|u| format!("{}/", u.origin().ascii_serialization()))
+        } else {
+            None
+        };
+        let mut headers = vec![
+            ("User-Agent", LEGACY_COVER_UA),
+            ("Accept", "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8"),
+        ];
+        if let Some(ref value) = referer {
+            headers.push(("Referer", value.as_str()));
+        }
+        let response = super::service_http::send(
+            "GET",
+            &current,
+            &headers,
+            None,
+            MAX_RASTER_BYTES,
+        )
+        .map_err(|_| 0u16)?;
+        match response.status {
+            301 | 302 | 303 | 307 | 308 => {
+                let Some(location) = response.location else {
+                    return Err(response.status);
+                };
+                let next = if location.starts_with("http://")
+                    || location.starts_with("https://")
+                    || location.starts_with("//")
+                {
+                    normalize_legacy_cover_url(&location, None)
+                } else {
+                    Url::parse(&current)
+                        .ok()
+                        .and_then(|base| base.join(location.trim()).ok())
+                        .and_then(|joined| normalize_legacy_cover_url(joined.as_str(), None))
+                };
+                let Some(next) = next else {
+                    return Err(response.status);
+                };
+                current = next;
+            }
+            200 => {
+                let mut bytes = Vec::new();
+                response
+                    .body
+                    .take(MAX_RASTER_BYTES as u64 + 1)
+                    .read_to_end(&mut bytes)
+                    .map_err(|_| 0u16)?;
+                if bytes.is_empty() || bytes.len() > MAX_RASTER_BYTES {
+                    return Err(0);
+                }
+                return source_cover(bytes, false).map_err(|_| 0u16);
+            }
+            other => return Err(other),
+        }
+    }
+    Err(0)
+}
+
+/// Fetch, validate, and normalize an imported IReader book's remote cover URL
+/// into static PNG/JPEG bytes suitable for storing permanently in `books.cover`.
+pub(super) fn fetch_legacy_cover(cover_url: &str, book_key: Option<&str>) -> Option<Vec<u8>> {
+    let url = normalize_legacy_cover_url(cover_url, book_key)?;
+    if is_failed_legacy_cover(&url) {
+        return None;
+    }
+    match download_legacy_cover_once(&url, true) {
+        Ok(bytes) => Some(bytes),
+        Err(401 | 403) => match download_legacy_cover_once(&url, false) {
+            Ok(bytes) => Some(bytes),
+            Err(_) => {
+                mark_failed_legacy_cover(&url);
+                None
+            }
+        },
+        Err(_) => {
+            mark_failed_legacy_cover(&url);
+            None
+        }
+    }
+}
 
 // Only expose raster data, never executable SVG or arbitrary manifest bytes.
 pub(super) fn cover_media(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
@@ -579,5 +737,154 @@ mod tests {
             .expect("tall strip preview");
         assert!(preview.len() <= MAX_RASTER_BYTES);
         assert_eq!(preview_dimensions(&preview), Some((760, 13_000)));
+    }
+
+    #[test]
+    fn legacy_cover_urls_normalize_schemes_protocol_relative_and_relative_paths() {
+        use super::normalize_legacy_cover_url;
+
+        assert_eq!(
+            normalize_legacy_cover_url("  https://cdn.example.org/a.jpg  ", None).as_deref(),
+            Some("https://cdn.example.org/a.jpg")
+        );
+        assert_eq!(
+            normalize_legacy_cover_url("http://cdn.example.org/a.jpg", None).as_deref(),
+            Some("https://cdn.example.org/a.jpg")
+        );
+        assert_eq!(
+            normalize_legacy_cover_url("//cdn.example.org/a.jpg", None).as_deref(),
+            Some("https://cdn.example.org/a.jpg")
+        );
+        assert_eq!(
+            normalize_legacy_cover_url(
+                "/files/image/123.jpg",
+                Some("https://freewebnovel.com/novel/shadow-slave")
+            )
+            .as_deref(),
+            Some("https://freewebnovel.com/files/image/123.jpg")
+        );
+        assert_eq!(normalize_legacy_cover_url("http://127.0.0.1/a.jpg", None), None);
+        assert_eq!(normalize_legacy_cover_url("file:///etc/passwd", None), None);
+        assert_eq!(normalize_legacy_cover_url("/relative/no-base.jpg", None), None);
+    }
+
+    #[test]
+    fn ireader_imported_book_fetches_legacy_cover_once_and_caches_in_sqlite() {
+        use crate::data::{service_http::with_test_origin, shelf_query, sqlite::SqliteLibrary};
+        use crate::domain::{LibraryRepository, shelf_query::ShelfQuery};
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+
+        super::clear_failed_legacy_covers();
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            4,
+            6,
+            image::Rgba([20, 120, 220, 255]),
+        ))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .expect("encode png");
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");
+        let addr = listener.local_addr().expect("addr");
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_bg = Arc::clone(&hits);
+        let body = png.clone();
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    break;
+                };
+                let mut req = [0u8; 2048];
+                let n = stream.read(&mut req).unwrap_or(0);
+                let line = std::str::from_utf8(&req[..n]).unwrap_or("");
+                hits_bg.fetch_add(1, Ordering::SeqCst);
+                if line.starts_with("GET /missing.png ") {
+                    let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                } else {
+                    let header = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(header.as_bytes());
+                    let _ = stream.write_all(&body);
+                }
+            }
+        });
+
+        let tmp = tempfile::tempdir().expect("temp db");
+        let db = tmp.path().join("library.sqlite3");
+        let db_str = db.to_str().expect("utf8");
+        let mut lib = SqliteLibrary::open(db_str).expect("open db");
+        lib.connection()
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS legacy_books(
+                    source_id INTEGER NOT NULL,
+                    book_key TEXT NOT NULL,
+                    book_id INTEGER,
+                    title TEXT NOT NULL,
+                    author TEXT NOT NULL DEFAULT '',
+                    description TEXT NOT NULL DEFAULT '',
+                    cover_url TEXT NOT NULL DEFAULT '',
+                    category_names TEXT NOT NULL DEFAULT '[]',
+                    publication_status INTEGER NOT NULL DEFAULT 0,
+                    last_updated REAL NOT NULL DEFAULT 0,
+                    legacy_genres TEXT,
+                    PRIMARY KEY(source_id, book_key)
+                );
+                INSERT INTO books(id, digest, title, author, chapter_count)
+                VALUES(1, X'01020304', 'Imported Novel', 'Author', 1),
+                      (2, X'05060708', 'Broken Cover Novel', 'Author', 1);
+                INSERT INTO chapters(book_id, ordinal, title, body, available)
+                VALUES(1, 0, 'Ch 1', 'Hello', 1),
+                      (2, 0, 'Ch 1', 'Hello', 1);
+                INSERT INTO legacy_books(source_id, book_key, book_id, title, cover_url)
+                VALUES(42, 'https://covers.example.org/novel/1', 1, 'Imported Novel', '/cover.png'),
+                      (42, 'https://covers.example.org/novel/2', 2, 'Broken Cover Novel', 'http://covers.example.org/missing.png');",
+            )
+            .expect("seed legacy books");
+
+        // Shelf query reports has_cover = true for imported IReader books with fetchable URLs.
+        let page = shelf_query::query(
+            db_str,
+            ShelfQuery {
+                order: crate::domain::shelf_query::ShelfOrder::Title,
+                ascending: true,
+                filters: Vec::new(),
+                category: 0,
+                search: None,
+                show_all: true,
+                show_smart: false,
+                hide_categorized: false,
+                limit: 20,
+            },
+        )
+        .expect("shelf query");
+        assert_eq!(page.items.len(), 2);
+        assert!(page.items.iter().all(|b| b.has_cover));
+
+        let local_base = format!("http://{addr}");
+        with_test_origin("https://covers.example.org", &local_base, || {
+            // First cover fetch downloads from remote URL and persists into books.cover.
+            let fetched = lib.cover(1).expect("cover 1").expect("cover bytes");
+            assert!(fetched.starts_with(b"\x89PNG\r\n\x1a\n"));
+            assert_eq!(hits.load(Ordering::SeqCst), 1);
+
+            // Second fetch reads directly from SQLite with ZERO network requests.
+            let cached = lib.cover(1).expect("cover 1 cached").expect("cached bytes");
+            assert_eq!(cached, fetched);
+            assert_eq!(hits.load(Ordering::SeqCst), 1);
+
+            // 404 cover returns None and is negatively cached for this session.
+            assert!(lib.cover(2).expect("cover 2").is_none());
+            assert_eq!(hits.load(Ordering::SeqCst), 2);
+            assert!(lib.cover(2).expect("cover 2 retry").is_none());
+            assert_eq!(hits.load(Ordering::SeqCst), 2);
+        });
+        let _ = server.join();
     }
 }

@@ -132,6 +132,16 @@ fn source_redirect_response(
 }
 
 pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+/// Validate and normalize a user-configured User-Agent string.
+/// Rejects empty values, overly long values, or any HTTP header control characters.
+pub fn sanitize_user_agent(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 512 || trimmed.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return None;
+    }
+    Some(trimmed.to_owned())
+}
 const DEFAULT_LANGUAGE: &str = "en-US,en;q=0.9";
 pub(crate) const DEFAULT_HEADERS: &[(&str, &str)] = &[
     ("User-Agent", DEFAULT_USER_AGENT),
@@ -694,6 +704,9 @@ pub struct HttpBroker<'a> {
     timeout: Duration,
     max_bytes: usize,
     max_redirects: usize,
+    user_agent: Option<&'a str>,
+    allow_public_cover_redirects: bool,
+    cover_max_bytes: Option<usize>,
 }
 
 impl<'a> HttpBroker<'a> {
@@ -709,6 +722,9 @@ impl<'a> HttpBroker<'a> {
             timeout: Duration::from_secs(20),
             max_bytes: DEFAULT_MAX_RESPONSE_BYTES,
             max_redirects: DEFAULT_MAX_REDIRECTS,
+            user_agent: None,
+            allow_public_cover_redirects: false,
+            cover_max_bytes: None,
         }
     }
 
@@ -721,6 +737,21 @@ impl<'a> HttpBroker<'a> {
         self.timeout = timeout;
         self.max_bytes = max_bytes;
         self.max_redirects = max_redirects;
+        self
+    }
+
+    pub fn with_user_agent(mut self, user_agent: Option<&'a str>) -> Self {
+        self.user_agent = user_agent.filter(|ua| !ua.trim().is_empty());
+        self
+    }
+
+    pub fn with_public_cover_redirects(mut self, allow: bool) -> Self {
+        self.allow_public_cover_redirects = allow;
+        self
+    }
+
+    pub fn with_cover_max_bytes(mut self, max_bytes: usize) -> Self {
+        self.cover_max_bytes = Some(max_bytes);
         self
     }
 
@@ -744,8 +775,10 @@ impl<'a> HttpBroker<'a> {
         {
             reader = None;
         }
-        if !matches!(current_method.as_str(), "GET" | "POST" | "PUT" | "HEAD")
-            || req.headers.iter().any(|(name, value)| {
+        if !matches!(
+            current_method.as_str(),
+            "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS"
+        ) || req.headers.iter().any(|(name, value)| {
                 name.eq_ignore_ascii_case("upgrade")
                     || name.to_ascii_lowercase().starts_with("sec-websocket-")
                     || (name.eq_ignore_ascii_case("accept")
@@ -800,11 +833,18 @@ impl<'a> HttpBroker<'a> {
                     if matches!(lower.as_str(), "host" | "content-length" | "cookie") {
                         continue;
                     }
+                    if lower == "user-agent" && self.user_agent.is_some() {
+                        continue;
+                    }
                     seen_lower.push(lower);
                     out_headers.push((k.clone(), v.clone()));
                 }
             }
 
+            if let Some(custom_ua) = self.user_agent {
+                seen_lower.push("user-agent".into());
+                out_headers.push(("User-Agent".into(), custom_ua.into()));
+            }
             for &(name, value) in DEFAULT_HEADERS {
                 let lower = name.to_ascii_lowercase();
                 if !seen_lower.iter().any(|existing| existing == &lower) {
@@ -894,18 +934,48 @@ impl<'a> HttpBroker<'a> {
     /// Fetches a cover image from an approved origin or approved CDN cover origin
     /// and validates image magic bytes before returning.
     pub fn fetch_cover(&mut self, url: &str) -> Result<Vec<u8>, String> {
-        let mut current = self.policy.validate_request_url(url, true)?;
+        let validate_hop = |raw: &str| -> Result<Url, String> {
+            let upgraded;
+            let candidate = if self.allow_public_cover_redirects
+                && !self.policy.allow_loopback
+                && raw
+                    .get(..7)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
+            {
+                upgraded = format!("https://{}", &raw[7..]);
+                upgraded.as_str()
+            } else {
+                raw
+            };
+            if self.allow_public_cover_redirects {
+                self.policy.validate_public_cover_url(candidate)
+            } else {
+                self.policy.validate_request_url(candidate, true)
+            }
+        };
+        let mut current = validate_hop(url)?;
+        let referer = self
+            .policy
+            .approved_origins
+            .first()
+            .map(|origin| format!("{origin}/"));
         let mut original_scope = true;
         let mut previous = Vec::new();
         for hop in 0..=self.max_redirects {
             let mut headers = vec![
-                ("User-Agent".into(), DEFAULT_USER_AGENT.into()),
+                (
+                    "User-Agent".into(),
+                    self.user_agent.unwrap_or(DEFAULT_USER_AGENT).into(),
+                ),
                 (
                     "Accept".into(),
                     "image/webp,image/png,image/jpeg,image/gif,image/apng,image/bmp,image/tiff,image/x-icon,*/*;q=0.1".into(),
                 ),
                 ("Accept-Language".into(), DEFAULT_LANGUAGE.into()),
             ];
+            if let Some(ref referer_value) = referer {
+                headers.push(("Referer".into(), referer_value.clone()));
+            }
             if original_scope && let Some(cookie_hdr) = self.cookies.cookie_header(&current) {
                 headers.push(("Cookie".into(), cookie_hdr));
             }
@@ -915,22 +985,23 @@ impl<'a> HttpBroker<'a> {
                 &headers,
                 None,
                 self.timeout,
-                DEFAULT_MAX_COVER_BYTES,
+                self.cover_max_bytes.unwrap_or(DEFAULT_MAX_COVER_BYTES),
             )?;
             if matches!(raw.status, 301 | 302 | 303 | 307 | 308) {
                 if hop == self.max_redirects {
                     return Err("cover redirect limit exceeded".into());
                 }
-                let next = redirect_response(&current, &raw)?;
+                let next = if self.allow_public_cover_redirects {
+                    source_redirect_response(&current, &raw, self.policy.allow_loopback)?
+                } else {
+                    redirect_response(&current, &raw)?
+                };
                 original_scope &= next.origin() == current.origin();
                 previous.push(current);
                 if previous.contains(&next) {
                     return Err(extended::LIMIT.into());
                 }
-                current = self
-                    .policy
-                    .validate_request_url(next.as_str(), true)
-                    .map_err(|_| extended::PERMISSION)?;
+                current = validate_hop(next.as_str()).map_err(|_| extended::PERMISSION)?;
                 continue;
             }
             if raw.status < 200 || raw.status >= 300 {

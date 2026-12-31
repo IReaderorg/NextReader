@@ -11,6 +11,9 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../library/domain/library.dart';
 import '../../library/domain/library_diagnostics.dart';
+import '../../platform/platform_services.dart' show AppDeepLink;
+import '../../platform/presentation/platform_controls.dart'
+    show DeepLinkTesterSection;
 import '../../security/security_controller.dart';
 import '../../sources/domain/registry.dart';
 import '../../sources/source_services.dart';
@@ -20,10 +23,16 @@ import 'info_pages.dart';
 part 'local_issue_section.dart';
 
 class DiagnosticsPage extends StatefulWidget {
-  const DiagnosticsPage({super.key, required this.library, this.registry});
+  const DiagnosticsPage({
+    super.key,
+    required this.library,
+    this.registry,
+    this.onDeepLink,
+  });
 
   final LibraryRepository library;
   final SourceRegistry? registry;
+  final ValueChanged<AppDeepLink>? onDeepLink;
 
   @override
   State<DiagnosticsPage> createState() => _DiagnosticsPageState();
@@ -354,6 +363,8 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
               )
             else
               _reportActions(context, canCopy ? () => copy(null) : null),
+            const SizedBox(height: Space.lg),
+            DeepLinkTesterSection(onDeepLink: widget.onDeepLink),
           ],
         ),
       ),

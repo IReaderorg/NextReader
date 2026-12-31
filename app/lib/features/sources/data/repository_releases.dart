@@ -115,6 +115,7 @@ WasmRepoIndex _reviewedIndex(Uri url, wire.RepositoryReview review) {
           childIndexUrl: row.childIndexUrl,
           language: row.lang,
           supportedTypes: List.unmodifiable(row.supportedTypes ?? const []),
+          extractorOnly: row.extractorOnly ?? false,
           version: row.version,
           abi: row.abi,
           adult: row.nsfw,

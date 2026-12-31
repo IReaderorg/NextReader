@@ -1,7 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, kIsWeb, kProfileMode, kReleaseMode;
+    show
+        ValueListenable,
+        defaultTargetPlatform,
+        kIsWeb,
+        kProfileMode,
+        kReleaseMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;

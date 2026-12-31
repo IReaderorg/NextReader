@@ -81,6 +81,13 @@ class SourceIllustratedAction extends StatefulWidget {
       _SourceIllustratedActionState();
 }
 
+bool _sameSourceInstall(Source a, Source b) =>
+    identical(a, b) ||
+    (a.id == b.id &&
+        a.sha256 == b.sha256 &&
+        a.version == b.version &&
+        a.adult == b.adult);
+
 class _IllustratedBook {
   const _IllustratedBook({
     required this.registry,
@@ -108,7 +115,7 @@ class _IllustratedBook {
     return entry != null &&
         entry.enabled &&
         registry.allows(source.adult) &&
-        identical(entry.source, source);
+        _sameSourceInstall(entry.source, source);
   }
 
   void close(IllustratedPlan? plan) {
@@ -156,7 +163,7 @@ Future<_IllustratedBook?> _loadIllustrations(
   if (entry == null ||
       !entry.enabled ||
       entry.source.sha256.isEmpty ||
-      (expected != null && !identical(entry.source, expected)) ||
+      (expected != null && !_sameSourceInstall(entry.source, expected)) ||
       !entry.source.sameOrigin(book.url)) {
     return null;
   }
@@ -176,7 +183,13 @@ Future<_IllustratedBook?> _loadIllustrations(
           origins: const <String>[],
           token: null,
         );
-  if (!current() || !identical(registry.find(entry.source.id), entry)) {
+  if (!current()) {
+    return null;
+  }
+  final latest = registry.find(entry.source.id);
+  if (latest == null ||
+      !latest.enabled ||
+      !_sameSourceInstall(latest.source, entry.source)) {
     return null;
   }
   final token = index.token;
@@ -336,7 +349,7 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
             ) &&
             selection.authorized;
         if (!current() ||
-            selection.source.adult && security?.session.adultLocked != false) {
+            selection.source.adult && security?.session.adultLocked == true) {
           return;
         }
         if (direct) {

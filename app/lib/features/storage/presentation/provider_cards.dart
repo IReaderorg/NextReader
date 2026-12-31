@@ -8,13 +8,14 @@ class _ProviderCards extends StatelessWidget {
     required this.queue,
     required this.personal,
     required this.webDav,
-    required this.wifi,
+    required this.onOpenWifi,
     required this.wifiEnabled,
     required this.disable,
   });
 
-  final GlobalKey drive, queue, personal, wifi;
+  final GlobalKey drive, queue, personal;
   final GlobalKey? webDav;
+  final VoidCallback onOpenWifi;
   final bool wifiEnabled;
   final VoidCallback? disable;
 
@@ -110,7 +111,7 @@ class _ProviderCards extends StatelessWidget {
           s.providersWifi,
           peerStore == null ? s.peerNative : s.peerEnable,
           s.providersOpenWifi,
-          () => _open(wifi),
+          onOpenWifi,
           status: wifiEnabled ? s.enabled : s.disabled,
         ),
         provider(

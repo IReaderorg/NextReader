@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/app_services.dart';
 import 'package:omnira/features/platform/platform_services.dart';
-import 'package:omnira/features/platform/presentation/platform_settings_page.dart';
+import 'package:omnira/features/platform/presentation/platform_controls.dart';
 import 'package:omnira/l10n/app_strings.dart';
 
 const _channel = MethodChannel('dev.omnira.app/notifications');
@@ -83,12 +83,14 @@ Future<AppStrings> _mount(
               .copyWith(textScaler: TextScaler.linear(scale)),
           child: child!,
         ),
-        home: const PlatformSettingsPage(),
+        home: const Scaffold(
+          body: SingleChildScrollView(child: DownloadPolicySection()),
+        ),
       ),
     ),
   );
   await tester.pumpAndSettle();
-  return tester.element(find.byType(PlatformSettingsPage)).l10n;
+  return tester.element(find.byType(DownloadPolicySection)).l10n;
 }
 
 SwitchListTile _toggle(WidgetTester tester, String title) =>
@@ -280,18 +282,11 @@ void main() {
       final device = _Device();
       final store = _Store(_active);
       final labels = await _mount(tester, store, device);
-      final windows = AppServicesScope.bookWindowsOf(
-        tester.element(find.byType(PlatformSettingsPage)),
-      ).supported;
       expect(device.probes, 0);
-      expect(store.loads, windows ? 1 : 0);
+      expect(store.loads, 0);
       expect(device.policies, isEmpty);
-      expect(find.byType(SwitchListTile), findsNWidgets(windows ? 1 : 0));
+      expect(find.byType(SwitchListTile), findsNothing);
       expect(find.text(labels.optionsSchedule), findsNothing);
-      expect(
-        find.text(labels.readerWindowHint),
-        windows ? findsOneWidget : findsNothing,
-      );
       expect(find.text('Downloads can use mobile data'), findsOneWidget);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),

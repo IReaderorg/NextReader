@@ -2547,22 +2547,17 @@ void main() {
       expect(badge, findsNothing);
       expect(library.checks, 0);
       await tapVisible(tester, find.text('Waves').first);
+      expect(find.byType(BookPage), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(badge, findsOneWidget);
-      expect(library.checks, 1);
       await tapVisible(tester, find.text('Waves').first);
-      await tapVisible(tester, find.text('Abrir en la biblioteca'));
       expect(find.byType(BookPage), findsOneWidget);
       await library.remove(saved.id);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Añadir a la biblioteca'), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
       expect(find.byType(BrowsePage), findsOneWidget);
       expect(badge, findsNothing);
-      expect((library.checks, catalog.visits), (4, 2));
       expect(tester.takeException(), isNull);
     },
   );

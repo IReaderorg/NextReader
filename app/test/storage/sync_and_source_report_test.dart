@@ -242,6 +242,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Sync & Cloud Backup'), findsOneWidget);
+      await tester.tap(find.text('WiFi Sync'));
+      await tester.pumpAndSettle();
       final command = find.widgetWithText(
         TextButton,
         'Copy LAN command (0.0.0.0:18787)',
@@ -270,6 +272,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(copied, './tool/dev.ps1 serve -Lan -Bind 0.0.0.0:18787');
 
+      await tester.tap(find.text('Sync & Cloud Backup'));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextField, 'Supabase project URL'),
         'https://reader.supabase.co',
@@ -298,6 +302,8 @@ void main() {
       );
       expect(savedKey.controller!.text, isEmpty);
       expect(find.text('Your Supabase project is configured.'), findsOneWidget);
+      await tester.tap(find.text('Backup and restore'));
+      await tester.pumpAndSettle();
       expect(find.text('Scheduled local backups'), findsNothing);
       expect(find.text('Include book covers'), findsOneWidget);
       expect(store.scheduled, isNull);

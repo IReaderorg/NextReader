@@ -35,6 +35,7 @@ class WebViewChallengeRequest {
     this.timeoutMs,
     this.readScope,
     this.sessionOnly = false,
+    this.userAgent,
   }) : apiOrigin = null,
        renderedRead = false;
 
@@ -45,7 +46,8 @@ class WebViewChallengeRequest {
       readScope = request.readScope,
       sessionOnly = false,
       renderedRead = true,
-      apiOrigin = null;
+      apiOrigin = null,
+      userAgent = request.userAgent;
 
   const WebViewChallengeRequest._verification({
     required this.url,
@@ -54,12 +56,37 @@ class WebViewChallengeRequest {
   }) : sessionOnly = true,
        renderedRead = false,
        waitSelector = null,
-       timeoutMs = null;
+       timeoutMs = null,
+       userAgent = null;
+
+  const WebViewChallengeRequest._copy({
+    required this.url,
+    required this.waitSelector,
+    required this.timeoutMs,
+    required this.readScope,
+    required this.apiOrigin,
+    required this.sessionOnly,
+    required this.renderedRead,
+    required this.userAgent,
+  });
 
   final String url;
   final String? waitSelector;
   final int? timeoutMs;
   final String? readScope;
+  final String? userAgent;
+
+  WebViewChallengeRequest withUserAgent(String? customUserAgent) =>
+      WebViewChallengeRequest._copy(
+        url: url,
+        waitSelector: waitSelector,
+        timeoutMs: timeoutMs,
+        readScope: readScope,
+        apiOrigin: apiOrigin,
+        sessionOnly: sessionOnly,
+        renderedRead: renderedRead,
+        userAgent: customUserAgent,
+      );
 
   /// Set only by a scoped host receipt. Never taken from a guest marker.
   final String? apiOrigin;

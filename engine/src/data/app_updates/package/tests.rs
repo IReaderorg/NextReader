@@ -278,3 +278,82 @@ fn bad_signatures_stop_before_package_transfer_and_bad_bytes_are_not_retained() 
         assert_eq!(cache.path().read_dir().expect("read cache").count(), 0);
     }
 }
+
+#[test]
+fn verified_apk_is_reused_without_redownload_after_permission_restart() {
+    let cache = tempfile::tempdir().expect("isolated cache");
+    let key = signer();
+    let sums = manifest(APK);
+    let sig = key.sign(&sums).as_ref().to_vec();
+
+    // First run downloads manifest, signature, and APK, then drops (e.g. Android
+    // restarted the Activity after granting "Install unknown apps").
+    let first_session = Transfer::new(ID, "2.0.0");
+    let (first_result, first_requests) = provider(
+        "https://github.com",
+        vec![
+            Reply(200, sums.clone(), None),
+            Reply(200, sig.clone(), None),
+            Reply(200, BODY.to_vec(), None),
+        ],
+        || fetch(&first_session, cache.path(), APK, key.public_key().as_ref()),
+    );
+    let first_verified = first_result.expect("first verified download");
+    let cached_path = first_verified.file.to_path_buf();
+    assert_eq!(first_requests.len(), 3);
+    let first_progress = first_session.snapshot();
+    assert!(!first_progress.cached);
+    assert_eq!(first_progress.received_bytes as usize, BODY.len());
+    assert_eq!(first_progress.total_bytes as usize, BODY.len());
+    drop(first_verified);
+    assert!(
+        cached_path.exists(),
+        "verified APK must remain cached after drop"
+    );
+
+    // Second run verifies manifest + signature and reuses the cached APK
+    // without requesting the APK asset again.
+    let second_session = Transfer::new(ID, "2.0.0");
+    let (second_result, second_requests) = provider(
+        "https://github.com",
+        vec![Reply(200, sums, None), Reply(200, sig, None)],
+        || {
+            fetch(
+                &second_session,
+                cache.path(),
+                APK,
+                key.public_key().as_ref(),
+            )
+        },
+    );
+    let second_verified = second_result.expect("cached APK reused");
+    assert_eq!(second_requests.len(), 2);
+    assert_eq!(second_verified.file, cached_path);
+    let second_progress = second_session.snapshot();
+    assert!(second_progress.cached);
+    assert_eq!(second_progress.received_bytes as usize, BODY.len());
+    assert_eq!(second_progress.total_bytes as usize, BODY.len());
+    assert!(second_verified.reopen(&second_session).is_ok());
+    drop(second_verified);
+
+    // Cache stats report the cached APK, prune keeps it while installed < 2.0.0,
+    // and auto-prunes it once installed >= 2.0.0.
+    let cache_dir = cache.path().to_str().expect("utf8 path");
+    let stats = cache_stats(cache_dir, false).expect("stats");
+    assert_eq!(stats.file_count, 1);
+    assert_eq!(stats.total_bytes as usize, BODY.len());
+    assert_eq!(prune_cache(cache_dir, "1.4.0").expect("keep newer"), 0);
+    assert!(cached_path.exists());
+    assert_eq!(prune_cache(cache_dir, "2.0.0").expect("prune installed"), 1);
+    assert!(!cached_path.exists());
+    let after = cache_stats(cache_dir, false).expect("empty stats");
+    assert_eq!(after.file_count, 0);
+    assert_eq!(after.total_bytes, 0);
+
+    // Manual clear removes cached packages even when newer than installed.
+    std::fs::write(&cached_path, BODY).expect("recreate cached apk");
+    let cleared = cache_stats(cache_dir, true).expect("clear stats");
+    assert_eq!(cleared.file_count, 0);
+    assert_eq!(cleared.total_bytes, 0);
+    assert!(!cached_path.exists());
+}

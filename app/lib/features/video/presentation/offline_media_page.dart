@@ -49,6 +49,7 @@ class OfflineMediaPage extends StatefulWidget {
     this.host,
     this.subtitleDownloads = const {},
     this.hasTimeline = false,
+    this.embedded = false,
   }) : assert((open == null) != (openWithPicker == null));
 
   final PlaybackLease? current;
@@ -58,6 +59,7 @@ class OfflineMediaPage extends StatefulWidget {
   final OfflineEpisode? episode;
   final Map<int, String> subtitleDownloads;
   final bool hasTimeline;
+  final bool embedded;
   final Future<void> Function(MediaFile, PlaybackLease)? open;
   final Future<bool> Function(
     MediaFile,
@@ -1533,37 +1535,81 @@ class _OfflineMediaPageState extends State<OfflineMediaPage>
       },
       child: Scaffold(
         body: SafeArea(
+          top: !widget.embedded,
           child: Column(
             children: [
-              HomeToolbar(
-                _previous == null ? s.videoOffline : s.listeningChooseSaved,
-                leading: Navigator.canPop(context) ? const BackButton() : null,
-                controller: _search,
-                onClose: _searching ? _closeSearch : null,
-                onSearch: (text) => _filterBy(_filter, text),
-                onClear: _clearSearch,
-                hint: s.offlineMediaSearch,
-                actions: [
-                  if (!_blocked && items?.isNotEmpty == true)
-                    IconButton(
-                      tooltip: s.offlineMediaSearch,
-                      onPressed: () => setState(() => _searching = true),
-                      icon: const Icon(Icons.search_rounded),
+              if (!widget.embedded || _searching || _previous != null)
+                HomeToolbar(
+                  _previous == null ? s.videoOffline : s.listeningChooseSaved,
+                  leading: !widget.embedded && Navigator.canPop(context)
+                      ? const BackButton()
+                      : null,
+                  controller: _search,
+                  onClose: _searching ? _closeSearch : null,
+                  onSearch: (text) => _filterBy(_filter, text),
+                  onClear: _clearSearch,
+                  hint: s.offlineMediaSearch,
+                  actions: [
+                    if (!_blocked && items?.isNotEmpty == true)
+                      IconButton(
+                        tooltip: s.offlineMediaSearch,
+                        onPressed: () => setState(() => _searching = true),
+                        icon: const Icon(Icons.search_rounded),
+                      ),
+                    if (!_blocked &&
+                        _previous == null &&
+                        widget.current == null)
+                      IconButton(
+                        tooltip: s.videoHistoryClear,
+                        icon: const Icon(Icons.manage_history_rounded),
+                        onPressed: _working ? null : _clearPositions,
+                      ),
+                    if (!_blocked)
+                      IconButton(
+                        tooltip: s.refresh,
+                        onPressed: _working ? null : _refresh,
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
+                  ],
+                )
+              else if (!_blocked)
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Space.lg,
+                        Space.xs,
+                        Space.sm,
+                        0,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (items?.isNotEmpty == true)
+                            IconButton(
+                              tooltip: s.offlineMediaSearch,
+                              onPressed: () =>
+                                  setState(() => _searching = true),
+                              icon: const Icon(Icons.search_rounded),
+                            ),
+                          if (widget.current == null)
+                            IconButton(
+                              tooltip: s.videoHistoryClear,
+                              icon: const Icon(Icons.manage_history_rounded),
+                              onPressed: _working ? null : _clearPositions,
+                            ),
+                          IconButton(
+                            tooltip: s.refresh,
+                            onPressed: _working ? null : _refresh,
+                            icon: const Icon(Icons.refresh_rounded),
+                          ),
+                        ],
+                      ),
                     ),
-                  if (!_blocked && _previous == null && widget.current == null)
-                    IconButton(
-                      tooltip: s.videoHistoryClear,
-                      icon: const Icon(Icons.manage_history_rounded),
-                      onPressed: _working ? null : _clearPositions,
-                    ),
-                  if (!_blocked)
-                    IconButton(
-                      tooltip: s.refresh,
-                      onPressed: _working ? null : _refresh,
-                      icon: const Icon(Icons.refresh_rounded),
-                    ),
-                ],
-              ),
+                  ),
+                ),
               Expanded(
                 child: Align(
                   alignment: Alignment.topCenter,

@@ -9,6 +9,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+mod book_cache;
 mod catalog;
 mod cover;
 mod extractor;
@@ -17,6 +18,7 @@ mod recovery;
 pub mod releases;
 mod sets;
 use crate::dependencies::Requirement;
+pub use book_cache::{CachedBookEntry, CachedChapterEntry, UserAgentStore};
 pub use sets::{DependencySnapshot, ReviewedModule, SourceRecovery};
 
 pub use catalog::CatalogSession;
@@ -1041,6 +1043,8 @@ impl SourceInstaller {
         let _ = fs::remove_file(self.cookie_path(source_id));
         let _ = fs::remove_file(self.settings_path(source_id));
         let _ = fs::remove_file(self.http_cache_path(source_id));
+        self.clear_book_cache(source_id);
+        self.clear_source_user_agent(source_id);
         Ok(())
     }
 

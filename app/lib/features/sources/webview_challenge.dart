@@ -56,10 +56,15 @@ class NativeWebViewChallengeBridge implements ScopedWebViewChallengeBridge {
     // A scoped public fetch and an isolated sign-in both use browser defaults.
     var userAgent = '';
     if (!request.sessionOnly && !request.renderedRead) {
-      try {
-        userAgent = await api.wasmSourceUserAgent();
-      } catch (_) {
-        userAgent = _fallbackUserAgent;
+      final explicit = request.userAgent?.trim();
+      if (explicit != null && explicit.isNotEmpty) {
+        userAgent = explicit;
+      } else {
+        try {
+          userAgent = await api.wasmSourceUserAgent();
+        } catch (_) {
+          userAgent = _fallbackUserAgent;
+        }
       }
       if (userAgent.trim().isEmpty) userAgent = _fallbackUserAgent;
     }

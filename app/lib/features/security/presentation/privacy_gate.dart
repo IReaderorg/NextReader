@@ -50,10 +50,11 @@ class _PrivacyGateState extends State<PrivacyGate> with WidgetsBindingObserver {
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       // Only lock/invalidate sessions on focus loss when app protection or
-      // unlocked adult content is actually active; never cancel ordinary
+      // an unlocked adult lock is actually active; never cancel ordinary
       // browsing or book loading just because the user switched windows.
       if (widget.controller.profile.protected ||
-          !widget.controller.session.adultLocked) {
+          (widget.controller.profile.adultLock &&
+              !widget.controller.session.adultLocked)) {
         FocusManager.instance.primaryFocus?.unfocus();
         widget.controller.background();
       }

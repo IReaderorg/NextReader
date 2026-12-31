@@ -1,5 +1,5 @@
 use crate::data::{local, sqlite::SqliteLibrary};
-use crate::domain::app_updates::ReleaseCheck;
+use crate::domain::app_updates::{AppUpdateCacheStats, AppUpdateProgress, ReleaseCheck};
 use crate::domain::{
     BookSummary, Chapter, ImportedBookDetails, LibraryRepository, PositionUpdate, ReaderPosition,
     import_book, save_position,
@@ -71,6 +71,21 @@ pub fn app_update_install(
     approved: bool,
 ) -> Result<String, String> {
     crate::data::app_updates::package::install(&operation_id, &version, &destination, approved)
+}
+
+pub fn app_update_progress(operation_id: String) -> Option<AppUpdateProgress> {
+    crate::data::app_updates::package::progress(&operation_id)
+}
+
+pub fn app_update_cache_stats(
+    cache_dir: String,
+    clear: bool,
+) -> Result<AppUpdateCacheStats, String> {
+    crate::data::app_updates::package::cache_stats(&cache_dir, clear)
+}
+
+pub fn app_update_prune_cache(cache_dir: String, current_version: String) -> Result<u32, String> {
+    crate::data::app_updates::package::prune_cache(&cache_dir, &current_version)
 }
 
 pub fn app_update_discard(operation_id: String) -> Result<(), String> {
@@ -1296,13 +1311,14 @@ pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
 
 use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
-    self, WasmBookDetails, WasmBookPage, WasmBookPageReview, WasmBookPageSnapshot, WasmChapterPage,
-    WasmChapterPageContent, WasmCookie, WasmFilterField, WasmFilterValue, WasmIllustratedVisit,
+    self, WasmBookCacheStats, WasmBookDetails, WasmBookPage, WasmBookPageReview,
+    WasmBookPageSnapshot, WasmCachedBook, WasmChapterPage, WasmChapterPageContent, WasmCookie,
+    WasmCoverCacheStats, WasmFilterField, WasmFilterValue, WasmIllustratedVisit,
     WasmInstalledSource, WasmLegacyMatch, WasmLibraryMediaPage, WasmListing, WasmMediaVisitTarget,
     WasmMediaVisits, WasmRepoEntry, WasmRepoIndex, WasmRequestAccess, WasmRequestApproval,
     WasmSavedMedia, WasmSavedMediaPage, WasmSavedMediaReview, WasmSettingEntry, WasmSourceCatalog,
     WasmSourceFilter, WasmSourceInspect, WasmSourceProfile, WasmSourceRecovery,
-    WasmSourceSelection, approved,
+    WasmSourceSelection, WasmUserAgentConfig, approved,
 };
 
 use crate::data::plugins;
@@ -1472,6 +1488,14 @@ pub fn wasm_fetch_repository_index_for_preview(
     url: String,
 ) -> Result<WasmRepoIndex, String> {
     wasm_sources::fetch_repository_index_for_preview(&dir, &url)
+}
+
+/// Return a fresh local cached repository index when available before hitting GitHub.
+pub fn wasm_fetch_repository_index_cached(
+    dir: String,
+    url: String,
+) -> Result<WasmRepoIndex, String> {
+    wasm_sources::fetch_repository_index_cached(&dir, &url)
 }
 
 pub fn wasm_repository_icon(
@@ -2285,6 +2309,15 @@ pub fn wasm_repository_review(
     wasm_sources::repositories::review(&dir, &url)
 }
 
+pub fn wasm_repository_review_cached(
+    dir: String,
+    url: String,
+    consent: bool,
+) -> Result<RepositoryReview, String> {
+    let _ = consent;
+    wasm_sources::repositories::review_cached(&dir, &url)
+}
+
 pub fn wasm_repository_install_set(
     dir: String,
     url: String,
@@ -2974,6 +3007,70 @@ pub fn wasm_source_merge_cookies(
 /// challenge screens should use the same value so clearance cookies stay valid.
 pub fn wasm_source_user_agent() -> String {
     omnira_source_host::http::DEFAULT_USER_AGENT.to_string()
+}
+
+/// Read the default, global, per-source, and effective User-Agent configuration.
+pub fn wasm_source_user_agent_config(
+    dir: String,
+    source_id: Option<String>,
+) -> Result<WasmUserAgentConfig, String> {
+    wasm_sources::source_user_agent_config(&dir, source_id.as_deref())
+}
+
+/// Set or clear (`None` or blank) the per-source or global User-Agent override.
+pub fn wasm_source_set_user_agent(
+    dir: String,
+    source_id: Option<String>,
+    user_agent: Option<String>,
+) -> Result<WasmUserAgentConfig, String> {
+    wasm_sources::source_set_user_agent(&dir, source_id.as_deref(), user_agent.as_deref())
+}
+
+/// Load a persisted streamed book snapshot for instant cold-start reopening.
+pub fn wasm_source_cached_book(
+    dir: String,
+    source_id: String,
+    expected_sha256: String,
+    book_url: String,
+) -> Result<Option<WasmCachedBook>, String> {
+    wasm_sources::source_cached_book(&dir, &source_id, &expected_sha256, &book_url)
+}
+
+/// Persist a completed streamed book snapshot across app restarts.
+pub fn wasm_source_store_cached_book(
+    dir: String,
+    source_id: String,
+    expected_sha256: String,
+    book: WasmCachedBook,
+) -> Result<(), String> {
+    wasm_sources::source_store_cached_book(&dir, &source_id, &expected_sha256, book)
+}
+
+/// Invalidate one persisted streamed book snapshot (e.g., on manual refresh).
+pub fn wasm_source_invalidate_cached_book(
+    dir: String,
+    source_id: String,
+    book_url: String,
+) -> Result<(), String> {
+    wasm_sources::source_invalidate_cached_book(&dir, &source_id, &book_url)
+}
+
+/// Inspect or clear persisted streamed book snapshots across all sources
+/// without touching cookies, sessions, or saved library books.
+pub fn wasm_source_book_cache_stats(
+    dir: String,
+    clear: bool,
+) -> Result<WasmBookCacheStats, String> {
+    wasm_sources::source_book_cache_stats(&dir, clear)
+}
+
+/// Inspect or clear cached cover images (in-memory thumbnails and disk cover cache)
+/// without touching cookies, sessions, or saved library book covers.
+pub fn wasm_source_cover_cache_stats(
+    dir: String,
+    clear: bool,
+) -> Result<WasmCoverCacheStats, String> {
+    wasm_sources::source_cover_cache_stats(&dir, clear)
 }
 
 /// Approve one bounded, single-use handoff for this installation and account.

@@ -23,12 +23,14 @@ class ReadingClock implements StatisticsRepository, DetailedReadingStats {
     int Function()? milliseconds,
     DateTime Function()? now,
     this.onError,
+    this.onSessionEnded,
   }) : _now = now ?? DateTime.now {
     final watch = Stopwatch()..start();
     _elapsed = milliseconds ?? () => watch.elapsedMilliseconds;
   }
   final StatisticsRepository repository;
   final void Function()? onError;
+  final void Function()? onSessionEnded;
   final DateTime Function() _now;
   late final int Function() _elapsed;
   final _random = Random.secure();
@@ -88,13 +90,21 @@ class ReadingClock implements StatisticsRepository, DetailedReadingStats {
         ? null
         : (place: place, listening: _narrated != null);
     if (_active != next) {
-      if (_enabled && _active != null) _snapshot();
+      final ending = _enabled && _active != null;
+      if (ending) _snapshot();
       _active = next;
       _timer?.cancel();
       _timer = null;
       if (next != null) {
         _begin(_elapsed(), _now());
         _timer = Timer.periodic(const Duration(minutes: 1), (_) => _snapshot());
+      } else if (ending && onSessionEnded != null) {
+        final notify = onSessionEnded!;
+        unawaited(
+          _writes.then((_) {
+            if (_enabled) notify();
+          }),
+        );
       }
     }
     _value = _narrated == null ? _read : _heard;

@@ -38,6 +38,7 @@ Future<AppStrings> _mount(
   String language = 'en',
   double scale = 1,
   PreviewLibrary? library,
+  SyncBackupTab? initialTab,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -53,6 +54,7 @@ Future<AppStrings> _mount(
         store: store,
         cloudStore: CloudFixture(),
         library: library,
+        initialTab: initialTab,
       ),
     ),
   );
@@ -73,8 +75,23 @@ void main() {
       );
       final store = SyncConfigFixture(state: previous);
       final library = _ManualLibrary();
-      final labels = await _mount(tester, store, library: library);
+      final labels = await _mount(
+        tester,
+        store,
+        library: library,
+        initialTab: SyncBackupTab.backup,
+      );
 
+      expect(find.byType(BackupPage), findsOneWidget);
+      expect(library.copies, 0);
+      await _press(tester, find.text(labels.createBackup));
+      expect(library.copies, 1);
+      expect(find.text(labels.backupSaved), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text(labels.cloudCovers),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Scheduled local backups'), findsNothing);
       expect(find.text(labels.cloudCovers), findsOneWidget);
       expect(find.text('Every 3 days'), findsNothing);
@@ -83,14 +100,6 @@ void main() {
         find.textContaining('create or delete local backups automatically'),
         findsOneWidget,
       );
-      await _press(tester, find.text(labels.backupManageNow));
-      expect(find.byType(BackupPage), findsOneWidget);
-      expect(library.copies, 0);
-      await _press(tester, find.text(labels.createBackup));
-      expect(library.copies, 1);
-      expect(find.text(labels.backupSaved), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
       expect(store.state, same(previous));
       expect(store.calls, isEmpty);
       expect(tester.takeException(), isNull);
@@ -107,10 +116,11 @@ void main() {
       expect(find.text(labels.cloudStorage), findsOneWidget);
       expect(find.text(labels.cloudCovers), findsNothing);
       expect(find.textContaining('canary-private-root'), findsNothing);
-      await _press(tester, find.text(labels.backupManageNow));
+      await tester.tap(find.text(labels.backupAndRestore));
+      await tester.pumpAndSettle();
       expect(find.byType(BackupPage), findsOneWidget);
       expect(library.copies, 0);
-      await tester.pageBack();
+      await tester.tap(find.text(labels.cloudTitle));
       await tester.pumpAndSettle();
       store.loadFailure = null;
       await _press(tester, find.byKey(const ValueKey('cloud-retry')));
@@ -123,9 +133,14 @@ void main() {
     tester,
   ) async {
     final store = SyncConfigFixture();
-    final labels = await _mount(tester, store, language: 'es');
+    final labels = await _mount(
+      tester,
+      store,
+      language: 'es',
+      initialTab: SyncBackupTab.backup,
+    );
     expect(find.textContaining('portadas guardadas'), findsOneWidget);
-    expect(find.textContaining(labels.backupAndRestore), findsOneWidget);
+    expect(find.textContaining(labels.backupAndRestore), findsWidgets);
     expect(find.text(labels.backupManageNow), findsNothing);
     expect(find.textContaining('saved book covers'), findsNothing);
     expect(store.calls, isEmpty);
@@ -153,17 +168,22 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(340, 760));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final library = _ManualLibrary();
-    final labels = await _mount(
+    await _mount(
       tester,
       SyncConfigFixture(),
       language: 'ar',
       scale: 1.35,
       library: library,
+      initialTab: SyncBackupTab.backup,
+    );
+    expect(find.byType(BackupPage), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('أغلفة الكتب المحفوظة'),
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
     final notice = find.textContaining('أغلفة الكتب المحفوظة');
     expect(Directionality.of(tester.element(notice)), TextDirection.rtl);
-    await _press(tester, find.text(labels.backupManageNow));
-    expect(find.byType(BackupPage), findsOneWidget);
     expect(library.copies, 0);
     expect(tester.takeException(), isNull);
   });

@@ -46,5 +46,167 @@
     "es": "Sesión de la fuente borrada",
     "fa": "نشست منبع پاک شد",
     "ar": "تم مسح جلسة المصدر"
+  },
+  "networkAdvanced.agentSource": {
+    "en": "Source user agent",
+    "es": "Agente de usuario de la fuente",
+    "fa": "عامل کاربر این منبع",
+    "ar": "وكيل مستخدم المصدر"
+  },
+  "networkAdvanced.agentGlobal": {
+    "en": "Global user agent",
+    "es": "Agente de usuario global",
+    "fa": "عامل کاربر سراسری",
+    "ar": "وكيل المستخدم العام"
+  },
+  "networkAdvanced.agentHint": {
+    "en": "Override the User-Agent header sent to sites (leave blank to inherit default).",
+    "es": "Sustituye la cabecera User-Agent enviada a los sitios (déjalo vacío para usar el valor predeterminado).",
+    "fa": "هدر User-Agent ارسالی به سایت‌ها را بازنویسی کنید (برای استفاده از پیش‌فرض خالی بگذارید).",
+    "ar": "تجاوز ترويسة User-Agent المرسلة إلى المواقع (اتركه فارغًا لاستخدام الإعداد الافتراضي)."
+  },
+  "networkAdvanced.agentReset": {
+    "en": "Reset to default",
+    "es": "Restablecer predeterminado",
+    "fa": "بازنشانی به پیش‌فرض",
+    "ar": "إعادة للافتراضي"
+  },
+  "networkAdvanced.agentDefault": {
+    "en": "Default",
+    "es": "Predeterminado",
+    "fa": "پیش‌فرض",
+    "ar": "افتراضي"
+  },
+  "networkAdvanced.agentInherited": {
+    "en": "Using global user agent",
+    "es": "Usando el agente de usuario global",
+    "fa": "در حال استفاده از عامل کاربر سراسری",
+    "ar": "يستخدم وكيل المستخدم العام"
+  },
+  "networkAdvanced.agentInvalid": {
+    "en": "Enter a single-line User-Agent up to 512 characters.",
+    "es": "Introduce un User-Agent de una sola línea de hasta 512 caracteres.",
+    "fa": "یک User-Agent تک‌خطی با حداکثر ۵۱۲ کاراکتر وارد کنید.",
+    "ar": "أدخل User-Agent في سطر واحد بحد أقصى 512 حرفًا."
+  },
+  "networkAdvanced.agentSaved": {
+    "en": "User agent updated",
+    "es": "Agente de usuario actualizado",
+    "fa": "عامل کاربر به‌روزرسانی شد",
+    "ar": "تم تحديث وكيل المستخدم"
+  },
+  "networkAdvanced.requestPace": {
+    "en": "Request pace (Slow mode)",
+    "es": "Ritmo de solicitudes (Modo lento)",
+    "fa": "سرعت درخواست‌ها (حالت آهسته)",
+    "ar": "وتيرة الطلبات (الوضع البطيء)"
+  },
+  "networkAdvanced.requestPaceHint": {
+    "en": "Add a pause between requests to this source to prevent rate limits on strict sites.",
+    "es": "Añade una pausa entre solicitudes a esta fuente para evitar límites en sitios estrictos.",
+    "fa": "بین درخواست‌ها به این منبع مکث اضافه کنید تا سایت‌های سخت‌گیر محدودیت اعمال نکنند.",
+    "ar": "أضف مهلة بين الطلبات لهذا المصدر لتجنب حدود الطلبات في المواقع الصارمة."
+  },
+  "networkAdvanced.requestPaceOff": {
+    "en": "Normal (no delay)",
+    "es": "Normal (sin retraso)",
+    "fa": "عادی (بدون تاخیر)",
+    "ar": "عادي (بدون تأخير)"
+  },
+  "networkAdvanced.requestPaceGentle": {
+    "en": "Gentle (0.5 s delay)",
+    "es": "Suave (0,5 s de retraso)",
+    "fa": "ملایم (۰٫۵ ثانیه تاخیر)",
+    "ar": "لطيف (تأخير 0.5 ثانية)"
+  },
+  "networkAdvanced.requestPaceSlow": {
+    "en": "Slow (1.5 s delay)",
+    "es": "Lento (1,5 s de retraso)",
+    "fa": "آهسته (۱٫۵ ثانیه تاخیر)",
+    "ar": "بطيء (تأخير 1.5 ثانية)"
+  },
+  "networkAdvanced.requestPaceVerySlow": {
+    "en": "Very slow (3 s delay)",
+    "es": "Muy lento (3 s de retraso)",
+    "fa": "خیلی آهسته (۳ ثانیه تاخیر)",
+    "ar": "بطيء جدًا (تأخير 3 ثوانٍ)"
+  },
+  "networkAdvanced.requestPaceSaved": {
+    "en": "Request pace updated",
+    "es": "Ritmo de solicitudes actualizado",
+    "fa": "سرعت درخواست‌ها به‌روزرسانی شد",
+    "ar": "تم تحديث وتيرة الطلبات"
+  },
+  "networkAdvanced.bookCache": {
+    "en": "Cached books",
+    "es": "Libros en caché",
+    "fa": "کتاب‌های ذخیره‌شده در کش",
+    "ar": "الكتب المخزنة مؤقتًا"
+  },
+  "networkAdvanced.bookCacheCount": {
+    "en": "{0} cached books · {1}",
+    "es": "{0} libros en caché · {1}",
+    "fa": "{0} کتاب در کش · {1}",
+    "ar": "{0} كتب مخزنة · {1}"
+  },
+  "networkAdvanced.bookCacheEmpty": {
+    "en": "No cached books",
+    "es": "No hay libros en caché",
+    "fa": "کتابی در کش ذخیره نشده است",
+    "ar": "لا توجد كتب مخزنة مؤقتًا"
+  },
+  "networkAdvanced.bookCacheCleared": {
+    "en": "Cached books cleared",
+    "es": "Caché de libros borrada",
+    "fa": "کش کتاب‌ها پاک شد",
+    "ar": "تم مسح ذاكرة الكتب المؤقتة"
+  },
+  "networkAdvanced.coverCache": {
+    "en": "Cached covers",
+    "es": "Portadas en caché",
+    "fa": "کاورهای ذخیره‌شده در کش",
+    "ar": "الأغلفة المخزنة مؤقتًا"
+  },
+  "networkAdvanced.coverCacheCount": {
+    "en": "{0} cached covers · {1}",
+    "es": "{0} portadas en caché · {1}",
+    "fa": "{0} کاور در کش · {1}",
+    "ar": "{0} أغلفة مخزنة · {1}"
+  },
+  "networkAdvanced.coverCacheEmpty": {
+    "en": "No cached covers",
+    "es": "No hay portadas en caché",
+    "fa": "کاوری در کش ذخیره نشده است",
+    "ar": "لا توجد أغلفة مخزنة مؤقتًا"
+  },
+  "networkAdvanced.coverCacheCleared": {
+    "en": "Cached covers cleared",
+    "es": "Caché de portadas borrada",
+    "fa": "کش کاورها پاک شد",
+    "ar": "تم مسح ذاكرة الأغلفة المؤقتة"
+  },
+  "networkAdvanced.updateCache": {
+    "en": "Cached app updates",
+    "es": "Actualizaciones en caché",
+    "fa": "به‌روزرسانی‌های ذخیره‌شدهٔ برنامه",
+    "ar": "تحديثات التطبيق المخزنة مؤقتًا"
+  },
+  "networkAdvanced.updateCacheCount": {
+    "en": "{0} cached update packages · {1}",
+    "es": "{0} paquetes de actualización en caché · {1}",
+    "fa": "{0} بستهٔ به‌روزرسانی ذخیره‌شده · {1}",
+    "ar": "{0} حزم تحديث مخزنة مؤقتًا · {1}"
+  },
+  "networkAdvanced.updateCacheEmpty": {
+    "en": "No cached app updates",
+    "es": "No hay actualizaciones en caché",
+    "fa": "به‌روزرسانی ذخیره‌شده‌ای وجود ندارد",
+    "ar": "لا توجد تحديثات تطبيق مخزنة مؤقتًا"
+  },
+  "networkAdvanced.updateCacheCleared": {
+    "en": "Cached app updates cleared",
+    "es": "Actualizaciones en caché borradas",
+    "fa": "به‌روزرسانی‌های ذخیره‌شده پاک شدند",
+    "ar": "تم مسح تحديثات التطبيق المخزنة مؤقتًا"
   }
 }

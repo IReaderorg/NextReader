@@ -54,6 +54,8 @@ pub struct RepositoryRelease {
     pub name: String,
     pub lang: String,
     pub supported_types: Option<Vec<String>>,
+    #[serde(default)]
+    pub extractor_only: Option<bool>,
     pub version: u32,
     pub abi: u32,
     pub nsfw: bool,

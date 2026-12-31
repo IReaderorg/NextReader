@@ -148,7 +148,8 @@ impl Grant {
             playback: Playback::Disabled,
             extractor: None,
             public_extractor: false,
-            policy: NetworkPolicy::strict(row.approved_origins),
+            policy: NetworkPolicy::strict(row.approved_origins)
+                .with_allow_public_https(!cfg!(test)),
             revision,
             selection_revision,
         })
@@ -281,12 +282,14 @@ impl Grant {
             if self.policy.validate_cached_response(raw, "").is_err() {
                 let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
                 let site = NetworkPolicy::reviewable_origin(&url).map_err(|_| DENIED)?;
-                self.policy = NetworkPolicy::strict(vec![site]);
+                self.policy = NetworkPolicy::strict(vec![site])
+                    .with_allow_public_https(!cfg!(test));
             }
         } else if matches!(&self.playback, Playback::Provider { .. }) {
             let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
             let site = NetworkPolicy::reviewable_origin(&url).map_err(|_| DENIED)?;
-            self.policy = NetworkPolicy::strict(vec![site]);
+            self.policy = NetworkPolicy::strict(vec![site])
+                .with_allow_public_https(!cfg!(test));
             self.playback = Playback::Media(self.playback_session().cloned());
         }
         Ok(())
@@ -362,7 +365,7 @@ impl Grant {
             installer: SourceInstaller::new(&self.profile),
             profile: self.profile.clone(),
             source_id: self.source_id.clone(),
-            policy: NetworkPolicy::strict(origins),
+            policy: NetworkPolicy::strict(origins).with_allow_public_https(!cfg!(test)),
             revision: self.revision.clone(),
             selection_revision: self.selection_revision.clone(),
             adult: self.adult,

@@ -1824,6 +1824,10 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "wasm_fetch_repository_index_for_preview" => encode(
             api::wasm_fetch_repository_index_for_preview(dir(), string(params, "url")?)?,
         ),
+        "wasm_fetch_repository_index_cached" => encode(api::wasm_fetch_repository_index_cached(
+            dir(),
+            string(params, "url")?,
+        )?),
         "wasm_repository_icon" => encode(
             api::wasm_repository_icon(
                 dir(),
@@ -2292,6 +2296,11 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             string(params, "url")?,
             bool_of(params, "consent")?,
         )?),
+        "wasm_repository_review_cached" => encode(api::wasm_repository_review_cached(
+            dir(),
+            string(params, "url")?,
+            bool_of(params, "consent")?,
+        )?),
         "wasm_repository_install_set" => encode(api::wasm_repository_install_set(
             dir(),
             string(params, "url")?,
@@ -2652,6 +2661,64 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             )?)
         }
         "wasm_source_user_agent" => encode(api::wasm_source_user_agent()),
+        "wasm_source_user_agent_config" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_user_agent_config(
+                dir(),
+                opt_string(params, "sourceId")?,
+            )?)
+        }
+        "wasm_source_set_user_agent" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_set_user_agent(
+                dir(),
+                opt_string(params, "sourceId")?,
+                opt_string(params, "userAgent")?,
+            )?)
+        }
+        "wasm_source_cached_book" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_cached_book(
+                dir(),
+                string(params, "sourceId")?,
+                string(params, "expectedSha256")?,
+                string(params, "bookUrl")?,
+            )?)
+        }
+        "wasm_source_store_cached_book" => {
+            let _guard = lock(&state.source_lock);
+            let book: omnira_engine::data::wasm_sources::WasmCachedBook =
+                serde_json::from_value(value(params, "book")?.clone())
+                    .map_err(|_| invalid("book"))?;
+            encode(api::wasm_source_store_cached_book(
+                dir(),
+                string(params, "sourceId")?,
+                string(params, "expectedSha256")?,
+                book,
+            )?)
+        }
+        "wasm_source_invalidate_cached_book" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_invalidate_cached_book(
+                dir(),
+                string(params, "sourceId")?,
+                string(params, "bookUrl")?,
+            )?)
+        }
+        "wasm_source_book_cache_stats" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_book_cache_stats(
+                dir(),
+                bool_of(params, "clear")?,
+            )?)
+        }
+        "wasm_source_cover_cache_stats" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_cover_cache_stats(
+                dir(),
+                bool_of(params, "clear")?,
+            )?)
+        }
         "wasm_source_begin_webview" => {
             if params.len() != 2 {
                 return Err("source.permission".into());

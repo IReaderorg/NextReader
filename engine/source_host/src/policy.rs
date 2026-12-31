@@ -10,6 +10,9 @@ pub struct NetworkPolicy {
     pub cover_origins: Vec<String>,
     /// Allow `http://127.0.0.1` / `localhost` strictly for local test harnesses.
     pub allow_loopback: bool,
+    /// When true (outside loopback tests), permit any public HTTPS origin while
+    /// preserving private-host and DNS SSRF protection.
+    pub allow_public_https: bool,
 }
 
 impl NetworkPolicy {
@@ -18,6 +21,7 @@ impl NetworkPolicy {
             approved_origins,
             cover_origins: Vec::new(),
             allow_loopback: false,
+            allow_public_https: false,
         }
     }
 
@@ -26,11 +30,17 @@ impl NetworkPolicy {
         self
     }
 
+    pub fn with_allow_public_https(mut self, allow: bool) -> Self {
+        self.allow_public_https = allow;
+        self
+    }
+
     pub fn for_local_test(approved_origins: Vec<String>) -> Self {
         Self {
             approved_origins,
             cover_origins: Vec::new(),
             allow_loopback: true,
+            allow_public_https: false,
         }
     }
 
@@ -103,16 +113,16 @@ impl NetworkPolicy {
             validate_public_host(&url)?;
         }
 
+        if self.allow_public_https && !self.allow_loopback {
+            return Ok(url);
+        }
+
         let origin = Self::canonical_origin(&url)?;
         let allowed = self
             .approved_origins
             .iter()
             .any(|o| origins_match(o, &origin))
-            || (is_cover
-                && self
-                    .cover_origins
-                    .iter()
-                    .any(|o| origins_match(o, &origin)));
+            || (is_cover && self.cover_origins.iter().any(|o| origins_match(o, &origin)));
         if !allowed {
             return Err(format!("origin not approved: {origin}"));
         }
@@ -141,6 +151,30 @@ impl NetworkPolicy {
             }
         }
 
+        Ok(url)
+    }
+
+    /// Validate any public HTTPS artwork URL (including third-party CDNs and
+    /// redirect hops) while retaining private-host and DNS SSRF protection.
+    pub fn validate_public_cover_url(&self, raw: &str) -> Result<Url, String> {
+        if self.allow_loopback {
+            return self.validate_request_url(raw, true);
+        }
+        let url = validate_public_https_url(raw)?;
+        let host = url
+            .host_str()
+            .ok_or("missing hostname")?
+            .to_ascii_lowercase();
+        let port = url.port_or_known_default().unwrap_or(443);
+        if matches!(url.host(), Some(url::Host::Domain(_))) {
+            public_addresses(&host, port, false).map_err(|err| {
+                if err.kind() == std::io::ErrorKind::PermissionDenied {
+                    "source.permission"
+                } else {
+                    "source.network"
+                }
+            })?;
+        }
         Ok(url)
     }
 }

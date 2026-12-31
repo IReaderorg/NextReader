@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import '../../../bridge/api_client.dart' as api;
@@ -28,12 +29,19 @@ final class EngineCommunityRepository
         ReadingSpeedSharing,
         ProfileActivity,
         CharacterArtDetails {
-  EngineCommunityRepository({String? database, required this._settings})
-    : _database = EngineDatabase(database);
+  EngineCommunityRepository({
+    String? database,
+    required this._settings,
+    this.onStatsSynced,
+  }) : _database = EngineDatabase(database);
 
   final EngineDatabase _database;
   final SyncConfigStore _settings;
+  final void Function()? onStatsSynced;
   Future<void>? _ready;
+  Future<void>? _silentSync;
+  DateTime? _lastSilentSync;
+  static const _silentSyncCooldown = Duration(minutes: 3);
   int _generation = 0;
   int? _artSession;
   final _recentArtwork = <ArtworkReceipt>[];
@@ -157,7 +165,9 @@ final class EngineCommunityRepository
   Future<LeaderboardEntry?> ownRank(String profileId) =>
       _run('own_rank', (db) async {
         final result = await api.communityOwnRank(db: db, profileId: profileId);
-        return result == null ? null : _leaderboardEntry(result);
+        if (result == null) return null;
+        onStatsSynced?.call();
+        return _leaderboardEntry(result);
       });
 
   @override
@@ -325,7 +335,9 @@ final class EngineCommunityRepository
           db: db,
           forceRefresh: forceRefresh,
         );
-        return profile == null ? null : _cloudProfile(profile);
+        if (profile == null) return null;
+        onStatsSynced?.call();
+        return _cloudProfile(profile);
       });
 
   @override
@@ -370,7 +382,10 @@ final class EngineCommunityRepository
         username: username,
       ),
     );
-    return profile == null ? null : _cloudProfile(profile);
+    if (profile == null) return null;
+    onStatsSynced?.call();
+    unawaited(syncReadingStatsSilently(force: true));
+    return _cloudProfile(profile);
   }, changesAccount: true);
 
   @override
@@ -444,13 +459,19 @@ final class EngineCommunityRepository
     int offset = 0,
   }) => _run(
     'reading_leaderboard',
-    (db) async => List<LeaderboardEntry>.unmodifiable(
-      (await api.communityReadingLeaderboard(
-        db: db,
-        limit: limit,
-        offset: offset,
-      )).map(_leaderboardEntry),
-    ),
+    (db) async {
+      final rows = List<LeaderboardEntry>.unmodifiable(
+        (await api.communityReadingLeaderboard(
+          db: db,
+          limit: limit,
+          offset: offset,
+        )).map(_leaderboardEntry),
+      );
+      if (rows.any((entry) => entry.isCurrentUser)) {
+        onStatsSynced?.call();
+      }
+      return rows;
+    },
     access: _Access.optional,
   );
 
@@ -475,16 +496,16 @@ final class EngineCommunityRepository
     required int today,
     required bool approved,
     String approval = '',
-  }) => _run(
-    'sync_reviewed_reading_stats',
-    (db) => api.communitySyncReviewedReadingStats(
+  }) => _run('sync_reviewed_reading_stats', (db) async {
+    await api.communitySyncReviewedReadingStats(
       db: db,
       today: today,
       approved: approved,
       speedApproved: false,
       approval: approval,
-    ),
-  );
+    );
+    onStatsSynced?.call();
+  });
 
   @override
   Future<void> syncReadingStatsWithSpeed({
@@ -492,16 +513,52 @@ final class EngineCommunityRepository
     required bool approved,
     required bool speedApproved,
     required String approval,
-  }) => _run(
-    'sync_reviewed_reading_stats',
-    (db) => api.communitySyncReviewedReadingStats(
+  }) => _run('sync_reviewed_reading_stats', (db) async {
+    await api.communitySyncReviewedReadingStats(
       db: db,
       today: today,
       approved: approved && speedApproved,
       speedApproved: speedApproved,
       approval: approval,
-    ),
-  );
+    );
+    onStatsSynced?.call();
+  });
+
+  /// Monotonic, best-effort background sync triggered on sign-in and periodic
+  /// reader session exits so Omnira and IReader reading totals stay aligned.
+  Future<void> syncReadingStatsSilently({bool force = false}) {
+    final active = _silentSync;
+    if (active != null) return active;
+    final now = DateTime.now();
+    if (!force &&
+        _lastSilentSync != null &&
+        now.difference(_lastSilentSync!) < _silentSyncCooldown) {
+      return Future<void>.value();
+    }
+    _lastSilentSync = now;
+    final today =
+        DateTime.utc(now.year, now.month, now.day).millisecondsSinceEpoch ~/
+        Duration.millisecondsPerDay;
+    final task = () async {
+      try {
+        await _run(
+          'sync_reading_stats_auto',
+          (db) => api.communitySyncReadingStats(
+            db: db,
+            today: today,
+            approved: true,
+          ),
+        );
+        onStatsSynced?.call();
+      } catch (_) {
+        // Signed out, unconfigured, locked vault, or offline: ignore silently.
+      } finally {
+        _silentSync = null;
+      }
+    }();
+    _silentSync = task;
+    return task;
+  }
 
   @override
   Future<List<CommunityBookItem>> fetchCommunityBooks({

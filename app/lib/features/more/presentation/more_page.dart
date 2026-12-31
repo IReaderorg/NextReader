@@ -22,8 +22,8 @@ import '../../preferences/presentation/reader_controls.dart'
 import '../../statistics/reading_activity.dart';
 import '../../statistics/presentation/reading_hub.dart';
 import '../../library/domain/library.dart';
-import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/collections_sheet.dart';
+import '../../storage/presentation/sync_backup_page.dart';
 import 'diagnostics_page.dart';
 export 'diagnostics_page.dart' show DiagnosticsPage;
 import 'info_pages.dart';
@@ -194,14 +194,11 @@ class MorePage extends StatelessWidget {
                         icon: Icons.settings_backup_restore_rounded,
                         title: strings.backupAndRestore,
                         subtitle: strings.saveLibrary,
-                        onTap: () => Navigator.push<void>(
+                        onTap: () => showSyncAndBackupConfig(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => BackupPage(
-                              library: library,
-                              onChanged: onChanged,
-                            ),
-                          ),
+                          library: library,
+                          onChanged: onChanged,
+                          initialTab: SyncBackupTab.backup,
                         ),
                       ),
                     ],
@@ -274,16 +271,74 @@ class MorePage extends StatelessWidget {
                           MaterialPageRoute(builder: (_) => const HelpPage()),
                         ),
                       ),
-                      ActionTile(
-                        icon: Icons.info_outline_rounded,
-                        title: strings.about,
-                        subtitle: strings.diagnosticsAbout(
-                          AboutPage.appVersion,
-                        ),
-                        onTap: () => Navigator.push<void>(
-                          context,
-                          MaterialPageRoute(builder: (_) => const AboutPage()),
-                        ),
+                      ListenableBuilder(
+                        listenable: Listenable.merge([
+                          settings,
+                          appUpdateBadgeFor(settings),
+                        ]),
+                        builder: (context, _) {
+                          final pending = appUpdateBadgeFor(settings).value;
+                          final showBadge =
+                              pending != null &&
+                              settings.appUpdater &&
+                              settings.appUpdateNotices &&
+                              !settings.incognito &&
+                              settings.acceptsRelease(pending.release.version);
+                          final colors = Theme.of(context).colorScheme;
+                          return ListTile(
+                            minTileHeight: Space.target,
+                            leading: const Icon(Icons.info_outline_rounded),
+                            title: Text(strings.about),
+                            subtitle: Text(
+                              strings.diagnosticsAbout(AboutPage.appVersion),
+                            ),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: Space.control,
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (showBadge) ...[
+                                  FilledButton.tonalIcon(
+                                    style: FilledButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: Space.sm,
+                                        vertical: 4,
+                                      ),
+                                      minimumSize: const Size(0, 32),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      backgroundColor: colors.primaryContainer,
+                                      foregroundColor:
+                                          colors.onPrimaryContainer,
+                                    ),
+                                    onPressed: () => openDetectedAppUpdate(
+                                      context,
+                                      settings,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.system_update_rounded,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      strings.updaterBadge(
+                                        pending.release.version,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: Space.xs),
+                                ],
+                                const Icon(Icons.chevron_right_rounded),
+                              ],
+                            ),
+                            onTap: () => Navigator.push<void>(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const AboutPage(),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),

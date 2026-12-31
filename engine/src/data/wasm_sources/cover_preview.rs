@@ -17,13 +17,38 @@ static CACHE: LazyLock<cache::Cache> = LazyLock::new(cache::Cache::default);
 const UNAVAILABLE: &str = "cover.unavailable";
 const PREVIEW_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Only transient catalog thumbnails. Saved covers belong to the library.
+/// Only transient catalog thumbnails and disk cover cache. Saved covers belong to the library.
 pub fn cover_cache_size(db: &str, clear: bool) -> Result<u32, String> {
     if db.is_empty() {
         return Err(UNAVAILABLE.into());
     }
     let _guard = source_guard();
-    Ok(CACHE.library_bytes(&sha256_hex(db.as_bytes()), clear))
+    let ram = CACHE.library_bytes(&sha256_hex(db.as_bytes()), clear);
+    #[cfg(not(test))]
+    let disk = std::path::Path::new(db)
+        .parent()
+        .and_then(|parent| parent.join("wasm_sources").to_str().map(str::to_owned))
+        .map(|dir| cache::disk_stats(&dir, clear).1)
+        .unwrap_or(0);
+    #[cfg(test)]
+    let disk = 0u32;
+    Ok(ram.saturating_add(disk))
+}
+
+/// Inspect or clear both in-memory thumbnails and `<dir>/state/cover_cache` on disk.
+pub fn cover_cache_stats(dir: &str, clear: bool) -> Result<(u32, u32), String> {
+    if dir.is_empty() {
+        return Err(UNAVAILABLE.into());
+    }
+    let _guard = source_guard();
+    let (disk_count, disk_bytes) = cache::disk_stats(dir, clear);
+    let (ram_count, ram_bytes) = CACHE.all_memory_stats(clear);
+    if clear {
+        return Ok((0, 0));
+    }
+    // Disk cache stores thumbnails persisted from RAM; avoid double-counting when
+    // disk entries already exist, while still surfacing RAM-only entries.
+    Ok((disk_count.max(ram_count), disk_bytes.max(ram_bytes)))
 }
 
 // Store neither the location of the library nor private URLs or cookies.
@@ -101,8 +126,24 @@ pub(super) fn fetch(dir: &str, id: &str, image: &str) -> Result<Vec<u8>, String>
         let _guard = source_guard();
         request.session(true)?
     };
-    let bytes = request.download(&session, context, &|| true)?;
-    let bytes = crate::data::cover::source_cover(bytes, false).map_err(|_| UNAVAILABLE)?;
+    if let Some(cached) = cache::disk_load(dir, id, image, false) {
+        let _guard = source_guard();
+        request.check(&session)?;
+        return Ok(cached);
+    }
+    let downloaded = request
+        .download(&session, context, &|| true)
+        .and_then(|bytes| crate::data::cover::source_cover(bytes, false).map_err(|_| UNAVAILABLE));
+    let bytes = match downloaded {
+        Ok(bytes) => {
+            cache::disk_store(dir, id, image, false, &bytes);
+            bytes
+        }
+        Err(err) => match cache::disk_load(dir, id, image, true) {
+            Some(thumb) => thumb,
+            None => return Err(err.into()),
+        },
+    };
     let _guard = source_guard();
     request.check(&session)?;
     Ok(bytes)
@@ -153,18 +194,10 @@ impl Request<'_> {
     fn download(
         &self,
         session: &str,
-        mut context: SourceContext,
+        context: SourceContext,
         current: &(dyn Fn() -> bool + Sync),
     ) -> Result<Vec<u8>, &'static str> {
-        // Allow public HTTPS artwork CDNs for book covers so third-party image
-        // hosts (e.g. wp.com, imgur, cloudflare) render instead of blank covers.
-        #[cfg(not(test))]
-        if let Ok(url) = omnira_source_host::policy::validate_public_https_url(self.image)
-            && let Ok(origin) = omnira_source_host::policy::NetworkPolicy::canonical_origin(&url)
-            && !context.policy.cover_origins.contains(&origin)
-        {
-            context.policy.cover_origins.push(origin);
-        }
+        let mut context = context;
         let limits = context.limits;
         let budget = if self.expected.is_some() {
             PREVIEW_TIMEOUT
@@ -178,10 +211,23 @@ impl Request<'_> {
             current,
             deadline: Instant::now() + budget,
         };
+        #[cfg(not(test))]
+        const ALLOW_PUBLIC_COVER_CDNS: bool = true;
+        #[cfg(test)]
+        const ALLOW_PUBLIC_COVER_CDNS: bool = false;
         let result = HttpBroker::new(&checked, &context.policy, &mut context.cookies)
             .with_limits(budget, limits.max_response_bytes, limits.max_redirects)
+            .with_user_agent(context.user_agent.as_deref())
+            .with_public_cover_redirects(ALLOW_PUBLIC_COVER_CDNS)
             .fetch_cover(self.image)
-            .map_err(|_| UNAVAILABLE);
+            .map_err(|_err| {
+                #[cfg(not(test))]
+                eprintln!(
+                    "[omnira.cover] fetch failed for source '{}': {_err}",
+                    self.id
+                );
+                UNAVAILABLE
+            });
         if let Some(trace) = trace {
             trace.finish(
                 result.as_ref().err().map(|_| "unavailable"),

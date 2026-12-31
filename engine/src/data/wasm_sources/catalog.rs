@@ -205,7 +205,10 @@ pub(in crate::data) fn check_linked_origin(
     let book_norm = book_host.strip_prefix("www.").unwrap_or(&book_host);
     let matched = origins.iter().any(|base| {
         parse_url(base).ok().is_some_and(|candidate| {
-            let host = candidate.host_str().unwrap_or_default().to_ascii_lowercase();
+            let host = candidate
+                .host_str()
+                .unwrap_or_default()
+                .to_ascii_lowercase();
             let norm = host.strip_prefix("www.").unwrap_or(&host);
             candidate.scheme() == book.scheme()
                 && candidate.port_or_known_default() == book.port_or_known_default()

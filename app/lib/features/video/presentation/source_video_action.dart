@@ -2273,6 +2273,8 @@ class _VideoChoicesState extends State<_VideoChoices>
     final issue = _issue;
     final request = _revision;
     final review = _needsLookup && issue == null && _catalogAccess == null;
+    Widget slot(Widget child, {FlexFit fit = FlexFit.loose}) =>
+        widget.inline ? child : Flexible(fit: fit, child: child);
     final panel = Column(
       mainAxisSize: widget.inline ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2297,9 +2299,11 @@ class _VideoChoicesState extends State<_VideoChoices>
             ),
           ),
         if (_catalogAccess case final access? when _authorized && !_busy)
-          Flexible(
-            fit: FlexFit.loose,
-            child: SingleChildScrollView(
+          slot(
+            SingleChildScrollView(
+              physics: widget.inline
+                  ? const NeverScrollableScrollPhysics()
+                  : null,
               child: SourceRecovery(
                 issue: access,
                 registry: widget.selection.registry,
@@ -2328,19 +2332,23 @@ class _VideoChoicesState extends State<_VideoChoices>
                 : null,
           ),
         if (_episodes.isEmpty && _loadingCatalog)
-          Flexible(
-            child: Center(
+          slot(
+            Center(
               heightFactor: widget.inline ? 2 : null,
               child: Text(s.loading),
             ),
+            fit: FlexFit.tight,
           )
         else if (_episodes.isEmpty && _catalogAccess != null && _authorized)
           const SizedBox.shrink()
         else if (_episodes.isEmpty)
-          Flexible(
-            child: Center(
+          slot(
+            Center(
               heightFactor: widget.inline ? 1 : null,
               child: SingleChildScrollView(
+                physics: widget.inline
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
                 padding: const EdgeInsets.all(Space.xl),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -2385,11 +2393,11 @@ class _VideoChoicesState extends State<_VideoChoices>
                 ),
               ),
             ),
+            fit: FlexFit.tight,
           )
         else
-          Flexible(
-            fit: widget.inline ? FlexFit.loose : FlexFit.tight,
-            child: NotificationListener<ScrollStartNotification>(
+          slot(
+            NotificationListener<ScrollStartNotification>(
               onNotification: (event) {
                 if (event.depth == 0 && event.dragDetails != null) {
                   FocusScope.of(context).unfocus();
@@ -2399,10 +2407,14 @@ class _VideoChoicesState extends State<_VideoChoices>
               child: ChapterList(
                 key: ValueKey(_revealId),
                 controller: _episodeScroll,
-                // Short film lists should take only the space they
-                // need. Long series keep a lazy, bounded viewport.
-                shrinkWrap: widget.inline && _episodes.length < 4,
-                anchor: _anchor,
+                // Inline episode/provider lists participate directly in the
+                // parent DetailsPage scroll view so the top book header never
+                // feels frozen while scrolling.
+                shrinkWrap: widget.inline,
+                physics: widget.inline
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
+                anchor: widget.inline ? null : _anchor,
                 anchorPosition: 0,
                 padding: widget.inline
                     ? EdgeInsets.zero
@@ -2484,15 +2496,7 @@ class _VideoChoicesState extends State<_VideoChoices>
       ],
     );
     if (widget.inline) {
-      return ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: (MediaQuery.sizeOf(context).height * .72).clamp(
-            360.0,
-            680.0,
-          ),
-        ),
-        child: panel,
-      );
+      return panel;
     }
     return Scaffold(
       appBar: AppBar(

@@ -5,11 +5,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omnira/design/chapter_body.dart' show ReadingScope;
 import 'package:omnira/features/more/app_updates.dart';
 import 'package:omnira/features/more/presentation/info_pages.dart';
+import 'package:omnira/features/more/presentation/more_page.dart';
+import 'package:omnira/features/statistics/reading_activity.dart';
 import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Releases implements AppUpdates {
+  _Releases({this.notes = 'Release notes fixture'});
+
+  final String notes;
   final checks = <String>[];
   Completer<void>? pending;
 
@@ -23,21 +29,31 @@ class _Releases implements AppUpdates {
     await pending?.future;
     return (
       version: '2.0.0',
-      notes: 'Release notes fixture',
+      notes: notes,
       updateAvailable: true,
     );
   }
 }
 
 class _Installer implements AppInstaller {
-  _Installer([this.target = InstallTarget.android]);
+  _Installer([this.target = InstallTarget.android, this.installPermission = true]);
   @override
   final InstallTarget target;
   final downloads = <_Transfer>[];
+  final prunedVersions = <String>[];
+  bool installPermission;
   int settings = 0;
 
   @override
   Future<String> installedVersion(String fallback) async => '1.4.0';
+
+  @override
+  Future<bool> canInstallPackages() async => installPermission;
+
+  @override
+  Future<void> pruneStalePackages(String installed) async {
+    prunedVersions.add(installed);
+  }
 
   @override
   UpdateTransfer start({required String installed, required String version}) {
@@ -56,6 +72,8 @@ class _Installer implements AppInstaller {
 
 class _Transfer implements UpdateTransfer {
   final verification = Completer<void>();
+  final _progress = StreamController<UpdateProgress>.broadcast();
+  UpdateProgress? _latest;
   int installs = 0;
   bool discarded = false;
   PackageIssue? failure;
@@ -65,10 +83,21 @@ class _Transfer implements UpdateTransfer {
   Future<void> get verified => verification.future;
 
   @override
+  Stream<UpdateProgress> get progress => _progress.stream;
+
+  @override
+  UpdateProgress? get latestProgress => _latest;
+
+  void emitProgress(UpdateProgress next) {
+    _latest = next;
+    if (!_progress.isClosed) _progress.add(next);
+  }
+
+  @override
   Future<String?> install({required bool Function() isCurrent}) async {
-    expect(isCurrent(), isTrue);
-    expect(verification.isCompleted, isTrue);
-    expect(discarded, isFalse);
+    expectSync(isCurrent(), isTrue);
+    expectSync(verification.isCompleted, isTrue);
+    expectSync(discarded, isFalse);
     installs++;
     if (failure case final issue?) throw issue;
     return folder;
@@ -77,6 +106,7 @@ class _Transfer implements UpdateTransfer {
   @override
   Future<void> discard() async {
     discarded = true;
+    if (!_progress.isClosed) unawaited(_progress.close());
   }
 }
 
@@ -486,4 +516,229 @@ void main() {
     expect(prefs.acceptsRelease('2.0.1'), isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'returning from Android permission settings auto-launches install without redownload',
+    (tester) async {
+      final installer = _Installer(InstallTarget.android, false);
+      final s = await _start(
+        tester,
+        await _preferences(),
+        _Releases(),
+        installer,
+      );
+      await _tap(tester, s.updaterReview);
+      await tester.pumpAndSettle();
+
+      // 3-step flow is visible before permission is granted.
+      expect(find.text('2. ${s.updaterStepAllow}'), findsOneWidget);
+      expect(find.text('3. ${s.install}'), findsOneWidget);
+
+      await _tap(tester, s.download);
+      final transfer = installer.downloads.single;
+      transfer.emitProgress((
+        receivedBytes: 12 * 1024 * 1024,
+        totalBytes: 24 * 1024 * 1024,
+        cached: false,
+      ));
+      await tester.pump();
+      expect(
+        find.text(s.updaterDownloadingProgress('50', '12.0 MB', '24.0 MB')),
+        findsOneWidget,
+      );
+
+      // Completing verification with permission still missing surfaces Settings immediately.
+      transfer.verification.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(s.updaterPermission), findsOneWidget);
+      expect(find.text(s.settings), findsOneWidget);
+      expect(transfer.discarded, isFalse);
+
+      // Returning without enabling permission keeps the APK and Settings prompt.
+      await _tap(tester, s.settings);
+      await tester.pumpAndSettle();
+      expect(installer.settings, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      expect(find.text(s.updaterPermission), findsOneWidget);
+      expect(transfer.installs, 0);
+      expect(transfer.discarded, isFalse);
+
+      // Returning after granting permission auto-launches Android's installer
+      // without redownloading the APK.
+      await _tap(tester, s.settings);
+      await tester.pumpAndSettle();
+      expect(installer.settings, 2);
+      installer.installPermission = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(installer.downloads, hasLength(1));
+      expect(transfer.installs, 1);
+      expect(find.text(s.updaterConfirmAndroid), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'cached download notice and formatted Markdown release notes render cleanly',
+    (tester) async {
+      final installer = _Installer();
+      final s = await _start(
+        tester,
+        await _preferences(),
+        _Releases(
+          notes:
+              '## Highlights\n- **Faster** chapter loading\n- Added `cover_cache` cleanup\n1. Check [release details](https://example.com)\n> Notes stay local',
+        ),
+        installer,
+      );
+      await _tap(tester, s.updaterReview);
+      await tester.pumpAndSettle();
+
+      // Raw markdown markers are stripped and formatted cleanly.
+      expect(find.textContaining('## Highlights'), findsNothing);
+      expect(find.textContaining('**Faster**'), findsNothing);
+      expect(find.text('Highlights'), findsOneWidget);
+      expect(find.textContaining('Faster chapter loading'), findsOneWidget);
+      expect(find.textContaining('Added cover_cache cleanup'), findsOneWidget);
+      expect(find.textContaining('Check release details'), findsOneWidget);
+      expect(find.textContaining('Notes stay local'), findsOneWidget);
+
+      await _tap(tester, s.download);
+      final transfer = installer.downloads.single;
+      transfer.emitProgress((
+        receivedBytes: 24 * 1024 * 1024,
+        totalBytes: 24 * 1024 * 1024,
+        cached: true,
+      ));
+      transfer.verification.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(s.updaterCachedVerified), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'download speed displays in MB/s and Cancel confirms before stopping an active download',
+    (tester) async {
+      final installer = _Installer();
+      final s = await _start(
+        tester,
+        await _preferences(),
+        _Releases(),
+        installer,
+      );
+      await _tap(tester, s.updaterReview);
+      await tester.pumpAndSettle();
+      await _tap(tester, s.download);
+      final transfer = installer.downloads.single;
+
+      // Advance frame clock by 1s and emit 4 MB downloaded => 4.0 MB/s.
+      await tester.pump(const Duration(seconds: 1));
+      transfer.emitProgress((
+        receivedBytes: 4 * 1024 * 1024,
+        totalBytes: 20 * 1024 * 1024,
+        cached: false,
+      ));
+      await tester.pump();
+      expect(
+        find.text(
+          s.updaterDownloadingProgressSpeed(
+            '20',
+            '4.0 MB',
+            '20.0 MB',
+            '4.0 MB/s',
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      // Tapping Cancel asks for confirmation; dismissing keeps downloading.
+      await _tap(tester, s.cancel);
+      await tester.pump();
+      expect(find.text(s.updaterCancelTitle), findsOneWidget);
+      expect(transfer.discarded, isFalse);
+
+      // Dismiss confirmation dialog by tapping its Cancel button.
+      await _tap(tester, s.cancel);
+      await tester.pump();
+      expect(find.text(s.updaterCancelTitle), findsNothing);
+      expect(transfer.discarded, isFalse);
+
+      // Tapping Cancel again and confirming stops and discards the download.
+      await _tap(tester, s.cancel);
+      await tester.pump();
+      await _tap(tester, s.updaterCancelAction);
+      await tester.pumpAndSettle();
+      expect(transfer.discarded, isTrue);
+      expect(find.byType(AlertDialog), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'MorePage surfaces a one-tap update badge next to About after Home banner is dismissed and clears on skip',
+    (tester) async {
+      final prefs = await _preferences();
+      final installer = _Installer();
+      final s = await _start(tester, prefs, _Releases(), installer);
+
+      // Auto-check pruned stale packages and recorded the detected update.
+      expect(installer.prunedVersions, ['1.4.0']);
+      expect(appUpdateBadgeFor(prefs).value?.release.version, '2.0.0');
+
+      // Dismiss the Home banner; badge persists for MorePage.
+      await tester.tap(find.byTooltip(s.close));
+      await tester.pumpAndSettle();
+      expect(appUpdateBadgeFor(prefs).value?.release.version, '2.0.0');
+
+      // Render MorePage and verify the one-tap badge appears next to About.
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: prefs,
+          child: StatisticsScope(
+            activity: null,
+            child: MaterialApp(
+              localizationsDelegates: AppStrings.delegates,
+              supportedLocales: AppStrings.supportedLocales,
+              home: Scaffold(
+                body: MorePage(
+                  library: PreviewLibrary(),
+                  settings: prefs,
+                  onChanged: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final badgeFinder = find.text(s.updaterBadge('2.0.0'));
+      await tester.scrollUntilVisible(badgeFinder, 250);
+      await tester.ensureVisible(badgeFinder);
+      await tester.pumpAndSettle();
+      expect(badgeFinder, findsOneWidget);
+
+      // Tapping the badge opens the update dialog directly without entering About.
+      await tester.tap(badgeFinder);
+      await tester.pumpAndSettle();
+      expect(find.text(s.appUpdateAvailable('2.0.0')), findsOneWidget);
+
+      // Choosing "Remind me in 7 days" clears the badge immediately.
+      await _tap(tester, s.updaterLater);
+      await tester.pumpAndSettle();
+      expect(appUpdateBadgeFor(prefs).value, isNull);
+      expect(find.text(s.updaterBadge('2.0.0')), findsNothing);
+    },
+  );
 }

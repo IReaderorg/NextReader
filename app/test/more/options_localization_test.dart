@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/more/presentation/info_pages.dart';
 import 'package:omnira/features/platform/platform_services.dart';
-import 'package:omnira/features/platform/presentation/platform_settings_page.dart';
+import 'package:omnira/features/platform/presentation/platform_controls.dart';
 import 'package:omnira/l10n/app_strings.dart';
 
 Widget _app(Widget page, String language, {double scale = 1}) => MaterialApp(
@@ -43,11 +43,22 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final opened = <AppDeepLink>[];
     await tester.pumpWidget(
-      _app(PlatformSettingsPage(onDeepLink: opened.add), 'es'),
+      _app(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                const DownloadPolicySection(),
+                DeepLinkTesterSection(onDeepLink: opened.add),
+              ],
+            ),
+          ),
+        ),
+        'es',
+      ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Notificaciones y plataforma'), findsOneWidget);
     expect(find.text('Notificaciones del sistema'), findsOneWidget);
     expect(find.textContaining('datos móviles'), findsOneWidget);
     expect(find.textContaining('Horario de silencio'), findsNothing);
@@ -72,9 +83,16 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-      await tester.pumpWidget(_app(const PlatformSettingsPage(), 'es'));
+      await tester.pumpWidget(
+        _app(
+          const Scaffold(
+            body: SingleChildScrollView(child: DownloadPolicySection()),
+          ),
+          'es',
+        ),
+      );
       await tester.pumpAndSettle();
-      final labels = tester.element(find.byType(PlatformSettingsPage)).l10n;
+      final labels = tester.element(find.byType(DownloadPolicySection)).l10n;
       expect(calls, isEmpty);
       await _press(tester, find.text(labels.optionsAndroid));
       expect(calls, ['openNotificationSettings']);
@@ -147,7 +165,17 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      _app(const PlatformSettingsPage(), 'fa', scale: 1.5),
+      _app(
+        const Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [DownloadPolicySection(), DeepLinkTesterSection()],
+            ),
+          ),
+        ),
+        'fa',
+        scale: 1.5,
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('اعلان‌های سیستم'), findsOneWidget);

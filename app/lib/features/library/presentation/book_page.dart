@@ -140,6 +140,8 @@ class _BookPageState extends State<BookPage> {
   late final _providers = providerLinksFor(widget.library);
   late Future<_BookData> data = _load();
   late final StreamSubscription<void> _subscription;
+  StreamSubscription<BookChapterStreamState>? _chapterStreamSub;
+  bool _streamingChapters = false;
   final _download = ValueNotifier<_BookDownload?>(null);
   bool get downloading => _download.value != null;
   _BookDownload? get _currentDownload {
@@ -516,6 +518,18 @@ class _BookPageState extends State<BookPage> {
     _tracked = ValueNotifier(isTracked(book.id));
     trackingChanges.addListener(_checkTracking);
     _download.value = _currentDownload;
+    _streamingChapters = service.chapterStreamFor(book.id)?.streaming == true;
+    _chapterStreamSub = service.chapterStreamUpdates.listen((event) {
+      if (!mounted || event.bookId != book.id) return;
+      if (_streamingChapters != event.streaming) {
+        setState(() => _streamingChapters = event.streaming);
+      }
+      if (_opening || _resuming || _pendingReturn != null) {
+        _pendingReturn ??= true;
+        return;
+      }
+      _refresh(chaptersOnly: true);
+    });
     _subscription = service.queue.changes.listen((_) {
       if (!mounted) return;
       final before = _download.value;
@@ -569,6 +583,7 @@ class _BookPageState extends State<BookPage> {
     trackingChanges.removeListener(_checkTracking);
     _tracked.dispose();
     unawaited(_subscription.cancel());
+    unawaited(_chapterStreamSub?.cancel());
     super.dispose();
   }
 
@@ -3834,6 +3849,11 @@ class _BookPageState extends State<BookPage> {
       key: _toolsKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_streamingChapters)
+          const Padding(
+            padding: EdgeInsets.only(bottom: Space.xs),
+            child: LinearProgressIndicator(),
+          ),
         ChapterTools(
           view: _view,
           search: _searching ? _search : null,

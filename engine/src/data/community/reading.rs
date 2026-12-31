@@ -23,11 +23,49 @@ pub fn profile_summary(
 ) -> Result<ProfileSummary> {
     crate::domain::statistics::check_day(today).map_err(|_| REJECTED)?;
     let stats = activity_totals(db, today)?;
+    let cloud = crate::data::statistics::read_cloud_totals(db);
     Ok(ProfileSummary::from_activity(
         &stats,
-        account_level,
-        account_xp,
+        account_level.max(i64::from(cloud.level)),
+        account_xp.max(cloud.xp),
     ))
+}
+
+fn clamp_u32(value: i64) -> u32 {
+    value.clamp(0, i64::from(u32::MAX)) as u32
+}
+
+pub(super) fn persist_leaderboard_totals(db: &str, entry: &LeaderboardEntry) {
+    let incoming = crate::domain::statistics::CloudReadingTotals {
+        total_minutes: clamp_u32(entry.total_reading_time_minutes),
+        chapters: clamp_u32(entry.total_chapters_read),
+        books: clamp_u32(entry.books_completed),
+        streak: clamp_u32(entry.reading_streak),
+        longest_streak: clamp_u32(entry.reading_streak),
+        level: entry.level.max(1),
+        xp: entry.xp.max(0),
+    };
+    let _ = crate::data::statistics::merge_cloud_totals(db, &incoming);
+}
+
+#[cfg(not(test))]
+pub(super) fn fetch_remote_leaderboard_row(client: &Client<'_>) -> Option<LeaderboardEntry> {
+    let auth_url = &client.endpoint(Role::Auth, false).ok()?.url;
+    let analytics_url = &client.endpoint(Role::Analytics, false).ok()?.url;
+    if auth_url != analytics_url {
+        return None;
+    }
+    let user_id = client.user().ok()?;
+    let rows = Select::new(remote::LEADERBOARD)
+        .eq("user_id", user_id)
+        .limit(1)
+        .load(client)
+        .ok()?;
+    let row = rows.first()?;
+    if field(row, "user_id") != Some(user_id) {
+        return None;
+    }
+    reader_entry(row, 1, 1, Some(user_id))
 }
 
 pub fn reading_leaderboard(db: &str, limit: i32, offset: i32) -> Result<Vec<LeaderboardEntry>> {
@@ -40,7 +78,7 @@ pub fn reading_leaderboard(db: &str, limit: i32, offset: i32) -> Result<Vec<Lead
         .limit(limit)
         .offset(offset)
         .load(&client)?;
-    Ok(rows
+    let entries: Vec<LeaderboardEntry> = rows
         .iter()
         .enumerate()
         .filter_map(|(index, row)| {
@@ -51,7 +89,11 @@ pub fn reading_leaderboard(db: &str, limit: i32, offset: i32) -> Result<Vec<Lead
                 client.session().map(|session| session.user_id.as_str()),
             )
         })
-        .collect())
+        .collect();
+    if let Some(own) = entries.iter().find(|entry| entry.is_current_user) {
+        persist_leaderboard_totals(db, own);
+    }
+    Ok(entries)
 }
 
 fn reader_entry(
@@ -110,7 +152,9 @@ pub fn own_rank(db: &str, profile_id: &str) -> Result<Option<LeaderboardEntry>> 
     .ok_or(INVALID)?;
     let above = client.reader_count(Some(minutes))?;
     let size = client.reader_count(None)?;
-    own_entry(row, profile_id, above, size).map(Some)
+    let entry = own_entry(row, profile_id, above, size)?;
+    persist_leaderboard_totals(db, &entry);
+    Ok(Some(entry))
 }
 
 fn own_entry(row: &Value, viewer: &str, above: usize, size: usize) -> Result<LeaderboardEntry> {
@@ -187,10 +231,39 @@ fn share_stats(
         Client::signed(db, Role::Auth)?
     };
     let local = activity_totals(db, today)?;
+    #[allow(unused_mut)]
+    let mut minutes = i64::from(local.total_seconds / 60);
+    #[allow(unused_mut)]
+    let mut chapters = i64::from(local.chapters);
+    #[allow(unused_mut)]
+    let mut books = i64::from(local.books);
+    #[allow(unused_mut)]
+    let mut streak = i64::from(local.current_streak);
+    #[allow(unused_mut)]
+    let mut longest = i64::from(local.longest_streak);
+    #[cfg(not(test))]
+    if let Some(remote_entry) = fetch_remote_leaderboard_row(&client) {
+        minutes = minutes.max(remote_entry.total_reading_time_minutes);
+        chapters = chapters.max(remote_entry.total_chapters_read);
+        books = books.max(remote_entry.books_completed);
+        streak = streak.max(remote_entry.reading_streak);
+        longest = longest.max(streak);
+        let (merged_level, merged_xp, _) = reading_progress(minutes);
+        let merged_totals = crate::domain::statistics::CloudReadingTotals {
+            total_minutes: clamp_u32(minutes),
+            chapters: clamp_u32(chapters),
+            books: clamp_u32(books),
+            streak: clamp_u32(streak),
+            longest_streak: clamp_u32(longest),
+            level: merged_level.max(remote_entry.level),
+            xp: merged_xp.max(remote_entry.xp),
+        };
+        let _ = crate::data::statistics::merge_cloud_totals(db, &merged_totals);
+    }
     let mut stats = json!({
-        "p_minutes":local.total_seconds/60,"p_chapters":local.chapters,
-        "p_books":local.books,"p_streak":local.current_streak,"p_longest":local.longest_streak,
-        "p_genres":0
+        "p_minutes": minutes, "p_chapters": chapters,
+        "p_books": books, "p_streak": streak, "p_longest": longest,
+        "p_genres": 0
     });
     // IReader assigns avg_wpm directly. Zero would erase an existing
     // measurement. Without an approved measurement use the totals-only
@@ -219,10 +292,76 @@ fn share_stats(
     } else {
         profile.username.as_str()
     };
-    client.insert(remote::LEADERBOARD,json!({
-        "user_id":client.user()?,"username":username,
-        "total_reading_time_minutes":local.total_seconds/60,"total_chapters_read":local.chapters,
-        "books_completed":local.books,"reading_streak":local.current_streak
-    }),Some("user_id"),false)?;
+    client.insert(remote::LEADERBOARD, json!({
+        "user_id": client.user()?, "username": username,
+        "total_reading_time_minutes": minutes, "total_chapters_read": chapters,
+        "books_completed": books, "reading_streak": streak
+    }), Some("user_id"), false)?;
     Ok(())
+}
+
+#[test]
+fn cloud_leaderboard_totals_sync_monotonically_and_never_reset_level_or_reading_time() {
+    let dir = tempfile::tempdir().expect("temp library");
+    let path = dir.path().join("library.sqlite");
+    let db = path.to_str().expect("utf8 path");
+    let _ = crate::data::sqlite::SqliteLibrary::open(db).expect("open db");
+
+    // Simulate an IReader user who is already Level 6 (1,200 hours = 72,000 min) on Supabase.
+    let ireader_entry = LeaderboardEntry {
+        user_id: "u1".into(),
+        username: "Reader".into(),
+        level: 6,
+        xp: 200,
+        total_reading_time_minutes: 72_000,
+        total_chapters_read: 950,
+        books_completed: 24,
+        reading_streak: 14,
+        rank: 3,
+        is_current_user: true,
+        ..Default::default()
+    };
+    persist_leaderboard_totals(db, &ireader_entry);
+
+    let stats = crate::domain::statistics::reading_statistics(
+        &mut crate::data::statistics::open(db).expect("stats repo"),
+        20_000,
+    )
+    .expect("reading stats");
+    assert_eq!(stats.total_seconds, 72_000 * 60);
+    assert_eq!(stats.chapters, 950);
+    assert_eq!(stats.books, 24);
+    assert_eq!(stats.current_streak, 14);
+    assert_eq!(stats.insights.as_ref().unwrap().reading_level.as_ref().unwrap().level, 6);
+
+    let summary = profile_summary(db, 20_000, 1, 0).expect("profile summary");
+    assert_eq!(summary.level, 6);
+    assert_eq!(summary.hours, 1_200);
+    assert_eq!(summary.chapters, 950);
+    assert_eq!(summary.books, 24);
+    assert_eq!(summary.streak, 14);
+
+    // A lower entry (Level 1, 50 min) must NEVER overwrite or reset the higher totals.
+    let lower_entry = LeaderboardEntry {
+        user_id: "u1".into(),
+        username: "Reader".into(),
+        level: 1,
+        xp: 0,
+        total_reading_time_minutes: 50,
+        total_chapters_read: 2,
+        books_completed: 0,
+        reading_streak: 1,
+        rank: 99,
+        is_current_user: true,
+        ..Default::default()
+    };
+    persist_leaderboard_totals(db, &lower_entry);
+
+    let after = profile_summary(db, 20_000, 1, 0).expect("profile summary after lower sync");
+    assert_eq!(after.level, 6);
+    assert_eq!(after.hours, 1_200);
+    assert_eq!(after.chapters, 950);
+    assert_eq!(after.books, 24);
+    assert_eq!(after.streak, 14);
+    crate::data::sqlite::evict_path(db);
 }

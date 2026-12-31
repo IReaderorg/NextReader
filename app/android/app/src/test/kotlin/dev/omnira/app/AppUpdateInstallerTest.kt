@@ -25,6 +25,15 @@ class AppUpdateInstallerTest {
     }
 
     @Test
+    fun installPermissionCheckRejectsForeignPackagesAndHonorsSdkLevel() {
+        val reader = running.name
+        assertEquals(true, canRequestInstallPermission(reader, sdkInt = 25, canRequest = false))
+        assertEquals(false, canRequestInstallPermission(reader, sdkInt = 26, canRequest = false))
+        assertEquals(true, canRequestInstallPermission(reader, sdkInt = 34, canRequest = true))
+        assertNull(canRequestInstallPermission("$reader.probe", sdkInt = 34, canRequest = true))
+    }
+
+    @Test
     fun onlyThePendingSessionCanOpenAnInstallerPromptAndOnlyOnce() {
         val pending = PackageInstaller.STATUS_PENDING_USER_ACTION
         val consent = UpdateConsent(42)

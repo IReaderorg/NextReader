@@ -12,13 +12,163 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
 const ACTIVE: usize = 2;
+#[cfg(not(test))]
+const ACTIVE: usize = 8;
+#[cfg(test)]
 const WAITING: usize = 32;
+#[cfg(not(test))]
+const WAITING: usize = 128;
+#[cfg(test)]
 const MAX_ENTRIES: usize = 48;
+#[cfg(not(test))]
+const MAX_ENTRIES: usize = 512;
+#[cfg(test)]
 const MAX_BYTES: usize = 4 * 1024 * 1024;
+#[cfg(not(test))]
+const MAX_BYTES: usize = 32 * 1024 * 1024;
 const MAX_THUMBNAIL: usize = 1024 * 1024;
+#[cfg(test)]
 const LIFETIME: Duration = Duration::from_secs(300);
+#[cfg(not(test))]
+const LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
+#[cfg(test)]
 const MAX_WAIT: Duration = Duration::from_secs(12);
+#[cfg(not(test))]
+const MAX_WAIT: Duration = Duration::from_secs(45);
+
+#[cfg(not(test))]
+const DISK_TTL_SECS: u64 = 30 * 24 * 60 * 60;
+#[cfg(not(test))]
+const DISK_MAX_FILES: usize = 1024;
+#[cfg(not(test))]
+const DISK_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+fn disk_cover_dir(dir: &str) -> std::path::PathBuf {
+    std::path::Path::new(dir).join("state").join("cover_cache")
+}
+
+/// Inspect or clear the persistent cover image cache on disk (`<dir>/state/cover_cache`).
+pub(super) fn disk_stats(dir: &str, clear: bool) -> (u32, u32) {
+    let cache_dir = disk_cover_dir(dir);
+    let Ok(entries) = std::fs::read_dir(&cache_dir) else {
+        return (0, 0);
+    };
+    if clear {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+        return (0, 0);
+    }
+    let mut files: u32 = 0;
+    let mut total: u64 = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.file_type().is_file() {
+            continue;
+        }
+        let ext = path.extension().and_then(|e| e.to_str());
+        if !matches!(ext, Some("thumb" | "full")) {
+            continue;
+        }
+        files = files.saturating_add(1);
+        total = total.saturating_add(meta.len());
+    }
+    (files, total.min(u32::MAX as u64) as u32)
+}
+
+#[cfg(not(test))]
+fn disk_cover_path(dir: &str, id: &str, image: &str, preview: bool) -> std::path::PathBuf {
+    let hash = super::sha256_hex(format!("{id}\0{image}").as_bytes());
+    let ext = if preview { "thumb" } else { "full" };
+    disk_cover_dir(dir).join(format!("{hash}.{ext}"))
+}
+
+pub(super) fn disk_load(dir: &str, id: &str, image: &str, preview: bool) -> Option<Vec<u8>> {
+    #[cfg(test)]
+    {
+        let _ = (dir, id, image, preview);
+        None
+    }
+    #[cfg(not(test))]
+    {
+        let path = disk_cover_path(dir, id, image, preview);
+        let meta = std::fs::symlink_metadata(&path).ok()?;
+        if !meta.file_type().is_file() || meta.len() == 0 || meta.len() > 4 * 1024 * 1024 {
+            return None;
+        }
+        if let Ok(modified) = meta.modified()
+            && let Ok(age) = modified.elapsed()
+            && age.as_secs() > DISK_TTL_SECS
+        {
+            let _ = std::fs::remove_file(&path);
+            return None;
+        }
+        let bytes = std::fs::read(&path).ok()?;
+        if bytes.is_empty() {
+            return None;
+        }
+        Some(bytes)
+    }
+}
+
+pub(super) fn disk_store(dir: &str, id: &str, image: &str, preview: bool, bytes: &[u8]) {
+    #[cfg(test)]
+    {
+        let _ = (dir, id, image, preview, bytes);
+    }
+    #[cfg(not(test))]
+    {
+        if bytes.is_empty() || bytes.len() > 4 * 1024 * 1024 {
+            return;
+        }
+        let cache_dir = disk_cover_dir(dir);
+        if std::fs::create_dir_all(&cache_dir).is_err() {
+            return;
+        }
+        let path = disk_cover_path(dir, id, image, preview);
+        let tmp = path.with_extension("tmp");
+        if std::fs::write(&tmp, bytes).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+        // Best-effort LRU eviction when directory grows past bounds.
+        let Ok(entries) = std::fs::read_dir(&cache_dir) else {
+            return;
+        };
+        let mut files = Vec::new();
+        let mut total: u64 = 0;
+        for entry in entries.flatten() {
+            let Ok(meta) = entry.metadata() else { continue };
+            if !meta.is_file() {
+                continue;
+            }
+            let len = meta.len();
+            total = total.saturating_add(len);
+            let modified = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+            files.push((modified, len, entry.path()));
+        }
+        if files.len() > DISK_MAX_FILES || total > DISK_MAX_BYTES {
+            files.sort_by_key(|(modified, _, _)| *modified);
+            let mut count = files.len();
+            for (_, len, old_path) in files {
+                if count <= DISK_MAX_FILES && total <= DISK_MAX_BYTES {
+                    break;
+                }
+                if std::fs::remove_file(old_path).is_ok() {
+                    count = count.saturating_sub(1);
+                    total = total.saturating_sub(len);
+                }
+            }
+        }
+    }
+}
 
 type Outcome = Result<Option<Arc<[u8]>>, &'static str>;
 
@@ -126,6 +276,29 @@ impl Cache {
         bytes as u32 // bounded by MAX_BYTES
     }
 
+    pub(super) fn all_memory_stats(&self, clear: bool) -> (u32, u32) {
+        let mut state = self.lock();
+        let now = Instant::now();
+        let mut count: u32 = 0;
+        let mut bytes: u64 = 0;
+        state.ready.retain(|entry| {
+            if now.saturating_duration_since(entry.created) >= LIFETIME {
+                return false;
+            }
+            count = count.saturating_add(1);
+            bytes = bytes.saturating_add(entry.bytes.len() as u64);
+            !clear
+        });
+        if clear {
+            for job in &state.jobs {
+                let _ = job.result.set(Ok(None));
+            }
+            self.changed.notify_all();
+            return (0, 0);
+        }
+        (count, bytes.min(u32::MAX as u64) as u32)
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -201,6 +374,16 @@ impl Cache {
         if let Some(bytes) = cached {
             return Ok(Some(bytes));
         }
+        if let Some(disk_bytes) = disk_load(request.dir, request.id, request.image, true)
+            && disk_bytes.len() <= MAX_THUMBNAIL
+        {
+            let arc = Arc::<[u8]>::from(disk_bytes);
+            state.keep(key, arc.clone(), Instant::now());
+            if let Some(metrics) = metrics.as_deref_mut() {
+                metrics.cache_hit = Some(true);
+            }
+            return Ok(Some(arc));
+        }
         let existing = state
             .jobs
             .iter()
@@ -270,6 +453,7 @@ impl Cache {
         let result = job.result.get_or_init(|| outcome).clone();
         if let Ok(Some(bytes)) = &result {
             state.keep(job.key.clone(), bytes.clone(), Instant::now());
+            disk_store(request.dir, request.id, request.image, true, bytes);
         }
         result
     }

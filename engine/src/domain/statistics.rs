@@ -264,11 +264,23 @@ pub struct ReadingMilestones {
     pub currently_reading: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CloudReadingTotals {
+    pub total_minutes: u32,
+    pub chapters: u32,
+    pub books: u32,
+    pub streak: u32,
+    pub longest_streak: u32,
+    pub level: u32,
+    pub xp: i64,
+}
+
 pub struct ReadingSnapshot {
     pub milestones: ReadingMilestones,
     pub goals: ReadingGoals,
     pub month_start: u32,
     pub activity: Vec<DayTotals>,
+    pub cloud: CloudReadingTotals,
 }
 
 pub trait StatisticsRepository {
@@ -469,14 +481,22 @@ pub(crate) fn from_snapshot(
     if result.last_day.is_some_and(|last| last + 1 < today) {
         result.current_streak = 0;
     }
+    let cloud = snapshot.cloud;
     result.words = count(words)?;
-    result.total_seconds = count(elapsed / 1000)?;
+    result.total_seconds = count(elapsed / 1000)?.max(cloud.total_minutes.saturating_mul(60));
     result.listening_seconds = count(listening / 1000)?;
     result.week_seconds = count(week / 1000)?;
     result.month_seconds = count(month / 1000)?;
+    result.chapters = result.chapters.max(cloud.chapters);
+    result.books = result.books.max(cloud.books);
+    result.current_streak = result.current_streak.max(cloud.streak);
+    result.longest_streak = result
+        .longest_streak
+        .max(cloud.longest_streak)
+        .max(result.current_streak);
     result.words_per_minute = count((words * 60_000).checked_div(elapsed).unwrap_or_default())?;
     if let Some(progress) = journey {
-        let insights = insights::summarize(&result, &milestones);
+        let insights = insights::summarize(&result, &milestones, &cloud);
         result.journey = Some(progress.finish(&insights)?);
         result.insights = Some(insights);
     }

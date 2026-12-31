@@ -172,5 +172,65 @@
     "es": "Hay otra actualización en curso. Ciérrala antes de volver a intentarlo.",
     "fa": "به‌روزرسانی دیگری در حال انجام است. پیش از تلاش دوباره آن را ببندید.",
     "ar": "هناك تحديث آخر جارٍ. أغلقه قبل المحاولة مجددًا."
+  },
+  "updater.updaterDownloadingProgress": {
+    "en": "Downloading update… {0}% ({1} / {2})",
+    "es": "Descargando actualización… {0}% ({1} / {2})",
+    "fa": "در حال دریافت به‌روزرسانی… {0}% ({1} / {2})",
+    "ar": "جارٍ تنزيل التحديث… {0}% ({1} / {2})"
+  },
+  "updater.updaterDownloadingBytes": {
+    "en": "Downloading update… {0}",
+    "es": "Descargando actualización… {0}",
+    "fa": "در حال دریافت به‌روزرسانی… {0}",
+    "ar": "جارٍ تنزيل التحديث… {0}"
+  },
+  "updater.updaterCachedVerified": {
+    "en": "Using cached download. Signature and file verified. Choose Install to continue.",
+    "es": "Usando la descarga en caché. Firma y archivo verificados. Elige Instalar para continuar.",
+    "fa": "استفاده از فایل ذخیره‌شده. امضا و فایل تأیید شد. برای ادامه نصب را انتخاب کنید.",
+    "ar": "استخدام التنزيل المحفوظ. تم التحقق من التوقيع والملف. اختر «تثبيت» للمتابعة."
+  },
+  "updater.updaterStepAllow": {
+    "en": "Allow installs",
+    "es": "Permitir instalaciones",
+    "fa": "مجوز نصب",
+    "ar": "السماح بالتثبيت"
+  },
+  "updater.updaterDownloadingProgressSpeed": {
+    "en": "Downloading update… {0}% ({1} / {2}) · {3}",
+    "es": "Descargando actualización… {0}% ({1} / {2}) · {3}",
+    "fa": "در حال دریافت به‌روزرسانی… {0}% ({1} / {2}) · {3}",
+    "ar": "جارٍ تنزيل التحديث… {0}% ({1} / {2}) · {3}"
+  },
+  "updater.updaterDownloadingBytesSpeed": {
+    "en": "Downloading update… {0} · {1}",
+    "es": "Descargando actualización… {0} · {1}",
+    "fa": "در حال دریافت به‌روزرسانی… {0} · {1}",
+    "ar": "جارٍ تنزيل التحديث… {0} · {1}"
+  },
+  "updater.updaterCancelTitle": {
+    "en": "Cancel download?",
+    "es": "¿Cancelar descarga?",
+    "fa": "لغو دریافت؟",
+    "ar": "إلغاء التنزيل؟"
+  },
+  "updater.updaterCancelPrompt": {
+    "en": "Stop downloading this update? You can restart it anytime from About.",
+    "es": "¿Detener la descarga de esta actualización? Puedes reiniciarla en cualquier momento desde Acerca de.",
+    "fa": "دریافت این به‌روزرسانی متوقف شود؟ هر زمان می‌توانید از بخش درباره دوباره شروع کنید.",
+    "ar": "إيقاف تنزيل هذا التحديث؟ يمكنك إعادة تشغيله في أي وقت من «حول»."
+  },
+  "updater.updaterCancelAction": {
+    "en": "Stop download",
+    "es": "Detener descarga",
+    "fa": "توقف دریافت",
+    "ar": "إيقاف التنزيل"
+  },
+  "updater.updaterBadge": {
+    "en": "Update {0}",
+    "es": "Actualizar {0}",
+    "fa": "نسخه {0}",
+    "ar": "تحديث {0}"
   }
 }

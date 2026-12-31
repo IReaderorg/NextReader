@@ -9,6 +9,46 @@ import 'webview_handoff.dart';
 
 typedef SourceSetting = ({String key, String value});
 
+typedef UserAgentConfig = ({
+  String defaultUserAgent,
+  String? globalUserAgent,
+  String? sourceUserAgent,
+  String effectiveUserAgent,
+});
+
+/// Read and update per-source or global HTTP/WebView User-Agent overrides.
+abstract interface class SourceUserAgentControls {
+  Future<UserAgentConfig> userAgentConfig({String? sourceId});
+  Future<UserAgentConfig> setUserAgent({String? sourceId, String? userAgent});
+}
+
+typedef BookCacheStats = ({int bookCount, int totalBytes});
+
+/// Inspect or clear persisted streamed book snapshots without touching cookies.
+abstract interface class SourceBookCacheControls {
+  Future<BookCacheStats> bookCacheStats({bool clear = false});
+}
+
+typedef CoverCacheStats = ({int fileCount, int totalBytes});
+
+/// Inspect or clear cached browse/disk cover images without touching cookies or library covers.
+abstract interface class SourceCoverCacheControls {
+  Future<CoverCacheStats> coverCacheStats({bool clear = false});
+}
+
+typedef UpdateCacheStats = ({int fileCount, int totalBytes});
+
+/// Inspect or clear cached verified app update packages (APK/ZIP).
+abstract interface class SourceUpdateCacheControls {
+  Future<UpdateCacheStats> updateCacheStats({bool clear = false});
+}
+
+/// Optional cached repository index reader that serves locally cached indexes
+/// before hitting GitHub over the network.
+abstract interface class CachedRepositoryReader {
+  Future<WasmRepoIndex> fetchRepositoryIndexCached(Uri url);
+}
+
 /// Session controls expose neither raw cookie values nor cached content.
 abstract interface class SourceSessionControls {
   Future<String> hostUserAgent();

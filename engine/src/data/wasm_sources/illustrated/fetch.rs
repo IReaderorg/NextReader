@@ -1,19 +1,17 @@
 //! Resolve one page and sanitize its pixels. The caller cannot supply a URL,
 //! headers, credentials, a different asset handle or an extractor identity.
 use super::{
-    DENIED, EXPIRED, Extraction, Grant, INVALID, LIMIT, NetworkPolicy, Page, Request, STALE,
-    Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen, freshness, origin,
-    preview::Preview, supported,
+    DENIED, EXPIRED, Extraction, Grant, INVALID, LIMIT, MAX_PAGE_BYTES, NetworkPolicy, Page,
+    Request, STALE, Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen, freshness,
+    normalize_image_url, origin, preview::Preview, supported,
 };
 use crate::data::{
     cover,
     wasm_sources::{jobs::Job, transport},
 };
 use omnira_source_host::{
-    cookies::CookieJar,
-    http::{
-        ControlledRequest, DEFAULT_MAX_COVER_BYTES, HttpBroker, HttpTransport, RawHttpResponse,
-    },
+    http::{ControlledRequest, HttpBroker, HttpTransport, RawHttpResponse},
+    repository::SourceInstaller,
 };
 use std::{
     sync::{
@@ -26,7 +24,7 @@ use url::Url;
 
 const NETWORK: &str = "source.network";
 const CANCELLED: &str = "source.cancelled";
-const MAX_TIME: Duration = Duration::from_secs(10);
+const MAX_TIME: Duration = Duration::from_secs(30);
 
 pub(super) fn now() -> Result<u64, String> {
     Ok(SystemTime::now()
@@ -221,7 +219,7 @@ pub(super) fn page(
         return Err(CANCELLED.into());
     }
     let png =
-        cover::reader_preview(&bytes, DEFAULT_MAX_COVER_BYTES).map_err(
+        cover::reader_preview(&bytes, MAX_PAGE_BYTES).map_err(
             |failure| match failure {
                 cover::ImageFailure::Limit => LIMIT,
                 cover::ImageFailure::Unavailable => "source.unavailable",
@@ -320,19 +318,20 @@ fn load(
         }
     }
     let raw = resolved.url.as_deref().ok_or(INVALID)?;
+    let normalized = normalize_image_url(raw, grant.policy.allow_loopback);
     let destination = if let Some(reviewed) = &page.review_origin {
         // Only the exact, directly reviewed page may use this destination.
         // A later deferred lookup or an extractor cannot inherit its approval.
         if page.extractor.is_some() || page.track.url.as_deref() != Some(raw) {
             return Err(DENIED.into());
         }
-        let url = super::validate_public_https_url(raw).map_err(|_| DENIED)?;
+        let url = super::validate_public_https_url(&normalized).map_err(|_| DENIED)?;
         if NetworkPolicy::canonical_origin(&url).map_err(|_| DENIED)? != *reviewed {
             return Err(DENIED.into());
         }
         reviewed.clone()
     } else {
-        origin(raw, grant)?
+        origin(&normalized, grant)?
     };
     if !session.origins.contains(&destination) {
         return Err(DENIED.into());
@@ -348,7 +347,7 @@ fn load(
     if page.track.url.is_none() {
         current(session, grant, expires)?;
     }
-    let mut limit = DEFAULT_MAX_COVER_BYTES;
+    let mut limit = MAX_PAGE_BYTES;
     let mut deadline = Instant::now() + MAX_TIME;
     if let Some(batch) = batch.as_ref() {
         limit = limit.min(batch.remaining);
@@ -369,26 +368,65 @@ fn load(
         allow_default: resolved.download || session.preview.as_ref().is_some_and(|p| p.legacy),
         ttl: AtomicUsize::new(freshness::MAX_TTL),
     };
-    // Empty jar, no cover grants, and strictly same-origin redirects. Even a
-    // different approved image host may not receive this asset's signed path.
-    let policy = NetworkPolicy::strict(vec![destination]);
-    let bytes = HttpBroker::new(&wire, &policy, &mut CookieJar::default())
-        .with_limits(timeout, limit, 2)
-        .fetch_cover(raw)
-        .map_err(|code| match code.as_str() {
-            "source.permission"
-            | "source.limit"
-            | "source.stale"
-            | "source.expired"
-            | "source.cancelled"
-            | "source.rate_limited"
-            | "source.removed"
-            | "source.unsupported"
-            | "source.invalid_response"
-            | "source.authentication"
-            | "source.unavailable" => code,
-            _ => NETWORK.to_owned(),
-        })?;
+    // Load the source's saved cookies (e.g. Cloudflare clearance) and custom
+    // User-Agent so manhwa image CDNs with hotlink or CF protection load cleanly.
+    // CookieJar only attaches cookies matching the target domain per RFC 6265,
+    // and HttpBroker drops cookies on any cross-origin redirect.
+    let installer = SourceInstaller::new(dir);
+    let mut cookies = installer.load_cookies(&session.grant.source_id);
+    let ua_store = installer.load_user_agents();
+    let user_agent = ua_store
+        .sources
+        .get(&session.grant.source_id)
+        .or(ua_store.global.as_ref())
+        .cloned();
+    let mut policy = session.grant.policy.clone();
+    if !policy.approved_origins.contains(&destination) {
+        policy.cover_origins.push(destination);
+    }
+    let map_err = |code: String| match code.as_str() {
+        "source.permission"
+        | "source.limit"
+        | "source.stale"
+        | "source.expired"
+        | "source.cancelled"
+        | "source.rate_limited"
+        | "source.removed"
+        | "source.unsupported"
+        | "source.invalid_response"
+        | "source.authentication"
+        | "source.unavailable" => code,
+        _ => NETWORK.to_owned(),
+    };
+    let attempt = HttpBroker::new(&wire, &policy, &mut cookies)
+        .with_limits(timeout, limit, 5)
+        .with_cover_max_bytes(limit)
+        .with_user_agent(user_agent.as_deref())
+        .with_public_cover_redirects(!policy.allow_loopback)
+        .fetch_cover(&normalized)
+        .map_err(map_err);
+    let bytes = match attempt {
+        Err(ref code)
+            if code == "source.authentication" && !policy.approved_origins.is_empty() =>
+        {
+            // Some image CDNs reject a foreign Referer header with 401/403;
+            // retry once without Referer before surfacing an error.
+            let mut no_referer = policy.clone();
+            no_referer.approved_origins.clear();
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(LIMIT.into());
+            }
+            HttpBroker::new(&wire, &no_referer, &mut cookies)
+                .with_limits(remaining, limit, 5)
+                .with_cover_max_bytes(limit)
+                .with_user_agent(user_agent.as_deref())
+                .with_public_cover_redirects(!no_referer.allow_loopback)
+                .fetch_cover(&normalized)
+                .map_err(map_err)?
+        }
+        other => other?,
+    };
     if session.cancelled.load(Ordering::Acquire) || cancelled.load(Ordering::Acquire) {
         return Err(CANCELLED.into());
     }

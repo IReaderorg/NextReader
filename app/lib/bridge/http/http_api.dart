@@ -3409,6 +3409,14 @@ Future<WasmRepoIndex> wasmFetchRepositoryIndexForPreview({
   WasmRepoIndex.fromJson,
 );
 
+Future<WasmRepoIndex> wasmFetchRepositoryIndexCached({
+  required String dir,
+  required String url,
+}) async => _one(
+  await httpApiClient.call('wasm_fetch_repository_index_cached', {'url': url}),
+  WasmRepoIndex.fromJson,
+);
+
 Future<Uint8List?> wasmRepositoryIcon({
   required String dir,
   required String repositoryUrl,
@@ -4495,6 +4503,18 @@ Future<RepositoryReview> wasmRepositoryReview({
   return _one(value, RepositoryReview.fromJson);
 }
 
+Future<RepositoryReview> wasmRepositoryReviewCached({
+  required String dir,
+  required String url,
+  required bool consent,
+}) async {
+  final value = await httpApiClient.call('wasm_repository_review_cached', {
+    'url': url,
+    'consent': consent,
+  });
+  return _one(value, RepositoryReview.fromJson);
+}
+
 Future<WasmInstalledSource> wasmRepositoryInstallSet({
   required String dir,
   required String url,
@@ -5211,6 +5231,82 @@ Future<void> wasmSourceMergeCookies({
 /// challenge screens should use the same value so clearance cookies stay valid.
 Future<String> wasmSourceUserAgent() async =>
     await httpApiClient.call('wasm_source_user_agent') as String;
+
+Future<WasmUserAgentConfig> wasmSourceUserAgentConfig({
+  required String dir,
+  String? sourceId,
+}) async => WasmUserAgentConfig.fromJson(
+  await httpApiClient.call('wasm_source_user_agent_config', {
+    'sourceId': ?sourceId,
+  }) as Map<String, Object?>,
+);
+
+Future<WasmUserAgentConfig> wasmSourceSetUserAgent({
+  required String dir,
+  String? sourceId,
+  String? userAgent,
+}) async => WasmUserAgentConfig.fromJson(
+  await httpApiClient.call('wasm_source_set_user_agent', {
+    'sourceId': ?sourceId,
+    'userAgent': ?userAgent,
+  }) as Map<String, Object?>,
+);
+
+Future<WasmCachedBook?> wasmSourceCachedBook({
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+  required String bookUrl,
+}) async {
+  final raw = await httpApiClient.call('wasm_source_cached_book', {
+    'sourceId': sourceId,
+    'expectedSha256': expectedSha256,
+    'bookUrl': bookUrl,
+  });
+  return raw == null
+      ? null
+      : WasmCachedBook.fromJson(raw as Map<String, Object?>);
+}
+
+Future<void> wasmSourceStoreCachedBook({
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+  required WasmCachedBook book,
+}) async {
+  await httpApiClient.call('wasm_source_store_cached_book', {
+    'sourceId': sourceId,
+    'expectedSha256': expectedSha256,
+    'book': book.toJson(),
+  });
+}
+
+Future<void> wasmSourceInvalidateCachedBook({
+  required String dir,
+  required String sourceId,
+  required String bookUrl,
+}) async {
+  await httpApiClient.call('wasm_source_invalidate_cached_book', {
+    'sourceId': sourceId,
+    'bookUrl': bookUrl,
+  });
+}
+
+Future<WasmBookCacheStats> wasmSourceBookCacheStats({
+  required String dir,
+  required bool clear,
+}) async => WasmBookCacheStats.fromJson(
+  await httpApiClient.call('wasm_source_book_cache_stats', {'clear': clear})
+      as Map<String, Object?>,
+);
+
+Future<WasmCoverCacheStats> wasmSourceCoverCacheStats({
+  required String dir,
+  required bool clear,
+}) async => WasmCoverCacheStats.fromJson(
+  await httpApiClient.call('wasm_source_cover_cache_stats', {'clear': clear})
+      as Map<String, Object?>,
+);
 
 Future<String> wasmSourceBeginWebview({
   required String dir,

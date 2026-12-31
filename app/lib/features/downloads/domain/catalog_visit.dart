@@ -27,9 +27,30 @@ final class CatalogVisit {
     }
   }
 
+  Future<BookDetails?> loadPersistedDetails() async {
+    final Object store = _service.catalog;
+    if (store is! PersistentBookCache) return null;
+    final cached = await store.loadCachedBook(source, _book);
+    if (cached != null && cached.book.url == _book.url) {
+      _service._storeBookDetails(_entry, _book.url, cached);
+      return cached;
+    }
+    return null;
+  }
+
+  Future<void> persistDetails(BookDetails details) async {
+    final Object store = _service.catalog;
+    if (store is! PersistentBookCache) return;
+    await store.storeCachedBook(source, details);
+  }
+
   void invalidateCache() {
     _details = null;
     _service._invalidateBookDetails(_entry, _book.url);
+    final Object store = _service.catalog;
+    if (store is PersistentBookCache) {
+      store.invalidateCachedBook(source, _book.url);
+    }
   }
 
   Future<BookInfoResult> loadBookInfo({CatalogSelection? selection}) async {

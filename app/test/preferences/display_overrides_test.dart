@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/preferences/presentation/preference_pages.dart';
 import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/preview.dart';
 import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -45,8 +46,21 @@ void main() {
         disableHapticFeedback: false,
         disableLoadingAnimations: true,
       );
-      final s = await _open(tester, settings, showPerformancePreferences);
-      await tester.tap(find.text(s.optionsMaxPerformance));
+      final library = PreviewLibrary(empty: true);
+      final s = await _open(
+        tester,
+        settings,
+        (context, prefs) =>
+            showGeneralPreferences(context, prefs, library, () {}),
+      );
+      final maxPerf = find.text(s.optionsMaxPerformance);
+      await tester.scrollUntilVisible(
+        maxPerf,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(maxPerf);
       await tester.pumpAndSettle();
       expect(settings.effectiveThumbnailQuality, ThumbnailQuality.low);
       expect(settings.hapticsDisabled, isTrue);
@@ -56,7 +70,7 @@ void main() {
       expect(restored.maxPerformanceMode, isTrue);
       expect(restored.thumbnailQuality, ThumbnailQuality.ultra);
       expect(restored.disableHapticFeedback, isFalse);
-      await tester.tap(find.text(s.optionsMaxPerformance));
+      await tester.tap(maxPerf);
       await tester.pumpAndSettle();
       expect(settings.effectiveThumbnailQuality, ThumbnailQuality.ultra);
       expect(settings.hapticsDisabled, isFalse);

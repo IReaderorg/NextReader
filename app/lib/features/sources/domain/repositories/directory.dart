@@ -75,9 +75,15 @@ abstract interface class RepositoryStore {
 }
 
 final class RepositoryDirectory {
-  RepositoryDirectory(this._store, {required this.fetchIndex, this.onForget});
+  RepositoryDirectory(
+    this._store, {
+    required this.fetchIndex,
+    this.fetchCachedIndex,
+    this.onForget,
+  });
   final RepositoryStore _store;
   final Future<WasmRepoIndex> Function(Uri) fetchIndex;
+  final Future<WasmRepoIndex> Function(Uri)? fetchCachedIndex;
   final Future<void> Function(Uri)? onForget;
   static const maxPins = 64;
   List<RepositoryPin> _pins = const [];
@@ -175,12 +181,24 @@ final class RepositoryDirectory {
 
   bool active(RepositoryPin pin) => pin.enabled && _pins.contains(pin);
 
-  Future<RepositoryReport> refresh(RepositoryPin pin) async {
+  Future<RepositoryReport> refresh(RepositoryPin pin) =>
+      _fetch(pin, cached: false);
+
+  /// Loads from the local persistent disk cache when available (0 network
+  /// requests), falling back to a remote fetch only if uncached or expired.
+  Future<RepositoryReport> loadCached(RepositoryPin pin) =>
+      _fetch(pin, cached: true);
+
+  Future<RepositoryReport> _fetch(
+    RepositoryPin pin, {
+    required bool cached,
+  }) async {
     if (!active(pin) || _writing || !_pending.add(pin)) {
       throw const SourceFailure(SourceIssue.repoUnavailable);
     }
     try {
-      final index = await fetchIndex(pin.url);
+      final reader = cached ? (fetchCachedIndex ?? fetchIndex) : fetchIndex;
+      final index = await reader(pin.url);
       if (!active(pin)) {
         throw const SourceFailure(SourceIssue.repoChanged);
       }

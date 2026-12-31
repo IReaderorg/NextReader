@@ -4,6 +4,7 @@ import 'data/repositories/preferences.dart';
 import 'domain/repositories/directory.dart';
 import 'domain/repositories/releases.dart';
 import 'domain/source.dart' show SaveSelection;
+import 'domain/wasm_backend.dart' show CachedRepositoryReader;
 import 'presentation/add_source_page.dart';
 import 'presentation/repositories/repositories_page.dart';
 import 'source_services.dart';
@@ -12,6 +13,10 @@ const _preferences = RepositoryPreferences();
 final _directory = RepositoryDirectory(
   _preferences,
   fetchIndex: wasmBackend.fetchRepositoryIndex,
+  fetchCachedIndex: switch (wasmBackend) {
+    final CachedRepositoryReader reader => reader.fetchRepositoryIndexCached,
+    _ => null,
+  },
   onForget: (url) async {
     final Object backend = wasmBackend;
     if (backend is RepositoryPolicyStore) await backend.forgetRepository(url);

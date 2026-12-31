@@ -1,4 +1,4 @@
-part of 'platform_settings_page.dart';
+part of 'platform_controls.dart';
 
 typedef _ScheduleView = ({
   PlatformAutomationSettings choices,

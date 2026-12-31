@@ -2,7 +2,11 @@ use super::super::{ReadingGoals, ReadingStatistics};
 use super::*;
 
 fn summarize(stats: &ReadingStatistics) -> ReadingInsights {
-    super::summarize(stats, &ReadingMilestones::default())
+    super::summarize(
+        stats,
+        &ReadingMilestones::default(),
+        &CloudReadingTotals::default(),
+    )
 }
 
 #[test]
@@ -117,6 +121,7 @@ fn every_level_starts_at_its_threshold_and_the_last_stays_full() {
             quotes: 10,
             ..Default::default()
         },
+        &CloudReadingTotals::default(),
     );
     let maximum = i64::from(u32::MAX);
     assert_eq!(large.xp, maximum * 10 + (maximum / 60) * 2 + 950);
@@ -166,7 +171,12 @@ fn each_milestone_unlocks_exactly_at_its_threshold() {
                 }
                 BadgeUnit::Word => stats.words = amount,
             }
-            let actual = &super::summarize(&stats, &history).badges[index];
+            let actual = &super::summarize(
+                &stats,
+                &history,
+                &CloudReadingTotals::default(),
+            )
+            .badges[index];
             assert_eq!(
                 actual.unlocked,
                 amount >= badge.target * scale,

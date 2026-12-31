@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
     show kIsWeb, listEquals, visibleForTesting;
 
 import '../../../bridge/api_client.dart' as api;
+import '../../../bridge/app_update_cache.dart' show readAppUpdateCacheStats;
 import '../../../bridge/engine.dart';
 import '../../../bridge/saved_media.dart';
 import '../../../bridge/platform_paths.dart';
@@ -65,6 +66,11 @@ final class NativeWasmBackend
         SourceBookSiteAccess,
         SourcePageSiteAccess,
         SourcePreferenceStore,
+        SourceUserAgentControls,
+        SourceBookCacheControls,
+        SourceCoverCacheControls,
+        SourceUpdateCacheControls,
+        CachedRepositoryReader,
         SourceRollback,
         SourceRollbackSet,
         SourceDiagnosticsReader,
@@ -79,6 +85,7 @@ final class NativeWasmBackend
         CatalogFilterFields,
         ScopedCatalog,
         ProgressiveCatalog,
+        PersistentBookCache,
         QuietChapterCatalog,
         SourceArtwork {
   NativeWasmBackend({
@@ -101,14 +108,183 @@ final class NativeWasmBackend
   Future<void> _sessionWrites = Future<void>.value();
   @override
   int _accessGeneration = 0;
+  final _coverUrls = <(String, Uri), String>{};
+
+  void _rememberCover(Source source, Uri bookUrl, String rawCover) {
+    final image = Uri.tryParse(rawCover);
+    if (image == null) return;
+    final key = (source.id, bookUrl);
+    _coverUrls.remove(key);
+    if (_coverUrls.length >= 512) _coverUrls.remove(_coverUrls.keys.first);
+    _coverUrls[key] = rawCover;
+    onCover?.call(source, bookUrl, image);
+  }
 
   Future<String> get sourceDirectory => _dir();
 
   @override
   Future<String> hostUserAgent() async {
     try {
-      await ensureEngine();
-      return await api.wasmSourceUserAgent();
+      final config = await userAgentConfig();
+      return config.effectiveUserAgent;
+    } catch (error, stack) {
+      try {
+        await ensureEngine();
+        return await api.wasmSourceUserAgent();
+      } catch (_) {
+        _fail(SourceOperation.diagnostics, error, stack);
+      }
+    }
+  }
+
+  UserAgentConfig _mapUserAgentConfig(wire.WasmUserAgentConfig raw) => (
+    defaultUserAgent: raw.defaultUserAgent,
+    globalUserAgent: raw.globalUserAgent,
+    sourceUserAgent: raw.sourceUserAgent,
+    effectiveUserAgent: raw.effectiveUserAgent,
+  );
+
+  @override
+  Future<UserAgentConfig> userAgentConfig({String? sourceId}) async {
+    try {
+      final dir = await _dir();
+      final raw = await api.wasmSourceUserAgentConfig(
+        dir: dir,
+        sourceId: sourceId,
+      );
+      return _mapUserAgentConfig(raw);
+    } catch (error, stack) {
+      _fail(SourceOperation.diagnostics, error, stack);
+    }
+  }
+
+  @override
+  Future<UserAgentConfig> setUserAgent({
+    String? sourceId,
+    String? userAgent,
+  }) async {
+    try {
+      final dir = await _dir();
+      final raw = await api.wasmSourceSetUserAgent(
+        dir: dir,
+        sourceId: sourceId,
+        userAgent: userAgent,
+      );
+      return _mapUserAgentConfig(raw);
+    } catch (error, stack) {
+      _fail(SourceOperation.diagnostics, error, stack);
+    }
+  }
+
+  @override
+  Future<BookDetails?> loadCachedBook(Source source, RemoteBook book) async {
+    if (source.sha256.isEmpty) return null;
+    try {
+      final dir = await _dir();
+      final raw = await api.wasmSourceCachedBook(
+        dir: dir,
+        sourceId: source.id,
+        expectedSha256: source.sha256,
+        bookUrl: book.url.toString(),
+      );
+      if (raw == null) return null;
+      final resolvedUrl = sourceUrl(raw.bookUrl, base: source.base);
+      if (resolvedUrl != book.url) return null;
+      if (raw.coverUrl case final cover?) {
+        _rememberCover(source, resolvedUrl, cover);
+      }
+      final chapters = <RemoteChapter>[];
+      for (final item in raw.chapters) {
+        final url = Uri.tryParse(item.url);
+        if (url == null) continue;
+        chapters.add((title: item.title, url: url, uploadedAtMs: null));
+      }
+      return (
+        book: (
+          title: raw.title.isNotEmpty ? raw.title : book.title,
+          author: raw.author.isNotEmpty ? raw.author : book.author,
+          url: resolvedUrl,
+        ),
+        summary: raw.summary,
+        genres: raw.genres == null ? null : List<String>.unmodifiable(raw.genres!),
+        publicationStatus: raw.publicationStatus,
+        chapters: List<RemoteChapter>.unmodifiable(chapters),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> storeCachedBook(Source source, BookDetails details) async {
+    if (source.sha256.isEmpty) return;
+    try {
+      final dir = await _dir();
+      await api.wasmSourceStoreCachedBook(
+        dir: dir,
+        sourceId: source.id,
+        expectedSha256: source.sha256,
+        book: wire.WasmCachedBook(
+          bookUrl: details.book.url.toString(),
+          title: details.book.title,
+          author: details.book.author,
+          summary: details.summary,
+          coverUrl: _coverUrls[(source.id, details.book.url)],
+          genres: details.genres,
+          publicationStatus: details.publicationStatus,
+          chapters: [
+            for (final c in details.chapters)
+              wire.WasmCachedChapter(url: c.url.toString(), title: c.title),
+          ],
+        ),
+      );
+    } catch (_) {
+      // Cache persistence is strictly best-effort.
+    }
+  }
+
+  @override
+  Future<void> invalidateCachedBook(Source source, Uri bookUrl) async {
+    try {
+      final dir = await _dir();
+      await api.wasmSourceInvalidateCachedBook(
+        dir: dir,
+        sourceId: source.id,
+        bookUrl: bookUrl.toString(),
+      );
+    } catch (_) {
+      // Cache invalidation is strictly best-effort.
+    }
+  }
+
+  @override
+  Future<BookCacheStats> bookCacheStats({bool clear = false}) async {
+    try {
+      final dir = await _dir();
+      final raw = await api.wasmSourceBookCacheStats(dir: dir, clear: clear);
+      if (clear) _coverUrls.clear();
+      return (bookCount: raw.bookCount, totalBytes: raw.totalBytes);
+    } catch (error, stack) {
+      _fail(SourceOperation.diagnostics, error, stack);
+    }
+  }
+
+  @override
+  Future<CoverCacheStats> coverCacheStats({bool clear = false}) async {
+    try {
+      final dir = await _dir();
+      final raw = await api.wasmSourceCoverCacheStats(dir: dir, clear: clear);
+      return (fileCount: raw.fileCount, totalBytes: raw.totalBytes);
+    } catch (error, stack) {
+      _fail(SourceOperation.diagnostics, error, stack);
+    }
+  }
+
+  @override
+  Future<UpdateCacheStats> updateCacheStats({bool clear = false}) async {
+    try {
+      final raw = await readAppUpdateCacheStats(clear: clear);
+      return (fileCount: raw.fileCount, totalBytes: raw.totalBytes);
     } catch (error, stack) {
       _fail(SourceOperation.diagnostics, error, stack);
     }
@@ -643,17 +819,29 @@ final class NativeWasmBackend
               ? await _beginVerification(sourceId, request, interrupted: true)
               : (request, await prepare(sourceId, request.url)));
       if (stale()) return false;
+      String? effectiveUa;
+      if (!prompt.sessionOnly && !prompt.renderedRead) {
+        try {
+          effectiveUa = (await userAgentConfig(sourceId: sourceId))
+              .effectiveUserAgent;
+        } catch (_) {
+          effectiveUa = null;
+        }
+      }
+      final effectivePrompt = effectiveUa == null
+          ? prompt
+          : prompt.withUserAgent(effectiveUa);
       final bridge = challengeBridge;
       final solution = bridge is ScopedWebViewChallengeBridge
           ? await bridge.solveWhileCurrent(
-              prompt,
+              effectivePrompt,
               changes: changes ?? const Stream<void>.empty(),
               current: () => !stale(),
               whilePresented: whilePresented == null
                   ? null
                   : () => epoch == _accessGeneration && whilePresented(),
             )
-          : await bridge.solveChallenge(prompt);
+          : await bridge.solveChallenge(effectivePrompt);
       // A replacement search or installation can make this handoff obsolete
       // while the native verification screen is open.
       if (stale()) return false;
@@ -987,7 +1175,17 @@ final class NativeWasmBackend
   }
 
   @override
-  Future<WasmRepoIndex> fetchRepositoryIndex(Uri url) async {
+  Future<WasmRepoIndex> fetchRepositoryIndex(Uri url) =>
+      _fetchRepositoryIndex(url, cached: false);
+
+  @override
+  Future<WasmRepoIndex> fetchRepositoryIndexCached(Uri url) =>
+      _fetchRepositoryIndex(url, cached: true);
+
+  Future<WasmRepoIndex> _fetchRepositoryIndex(
+    Uri url, {
+    required bool cached,
+  }) async {
     try {
       final session = _accessGeneration;
       final dir = await _dir();
@@ -996,11 +1194,17 @@ final class NativeWasmBackend
       }
       if (!url.hasQuery) {
         try {
-          final review = await api.wasmRepositoryReview(
-            dir: dir,
-            url: url.toString(),
-            consent: true,
-          );
+          final review = cached
+              ? await api.wasmRepositoryReviewCached(
+                  dir: dir,
+                  url: url.toString(),
+                  consent: true,
+                )
+              : await api.wasmRepositoryReview(
+                  dir: dir,
+                  url: url.toString(),
+                  consent: true,
+                );
           return _reviewedIndex(url, review);
         } catch (error) {
           // Only the engine can classify a canonical URL as legacy.
@@ -1010,10 +1214,15 @@ final class NativeWasmBackend
       if (session != _accessGeneration) {
         throw const SourceFailure(SourceIssue.locked);
       }
-      final idx = await api.wasmFetchRepositoryIndexForPreview(
-        dir: dir,
-        url: url.toString(),
-      );
+      final idx = cached
+          ? await api.wasmFetchRepositoryIndexCached(
+              dir: dir,
+              url: url.toString(),
+            )
+          : await api.wasmFetchRepositoryIndexForPreview(
+              dir: dir,
+              url: url.toString(),
+            );
       return WasmRepoIndex(
         repoVersion: idx.repoVersion,
         name: idx.name,
@@ -1203,8 +1412,7 @@ final class NativeWasmBackend
   }) {
     final bookUri = Uri.tryParse(key) ?? source.base.resolve(key);
     if (coverUrl != null) {
-      final cover = Uri.tryParse(coverUrl);
-      if (cover != null) onCover?.call(source, bookUri, cover);
+      _rememberCover(source, bookUri, coverUrl);
     }
     return (title: title, author: author ?? '', url: bookUri);
   }
@@ -2522,8 +2730,7 @@ final class NativeWasmBackend
         throw const SourceFailure(SourceIssue.cancelled);
       }
       if (info.coverUrl case final cover?) {
-        final image = Uri.tryParse(cover);
-        if (image != null) onCover?.call(source, book.url, image);
+        _rememberCover(source, book.url, cover);
       }
       return (
         details: (
@@ -2608,8 +2815,7 @@ final class NativeWasmBackend
       }
       final info = result.info;
       if (info.coverUrl case final cover?) {
-        final image = Uri.tryParse(cover);
-        if (image != null) onCover?.call(source, book.url, image);
+        _rememberCover(source, book.url, cover);
       }
       return (
         book: (

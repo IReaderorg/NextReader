@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math' show Random;
 
@@ -5,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../../bridge/api_client_io.dart' as api;
+import '../../../bridge/app_update_cache.dart' show pruneAppUpdateCache;
 import '../../../bridge/engine.dart' show ensureEngine, useTestStores;
 import '../../../bridge/picked_file.dart' show pickBackupDirectory;
 import '../../../platform/display.dart';
@@ -35,6 +37,24 @@ final class PlatformAppInstaller implements AppInstaller {
     } catch (_, stack) {
       Error.throwWithStackTrace(ReleaseIssue.version, stack);
     }
+  }
+
+  @override
+  Future<bool> canInstallPackages() async {
+    if (useTestStores || !Platform.isAndroid) return true;
+    try {
+      final allowed = await DeviceDisplay.channel.invokeMethod<bool>(
+        'canInstallAppUpdate',
+      );
+      return allowed ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  @override
+  Future<void> pruneStalePackages(String installed) async {
+    await pruneAppUpdateCache(installed);
   }
 
   @override
@@ -90,6 +110,8 @@ final class _NativeTransfer implements UpdateTransfer {
   final String _installed;
   final String _version;
   final String _id = _newOperation();
+  final _progress = StreamController<UpdateProgress>.broadcast();
+  UpdateProgress? _latest;
   bool _discarded = false;
   bool _requested = false;
   bool _installing = false;
@@ -97,13 +119,48 @@ final class _NativeTransfer implements UpdateTransfer {
   @override
   late final Future<void> verified = _download();
 
+  @override
+  Stream<UpdateProgress> get progress => _progress.stream;
+
+  @override
+  UpdateProgress? get latestProgress => _latest;
+
+  void _emitProgress(UpdateProgress next) {
+    if (_progress.isClosed) return;
+    if (_latest == next) return;
+    _latest = next;
+    _progress.add(next);
+  }
+
+  Future<void> _pollProgress() async {
+    if (_discarded || _progress.isClosed) return;
+    try {
+      final snap = await api.appUpdateProgress(operationId: _id);
+      if (snap == null || _discarded || _progress.isClosed) return;
+      _emitProgress((
+        receivedBytes: snap.receivedBytes,
+        totalBytes: snap.totalBytes > 0 ? snap.totalBytes : null,
+        cached: snap.cached,
+      ));
+    } catch (_) {
+      // Progress polling is best-effort while the transfer runs.
+    }
+  }
+
   Future<void> _download() async {
+    Timer? poller;
     try {
       await ensureEngine();
       if (_discarded) throw PackageIssue.cancelled;
       final cache = await getTemporaryDirectory();
       if (_discarded) throw PackageIssue.cancelled;
       _requested = true;
+      var polling = false;
+      poller = Timer.periodic(const Duration(milliseconds: 150), (_) {
+        if (polling) return;
+        polling = true;
+        unawaited(_pollProgress().whenComplete(() => polling = false));
+      });
       await api.appUpdateDownload(
         operationId: _id,
         cacheDir: cache.path,
@@ -111,6 +168,9 @@ final class _NativeTransfer implements UpdateTransfer {
         version: _version,
         approved: true,
       );
+      poller.cancel();
+      poller = null;
+      await _pollProgress();
       if (_discarded) {
         // The engine may have started after an earlier discard request.
         await _release();
@@ -118,6 +178,8 @@ final class _NativeTransfer implements UpdateTransfer {
       }
     } catch (error, stack) {
       _failure(error, stack);
+    } finally {
+      poller?.cancel();
     }
   }
 
@@ -176,6 +238,7 @@ final class _NativeTransfer implements UpdateTransfer {
   Future<void> discard() async {
     if (_discarded) return;
     _discarded = true;
+    if (!_progress.isClosed) unawaited(_progress.close());
     if (Platform.isAndroid && _installing) {
       try {
         await DeviceDisplay.channel.invokeMethod<void>('cancelAppUpdate', _id);

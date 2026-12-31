@@ -170,7 +170,7 @@ void main() {
     );
     await tester.enterText(find.byType(TextField), 'notificaciones');
     await tester.pumpAndSettle();
-    expect(find.text('Notificaciones y plataforma'), findsOneWidget);
+    expect(find.text('Biblioteca'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'limpieza');
     await tester.pumpAndSettle();
     await _press(tester, find.text('Almacenamiento y limpieza'));

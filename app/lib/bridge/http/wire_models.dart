@@ -8138,6 +8138,52 @@ class UserBadgeItem {
   };
 }
 
+class AppUpdateCacheStats {
+  final int fileCount;
+  final int totalBytes;
+
+  const AppUpdateCacheStats({
+    required this.fileCount,
+    required this.totalBytes,
+  });
+
+  factory AppUpdateCacheStats.fromJson(Map<String, dynamic> json) =>
+      AppUpdateCacheStats(
+        fileCount: (json['fileCount'] as num).toInt(),
+        totalBytes: (json['totalBytes'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'fileCount': fileCount,
+    'totalBytes': totalBytes,
+  };
+}
+
+class AppUpdateProgress {
+  final int receivedBytes;
+  final int totalBytes;
+  final bool cached;
+
+  const AppUpdateProgress({
+    required this.receivedBytes,
+    required this.totalBytes,
+    required this.cached,
+  });
+
+  factory AppUpdateProgress.fromJson(Map<String, dynamic> json) =>
+      AppUpdateProgress(
+        receivedBytes: (json['receivedBytes'] as num).toInt(),
+        totalBytes: (json['totalBytes'] as num).toInt(),
+        cached: json['cached'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'receivedBytes': receivedBytes,
+    'totalBytes': totalBytes,
+    'cached': cached,
+  };
+}
+
 class ReleaseCheck {
   final String version;
   final String notes;
@@ -9364,6 +9410,7 @@ class RepositoryRelease {
   final String name;
   final String lang;
   final List<String>? supportedTypes;
+  final bool? extractorOnly;
   final int version;
   final int abi;
   final bool nsfw;
@@ -9392,6 +9439,7 @@ class RepositoryRelease {
     required this.name,
     required this.lang,
     this.supportedTypes,
+    this.extractorOnly,
     required this.version,
     required this.abi,
     required this.nsfw,
@@ -9426,6 +9474,7 @@ class RepositoryRelease {
         supportedTypes: json['supportedTypes'] == null
             ? null
             : List<String>.from(json['supportedTypes'] as List),
+        extractorOnly: json['extractorOnly'] as bool?,
         version: (json['version'] as num).toInt(),
         abi: (json['abi'] as num).toInt(),
         nsfw: json['nsfw'] as bool,
@@ -9458,6 +9507,7 @@ class RepositoryRelease {
     'name': name,
     'lang': lang,
     'supportedTypes': supportedTypes?.toList(),
+    'extractorOnly': extractorOnly,
     'version': version,
     'abi': abi,
     'nsfw': nsfw,
@@ -11386,6 +11436,24 @@ class RestoreReport {
   };
 }
 
+class WasmBookCacheStats {
+  final int bookCount;
+  final int totalBytes;
+
+  const WasmBookCacheStats({required this.bookCount, required this.totalBytes});
+
+  factory WasmBookCacheStats.fromJson(Map<String, dynamic> json) =>
+      WasmBookCacheStats(
+        bookCount: (json['bookCount'] as num).toInt(),
+        totalBytes: (json['totalBytes'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookCount': bookCount,
+    'totalBytes': totalBytes,
+  };
+}
+
 class WasmBookDetails {
   final String key;
   final String title;
@@ -11547,6 +11615,70 @@ class WasmBookPageSnapshot {
   };
 }
 
+class WasmCachedBook {
+  final String bookUrl;
+  final String title;
+  final String author;
+  final String summary;
+  final String? coverUrl;
+  final List<String>? genres;
+  final int? publicationStatus;
+  final List<WasmCachedChapter> chapters;
+
+  const WasmCachedBook({
+    required this.bookUrl,
+    required this.title,
+    required this.author,
+    required this.summary,
+    this.coverUrl,
+    this.genres,
+    this.publicationStatus,
+    required this.chapters,
+  });
+
+  factory WasmCachedBook.fromJson(Map<String, dynamic> json) => WasmCachedBook(
+    bookUrl: json['bookUrl'] as String,
+    title: json['title'] as String,
+    author: json['author'] as String,
+    summary: json['summary'] as String,
+    coverUrl: json['coverUrl'] as String?,
+    genres: json['genres'] == null
+        ? null
+        : List<String>.from(json['genres'] as List),
+    publicationStatus: (json['publicationStatus'] as num?)?.toInt(),
+    chapters: [
+      for (final e in json['chapters'] as List)
+        WasmCachedChapter.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookUrl': bookUrl,
+    'title': title,
+    'author': author,
+    'summary': summary,
+    'coverUrl': coverUrl,
+    'genres': genres?.toList(),
+    'publicationStatus': publicationStatus,
+    'chapters': [for (final e in chapters) e.toJson()],
+  };
+}
+
+class WasmCachedChapter {
+  final String url;
+  final String title;
+
+  const WasmCachedChapter({required this.url, required this.title});
+
+  factory WasmCachedChapter.fromJson(Map<String, dynamic> json) =>
+      WasmCachedChapter(
+        url: json['url'] as String,
+        title: json['title'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {'url': url, 'title': title};
+}
+
 class WasmChapterItem {
   final String key;
   final String title;
@@ -11663,6 +11795,27 @@ class WasmCookie {
     'domain': domain,
     'path': path,
     'secure': secure,
+  };
+}
+
+class WasmCoverCacheStats {
+  final int fileCount;
+  final int totalBytes;
+
+  const WasmCoverCacheStats({
+    required this.fileCount,
+    required this.totalBytes,
+  });
+
+  factory WasmCoverCacheStats.fromJson(Map<String, dynamic> json) =>
+      WasmCoverCacheStats(
+        fileCount: (json['fileCount'] as num).toInt(),
+        totalBytes: (json['totalBytes'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'fileCount': fileCount,
+    'totalBytes': totalBytes,
   };
 }
 
@@ -12536,5 +12689,34 @@ class WasmSourceSelection {
     'expectedSha256': expectedSha256,
     'expectedOrigins': List<String>.from(expectedOrigins),
     'expectedCoverOrigins': List<String>.from(expectedCoverOrigins),
+  };
+}
+
+class WasmUserAgentConfig {
+  final String defaultUserAgent;
+  final String? globalUserAgent;
+  final String? sourceUserAgent;
+  final String effectiveUserAgent;
+
+  const WasmUserAgentConfig({
+    required this.defaultUserAgent,
+    this.globalUserAgent,
+    this.sourceUserAgent,
+    required this.effectiveUserAgent,
+  });
+
+  factory WasmUserAgentConfig.fromJson(Map<String, dynamic> json) =>
+      WasmUserAgentConfig(
+        defaultUserAgent: json['defaultUserAgent'] as String,
+        globalUserAgent: json['globalUserAgent'] as String?,
+        sourceUserAgent: json['sourceUserAgent'] as String?,
+        effectiveUserAgent: json['effectiveUserAgent'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'defaultUserAgent': defaultUserAgent,
+    'globalUserAgent': globalUserAgent,
+    'sourceUserAgent': sourceUserAgent,
+    'effectiveUserAgent': effectiveUserAgent,
   };
 }

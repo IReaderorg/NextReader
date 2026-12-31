@@ -9,7 +9,7 @@ import 'package:omnira/app_services.dart';
 import 'package:omnira/features/library/domain/library.dart';
 import 'package:omnira/features/library/presentation/book_page.dart';
 import 'package:omnira/features/platform/platform_services.dart';
-import 'package:omnira/features/platform/presentation/platform_settings_page.dart';
+import 'package:omnira/features/platform/presentation/platform_controls.dart';
 import 'package:omnira/features/reader/presentation/reader_page.dart';
 import 'package:omnira/features/security/domain/app_lock.dart';
 import 'package:omnira/features/security/security_controller.dart';
@@ -174,7 +174,14 @@ void main() {
             locale: const Locale('es'),
             supportedLocales: AppStrings.supportedLocales,
             localizationsDelegates: AppStrings.delegates,
-            home: PlatformSettingsPage(key: ValueKey(windows.supported)),
+            home: Scaffold(
+              key: ValueKey(windows.supported),
+              body: Builder(
+                builder: (context) =>
+                    BookWindowPreference.maybeBuild(context) ??
+                    const SizedBox.shrink(),
+              ),
+            ),
           ),
         ),
       );
@@ -182,7 +189,7 @@ void main() {
     }
 
     await mount();
-    final s = tester.element(find.byType(PlatformSettingsPage)).l10n;
+    final s = tester.element(find.byType(Scaffold)).l10n;
     expect(find.text(s.readerWindowHint), findsNothing);
     windows.supported = true;
     await mount();

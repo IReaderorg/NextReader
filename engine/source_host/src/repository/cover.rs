@@ -184,7 +184,22 @@ impl SourceInstaller {
             .with_cover_origins(source.cover_origins.clone());
         // Only parse the URL here. HttpBroker enforces approved origins and
         // resolves DNS after the caller has released its installation guard.
-        let approved = crate::policy::validate_public_https_url(url).map_err(|_| UNAVAILABLE)?;
+        #[cfg(not(test))]
+        let upgraded;
+        #[cfg(not(test))]
+        let normalized_url = if url
+            .get(..7)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
+        {
+            upgraded = format!("https://{}", &url[7..]);
+            upgraded.as_str()
+        } else {
+            url
+        };
+        #[cfg(test)]
+        let normalized_url = url;
+        let approved =
+            crate::policy::validate_public_https_url(normalized_url).map_err(|_| UNAVAILABLE)?;
         let module = revision(&path, WASM_LIMIT)?;
         if verify_binary && sha256_hex(&read_module(&path)?) != source.sha256 {
             return Err(UNAVAILABLE.into());
@@ -212,6 +227,7 @@ impl SourceInstaller {
         .map_err(|_| UNAVAILABLE)?;
         let mut context = SourceContext::new(policy);
         context.cookies = cookies;
+        context.user_agent = self.custom_user_agent(Some(source_id));
         let selection = sha256_hex(&identity);
         let guarded = serde_json::to_vec(&(registry, &selection)).map_err(|_| UNAVAILABLE)?;
         Ok(RequestSession {

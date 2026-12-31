@@ -16,10 +16,7 @@ import '../community/presentation/feature_store_page.dart';
 import '../downloads/download_services.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/domain/linked_library.dart' show RefreshDownloads;
-import '../downloads/presentation/download_delay.dart';
 import '../library/domain/library.dart';
-import '../library/presentation/backup_page.dart';
-import '../platform/presentation/platform_settings_page.dart';
 import '../sources/presentation/sources_page.dart';
 import '../sources/repositories.dart';
 import '../speech/presentation/audio_studio_page.dart';
@@ -317,7 +314,10 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: Icons.tune_rounded,
             title: strings.general,
             subtitle: strings.generalSummary,
-            keywords: 'language translation updater history confirm exit back',
+            keywords:
+                'language translation updater history confirm exit back '
+                'performance animations older devices thumbnail quality memory '
+                'haptics loading leaderboard delay window desktop',
             options: [
               strings.appLanguage,
               strings.generalLanguages,
@@ -325,12 +325,25 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.generalUpdates,
               strings.checkForUpdates,
               strings.optionsConfirmExit,
+              strings.optionsNewWindow,
+              strings.optionsPerformance,
+              strings.optionsMaxPerformance,
+              strings.optionsThumbnailQuality,
+              strings.optionsDisableHaptics,
+              strings.optionsDisableLoadingAnimations,
+              strings.optionsShowMira,
+              strings.optionsShowMiraHint,
+              strings.leaderboard,
+              strings.leaderboardRefreshReading,
+              strings.leaderboardRefreshDonations,
+              if (downloads?.queue.pacing != null) strings.tuningDownloadDelay,
             ],
             onTap: () => showGeneralPreferences(
               context,
               widget.settings,
               widget.library,
               widget.onChanged,
+              onDownloads: downloads == null ? null : openDownloads,
             ),
           ),
           _SettingEntry(
@@ -369,21 +382,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 paletteLabel(context, palette),
             ],
             onTap: () => showAppearancePreferences(context, widget.settings),
-          ),
-          _SettingEntry(
-            icon: Icons.speed_rounded,
-            title: strings.optionsPerformance,
-            subtitle: strings.optionsPerformanceHint,
-            keywords: 'performance animations older devices thumbnail quality memory haptics loading',
-            options: [
-              strings.optionsMaxPerformance,
-              strings.optionsThumbnailQuality,
-              strings.optionsDisableHaptics,
-              strings.optionsDisableLoadingAnimations,
-              strings.optionsShowMira,
-              strings.optionsShowMiraHint,
-            ],
-            onTap: () => showPerformancePreferences(context, widget.settings),
           ),
         ],
       ),
@@ -509,7 +507,9 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: Icons.library_books_outlined,
             title: strings.library,
             subtitle: strings.communityPair(strings.layout, strings.categories),
-            keywords: 'grid columns list collections smart rules tabs badges',
+            keywords:
+                'grid columns list collections smart rules tabs badges '
+                'notifications background schedule wifi battery quiet hours',
             options: [
               strings.sortBy,
               ...libraryOrders(strings).values,
@@ -542,6 +542,11 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.goToLastChapter,
               strings.bookLocal,
               strings.language,
+              strings.optionsBackground,
+              strings.optionsSchedule,
+              strings.optionsWifi,
+              strings.optionsNotificationSettings,
+              strings.optionsAndroid,
               if (LibraryScheduleControls.supported) ...[
                 strings.scheduleLibrary,
                 strings.scheduleInterval,
@@ -555,6 +560,7 @@ class _SettingsPageState extends State<SettingsPage> {
               widget.settings,
               widget.library,
               widget.onChanged,
+              onDownloads: downloads == null ? null : openDownloads,
             ),
           ),
           if (downloads != null) ...[
@@ -565,25 +571,21 @@ class _SettingsPageState extends State<SettingsPage> {
               keywords: 'offline chapters queue pause retry',
               onTap: openDownloads,
             ),
-            if (downloads.queue.pacing case final pacing?)
-              _SettingEntry(
-                icon: Icons.timer_outlined,
-                title: strings.tuningDownloadDelay,
-                subtitle: strings.tuningDownloadHint,
-                keywords:
-                    'delay downloads interval network throttle rate limit',
-                onTap: () => showDownloadDelay(context, pacing),
-              ),
             _SettingEntry(
               icon: Icons.cleaning_services_outlined,
               title: strings.appHomeStorage,
               subtitle: strings.appHomeStorageHint,
-              keywords: 'cache disk space evict clear storage',
+              keywords:
+                  'cache disk space evict clear storage delay network '
+                  'throttle rate limit user agent cookies',
               options: [
                 strings.maintenanceCaches,
                 strings.storageHubClearImageCache,
                 strings.maintenanceNetwork,
                 strings.networkAdvanced,
+                strings.networkAgent,
+                strings.networkClear,
+                if (downloads.queue.pacing != null) strings.tuningDownloadDelay,
                 strings.maintenanceClearDownloads,
                 strings.maintenanceCovers,
                 strings.filingReset,
@@ -615,30 +617,28 @@ class _SettingsPageState extends State<SettingsPage> {
         icon: Icons.cloud_sync_rounded,
         entries: [
           _SettingEntry(
-            icon: Icons.cloud_sync_outlined,
-            title: strings.cloudTitle,
+            icon: Icons.settings_backup_restore_rounded,
+            title: strings.backupAndRestore,
             subtitle: strings.cloudSettingsHint,
-            keywords: 'supabase cloud schedule automatic backup sync',
+            keywords:
+                'export import restore snapshot archive supabase cloud '
+                'webdav drive schedule automatic backup sync lan local '
+                'network wifi server port phone browser',
             options: [
+              strings.createBackup,
+              strings.restoreBackup,
+              strings.backupFolder,
+              strings.backupCustomize,
+              strings.backupSelect,
+              strings.backupRecoverText,
+              strings.cloudTitle,
               strings.supabaseConfiguration,
               strings.readingProgressSyncAcrossDevices,
               strings.cloudSyncLibrary,
               strings.cloudImportConfig,
               strings.cloudExportConfig,
               strings.cloudBackupLocation,
-            ],
-            onTap: () => showSyncAndBackupConfig(
-              context,
-              library: widget.library,
-              onChanged: widget.onChanged,
-            ),
-          ),
-          _SettingEntry(
-            icon: Icons.wifi_rounded,
-            title: strings.cloudWifi,
-            subtitle: strings.cloudWifiHint,
-            keywords: 'lan local network server port phone browser',
-            options: [
+              strings.cloudWifi,
               strings.cloudEnableLan,
               strings.cloudPort,
               strings.peerTitle,
@@ -647,30 +647,7 @@ class _SettingsPageState extends State<SettingsPage> {
               context,
               library: widget.library,
               onChanged: widget.onChanged,
-              focusWifi: true,
-            ),
-          ),
-          _SettingEntry(
-            icon: Icons.settings_backup_restore_rounded,
-            title: strings.backupAndRestore,
-            subtitle: strings.saveLibrary,
-            keywords: 'export import restore snapshot archive',
-            options: [
-              strings.createBackup,
-              strings.restoreBackup,
-              strings.backupFolder,
-              strings.backupCustomize,
-              strings.backupSelect,
-              strings.backupRecoverText,
-            ],
-            onTap: () => Navigator.push<void>(
-              context,
-              MaterialPageRoute(
-                builder: (_) => BackupPage(
-                  library: widget.library,
-                  onChanged: widget.onChanged,
-                ),
-              ),
+              initialTab: SyncBackupTab.backup,
             ),
           ),
         ],
@@ -728,17 +705,6 @@ class _SettingsPageState extends State<SettingsPage> {
               onTap: () =>
                   showCommunityHubPage(context, library: widget.library),
             ),
-            _SettingEntry(
-              icon: Icons.leaderboard_outlined,
-              title: strings.leaderboard,
-              subtitle: strings.leaderboardRefreshHint,
-              keywords: strings.communityHubKeywords,
-              options: [
-                strings.leaderboardRefreshReading,
-                strings.leaderboardRefreshDonations,
-              ],
-              onTap: () => showLeaderboardPreferences(context, widget.settings),
-            ),
           ],
         ),
       _SettingSection(
@@ -773,17 +739,6 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
             onTap: () => showPrivacyPreferences(context, widget.settings),
           ),
-          _SettingEntry(
-            icon: Icons.notifications_active_outlined,
-            title: strings.storageHubPlatform,
-            subtitle: strings.storageHubPlatformHint,
-            keywords: 'notifications background schedule deep links multi window biometric wifi battery',
-            options: [strings.cloudLinkTitle, strings.optionsUnlock],
-            onTap: () => showPlatformSettingsPage(
-              context,
-              onDownloads: downloads == null ? null : openDownloads,
-            ),
-          ),
           if (activity != null)
             _SettingEntry(
               icon: Icons.insights_outlined,
@@ -802,7 +757,8 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: Icons.monitor_heart_outlined,
               title: strings.diagnosticsTitle,
               subtitle: strings.storageHubDiagnosticsHint,
-              keywords: 'diagnostics report runtime health errors',
+              keywords: 'diagnostics report runtime health errors deep links',
+              options: [strings.cloudLinkTitle],
               onTap: () => widget.onDiagnostics?.call(),
             ),
         ],

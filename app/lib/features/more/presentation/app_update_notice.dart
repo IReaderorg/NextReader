@@ -6,6 +6,55 @@ bool _automaticChecksAllowed(ReadingPreferences? prefs) =>
     prefs.appUpdateNotices &&
     !prefs.incognito;
 
+typedef PendingAppUpdate = ({
+  StableRelease release,
+  String installed,
+  AppInstaller installer,
+});
+
+final _detectedUpdates = Expando<ValueNotifier<PendingAppUpdate?>>();
+
+ValueNotifier<PendingAppUpdate?> _badgeNotifier(ReadingPreferences prefs) =>
+    _detectedUpdates[prefs] ??= ValueNotifier<PendingAppUpdate?>(null);
+
+/// Reactive badge state for an already-detected, non-skipped, non-snoozed
+/// update tied to this [ReadingPreferences] owner.
+ValueListenable<PendingAppUpdate?> appUpdateBadgeFor(
+  ReadingPreferences prefs,
+) => _badgeNotifier(prefs);
+
+void recordDetectedAppUpdate(
+  ReadingPreferences prefs,
+  PendingAppUpdate? pending,
+) {
+  final notifier = _badgeNotifier(prefs);
+  if (notifier.value != pending) notifier.value = pending;
+}
+
+void clearDetectedAppUpdate(ReadingPreferences prefs) {
+  recordDetectedAppUpdate(prefs, null);
+}
+
+Future<void> openDetectedAppUpdate(
+  BuildContext context,
+  ReadingPreferences prefs,
+) async {
+  final pending = _badgeNotifier(prefs).value;
+  if (pending == null ||
+      !_automaticChecksAllowed(prefs) ||
+      !prefs.acceptsRelease(pending.release.version)) {
+    return;
+  }
+  await _releaseDialog(
+    context,
+    pending.release,
+    null,
+    installed: pending.installed,
+    installer: pending.installer,
+    preferences: prefs,
+  );
+}
+
 // About is a separate route. Join only an in-flight request for the same
 // settings owner, service and build. A later explicit retry must be fresh.
 final _releaseChecks =
@@ -171,18 +220,23 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice>
     try {
       if (!await prefs.reserveReleaseCheck() || !_allowed(revision)) return;
       installed = await widget.installer.installedVersion(AboutPage.appVersion);
+      unawaited(widget.installer.pruneStalePackages(installed));
       if (!_allowed(revision)) return;
       release = await _approvedCheck(prefs, widget.updates, installed);
     } catch (_) {
       // Automatic checks stay quiet offline. About offers a manual retry.
       return;
     }
-    if (!mounted ||
-        !_allowed(revision) ||
-        !release.updateAvailable ||
-        !prefs.acceptsRelease(release.version)) {
+    if (!mounted || !_allowed(revision)) return;
+    if (!release.updateAvailable || !prefs.acceptsRelease(release.version)) {
+      clearDetectedAppUpdate(prefs);
       return;
     }
+    recordDetectedAppUpdate(prefs, (
+      release: release,
+      installed: installed,
+      installer: widget.installer,
+    ));
     setState(() {
       _installed = installed;
       _notice = release;

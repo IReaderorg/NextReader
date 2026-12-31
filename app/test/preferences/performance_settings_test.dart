@@ -267,23 +267,40 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'thumbnail');
       await tester.pumpAndSettle();
-      expect(find.text('Performance'), findsOneWidget);
+      expect(find.text('General'), findsOneWidget);
 
-      await tester.tap(find.text('Performance'));
+      await tester.tap(find.text('General'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Max performance mode'));
+      final maxPerf = find.text('Max performance mode');
+      await tester.scrollUntilVisible(
+        maxPerf,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(maxPerf);
       await tester.pumpAndSettle();
       expect(prefs.maxPerformanceMode, isTrue);
       expect(prefs.effectiveThumbnailQuality, ThumbnailQuality.low);
       expect(prefs.thumbnailQuality, ThumbnailQuality.high);
       final quality = find.byType(PopupMenuButton<ThumbnailQuality>);
+      await tester.scrollUntilVisible(
+        quality,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(
         tester.widget<PopupMenuButton<ThumbnailQuality>>(quality).enabled,
         isFalse,
       );
-      await tester.tap(find.text('Max performance mode'));
+      await tester.ensureVisible(maxPerf);
+      await tester.pumpAndSettle();
+      await tester.tap(maxPerf);
       await tester.pumpAndSettle();
       expect(prefs.effectiveThumbnailQuality, ThumbnailQuality.high);
+      await tester.ensureVisible(quality);
+      await tester.pumpAndSettle();
       await tester.tap(quality);
       await tester.pumpAndSettle();
       await tester.tap(
@@ -307,7 +324,12 @@ void main() {
             child: Builder(
               builder: (context) => Scaffold(
                 body: TextButton(
-                  onPressed: () => showPerformancePreferences(context, prefs),
+                  onPressed: () => showGeneralPreferences(
+                    context,
+                    prefs,
+                    PreviewLibrary(empty: true),
+                    () {},
+                  ),
                   child: const Text('Open'),
                 ),
               ),
@@ -320,6 +342,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('الأداء'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('الأداء'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

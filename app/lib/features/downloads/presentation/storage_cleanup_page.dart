@@ -7,6 +7,7 @@ import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../design/navigation.dart';
+import '../../../design/reader_tabs.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
@@ -63,6 +64,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
   _CleanupStep? _step;
   bool _loading = false;
   bool _failed = false;
+  int _tab = 0;
   bool get _locked => _step != null || _loading;
 
   @override
@@ -688,29 +690,77 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
+    final Object network = _service.registry.repository;
+    final backend = network is SourceSessionControls ? network : null;
+    final pacing = _service.queue.pacing;
+    final storageBody = SafeArea(
+      top: backend == null,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: _body(strings, hasNetworkTab: backend != null),
+        ),
+      ),
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(strings.appHomeStorage),
         actions: [
-          IconButton(
-            tooltip: strings.storageHubRescan,
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _locked ? null : () => _scan(),
-          ),
+          if (_tab == 0 || backend == null)
+            IconButton(
+              tooltip: strings.storageHubRescan,
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: _locked ? null : () => _scan(),
+            ),
         ],
+        bottom: backend == null
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(Space.target),
+                child: DefaultTabController(
+                  length: 2,
+                  initialIndex: _tab,
+                  child: ReaderTabs(
+                    fill: true,
+                    tabs: [
+                      Tab(text: strings.appHomeStorage),
+                      Tab(text: strings.networkAdvanced),
+                    ],
+                    onTap: (index) => setState(() => _tab = index),
+                  ),
+                ),
+              ),
       ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: _body(strings),
-          ),
-        ),
-      ),
+      body: backend == null
+          ? storageBody
+          : IndexedStack(
+              index: _tab,
+              children: [
+                TickerMode(enabled: _tab == 0, child: storageBody),
+                TickerMode(
+                  enabled: _tab == 1,
+                  child: AdvancedNetworkPage(
+                    registry: _service.registry,
+                    backend: backend,
+                    embedded: true,
+                    extra: pacing == null
+                        ? null
+                        : ActionTile(
+                            icon: Icons.timer_outlined,
+                            title: strings.tuningDownloadDelay,
+                            subtitle: strings.tuningDownloadHint,
+                            onTap: _locked
+                                ? null
+                                : () => showDownloadDelay(context, pacing),
+                          ),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 
-  Widget _body(AppStrings strings) {
+  Widget _body(AppStrings strings, {required bool hasNetworkTab}) {
     final page = _page;
     if (page == null) {
       if (!_failed) return const Center(child: LoadingSpinner());
@@ -744,7 +794,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
               if (_locked && _step != _CleanupStep.confirming)
                 const LoadingBar(),
               _summary(strings, page),
-              _maintenance(strings, settings),
+              _maintenance(strings, settings, hasNetworkTab: hasNetworkTab),
               const SizedBox(height: Space.lg),
               SectionHeader(strings.storageHubBooksHere),
               if (_items.isEmpty)
@@ -774,9 +824,12 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     );
   }
 
-  Widget _maintenance(AppStrings strings, ReadingPreferences? settings) {
+  Widget _maintenance(
+    AppStrings strings,
+    ReadingPreferences? settings, {
+    required bool hasNetworkTab,
+  }) {
     final cache = PaintingBinding.instance.imageCache;
-    final network = _service.registry.repository;
     final kb = (cache.currentSizeBytes / 1024).round();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -862,28 +915,10 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
             ],
           ),
         ],
-        if (network is SourceSessionControls ||
-            _service.queue.pacing != null) ...[
+        if (!hasNetworkTab && _service.queue.pacing != null) ...[
           SectionHeader(strings.maintenanceNetwork),
           SettingsGroup(
             children: [
-              if (network case final SourceSessionControls backend)
-                ActionTile(
-                  icon: Icons.network_check_rounded,
-                  title: strings.networkAdvanced,
-                  subtitle: strings.networkAdvancedHint,
-                  onTap: _locked
-                      ? null
-                      : () => Navigator.push<void>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => AdvancedNetworkPage(
-                              registry: _service.registry,
-                              backend: backend,
-                            ),
-                          ),
-                        ),
-                ),
               if (_service.queue.pacing case final pacing?)
                 ActionTile(
                   icon: Icons.timer_outlined,

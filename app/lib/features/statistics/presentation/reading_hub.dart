@@ -49,6 +49,7 @@ class ReadingHub extends StatefulWidget {
 
 class _ReadingHubState extends State<ReadingHub> {
   late final AppLifecycleListener _lifecycle;
+  StreamSubscription<void>? _syncSub;
   int _revision = 0;
   ReadingStatistics? _value;
   int _quoteRevision = 0;
@@ -61,6 +62,8 @@ class _ReadingHubState extends State<ReadingHub> {
   int _session = 0;
   bool _hidden = false;
   bool _sealed = true;
+  bool _syncStale = false;
+  bool _routeCurrent = false;
   ModalRoute<dynamic>? _confirmation;
 
   bool get _canOpen =>
@@ -106,24 +109,46 @@ class _ReadingHubState extends State<ReadingHub> {
       _invalidateReview();
     }
     final sealed = security?.sealed == true;
-    if (_sealed == sealed) return;
-    _sealed = sealed;
-    if (sealed) {
-      // Neither a snapshot nor a late count may cross a locked session.
-      ++_revision;
-      ++_quoteRevision;
-      _value = null;
-      _quoteCount = null;
-      _failed = false;
-      _quoteFailed = false;
-    } else if (!_resetting) {
+    final currentRoute = ModalRoute.isCurrentOf(context) == true;
+    final returnedToRoute = currentRoute && !_routeCurrent;
+    _routeCurrent = currentRoute;
+    if (_sealed != sealed) {
+      _sealed = sealed;
+      if (sealed) {
+        // Neither a snapshot nor a late count may cross a locked session.
+        ++_revision;
+        ++_quoteRevision;
+        _value = null;
+        _quoteCount = null;
+        _failed = false;
+        _quoteFailed = false;
+        _syncStale = false;
+      } else if (!_resetting) {
+        _syncStale = false;
+        unawaited(_load());
+      }
+      return;
+    }
+    if (returnedToRoute && _syncStale && !_hidden && !_sealed && !_resetting) {
+      _syncStale = false;
       unawaited(_load());
+    }
+  }
+
+  void _onCloudStatisticsSynced() {
+    if (!mounted || _sealed || _resetting) return;
+    if (!_hidden && ModalRoute.isCurrentOf(context) == true) {
+      _syncStale = false;
+      unawaited(_load());
+    } else {
+      _syncStale = true;
     }
   }
 
   @override
   void initState() {
     super.initState();
+    _syncSub = statisticsSyncEvents.listen((_) => _onCloudStatisticsSynced());
     final state = WidgetsBinding.instance.lifecycleState;
     _hidden =
         state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
@@ -146,6 +171,7 @@ class _ReadingHubState extends State<ReadingHub> {
 
   @override
   void dispose() {
+    unawaited(_syncSub?.cancel());
     _invalidateReview();
     _lifecycle.dispose();
     super.dispose();

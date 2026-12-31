@@ -35,6 +35,82 @@ export 'video_player_options.dart' show EditionInfo;
 
 part 'video_time_entry.dart';
 
+/// Builds the local offline media shelf wired to the offline player route.
+/// Used both standalone (from the player) and embedded inside DownloadsPage.
+Widget buildOfflineMediaView({
+  PlaybackLease? current,
+  ReviewVideoRedirect? reviewRedirect,
+  bool Function()? sourceCurrent,
+  String? title,
+  OfflineEpisode? episode,
+  String? host,
+  Map<int, String> subtitleDownloads = const {},
+  bool hasTimeline = false,
+  bool Function()? active,
+  bool embedded = false,
+}) => Builder(
+  builder: (shelf) {
+    bool allowed(BuildContext owner) =>
+        owner.mounted &&
+        SecurityScope.maybeOf(owner)?.sealed != true &&
+        ReadingScope.maybeOf(owner)?.incognito == false &&
+        active?.call() != false &&
+        ModalRoute.isCurrentOf(owner) != false;
+    return OfflineMediaPage(
+      current: current,
+      reviewRedirect: reviewRedirect,
+      sourceCurrent: sourceCurrent,
+      title: title,
+      episode: episode,
+      host: host,
+      hasTimeline: hasTimeline,
+      subtitleDownloads: subtitleDownloads,
+      embedded: embedded,
+      openWithPicker: (item, lease, canChoose, valid) async {
+        if (!valid() || !allowed(shelf) || lease.closing) return false;
+        final security = SecurityScope.maybeOf(shelf);
+        final session = security?.coverSession;
+        bool current() =>
+            valid() &&
+            allowed(shelf) &&
+            identical(security, SecurityScope.maybeOf(shelf)) &&
+            security?.coverSession == session &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+        List<String>? tracks;
+        final downloads = mediaDownloads;
+        if (downloads is CaptionDownloads) {
+          try {
+            tracks = (await downloads.captionList(
+              item.id,
+              ticket: lease,
+            ))?.languages;
+          } on OfflineMediaError {
+            // A missing catalog must not stop a playable local file. Avoid
+            // guessing the language from a potentially older shelf row.
+            if (!shelf.mounted || !current() || lease.closing) return false;
+            tracks = const [];
+            notify(shelf, shelf.l10n.videoCaptionError);
+          }
+        }
+        if (!shelf.mounted || !current() || lease.closing) return false;
+        final route = MaterialPageRoute<bool>(
+          builder: (_) => VideoPlayerPage.offline(
+            title: item.title,
+            offlineAudioOnly: item.audioOnly,
+            offlineSubtitle: item.subtitle,
+            offlineTracks: tracks,
+            canChooseSaved: canChoose,
+            lease: lease,
+          ),
+        );
+        final choose = await Navigator.of(shelf).push(route);
+        await route.completed;
+        return choose == true && canChoose && current();
+      },
+    );
+  },
+);
+
 /// Downloads and the player use the same local-only route. Browsing the
 /// collection does not require opening a decoder or contacting a provider.
 Future<void> showOfflineMedia(
@@ -58,7 +134,7 @@ Future<void> showOfflineMedia(
   if (!allowed(context)) return;
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (shelf) => OfflineMediaPage(
+      builder: (_) => buildOfflineMediaView(
         current: current,
         reviewRedirect: reviewRedirect,
         sourceCurrent: sourceCurrent,
@@ -67,48 +143,7 @@ Future<void> showOfflineMedia(
         host: host,
         hasTimeline: hasTimeline,
         subtitleDownloads: subtitleDownloads,
-        openWithPicker: (item, lease, canChoose, valid) async {
-          if (!valid() || !allowed(shelf) || lease.closing) return false;
-          final security = SecurityScope.maybeOf(shelf);
-          final session = security?.coverSession;
-          bool current() =>
-              valid() &&
-              allowed(shelf) &&
-              identical(security, SecurityScope.maybeOf(shelf)) &&
-              security?.coverSession == session &&
-              WidgetsBinding.instance.lifecycleState ==
-                  AppLifecycleState.resumed;
-          List<String>? tracks;
-          final downloads = mediaDownloads;
-          if (downloads is CaptionDownloads) {
-            try {
-              tracks = (await downloads.captionList(
-                item.id,
-                ticket: lease,
-              ))?.languages;
-            } on OfflineMediaError {
-              // A missing catalog must not stop a playable local file. Avoid
-              // guessing the language from a potentially older shelf row.
-              if (!shelf.mounted || !current() || lease.closing) return false;
-              tracks = const [];
-              notify(shelf, shelf.l10n.videoCaptionError);
-            }
-          }
-          if (!shelf.mounted || !current() || lease.closing) return false;
-          final route = MaterialPageRoute<bool>(
-            builder: (_) => VideoPlayerPage.offline(
-              title: item.title,
-              offlineAudioOnly: item.audioOnly,
-              offlineSubtitle: item.subtitle,
-              offlineTracks: tracks,
-              canChooseSaved: canChoose,
-              lease: lease,
-            ),
-          );
-          final choose = await Navigator.of(shelf).push(route);
-          await route.completed;
-          return choose == true && canChoose && current();
-        },
+        active: active,
       ),
     ),
   );

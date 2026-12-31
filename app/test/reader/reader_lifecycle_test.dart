@@ -12,6 +12,9 @@ import 'package:omnira/features/library/domain/library.dart';
 import 'package:omnira/features/reader/presentation/reader_lifecycle.dart';
 import 'package:omnira/features/reader/presentation/reader_page.dart';
 import 'package:omnira/features/reader/presentation/source_illustrated_action.dart';
+import 'package:omnira/features/security/domain/app_lock.dart';
+import 'package:omnira/features/security/presentation/privacy_gate.dart';
+import 'package:omnira/features/security/security_controller.dart';
 import 'package:omnira/features/sources/domain/registry.dart';
 import 'package:omnira/features/sources/domain/source.dart';
 import 'package:omnira/features/sources/domain/source_illustrations.dart';
@@ -24,6 +27,7 @@ import 'package:omnira/settings.dart';
 import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store, TestCatalog;
 import '../l10n/feature_locale.dart';
+import '../security/session_case.dart' show TestVerifier, TestVault;
 import '../sources/fixtures.dart';
 
 final _png = base64Decode(
@@ -615,6 +619,91 @@ void main() {
         resized.width! * resized.height!,
         lessThanOrEqualTo(16 * 1024 * 1024),
       );
+    },
+  );
+
+  testWidgets(
+    'unprotected PrivacyGate backgrounding and registry reloads do not expire illustrated reader',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final backend = _GatedIllustratedBackend();
+      final registry = SourceRegistry(backend);
+      await registry.install([testSource], null);
+      final catalog = TestCatalog();
+      final downloads = SourceLibrary(
+        PreviewLibrary(empty: true),
+        registry,
+        catalog,
+        QueueProbe(),
+      );
+      addTearDown(downloads.dispose);
+
+      final security = SecurityController(
+        AppLock(TestVault(), TestVerifier()),
+        protect: (_) async => true,
+        authenticate: (_) async => true,
+        supportsDevice: () async => true,
+      );
+      addTearDown(security.dispose);
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: PrivacyGate(
+            controller: security,
+            child: DownloadScope(
+              downloads: downloads,
+              child: localizedFeature(
+                Scaffold(
+                  body: SourceIllustratedAction.forSource(
+                    match: (source: testSource, book: catalog.book),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final s = tester.element(find.byType(SourceIllustratedAction)).l10n;
+      await tester.tap(find.text(s.imageReaderOnline));
+      await tester.pumpAndSettle();
+      expect(backend.plans, ['ch-1']);
+      expect(backend.reads, ['ch-1']);
+      expect(find.text(s.imageReaderAccessExpired), findsNothing);
+
+      // Switching apps or losing focus with no app lock enabled must NOT
+      // invalidate coverSession or show "Access has ended".
+      final beforeSession = security.coverSession;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(security.coverSession, beforeSession);
+      expect(find.text(s.imageReaderAccessExpired), findsNothing);
+
+      // A background registry reload producing a fresh Source instance with the
+      // same id/sha256 must NOT expire the open reader either.
+      final cloned = Source(
+        id: testSource.id,
+        name: testSource.name,
+        base: testSource.base,
+        language: testSource.language,
+        version: testSource.version,
+        origins: testSource.origins,
+        coverOrigins: testSource.coverOrigins,
+        sha256: testSource.sha256,
+        supportedTypes: testSource.supportedTypes,
+        adult: testSource.adult,
+      );
+      await registry.install([cloned], null);
+      await tester.pumpAndSettle();
+      expect(find.text(s.imageReaderAccessExpired), findsNothing);
     },
   );
 }

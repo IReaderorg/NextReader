@@ -140,6 +140,49 @@ pub struct WasmInstalledSource {
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmUserAgentConfig {
+    pub default_user_agent: String,
+    pub global_user_agent: Option<String>,
+    pub source_user_agent: Option<String>,
+    pub effective_user_agent: String,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmCachedChapter {
+    pub url: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmCachedBook {
+    pub book_url: String,
+    pub title: String,
+    pub author: String,
+    pub summary: String,
+    pub cover_url: Option<String>,
+    pub genres: Option<Vec<String>>,
+    pub publication_status: Option<u32>,
+    pub chapters: Vec<WasmCachedChapter>,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmBookCacheStats {
+    pub book_count: u32,
+    pub total_bytes: u32,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmCoverCacheStats {
+    pub file_count: u32,
+    pub total_bytes: u32,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WasmSourceRecovery {
     pub current: WasmInstalledSource,
@@ -655,6 +698,11 @@ pub fn fetch_repository_index(url: &str) -> Result<WasmRepoIndex, String> {
 /// Only this explicit, profile-scoped browse grants short-lived icon previews.
 pub fn fetch_repository_index_for_preview(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
     repositories::catalog(dir, url)
+}
+
+/// Prefer the locally persisted repository cache before contacting the remote index.
+pub fn fetch_repository_index_cached(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
+    repositories::catalog_cached(dir, url)
 }
 
 fn map_index(parsed: RepositoryIndex, raw: &[u8]) -> Result<WasmRepoIndex, String> {
@@ -1430,6 +1478,143 @@ pub fn source_set_setting(
     access::revoke(dir, Some(source_id));
     cover_preview::invalidate(dir, source_id);
     Ok(())
+}
+
+pub fn source_user_agent_config(
+    dir: &str,
+    source_id: Option<&str>,
+) -> Result<WasmUserAgentConfig, String> {
+    let _guard = source_guard();
+    let installer = SourceInstaller::new(dir);
+    let store = installer.load_user_agents();
+    let source_ua = source_id.and_then(|id| store.sources.get(id).cloned());
+    let effective = source_ua
+        .clone()
+        .or_else(|| store.global.clone())
+        .unwrap_or_else(|| omnira_source_host::http::DEFAULT_USER_AGENT.to_owned());
+    Ok(WasmUserAgentConfig {
+        default_user_agent: omnira_source_host::http::DEFAULT_USER_AGENT.to_owned(),
+        global_user_agent: store.global,
+        source_user_agent: source_ua,
+        effective_user_agent: effective,
+    })
+}
+
+pub fn source_set_user_agent(
+    dir: &str,
+    source_id: Option<&str>,
+    user_agent: Option<&str>,
+) -> Result<WasmUserAgentConfig, String> {
+    let _guard = source_write_guard();
+    let installer = SourceInstaller::new(dir);
+    let store = installer.set_user_agent(source_id, user_agent)?;
+    access::revoke(dir, source_id);
+    if let Some(id) = source_id {
+        cover_preview::invalidate(dir, id);
+    }
+    let source_ua = source_id.and_then(|id| store.sources.get(id).cloned());
+    let effective = source_ua
+        .clone()
+        .or_else(|| store.global.clone())
+        .unwrap_or_else(|| omnira_source_host::http::DEFAULT_USER_AGENT.to_owned());
+    Ok(WasmUserAgentConfig {
+        default_user_agent: omnira_source_host::http::DEFAULT_USER_AGENT.to_owned(),
+        global_user_agent: store.global,
+        source_user_agent: source_ua,
+        effective_user_agent: effective,
+    })
+}
+
+pub fn source_cached_book(
+    dir: &str,
+    source_id: &str,
+    expected_sha256: &str,
+    book_url: &str,
+) -> Result<Option<WasmCachedBook>, String> {
+    let _guard = source_guard();
+    let installer = SourceInstaller::new(dir);
+    Ok(installer
+        .load_cached_book(source_id, expected_sha256, book_url)
+        .map(|entry| WasmCachedBook {
+            book_url: entry.book_url,
+            title: entry.title,
+            author: entry.author,
+            summary: entry.summary,
+            cover_url: entry.cover_url,
+            genres: entry.genres,
+            publication_status: entry.publication_status,
+            chapters: entry
+                .chapters
+                .into_iter()
+                .map(|c| WasmCachedChapter {
+                    url: c.url,
+                    title: c.title,
+                })
+                .collect(),
+        }))
+}
+
+pub fn source_store_cached_book(
+    dir: &str,
+    source_id: &str,
+    expected_sha256: &str,
+    book: WasmCachedBook,
+) -> Result<(), String> {
+    let _guard = source_write_guard();
+    let installer = SourceInstaller::new(dir);
+    installer.store_cached_book(
+        source_id,
+        expected_sha256,
+        omnira_source_host::repository::CachedBookEntry {
+            book_url: book.book_url,
+            title: book.title,
+            author: book.author,
+            summary: book.summary,
+            cover_url: book.cover_url,
+            genres: book.genres,
+            publication_status: book.publication_status,
+            chapters: book
+                .chapters
+                .into_iter()
+                .map(|c| omnira_source_host::repository::CachedChapterEntry {
+                    url: c.url,
+                    title: c.title,
+                })
+                .collect(),
+            stored_at_unix: 0,
+        },
+    )
+}
+
+pub fn source_invalidate_cached_book(
+    dir: &str,
+    source_id: &str,
+    book_url: &str,
+) -> Result<(), String> {
+    let _guard = source_write_guard();
+    SourceInstaller::new(dir).invalidate_cached_book(source_id, book_url)
+}
+
+pub fn source_book_cache_stats(dir: &str, clear: bool) -> Result<WasmBookCacheStats, String> {
+    let (book_count, total_bytes) = if clear {
+        let _guard = source_write_guard();
+        SourceInstaller::new(dir).book_cache_stats(true)
+    } else {
+        let _guard = source_guard();
+        SourceInstaller::new(dir).book_cache_stats(false)
+    };
+    Ok(WasmBookCacheStats {
+        book_count,
+        total_bytes: total_bytes.min(u32::MAX as u64) as u32,
+    })
+}
+
+pub fn source_cover_cache_stats(dir: &str, clear: bool) -> Result<WasmCoverCacheStats, String> {
+    let (file_count, total_bytes) = cover_preview::cover_cache_stats(dir, clear)?;
+    Ok(WasmCoverCacheStats {
+        file_count,
+        total_bytes,
+    })
 }
 
 pub fn clear_session(dir: &str, source_id: &str, expected_sha256: &str) -> Result<(), String> {

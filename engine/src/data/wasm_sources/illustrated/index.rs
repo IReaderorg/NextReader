@@ -511,3 +511,124 @@ fn reviewed_page_rechecks_consent_and_installed_grant_on_cached_reads() {
     assert!(session.cancelled.load(Ordering::Acquire));
     assert_eq!(read(chapter, page, CDN, true).expect_err("revoked"), STALE);
 }
+
+#[test]
+fn direct_manhwa_pages_allow_public_cdn_origins_and_upgrade_http_while_blocking_private_ips() {
+    use super::Grant;
+    use crate::data::wasm_sources::install_from_bytes;
+
+    const SITE: &str = "https://asuracomic.test";
+    const BOOK: &str = "https://asuracomic.test/series/demo";
+    const CDN: &str = "https://gg.asuracomic.net";
+
+    let root = tempfile::tempdir().expect("private profile");
+    let sources = root.path().join("wasm_sources");
+    let dir = sources.to_str().expect("path");
+    let module = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm"
+    ))
+    .expect("compiled fixture");
+    let installed = install_from_bytes(dir, &module, vec![SITE.into()], vec![]).expect("install");
+    let selection = WasmSourceSelection::from(&installed);
+
+    let make_source = || Source {
+        grant: Grant::authority(dir, &selection).expect("grant"),
+        wasm: module.clone(),
+        work: "series/demo".into(),
+        metadata_only: false,
+    };
+
+    // Standard ABI 1 manhwa chapter pointing to an external image CDN (including http://).
+    let part = Part {
+        key: "chapter/1".into(),
+        kind: "chapter".into(),
+        title: "Chapter 1".into(),
+        segments: vec![
+            content::Segment {
+                key: "legacy/page/1".into(),
+                kind: "image".into(),
+                tracks: vec![content::Track {
+                    key: "legacy/page/1/image".into(),
+                    kind: "image".into(),
+                    label: "1".into(),
+                    url: Some(format!("{CDN}/storage/media/01.webp")),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            content::Segment {
+                key: "legacy/page/2".into(),
+                kind: "image".into(),
+                tracks: vec![content::Track {
+                    key: "legacy/page/2/image".into(),
+                    kind: "image".into(),
+                    label: "2".into(),
+                    url: Some("http://img.cdn-manhwa.org/ch1/02.jpg".into()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let source = make_source();
+    let chapter = source.chapter(&part).expect("chapter");
+    let key = binding(dir, &selection, BOOK, &chapter.key).expect("binding");
+    let job = Job::start(dir, &selection, "manhwa-cdn").expect("job");
+    let slot = cache::Metadata::start(dir, &installed.id, Arc::clone(&job.0)).expect("slot");
+    let plan = describe(
+        dir,
+        BOOK,
+        key,
+        source,
+        ("Demo Manhwa".into(), chapter, part, None),
+        &slot,
+        None,
+    )
+    .expect("CDN manhwa chapter should open without source.permission");
+    assert_eq!(plan.pages.len(), 2);
+    assert_eq!(
+        plan.origins,
+        vec![CDN.to_owned(), "https://img.cdn-manhwa.org".to_owned()]
+    );
+
+    // Private/loopback image URLs must still be blocked.
+    let bad_part = Part {
+        key: "chapter/2".into(),
+        kind: "chapter".into(),
+        title: "Chapter 2".into(),
+        segments: vec![content::Segment {
+            key: "legacy/page/1".into(),
+            kind: "image".into(),
+            tracks: vec![content::Track {
+                key: "legacy/page/1/image".into(),
+                kind: "image".into(),
+                label: "1".into(),
+                url: Some("https://127.0.0.1/secret.png".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let bad_source = make_source();
+    let bad_chapter = bad_source.chapter(&bad_part).expect("chapter");
+    let bad_key = binding(dir, &selection, BOOK, &bad_chapter.key).expect("binding");
+    let bad_job = Job::start(dir, &selection, "manhwa-ssrf").expect("job");
+    let bad_slot =
+        cache::Metadata::start(dir, &installed.id, Arc::clone(&bad_job.0)).expect("slot");
+    assert_eq!(
+        describe(
+            dir,
+            BOOK,
+            bad_key,
+            bad_source,
+            ("Demo Manhwa".into(), bad_chapter, bad_part, None),
+            &bad_slot,
+            None,
+        )
+        .expect_err("loopback image must still be blocked"),
+        DENIED
+    );
+}
