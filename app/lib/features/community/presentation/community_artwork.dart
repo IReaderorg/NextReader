@@ -183,6 +183,7 @@ class _CommunityArtworkState extends State<_CommunityArtwork>
         return Image.memory(
           bytes,
           fit: BoxFit.cover,
+          gaplessPlayback: true,
           semanticLabel: s.communityArtImage(widget.art.characterName),
           errorBuilder: (_, _, _) {
             if (identical(_thumbnail, entry)) _failed = true;

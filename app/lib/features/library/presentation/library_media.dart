@@ -305,7 +305,7 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
       identity: (row.id, bytes),
       seed: row.saved?.media.id ?? row.id.hashCode,
       width: null,
-      load: bytes == null ? null : () async => bytes,
+      initialBytes: bytes,
       missingLabel: layout == ShelfLayout.cover
           ? BookCaption(title: row.title, author: '', overlay: true)
           : Center(

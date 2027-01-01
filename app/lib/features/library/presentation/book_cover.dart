@@ -104,7 +104,8 @@ final class _CoverRead {
 
 class _BookCoverWindowState extends State<BookCoverWindow>
     with WidgetsBindingObserver {
-  static const _budget = 2 * 1024 * 1024;
+  static const _budget = 16 * 1024 * 1024;
+  static const _maxEntries = 160;
   final _pending = <_CoverKey, _CoverRead>{};
   final _waiting = Queue<_CoverRead>();
   final _recent = <_CoverKey, Uint8List>{};
@@ -242,6 +243,19 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     super.dispose();
   }
 
+  Uint8List? peek(_CoverKey key) {
+    if (!mounted ||
+        !_active ||
+        key.generation != _generation ||
+        _session?.sealed == true) {
+      return null;
+    }
+    final bytes = _recent.remove(key);
+    if (bytes == null) return null;
+    _recent[key] = bytes;
+    return bytes;
+  }
+
   Future<Uint8List?> read(BuildContext viewer, _CoverKey key) {
     if (!mounted || key.generation != _generation || _session?.sealed == true) {
       return SynchronousFuture<Uint8List?>(null);
@@ -301,8 +315,8 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     final limit = _trimmed
         ? 1
         : widget.settings.maxPerformanceMode
-        ? 2
-        : 3;
+        ? 4
+        : 6;
     final frame = WidgetsBinding.instance.currentSystemFrameTimeStamp;
     if (_orderedAt != frame && (_reading < limit || _waiting.length > 32)) {
       // Stable partition once per layout, even when many reads finish
@@ -384,7 +398,7 @@ class _BookCoverWindowState extends State<BookCoverWindow>
           !widget.settings.incognito &&
           _session?.hidden != true &&
           value.buffer.lengthInBytes <= _budget) {
-        while (_recent.length >= 32 ||
+        while (_recent.length >= _maxEntries ||
             _bytes + value.buffer.lengthInBytes > _budget) {
           _bytes -= _recent.remove(_recent.keys.first)!.buffer.lengthInBytes;
         }
@@ -485,11 +499,13 @@ class BookCover extends StatelessWidget {
     }
     final covers = context.dependOnInheritedWidgetOfExactType<_LocalCovers>();
     final identity = _identity(covers);
+    final cached = book.hasCover ? covers?.window.peek(identity) : null;
     return BookArtwork(
       identity: (identity, book.hasCover),
       seed: book.id,
       width: width,
       missingLabel: missingLabel,
+      initialBytes: cached,
       load: book.hasCover
           ? () =>
                 covers?.window.read(context, identity) ?? library.cover(book.id)
@@ -507,6 +523,7 @@ class BookArtwork extends StatelessWidget {
     required this.seed,
     required this.width,
     this.missingLabel,
+    this.initialBytes,
     this.load,
   });
   final Object identity;
@@ -515,19 +532,29 @@ class BookArtwork extends StatelessWidget {
   /// A null width fills a tight, already rounded tile.
   final double? width;
   final Widget? missingLabel;
+
+  /// Optional already-cached bytes so the image paints on frame 0 without
+  /// flashing a shimmer placeholder when scrolling back into view.
+  final Uint8List? initialBytes;
   final Future<Uint8List?> Function()? load;
 
   @override
   Widget build(BuildContext context) {
     final fallback = MissingBookCover(seed: seed, label: missingLabel);
     final read = load;
+    final initial = initialBytes;
     // The visibility gate decides whether the image subtree mounts at all.
     // In opaque mode hidden tiles never schedule a read or a raster decode.
-    final content = read == null
+    final content = read == null && initial == null
         ? fallback
         : CoveredArt(
             key: ValueKey(identity),
-            child: _CoverImage(load: read, fallback: fallback, width: width),
+            child: _CoverImage(
+              initialBytes: initial,
+              load: read,
+              fallback: fallback,
+              width: width,
+            ),
           );
     final w = width;
     if (w == null) return content;
@@ -543,11 +570,13 @@ class BookArtwork extends StatelessWidget {
 
 class _CoverImage extends StatefulWidget {
   const _CoverImage({
-    required this.load,
+    this.initialBytes,
+    this.load,
     required this.fallback,
     required this.width,
   });
-  final Future<Uint8List?> Function() load;
+  final Uint8List? initialBytes;
+  final Future<Uint8List?> Function()? load;
   final MissingBookCover fallback;
   final double? width;
 
@@ -559,13 +588,12 @@ class _CoverImageState extends State<_CoverImage> {
   Future<Uint8List?>? _bytes;
   ValueNotifier<bool>? _scrolling;
   ResizeImage? _decoded;
+  bool _evictOnDispose = false;
 
-  void _release() {
+  void _release({bool evict = false}) {
     final old = _decoded;
     _decoded = null;
-    // MemoryImage keys retain the original compressed buffer in addition
-    // to the decoded frame. Retire that key with the tile or its old size.
-    if (old != null) unawaited(old.evict());
+    if (evict && old != null) unawaited(old.evict());
   }
 
   void _listen(ValueNotifier<bool>? scrolling) {
@@ -603,7 +631,9 @@ class _CoverImageState extends State<_CoverImage> {
   @override
   void dispose() {
     _listen(null);
-    _release();
+    // Keep decoded thumbnails warm in Flutter's bounded ImageCache during
+    // normal scrolling; only evict eagerly under incognito or privacy suspend.
+    _release(evict: _evictOnDispose);
     super.dispose();
   }
 
@@ -611,37 +641,47 @@ class _CoverImageState extends State<_CoverImage> {
   Widget build(BuildContext context) {
     final w = widget.width;
     final enabled = TickerMode.valuesOf(context).enabled;
+    final covers = context.dependOnInheritedWidgetOfExactType<_LocalCovers>();
+    final settings = covers?.window.settings ?? ReadingScope.maybeOf(context);
+    _evictOnDispose =
+        settings?.incognito == true || covers?.suspendTiles == true;
     // A covered route can retain completed futures and live decodes even
     // after its LRU is empty. Leave remote artwork and the reveal gate alone.
     if (!enabled && _bytes != null) {
-      final covers = context.dependOnInheritedWidgetOfExactType<_LocalCovers>();
       if (covers?.suspendTiles == true &&
           context.findAncestorWidgetOfExactType<BookCover>() != null) {
         _bytes = null;
-        _release();
+        _release(evict: true);
       }
     }
     if (_bytes == null) {
-      if (!enabled) {
-        _listen(null);
-        return widget.fallback;
-      }
-      if (Scrollable.recommendDeferredLoadingForContext(context) &&
-          !MediaQuery.accessibleNavigationOf(context) &&
-          (w == null || _deferFixedCover())) {
-        final scrolling = Scrollable.maybeOf(context)
-            ?.position
-            .isScrollingNotifier;
-        if (scrolling?.value == true) {
-          _listen(scrolling);
+      final initial = widget.initialBytes;
+      if (initial != null) {
+        // Cached bytes paint synchronously on frame 0 without waiting for
+        // scroll-idle deferral or an async Future turn.
+        _bytes = SynchronousFuture<Uint8List?>(initial);
+      } else {
+        if (!enabled) {
+          _listen(null);
           return widget.fallback;
         }
+        if (Scrollable.recommendDeferredLoadingForContext(context) &&
+            !MediaQuery.accessibleNavigationOf(context) &&
+            (w == null || _deferFixedCover())) {
+          final scrolling = Scrollable.maybeOf(context)
+              ?.position
+              .isScrollingNotifier;
+          if (scrolling?.value == true) {
+            _listen(scrolling);
+            return widget.fallback;
+          }
+        }
+        _bytes = widget.load?.call() ?? SynchronousFuture<Uint8List?>(null);
       }
-      _bytes = widget.load();
     } else if (_decoded == null && enabled) {
       // A retained tab can become active without scrolling or replacing
       // this tile's pending future.
-      context.getInheritedWidgetOfExactType<_LocalCovers>()?.window._schedule();
+      covers?.window._schedule();
     }
     _listen(null);
     if (w == null) {
@@ -667,7 +707,7 @@ class _CoverImageState extends State<_CoverImage> {
           settings?.coverDecodeBudget(width, ratio) ??
           (width * ratio).ceil().clamp(1, ThumbnailQuality.high.maxPixels);
       if (_decoded?.width != pixels) {
-        _release();
+        _release(evict: _evictOnDispose);
         // Width alone can expand a very tall or narrow cover far beyond
         // the tile's pixel budget. Preserve its aspect ratio on both axes.
         _decoded = ResizeImage(
@@ -680,8 +720,9 @@ class _CoverImageState extends State<_CoverImage> {
       return Image(
         image: _decoded!,
         fit: BoxFit.cover,
-        frameBuilder: (_, child, frame, _) =>
-            frame == null ? widget.fallback : child,
+        gaplessPlayback: true,
+        frameBuilder: (_, child, frame, wasSynchronouslyLoaded) =>
+            wasSynchronouslyLoaded || frame != null ? child : widget.fallback,
         errorBuilder: (_, _, _) => widget.fallback,
       );
     },

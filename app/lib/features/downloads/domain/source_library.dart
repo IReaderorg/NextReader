@@ -550,6 +550,17 @@ class SourceLibrary {
     );
   }
 
+  /// Synchronous RAM lookup for a previously loaded catalog cover thumbnail.
+  Uint8List? cachedCover(Source source, Uri book) {
+    final renderer = _renderer;
+    if (covers == null || renderer == null || _disposed) return null;
+    final entry = registry.find(source.id);
+    if (entry == null || !entry.enabled || !identical(entry.source, source)) {
+      return null;
+    }
+    return covers!.cachedPreview(entry, book, renderer);
+  }
+
   Future<Uint8List?> previewCover(
     Source source,
     Uri book, {

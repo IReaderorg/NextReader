@@ -26,12 +26,18 @@ final class _Pending {
   }
 }
 
-/// Track candidate locations and visible views only. Rust authorizes requests,
-/// fetches source images and owns the thumbnail cache across screens.
+/// Track candidate locations, bounded in-memory preview bytes, and visible
+/// views. Rust authorizes requests, fetches source images and owns the
+/// persistent thumbnail cache across screens.
 final class SourceCovers {
   SourceCovers(this._load);
   final Future<Uint8List> Function(Source, Uri) _load;
+  static const _maxCached = 256;
+  static const _maxCachedBytes = 20 * 1024 * 1024;
+  static const _maxSingleCachedBytes = 2 * 1024 * 1024;
   final _candidates = <(Source, Uri), Uri>{};
+  final _cached = <_Key, Uint8List>{};
+  int _cachedBytes = 0;
   final _jobs = <_Key, _Pending>{};
   final _waiting = Queue<_Key>();
   int _loading = 0;
@@ -48,7 +54,56 @@ final class SourceCovers {
   void sessionChanged(Source source) {
     final session = _session(source);
     session.revision++;
+    _evictSource(source);
     session.changes.add(null);
+  }
+
+  void _evictSource(Source source) {
+    final keys = [
+      for (final key in _cached.keys)
+        if (identical(key.$2.source, source) || key.$2.source.id == source.id)
+          key,
+    ];
+    for (final key in keys) {
+      final removed = _cached.remove(key);
+      if (removed != null) _cachedBytes -= removed.lengthInBytes;
+    }
+    if (_cachedBytes < 0) _cachedBytes = 0;
+  }
+
+  void clearCache() {
+    _cached.clear();
+    _cachedBytes = 0;
+  }
+
+  void _storeCached(_Key key, Uint8List bytes) {
+    if (bytes.isEmpty || bytes.lengthInBytes > _maxSingleCachedBytes) return;
+    final previous = _cached.remove(key);
+    if (previous != null) _cachedBytes -= previous.lengthInBytes;
+    while (_cached.isNotEmpty &&
+        (_cached.length >= _maxCached ||
+            _cachedBytes + bytes.lengthInBytes > _maxCachedBytes)) {
+      final evicted = _cached.remove(_cached.keys.first);
+      if (evicted != null) _cachedBytes -= evicted.lengthInBytes;
+    }
+    _cached[key] = bytes;
+    _cachedBytes += bytes.lengthInBytes;
+  }
+
+  /// Synchronous O(1) lookup for an already-loaded cover thumbnail in RAM.
+  /// Avoids async Future hops and head-of-line queue waits when scrolling back.
+  Uint8List? cachedPreview(
+    InstalledSource entry,
+    Uri book,
+    CoverRenderer renderer,
+  ) {
+    final image = imageFor(entry.source, book);
+    if (image == null) return null;
+    final key = (renderer, entry, image, sessionRevision(entry.source));
+    final hit = _cached.remove(key);
+    if (hit == null) return null;
+    _cached[key] = hit;
+    return hit;
   }
 
   void remember(Source source, Uri book, Uri image) {
@@ -86,6 +141,11 @@ final class SourceCovers {
         revision == sessionRevision(entry.source) &&
         imageFor(entry.source, book) == image;
     final key = (renderer, entry, image, revision);
+    final cached = _cached.remove(key);
+    if (cached != null) {
+      _cached[key] = cached;
+      return cached;
+    }
     var job = _jobs[key];
     if (job == null) {
       if (_waiting.length >= 128) {
@@ -98,7 +158,7 @@ final class SourceCovers {
         if (_waiting.length >= 128) return null;
       }
       job = _jobs[key] = _Pending();
-      _waiting.add(key);
+      _waiting.addLast(key);
     }
     job.views.add(visible);
     _drain();
@@ -106,10 +166,11 @@ final class SourceCovers {
     return visible() ? bytes : null;
   }
 
-  // Keep the native bridge available to interactive operations while scrolling.
+  // Prioritize the most recently scrolled-into-view cards (LIFO) so scrolling
+  // up or down never stalls behind stale offscreen downloads.
   void _drain() {
     while (_loading < 8 && _waiting.isNotEmpty) {
-      final key = _waiting.removeFirst();
+      final key = _waiting.removeLast();
       final job = _jobs[key]!;
       if (!job.needed) {
         _jobs.remove(key);
@@ -124,7 +185,13 @@ final class SourceCovers {
   Future<void> _render(_Key key, _Pending job) async {
     try {
       final bytes = await key.$1.coverPreview(key.$2.source, key.$3);
-      job.done.complete(bytes?.asUnmodifiableView());
+      final view = bytes?.asUnmodifiableView();
+      if (view != null &&
+          view.isNotEmpty &&
+          key.$4 == sessionRevision(key.$2.source)) {
+        _storeCached(key, view);
+      }
+      job.done.complete(view);
     } catch (_) {
       // Optional artwork always falls back to the existing book placeholder.
       job.done.complete();

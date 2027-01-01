@@ -90,6 +90,7 @@ class BookViewport extends StatelessWidget {
       }, childCount: itemCount);
       return CustomScrollView(
         controller: controller,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(640),
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           if (header != null) SliverToBoxAdapter(child: header),
