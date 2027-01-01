@@ -115,7 +115,7 @@ void main() {
       // Search button stays available to reopen without another network call.
       await _tap(tester, 'models-search');
       expect(find.byKey(const Key('models-filter')), findsOneWidget);
-      await tester.tap(find.text('Cancel').last);
+      await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
       expect(catalog.calls, hasLength(1));
     },
@@ -164,7 +164,7 @@ void main() {
     expect(catalog.calls, [(provider, provider.address, 'synthetic')]);
     // Dismiss the auto-opened model search picker before refreshing again.
     expect(find.byKey(const Key('models-filter')), findsOneWidget);
-    await tester.tap(find.text('Cancel').last);
+    await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
     await _tap(tester, 'models-refresh');
     expect(tester.widget<TextField>(keyField).controller!.text, isEmpty);
