@@ -118,6 +118,10 @@ impl<'a> FileRoute<'a> {
         self.asset.playback_session()
     }
 
+    pub(super) fn referer(&self) -> Option<String> {
+        self.asset.media_referer()
+    }
+
     pub(super) fn follows_original_file(&self) -> bool {
         self.archive_file.get().is_some()
     }

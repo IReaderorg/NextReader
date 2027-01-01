@@ -54,6 +54,7 @@ pub(crate) struct Session {
     ticket: String,
     client: OnceLock<Result<MediaClient, String>>,
     context: Option<omnira_source_host::runtime::PlaybackSession>,
+    referer: Option<String>,
     files: Mutex<HashMap<String, Resource>>,
     clocks: Mutex<HashMap<String, hls::Clock>>,
     captions: Mutex<Vec<hls::Caption>>,
@@ -83,6 +84,7 @@ impl Session {
             ticket: ticket.into(),
             client: OnceLock::new(),
             context: asset.playback_session().cloned(),
+            referer: asset.media_referer(),
             files: Mutex::new(HashMap::new()),
             clocks: Mutex::new(HashMap::new()),
             captions: Mutex::new(Vec::new()),
@@ -93,7 +95,10 @@ impl Session {
     fn client(&self) -> Result<&MediaClient, String> {
         self.client
             .get_or_init(|| {
-                stream::client().map(|client| MediaClient::new(client, self.context.as_ref()))
+                stream::client().map(|client| {
+                    MediaClient::new(client, self.context.as_ref())
+                        .with_referer(self.referer.clone())
+                })
             })
             .as_ref()
             .map_err(Clone::clone)

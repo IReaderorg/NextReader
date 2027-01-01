@@ -255,6 +255,17 @@ impl VideoAsset {
         &self.extractor.as_ref().unwrap_or(&self.grant).policy
     }
 
+    /// The source's public primary origin, used as the Referer for media
+    /// requests when no session supplies one. Only the origin leaves the
+    /// engine (no path or query), matching browser cross-origin defaults.
+    pub(super) fn media_referer(&self) -> Option<String> {
+        self.grant
+            .policy
+            .approved_origins
+            .first()
+            .map(|origin| format!("{}/", origin.trim_end_matches('/')))
+    }
+
     pub(crate) fn destination_allowed(&self) -> bool {
         self.quality.cast_allowed
             && !self.quality.live
