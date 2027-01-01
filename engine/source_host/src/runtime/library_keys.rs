@@ -5,8 +5,10 @@ use super::{SourceRequest, SourceResponse};
 const PREFIX: &str = ".omnira/illustrated/v1/";
 
 fn safe(key: &str) -> bool {
+    // Archive readers may include the trailing slash in a chapter's identity.
+    // Ignore it only for segment validation, so both directions keep its bytes.
     key.len() <= 256
-        && key.split('/').all(|part| {
+        && key.strip_suffix('/').unwrap_or(key).split('/').all(|part| {
             !matches!(part, "" | "." | "..")
                 && part
                     .bytes()
@@ -71,7 +73,7 @@ pub(super) fn project(response: &mut SourceResponse, origin: &str) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
-    use omnira_source_sdk::protocol::{BookItem, BookPage};
+    use omnira_source_sdk::protocol::{BookItem, BookPage, ChapterItem, ChapterPage};
 
     #[test]
     fn illustrated_keys_round_trip_without_rewriting_urls_or_accepting_other_origins() {
@@ -137,5 +139,62 @@ mod tests {
                 chapter_key: "demo-series/chapter/1".into()
             })
         );
+    }
+
+    #[test]
+    fn illustrated_chapter_preserves_one_terminal_slash() {
+        let origin = "https://elan.school";
+        let keys = [
+            "elanschool/chapter/rude-awakening/",
+            "elanschool/chapter/rude-awakening",
+            "elanschool/chapter/rude-awakening//",
+            "elanschool//chapter/rude-awakening/",
+            "elanschool/../rude-awakening/",
+            "elanschool/./rude-awakening/",
+            "elanschool/%2e%2e/rude-awakening/",
+            "/elanschool/chapter/rude-awakening/",
+            "/",
+            "https://elan.school/rude-awakening/",
+        ];
+        let mut response = SourceResponse::ChapterPage {
+            page: ChapterPage {
+                chapters: keys
+                    .iter()
+                    .map(|key| ChapterItem {
+                        key: (*key).into(),
+                        title: "Rude Awakening".into(),
+                        number: Some(1.0),
+                        date_upload: None,
+                    })
+                    .collect(),
+                has_next_page: false,
+            },
+        };
+        project(&mut response, origin).expect("project chapter keys");
+        let SourceResponse::ChapterPage { page } = response else {
+            unreachable!()
+        };
+        for (chapter, key) in page.chapters.iter().zip(keys).take(2) {
+            assert_eq!(chapter.key, format!("{origin}/{PREFIX}{key}"));
+            assert_eq!(illustrated_path(&chapter.key, origin), Some(key));
+            assert_eq!(
+                guest(
+                    &SourceRequest::ChapterContent {
+                        chapter_key: chapter.key.clone(),
+                    },
+                    origin,
+                ),
+                Some(SourceRequest::ChapterContent {
+                    chapter_key: key.into(),
+                }),
+            );
+        }
+        for (chapter, key) in page.chapters.iter().zip(keys).skip(2) {
+            assert_eq!(chapter.key, key);
+            assert_eq!(
+                illustrated_path(&format!("{origin}/{PREFIX}{key}"), origin),
+                None,
+            );
+        }
     }
 }
