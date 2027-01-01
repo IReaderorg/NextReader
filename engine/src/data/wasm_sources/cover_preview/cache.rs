@@ -44,6 +44,10 @@ const DISK_TTL_SECS: u64 = 30 * 24 * 60 * 60;
 const DISK_MAX_FILES: usize = 1024;
 #[cfg(not(test))]
 const DISK_MAX_BYTES: u64 = 64 * 1024 * 1024;
+#[cfg(not(test))]
+const DISK_SWEEP_EVERY: u64 = 32;
+#[cfg(not(test))]
+static DISK_WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn disk_cover_dir(dir: &str) -> std::path::PathBuf {
     std::path::Path::new(dir).join("state").join("cover_cache")
@@ -133,10 +137,16 @@ pub(super) fn disk_store(dir: &str, id: &str, image: &str, preview: bool, bytes:
         if std::fs::create_dir_all(&cache_dir).is_err() {
             return;
         }
+        let seq = DISK_WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path = disk_cover_path(dir, id, image, preview);
-        let tmp = path.with_extension("tmp");
-        if std::fs::write(&tmp, bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, &path);
+        let tmp = path.with_extension(format!("tmp.{seq}"));
+        if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, &path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        // Amortize LRU directory scans across writes so browsing a catalog does
+        // not stat all 1,024 cached thumbnails on every downloaded cover.
+        if !seq.is_multiple_of(DISK_SWEEP_EVERY) {
+            return;
         }
         // Best-effort LRU eviction when directory grows past bounds.
         let Ok(entries) = std::fs::read_dir(&cache_dir) else {

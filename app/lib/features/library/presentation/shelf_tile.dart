@@ -131,9 +131,9 @@ class _ResumeButton extends StatelessWidget {
             onTap: onPressed,
             customBorder: const StadiumBorder(),
             mouseCursor: WidgetStateMouseCursor.adaptiveClickable,
-            overlayColor: IconButton.styleFrom(
-              overlayColor: colors.onSurfaceVariant,
-            ).overlayColor,
+            overlayColor: WidgetStatePropertyAll(
+              colors.onSurfaceVariant.withValues(alpha: 0.12),
+            ),
             highlightColor: Colors.transparent,
             splashFactory: theme.splashFactory,
             child: SizedBox.square(

@@ -261,7 +261,7 @@ void main() {
     },
   );
 
-  test('sourceCover allows approved CDN cover origins and blocks others', () {
+  test('sourceCover allows public HTTPS CDN covers and blocks unsafe origins', () {
     final source = Source(
       id: 'org.example.novels',
       name: 'Example',
@@ -276,7 +276,23 @@ void main() {
       'https://cdn.example.org/cover.png',
     );
     expect(
-      () => sourceCover(source, 'https://evil.example.net/cover.png'),
+      sourceCover(source, 'http://images.example.net/cover.png').toString(),
+      'https://images.example.net/cover.png',
+    );
+    expect(
+      () => sourceCover(source, 'https://router.local/cover.png'),
+      throwsFormatException,
+    );
+    expect(
+      () => sourceCover(source, 'https://127.0.0.1/cover.png'),
+      throwsFormatException,
+    );
+    expect(
+      () => sourceCover(source, 'https://user:pass@cdn.example.org/cover.png'),
+      throwsFormatException,
+    );
+    expect(
+      () => sourceCover(source, 'file:///etc/passwd'),
       throwsFormatException,
     );
   });

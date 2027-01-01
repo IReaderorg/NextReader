@@ -899,7 +899,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _syncReaderWindow() {
-    final active = _displayActive;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    final active = _displayActive && foreground;
     // Find can open from a shortcut or selection with the toolbar hidden.
     final controls = chrome || _find != null;
     final options = _windowOptions;

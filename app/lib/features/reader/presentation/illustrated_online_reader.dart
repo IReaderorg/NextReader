@@ -273,7 +273,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   void _syncDisplay() {
-    final active = _active;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    final active = _active && foreground;
     final level = active ? _options.windowBrightness : null;
     _display.update(
       active && _settings?.keepScreenOn == true,

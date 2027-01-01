@@ -491,18 +491,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         _loading = false;
       });
       final enabled = _directory.pins.where((pin) => pin.enabled).toList();
-      if (!restored && enabled.isNotEmpty) {
-        if (enabled.every((pin) => pin.checkedAt != null)) {
-          await _refresh(fallback: previous, force: !restore);
-        } else if (!restore) {
-          // A newly added repository: refresh immediately and auto-install its
-          // extractor providers without making the user tap Review again.
-          await _refresh(
-            reviewedPin: enabled.length == 1 ? enabled.single : null,
-            fallback: previous,
-            force: true,
-          );
-        }
+      if (!restored &&
+          enabled.isNotEmpty &&
+          enabled.every((pin) => pin.checkedAt != null)) {
+        await _refresh(fallback: previous, force: !restore);
       }
     } catch (_) {
       if (!mounted || generation != _generation) return;

@@ -720,6 +720,7 @@ class _CoverImageState extends State<_CoverImage> {
       return Image(
         image: _decoded!,
         fit: BoxFit.cover,
+        filterQuality: FilterQuality.low,
         gaplessPlayback: true,
         frameBuilder: (_, child, frame, wasSynchronouslyLoaded) =>
             wasSynchronouslyLoaded || frame != null ? child : widget.fallback,

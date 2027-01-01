@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-const MAX_IDLE_PER_DB: usize = 4;
+const MAX_IDLE_PER_DB: usize = 8;
 const MAX_CACHED_DBS: usize = 8;
 
 type ProfileLease = Option<std::sync::Arc<std::fs::File>>;
@@ -326,12 +326,12 @@ pub(super) fn write_illustrated_position(
 // An actual rendered image, or its exact checkpoint adopted while linking,
 // proves a read without changing the chapter's offline availability.
 pub(super) fn remember_online_page(conn: &Connection, id: u32, index: u32) -> rusqlite::Result<()> {
-    conn.execute(
+    conn.prepare_cached(
         "UPDATE chapters SET (visited_at,was_read)=(
              SELECT last_read,was_read OR progress>=1 FROM books WHERE id=?1 AND chapter=?2)
          WHERE book_id=?1 AND ordinal=?2 AND available=0",
-        params![id, index],
-    )?;
+    )?
+    .execute(params![id, index])?;
     Ok(())
 }
 
@@ -345,7 +345,7 @@ fn update_position(
     // A rapid A -> B -> A within one SQLite tick must not revive the first
     // position revision. Order ties by a microsecond, without carrying forward
     // a future timestamp from a different clock or restored library.
-    conn.execute(
+    conn.prepare_cached(
         "UPDATE books SET chapter=?1, progress=?2,
          last_read=CASE
              WHEN last_read BETWEEN unixepoch('subsec') AND unixepoch('subsec') + 0.001
@@ -353,8 +353,8 @@ fn update_position(
              ELSE unixepoch('subsec') END
          WHERE id=?3 AND EXISTS(
            SELECT 1 FROM chapters WHERE book_id=books.id AND ordinal=?1 AND (available=1 OR ?4))",
-        params![index, progress, id, viewed_page],
-    )
+    )?
+    .execute(params![index, progress, id, viewed_page])
 }
 
 pub const SCHEMA_VERSION: u32 = 57;
@@ -556,8 +556,14 @@ impl SqliteLibrary {
     fn connection_options(conn: &Connection) -> Result<(), String> {
         conn.busy_timeout(std::time::Duration::from_secs(5))
             .map_err(db_error)?;
-        conn.execute_batch("PRAGMA foreign_keys=ON;")
-            .map_err(db_error)
+        conn.execute_batch(
+            "PRAGMA foreign_keys=ON;\
+             PRAGMA synchronous=NORMAL;\
+             PRAGMA temp_store=MEMORY;\
+             PRAGMA cache_size=-8192;\
+             PRAGMA journal_size_limit=16777216;",
+        )
+        .map_err(db_error)
     }
 
     fn configure(
@@ -1468,10 +1474,11 @@ impl LibraryRepository for SqliteLibrary {
     }
 
     fn cover(&self, id: u32) -> Result<Option<Vec<u8>>, String> {
-        let local: Option<Vec<u8>> = self
+        let mut stmt = self
             .conn()
-            .query_row("SELECT cover FROM books WHERE id=?", [id], |r| r.get(0))
+            .prepare_cached("SELECT cover FROM books WHERE id=?")
             .map_err(db_error)?;
+        let local: Option<Vec<u8>> = stmt.query_row([id], |r| r.get(0)).map_err(db_error)?;
         if local.is_some() {
             return Ok(local);
         }

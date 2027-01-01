@@ -34,6 +34,7 @@ final class TranslationNotificationMonitor {
   bool _polling = false;
   bool _changing = false;
   bool _hadActive = false;
+  (bool paused, int done, int total, int count)? _lastReported;
 
   void attach() {
     _active = this;
@@ -45,6 +46,7 @@ final class TranslationNotificationMonitor {
     if (identical(_active, this)) _active = null;
     _timer?.cancel();
     _timer = null;
+    _lastReported = null;
     if (_hadActive) {
       _hadActive = false;
       unawaited(_notifications.clear('translation'));
@@ -56,6 +58,7 @@ final class TranslationNotificationMonitor {
     if (!allowed()) {
       _timer?.cancel();
       _timer = null;
+      _lastReported = null;
       if (_hadActive) {
         _hadActive = false;
         unawaited(_notifications.clear('translation'));
@@ -68,6 +71,7 @@ final class TranslationNotificationMonitor {
   Future<void> _poll() async {
     if (_disposed || _polling || _changing) return;
     if (!allowed()) {
+      _lastReported = null;
       if (_hadActive) {
         _hadActive = false;
         await _notifications.clear('translation');
@@ -126,6 +130,12 @@ final class TranslationNotificationMonitor {
         total = background.length;
       }
       final paused = snapshot.paused;
+      final reportKey = (paused, done, total, active.length);
+      if (_lastReported == reportKey) {
+        _schedule();
+        return;
+      }
+      _lastReported = reportKey;
       Future<bool> control(TranslationAction action) async {
         if (_disposed || _changing || !allowed()) return false;
         _changing = true;
@@ -177,6 +187,7 @@ final class TranslationNotificationMonitor {
                       );
                     }
                     _hadActive = false;
+                    _lastReported = null;
                     _timer?.cancel();
                     await _notifications.clear('translation');
                     return true;
@@ -196,6 +207,7 @@ final class TranslationNotificationMonitor {
     }
 
     _timer?.cancel();
+    _lastReported = null;
     if (!_hadActive) return;
     _hadActive = false;
     final failed = background

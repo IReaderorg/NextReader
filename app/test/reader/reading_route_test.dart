@@ -566,11 +566,11 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(ReaderPage), findsOneWidget);
-      expect(platform.calls.where((value) => value == 'pause'), hasLength(1));
+      expect(platform.calls.where((value) => value == 'pause'), isEmpty);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(ReaderPage), findsNothing);
-      expect(platform.calls.where((value) => value == 'pause'), hasLength(1));
+      expect(platform.calls.where((value) => value == 'pause'), isEmpty);
       await platform.emit(tester, narration.id, 'idle', 0);
       expect(tester.takeException(), isNull);
     },

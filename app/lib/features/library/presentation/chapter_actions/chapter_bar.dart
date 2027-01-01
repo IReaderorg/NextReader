@@ -603,7 +603,9 @@ class ChapterRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = context.l10n;
     final number = strings.formatNumber(index + 1);
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final stamp = showUpload || showFetched
         ? _chapterDate(info, uploaded: showUpload)
         : null;
@@ -651,8 +653,7 @@ class ChapterRow extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               number,
-              style: Theme.of(context).textTheme.labelMedium
-                  ?.copyWith(color: accent),
+              style: textTheme.labelMedium?.copyWith(color: accent),
             ),
           ),
         ),
@@ -660,8 +661,7 @@ class ChapterRow extends StatelessWidget {
     }
 
     final unmatched = linkedBook && !mapped;
-    final statusStyle = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: accent);
+    final statusStyle = textTheme.bodySmall?.copyWith(color: accent);
     final details = [
       ?date,
       if (info.available)
@@ -710,8 +710,7 @@ class ChapterRow extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       child: Text(
                         number,
-                        style: Theme.of(context).textTheme.labelLarge
-                            ?.copyWith(color: accent),
+                        style: textTheme.labelLarge?.copyWith(color: accent),
                       ),
                     ),
                   ),
@@ -765,11 +764,9 @@ class ChapterRow extends StatelessWidget {
                 tooltip: info.available
                     ? strings.deleteContent
                     : strings.download,
-                icon: Icon(
-                  info.available
-                      ? Icons.download_done_rounded
-                      : Icons.download_outlined,
-                ),
+                icon: info.available
+                    ? const Icon(Icons.download_done_rounded)
+                    : const Icon(Icons.download_outlined),
                 onPressed: transfer,
               )
             : null,

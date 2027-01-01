@@ -96,7 +96,7 @@ void main() {
     expect(inRow(1, find.text('دون اتصال')), findsOneWidget);
     expect(inRow(1, find.byIcon(Icons.done_rounded)), findsOneWidget);
     expect(inRow(1, find.byIcon(Icons.bookmark_rounded)), findsOneWidget);
-    expect(inRow(2, find.byIcon(Icons.menu_book_rounded)), findsOneWidget);
+    expect(inRow(2, find.byIcon(Icons.play_arrow_rounded)), findsOneWidget);
 
     final download = inRow(3, find.byTooltip(s.download));
     final remove = inRow(3, find.byTooltip(s.deleteContent));

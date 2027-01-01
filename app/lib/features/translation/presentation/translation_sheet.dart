@@ -519,32 +519,32 @@ class _TranslationSheetState extends State<TranslationSheet>
     });
     final service = widget.service;
     _chat = settings.server?.provider.usesModel == true;
-    var resolvedKey = _key.text.trim();
-    final provider = settings.server?.provider;
-    if (resolvedKey.isEmpty &&
-        !_keyClearedByUser &&
-        !_staleCleared &&
-        !kIsWeb &&
-        provider != null &&
-        !provider.onDevice &&
-        provider != TranslationProviderKind.googleTranslate) {
-      final saved = await TranslationKeys.load(provider);
-      if (!mounted || _closed) return;
-      if (saved != null && saved.trim().isNotEmpty) {
-        resolvedKey = saved.trim();
-        if (_key.text.trim().isEmpty) {
-          _lastKeyText = resolvedKey;
-          _key.text = resolvedKey;
+    try {
+      var resolvedKey = _key.text.trim();
+      final provider = settings.server?.provider;
+      if (resolvedKey.isEmpty &&
+          !_keyClearedByUser &&
+          !_staleCleared &&
+          !kIsWeb &&
+          provider != null &&
+          !provider.onDevice &&
+          provider != TranslationProviderKind.googleTranslate) {
+        final saved = await TranslationKeys.load(provider);
+        if (!mounted || _closed) return;
+        if (saved != null && saved.trim().isNotEmpty) {
+          resolvedKey = saved.trim();
+          if (_key.text.trim().isEmpty) {
+            _lastKeyText = resolvedKey;
+            _key.text = resolvedKey;
+          }
         }
       }
-    }
-    if (settings.server?.provider.requiresKey == true &&
-        resolvedKey.isEmpty &&
-        (_job == null || _progress?.status == TranslationTaskStatus.failed)) {
-      _fail(TranslationIssue.credentials);
-      return;
-    }
-    try {
+      if (settings.server?.provider.requiresKey == true &&
+          resolvedKey.isEmpty &&
+          (_job == null || _progress?.status == TranslationTaskStatus.failed)) {
+        _fail(TranslationIssue.credentials);
+        return;
+      }
       final revision = settings.rules.revision;
       final local = settings.server;
       if (local != null &&

@@ -274,7 +274,7 @@ void main() {
       expect(speech.actions, isEmpty);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(speech.actions, [SpeechAction.pause]);
+      expect(speech.actions, isEmpty);
       expect(find.text('Open'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

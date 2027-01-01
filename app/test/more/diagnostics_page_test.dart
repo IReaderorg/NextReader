@@ -441,7 +441,8 @@ void main() {
       expect(library.calls, [false]);
       expect(find.text(s.diagnosticsBooks(501, 21)), findsOneWidget);
       final check = find.text('Comprobar integridad');
-      await tester.scrollUntilVisible(check, 120);
+      final list = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(check, 120, scrollable: list);
       await tester.ensureVisible(check);
       await tester.pumpAndSettle();
       await tester.tap(check);
@@ -449,7 +450,7 @@ void main() {
       expect(find.text(s.diagnosticsTimedOut), findsOneWidget);
       expect(find.text(s.diagnosticsHealthy), findsNothing);
       library.result = LibraryHealth.healthy;
-      await tester.scrollUntilVisible(check, 120);
+      await tester.scrollUntilVisible(check, 120, scrollable: list);
       await tester.ensureVisible(check);
       await tester.pumpAndSettle();
       await tester.tap(check);

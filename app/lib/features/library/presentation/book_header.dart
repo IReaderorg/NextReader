@@ -94,23 +94,25 @@ class DetailBackdropLayer extends StatelessWidget {
       height: height,
       child: ExcludeSemantics(
         child: IgnorePointer(
-          child: RepaintBoundary(
-            child: ValueListenableBuilder<double>(
-              valueListenable: scrollOffset,
-              child: backdrop,
-              builder: (context, rawOffset, child) {
-                final offset = rawOffset.clamp(0.0, height);
-                final opacity = (1.0 - (offset / 180.0)).clamp(0.0, 1.0);
-                if (opacity <= 0.01) return const SizedBox.shrink();
-                return Opacity(
-                  opacity: opacity,
-                  child: Transform.translate(
-                    offset: Offset(0, -(offset * 0.35).roundToDouble()),
-                    child: child,
-                  ),
-                );
-              },
-            ),
+          child: ValueListenableBuilder<double>(
+            valueListenable: scrollOffset,
+            // Cache the blurred + masked backdrop texture once on the GPU so
+            // scrolling only composites translate/opacity without re-blurring.
+            child: RepaintBoundary(child: backdrop),
+            builder: (context, rawOffset, child) {
+              final offset = rawOffset.clamp(0.0, height);
+              final opacity = (1.0 - (offset / 180.0)).clamp(0.0, 1.0);
+              if (opacity <= 0.01) return const SizedBox.shrink();
+              final shifted = offset <= 0.5
+                  ? child!
+                  : Transform.translate(
+                      offset: Offset(0, -(offset * 0.35).roundToDouble()),
+                      child: child,
+                    );
+              return opacity >= 0.99
+                  ? shifted
+                  : Opacity(opacity: opacity, child: shifted);
+            },
           ),
         ),
       ),
@@ -183,66 +185,72 @@ class DetailAppBar extends StatelessWidget implements PreferredSizeWidget {
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
     );
-    return ValueListenableBuilder<double>(
-      valueListenable: scrollOffset,
-      builder: (context, rawOffset, _) {
-        final offset = rawOffset.clamp(0.0, 260.0);
-        final t = transparent
-            ? Curves.easeOut.transform((offset / 32.0).clamp(0.0, 1.0))
-            : 1.0;
-        final bg = transparent
-            ? Color.lerp(Colors.transparent, surface, t)!
-            : Colors.transparent;
-        final borderAlpha = transparent
-            ? (((t - 0.80) / 0.20).clamp(0.0, 1.0) * 0.35)
-            : 0.0;
-        // Fade the AppBar title in only after the hero title scrolls out of view.
-        final titleAlpha = !transparent || showTitleWhenTransparent
-            ? 1.0
-            : ((offset - 135.0) / 45.0).clamp(0.0, 1.0);
-        return AppBar(
-          toolbarHeight: kToolbarHeight,
-          systemOverlayStyle: overlayStyle,
-          backgroundColor: bg,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          leadingWidth: leadingWidth,
-          leading: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: _scrimPill(context, t, leading, circular: true),
-            ),
-          ),
-          centerTitle: false,
-          titleSpacing: Space.sm,
-          title: titleAlpha <= 0.01
-              ? const SizedBox.shrink()
-              : Opacity(opacity: titleAlpha, child: title),
-          bottom: borderAlpha > 0.01
-              ? PreferredSize(
-                  preferredSize: const Size.fromHeight(1),
-                  child: Container(
-                    height: 1,
-                    color: colors.outlineVariant.withValues(alpha: borderAlpha),
-                  ),
-                )
-              : null,
-          actions: [
-            if (actions.isNotEmpty)
-              Padding(
+    return RepaintBoundary(
+      child: ValueListenableBuilder<double>(
+        valueListenable: scrollOffset,
+        builder: (context, rawOffset, _) {
+          final offset = rawOffset.clamp(0.0, 260.0);
+          final t = transparent
+              ? Curves.easeOut.transform((offset / 32.0).clamp(0.0, 1.0))
+              : 1.0;
+          final bg = transparent
+              ? Color.lerp(Colors.transparent, surface, t)!
+              : Colors.transparent;
+          final borderAlpha = transparent
+              ? (((t - 0.80) / 0.20).clamp(0.0, 1.0) * 0.35)
+              : 0.0;
+          // Fade the AppBar title in only after the hero title scrolls out of view.
+          final titleAlpha = !transparent || showTitleWhenTransparent
+              ? 1.0
+              : ((offset - 135.0) / 45.0).clamp(0.0, 1.0);
+          return AppBar(
+            toolbarHeight: kToolbarHeight,
+            systemOverlayStyle: overlayStyle,
+            backgroundColor: bg,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            leadingWidth: leadingWidth,
+            leading: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: _scrimPill(
-                  context,
-                  t,
-                  Row(mainAxisSize: MainAxisSize.min, children: actions),
-                ),
+                child: _scrimPill(context, t, leading, circular: true),
               ),
-            SizedBox(width: trailingInset + Space.xs),
-          ],
-        );
-      },
+            ),
+            centerTitle: false,
+            titleSpacing: Space.sm,
+            title: titleAlpha <= 0.01
+                ? const SizedBox.shrink()
+                : titleAlpha >= 0.99
+                ? title
+                : Opacity(opacity: titleAlpha, child: title),
+            bottom: borderAlpha > 0.01
+                ? PreferredSize(
+                    preferredSize: const Size.fromHeight(1),
+                    child: Container(
+                      height: 1,
+                      color: colors.outlineVariant.withValues(
+                        alpha: borderAlpha,
+                      ),
+                    ),
+                  )
+                : null,
+            actions: [
+              if (actions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: _scrimPill(
+                    context,
+                    t,
+                    Row(mainAxisSize: MainAxisSize.min, children: actions),
+                  ),
+                ),
+              SizedBox(width: trailingInset + Space.xs),
+            ],
+          );
+        },
+      ),
     );
   }
 }
