@@ -128,17 +128,35 @@ impl Fixture {
         count: usize,
         mut respond: impl FnMut(usize, String, Value) -> (u16, String) + Send + 'static,
     ) -> thread::JoinHandle<()> {
+        self.serve_with_headers(count, move |index, header, body| {
+            let (status, data) = respond(index, header, body);
+            (status, Vec::new(), data)
+        })
+    }
+
+    fn serve_with_headers(
+        &self,
+        count: usize,
+        mut respond: impl FnMut(usize, String, Value) -> (u16, Vec<(String, String)>, String)
+        + Send
+        + 'static,
+    ) -> thread::JoinHandle<()> {
         let listener = self.listener.try_clone().expect("listener");
         thread::spawn(move || {
             for index in 0..count {
                 let mut socket = accept(&listener);
                 let (header, body) = read_request(&socket);
-                let (status, data) = respond(index, header, body);
-                let _ = write!(
-                    socket,
-                    "HTTP/1.1 {status} Result\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{data}",
+                let (status, extra_headers, data) = respond(index, header, body);
+                let mut head = format!(
+                    "HTTP/1.1 {status} Result\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
                     data.len()
                 );
+                for (name, value) in extra_headers {
+                    head.push_str(&format!("{name}: {value}\r\n"));
+                }
+                head.push_str("\r\n");
+                let _ = socket.write_all(head.as_bytes());
+                let _ = socket.write_all(data.as_bytes());
             }
         })
     }
@@ -1155,4 +1173,87 @@ fn ai_models_adaptively_halve_mismatched_batches_and_retry_rate_limits() {
         "Un\nDeux\nTrois\nQuatre"
     );
     server.join().expect("all 4 adaptive requests");
+}
+
+#[test]
+fn ai_models_honor_retry_after_header_on_rate_limits() {
+    let fixture = Fixture::new("openAiCompatible", "Hello");
+    let (tx, rx) = mpsc::channel();
+    let server = fixture.serve_with_headers(3, move |index, _, _| {
+        let _ = tx.send(Instant::now());
+        match index {
+            0 => (
+                429,
+                vec![("Retry-After".into(), "0".into())],
+                "burst limit".into(),
+            ),
+            1 => (
+                429,
+                vec![("Retry-After".into(), "0.4".into())],
+                "slow down".into(),
+            ),
+            _ => (
+                200,
+                Vec::new(),
+                json!({"choices":[{"message":{"content":"[\"Bonjour\"]"}}]}).to_string(),
+            ),
+        }
+    });
+    let mut request = fixture.request();
+    request.text = Some("Hello".into());
+    let id = service::start(&fixture.db, request)
+        .expect("start retry-after")
+        .submitted
+        .remove(0);
+    let done = fixture.wait(&id, Status::Completed);
+    assert!(done.saved);
+    assert_eq!(
+        service::result(&fixture.db, &id).expect("translated text"),
+        "Bonjour"
+    );
+    server.join().expect("all 3 retry-after requests");
+    let t0 = rx.recv().expect("request 0");
+    let t1 = rx.recv().expect("request 1");
+    let t2 = rx.recv().expect("request 2");
+    // Retry-After: 0 bypasses the 2s fixed backoff.
+    assert!(
+        t1.duration_since(t0) < Duration::from_millis(1_500),
+        "expected Retry-After: 0 to retry immediately, took {:?}",
+        t1.duration_since(t0)
+    );
+    // Retry-After: 0.4 waits ~400ms instead of the 5s fixed attempt-1 backoff.
+    let second_gap = t2.duration_since(t1);
+    assert!(
+        second_gap >= Duration::from_millis(300) && second_gap < Duration::from_secs(3),
+        "expected Retry-After: 0.4 to wait ~400ms, took {second_gap:?}"
+    );
+}
+
+#[test]
+fn failed_provider_response_exposes_in_memory_status_and_json_detail_without_persisting() {
+    let fixture = Fixture::new("openAiCompatible", "Hello");
+    let server = fixture.serve(1, |_, _, _| {
+        (
+            403,
+            json!({"error":{"type":"forbidden","message":"Model requires paid tier"}}).to_string(),
+        )
+    });
+    let mut request = fixture.request();
+    request.text = Some("Hello".into());
+    let id = service::start(&fixture.db, request)
+        .expect("start failing ai")
+        .submitted
+        .remove(0);
+    let failed = fixture.wait(&id, Status::Failed);
+    assert_eq!(failed.issue, Some(Issue::Credentials));
+    assert_eq!(failed.http_status, Some(403));
+    assert_eq!(failed.detail.as_deref(), Some("Model requires paid tier"));
+    server.join().expect("server");
+    // Detail is kept strictly in memory and never persisted into SQLite.
+    let db_bytes = std::fs::read(&fixture.db).expect("database bytes");
+    assert!(
+        !db_bytes
+            .windows("Model requires paid tier".len())
+            .any(|w| w == b"Model requires paid tier")
+    );
 }

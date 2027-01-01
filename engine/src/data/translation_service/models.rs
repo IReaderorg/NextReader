@@ -1,13 +1,13 @@
 //! A single user-approved model lookup. No translation session, text, history
 //! or stored credentials are sent to the catalog.
-use super::{Issue, secret};
+use super::{Issue, provider, secret};
 use crate::data::{reading_rules::validate_server, service_http};
 use crate::domain::{
     reading_preferences::ReadingServer,
     translation_service::{TranslationConnectionStatus, TranslationModel},
 };
 use serde::Deserialize;
-use serde_json::{Value, value::RawValue};
+use serde_json::{Value, json, value::RawValue};
 use std::{
     collections::HashSet,
     sync::{Mutex, atomic::AtomicBool},
@@ -34,14 +34,17 @@ pub fn available(
     decode(&provider, &response, &key).map_err(Issue::public)
 }
 
-/// Sends a minimal read-only probe to verify server reachability, base path,
-/// and authentication. Returns structured HTTP status codes without leaking
-/// remote bodies or credentials.
+/// Sends a minimal probe to verify server reachability, base path,
+/// authentication, and (when a model is supplied) completion access on the real
+/// chat endpoint so public `/v1/models` listings never mask auth/model errors.
+/// Returns structured HTTP status codes and sanitized JSON error summaries
+/// without leaking credentials or raw HTML/unstructured bodies.
 pub fn test_connection(
     db: &str,
     provider: String,
     endpoint: String,
     api_key: String,
+    model: Option<String>,
 ) -> Result<TranslationConnectionStatus, String> {
     let key = match secret(api_key) {
         Ok(value) => value,
@@ -51,10 +54,16 @@ pub fn test_connection(
                 status_code: None,
                 latency_ms: 0,
                 issue: Some(issue),
+                detail: None,
             });
         }
     };
-    let url = match ping_destination(&provider, &endpoint, &key) {
+    let trimmed_key = key.trim();
+    let trimmed_model = model
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let plan = match build_ping_plan(&provider, &endpoint, trimmed_key, trimmed_model) {
         Ok(value) => value,
         Err(issue) => {
             return Ok(TranslationConnectionStatus {
@@ -62,59 +71,133 @@ pub fn test_connection(
                 status_code: None,
                 latency_ms: 0,
                 issue: Some(issue),
+                detail: None,
             });
         }
     };
     let _guard = LOOKUP.try_lock().map_err(|_| Issue::Busy.public())?;
     drop(super::SqliteLibrary::open(db).map_err(|_| Issue::Storage.public())?);
     let started = Instant::now();
-    let result = send_probe(&provider, &url, &key, Duration::from_secs(12));
+    let result = match plan {
+        PingPlan::Get(url) => send_probe(&provider, &url, trimmed_key, Duration::from_secs(12)),
+        PingPlan::Completion { url, body } => {
+            send_completion_probe(&provider, &url, trimmed_key, body, Duration::from_secs(15))
+        }
+    };
     let latency_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
-    Ok(classify_probe(result, latency_ms))
+    Ok(classify_probe(result, latency_ms, trimmed_key))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum PingPlan {
+    Get(String),
+    Completion { url: String, body: Vec<u8> },
+}
+
+fn build_ping_plan(
+    provider: &str,
+    endpoint: &str,
+    key: &str,
+    model: Option<&str>,
+) -> Result<PingPlan, Issue> {
+    if let Some(model_id) = model
+        && matches!(
+            provider,
+            "openAiCompatible"
+                | "openAi"
+                | "openRouter"
+                | "deepSeek"
+                | "nvidia"
+                | "claude"
+                | "gemini"
+                | "ollama"
+        )
+    {
+        if !key.bytes().all(|c| c.is_ascii_graphic())
+            || (provider == "ollama"
+                && !key.is_empty()
+                && service_http::lan_ollama(endpoint.trim(), "/api/chat").is_some())
+            || (matches!(provider, "gemini" | "claude" | "openAi" | "deepSeek") && key.is_empty())
+        {
+            return Err(Issue::Credentials);
+        }
+        let server = validate_server(ReadingServer {
+            provider: provider.into(),
+            endpoint: endpoint.trim().into(),
+            model: model_id.into(),
+            source: "auto".into(),
+            target: "en".into(),
+            prompt: String::new(),
+            tuning: None,
+        })
+        .map_err(|_| Issue::Rejected)?;
+        let payload = match provider {
+            "claude" => json!({
+                "model": server.model,
+                "messages": [{"role": "user", "content": "OK"}],
+                "max_tokens": 1
+            }),
+            "gemini" => json!({
+                "contents": [{"role": "user", "parts": [{"text": "OK"}]}],
+                "generationConfig": {"maxOutputTokens": 1}
+            }),
+            "ollama" => json!({
+                "model": server.model,
+                "messages": [{"role": "user", "content": "OK"}],
+                "stream": false,
+                "options": {"num_predict": 1}
+            }),
+            _ => json!({
+                "model": server.model,
+                "messages": [{"role": "user", "content": "OK"}],
+                "max_tokens": 1
+            }),
+        };
+        let body = serde_json::to_vec(&payload).map_err(|_| Issue::Rejected)?;
+        return Ok(PingPlan::Completion {
+            url: server.endpoint,
+            body,
+        });
+    }
+    Ok(PingPlan::Get(ping_destination(provider, endpoint, key)?))
 }
 
 fn classify_probe(
     result: Result<(u16, Vec<u8>), Issue>,
     latency_ms: u32,
+    api_key: &str,
 ) -> TranslationConnectionStatus {
     match result {
-        Ok((status, _)) => match status {
+        Ok((status, body)) => match status {
             200..=299 => TranslationConnectionStatus {
                 ok: true,
                 status_code: Some(status),
                 latency_ms,
                 issue: None,
+                detail: None,
             },
-            401 | 403 => TranslationConnectionStatus {
-                ok: false,
-                status_code: Some(status),
-                latency_ms,
-                issue: Some(Issue::Credentials),
-            },
-            404 | 400 | 422 => TranslationConnectionStatus {
-                ok: false,
-                status_code: Some(status),
-                latency_ms,
-                issue: Some(Issue::Rejected),
-            },
-            429 => TranslationConnectionStatus {
-                ok: false,
-                status_code: Some(status),
-                latency_ms,
-                issue: Some(Issue::Busy),
-            },
-            _ => TranslationConnectionStatus {
-                ok: false,
-                status_code: Some(status),
-                latency_ms,
-                issue: Some(Issue::Unavailable),
-            },
+            _ => {
+                let issue = match status {
+                    401 | 403 => Issue::Credentials,
+                    400 | 402 | 404 | 422 => Issue::Rejected,
+                    429 => Issue::Busy,
+                    _ => Issue::Unavailable,
+                };
+                TranslationConnectionStatus {
+                    ok: false,
+                    status_code: Some(status),
+                    latency_ms,
+                    issue: Some(issue),
+                    detail: provider::extract_error_detail(&body, api_key),
+                }
+            }
         },
         Err(issue) => TranslationConnectionStatus {
             ok: false,
             status_code: None,
             latency_ms,
             issue: Some(issue),
+            detail: None,
         },
     }
 }
@@ -225,6 +308,55 @@ fn send_probe(
         &headers,
         None,
         MAX_BYTES,
+        timeout,
+        &AtomicBool::new(false),
+    )
+    .map_err(|error| match error.as_str() {
+        "service.timeout" => Issue::Timeout,
+        "service.limit" => Issue::TooLarge,
+        "service.invalid" => Issue::Rejected,
+        _ => Issue::Unavailable,
+    })
+}
+
+fn send_completion_probe(
+    provider: &str,
+    url: &str,
+    key: &str,
+    body: Vec<u8>,
+    timeout: Duration,
+) -> Result<(u16, Vec<u8>), Issue> {
+    let mut headers = vec![
+        ("Content-Type", "application/json"),
+        ("Accept", "application/json"),
+    ];
+    if provider != "ollama" {
+        headers.push(("User-Agent", concat!("Omnira/", env!("CARGO_PKG_VERSION"))));
+    }
+    let bearer;
+    match provider {
+        "gemini" => headers.push(("x-goog-api-key", key)),
+        "claude" => {
+            headers.push(("anthropic-version", "2023-06-01"));
+            headers.push(("x-api-key", key));
+        }
+        _ if !key.is_empty() => {
+            bearer = Zeroizing::new(format!("Bearer {key}"));
+            headers.push(("Authorization", bearer.as_str()));
+        }
+        _ => {}
+    }
+    let send = if provider == "ollama" {
+        service_http::ollama_bytes
+    } else {
+        service_http::provider_bytes
+    };
+    send(
+        "POST",
+        url,
+        &headers,
+        Some(body),
+        64 * 1024,
         timeout,
         &AtomicBool::new(false),
     )

@@ -1551,6 +1551,17 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(subtitle),
+          if (task.status == TranslationTaskStatus.failed)
+            if (translationDiagnosticLabel(
+                  httpStatus: task.httpStatus,
+                  detail: task.detail,
+                )
+                case final diagnostic?)
+              Text(
+                diagnostic,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.error),
+              ),
           if (task.saved &&
               task.status == TranslationTaskStatus.completed &&
               task.chapterIndex != null)

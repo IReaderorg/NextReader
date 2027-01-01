@@ -3110,6 +3110,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         }
         "translation_models"
         | "translation_test_connection"
+        | "translation_test_connection_v2"
         | "translation_subtitle_approve"
         | "translation_subtitle_revoke"
         | "translation_subtitle_text"

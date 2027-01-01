@@ -14,7 +14,7 @@ class _Catalog extends TestSettingsStore
     implements TranslationModelCatalog, TranslationConnectionTester {
   final pending = Completer<List<TranslationModel>>();
   final calls = <(TranslationProviderKind, String, String)>[];
-  final testCalls = <(TranslationProviderKind, String, String)>[];
+  final testCalls = <(TranslationProviderKind, String, String, String?)>[];
   TranslationConnectionCheck nextCheck = const TranslationConnectionCheck(
     ok: true,
     statusCode: 200,
@@ -36,8 +36,9 @@ class _Catalog extends TestSettingsStore
     required TranslationProviderKind provider,
     required String endpoint,
     required String apiKey,
+    String? model,
   }) async {
-    testCalls.add((provider, endpoint, apiKey));
+    testCalls.add((provider, endpoint, apiKey, model));
     return nextCheck;
   }
 }
@@ -240,8 +241,9 @@ void main() {
             ok: false,
             statusCode: 403,
             issue: TranslationIssue.credentials,
+            detail: 'Model requires paid plan',
           ),
-          'HTTP 403',
+          'Model requires paid plan',
         ),
         (
           TranslationConnectionCheck(
@@ -279,6 +281,7 @@ void main() {
         provider,
         'https://proxy.example.com/v1',
         'sk-ping',
+        'manual-model',
       ));
 
       // Editing the API key clears the stale connection status.

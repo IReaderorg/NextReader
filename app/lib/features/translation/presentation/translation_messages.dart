@@ -20,6 +20,19 @@ String translationIssueMessage(AppStrings strings, TranslationIssue? issue) =>
       null => strings.savedTranslationFailed,
     };
 
+/// Formats an optional provider HTTP status code and sanitized server error
+/// message as data (never localized prose) so failed requests surface the real
+/// remote reason alongside the localized recovery hint.
+String? translationDiagnosticLabel({int? httpStatus, String? detail}) {
+  final clean = detail?.trim();
+  final hasDetail = clean != null && clean.isNotEmpty;
+  if (httpStatus != null && hasDetail) {
+    return 'HTTP $httpStatus · $clean';
+  }
+  if (httpStatus != null) return 'HTTP $httpStatus';
+  return hasDetail ? clean : null;
+}
+
 extension DeviceModelMessages on DeviceModelState {
   String messageForModel(AppStrings s, {required bool nano}) => switch (this) {
     DeviceModelState.ready => nano ? s.deviceNanoReady : s.deviceReady,

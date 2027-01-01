@@ -6,12 +6,127 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::sync::atomic::AtomicBool;
+use std::{sync::atomic::AtomicBool, time::Duration};
+use time::{OffsetDateTime, format_description::well_known::Rfc2822};
 use zeroize::Zeroizing;
 
 const RESPONSE_BYTES: usize = 256 * 1024;
 #[cfg(target_os = "android")]
 mod device;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ProviderError {
+    pub issue: Issue,
+    pub retry_after: Option<Duration>,
+    pub http_status: Option<u16>,
+    pub detail: Option<String>,
+}
+
+impl From<Issue> for ProviderError {
+    fn from(issue: Issue) -> Self {
+        Self {
+            issue,
+            retry_after: None,
+            http_status: None,
+            detail: None,
+        }
+    }
+}
+
+impl From<rusqlite::Error> for ProviderError {
+    fn from(error: rusqlite::Error) -> Self {
+        Issue::from(error).into()
+    }
+}
+
+/// Extracts a concise, sanitized error summary from a structured JSON API
+/// error response (e.g. `{"error":{"message":"..."}}`). Never reflects HTML
+/// pages, unstructured plain-text bodies, control characters, or API keys.
+pub(super) fn extract_error_detail(bytes: &[u8], api_key: &str) -> Option<String> {
+    if bytes.is_empty() || bytes.len() > 64 * 1024 {
+        return None;
+    }
+    let root: Value = serde_json::from_slice(bytes).ok()?;
+    let obj = root.as_object()?;
+    let raw = obj
+        .get("error")
+        .and_then(|err| {
+            err.as_str().or_else(|| {
+                err.get("message")
+                    .and_then(Value::as_str)
+                    .or_else(|| err.get("type").and_then(Value::as_str))
+                    .or_else(|| err.get("code").and_then(Value::as_str))
+            })
+        })
+        .or_else(|| obj.get("message").and_then(Value::as_str))
+        .or_else(|| obj.get("detail").and_then(Value::as_str))?;
+    let mut cleaned = String::with_capacity(raw.len().min(180));
+    let mut prev_space = true;
+    for ch in raw.chars() {
+        if ch.is_control() || ch.is_whitespace() {
+            if !prev_space {
+                cleaned.push(' ');
+                prev_space = true;
+            }
+        } else {
+            cleaned.push(ch);
+            prev_space = false;
+        }
+        if cleaned.chars().count() >= 180 {
+            break;
+        }
+    }
+    let cleaned = cleaned.trim().to_owned();
+    if cleaned.is_empty() {
+        return None;
+    }
+    let secret = api_key.trim();
+    if secret.len() >= 4 && cleaned.contains(secret) {
+        return None;
+    }
+    Some(cleaned)
+}
+
+pub(super) fn parse_retry_after(raw: Option<&str>) -> Option<Duration> {
+    parse_retry_after_at(raw?, OffsetDateTime::now_utc())
+}
+
+fn parse_retry_after_at(raw: &str, now: OffsetDateTime) -> Option<Duration> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return None;
+    }
+    if trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        let secs = trimmed.parse::<u64>().unwrap_or(u64::MAX);
+        return Some(Duration::from_secs(secs));
+    }
+    if let Some((whole, frac)) = trimmed.split_once('.')
+        && !whole.is_empty()
+        && !frac.is_empty()
+        && whole.bytes().all(|b| b.is_ascii_digit())
+        && frac.bytes().all(|b| b.is_ascii_digit())
+    {
+        let secs = whole.parse::<u64>().unwrap_or(u64::MAX);
+        let mut millis: u64 = 0;
+        let mut scale: u64 = 100;
+        for byte in frac.bytes().take(3) {
+            millis += u64::from(byte - b'0') * scale;
+            scale /= 10;
+        }
+        return Some(Duration::from_secs(secs).saturating_add(Duration::from_millis(millis)));
+    }
+    // RFC 9110 IMF-fixdate (e.g. "Wed, 21 Oct 2026 07:28:00 GMT").
+    if trimmed.len() == 29 && trimmed.get(3..5) == Some(", ") && trimmed.ends_with(" GMT") {
+        let parsed = OffsetDateTime::parse(trimmed, &Rfc2822).ok()?;
+        let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+        if !trimmed.starts_with(days[parsed.weekday().number_days_from_monday() as usize]) {
+            return None;
+        }
+        let delta = parsed.unix_timestamp() - now.unix_timestamp();
+        return Some(Duration::from_secs(u64::try_from(delta).unwrap_or(0)));
+    }
+    None
+}
 
 pub(super) fn check_key(server: &ReadingServer, value: &str) -> Result<(), Issue> {
     if (server.requires_key() && value.trim().is_empty())
@@ -31,13 +146,13 @@ pub(super) fn translate(
     texts: &[&str],
     api_key: &str,
     cancelled: &AtomicBool,
-) -> Result<Vec<String>, Issue> {
+) -> Result<Vec<String>, ProviderError> {
     check_key(server, api_key)?;
     if server.on_device() {
         #[cfg(target_os = "android")]
-        return device::translate(server, texts, cancelled);
+        return device::translate(server, texts, cancelled).map_err(ProviderError::from);
         #[cfg(not(target_os = "android"))]
-        return Err(Issue::Unavailable);
+        return Err(Issue::Unavailable.into());
     }
     if server.provider == "googleTranslate" {
         return google(server, texts, cancelled);
@@ -61,18 +176,18 @@ pub(super) fn translate(
         }
     }
     let body = serde_json::to_vec(&body).map_err(|_| Issue::Rejected)?;
-    let (status, bytes) = if server.provider == "ollama" {
-        service_http::ollama_bytes(
+    let response = if server.provider == "ollama" {
+        service_http::ollama_response(
             "POST",
             &server.endpoint,
             &headers,
             Some(body),
             RESPONSE_BYTES,
-            std::time::Duration::from_secs(120),
+            Duration::from_secs(120),
             cancelled,
         )
     } else {
-        service_http::post_provider_json(
+        service_http::post_provider_json_response(
             &server.endpoint,
             &headers,
             body,
@@ -81,13 +196,25 @@ pub(super) fn translate(
         )
     }
     .map_err(|error| transport(&error))?;
-    match status {
-        200 => decode(&server.provider, &bytes, texts.len()),
-        401 | 403 => Err(Issue::Credentials),
-        413 => Err(Issue::TooLarge),
-        429 => Err(Issue::Busy),
-        400 | 422 => Err(Issue::Rejected),
-        _ => Err(Issue::Unavailable),
+    match response.status {
+        200 => decode(&server.provider, &response.bytes, texts.len()).map_err(ProviderError::from),
+        status => {
+            let issue = match status {
+                401 | 403 => Issue::Credentials,
+                413 => Issue::TooLarge,
+                429 => Issue::Busy,
+                400 | 402 | 404 | 422 => Issue::Rejected,
+                _ => Issue::Unavailable,
+            };
+            Err(ProviderError {
+                issue,
+                retry_after: (status == 429)
+                    .then(|| parse_retry_after(response.retry_after.as_deref()))
+                    .flatten(),
+                http_status: Some(status),
+                detail: extract_error_detail(&response.bytes, api_key),
+            })
+        }
     }
 }
 
@@ -105,9 +232,9 @@ fn google(
     server: &ReadingServer,
     texts: &[&str],
     cancelled: &AtomicBool,
-) -> Result<Vec<String>, Issue> {
+) -> Result<Vec<String>, ProviderError> {
     if texts.is_empty() || (texts.len() > 1 && texts.iter().any(|s| s.contains(['\n', '\r']))) {
-        return Err(Issue::Rejected);
+        return Err(Issue::Rejected.into());
     }
     let mut endpoint = url::Url::parse(&server.endpoint).map_err(|_| Issue::Rejected)?;
     endpoint
@@ -118,30 +245,42 @@ fn google(
         .append_pair("dt", "t")
         .append_pair("q", &texts.join("\n"));
     if endpoint.as_str().len() > 4096 {
-        return Err(Issue::TooLarge);
+        return Err(Issue::TooLarge.into());
     }
-    let (status, data) = service_http::provider_bytes(
+    let response = service_http::provider_response(
         "GET",
         endpoint.as_str(),
         &[("Accept", "application/json")],
         None,
         RESPONSE_BYTES,
-        std::time::Duration::from_secs(40),
+        Duration::from_secs(40),
         cancelled,
     )
     .map_err(|error| transport(&error))?;
-    match status {
+    match response.status {
         200 => {}
-        429 => return Err(Issue::Busy),
-        400 | 403 => return Err(Issue::Rejected),
-        _ => return Err(Issue::Unavailable),
+        status => {
+            let issue = match status {
+                429 => Issue::Busy,
+                400 | 403 | 404 => Issue::Rejected,
+                _ => Issue::Unavailable,
+            };
+            return Err(ProviderError {
+                issue,
+                retry_after: (status == 429)
+                    .then(|| parse_retry_after(response.retry_after.as_deref()))
+                    .flatten(),
+                http_status: Some(status),
+                detail: extract_error_detail(&response.bytes, ""),
+            });
+        }
     }
-    let result: Value = serde_json::from_slice(&data).map_err(|_| Issue::BadResponse)?;
+    let result: Value = serde_json::from_slice(&response.bytes).map_err(|_| Issue::BadResponse)?;
     let mut translated = String::new();
     for pair in result[0].as_array().ok_or(Issue::BadResponse)? {
         let value = pair[0].as_str().ok_or(Issue::BadResponse)?;
         if value.trim().is_empty() && pair[1].as_str().is_some_and(|s| !s.trim().is_empty()) {
-            return Err(Issue::BadResponse);
+            return Err(Issue::BadResponse.into());
         }
         translated.push_str(value);
     }
@@ -151,7 +290,7 @@ fn google(
         translated.lines().map(str::to_owned).collect()
     };
     if values.len() != texts.len() || values.iter().any(|s| s.trim().is_empty()) {
-        return Err(Issue::BadResponse);
+        return Err(Issue::BadResponse.into());
     }
     Ok(values)
 }
@@ -577,6 +716,81 @@ mod tests {
             decode("openAiCompatible", single_string.to_string().as_bytes(), 1)
                 .expect("single JSON string"),
             vec!["Seul"]
+        );
+    }
+
+    #[test]
+    fn retry_after_parses_seconds_decimals_and_http_dates() {
+        let now =
+            OffsetDateTime::parse("Wed, 21 Oct 2026 07:28:00 GMT", &Rfc2822).expect("fixed clock");
+        assert_eq!(parse_retry_after_at("0", now), Some(Duration::ZERO));
+        assert_eq!(
+            parse_retry_after_at(" 12 ", now),
+            Some(Duration::from_secs(12))
+        );
+        assert_eq!(
+            parse_retry_after_at("1.5", now),
+            Some(Duration::from_millis(1_500))
+        );
+        assert_eq!(
+            parse_retry_after_at("0.25", now),
+            Some(Duration::from_millis(250))
+        );
+        assert_eq!(
+            parse_retry_after_at("Wed, 21 Oct 2026 07:28:45 GMT", now),
+            Some(Duration::from_secs(45))
+        );
+        assert_eq!(
+            parse_retry_after_at("Wed, 21 Oct 2026 07:27:00 GMT", now),
+            Some(Duration::ZERO)
+        );
+        for invalid in [
+            "",
+            "   ",
+            "-5",
+            "abc",
+            "1.2.3",
+            ".5",
+            "5.",
+            "Thu, 21 Oct 2026 07:28:45 GMT", // mismatched weekday
+            "Wed, 21 Oct 2026 07:28:45 UTC", // non-GMT
+        ] {
+            assert_eq!(parse_retry_after_at(invalid, now), None, "raw={invalid:?}");
+        }
+    }
+
+    #[test]
+    fn extract_error_detail_parses_json_errors_and_redacts_secrets() {
+        assert_eq!(
+            extract_error_detail(
+                br#"{"error":{"type":"unauthorized","message":"A valid API key is required."}}"#,
+                "sk-secret-1234",
+            ),
+            Some("A valid API key is required.".into())
+        );
+        assert_eq!(
+            extract_error_detail(
+                br#"{"detail":"Model requires paid tier\nUpgrade account"}"#,
+                "sk-secret-1234",
+            ),
+            Some("Model requires paid tier Upgrade account".into())
+        );
+        assert_eq!(
+            extract_error_detail(br#"{"error":"invalid_model"}"#, ""),
+            Some("invalid_model".into())
+        );
+        // Never reflect plain text, HTML, or echoed API keys.
+        assert_eq!(extract_error_detail(b"private provider detail", ""), None);
+        assert_eq!(
+            extract_error_detail(b"<html>403 Forbidden</html>", ""),
+            None
+        );
+        assert_eq!(
+            extract_error_detail(
+                br#"{"error":{"message":"Invalid key sk-secret-1234 provided"}}"#,
+                "sk-secret-1234",
+            ),
+            None
         );
     }
 }

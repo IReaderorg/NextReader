@@ -56,12 +56,15 @@ final class SettingsStore
     required TranslationProviderKind provider,
     required String endpoint,
     required String apiKey,
+    String? model,
   }) => translationCall('testConnection', () async {
-    final status = await api.translationTestConnection(
+    final trimmedModel = model?.trim();
+    final status = await api.translationTestConnectionV2(
       db: await _location.path,
       provider: provider.name,
       endpoint: endpoint,
       apiKey: translationKey(apiKey),
+      model: trimmedModel == null || trimmedModel.isEmpty ? null : trimmedModel,
     );
     return TranslationConnectionCheck(
       ok: status.ok,
@@ -70,6 +73,7 @@ final class SettingsStore
       issue: status.issue == null
           ? null
           : TranslationIssue.values.byName(status.issue!.name),
+      detail: status.detail,
     );
   });
 

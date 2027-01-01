@@ -2,7 +2,7 @@
 //! start/control. Preparation and HTTP run outside that lock and outside SQL
 //! transactions. Each attempt holds its own cancellation token.
 use super::{
-    Issue, Permit, Session, Shared, Status, provider,
+    Issue, Permit, Session, Shared, Status, TaskDiagnostic, provider,
     queue::{self, Inputs, Job},
 };
 use crate::{
@@ -111,7 +111,7 @@ fn drain(db: &str, shared: &Shared, foreground: bool) {
         let outcome = trace_scope::during(trace.as_ref(), || execute(conn, shared, &id, &permit));
         if let Some(trace) = trace {
             trace.finish(
-                outcome.as_ref().err().map(trace_error),
+                outcome.as_ref().err().map(|err| trace_error(&err.issue)),
                 Metrics {
                     queue_us,
                     ..Metrics::default()
@@ -125,15 +125,28 @@ fn drain(db: &str, shared: &Shared, foreground: bool) {
         }
         match outcome {
             Ok(Outcome::Paused) => continue,
-            Ok(Outcome::Completed) => {}
-            Err(issue) => {
+            Ok(Outcome::Completed) => {
+                local.diagnostics.remove(&id);
+            }
+            Err(error) => {
                 if conn.execute(
                     "UPDATE translation_jobs SET status='failed',issue=?1 WHERE id=?2 AND owner=?3 AND status='running'",
-                    params![issue.key(), id, local.owner],
+                    params![error.issue.key(), id, local.owner],
                 ).is_err() {
                     local.active[lane] = false;
                     local.failed[lane] = true;
                     return;
+                }
+                if error.http_status.is_some() || error.detail.is_some() {
+                    local.diagnostics.insert(
+                        id.clone(),
+                        TaskDiagnostic {
+                            http_status: error.http_status,
+                            detail: error.detail,
+                        },
+                    );
+                } else {
+                    local.diagnostics.remove(&id);
                 }
             }
         }
@@ -223,12 +236,14 @@ fn wait_for_slot(
     }
 }
 
+const MAX_RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
+
 fn invoke_provider(
     inputs: &Inputs,
     texts: &[&str],
     permit: &Permit,
     device: bool,
-) -> Result<Vec<String>, Issue> {
+) -> Result<Vec<String>, provider::ProviderError> {
     let trace = permit
         .trace
         .as_ref()
@@ -238,7 +253,7 @@ fn invoke_provider(
     if let Some(trace) = trace {
         // UTF-8 text bytes only. Provider envelopes can contain credentials.
         trace.finish(
-            response.as_ref().err().map(trace_error),
+            response.as_ref().err().map(|err| trace_error(&err.issue)),
             Metrics {
                 request_bytes: Some(texts.iter().map(|text| text.len() as u64).sum()),
                 response_bytes: response
@@ -253,11 +268,17 @@ fn invoke_provider(
 }
 
 fn retry_backoff(
-    issue: Issue,
+    error: &provider::ProviderError,
     attempt: u8,
     min_delay: std::time::Duration,
 ) -> Option<std::time::Duration> {
-    let base_ms = match (issue, attempt) {
+    if error.issue == Issue::Busy
+        && attempt < 3
+        && let Some(retry_after) = error.retry_after
+    {
+        return Some(retry_after.min(MAX_RETRY_AFTER).max(min_delay));
+    }
+    let base_ms = match (error.issue, attempt) {
         (Issue::Busy, 0) => 2_000,
         (Issue::Busy, 1) => 5_000,
         (Issue::Busy, 2) => 10_000,
@@ -269,6 +290,39 @@ fn retry_backoff(
     Some(std::time::Duration::from_millis(base_ms).max(min_delay))
 }
 
+fn sleep_for_retry(
+    conn: &mut Connection,
+    shared: &Shared,
+    job: &Job,
+    permit: &Permit,
+    duration: std::time::Duration,
+) -> Result<Option<Outcome>, Issue> {
+    if job.task.foreground || duration <= std::time::Duration::from_millis(500) {
+        sleep_cancellable(permit, duration)?;
+        return Ok(None);
+    }
+    let deadline = std::time::Instant::now() + duration;
+    loop {
+        let now = std::time::Instant::now();
+        if now >= deadline {
+            return Ok(None);
+        }
+        let chunk = (deadline - now).min(std::time::Duration::from_millis(500));
+        sleep_cancellable(permit, chunk)?;
+        let _local = live(shared, permit)?;
+        let tx = conn.transaction()?;
+        if queue::paused(&tx)? {
+            tx.execute(
+                "UPDATE translation_jobs SET status='queued' WHERE id=?1 AND owner=?2 AND status='running'",
+                params![job.task.id, job.owner],
+            )?;
+            tx.commit()?;
+            return Ok(Some(Outcome::Paused));
+        }
+        tx.commit()?;
+    }
+}
+
 fn translate_model_slice(
     conn: &mut Connection,
     shared: &Shared,
@@ -278,7 +332,7 @@ fn translate_model_slice(
     permit: &Permit,
     delay: std::time::Duration,
     depth: u8,
-) -> Result<Result<Vec<String>, Outcome>, Issue> {
+) -> Result<Result<Vec<String>, Outcome>, provider::ProviderError> {
     let mut attempt: u8 = 0;
     loop {
         if let Some(paused) = wait_for_slot(conn, shared, job, inputs, permit, false, delay)? {
@@ -286,11 +340,11 @@ fn translate_model_slice(
         }
         match invoke_provider(inputs, texts, permit, false) {
             Ok(values) => return Ok(Ok(values)),
-            Err(issue) => {
+            Err(error) => {
                 // Adaptive batch halving: if a multi-paragraph AI batch fails
                 // with a count/format mismatch or payload limit, split in half
                 // and translate each half independently so the chapter succeeds.
-                if matches!(issue, Issue::BadResponse | Issue::TooLarge)
+                if matches!(error.issue, Issue::BadResponse | Issue::TooLarge)
                     && texts.len() > 1
                     && depth < 5
                 {
@@ -313,12 +367,14 @@ fn translate_model_slice(
                     }
                     return Ok(Ok(combined));
                 }
-                if let Some(wait) = retry_backoff(issue, attempt, delay) {
+                if let Some(wait) = retry_backoff(&error, attempt, delay) {
                     attempt += 1;
-                    sleep_cancellable(permit, wait)?;
+                    if let Some(paused) = sleep_for_retry(conn, shared, job, permit, wait)? {
+                        return Ok(Err(paused));
+                    }
                     continue;
                 }
-                return Err(issue);
+                return Err(error);
             }
         }
     }
@@ -329,13 +385,13 @@ fn execute(
     shared: &Shared,
     id: &str,
     permit: &Permit,
-) -> Result<Outcome, Issue> {
+) -> Result<Outcome, provider::ProviderError> {
     let (job, inputs, rules) = {
         let local = live(shared, permit)?;
         let tx = conn.transaction()?;
         let job = queue::job(&tx, id)?;
         if job.task.status != Status::Running || job.owner != local.owner {
-            return Err(Issue::Cancelled);
+            return Err(Issue::Cancelled.into());
         }
         let speech = local.views.get(id).and_then(|view| view.speech.as_deref());
         let inputs = job.load(&tx, speech)?;
@@ -595,3 +651,59 @@ fn engine_id(provider: &str) -> &'static str {
 
 #[cfg(test)]
 mod attribution_tests;
+
+#[cfg(test)]
+mod retry_tests {
+    use super::{MAX_RETRY_AFTER, provider::ProviderError, retry_backoff};
+    use crate::domain::translation_service::TranslationIssue as Issue;
+    use std::time::Duration;
+
+    #[test]
+    fn retry_backoff_honors_retry_after_within_safe_bounds() {
+        let busy = |retry_after| ProviderError {
+            issue: Issue::Busy,
+            retry_after,
+            http_status: Some(429),
+            detail: None,
+        };
+        assert_eq!(
+            retry_backoff(&busy(Some(Duration::from_secs(7))), 0, Duration::ZERO),
+            Some(Duration::from_secs(7))
+        );
+        assert_eq!(
+            retry_backoff(&busy(Some(Duration::from_millis(300))), 1, Duration::ZERO),
+            Some(Duration::from_millis(300))
+        );
+        assert_eq!(
+            retry_backoff(&busy(Some(Duration::from_secs(900))), 0, Duration::ZERO),
+            Some(MAX_RETRY_AFTER)
+        );
+        assert_eq!(
+            retry_backoff(&busy(Some(Duration::ZERO)), 0, Duration::from_millis(250)),
+            Some(Duration::from_millis(250))
+        );
+        // Attempt limit still applies even with Retry-After.
+        assert_eq!(
+            retry_backoff(&busy(Some(Duration::from_secs(1))), 3, Duration::ZERO),
+            None
+        );
+        // Missing Retry-After falls back to fixed exponential steps.
+        assert_eq!(
+            retry_backoff(&busy(None), 0, Duration::ZERO),
+            Some(Duration::from_secs(2))
+        );
+        assert_eq!(
+            retry_backoff(&busy(None), 1, Duration::ZERO),
+            Some(Duration::from_secs(5))
+        );
+        assert_eq!(
+            retry_backoff(&busy(None), 2, Duration::ZERO),
+            Some(Duration::from_secs(10))
+        );
+        // Auth errors never retry.
+        assert_eq!(
+            retry_backoff(&ProviderError::from(Issue::Credentials), 0, Duration::ZERO),
+            None
+        );
+    }
+}

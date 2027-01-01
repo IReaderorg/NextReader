@@ -268,8 +268,35 @@ fn test_connection_classifies_http_statuses_and_uses_minimal_ping_urls() {
             .expect("compat ping"),
         "https://proxy.example/api/v1/models"
     );
+    // When a model is selected, Test connection probes the real completion endpoint.
+    match build_ping_plan(
+        "openAiCompatible",
+        "https://proxy.example/v1/chat/completions",
+        "sample-key",
+        Some("gpt-6-luna-free"),
+    )
+    .expect("completion ping")
+    {
+        PingPlan::Completion { url, body } => {
+            assert_eq!(url, "https://proxy.example/v1/chat/completions");
+            let parsed: Value = serde_json::from_slice(&body).expect("json body");
+            assert_eq!(parsed["model"], "gpt-6-luna-free");
+            assert_eq!(parsed["max_tokens"], 1);
+        }
+        PingPlan::Get(_) => panic!("expected completion probe when model is provided"),
+    }
+    assert_eq!(
+        build_ping_plan(
+            "openAiCompatible",
+            "https://proxy.example/v1/chat/completions",
+            "sample-key",
+            None,
+        )
+        .expect("models fallback"),
+        PingPlan::Get("https://proxy.example/v1/models".into())
+    );
 
-    let ok = classify_probe(Ok((200, Vec::new())), 42);
+    let ok = classify_probe(Ok((200, Vec::new())), 42, "sample-key");
     assert_eq!(
         ok,
         TranslationConnectionStatus {
@@ -277,30 +304,33 @@ fn test_connection_classifies_http_statuses_and_uses_minimal_ping_urls() {
             status_code: Some(200),
             latency_ms: 42,
             issue: None,
+            detail: None,
         }
     );
     for status in [401, 403] {
-        let auth = classify_probe(Ok((status, Vec::new())), 15);
+        let body = br#"{"error":{"message":"A valid API key is required."}}"#.to_vec();
+        let auth = classify_probe(Ok((status, body)), 15, "sample-key");
         assert!(!auth.ok);
         assert_eq!(auth.status_code, Some(status));
         assert_eq!(auth.issue, Some(Issue::Credentials));
+        assert_eq!(auth.detail.as_deref(), Some("A valid API key is required."));
     }
-    let not_found = classify_probe(Ok((404, Vec::new())), 18);
+    let not_found = classify_probe(Ok((404, Vec::new())), 18, "sample-key");
     assert!(!not_found.ok);
     assert_eq!(not_found.status_code, Some(404));
     assert_eq!(not_found.issue, Some(Issue::Rejected));
 
-    let limited = classify_probe(Ok((429, Vec::new())), 21);
+    let limited = classify_probe(Ok((429, Vec::new())), 21, "sample-key");
     assert!(!limited.ok);
     assert_eq!(limited.status_code, Some(429));
     assert_eq!(limited.issue, Some(Issue::Busy));
 
-    let server_err = classify_probe(Ok((503, Vec::new())), 30);
+    let server_err = classify_probe(Ok((503, Vec::new())), 30, "sample-key");
     assert!(!server_err.ok);
     assert_eq!(server_err.status_code, Some(503));
     assert_eq!(server_err.issue, Some(Issue::Unavailable));
 
-    let timeout = classify_probe(Err(Issue::Timeout), 12_000);
+    let timeout = classify_probe(Err(Issue::Timeout), 12_000, "sample-key");
     assert!(!timeout.ok);
     assert_eq!(timeout.status_code, None);
     assert_eq!(timeout.issue, Some(Issue::Timeout));

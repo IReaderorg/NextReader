@@ -5129,12 +5129,14 @@ class TranslationConnectionStatus {
   final int? statusCode;
   final int latencyMs;
   final TranslationIssue? issue;
+  final String? detail;
 
   const TranslationConnectionStatus({
     required this.ok,
     this.statusCode,
     required this.latencyMs,
     this.issue,
+    this.detail,
   });
 
   factory TranslationConnectionStatus.fromJson(Map<String, dynamic> json) =>
@@ -5145,6 +5147,7 @@ class TranslationConnectionStatus {
         issue: json['issue'] == null
             ? null
             : TranslationIssue.values.byName(json['issue'] as String),
+        detail: json['detail'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -5152,6 +5155,7 @@ class TranslationConnectionStatus {
     'statusCode': statusCode,
     'latencyMs': latencyMs,
     'issue': issue?.name,
+    'detail': detail,
   };
 }
 
@@ -5251,6 +5255,8 @@ class TranslationTaskRecord {
   final bool saved;
   final bool useGlossary;
   final int revision;
+  final int? httpStatus;
+  final String? detail;
 
   const TranslationTaskRecord({
     required this.id,
@@ -5265,6 +5271,8 @@ class TranslationTaskRecord {
     required this.saved,
     required this.useGlossary,
     required this.revision,
+    this.httpStatus,
+    this.detail,
   });
 
   factory TranslationTaskRecord.fromJson(Map<String, dynamic> json) =>
@@ -5283,6 +5291,8 @@ class TranslationTaskRecord {
         saved: json['saved'] as bool,
         useGlossary: json['useGlossary'] as bool,
         revision: (json['revision'] as num).toInt(),
+        httpStatus: (json['httpStatus'] as num?)?.toInt(),
+        detail: json['detail'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -5298,6 +5308,8 @@ class TranslationTaskRecord {
     'saved': saved,
     'useGlossary': useGlossary,
     'revision': revision,
+    'httpStatus': httpStatus,
+    'detail': detail,
   };
 }
 

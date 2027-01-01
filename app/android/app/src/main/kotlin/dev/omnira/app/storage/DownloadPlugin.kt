@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import dev.omnira.app.translation.TranslationForegroundPayload
+import dev.omnira.app.translation.TranslationForegroundService
 import dev.omnira.app.unregisterActivityResult
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -155,29 +157,82 @@ internal class DownloadPlugin(
                     if (payload == null) {
                         result.success(false)
                     } else {
-                        val shown = operations.show(
-                            id = payload["id"] as? String ?: "",
-                            status = payload["status"] as? String ?: "running",
-                            channelName = payload["channel"] as? String ?: "",
-                            title = payload["title"] as? String ?: "",
-                            detail = payload["detail"] as? String,
-                            completed = (payload["completed"] as? Number)?.toInt() ?: 0,
-                            total = (payload["total"] as? Number)?.toInt() ?: 0,
-                            indeterminate = payload["indeterminate"] as? Boolean ?: true,
-                            notifyOnFinish = payload["notifyOnFinish"] as? Boolean ?: true,
-                            controlId = payload["controlId"] as? String,
-                            actions = payload["actions"] as? Map<*, *>,
+                        val id = payload["id"] as? String ?: ""
+                        val status = payload["status"] as? String ?: "running"
+                        val channelName = payload["channel"] as? String ?: ""
+                        val title = payload["title"] as? String ?: ""
+                        val detail = payload["detail"] as? String
+                        val completed = (payload["completed"] as? Number)?.toInt() ?: 0
+                        val total = (payload["total"] as? Number)?.toInt() ?: 0
+                        val indeterminate = payload["indeterminate"] as? Boolean ?: true
+                        val notifyOnFinish = payload["notifyOnFinish"] as? Boolean ?: true
+                        val controlId = payload["controlId"] as? String
+                        val actions = payload["actions"] as? Map<*, *>
+
+                        fun showStandard(): Boolean = operations.show(
+                            id = id,
+                            status = status,
+                            channelName = channelName,
+                            title = title,
+                            detail = detail,
+                            completed = completed,
+                            total = total,
+                            indeterminate = indeterminate,
+                            notifyOnFinish = notifyOnFinish,
+                            controlId = controlId,
+                            actions = actions,
                         )
+
+                        val shown = if (id == TranslationForegroundService.SLOT_ID) {
+                            if (status == "running") {
+                                if (!operations.allowed()) {
+                                    TranslationForegroundService.stop(removeNotification = true)
+                                    operations.clear(id)
+                                    false
+                                } else {
+                                    val started = TranslationForegroundService.startOrUpdate(
+                                        context,
+                                        TranslationForegroundPayload(
+                                            channelName = channelName,
+                                            title = title,
+                                            detail = detail,
+                                            completed = completed,
+                                            total = total,
+                                            indeterminate = indeterminate,
+                                            controlId = controlId,
+                                            actions = actions,
+                                        ),
+                                    )
+                                    if (started) true else showStandard()
+                                }
+                            } else {
+                                val clears = status == "cancelled" ||
+                                    (!notifyOnFinish && (status == "completed" || status == "failed"))
+                                TranslationForegroundService.stop(
+                                    removeNotification = clears,
+                                    repostAfterStop = if (clears) null else { -> showStandard() },
+                                )
+                                showStandard()
+                            }
+                        } else {
+                            showStandard()
+                        }
                         result.success(shown)
                     }
                     return@setMethodCallHandler
                 }
                 "clearOperationNotification" -> {
-                    (editor?.get("id") as? String)?.let { operations.clear(it) }
+                    (editor?.get("id") as? String)?.let { id ->
+                        if (id == TranslationForegroundService.SLOT_ID) {
+                            TranslationForegroundService.stop(removeNotification = true)
+                        }
+                        operations.clear(id)
+                    }
                     result.success(true)
                     return@setMethodCallHandler
                 }
                 "clearAllOperationNotifications" -> {
+                    TranslationForegroundService.stop(removeNotification = true)
                     operations.clearAll()
                     result.success(true)
                     return@setMethodCallHandler
@@ -287,6 +342,7 @@ internal class DownloadPlugin(
         closed = true
         main.removeCallbacksAndMessages(null)
         prompts.cancel()
+        TranslationForegroundService.stop(removeNotification = true)
         operations.clearOngoing()
     }
 }

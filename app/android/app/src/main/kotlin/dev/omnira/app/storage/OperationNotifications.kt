@@ -1,6 +1,7 @@
 package dev.omnira.app.storage
 
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -179,6 +180,112 @@ internal class OperationNotifications(
                 NotificationManager.IMPORTANCE_NONE)
     }.getOrDefault(false)
 
+    internal fun buildNotification(
+        id: String,
+        status: String,
+        channelName: String,
+        title: String,
+        detail: String?,
+        completed: Int,
+        total: Int,
+        indeterminate: Boolean,
+        controlId: String? = null,
+        actions: Map<*, *>? = null,
+        forForegroundService: Boolean = false,
+    ): Notification? {
+        val safeId = OperationNotificationSpec.sanitizeText(id, 64) ?: return null
+        val safeTitle = OperationNotificationSpec.sanitizeText(title) ?: return null
+        val notifId = OperationNotificationSpec.notificationId(safeId)
+        val safeDetail = OperationNotificationSpec.sanitizeText(detail)
+        val safeChannel = OperationNotificationSpec.sanitizeText(channelName, 64) ?: "Operations"
+        val buttons = OperationNotificationSpec.buttons(status, controlId, actions)
+        val ongoing = status == "running" || (status == "paused" && buttons.isNotEmpty())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    OperationNotificationSpec.CHANNEL_ID,
+                    safeChannel,
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
+        }
+        val open = PendingIntent.getActivity(
+            context,
+            notifId,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val builder = NotificationCompat.Builder(context, OperationNotificationSpec.CHANNEL_ID)
+            .setSmallIcon(R.drawable.omnira)
+            .setContentTitle(safeTitle)
+            .setContentIntent(open)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setOnlyAlertOnce(true)
+        if (safeDetail != null) {
+            builder.setContentText(safeDetail)
+        }
+        for ((command, label) in buttons) {
+            // Android ignores extras when it compares PendingIntents. The
+            // data URI is opaque and changes with each task and phase.
+            val action = Intent(OperationNotificationSpec.receiver(safeId))
+                .setPackage(context.packageName)
+                .setData(Uri.fromParts(OperationNotificationSpec.SCHEME, "$controlId-$command", null))
+                .putExtra("id", safeId)
+                .putExtra("controlId", controlId)
+                .putExtra("action", command)
+            val tap = PendingIntent.getBroadcast(context, notifId, action, PendingIntent.FLAG_IMMUTABLE)
+            builder.addAction(R.drawable.omnira, label, tap)
+            if (OperationNotificationSpec.cancelOnDismiss(safeId, status, command)) {
+                builder.setDeleteIntent(tap)
+            }
+        }
+        when (status) {
+            "running" -> {
+                val range = OperationNotificationSpec.normalizeProgress(
+                    completed,
+                    total,
+                    indeterminate,
+                )
+                builder
+                    .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                    .setOngoing(true)
+                    .setAutoCancel(false)
+                    .setProgress(range.max, range.current, range.indeterminate)
+                if (forForegroundService) {
+                    builder.setForegroundServiceBehavior(
+                        NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE,
+                    )
+                } else {
+                    builder.setTimeoutAfter(300_000L)
+                }
+            }
+            "paused" -> {
+                val range = OperationNotificationSpec.normalizeProgress(
+                    completed,
+                    total,
+                    indeterminate,
+                )
+                builder
+                    .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                    .setOngoing(false)
+                    .setAutoCancel(false)
+                    .setProgress(range.max, range.current, range.indeterminate)
+                // This paused action has no owner once its Flutter engine
+                // detaches. Dismiss stale controls with running alerts.
+                if (ongoing) builder.setTimeoutAfter(300_000L)
+            }
+            else -> {
+                builder
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
+                    .setOngoing(false)
+                    .setAutoCancel(true)
+                    .setProgress(0, 0, false)
+            }
+        }
+        return builder.build()
+    }
+
     @SuppressLint("MissingPermission")
     fun show(
         id: String,
@@ -199,91 +306,24 @@ internal class OperationNotifications(
             posts.clear(notifId)
             return true
         }
-        val safeDetail = OperationNotificationSpec.sanitizeText(detail)
-        val safeChannel = OperationNotificationSpec.sanitizeText(channelName, 64) ?: "Operations"
         val buttons = OperationNotificationSpec.buttons(status, controlId, actions)
         val ongoing = status == "running" || (status == "paused" && buttons.isNotEmpty())
         return posts.replace(notifId, ongoing) {
-            val safeTitle = OperationNotificationSpec.sanitizeText(title) ?: return@replace false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                manager.createNotificationChannel(
-                    NotificationChannel(
-                        OperationNotificationSpec.CHANNEL_ID,
-                        safeChannel,
-                        NotificationManager.IMPORTANCE_LOW,
-                    ),
-                )
-            }
-            val open = PendingIntent.getActivity(
-                context,
-                notifId,
-                Intent(context, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            val builder = NotificationCompat.Builder(context, OperationNotificationSpec.CHANNEL_ID)
-                .setSmallIcon(R.drawable.omnira)
-                .setContentTitle(safeTitle)
-                .setContentIntent(open)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setOnlyAlertOnce(true)
-            if (safeDetail != null) {
-                builder.setContentText(safeDetail)
-            }
-            for ((command, label) in buttons) {
-                // Android ignores extras when it compares PendingIntents. The
-                // data URI is opaque and changes with each task and phase.
-                val action = Intent(OperationNotificationSpec.receiver(safeId))
-                    .setPackage(context.packageName)
-                    .setData(Uri.fromParts(OperationNotificationSpec.SCHEME, "$controlId-$command", null))
-                    .putExtra("id", safeId)
-                    .putExtra("controlId", controlId)
-                    .putExtra("action", command)
-                val tap = PendingIntent.getBroadcast(context, notifId, action, PendingIntent.FLAG_IMMUTABLE)
-                builder.addAction(R.drawable.omnira, label, tap)
-                if (OperationNotificationSpec.cancelOnDismiss(safeId, status, command)) {
-                    builder.setDeleteIntent(tap)
-                }
-            }
-            when (status) {
-                "running" -> {
-                    val range = OperationNotificationSpec.normalizeProgress(
-                        completed,
-                        total,
-                        indeterminate,
-                    )
-                    builder
-                        .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-                        .setOngoing(true)
-                        .setAutoCancel(false)
-                        .setProgress(range.max, range.current, range.indeterminate)
-                        .setTimeoutAfter(300_000L)
-                }
-                "paused" -> {
-                    val range = OperationNotificationSpec.normalizeProgress(
-                        completed,
-                        total,
-                        indeterminate,
-                    )
-                    builder
-                        .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-                        .setOngoing(false)
-                        .setAutoCancel(false)
-                        .setProgress(range.max, range.current, range.indeterminate)
-                    // This paused action has no owner once its Flutter engine
-                    // detaches. Dismiss stale controls with running alerts.
-                    if (ongoing) builder.setTimeoutAfter(300_000L)
-                }
-                else -> {
-                    builder
-                        .setCategory(NotificationCompat.CATEGORY_STATUS)
-                        .setOngoing(false)
-                        .setAutoCancel(true)
-                        .setProgress(0, 0, false)
-                }
-            }
+            val notification = buildNotification(
+                id = safeId,
+                status = status,
+                channelName = channelName,
+                title = title,
+                detail = detail,
+                completed = completed,
+                total = total,
+                indeterminate = indeterminate,
+                controlId = controlId,
+                actions = actions,
+                forForegroundService = false,
+            ) ?: return@replace false
             if (!allowed()) return@replace false
-            manager.notify(notifId, builder.build())
+            manager.notify(notifId, notification)
             true
         }
     }

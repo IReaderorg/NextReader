@@ -12,7 +12,7 @@ pub struct TranslationModel {
 }
 
 /// Result of a minimal connection probe against a translation provider.
-/// Never carries secrets, credentials, or raw remote error bodies.
+/// Never carries secrets, credentials, or raw HTML/unstructured bodies.
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TranslationConnectionStatus {
@@ -20,6 +20,8 @@ pub struct TranslationConnectionStatus {
     pub status_code: Option<u16>,
     pub latency_ms: u32,
     pub issue: Option<TranslationIssue>,
+    #[serde(default)]
+    pub detail: Option<String>,
 }
 
 mod columns;
@@ -136,6 +138,10 @@ pub struct TranslationTaskRecord {
     pub saved: bool,
     pub use_glossary: bool,
     pub revision: i64,
+    #[serde(default)]
+    pub http_status: Option<u16>,
+    #[serde(default)]
+    pub detail: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

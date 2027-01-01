@@ -280,10 +280,12 @@ class _ModelPickerState extends State<_ModelPicker>
       _testResult = null;
     });
     try {
+      final selectedModel = widget.model.text.trim();
       final status = await tester.testConnection(
         provider: provider,
         endpoint: destination,
         apiKey: key,
+        model: selectedModel.isEmpty ? null : selectedModel,
       );
       if (!mounted || !current()) return;
       setState(() => _testResult = status);
@@ -425,11 +427,34 @@ class _ModelPickerState extends State<_ModelPicker>
                   ),
                   const SizedBox(width: Space.xs),
                   Expanded(
-                    child: Text(
-                      _connectionMessage(s, status),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: status.ok ? scheme.primary : scheme.error,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _connectionMessage(s, status),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: status.ok
+                                    ? scheme.primary
+                                    : scheme.error,
+                              ),
+                        ),
+                        if (status.detail case final detail?
+                            when detail.trim().isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: Space.xs / 2),
+                            child: Text(
+                              detail.trim(),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: status.ok
+                                        ? scheme.onSurfaceVariant
+                                        : scheme.error,
+                                  ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ],

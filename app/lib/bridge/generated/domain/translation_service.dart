@@ -36,23 +36,29 @@ class NextTranslation {
 enum TranslationAction { pause, resume, cancel, retry, clear, dismiss }
 
 /// Result of a minimal connection probe against a translation provider.
-/// Never carries secrets, credentials, or raw remote error bodies.
+/// Never carries secrets, credentials, or raw HTML/unstructured bodies.
 class TranslationConnectionStatus {
   final bool ok;
   final int? statusCode;
   final int latencyMs;
   final TranslationIssue? issue;
+  final String? detail;
 
   const TranslationConnectionStatus({
     required this.ok,
     this.statusCode,
     required this.latencyMs,
     this.issue,
+    this.detail,
   });
 
   @override
   int get hashCode =>
-      ok.hashCode ^ statusCode.hashCode ^ latencyMs.hashCode ^ issue.hashCode;
+      ok.hashCode ^
+      statusCode.hashCode ^
+      latencyMs.hashCode ^
+      issue.hashCode ^
+      detail.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -62,7 +68,8 @@ class TranslationConnectionStatus {
           ok == other.ok &&
           statusCode == other.statusCode &&
           latencyMs == other.latencyMs &&
-          issue == other.issue;
+          issue == other.issue &&
+          detail == other.detail;
 }
 
 enum TranslationIssue {
@@ -182,6 +189,8 @@ class TranslationTaskRecord {
   final bool saved;
   final bool useGlossary;
   final PlatformInt64 revision;
+  final int? httpStatus;
+  final String? detail;
 
   const TranslationTaskRecord({
     required this.id,
@@ -196,6 +205,8 @@ class TranslationTaskRecord {
     required this.saved,
     required this.useGlossary,
     required this.revision,
+    this.httpStatus,
+    this.detail,
   });
 
   @override
@@ -211,7 +222,9 @@ class TranslationTaskRecord {
       foreground.hashCode ^
       saved.hashCode ^
       useGlossary.hashCode ^
-      revision.hashCode;
+      revision.hashCode ^
+      httpStatus.hashCode ^
+      detail.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -229,7 +242,9 @@ class TranslationTaskRecord {
           foreground == other.foreground &&
           saved == other.saved &&
           useGlossary == other.useGlossary &&
-          revision == other.revision;
+          revision == other.revision &&
+          httpStatus == other.httpStatus &&
+          detail == other.detail;
 }
 
 enum TranslationTaskStatus { queued, running, completed, failed, cancelled }

@@ -79,6 +79,12 @@ impl Foreground {
     }
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct TaskDiagnostic {
+    http_status: Option<u16>,
+    detail: Option<String>,
+}
+
 #[derive(Default)]
 struct Session {
     owner: String,
@@ -90,6 +96,8 @@ struct Session {
     // Retain the last receipt through completion, bounded by the queue.
     invocations: HashMap<String, String>,
     views: HashMap<String, Foreground>,
+    // In-memory failure diagnostics only; never persisted to SQLite or telemetry.
+    diagnostics: HashMap<String, TaskDiagnostic>,
 }
 
 type Shared = Arc<Mutex<Session>>;
@@ -155,6 +163,7 @@ impl Session {
         if let Some(view) = self.views.get_mut(&id) {
             view.settled = None;
         }
+        self.diagnostics.remove(&id);
         if let Some(previous) = self.permits.insert(
             id,
             Arc::new(Permit {
@@ -175,6 +184,11 @@ impl Session {
         let records: HashMap<_, _> = state.tasks.iter().map(|t| (t.id.as_str(), t)).collect();
         self.invocations
             .retain(|id, _| records.contains_key(id.as_str()));
+        self.diagnostics.retain(|id, _| {
+            records
+                .get(id.as_str())
+                .is_some_and(|t| t.status == Status::Failed)
+        });
         self.views.retain(|id, view| {
             let Some(task) = records.get(id.as_str()) else {
                 return false;
@@ -193,6 +207,20 @@ impl Session {
             }
             active
         });
+    }
+
+    fn attach_diagnostics(&self, state: &mut State) {
+        if self.diagnostics.is_empty() {
+            return;
+        }
+        for task in &mut state.tasks {
+            if task.status == Status::Failed
+                && let Some(diag) = self.diagnostics.get(&task.id)
+            {
+                task.http_status = diag.http_status;
+                task.detail = diag.detail.clone();
+            }
+        }
     }
 }
 
@@ -316,7 +344,7 @@ fn submit(
         if let Some(Exclusive::Following { job, identity }) = exclusive {
             following::authorize(&tx, local, job, identity, &submitted.added[0])?;
         }
-        let state = queue::snapshot(&tx, &local.owner, submitted.ids)?;
+        let mut state = queue::snapshot(&tx, &local.owner, submitted.ids)?;
         if !submitted.added.is_empty() && (foreground || !state.paused) {
             worker::launch(db, shared, local, foreground)?;
         }
@@ -345,6 +373,7 @@ fn submit(
             local.authorize(id, key.clone(), trace.as_ref(), invocation);
         }
         local.prune(&state);
+        local.attach_diagnostics(&mut state);
         if let Some(attempt) = invocation {
             return attempt.acknowledge(conn, local, state);
         }
@@ -382,9 +411,10 @@ pub fn inspect(
 pub fn state(db: &str) -> Result<State, String> {
     access(db, |conn, _, local| {
         let tx = conn.transaction()?;
-        let state = queue::snapshot(&tx, &local.owner, vec![])?;
+        let mut state = queue::snapshot(&tx, &local.owner, vec![])?;
         tx.commit()?;
         local.prune(&state);
+        local.attach_diagnostics(&mut state);
         Ok(state)
     })
 }
@@ -418,9 +448,10 @@ pub fn clear_reviewed(db: &str, tasks: Vec<Task>) -> Result<State, String> {
         local.ensure_owner(conn)?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         queue::remove_reviewed(&tx, &tasks)?;
-        let state = queue::snapshot(&tx, &local.owner, vec![])?;
+        let mut state = queue::snapshot(&tx, &local.owner, vec![])?;
         tx.commit()?;
         local.prune(&state);
+        local.attach_diagnostics(&mut state);
         Ok(state)
     };
     run().map_err(Issue::public)
@@ -500,7 +531,7 @@ fn control_inner(
         } else {
             vec![]
         };
-        let state = queue::snapshot(&tx, &local.owner, submitted)?;
+        let mut state = queue::snapshot(&tx, &local.owner, submitted)?;
         if action == Action::Resume
             && state
                 .tasks
@@ -514,6 +545,7 @@ fn control_inner(
             local.authorize(id, key, trace.as_ref(), invocation);
         }
         local.prune(&state);
+        local.attach_diagnostics(&mut state);
         if let Some(attempt) = invocation {
             return attempt.acknowledge(conn, local, state);
         }

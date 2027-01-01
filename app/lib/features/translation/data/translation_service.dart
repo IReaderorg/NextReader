@@ -124,6 +124,8 @@ final class EngineTranslationService
           issue: task.issue == null
               ? null
               : TranslationIssue.values.byName(task.issue!.name),
+          httpStatus: task.httpStatus,
+          detail: task.detail,
         ),
       ),
     ),

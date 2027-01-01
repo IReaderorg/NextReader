@@ -6216,6 +6216,25 @@ Future<TranslationConnectionStatus> translationTestConnection({
   );
 }
 
+Future<TranslationConnectionStatus> translationTestConnectionV2({
+  required String db,
+  required String provider,
+  required String endpoint,
+  required String apiKey,
+  String? model,
+}) async {
+  _requireKeylessTranslation(apiKey);
+  return _one(
+    await httpApiClient.call('translation_test_connection_v2', {
+      'provider': provider,
+      'endpoint': endpoint,
+      'apiKey': '',
+      'model': model,
+    }),
+    TranslationConnectionStatus.fromJson,
+  );
+}
+
 Future<TranslationState> translationInspect({
   required String db,
   int? bookId,

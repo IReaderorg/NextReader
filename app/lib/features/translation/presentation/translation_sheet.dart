@@ -96,6 +96,8 @@ class _TranslationSheetState extends State<TranslationSheet>
   TranslationTask? _progress;
   Timer? _timer;
   TranslationIssue? _issue;
+  int? _httpStatus;
+  String? _issueDetail;
 
   bool get _batch => widget.text == null;
   late final _chapters = _originalSelection.toSet().toList(growable: false);
@@ -419,6 +421,8 @@ class _TranslationSheetState extends State<TranslationSheet>
       if (!mounted || _closed || changed != true) return;
       setState(() {
         _issue = null;
+        _httpStatus = null;
+        _issueDetail = null;
         _reload();
       });
     } finally {
@@ -426,7 +430,7 @@ class _TranslationSheetState extends State<TranslationSheet>
     }
   }
 
-  void _fail(TranslationIssue issue) {
+  void _fail(TranslationIssue issue, {int? httpStatus, String? detail}) {
     if (_closed || !mounted) return;
     _reportForegroundNotice(
       status: issue == TranslationIssue.cancelled
@@ -441,6 +445,8 @@ class _TranslationSheetState extends State<TranslationSheet>
       if (_queueing && issue == TranslationIssue.stale) _replaceRetry = true;
       _busy = _queueing = false;
       _issue = issue;
+      _httpStatus = httpStatus;
+      _issueDetail = detail;
       if (issue == TranslationIssue.stale) _reload(fromStale: true);
     });
   }
@@ -508,6 +514,8 @@ class _TranslationSheetState extends State<TranslationSheet>
       _queueing = queue;
       _alreadyQueued = false;
       _issue = null;
+      _httpStatus = null;
+      _issueDetail = null;
     });
     final service = widget.service;
     _chat = settings.server?.provider.usesModel == true;
@@ -736,7 +744,11 @@ class _TranslationSheetState extends State<TranslationSheet>
         setState(() {});
         _timer = Timer(const Duration(milliseconds: 350), _poll);
       case TranslationTaskStatus.failed:
-        _fail(task.issue ?? TranslationIssue.unavailable);
+        _fail(
+          task.issue ?? TranslationIssue.unavailable,
+          httpStatus: task.httpStatus,
+          detail: task.detail,
+        );
       case TranslationTaskStatus.cancelled:
         _forgetJob();
         _fail(TranslationIssue.cancelled);
@@ -870,13 +882,36 @@ class _TranslationSheetState extends State<TranslationSheet>
                       const SizedBox(height: Space.md),
                       Semantics(
                         liveRegion: true,
-                        child: Text(
-                          checkOnly
-                              ? s.translationCheckProgress
-                              : _batch && issue == TranslationIssue.tooLarge
-                              ? s.translationQueueLimit
-                              : translationIssueMessage(s, issue),
-                          style: TextStyle(color: theme.colorScheme.error),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              checkOnly
+                                  ? s.translationCheckProgress
+                                  : _batch && issue == TranslationIssue.tooLarge
+                                  ? s.translationQueueLimit
+                                  : translationIssueMessage(s, issue),
+                              style: TextStyle(color: theme.colorScheme.error),
+                            ),
+                            if (!checkOnly)
+                              if (translationDiagnosticLabel(
+                                    httpStatus: _httpStatus,
+                                    detail: _issueDetail,
+                                  )
+                                  case final diagnostic?)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: Space.xs / 2,
+                                  ),
+                                  child: Text(
+                                    diagnostic,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.error,
+                                    ),
+                                  ),
+                                ),
+                          ],
                         ),
                       ),
                     ],

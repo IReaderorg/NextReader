@@ -439,6 +439,71 @@ void main() {
       monitor.dispose();
     },
   );
+
+  testWidgets(
+    'TranslationSheet surfaces HTTP status and provider detail on failed translation',
+    (tester) async {
+      TranslationKeys.register(
+        PlatformTranslationKeyStore(
+          vault: _FakeVault()
+            ..values['api_key.openAiCompatible'] = 'sk-test-key',
+        ),
+      );
+      final repo = _FakeTranslationRepo()
+        ..savedServer = const TranslationServer(
+          'https://router.example.com/v1/chat/completions',
+          provider: TranslationProviderKind.openAiCompatible,
+          model: 'gpt-6-luna-free',
+        );
+      final service = _CapturingTranslationService()
+        ..submitSnapshot = const TranslationSnapshot(
+          submitted: ['fg-err'],
+          tasks: [
+            TranslationTask(
+              id: 'fg-err',
+              bookId: 1,
+              chapterIndex: null,
+              title: 'Chapter 1',
+              status: TranslationTaskStatus.failed,
+              done: 0,
+              total: 1,
+              foreground: true,
+              saved: false,
+              useGlossary: true,
+              revision: 0,
+              issue: TranslationIssue.credentials,
+              httpStatus: 403,
+              detail: 'Model requires paid tier',
+            ),
+          ],
+        );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: Scaffold(
+            body: TranslationSheet(
+              repository: repo,
+              service: service,
+              bookId: 1,
+              chapterIndices: const [],
+              title: 'Chapter 1',
+              text: 'Hello',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final s = tester.element(find.byType(TranslationSheet)).l10n;
+      await tester.tap(find.text(s.translate));
+      await tester.pumpAndSettle();
+
+      expect(find.text(s.savedTranslationCredentials), findsOneWidget);
+      expect(find.text('HTTP 403 · Model requires paid tier'), findsOneWidget);
+    },
+  );
 }
 
 class _DelayedVault implements SecureVault {
@@ -466,6 +531,7 @@ class _CapturingTranslationService extends Fake implements TranslationService {
   final submittedKeys = <String>[];
   final actions = <TranslationAction>[];
   TranslationSnapshot snapshot = const TranslationSnapshot();
+  TranslationSnapshot? submitSnapshot;
 
   @override
   Future<TranslationSnapshot> submit({
@@ -477,24 +543,25 @@ class _CapturingTranslationService extends Fake implements TranslationService {
     String? text,
   }) async {
     submittedKeys.add(apiKey);
-    return const TranslationSnapshot(
-      submitted: ['fg-1'],
-      tasks: [
-        TranslationTask(
-          id: 'fg-1',
-          bookId: 1,
-          chapterIndex: null,
-          title: 'Chapter 1',
-          status: TranslationTaskStatus.completed,
-          done: 1,
-          total: 1,
-          foreground: true,
-          saved: false,
-          useGlossary: true,
-          revision: 0,
-        ),
-      ],
-    );
+    return submitSnapshot ??
+        const TranslationSnapshot(
+          submitted: ['fg-1'],
+          tasks: [
+            TranslationTask(
+              id: 'fg-1',
+              bookId: 1,
+              chapterIndex: null,
+              title: 'Chapter 1',
+              status: TranslationTaskStatus.completed,
+              done: 1,
+              total: 1,
+              foreground: true,
+              saved: false,
+              useGlossary: true,
+              revision: 0,
+            ),
+          ],
+        );
   }
 
   @override

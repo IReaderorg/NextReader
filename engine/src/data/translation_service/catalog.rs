@@ -227,7 +227,7 @@ fn translate_checked(db: &str, grant: &Grant, values: &[&str]) -> Result<Vec<Str
         let current = || access(db, |conn, _, _| grant.current(conn));
         current()?;
         let output = provider::translate(&grant.server, values, &grant.key, &grant.cancelled)
-            .map_err(Issue::public)?;
+            .map_err(|error| error.issue.public())?;
         current()?;
         return Ok(output);
     }
@@ -269,7 +269,7 @@ fn translate_checked(db: &str, grant: &Grant, values: &[&str]) -> Result<Vec<Str
     };
     current()?;
     let output = provider::translate(&grant.server, values, &grant.key, &grant.cancelled)
-        .map_err(Issue::public)?;
+        .map_err(|error| error.issue.public())?;
     current()?;
     Ok(output)
 }

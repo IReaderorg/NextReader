@@ -167,12 +167,14 @@ final class TranslationConnectionCheck {
     this.statusCode,
     this.latencyMs = 0,
     this.issue,
+    this.detail,
   });
 
   final bool ok;
   final int? statusCode;
   final int latencyMs;
   final TranslationIssue? issue;
+  final String? detail;
 }
 
 abstract interface class TranslationModelCatalog {
@@ -188,6 +190,7 @@ abstract interface class TranslationConnectionTester {
     required TranslationProviderKind provider,
     required String endpoint,
     required String apiKey,
+    String? model,
   });
 }
 

@@ -60,14 +60,20 @@ fn network_error(error: reqwest::Error) -> &'static str {
     if error.is_timeout() { TIMEOUT } else { NETWORK }
 }
 
-pub(crate) fn post_provider_json(
+pub(crate) struct ProviderResponse {
+    pub status: u16,
+    pub bytes: Vec<u8>,
+    pub retry_after: Option<String>,
+}
+
+pub(crate) fn post_provider_json_response(
     raw: &str,
     headers: &[(&str, &str)],
     body: Vec<u8>,
     max_bytes: usize,
     cancelled: &AtomicBool,
-) -> Result<(u16, Vec<u8>), String> {
-    provider_bytes(
+) -> Result<ProviderResponse, String> {
+    provider_response(
         "POST",
         raw,
         headers,
@@ -105,13 +111,26 @@ pub(crate) fn ollama_bytes(
     timeout: Duration,
     cancelled: &AtomicBool,
 ) -> Result<(u16, Vec<u8>), String> {
+    let response = ollama_response(method, raw, headers, body, max_bytes, timeout, cancelled)?;
+    Ok((response.status, response.bytes))
+}
+
+pub(crate) fn ollama_response(
+    method: &str,
+    raw: &str,
+    headers: &[(&str, &str)],
+    body: Option<Vec<u8>>,
+    max_bytes: usize,
+    timeout: Duration,
+    cancelled: &AtomicBool,
+) -> Result<ProviderResponse, String> {
     let path = match (method, body.is_some()) {
         ("GET", false) => "/api/tags",
         ("POST", true) => "/api/chat",
         _ => return Err(INVALID.into()),
     };
     let Some(canonical) = lan_ollama(raw, path) else {
-        return provider_bytes(method, raw, headers, body, max_bytes, timeout, cancelled);
+        return provider_response(method, raw, headers, body, max_bytes, timeout, cancelled);
     };
     if canonical != raw
         || headers
@@ -121,7 +140,7 @@ pub(crate) fn ollama_bytes(
         return Err(INVALID.into());
     }
     let url = Url::parse(&canonical).map_err(|_| INVALID)?;
-    request_bytes(method, url, headers, body, max_bytes, timeout, cancelled)
+    request_response(method, url, headers, body, max_bytes, timeout, cancelled)
 }
 
 pub(crate) fn provider_bytes(
@@ -133,7 +152,20 @@ pub(crate) fn provider_bytes(
     timeout: Duration,
     cancelled: &AtomicBool,
 ) -> Result<(u16, Vec<u8>), String> {
-    request_bytes(
+    let response = provider_response(method, raw, headers, body, max_bytes, timeout, cancelled)?;
+    Ok((response.status, response.bytes))
+}
+
+pub(crate) fn provider_response(
+    method: &str,
+    raw: &str,
+    headers: &[(&str, &str)],
+    body: Option<Vec<u8>>,
+    max_bytes: usize,
+    timeout: Duration,
+    cancelled: &AtomicBool,
+) -> Result<ProviderResponse, String> {
+    request_response(
         method,
         provider_url(raw)?,
         headers,
@@ -144,7 +176,7 @@ pub(crate) fn provider_bytes(
     )
 }
 
-fn request_bytes(
+fn request_response(
     method: &str,
     url: Url,
     headers: &[(&str, &str)],
@@ -152,7 +184,7 @@ fn request_bytes(
     max_bytes: usize,
     timeout: Duration,
     cancelled: &AtomicBool,
-) -> Result<(u16, Vec<u8>), String> {
+) -> Result<ProviderResponse, String> {
     let http = &provider_client()?.http;
     let mut request = match method {
         "GET" if body.is_none() => http.get(url),
@@ -180,11 +212,11 @@ pub(crate) fn provider_events(
         .http
         .get(url)
         .header("Accept", "text/event-stream");
-    let (status, bytes) = receive(request, max_bytes, timeout, cancelled, complete)?;
-    if status != 200 {
+    let response = receive(request, max_bytes, timeout, cancelled, complete)?;
+    if response.status != 200 {
         return Err(NETWORK.into());
     }
-    Ok(bytes)
+    Ok(response.bytes)
 }
 
 fn receive(
@@ -193,7 +225,7 @@ fn receive(
     timeout: Duration,
     cancelled: &AtomicBool,
     mut complete: impl FnMut(&[u8]) -> Result<bool, String>,
-) -> Result<(u16, Vec<u8>), String> {
+) -> Result<ProviderResponse, String> {
     let mut bytes = Vec::new();
     let report = transfer(
         request,
@@ -210,12 +242,17 @@ fn receive(
             }
         },
     )?;
-    Ok((report.status, bytes))
+    Ok(ProviderResponse {
+        status: report.status,
+        bytes,
+        retry_after: report.retry_after,
+    })
 }
 
 pub(crate) struct StreamReport {
     pub status: u16,
     pub location: Option<String>,
+    pub retry_after: Option<String>,
     pub content_length: Option<u64>,
     pub written: usize,
 }
@@ -268,10 +305,23 @@ fn transfer(
             if content_length.is_some_and(|n| n > max_bytes as u64) {
                 return Err(LIMIT.into());
             }
+            let status = response.status().as_u16();
+            let retry_after = if matches!(status, 429 | 503) {
+                response
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty() && value.len() <= 64)
+                    .map(str::to_owned)
+            } else {
+                None
+            };
             let mut report = StreamReport {
-                status: response.status().as_u16(),
+                status,
                 content_length,
                 location: None,
+                retry_after,
                 written: 0,
             };
             if success_only && report.status != 200 {

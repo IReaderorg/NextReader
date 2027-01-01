@@ -39,6 +39,8 @@ final class TranslationTask {
     required this.useGlossary,
     required this.revision,
     this.issue,
+    this.httpStatus,
+    this.detail,
   });
 
   final String id;
@@ -53,6 +55,8 @@ final class TranslationTask {
   final bool useGlossary;
   final int revision;
   final TranslationIssue? issue;
+  final int? httpStatus;
+  final String? detail;
 
   bool get isActive =>
       status == TranslationTaskStatus.queued ||

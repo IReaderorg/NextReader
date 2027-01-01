@@ -43,6 +43,8 @@ fn row(row: &Row<'_>) -> rusqlite::Result<Task> {
         saved: row.get(9)?,
         use_glossary: row.get(10)?,
         revision: row.get(11)?,
+        http_status: None,
+        detail: None,
     })
 }
 
@@ -85,7 +87,10 @@ pub(super) fn remove_reviewed(tx: &rusqlite::Transaction<'_>, tasks: &[Task]) ->
          RETURNING {FIELDS}"
     ))?;
     for expected in tasks {
-        if remove.query_row([&expected.id], row).optional()?.as_ref() != Some(expected) {
+        let mut normalized = expected.clone();
+        normalized.http_status = None;
+        normalized.detail = None;
+        if remove.query_row([&expected.id], row).optional()?.as_ref() != Some(&normalized) {
             return Err(Issue::Stale);
         }
     }

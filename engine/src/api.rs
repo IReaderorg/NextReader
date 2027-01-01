@@ -4338,7 +4338,17 @@ pub fn translation_test_connection(
     endpoint: String,
     api_key: String,
 ) -> Result<TranslationConnectionStatus, String> {
-    translation_service::models::test_connection(&db, provider, endpoint, api_key)
+    translation_service::models::test_connection(&db, provider, endpoint, api_key, None)
+}
+
+pub fn translation_test_connection_v2(
+    db: String,
+    provider: String,
+    endpoint: String,
+    api_key: String,
+    model: Option<String>,
+) -> Result<TranslationConnectionStatus, String> {
+    translation_service::models::test_connection(&db, provider, endpoint, api_key, model)
 }
 
 /// Approve only the current track's subtitle text at this settings revision.
