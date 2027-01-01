@@ -228,7 +228,10 @@ class _AppUpdateNoticeState extends State<AppUpdateNotice>
       return;
     }
     if (!mounted || !_allowed(revision)) return;
-    if (!release.updateAvailable || !prefs.acceptsRelease(release.version)) {
+    final hasUpdate =
+        release.updateAvailable &&
+        isNewerAppVersion(installed: installed, candidate: release.version);
+    if (!hasUpdate || !prefs.acceptsRelease(release.version)) {
       clearDetectedAppUpdate(prefs);
       return;
     }

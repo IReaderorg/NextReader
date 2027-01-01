@@ -71,6 +71,24 @@ fn an_approved_launch_only_requests_metadata_and_compares_the_installed_version_
 }
 
 #[test]
+fn matching_or_newer_installed_versions_report_no_update_available() {
+    for installed in ["1.0.3", "v1.0.3", "1.0.3+5", "1.0.3.5", "1.0.4", "2.0.0"] {
+        let release = crate::data::service_fixture::json(
+            r#"{"tag_name":"v1.0.3","draft":false,"prerelease":false,"body":"Notes"}"#,
+        );
+        let (result, _) = provider("https://api.github.com", vec![release], || {
+            super::super::check(installed, true)
+        });
+        let check = result.expect("valid release check");
+        assert_eq!(check.version, "1.0.3");
+        assert!(
+            !check.update_available,
+            "installed {installed} should not see v1.0.3 as an update"
+        );
+    }
+}
+
+#[test]
 fn metadata_never_selects_packages_from_a_different_release_tag() {
     // Installed Flutter versions may contain a build number. Published
     // packages are signed for exactly the lowercase vX.Y.Z tag.

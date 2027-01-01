@@ -48,7 +48,17 @@ class _AppUpdateTileState extends State<_AppUpdateTile> {
       );
       unawaited(widget.installer.pruneStalePackages(_installed));
       if (!current()) return;
-      release = await _approvedCheck(prefs, widget.updates, _installed);
+      final checked = await _approvedCheck(prefs, widget.updates, _installed);
+      final hasUpdate =
+          checked.updateAvailable &&
+          isNewerAppVersion(installed: _installed, candidate: checked.version);
+      release = hasUpdate == checked.updateAvailable
+          ? checked
+          : (
+              version: checked.version,
+              notes: checked.notes,
+              updateAvailable: hasUpdate,
+            );
       if (prefs != null && current()) {
         if (release.updateAvailable && prefs.acceptsRelease(release.version)) {
           recordDetectedAppUpdate(prefs, (

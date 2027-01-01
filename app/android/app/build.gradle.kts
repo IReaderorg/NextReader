@@ -81,8 +81,19 @@ android {
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
-        versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        val pubspecMatch = Regex("""^version:\s*(\d+)\.(\d+)\.(\d+)\+(\d+)\s*$""", RegexOption.MULTILINE)
+            .find(flutterRoot.resolve("pubspec.yaml").readText())
+        val pubspecName = pubspecMatch?.let { "${it.groupValues[1]}.${it.groupValues[2]}.${it.groupValues[3]}" }
+        val pubspecCode = pubspecMatch?.groupValues?.get(4)?.toIntOrNull()
+        fun parseTriple(raw: String?): List<Int>? =
+            Regex("""^v?(\d+)\.(\d+)\.(\d+)(?:[+-].*)?$""").matchEntire(raw?.trim().orEmpty())
+                ?.groupValues?.drop(1)?.take(3)?.map { it.toInt() }
+        val flutterTriple = parseTriple(flutter.versionName)
+        val pubspecTriple = parseTriple(pubspecName)
+        val staleVersionName = pubspecTriple != null && (flutterTriple == null ||
+            flutterTriple.zip(pubspecTriple).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a < b } == true)
+        versionCode = if (pubspecCode != null && flutter.versionCode < pubspecCode) pubspecCode else flutter.versionCode
+        versionName = if (staleVersionName) pubspecName!! else flutter.versionName
     }
 
     // flutter test generates its own listener in build/test. Its path no

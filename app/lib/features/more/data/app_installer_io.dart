@@ -33,7 +33,7 @@ final class PlatformAppInstaller implements AppInstaller {
         'appVersion',
       );
       if (version == null || version.isEmpty) throw ReleaseIssue.version;
-      return version;
+      return resolveInstalledAppVersion(version, fallback);
     } catch (_, stack) {
       Error.throwWithStackTrace(ReleaseIssue.version, stack);
     }

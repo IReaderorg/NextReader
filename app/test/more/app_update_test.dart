@@ -13,8 +13,9 @@ import 'package:omnira/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Releases implements AppUpdates {
-  _Releases({this.notes = 'Release notes fixture'});
+  _Releases({this.version = '2.0.0', this.notes = 'Release notes fixture'});
 
+  final String version;
   final String notes;
   final checks = <String>[];
   Completer<void>? pending;
@@ -27,16 +28,15 @@ class _Releases implements AppUpdates {
     expect(approved, isTrue);
     checks.add(installed);
     await pending?.future;
-    return (
-      version: '2.0.0',
-      notes: notes,
-      updateAvailable: true,
-    );
+    return (version: version, notes: notes, updateAvailable: true);
   }
 }
 
 class _Installer implements AppInstaller {
-  _Installer([this.target = InstallTarget.android, this.installPermission = true]);
+  _Installer([
+    this.target = InstallTarget.android,
+    this.installPermission = true,
+  ]);
   @override
   final InstallTarget target;
   final downloads = <_Transfer>[];
@@ -597,8 +597,7 @@ void main() {
         tester,
         await _preferences(),
         _Releases(
-          notes:
-              '## Highlights\n- **Faster** chapter loading\n- Added `cover_cache` cleanup\n1. Check [release details](https://example.com)\n> Notes stay local',
+          notes: '## Highlights\n- **Faster** chapter loading\n- Added `cover_cache` cleanup\n1. Check [release details](https://example.com)\n> Notes stay local',
         ),
         installer,
       );
@@ -739,6 +738,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(appUpdateBadgeFor(prefs).value, isNull);
       expect(find.text(s.updaterBadge('2.0.0')), findsNothing);
+    },
+  );
+
+  test(
+    'version helpers resolve stale manifests and reject matching releases',
+    () {
+      expect(resolveInstalledAppVersion('0.1.0', '1.0.3'), '1.0.3');
+      expect(resolveInstalledAppVersion('0.1.0+1', '1.0.3'), '1.0.3');
+      expect(resolveInstalledAppVersion('1.0.2', '1.0.0'), '1.0.2');
+      expect(resolveInstalledAppVersion('1.0.3', '1.0.3'), '1.0.3');
+      expect(resolveInstalledAppVersion('1.0.3+5', '1.0.3'), '1.0.3+5');
+
+      expect(
+        isNewerAppVersion(installed: '1.0.3', candidate: '1.0.3'),
+        isFalse,
+      );
+      expect(
+        isNewerAppVersion(installed: '1.0.3+5', candidate: '1.0.3'),
+        isFalse,
+      );
+      expect(
+        isNewerAppVersion(installed: '1.0.3.5', candidate: '1.0.3'),
+        isFalse,
+      );
+      expect(
+        isNewerAppVersion(installed: '1.0.4', candidate: '1.0.3'),
+        isFalse,
+      );
+      expect(isNewerAppVersion(installed: '1.0.2', candidate: '1.0.3'), isTrue);
+    },
+  );
+
+  testWidgets(
+    'AppUpdateNotice suppresses banner and badge when release matches installed version',
+    (tester) async {
+      final prefs = await _preferences();
+      final installer = _Installer();
+      final sameVersion = _Releases(version: '1.4.0');
+      final s = await _start(tester, prefs, sameVersion, installer);
+
+      expect(find.text(s.appUpdateAvailable('1.4.0')), findsNothing);
+      expect(appUpdateBadgeFor(prefs).value, isNull);
     },
   );
 }
