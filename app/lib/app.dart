@@ -100,7 +100,7 @@ class Omnira extends StatefulWidget {
   State<Omnira> createState() => _OmniraState();
 }
 
-class _OmniraState extends State<Omnira> {
+class _OmniraState extends State<Omnira> with WidgetsBindingObserver {
   final _home = GlobalKey<_HomeState>();
   late bool _started = widget.storage?.completed ?? true;
   late final downloads =
@@ -194,6 +194,7 @@ class _OmniraState extends State<Omnira> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     settings.addListener(_settingsChanged);
     services.plugins?.addListener(_pluginAppearanceChanged);
     widget.security?.addListener(_sourcePrivacyChanged);
@@ -327,8 +328,15 @@ class _OmniraState extends State<Omnira> {
       );
     }
     unawaited(downloads.queue.load().catchError((Object _) {}));
+    downloads.covers?.clearCache();
     PaintingBinding.instance.imageCache.clear();
     _home.currentState?._afterClear();
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    downloads.covers?.clearCache();
+    PaintingBinding.instance.imageCache.clearLiveImages();
   }
 
   ReadingActivity? _activity() {
@@ -350,6 +358,7 @@ class _OmniraState extends State<Omnira> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     settings.removeListener(_settingsChanged);
     services.plugins?.removeListener(_pluginAppearanceChanged);
     _appearance.dispose();

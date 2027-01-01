@@ -169,7 +169,13 @@ void main() {
               AppLifecycleState.inactive,
             );
             tester.binding.handleAppLifecycleStateChanged(
-              AppLifecycleState.resumed,
+              AppLifecycleState.hidden,
+            );
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.paused,
+            );
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.detached,
             );
           }
           return snapshot(

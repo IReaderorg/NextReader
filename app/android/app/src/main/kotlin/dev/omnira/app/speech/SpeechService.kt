@@ -6,19 +6,29 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import dev.omnira.app.MainActivity
 
 internal const val START_SPEECH = "dev.omnira.app.speech.START"
 internal const val START_REQUEST = "dev.omnira.app.speech.REQUEST"
+private const val ACTION_STOP_SPEECH = "dev.omnira.app.speech.STOP"
+private val STOP_SPEECH_COMMAND = SessionCommand(ACTION_STOP_SPEECH, Bundle.EMPTY)
 
 /** Speech and media controls outlive Flutter's activity and method channels. */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -107,6 +117,33 @@ class SpeechService : MediaSessionService() {
         }
     }
 
+    private fun buildSessionActivity(chapter: Chapter?): PendingIntent {
+        val bookId = chapter?.takeIf { it.remember }?.bookId
+        val intent = if (bookId != null && bookId > 0) {
+            val chapterIdx = chapter.chapterIndex ?: 0
+            Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("omnira://reader/$bookId/$chapterIdx"),
+                this,
+                MainActivity::class.java,
+            ).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        } else {
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        return PendingIntent.getActivity(
+            this,
+            0,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private fun updateSessionActivity(chapter: Chapter?) {
+        if (!ownsSession || !::media.isInitialized) return
+        media.setSessionActivity(buildSessionActivity(chapter))
+    }
+
     override fun onCreate() {
         super.onCreate()
         audio = SpeechAudio(this, ::interrupt) {
@@ -117,11 +154,42 @@ class SpeechService : MediaSessionService() {
             ::seek,
             { if (ownsSession) SpeechHost.stop() },
         )
-        val activity = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        media = MediaSession.Builder(this, player).setSessionActivity(activity).build()
+        val stopButton = CommandButton.Builder(CommandButton.ICON_STOP)
+            .setDisplayName("Stop")
+            .setSessionCommand(STOP_SPEECH_COMMAND)
+            .build()
+        val callback = object : MediaSession.Callback {
+            override fun onConnect(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+            ): MediaSession.ConnectionResult {
+                val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    .buildUpon()
+                    .add(STOP_SPEECH_COMMAND)
+                    .build()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(sessionCommands)
+                    .build()
+            }
+
+            override fun onCustomCommand(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                customCommand: SessionCommand,
+                args: Bundle,
+            ): ListenableFuture<SessionResult> {
+                if (customCommand.customAction == ACTION_STOP_SPEECH && ownsSession) {
+                    SpeechHost.stop()
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                return super.onCustomCommand(session, controller, customCommand, args)
+            }
+        }
+        media = MediaSession.Builder(this, player)
+            .setCallback(callback)
+            .setSessionActivity(buildSessionActivity(null))
+            .setCustomLayout(listOf(stopButton))
+            .build()
         addSession(media)
         ContextCompat.registerReceiver(
             this, outputChange, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
@@ -156,6 +224,7 @@ class SpeechService : MediaSessionService() {
             initialized = true
         }
         playback = pending.open(SpeechHost.saved(chapter), initialized, focus)
+        updateSessionActivity(playback?.chapter)
         update()
         if (timerEnd == 0L) scheduleTimer()
         speak()
@@ -331,6 +400,7 @@ class SpeechService : MediaSessionService() {
         savePosition()
         SpeechHost.store(prefs, chapter, null)
         playback = next
+        updateSessionActivity(next.chapter)
         update()
         speak()
         return true
@@ -531,6 +601,7 @@ class SpeechService : MediaSessionService() {
                     // Retain the existing engine, media session, focus and sleep deadline.
                     SpeechHost.store(prefs, session.chapter, null)
                     playback = PlaybackSession(next).apply { ready = initialized }
+                    updateSessionActivity(next)
                 } else if (SystemClock.elapsedRealtime() - lastSave >= 15_000) {
                     savePosition()
                 }
@@ -577,8 +648,19 @@ class SpeechService : MediaSessionService() {
         abandonFocus()
         savePosition(afterFailure = error != null)
         playback = null
+        updateSessionActivity(null)
         update()
+        runCatching {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
         stopSelf()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (ownsSession && playback?.playWhenReady != true) {
+            SpeechHost.stop()
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
