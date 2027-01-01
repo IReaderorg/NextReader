@@ -635,7 +635,7 @@ pub(crate) fn validate_server(mut server: ReadingServer) -> Result<ReadingServer
                 || !server
                     .model
                     .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-:/".contains(&b))))
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-:/@+".contains(&b))))
         || server.model.encode_utf16().count() > 128
         || server.prompt.encode_utf16().count() > 512
     {
@@ -719,7 +719,9 @@ fn provider_endpoint(address: &str, provider: &str, model: &str) -> Result<Strin
     };
     if let Some((origin, path)) = fixed {
         let expected = format!("{origin}{path}");
-        if address != expected && address != origin {
+        let trimmed = address.trim();
+        let trimmed_no_slash = trimmed.strip_suffix('/').unwrap_or(trimmed);
+        if trimmed_no_slash != expected && trimmed_no_slash != origin {
             return Err(SERVER.into());
         }
         return Ok(expected);
@@ -729,9 +731,21 @@ fn provider_endpoint(address: &str, provider: &str, model: &str) -> Result<Strin
     {
         return Ok(local);
     }
+    if provider == "openAiCompatible" {
+        return super::service_http::trusted_openai_endpoint(address).map_err(|_| SERVER.into());
+    }
+    if provider == "deepL" {
+        let trimmed = address.trim();
+        if let Some(base) = trimmed
+            .strip_suffix("/v2/")
+            .or_else(|| trimmed.strip_suffix("/v2"))
+        {
+            return super::service_http::trusted_endpoint(base, "/v2/translate")
+                .map_err(|_| SERVER.into());
+        }
+    }
     let path = match provider {
         "libreTranslate" => "/translate",
-        "openAiCompatible" => "/v1/chat/completions",
         "ollama" => "/api/chat",
         "deepL" => "/v2/translate",
         _ => return Err(SERVER.into()),

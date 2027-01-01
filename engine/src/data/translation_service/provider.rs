@@ -47,6 +47,9 @@ pub(super) fn translate(
         ("Content-Type", "application/json; charset=utf-8"),
         ("Accept", "application/json"),
     ];
+    if server.provider != "ollama" {
+        headers.push(("User-Agent", concat!("Omnira/", env!("CARGO_PKG_VERSION"))));
+    }
     if let Some(value) = &auth {
         match server.provider.as_str() {
             "claude" => {
@@ -300,7 +303,40 @@ struct Choice {
 
 #[derive(Deserialize)]
 struct Message {
-    content: String,
+    content: MessageContent,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum MessageContent {
+    Text(String),
+    Parts(Vec<MessagePart>),
+}
+
+#[derive(Deserialize)]
+struct MessagePart {
+    #[serde(default)]
+    text: Option<String>,
+}
+
+impl MessageContent {
+    fn into_string(self) -> String {
+        match self {
+            Self::Text(text) => text,
+            Self::Parts(parts) => parts.into_iter().filter_map(|p| p.text).collect(),
+        }
+    }
+}
+
+fn strip_reasoning(raw: &str) -> &str {
+    let mut current = raw.trim();
+    while let Some(after) = current.strip_prefix("<think>") {
+        let Some((_, rest)) = after.split_once("</think>") else {
+            break;
+        };
+        current = rest.trim();
+    }
+    current
 }
 
 #[derive(Deserialize)]
@@ -357,27 +393,25 @@ fn decode(provider: &str, data: &[u8], count: usize) -> Result<Vec<String>, Issu
                         .filter_map(|item| item["text"].as_str())
                         .collect::<String>()
                 }
-                "ollama" => {
-                    serde_json::from_slice::<Choice>(data)
-                        .map_err(invalid)?
-                        .message
-                        .content
-                }
-                _ => {
-                    serde_json::from_slice::<Chat>(data)
-                        .map_err(invalid)?
-                        .choices
-                        .into_iter()
-                        .next()
-                        .ok_or(Issue::BadResponse)?
-                        .message
-                        .content
-                }
+                "ollama" => serde_json::from_slice::<Choice>(data)
+                    .map_err(invalid)?
+                    .message
+                    .content
+                    .into_string(),
+                _ => serde_json::from_slice::<Chat>(data)
+                    .map_err(invalid)?
+                    .choices
+                    .into_iter()
+                    .next()
+                    .ok_or(Issue::BadResponse)?
+                    .message
+                    .content
+                    .into_string(),
             };
-            let raw = message.trim();
+            let raw = strip_reasoning(&message);
             let content = if raw.starts_with("```") {
                 raw.split_once('\n')
-                    .and_then(|(_, block)| block.strip_suffix("```"))
+                    .and_then(|(_, block)| block.trim_end().strip_suffix("```"))
                     .ok_or(Issue::BadResponse)?
                     .trim()
             } else {
@@ -465,5 +499,29 @@ mod tests {
                 vec!["A"]
             );
         }
+        let thinking = json!({
+            "choices": [{
+                "message": {
+                    "content": "<think>plan</think>\n```json\n[\"Translated\"]\n```"
+                }
+            }]
+        });
+        assert_eq!(
+            decode("openAiCompatible", thinking.to_string().as_bytes(), 1)
+                .expect("thinking chat response"),
+            vec!["Translated"]
+        );
+        let parts = json!({
+            "choices": [{
+                "message": {
+                    "content": [{"type": "text", "text": "[\"Part\"]"}]
+                }
+            }]
+        });
+        assert_eq!(
+            decode("openAiCompatible", parts.to_string().as_bytes(), 1)
+                .expect("structured parts response"),
+            vec!["Part"]
+        );
     }
 }

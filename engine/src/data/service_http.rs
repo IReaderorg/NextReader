@@ -62,7 +62,7 @@ pub(crate) mod gradio;
 mod provider;
 pub(crate) use provider::{
     StreamReport, lan_ollama, ollama_bytes, post_provider_json, provider_bytes, provider_events,
-    public_get_into, trusted_endpoint,
+    public_get_into, trusted_endpoint, trusted_openai_endpoint,
 };
 
 fn client() -> Result<&'static Client, String> {

@@ -44,6 +44,7 @@ pub(crate) fn google_models(
 }
 
 fn destination(provider: &str, endpoint: &str, key: &str) -> Result<String, Issue> {
+    let endpoint = endpoint.trim();
     if provider.len() > 32 || endpoint.len() > 1536 {
         return Err(Issue::Rejected);
     }
@@ -82,15 +83,22 @@ fn destination(provider: &str, endpoint: &str, key: &str) -> Result<String, Issu
         tuning: None,
     })
     .map_err(|_| Issue::Rejected)?;
-    let (origin, _) = server.endpoint.split_once(path).ok_or(Issue::Rejected)?;
-    if endpoint != server.endpoint && endpoint != origin && endpoint != format!("{origin}/") {
-        return Err(Issue::Rejected);
+    if provider == "openAiCompatible" {
+        let base = server
+            .endpoint
+            .strip_suffix("/chat/completions")
+            .ok_or(Issue::Rejected)?;
+        return Ok(format!("{base}/models"));
     }
+    let (origin, _) = server.endpoint.split_once(path).ok_or(Issue::Rejected)?;
     Ok(format!("{origin}{list}"))
 }
 
 fn fetch(provider: &str, url: &str, key: &str) -> Result<Zeroizing<Vec<u8>>, Issue> {
     let mut headers = vec![("Accept", "application/json")];
+    if provider != "ollama" {
+        headers.push(("User-Agent", concat!("Omnira/", env!("CARGO_PKG_VERSION"))));
+    }
     let bearer;
     match provider {
         "gemini" => headers.push(("x-goog-api-key", key)),
@@ -158,12 +166,19 @@ fn catalog(
     if body.len() > MAX_BYTES {
         return Err(Issue::TooLarge);
     }
-    let catalog: Catalog<'_> = serde_json::from_slice(body).map_err(|_| Issue::BadResponse)?;
-    let rows = match provider {
-        "gemini" | "ollama" => catalog.models,
-        _ => catalog.data,
-    }
-    .ok_or(Issue::BadResponse)?;
+    let rows = if provider == "openAiCompatible"
+        && body.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'[')
+    {
+        serde_json::from_slice::<Vec<&RawValue>>(body).map_err(|_| Issue::BadResponse)?
+    } else {
+        let catalog: Catalog<'_> = serde_json::from_slice(body).map_err(|_| Issue::BadResponse)?;
+        match provider {
+            "gemini" | "ollama" => catalog.models,
+            "openAiCompatible" => catalog.data.or(catalog.models),
+            _ => catalog.data,
+        }
+        .ok_or(Issue::BadResponse)?
+    };
     if rows.len() > MAX_MODELS {
         return Err(Issue::TooLarge);
     }
@@ -218,14 +233,28 @@ fn model<'a>(
         ),
         "claude" => (row["id"].as_str()?, row["display_name"].as_str()),
         _ => {
-            for kind in ["input_modalities", "output_modalities"] {
-                if let Some(modalities) = row["architecture"][kind].as_array()
-                    && !modalities.iter().any(|v| v == "text")
-                {
-                    return None;
+            if provider == "openAiCompatible"
+                && let Some(id) = row.as_str()
+            {
+                (id, None)
+            } else {
+                for kind in ["input_modalities", "output_modalities"] {
+                    if let Some(modalities) = row["architecture"][kind].as_array()
+                        && !modalities.iter().any(|v| v == "text")
+                    {
+                        return None;
+                    }
                 }
+                let id = row["id"].as_str().or_else(|| {
+                    (provider == "openAiCompatible")
+                        .then(|| row["name"].as_str())
+                        .flatten()
+                })?;
+                let name = row["name"]
+                    .as_str()
+                    .or_else(|| row["display_name"].as_str());
+                (id, name)
             }
-            (row["id"].as_str()?, row["name"].as_str())
         }
     };
     if id.is_empty()
@@ -233,7 +262,7 @@ fn model<'a>(
         || id.contains("..")
         || !id
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-:/".contains(&b))
+            .all(|b| b.is_ascii_alphanumeric() || b"._-:/@+".contains(&b))
     {
         return None;
     }

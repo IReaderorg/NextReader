@@ -242,12 +242,74 @@ fn server_uses_provider_path_and_one_revision_without_credential_fields() {
         (saved.model.as_str(), saved.prompt.as_str()),
         ("small", "custom")
     );
+    let mut revision = ai.revision;
+    for (input, expected) in [
+        (
+            "https://example.com/v1",
+            "https://example.com/v1/chat/completions",
+        ),
+        (
+            "https://example.com/v1/",
+            "https://example.com/v1/chat/completions",
+        ),
+        (
+            "https://api.groq.com/openai/v1",
+            "https://api.groq.com/openai/v1/chat/completions",
+        ),
+        (
+            "https://proxy.example.com/api/v1/",
+            "https://proxy.example.com/api/v1/chat/completions",
+        ),
+        (
+            "https://proxy.example.com/api/v1/chat/completions/",
+            "https://proxy.example.com/api/v1/chat/completions",
+        ),
+        (
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        ),
+        (
+            "http://localhost:8080/v1",
+            "http://127.0.0.1:8080/v1/chat/completions",
+        ),
+    ] {
+        let mut custom = server(input);
+        custom.provider = "openAiCompatible".into();
+        custom.model = "gpt-6-luna-free".into();
+        let next = set_server(&db, Some(custom), revision).expect(input);
+        assert_eq!(next.server.expect("saved").endpoint, expected);
+        revision = next.revision;
+    }
+    for bad in [
+        "https://example.com/a/../v1",
+        "https://example.com//v1",
+        "https://example.com/v1/models",
+        "http://example.com/v1",
+        "http://192.168.1.1/v1",
+        "https://example.com/v1?key=secret",
+    ] {
+        let mut custom = server(bad);
+        custom.provider = "openAiCompatible".into();
+        custom.model = "gpt-6-luna-free".into();
+        assert_eq!(
+            set_server(&db, Some(custom), revision).expect_err(bad),
+            "rules.server"
+        );
+    }
+    let mut deepl = server("https://api-free.deepl.com/v2");
+    deepl.provider = "deepL".into();
+    let deepl_saved = set_server(&db, Some(deepl), revision).expect("deepL /v2");
+    assert_eq!(
+        deepl_saved.server.expect("deepL").endpoint,
+        "https://api-free.deepl.com/v2/translate"
+    );
+    revision = deepl_saved.revision;
     assert_eq!(
         set_server(&db, None, local.revision).expect_err("stale"),
         "rules.stale"
     );
     assert!(
-        set_server(&db, None, ai.revision)
+        set_server(&db, None, revision)
             .expect("clear")
             .server
             .is_none()

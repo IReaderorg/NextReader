@@ -73,7 +73,7 @@ pub(crate) fn post_provider_json(
         headers,
         Some(body),
         max_bytes,
-        Duration::from_secs(40),
+        Duration::from_secs(90),
         cancelled,
     )
 }
@@ -311,9 +311,7 @@ fn transfer(
     })
 }
 
-/// Accept only the provider root or the exact provider path. Credentials
-/// and arbitrary query parameters are never part of a stored service URL.
-pub(crate) fn trusted_endpoint(address: &str, path: &str) -> Result<String, String> {
+fn validate_origin(address: &str) -> Result<(Url, String), String> {
     let raw = address.trim();
     if raw.encode_utf16().count() > 512
         || raw.contains(['@', '\\', '%', '?', '#'])
@@ -323,7 +321,7 @@ pub(crate) fn trusted_endpoint(address: &str, path: &str) -> Result<String, Stri
     }
     let (_, rest) = raw.split_once("://").ok_or(INVALID)?;
     let (authority, given_path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-    if authority.is_empty() || !["", "/", path].contains(&given_path) {
+    if authority.is_empty() {
         return Err(INVALID.into());
     }
     let mut endpoint = Url::parse(raw).map_err(|_| INVALID)?;
@@ -346,7 +344,59 @@ pub(crate) fn trusted_endpoint(address: &str, path: &str) -> Result<String, Stri
         }
         _ => return Err(INVALID.into()),
     }
+    Ok((endpoint, given_path.to_owned()))
+}
+
+/// Accept only the provider root or the exact provider path. Credentials
+/// and arbitrary query parameters are never part of a stored service URL.
+pub(crate) fn trusted_endpoint(address: &str, path: &str) -> Result<String, String> {
+    let (mut endpoint, given_path) = validate_origin(address)?;
+    let trimmed = given_path.strip_suffix('/').unwrap_or(&given_path);
+    if !trimmed.is_empty() && trimmed != path {
+        return Err(INVALID.into());
+    }
     endpoint.set_path(path);
+    if endpoint.as_str().len() > 512 {
+        return Err(INVALID.into());
+    }
+    Ok(endpoint.into())
+}
+
+/// Accept OpenAI-compatible origins, base paths (e.g. `/v1`, `/api/v1`,
+/// `/openai/v1`, `/v1beta/openai`), or full `.../chat/completions` endpoints
+/// while blocking embedded credentials, queries, fragments, and dot segments.
+pub(crate) fn trusted_openai_endpoint(address: &str) -> Result<String, String> {
+    let (mut endpoint, given_path) = validate_origin(address)?;
+    let clean = given_path.strip_suffix('/').unwrap_or(&given_path);
+    let resolved = if clean.is_empty() {
+        "/v1/chat/completions".to_owned()
+    } else {
+        let rest = clean.strip_prefix('/').ok_or(INVALID)?;
+        let segments: Vec<&str> = rest.split('/').collect();
+        if segments.is_empty()
+            || segments.len() > 8
+            || segments.iter().any(|seg| {
+                seg.is_empty()
+                    || *seg == "."
+                    || *seg == ".."
+                    || seg.len() > 64
+                    || !seg
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-~".contains(&b))
+            })
+        {
+            return Err(INVALID.into());
+        }
+        if clean.ends_with("/models") {
+            return Err(INVALID.into());
+        }
+        if clean.ends_with("/chat/completions") {
+            clean.to_owned()
+        } else {
+            format!("{clean}/chat/completions")
+        }
+    };
+    endpoint.set_path(&resolved);
     if endpoint.as_str().len() > 512 {
         return Err(INVALID.into());
     }

@@ -42,7 +42,8 @@ class _TranslationCredentialsState extends State<TranslationCredentials> {
   @override
   void didUpdateWidget(TranslationCredentials oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.server.provider != widget.server.provider) {
+    if (oldWidget.server.provider != widget.server.provider ||
+        oldWidget.server.endpoint != widget.server.endpoint) {
       unawaited(_prefill());
     }
   }

@@ -37,6 +37,40 @@ fn endpoints_are_derived_only_from_canonical_translation_destinations() {
             format!("{origin}{path}")
         );
     }
+    for (provider, input, expected, key) in [
+        (
+            "openAiCompatible",
+            "https://fixture.example/v1",
+            "https://fixture.example/v1/models",
+            "sample",
+        ),
+        (
+            "openAiCompatible",
+            "https://fixture.example/api/v1/",
+            "https://fixture.example/api/v1/models",
+            "sample",
+        ),
+        (
+            "openAiCompatible",
+            "https://api.groq.com/openai/v1/chat/completions",
+            "https://api.groq.com/openai/v1/models",
+            "sample",
+        ),
+        (
+            "openAiCompatible",
+            "http://localhost:8080/v1",
+            "http://127.0.0.1:8080/v1/models",
+            "",
+        ),
+        (
+            "ollama",
+            "http://localhost:11434",
+            "http://127.0.0.1:11434/api/tags",
+            "",
+        ),
+    ] {
+        assert_eq!(destination(provider, input, key).expect(input), expected);
+    }
     let gemini =
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent";
     assert_eq!(
@@ -113,6 +147,15 @@ fn catalogs_are_bounded_and_do_not_return_reflected_keys_or_unsafe_names() {
         decode("nvidia", br#"{"data":[]}"#, ""),
         Err(Issue::Empty)
     ));
+    for payload in [
+        br#"{"models":[{"id":"gpt-6-luna-free","display_name":"Luna Free"}]}"#.as_slice(),
+        br#"[{"id":"gpt-6-luna-free","name":"Luna Free"}]"#.as_slice(),
+        br#"["gpt-6-luna-free"]"#.as_slice(),
+    ] {
+        let compat = decode("openAiCompatible", payload, "sample").expect("compat catalog");
+        assert_eq!(compat.len(), 1);
+        assert_eq!(compat[0].id, "gpt-6-luna-free");
+    }
 }
 
 #[test]

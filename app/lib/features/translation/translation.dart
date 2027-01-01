@@ -48,16 +48,21 @@ Listenable get readingRulesChanged => _revision;
 
 Future<SubtitleTranslationSession?> approveSubtitleTranslation(
   BuildContext context,
-) => reviewSubtitleTranslation(
-  context,
-  service: translationService,
-  repository: _settings,
-  changes: _revision,
-  configure: () => showTranslationSettings(context),
-);
+) {
+  _ensureTranslationKeys();
+  return reviewSubtitleTranslation(
+    context,
+    service: translationService,
+    repository: _settings,
+    changes: _revision,
+    configure: () => showTranslationSettings(context),
+  );
+}
 
-Widget readerTranslationControls() =>
-    ReaderTranslationControls(repository: _settings, changes: _revision);
+Widget readerTranslationControls() {
+  _ensureTranslationKeys();
+  return ReaderTranslationControls(repository: _settings, changes: _revision);
+}
 
 SharedTranslations _shared(BuildContext context) => EngineSharedTranslations(
   AppServicesScope.maybeOf(context)?.syncConfig ?? syncConfigStore,
@@ -101,16 +106,16 @@ Future<void> showTranslationSettings(
 }) {
   _ensureTranslationKeys();
   return Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) => TranslationSettingsPage(
-      repository: _settings,
-      shared: _shared(context),
-      savedRepository: savedTranslations,
-      service: translationService,
-      bookId: bookId,
-      bookTitle: bookTitle,
+    MaterialPageRoute(
+      builder: (_) => TranslationSettingsPage(
+        repository: _settings,
+        shared: _shared(context),
+        savedRepository: savedTranslations,
+        service: translationService,
+        bookId: bookId,
+        bookTitle: bookTitle,
+      ),
     ),
-  ),
   );
 }
 
@@ -153,17 +158,19 @@ Future<String> applyReadingRules({
   }
 }
 
-Future<void> showSavedTranslations(BuildContext context, {int? bookId}) =>
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => SavedTranslationsPage(
-          repository: _settings,
-          savedRepository: savedTranslations,
-          service: translationService,
-          bookId: bookId,
-        ),
+Future<void> showSavedTranslations(BuildContext context, {int? bookId}) {
+  _ensureTranslationKeys();
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => SavedTranslationsPage(
+        repository: _settings,
+        savedRepository: savedTranslations,
+        service: translationService,
+        bookId: bookId,
       ),
-    );
+    ),
+  );
+}
 
 Future<int> showBatchChapterTranslation(
   BuildContext context, {

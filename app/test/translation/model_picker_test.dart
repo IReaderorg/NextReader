@@ -142,4 +142,42 @@ void main() {
     expect(tester.widget<TextField>(keyField).controller!.text, isEmpty);
     expect(catalog.calls, hasLength(1));
   });
+
+  testWidgets(
+    'OpenAI-compatible /v1 base URL prefills form API key and enables model search',
+    (tester) async {
+      if (kIsWeb) return;
+      const provider = TranslationProviderKind.openAiCompatible;
+      final catalog = await _open(tester, provider);
+      final urlField = find.byKey(const ValueKey('server-url'));
+      await tester.ensureVisible(urlField);
+      await tester.enterText(urlField, 'https://proxy.example.com/api/v1');
+      final keyField = find.byKey(const ValueKey('server-api-key'));
+      await tester.ensureVisible(keyField);
+      await tester.enterText(keyField, 'sk-luna-test');
+      await tester.pump();
+
+      catalog.pending.complete(const [
+        TranslationModel('gpt-6-luna-free', 'GPT-6 Luna Free'),
+      ]);
+      await _tap(tester, 'models-refresh');
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('models-api-key')))
+            .controller!
+            .text,
+        'sk-luna-test',
+      );
+      await _tap(tester, 'models-confirm');
+      expect(catalog.calls, [
+        (provider, 'https://proxy.example.com/api/v1', 'sk-luna-test'),
+      ]);
+      await _tap(tester, 'models-search');
+      await tester.enterText(find.byKey(const Key('models-filter')), 'luna');
+      await tester.pump();
+      await tester.tap(find.text('GPT-6 Luna Free'));
+      await tester.pumpAndSettle();
+      expect(find.text('gpt-6-luna-free'), findsOneWidget);
+    },
+  );
 }
