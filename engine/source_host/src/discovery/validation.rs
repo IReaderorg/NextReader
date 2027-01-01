@@ -107,11 +107,27 @@ pub(super) fn schema(s: &Schema) -> Result<(), String> {
     Ok(())
 }
 
-// The linked catalog accepts the source's primary origin only. A public
-// cover can use an approved cover origin, never an arbitrary manifest host.
-// No credentials, query, fragment, encoded delimiters or relative URLs.
+// The linked catalog accepts the source's primary origin only. Public cover
+// artwork may live on any public HTTPS CDN (including query-parameterized URLs).
 fn public(raw: &str, policy: &NetworkPolicy, cover: bool) -> Result<(), String> {
-    let url = policy.validate_cached_url(raw, cover).map_err(|_| DENIED)?;
+    if cover {
+        let upgraded;
+        let candidate = if !policy.allow_loopback
+            && raw
+                .get(..7)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
+        {
+            upgraded = format!("https://{}", &raw[7..]);
+            upgraded.as_str()
+        } else {
+            raw
+        };
+        policy
+            .validate_cached_url(candidate, true)
+            .map_err(|_| DENIED)?;
+        return Ok(());
+    }
+    let url = policy.validate_cached_url(raw, false).map_err(|_| DENIED)?;
     if url.scheme() != "https"
         || url.as_str() != raw
         || url.query().is_some()
@@ -120,15 +136,13 @@ fn public(raw: &str, policy: &NetworkPolicy, cover: bool) -> Result<(), String> 
     {
         return Err(DENIED.into());
     }
-    if !cover {
-        let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| DENIED)?;
-        if policy
-            .approved_origins
-            .first()
-            .is_none_or(|o| !o.eq_ignore_ascii_case(&origin))
-        {
-            return Err(DENIED.into());
-        }
+    let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| DENIED)?;
+    if policy
+        .approved_origins
+        .first()
+        .is_none_or(|o| !o.eq_ignore_ascii_case(&origin))
+    {
+        return Err(DENIED.into());
     }
     Ok(())
 }

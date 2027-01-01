@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'package:omnira/features/video/data/online_subtitles.dart';
 import 'package:omnira/features/video/data/video_quality_store.dart';
 import 'package:omnira/features/video/domain/video_quality_profile.dart';
 import 'package:omnira/features/video/presentation/video_player_page.dart';
+import 'package:omnira/features/video/presentation/video_surface_io.dart';
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -260,4 +262,87 @@ WEBVTT
     await store.savePreferredSubtitleLanguage(null);
     expect(await store.loadPreferredSubtitleLanguage(), isNull);
   });
+
+  testWidgets(
+    'VideoPlayerPage.autoResolve auto-advances across dead backups on mid-playback decoder failure',
+    (tester) async {
+      VideoHostHealth.resetForTesting();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.binding.setSurfaceSize(const Size(900, 500));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = StreamController<VideoAutoResolveSnapshot>();
+      addTearDown(controller.close);
+
+      final s1 = _stream('stream-1', 'Server A', 1080);
+      final s2 = _stream('stream-2', 'Server B', 720);
+      final s3 = _stream('stream-3', 'Server C', 480);
+      final triedIds = <String>[];
+      final leases = <String, _TestLease>{};
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: VideoPlayerPage.autoResolve(
+            title: 'Blade Runner',
+            autoResolve: () => controller.stream,
+            previewEdition: (edition, {bool refresh = false}) async => edition,
+            switchEdition: (edition) async {
+              triedIds.add(edition.id);
+              if (edition.id == s2.id) {
+                throw const PlaybackFailure(PlaybackIssue.unavailable, null);
+              }
+              final lease = _TestLease(
+                'http://127.0.0.1:45678/${edition.id.padRight(64, '0').substring(0, 64)}',
+              );
+              leases[edition.id] = lease;
+              return lease;
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+
+      controller.add((
+        streams: [s1, s2, s3],
+        resolvedProviders: 3,
+        totalProviders: 3,
+        done: true,
+        error: null,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      expect(triedIds, [s1.id]);
+
+      // Attach a fake decoder command bridge on the mounted PlatformVideoSurface.
+      final surface = tester.widget<PlatformVideoSurface>(
+        find.byType(PlatformVideoSurface),
+      );
+      final openedTickets = <String>[];
+      surface.onReady((raw) async {
+        final cmd = jsonDecode(raw) as Map<String, dynamic>;
+        if (cmd['action'] == 'quality') {
+          final value = cmd['value'] as Map<String, dynamic>;
+          openedTickets.add(value['ticket'] as String);
+          surface.onStatus(value['sequence'] as int);
+        }
+      });
+      await tester.pump();
+
+      // Simulate s1 failing mid-playback inside NativeMediaSurface.
+      surface.onText('failure:0');
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      // Should skip dead s2 and automatically switch to s3 while closing s1.
+      expect(triedIds, [s1.id, s2.id, s3.id]);
+      expect(openedTickets, [leases[s3.id]!.address]);
+      expect(leases[s1.id]!.closing, isTrue);
+      expect(leases[s3.id]!.closing, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

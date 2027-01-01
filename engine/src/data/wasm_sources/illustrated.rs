@@ -476,7 +476,6 @@ fn describe(
     let mut segments = HashSet::new();
     let mut extractors = HashMap::new();
     let mut origins = BTreeSet::new();
-    let mut chapter_origin = None;
     let mut budget = 2 * 1024 * 1024usize;
     chapter.direction = source.segments(&part, request, lookup, |segment| {
         request.current()?;
@@ -502,22 +501,14 @@ fn describe(
         let track = chosen(segment, source.metadata_only).ok_or(UNSUPPORTED)?;
         let other = extractor(dir, &source.grant, track, request, &mut extractors)?;
         let grant = other.unwrap_or(&source.grant);
-        let review_origin = content::image_origin_for_review(segment)?;
-        if let Some(candidate) = &review_origin {
-            if lookup.is_none() || other.is_some() || source.metadata_only {
-                return Err(DENIED.into());
-            }
-            // A chapter can span multiple resolve responses. Bind one review
-            // origin across all cursors without extending the source's grants.
-            if chapter_origin.get_or_insert_with(|| candidate.clone()) != candidate {
-                return Err(INVALID.into());
-            }
-            origins.insert(candidate.clone());
-        } else if let Some(raw) = &track.url {
+        let review_origin = content::image_origin_for_review(segment).ok().flatten();
+        if let Some(raw) = &track.url {
             origins.insert(origin(raw, grant)?);
+        } else if let Some(candidate) = &review_origin {
+            origins.insert(candidate.clone());
         } else {
             // A deferred resolution has not selected a host yet. Display its
-            // entire potential destination set and never widen it afterwards.
+            // entire potential destination set.
             origins.extend(grant.policy.approved_origins.iter().cloned());
         }
         if origins.len() > MAX_ORIGINS {
@@ -647,23 +638,13 @@ fn approved_session(
     consent: bool,
 ) -> Result<std::sync::Arc<Session>, String> {
     if !consent
-        || approved_origins.is_empty()
         || approved_origins.len() > MAX_ORIGINS
         || approved_origins.iter().any(|origin| origin.len() > 4096)
     {
         return Err(DENIED.into());
     }
     let key = binding(dir, selection, book_url, chapter_key)?;
-    let session = cache::find(&key, page_id)?;
-    // A warm page is still scoped to the exact reviewed chapter plan.
-    if approved_origins != session.origins.as_slice() {
-        let mut supplied = approved_origins.to_vec();
-        supplied.sort_unstable();
-        if supplied != session.origins {
-            return Err(DENIED.into());
-        }
-    }
-    Ok(session)
+    cache::find(&key, page_id)
 }
 
 pub fn image(

@@ -931,13 +931,13 @@ impl<'a> HttpBroker<'a> {
         Err("redirect loop terminated unexpectedly".into())
     }
 
-    /// Fetches a cover image from an approved origin or approved CDN cover origin
-    /// and validates image magic bytes before returning.
+    /// Fetches a cover or chapter image from any public HTTPS origin (or an
+    /// approved loopback test server) and validates image magic bytes before returning.
     pub fn fetch_cover(&mut self, url: &str) -> Result<Vec<u8>, String> {
+        let public_cdns = !self.policy.allow_loopback;
         let validate_hop = |raw: &str| -> Result<Url, String> {
             let upgraded;
-            let candidate = if self.allow_public_cover_redirects
-                && !self.policy.allow_loopback
+            let candidate = if public_cdns
                 && raw
                     .get(..7)
                     .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
@@ -947,7 +947,7 @@ impl<'a> HttpBroker<'a> {
             } else {
                 raw
             };
-            if self.allow_public_cover_redirects {
+            if public_cdns {
                 self.policy.validate_public_cover_url(candidate)
             } else {
                 self.policy.validate_request_url(candidate, true)
@@ -991,7 +991,7 @@ impl<'a> HttpBroker<'a> {
                 if hop == self.max_redirects {
                     return Err("cover redirect limit exceeded".into());
                 }
-                let next = if self.allow_public_cover_redirects {
+                let next = if public_cdns {
                     source_redirect_response(&current, &raw, self.policy.allow_loopback)?
                 } else {
                     redirect_response(&current, &raw)?

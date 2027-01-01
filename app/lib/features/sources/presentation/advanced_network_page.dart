@@ -4,6 +4,7 @@ import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../design/navigation.dart';
 import '../../../l10n/app_strings.dart';
+import '../../downloads/download_services.dart';
 import '../../security/security_controller.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
@@ -80,6 +81,11 @@ class _AdvancedNetworkPageState extends State<AdvancedNetworkPage> {
     try {
       final stats = await backend.coverCacheStats(clear: true);
       if (!mounted) return;
+      context
+          .getInheritedWidgetOfExactType<DownloadScope>()
+          ?.downloads
+          .covers
+          ?.clearCache();
       setState(() => _coverCache = Future.value(stats));
       notify(context, context.l10n.networkCoverCacheCleared);
     } catch (_) {

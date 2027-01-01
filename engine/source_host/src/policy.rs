@@ -113,7 +113,7 @@ impl NetworkPolicy {
             validate_public_host(&url)?;
         }
 
-        if self.allow_public_https && !self.allow_loopback {
+        if (self.allow_public_https || is_cover) && !self.allow_loopback {
             return Ok(url);
         }
 

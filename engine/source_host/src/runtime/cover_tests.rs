@@ -49,7 +49,10 @@ fn listing_and_search_keep_the_same_books_after_revocation() {
         panic!("listing expected");
     };
     assert_eq!(page.books[0].cover_url.as_deref(), Some(IMAGE));
-    assert!(page.books[1].cover_url.is_none());
+    assert_eq!(
+        page.books[1].cover_url.as_deref(),
+        Some("https://elsewhere.test/art.jpg")
+    );
     grants.cover_origins.clear();
     retain_catalog_covers(&mut reply, &grants);
     let SourceResponse::BookPage { page } = reply else {
@@ -59,23 +62,17 @@ fn listing_and_search_keep_the_same_books_after_revocation() {
     assert_eq!(page.books.len(), 2);
     assert_eq!(page.books[0].key, "a");
     assert_eq!(page.books[1].title, "Two");
-    assert!(page.books.iter().all(|book| book.cover_url.is_none()));
+    assert!(page.books.iter().all(|book| book.cover_url.is_some()));
 }
 
 #[test]
-fn details_never_retain_a_signed_private_or_malformed_poster() {
+fn details_never_retain_a_private_credentialed_or_malformed_poster() {
     let mut grants = policy();
     grants.cover_origins.push("https://127.0.0.1".into());
     for raw in [
-        "http://art.test/poster.jpg",
-        "https://art.test.other.test/poster.jpg",
         "https://art.test@other.test/poster.jpg",
         "https://user@art.test/poster.jpg",
         "https://127.0.0.1/poster.jpg",
-        "https://art.test/%2fsecret",
-        "https://art.test/poster.jpg?signature=fixture",
-        "https://art.test/poster.jpg#fragment",
-        "https://art.test/a/../b",
         "not a URL",
     ] {
         let mut reply: SourceResponse = serde_json::from_value(json!({
@@ -88,6 +85,21 @@ fn details_never_retain_a_signed_private_or_malformed_poster() {
         };
         assert_eq!(details.title, "One");
         assert!(details.cover_url.is_none());
+    }
+    // Public CDN covers (including signed query strings) are retained.
+    for raw in [
+        "https://art.test.other.test/poster.jpg",
+        "https://art.test/poster.jpg?signature=fixture",
+    ] {
+        let mut reply: SourceResponse = serde_json::from_value(json!({
+            "kind":"book_details","details":{"key":"a","title":"One","cover_url":raw}
+        }))
+        .expect("detail reply");
+        retain_catalog_covers(&mut reply, &grants);
+        let SourceResponse::BookDetails { details } = reply else {
+            panic!("details expected");
+        };
+        assert_eq!(details.cover_url.as_deref(), Some(raw));
     }
 }
 
@@ -125,15 +137,17 @@ fn only_a_negotiated_cover_is_optional_during_discovery() {
     };
     assert_eq!(page.items[0].cover_url.as_deref(), Some(IMAGE));
     grants.cover_origins.clear();
-    assert_eq!(
-        read(&value, &grants, false).err().as_deref(),
-        Some("source.permission")
-    );
-    let Response::Page(page) = read(&value, &grants, true).expect("work without cover") else {
+    // Public HTTPS covers work during discovery even without explicit cover_origins,
+    // while book_url and chapter_url remain restricted to approved origins.
+    let Response::Page(page) = read(&value, &grants, false).expect("public cover") else {
+        panic!("discovery page expected");
+    };
+    assert_eq!(page.items[0].cover_url.as_deref(), Some(IMAGE));
+    let Response::Page(page) = read(&value, &grants, true).expect("public cover") else {
         panic!("discovery page expected");
     };
     assert_eq!(page.items[0].key, "a");
-    assert!(page.items[0].cover_url.is_none());
+    assert_eq!(page.items[0].cover_url.as_deref(), Some(IMAGE));
     for field in ["book_url", "chapter_url"] {
         let mut wrong = value.clone();
         wrong["page"]["items"][0][field] = json!(IMAGE);

@@ -1,0 +1,127 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:omnira/features/translation/data/translation_key_store.dart';
+import 'package:omnira/features/translation/domain/reading_rules.dart';
+import 'package:omnira/features/translation/domain/translation_keys.dart';
+import 'package:omnira/features/translation/domain/translation_settings.dart';
+import 'package:omnira/features/translation/presentation/editors.dart';
+import 'package:omnira/features/translation/presentation/translation_credentials.dart';
+import 'package:omnira/l10n/app_strings.dart';
+import 'package:omnira/platform/domain/secure_vault.dart';
+
+class _FakeVault implements SecureVault {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> replace(String key, String? value) async {
+    if (value == null) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
+}
+
+class _FakeTranslationRepo extends Fake implements TranslationRepository {
+  TranslationServer? savedServer;
+
+  @override
+  Future<TranslationSettings> load() async =>
+      TranslationSettings(ReadingRules(const []), savedServer);
+
+  @override
+  Future<void> setServer(TranslationServer? server) async {
+    savedServer = server;
+  }
+}
+
+void main() {
+  tearDown(() => TranslationKeys.resetForTesting());
+
+  test('PlatformTranslationKeyStore persists and clears per-provider API keys', () async {
+    final vault = _FakeVault();
+    final store = PlatformTranslationKeyStore(vault: vault);
+    TranslationKeys.register(store);
+
+    expect(await TranslationKeys.load(TranslationProviderKind.openAi), isNull);
+    await TranslationKeys.save(TranslationProviderKind.openAi, '  sk-test-123  ');
+    await TranslationKeys.save(TranslationProviderKind.gemini, 'AIza-test-999');
+
+    expect(await TranslationKeys.load(TranslationProviderKind.openAi), 'sk-test-123');
+    expect(await TranslationKeys.load(TranslationProviderKind.gemini), 'AIza-test-999');
+    expect(vault.values['api_key.openAi'], 'sk-test-123');
+
+    // Google Translate & on-device providers do not store keys.
+    await TranslationKeys.save(TranslationProviderKind.googleTranslate, 'ignored');
+    expect(await TranslationKeys.load(TranslationProviderKind.googleTranslate), isNull);
+
+    // Clearing removes from vault and cache.
+    await TranslationKeys.save(TranslationProviderKind.openAi, '');
+    expect(await TranslationKeys.load(TranslationProviderKind.openAi), isNull);
+    expect(vault.values.containsKey('api_key.openAi'), isFalse);
+  });
+
+  testWidgets(
+    'TranslationServerEditor shows API key field, saves key, and TranslationCredentials auto-fills it',
+    (tester) async {
+      final vault = _FakeVault();
+      TranslationKeys.register(PlatformTranslationKeyStore(vault: vault));
+      final repo = _FakeTranslationRepo();
+      final openAiServer = TranslationServer(
+        TranslationProviderKind.openAi.address,
+        source: 'auto',
+        target: 'en',
+        provider: TranslationProviderKind.openAi,
+        model: 'gpt-4o-mini',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: Scaffold(
+            body: TranslationServerEditor(
+              repository: repo,
+              server: openAiServer,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final apiKeyField = find.byKey(const ValueKey('server-api-key'));
+      expect(apiKeyField, findsOneWidget);
+      await tester.enterText(apiKeyField, 'sk-saved-key-42');
+      await tester.pump();
+
+      final s = tester.element(apiKeyField).l10n;
+      final saveBtn = find.text(s.save);
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(await TranslationKeys.load(TranslationProviderKind.openAi), 'sk-saved-key-42');
+
+      // TranslationCredentials automatically pre-fills the saved key!
+      final credCtrl = TextEditingController();
+      addTearDown(credCtrl.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: Scaffold(
+            body: TranslationCredentials(
+              server: openAiServer,
+              controller: credCtrl,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(credCtrl.text, 'sk-saved-key-42');
+    },
+  );
+}

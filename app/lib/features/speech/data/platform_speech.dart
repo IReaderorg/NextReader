@@ -95,6 +95,10 @@ final class PlatformSpeech
               'chapterTitle': name,
             if (chapter.cover case final bytes? when bytes.isNotEmpty)
               'cover': bytes,
+            if (chapter.bookId case final id?) ...{
+              'bookId': id,
+              'chapterIndex': ?chapter.chapterIndex,
+            },
           },
           if (chapter.bookId case final id?) ...{
             'book': _scope('v1:$id'),

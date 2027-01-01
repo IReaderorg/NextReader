@@ -14,7 +14,7 @@ import '../../../platform/native_video_init_stub.dart'
     if (dart.library.io) '../../../platform/native_video_init_io.dart';
 import '../domain/subtitles.dart' show PlaybackMarker;
 import '../domain/video_quality_profile.dart'
-    show VideoDecoderMode, videoAudioBoostSteps;
+    show VideoDecoderMode, VideoPlayerBackend, videoAudioBoostSteps;
 import 'video_orientation.dart';
 import 'video_surface.dart';
 
@@ -63,6 +63,8 @@ class MxVideoPlayerShell extends StatefulWidget {
     this.onNextEpisode,
     this.hardwareDecoding = true,
     this.onHardwareDecodingChanged,
+    this.playerBackend = VideoPlayerBackend.native,
+    this.onPlayerBackendChanged,
     this.audioBoost = 100,
     this.onAudioBoostChanged,
     this.inPipMode = false,
@@ -95,6 +97,8 @@ class MxVideoPlayerShell extends StatefulWidget {
   final VoidCallback? onNextEpisode;
   final bool hardwareDecoding;
   final ValueChanged<bool>? onHardwareDecodingChanged;
+  final VideoPlayerBackend playerBackend;
+  final ValueChanged<VideoPlayerBackend>? onPlayerBackendChanged;
   final int audioBoost;
   final ValueChanged<int>? onAudioBoostChanged;
   final bool inPipMode;
@@ -601,6 +605,8 @@ class _MxVideoPlayerShellState extends State<MxVideoPlayerShell>
         onAudioBoostChanged: widget.onAudioBoostChanged,
         hardwareDecoding: widget.hardwareDecoding,
         onHardwareDecodingChanged: widget.onHardwareDecodingChanged,
+        playerBackend: widget.playerBackend,
+        onPlayerBackendChanged: widget.onPlayerBackendChanged,
         onRememberIntro: widget.onRememberIntro,
         autoSkipIntro: widget.autoSkipIntro,
         onAutoSkipIntroChanged: widget.onAutoSkipIntroChanged,
@@ -2312,6 +2318,8 @@ class _MxSpeedSheet extends StatefulWidget {
     this.onAudioBoostChanged,
     this.hardwareDecoding = true,
     this.onHardwareDecodingChanged,
+    this.playerBackend = VideoPlayerBackend.native,
+    this.onPlayerBackendChanged,
     this.onRememberIntro,
     this.autoSkipIntro = false,
     this.onAutoSkipIntroChanged,
@@ -2324,6 +2332,8 @@ class _MxSpeedSheet extends StatefulWidget {
   final ValueChanged<int>? onAudioBoostChanged;
   final bool hardwareDecoding;
   final ValueChanged<bool>? onHardwareDecodingChanged;
+  final VideoPlayerBackend playerBackend;
+  final ValueChanged<VideoPlayerBackend>? onPlayerBackendChanged;
   final VoidCallback? onRememberIntro;
   final bool autoSkipIntro;
   final ValueChanged<bool>? onAutoSkipIntroChanged;
@@ -2336,13 +2346,14 @@ class _MxSpeedSheetState extends State<_MxSpeedSheet> {
   late double _value = widget.initial.clamp(0.5, 2.0);
   late int _boost = widget.audioBoost.clamp(100, 200);
   late bool _hwDec = widget.hardwareDecoding;
+  late VideoPlayerBackend _backend = widget.playerBackend;
   late bool _autoSkip = widget.autoSkipIntro;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           Space.page,
           Space.md,
@@ -2423,7 +2434,8 @@ class _MxSpeedSheetState extends State<_MxSpeedSheet> {
                 ],
               ),
             ],
-            if (widget.onHardwareDecodingChanged != null) ...[
+            if (widget.onHardwareDecodingChanged != null &&
+                _backend == VideoPlayerBackend.native) ...[
               const SizedBox(height: Space.md),
               Row(
                 children: [
@@ -2442,6 +2454,36 @@ class _MxSpeedSheetState extends State<_MxSpeedSheet> {
                     ),
                     const SizedBox(width: Space.xs),
                   ],
+                ],
+              ),
+            ],
+            if (widget.onPlayerBackendChanged != null) ...[
+              const SizedBox(height: Space.md),
+              Row(
+                children: [
+                  const Icon(Icons.smart_display_outlined, size: 18),
+                  const SizedBox(width: Space.xs),
+                  Text(
+                    context.l10n.videoPlayer,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.xs),
+              Wrap(
+                spacing: Space.xs,
+                runSpacing: Space.xs,
+                children: [
+                  for (final backend in VideoPlayerBackend.values)
+                    ChoiceChip(
+                      label: Text(backend.label),
+                      selected: _backend == backend,
+                      onSelected: (_) {
+                        if (_backend == backend) return;
+                        setState(() => _backend = backend);
+                        widget.onPlayerBackendChanged?.call(backend);
+                      },
+                    ),
                 ],
               ),
             ],

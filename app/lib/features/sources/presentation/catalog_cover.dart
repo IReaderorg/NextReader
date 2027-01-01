@@ -106,6 +106,9 @@ class _CatalogCoverState extends State<CatalogCover> {
             _autoRetries = 0;
           }
           final identity = _CoverKey((baseIdentity, _retryAttempt));
+          final cached = image == null
+              ? null
+              : downloads.cachedCover(widget.source, widget.book);
           return LayoutBuilder(
             key: identity,
             builder: (view, box) {
@@ -114,6 +117,7 @@ class _CatalogCoverState extends State<CatalogCover> {
                 seed: widget.book.hashCode,
                 width: box.maxWidth,
                 missingLabel: widget.missingLabel,
+                initialBytes: cached,
                 load: image == null
                     ? null
                     : () async {

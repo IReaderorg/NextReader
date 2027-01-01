@@ -493,10 +493,11 @@ fn isolated_by_database_root_permissions_settings_and_session() {
     req.expected = Some(&fixture.row.sha256);
     changed.cover_origins.clear();
     fixture.save(&changed);
-    assert_eq!(cache.preview(&req, "db"), Err(UNAVAILABLE));
+    // Clearing cover_origins no longer blocks public HTTPS cover art.
+    assert!(cache.preview(&req, "db").is_ok());
     installer.uninstall(id).expect("remove source");
     assert_eq!(cache.preview(&req, "db"), Err(UNAVAILABLE));
-    assert_eq!(calls.load(Ordering::SeqCst), 6);
+    assert_eq!(calls.load(Ordering::SeqCst), 7);
 }
 
 #[test]
@@ -506,9 +507,10 @@ fn stale_module_oversized_state_and_unauthorized_urls_fail_before_transport() {
     let cache = cache::Cache::default();
     let mut req = fixture.request(&transport);
     for url in [
-        "https://unknown.example.org/image",
+        "https://127.0.0.1/image",
         "https://user@8.8.8.8/i",
-        "http://8.8.8.8/i",
+        "http://127.0.0.1/i",
+        "ftp://8.8.8.8/i",
     ] {
         req.image = url;
         assert_eq!(cache.preview(&req, "db"), Err(UNAVAILABLE));

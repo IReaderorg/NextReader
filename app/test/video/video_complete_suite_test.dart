@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
@@ -7,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omnira/features/video/data/skip_markers_service.dart';
 import 'package:omnira/features/video/data/video_quality_store.dart';
+import 'package:omnira/features/video/domain/video_quality_profile.dart';
 import 'package:omnira/features/video/presentation/mx_player_overlay.dart';
 import 'package:omnira/features/video/presentation/video_surface.dart';
 import 'package:omnira/l10n/app_strings.dart';
@@ -291,4 +293,184 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('resolveNativeMediaUrl appends engine loopback media path per format', () {
+    final ticket = 'http://127.0.0.1:43210/${'a' * 64}';
+    expect(resolveNativeMediaUrl(ticket), '$ticket/video');
+    expect(resolveNativeMediaUrl(ticket, format: 'mp4'), '$ticket/video');
+    expect(resolveNativeMediaUrl(ticket, format: 'mkv'), '$ticket/video');
+    expect(resolveNativeMediaUrl(ticket, format: 'hls'), '$ticket/video.m3u8');
+    expect(resolveNativeMediaUrl(ticket, format: 'HLS'), '$ticket/video.m3u8');
+    expect(resolveNativeMediaUrl(ticket, format: 'dash'), '$ticket/video.mpd');
+
+    // Already-suffixed tickets and direct URLs are never double-suffixed.
+    expect(resolveNativeMediaUrl('$ticket/video'), '$ticket/video');
+    expect(
+      resolveNativeMediaUrl('https://cdn.example.com/movie.mkv'),
+      'https://cdn.example.com/movie.mkv',
+    );
+  });
+
+  test('isFatalNativeMediaError distinguishes real failures from hwdec fallback logs', () {
+    expect(
+      isFatalNativeMediaError('Failed to open http://127.0.0.1:43210/abc/video'),
+      isTrue,
+    );
+    expect(isFatalNativeMediaError('HTTP error 404 Not Found'), isTrue);
+    expect(isFatalNativeMediaError('tcp: Connection refused'), isTrue);
+    expect(
+      isFatalNativeMediaError('Failed to recognize file format.'),
+      isTrue,
+    );
+    expect(
+      isFatalNativeMediaError('Error initializing hardware decoder, falling back'),
+      isFalse,
+    );
+    expect(
+      isFatalNativeMediaError('MediaCodec hwdec init failed'),
+      isFalse,
+    );
+  });
+
+  test(
+    'end-to-end loopback proxy rejects bare ticket (404) and serves /video, /video.m3u8, /video.mpd (200)',
+    () async {
+      final token = 'b' * 64;
+      final basePath = '/$token';
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+
+      final requestedPaths = <String>[];
+      server.listen((req) {
+        final path = req.uri.path;
+        requestedPaths.add(path);
+        if (path == '$basePath/video') {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType('video', 'mp4')
+            ..add(const <int>[0, 0, 0, 24, 102, 116, 121, 112]);
+        } else if (path == '$basePath/video.m3u8') {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType(
+              'application',
+              'vnd.apple.mpegurl',
+            )
+            ..write('#EXTM3U\n#EXT-X-VERSION:7\n');
+        } else if (path == '$basePath/video.mpd') {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType('application', 'dash+xml')
+            ..write('<?xml version="1.0"?><MPD/>');
+        } else {
+          req.response.statusCode = HttpStatus.notFound;
+        }
+        req.response.close();
+      });
+
+      final ticket = 'http://127.0.0.1:${server.port}$basePath';
+      final client = HttpOverrides.runWithHttpOverrides(
+        HttpClient.new,
+        _DirectHttpOverrides(),
+      );
+      addTearDown(() => client.close(force: true));
+
+      Future<int> getStatus(String url) async {
+        final req = await client.getUrl(Uri.parse(url));
+        final res = await req.close();
+        await res.drain<void>();
+        return res.statusCode;
+      }
+
+      // Bare ticket mirrors Rust video_playback.rs returning 404.
+      expect(await getStatus(ticket), HttpStatus.notFound);
+
+      // Resolved URLs hit the exact Rust proxy endpoints for each format.
+      expect(
+        await getStatus(resolveNativeMediaUrl(ticket)),
+        HttpStatus.ok,
+      );
+      expect(
+        await getStatus(resolveNativeMediaUrl(ticket, format: 'hls')),
+        HttpStatus.ok,
+      );
+      expect(
+        await getStatus(resolveNativeMediaUrl(ticket, format: 'dash')),
+        HttpStatus.ok,
+      );
+      expect(requestedPaths, [
+        basePath,
+        '$basePath/video',
+        '$basePath/video.m3u8',
+        '$basePath/video.mpd',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'VideoQualityStore persists Native/WebView backend and settings sheet toggles between them',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      const store = VideoQualityStore();
+      expect(await store.loadPlayerBackend(), VideoPlayerBackend.native);
+
+      await store.savePlayerBackend(VideoPlayerBackend.webView);
+      expect(await store.loadPlayerBackend(), VideoPlayerBackend.webView);
+
+      await store.savePlayerBackend(VideoPlayerBackend.native);
+      expect(await store.loadPlayerBackend(), VideoPlayerBackend.native);
+
+      await tester.binding.setSurfaceSize(const Size(900, 500));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controls = VideoControls();
+      addTearDown(controls.dispose);
+      (controls.hudState as ValueNotifier<VideoHudState>).value =
+          const VideoHudState(
+            positionMs: 10000,
+            durationMs: 60000,
+            playing: true,
+            supportsSpeed: true,
+            hasMedia: true,
+          );
+
+      VideoPlayerBackend selectedBackend = VideoPlayerBackend.native;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: Scaffold(
+            body: MxVideoPlayerShell(
+              controls: controls,
+              title: 'Sample Movie',
+              hardwareDecoding: true,
+              onHardwareDecodingChanged: (_) {},
+              playerBackend: selectedBackend,
+              onPlayerBackendChanged: (next) => selectedBackend = next,
+              surface: const ColoredBox(color: Colors.black),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('1.0×'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Video player'), findsOneWidget);
+      expect(find.text('Native (mpv)'), findsOneWidget);
+      expect(find.text('WebView'), findsOneWidget);
+      expect(find.text('HW'), findsOneWidget);
+
+      await tester.tap(find.text('WebView'));
+      await tester.pumpAndSettle();
+
+      expect(selectedBackend, VideoPlayerBackend.webView);
+      // HW/SW chips hide when WebView backend is chosen.
+      expect(find.text('HW'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
+
+final class _DirectHttpOverrides extends HttpOverrides {}

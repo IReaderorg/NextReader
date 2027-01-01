@@ -2204,7 +2204,23 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                   ),
                 ),
                 actions: _fromReader
-                    ? null
+                    ? [
+                        if (state.phase != SpeechPhase.idle || active)
+                          IconButton(
+                            icon: const Icon(Icons.stop_circle_outlined),
+                            tooltip: labels.stop,
+                            onPressed: awaiting
+                                ? null
+                                : () {
+                                    unawaited(
+                                      widget.repository
+                                          .command(SpeechAction.stop)
+                                          .catchError((Object _) {}),
+                                    );
+                                    Navigator.of(context).maybePop();
+                                  },
+                          ),
+                      ]
                     : [
                         if (book != null)
                           IconButton(
@@ -2283,6 +2299,21 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                           onChanged: awaiting ? null : setTimer,
                           chapterStop: chapterStop,
                         ),
+                        if (state.phase != SpeechPhase.idle || active)
+                          IconButton(
+                            icon: const Icon(Icons.stop_circle_outlined),
+                            tooltip: labels.stop,
+                            onPressed: awaiting
+                                ? null
+                                : () {
+                                    unawaited(
+                                      widget.repository
+                                          .command(SpeechAction.stop)
+                                          .catchError((Object _) {}),
+                                    );
+                                    Navigator.of(context).maybePop();
+                                  },
+                          ),
                       ],
               ),
         body: LayoutBuilder(

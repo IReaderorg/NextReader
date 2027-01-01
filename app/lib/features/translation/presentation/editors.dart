@@ -15,6 +15,7 @@ import '../../plugins/presentation/plugin_preset_picker.dart';
 import '../../security/security_controller.dart' show SecurityScope;
 import '../device_translation.dart';
 import '../domain/reading_rules.dart';
+import '../domain/translation_keys.dart';
 import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'tuning_controls.dart';
@@ -193,9 +194,19 @@ class _ServerEditorState extends State<TranslationServerEditor> {
         (TranslationProviderKind, String?, int?, String?),
         (String, String, String)
       >{};
+  final _keyDrafts = <TranslationProviderKind, String>{};
+  final _loadedKeys = <TranslationProviderKind, String>{};
+  final apiKey = TextEditingController();
+  bool _obscureApiKey = true;
+  int _keyLoadSeq = 0;
 
   (TranslationProviderKind, String?, int?, String?) get _draftKey =>
       (provider, _preset?.id, _preset?.version, _preset?.sha256);
+
+  bool _acceptsApiKey(TranslationProviderKind kind) =>
+      !kIsWeb &&
+      !kind.onDevice &&
+      kind != TranslationProviderKind.googleTranslate;
 
   @override
   void initState() {
@@ -205,6 +216,25 @@ class _ServerEditorState extends State<TranslationServerEditor> {
       if (choice.provider != provider) _select(choice.provider);
       source.text = choice.source;
       target.text = choice.target;
+    }
+    unawaited(_loadApiKey(provider));
+  }
+
+  Future<void> _loadApiKey(TranslationProviderKind kind) async {
+    if (!_acceptsApiKey(kind)) {
+      apiKey.text = '';
+      return;
+    }
+    if (_keyDrafts.containsKey(kind)) {
+      apiKey.text = _keyDrafts[kind]!;
+      return;
+    }
+    final seq = ++_keyLoadSeq;
+    final saved = (await TranslationKeys.load(kind)) ?? '';
+    if (!mounted || seq != _keyLoadSeq || provider != kind) return;
+    _loadedKeys[kind] = saved;
+    if (!_keyDrafts.containsKey(kind) && apiKey.text != saved) {
+      setState(() => apiKey.text = saved);
     }
   }
 
@@ -217,6 +247,10 @@ class _ServerEditorState extends State<TranslationServerEditor> {
     // Presets have their own instructions, but request limits belong to the
     // provider. Keep only the two limits here so shared tuning stays live.
     _drafts[_draftKey] = (address.text, model.text, prompt.text);
+    if (_acceptsApiKey(provider) &&
+        apiKey.text != (_loadedKeys[provider] ?? '')) {
+      _keyDrafts[provider] = apiKey.text;
+    }
     final previousProvider = provider;
     final current = tuning.value;
     if (!provider.onDevice) {
@@ -253,14 +287,24 @@ class _ServerEditorState extends State<TranslationServerEditor> {
         paragraphs: draft?.paragraphs ?? stored?.paragraphs ?? 0,
       );
     }
+    if (value != previousProvider) {
+      apiKey.text = _keyDrafts[value] ?? _loadedKeys[value] ?? '';
+      unawaited(_loadApiKey(value));
+    }
   }
 
-  Future<void> _saveServer(TranslationServer? next) {
+  Future<void> _saveServer(TranslationServer? next) async {
     if (widget.choice?.current() == false ||
         _openedServer != _serverValues(widget.server)) {
       throw const RuleFailure(RuleIssue.stale);
     }
-    return widget.repository.setServer(next);
+    await widget.repository.setServer(next);
+    if (next != null && _acceptsApiKey(next.provider)) {
+      final trimmed = apiKey.text.trim();
+      await TranslationKeys.save(next.provider, trimmed);
+      _loadedKeys[next.provider] = trimmed;
+      _keyDrafts.remove(next.provider);
+    }
   }
 
   late final model = TextEditingController(text: widget.server?.model ?? '');
@@ -276,6 +320,7 @@ class _ServerEditorState extends State<TranslationServerEditor> {
   void dispose() {
     tuning.dispose();
     address.dispose();
+    apiKey.dispose();
     model.dispose();
     prompt.dispose();
     source.dispose();
@@ -357,10 +402,11 @@ class _ServerEditorState extends State<TranslationServerEditor> {
     ];
     return _EditorFrame(
       panels: widget.panels,
-      inputs: [address, model, prompt, source, target, tuning],
+      inputs: [address, apiKey, model, prompt, source, target, tuning],
       snapshot: () => (
         _draftKey,
         address.text,
+        apiKey.text,
         model.text,
         prompt.text,
         source.text,
@@ -516,8 +562,62 @@ class _ServerEditorState extends State<TranslationServerEditor> {
               provider: provider,
               address: address,
               model: model,
+              apiKey: apiKey,
             ),
         ],
+        if (_acceptsApiKey(provider))
+          ListenableBuilder(
+            listenable: apiKey,
+            builder: (context, _) => TextField(
+              key: const ValueKey('server-api-key'),
+              controller: apiKey,
+              obscureText: _obscureApiKey,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              autofillHints: null,
+              textDirection: TextDirection.ltr,
+              textInputAction: TextInputAction.next,
+              maxLength: 512,
+              onChanged: (value) => _keyDrafts[provider] = value,
+              decoration: InputDecoration(
+                labelText: provider.requiresKey
+                    ? s.modelsKey
+                    : s.translationApiKey,
+                helperText: s.translationKeyHint,
+                helperMaxLines: 4,
+                counterText: '',
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (apiKey.text.isNotEmpty)
+                      IconButton(
+                        tooltip: s.clear,
+                        icon: const Icon(Icons.clear_rounded),
+                        onPressed: () {
+                          apiKey.clear();
+                          _keyDrafts[provider] = '';
+                        },
+                      ),
+                    IconButton(
+                      tooltip: _obscureApiKey ? s.translationApiKey : s.hide,
+                      icon: Icon(
+                        _obscureApiKey
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                      onPressed: () =>
+                          setState(() => _obscureApiKey = !_obscureApiKey),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else if (!local &&
+            provider != TranslationProviderKind.googleTranslate &&
+            kIsWeb)
+          Text(s.providerNativeKeys),
         TextField(
           controller: source,
           autocorrect: false,
@@ -596,10 +696,6 @@ class _ServerEditorState extends State<TranslationServerEditor> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => DefaultTabController.of(context).animateTo(1),
           ),
-        if (!local &&
-            provider != TranslationProviderKind.googleTranslate &&
-            provider != TranslationProviderKind.ollama)
-          Text(kIsWeb ? s.providerNativeKeys : s.readingRuleApiKeyHint),
       ],
     );
   }

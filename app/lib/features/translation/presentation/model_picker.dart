@@ -7,12 +7,14 @@ class _ModelPicker extends StatefulWidget {
     required this.provider,
     required this.address,
     required this.model,
+    this.apiKey,
   });
 
   final TranslationModelCatalog catalog;
   final TranslationProviderKind provider;
   final TextEditingController address;
   final TextEditingController model;
+  final TextEditingController? apiKey;
 
   @override
   State<_ModelPicker> createState() => _ModelPickerState();
@@ -172,6 +174,7 @@ class _ModelPickerState extends State<_ModelPicker>
         destination: uri.origin,
         provider: provider,
         requiresKey: requiresKey,
+        initialKey: widget.apiKey?.text.trim() ?? '',
       ),
     );
     if (key == null || !current()) return;
@@ -285,10 +288,12 @@ class _ModelConsent extends StatefulWidget {
     required this.destination,
     required this.provider,
     required this.requiresKey,
+    this.initialKey = '',
   });
   final String destination;
   final TranslationProviderKind provider;
   final bool requiresKey;
+  final String initialKey;
 
   @override
   State<_ModelConsent> createState() => _ModelConsentState();
@@ -296,7 +301,7 @@ class _ModelConsent extends StatefulWidget {
 
 class _ModelConsentState extends State<_ModelConsent>
     with WidgetsBindingObserver {
-  final secret = TextEditingController();
+  late final secret = TextEditingController(text: widget.initialKey);
 
   @override
   void initState() {

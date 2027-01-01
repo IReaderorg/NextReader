@@ -59,7 +59,7 @@ impl<F: Fn(&url::Url, usize) -> Result<RawHttpResponse, String> + Send + Sync> H
         timeout: Duration,
         max_bytes: usize,
     ) -> Result<RawHttpResponse, String> {
-        assert_eq!(url.host_str(), Some("8.8.8.8"));
+        assert!(matches!(url.host_str(), Some("8.8.8.8" | "1.1.1.1")));
         assert!(method == "GET" && body.is_none());
         assert!(
             !headers
@@ -242,7 +242,7 @@ fn missing_denied_or_ambiguous_references_are_refused_before_sending() {
         ambiguous,
         image(""),
         image("file:///private"),
-        image(COVER),
+        image("https://127.0.0.1/private.png"),
     ] {
         assert!(assemble(vec![text("before"), part], access).is_err());
     }
@@ -356,19 +356,37 @@ fn repeated_references_exhaust_the_chapter_budget_with_only_one_request() {
 }
 
 #[test]
-fn cover_only_redirect_has_no_second_request() {
+fn private_redirect_has_no_second_request_while_public_cdn_redirect_succeeds() {
     let fixture = Fixture::new();
     let calls = AtomicUsize::new(0);
-    let redirect = Transport(|_: &url::Url, _: usize| {
+    let private_redirect = Transport(|_: &url::Url, _: usize| {
         calls.fetch_add(1, Ordering::Relaxed);
         Ok(RawHttpResponse {
             status: 302,
-            headers: vec![("location".into(), COVER.into())],
+            headers: vec![("location".into(), "https://127.0.0.1/private.png".into())],
             body: Vec::new(),
         })
     });
-    assert!(assemble(vec![image(IMAGE)], fixture.access(&redirect)).is_err());
+    assert!(assemble(vec![image(IMAGE)], fixture.access(&private_redirect)).is_err());
     assert_eq!(calls.load(Ordering::Relaxed), 1);
+
+    let cdn_calls = AtomicUsize::new(0);
+    let public_redirect = Transport(|url: &url::Url, _: usize| {
+        cdn_calls.fetch_add(1, Ordering::Relaxed);
+        if url.host_str() == Some("8.8.8.8") {
+            Ok(RawHttpResponse {
+                status: 302,
+                headers: vec![("location".into(), COVER.into())],
+                body: Vec::new(),
+            })
+        } else {
+            Ok(response(png()))
+        }
+    });
+    let parts = assemble(vec![image(IMAGE)], fixture.access(&public_redirect))
+        .expect("public CDN redirect succeeds");
+    assert_eq!(parts.images.len(), 1);
+    assert_eq!(cdn_calls.load(Ordering::Relaxed), 2);
 }
 
 #[test]

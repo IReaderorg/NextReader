@@ -221,7 +221,7 @@ pub fn reader_chapter(
     let mut images = Vec::with_capacity(references.len());
     for image in references {
         policy
-            .validate_cached_response(&image.url, "")
+            .validate_cached_url(&image.url, true)
             .map_err(|_| "source.permission")?;
         images.push(ChapterImagePlacement {
             sequence: image.sequence,
@@ -296,10 +296,7 @@ impl Checked<'_> {
     fn fetch(&self, context: &mut SourceContext, url: &str) -> Result<Vec<u8>, Failure> {
         self.check(false)?;
         let limits = &context.limits;
-        #[cfg(not(test))]
-        const ALLOW_PUBLIC_COVER_CDNS: bool = true;
-        #[cfg(test)]
-        const ALLOW_PUBLIC_COVER_CDNS: bool = false;
+        let allow_public_cdns = !context.policy.allow_loopback;
         HttpBroker::new(self, &context.policy, &mut context.cookies)
             .with_limits(
                 self.remaining()?,
@@ -307,7 +304,7 @@ impl Checked<'_> {
                 limits.max_redirects,
             )
             .with_user_agent(context.user_agent.as_deref())
-            .with_public_cover_redirects(ALLOW_PUBLIC_COVER_CDNS)
+            .with_public_cover_redirects(allow_public_cdns)
             .fetch_cover(url)
             .map_err(|_| {
                 self.wire

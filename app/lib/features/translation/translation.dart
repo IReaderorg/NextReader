@@ -5,6 +5,7 @@ import '../../design/chapter_body.dart';
 import '../../design/controls.dart';
 import '../../l10n/app_strings.dart';
 import 'data/saved_translations_store.dart';
+import 'data/translation_key_store.dart';
 import '../storage/storage_scope.dart';
 import 'data/settings_store.dart';
 import 'data/shared_translations.dart';
@@ -12,6 +13,7 @@ import 'data/translation_service.dart';
 import 'domain/reading_rules.dart';
 import 'domain/shared_translation.dart';
 import 'domain/saved_translation.dart';
+import 'domain/translation_keys.dart';
 import 'presentation/catalog_translation.dart';
 import 'presentation/editors.dart' show showGlossaryDraft;
 import 'presentation/saved_translations_page.dart';
@@ -27,7 +29,15 @@ export 'presentation/catalog_translation.dart'
 export 'presentation/subtitle_translation.dart' show SubtitleTranslationSession;
 
 final _revision = ValueNotifier<int>(0);
+bool _translationKeysWired = false;
+void _ensureTranslationKeys() {
+  if (_translationKeysWired) return;
+  _translationKeysWired = true;
+  TranslationKeys.register(PlatformTranslationKeyStore());
+}
+
 final _settings = createReadingSettings(() {
+  _ensureTranslationKeys();
   catalogSession.value?.close();
   _revision.value++;
 });
@@ -88,7 +98,9 @@ Future<void> showTranslationSettings(
   BuildContext context, {
   int? bookId,
   String? bookTitle,
-}) => Navigator.of(context).push<void>(
+}) {
+  _ensureTranslationKeys();
+  return Navigator.of(context).push<void>(
   MaterialPageRoute(
     builder: (_) => TranslationSettingsPage(
       repository: _settings,
@@ -99,7 +111,8 @@ Future<void> showTranslationSettings(
       bookTitle: bookTitle,
     ),
   ),
-);
+  );
+}
 
 Future<void> showReadingRuleEditor(
   BuildContext context, {
@@ -157,6 +170,7 @@ Future<int> showBatchChapterTranslation(
   required int bookId,
   required List<int> chapterIndices,
 }) async {
+  _ensureTranslationKeys();
   if (chapterIndices.isEmpty) return 0;
   final receipt = await sheet<TranslationReceipt>(
     context,
@@ -179,6 +193,7 @@ Future<String?> showChapterTranslation(
   int? chapterIndex,
   VoidCallback? onPreview,
 }) async {
+  _ensureTranslationKeys();
   final reading = ReadingScope.maybeOf(context);
   final options = reading?.sharedTranslation;
   if (chapterIndex != null &&

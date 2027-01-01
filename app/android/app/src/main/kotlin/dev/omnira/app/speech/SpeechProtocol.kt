@@ -48,6 +48,8 @@ internal data class Chapter(
     val bookTitle: String = "",
     val chapterTitle: String = "",
     val cover: ByteArray? = null,
+    val bookId: Int? = null,
+    val chapterIndex: Int? = null,
 ) {
     val storageBook = if (slot.isEmpty()) book else ListeningPositions.currentBook(book)
     // The local controls still need the exact title. Only Media3 uses these values.
@@ -70,6 +72,8 @@ internal data class Chapter(
             localOnly == other.localOnly &&
             bookTitle == other.bookTitle &&
             chapterTitle == other.chapterTitle &&
+            bookId == other.bookId &&
+            chapterIndex == other.chapterIndex &&
             ((cover == null && other.cover == null) ||
                 (cover != null && other.cover != null && cover.contentEquals(other.cover)))
     }
@@ -87,6 +91,8 @@ internal data class Chapter(
         result = 31 * result + localOnly.hashCode()
         result = 31 * result + bookTitle.hashCode()
         result = 31 * result + chapterTitle.hashCode()
+        result = 31 * result + (bookId ?: 0)
+        result = 31 * result + (chapterIndex ?: 0)
         result = 31 * result + (cover?.contentHashCode() ?: 0)
         return result
     }
@@ -121,6 +127,10 @@ internal data class Chapter(
             val chapterTitle = if (remember) (args["chapterTitle"] as? String ?: "").take(256) else ""
             val rawCover = if (remember) args["cover"] as? ByteArray else null
             val cover = rawCover?.takeIf { it.isNotEmpty() && it.size <= MAX_COVER_BYTES }
+            val bookId = if (remember) (args["bookId"] as? Number)?.toInt()?.takeIf { it > 0 } else null
+            val chapterIndex = if (remember && bookId != null) {
+                (args["chapterIndex"] as? Number)?.toInt()?.takeIf { it >= 0 }
+            } else null
             return Chapter(
                 id = id,
                 title = title.take(256),
@@ -134,6 +144,8 @@ internal data class Chapter(
                 bookTitle = bookTitle,
                 chapterTitle = chapterTitle,
                 cover = cover,
+                bookId = bookId,
+                chapterIndex = chapterIndex,
             )
         }
     }

@@ -111,6 +111,21 @@ enum VideoDecoderMode {
   final String badge;
 }
 
+/// Active rendering/decoding engine for video playback. Users can switch to
+/// WebView as an instant fallback if a device hits a native libmpv quirk.
+enum VideoPlayerBackend {
+  native('Native (mpv)'),
+  webView('WebView');
+
+  const VideoPlayerBackend(this.label);
+  final String label;
+
+  static VideoPlayerBackend parse(String? raw) => switch (raw) {
+    'webView' => VideoPlayerBackend.webView,
+    _ => VideoPlayerBackend.native,
+  };
+}
+
 /// Supported software audio boost levels (percentage) for quiet audio tracks.
 const List<int> videoAudioBoostSteps = <int>[100, 125, 150, 175, 200];
 

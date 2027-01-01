@@ -472,10 +472,11 @@ class _GalleryThumbnail {
   int holders = 0;
   int viewers = 0;
   bool pending = true;
+  bool failed = false;
   bool retired = false;
 
   void hide() {
-    if (--viewers == 0 && !retired) evict();
+    if (viewers > 0) viewers--;
   }
 
   void evict() {
@@ -506,6 +507,7 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
   SecurityController? _owner;
   int? _session;
   int? _artRevision;
+  static const _maxRetainedThumbnails = 64;
   final _thumbnails = <(String, String, String), _GalleryThumbnail>{};
 
   (String, String, String) _key(CharacterArtItem art) =>
@@ -521,29 +523,32 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
       return null;
     }
     final key = _key(art);
-    final existing = _thumbnails[key];
-    if (existing != null) {
+    final existing = _thumbnails.remove(key);
+    if (existing != null && !existing.failed) {
       existing.holders++;
+      _thumbnails[key] = existing;
       return existing;
     }
     final entry = _GalleryThumbnail()..holders = 1;
     _thumbnails[key] = entry;
+    _pruneThumbnails();
     entry.task = _readThumbnail(art, entry);
     return entry;
   }
 
-  Future<Uint8List?> _readThumbnail(
-    CharacterArtItem art,
-    _GalleryThumbnail entry,
-  ) async {
-    try {
-      final bytes = await widget.repository.artwork(art.id);
-      return entry.retired ? null : bytes;
-    } catch (_) {
-      return null;
-    } finally {
-      entry.pending = false;
-      if (entry.holders == 0) _forget(art, entry);
+  void _pruneThumbnails() {
+    if (_thumbnails.length <= _maxRetainedThumbnails) return;
+    final evictable = [
+      for (final item in _thumbnails.entries)
+        if (item.value.holders == 0 && !item.value.pending) item.key,
+    ];
+    for (final key in evictable) {
+      if (_thumbnails.length <= _maxRetainedThumbnails) break;
+      final removed = _thumbnails.remove(key);
+      if (removed != null) {
+        removed.retired = true;
+        removed.evict();
+      }
     }
   }
 
@@ -552,10 +557,36 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
     if (identical(_thumbnails[key], entry)) _thumbnails.remove(key);
   }
 
+  Future<Uint8List?> _readThumbnail(
+    CharacterArtItem art,
+    _GalleryThumbnail entry,
+  ) async {
+    try {
+      final bytes = await widget.repository.artwork(art.id);
+      if (entry.retired) return null;
+      if (bytes.isEmpty) {
+        entry.failed = true;
+        _forget(art, entry);
+        return null;
+      }
+      return bytes;
+    } catch (_) {
+      entry.failed = true;
+      _forget(art, entry);
+      return null;
+    } finally {
+      entry.pending = false;
+      _pruneThumbnails();
+    }
+  }
+
   void _release(CharacterArtItem art, _GalleryThumbnail entry) {
-    // Let another visible card join an unfinished request, even if its
-    // predecessor was disposed during a scroll.
-    if (--entry.holders == 0 && !entry.pending) _forget(art, entry);
+    if (entry.holders > 0) entry.holders--;
+    if (entry.failed && !entry.pending) {
+      _forget(art, entry);
+    } else {
+      _pruneThumbnails();
+    }
   }
 
   void _clearThumbnails() {

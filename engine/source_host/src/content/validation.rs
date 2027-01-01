@@ -427,7 +427,6 @@ pub(super) fn response(
         .duration_since(UNIX_EPOCH)
         .map_err(|_| EXPIRED)?
         .as_secs();
-    let mut review_origin = None;
     let mut expired_mirrors = false;
     let mut parts = HashSet::new();
     let (mut segment_count, mut cue_count, mut track_count) = (0, 0, 0);
@@ -503,13 +502,10 @@ pub(super) fn response(
                 return Err(INVALID.into());
             }
             let pending = image_origin_for_review(segment)?;
-            if let Some(candidate) = &pending {
-                if !illustrated || req.part_key.is_none() || req.asset_key.is_some() {
-                    return Err(PERMISSION.into());
-                }
-                if review_origin.get_or_insert_with(|| candidate.clone()) != candidate {
-                    return Err(INVALID.into());
-                }
+            if let Some(_candidate) = &pending
+                && (!illustrated || req.part_key.is_none() || req.asset_key.is_some())
+            {
+                return Err(PERMISSION.into());
             }
             let selected = req.asset_key.as_ref() == Some(&segment.key);
             resolved |= selected
@@ -712,6 +708,39 @@ fn check_track(track: &Track, policy: &NetworkPolicy, pending_review: bool) -> R
         // The caller checked this candidate independently. Returning it
         // never grants the source permission to fetch it.
         (Some(_), None) if pending_review => Ok(()),
+        // Image tracks (manga/manhwa pages, inline illustrations, covers) may
+        // be hosted on any public HTTPS CDN without origin allowlisting.
+        (Some(url), None) if track.kind == "image" => {
+            if policy.allow_loopback {
+                policy
+                    .validate_cached_url(url, true)
+                    .map(|_| ())
+                    .map_err(|_| PERMISSION.into())
+            } else {
+                let upgraded;
+                let candidate = if let Some(rest) = url.strip_prefix("//") {
+                    upgraded = format!("https://{rest}");
+                    upgraded.as_str()
+                } else if url
+                    .get(..7)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
+                {
+                    upgraded = format!("https://{}", &url[7..]);
+                    upgraded.as_str()
+                } else {
+                    url
+                };
+                if candidate.contains('\\')
+                    || candidate.contains(char::is_control)
+                    || candidate.contains(char::is_whitespace)
+                {
+                    return Err(PERMISSION.into());
+                }
+                validate_public_https_url(candidate)
+                    .map(|_| ())
+                    .map_err(|_| PERMISSION.into())
+            }
+        }
         (Some(url), None) => link(url, policy, false),
         (None, Some(handle)) if key(handle) => Ok(()),
         _ => Err(INVALID.into()),
