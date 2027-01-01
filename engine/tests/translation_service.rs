@@ -1098,3 +1098,61 @@ fn foreground_translation_saves_against_the_original_and_never_replaces_a_concur
     );
     service::control(&fixture.db, Action::Dismiss, Some(second), None).expect("close failed task");
 }
+
+#[test]
+fn ai_models_adaptively_halve_mismatched_batches_and_retry_rate_limits() {
+    let fixture = Fixture::new("openAiCompatible", "One\nTwo\nThree\nFour");
+    let server = fixture.serve(4, |index, header, body| {
+        assert!(header.starts_with("POST /v1/chat/completions "));
+        assert!(header.contains("authorization: Bearer test-key"));
+        let user = body["messages"][1]["content"].as_str().expect("user json");
+        let items: Vec<String> = serde_json::from_str(user).expect("items array");
+        match index {
+            // First full 4-paragraph batch returns a wrong count (3 instead of 4)
+            // -> triggers smart adaptive batch halving into 2 + 2.
+            0 => {
+                assert_eq!(items.len(), 4);
+                (
+                    200,
+                    json!({"choices":[{"message":{"content":"[\"Un\",\"Deux\",\"Trois\"]"}}]})
+                        .to_string(),
+                )
+            }
+            // First half hits transient 429 rate limit -> automatic smart retry.
+            1 => {
+                assert_eq!(items, vec!["One", "Two"]);
+                (429, "rate limited".into())
+            }
+            // Retry of first half succeeds.
+            2 => {
+                assert_eq!(items, vec!["One", "Two"]);
+                (
+                    200,
+                    json!({"choices":[{"message":{"content":"[\"Un\",\"Deux\"]"}}]}).to_string(),
+                )
+            }
+            // Second half succeeds.
+            _ => {
+                assert_eq!(items, vec!["Three", "Four"]);
+                (
+                    200,
+                    json!({"choices":[{"message":{"content":"[\"Trois\",\"Quatre\"]"}}]})
+                        .to_string(),
+                )
+            }
+        }
+    });
+    let mut request = fixture.request();
+    request.text = Some("One\nTwo\nThree\nFour".into());
+    let id = service::start(&fixture.db, request)
+        .expect("start smart ai")
+        .submitted
+        .remove(0);
+    let done = fixture.wait(&id, Status::Completed);
+    assert!(done.saved);
+    assert_eq!(
+        service::result(&fixture.db, &id).expect("translated text"),
+        "Un\nDeux\nTrois\nQuatre"
+    );
+    server.join().expect("all 4 adaptive requests");
+}

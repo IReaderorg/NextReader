@@ -95,9 +95,10 @@ extension _FollowingChapter on _TranslationSheetState {
       await (widget.service as FollowingTranslation).enqueueNext(
         foreground: task,
         approvedChapter: approval.chapter,
-        apiKey: _key.text,
+        apiKey: _key.text.trim(),
         stillApproved: current,
       );
+      TranslationNotificationMonitor.kick();
       if (mounted && current()) {
         notify(context, context.l10n.chapterLanguageQueued);
       }

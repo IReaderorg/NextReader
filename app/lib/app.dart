@@ -41,6 +41,8 @@ import 'features/speech/speech_services.dart'
 import 'features/speech/presentation/audio_studio_page.dart';
 import 'features/speech/presentation/speech_sheet.dart'
     show SpeechSheet, isListeningPlayerOpen;
+import 'features/translation/presentation/translation_notifications.dart'
+    show TranslationNotificationMonitor;
 import 'features/translation/translation.dart';
 import 'features/video/video_services.dart' show mediaDownloads;
 import 'features/video/presentation/video_player_page.dart'
@@ -555,6 +557,15 @@ class _HomeState extends State<_Home> {
   StreamSubscription<void>? _scheduledChanges;
   bool _hadActiveDownloads = false;
   bool _changingDownloads = false;
+  late final TranslationNotificationMonitor _translationNotifications =
+      TranslationNotificationMonitor(
+        service: translationService,
+        strings: () => mounted ? context.l10n : null,
+        allowed: () =>
+            mounted &&
+            _refreshOwner?.sealed != true &&
+            !widget.settings.incognito,
+      );
 
   Future<void> _refreshDownloadNotice(DownloadQueue queue) async {
     if (!mounted || !identical(queue, _watchedDownloads)) return;
@@ -750,6 +761,7 @@ class _HomeState extends State<_Home> {
       _refreshSession = security?.coverSession;
       if (updating) _stopLibraryUpdate();
       if (_watchedDownloads != null) _syncDownloadNotifications();
+      _translationNotifications.sync();
     }
     _localIssues.bind(widget.library);
     final s = context.l10n;
@@ -810,6 +822,7 @@ class _HomeState extends State<_Home> {
     if (_lastPreferences == next) return;
     if (widget.settings.incognito && updating) _stopLibraryUpdate();
     _syncDownloadNotifications();
+    _translationNotifications.sync();
     setState(() => _lastPreferences = next);
   }
 
@@ -837,6 +850,7 @@ class _HomeState extends State<_Home> {
     _deepLinkSub = deepLinkChannel.links.listen((link) {
       unawaited(_handleDeepLink(link));
     });
+    _translationNotifications.attach();
     unawaited(_openInitialLink());
   }
 
@@ -871,6 +885,7 @@ class _HomeState extends State<_Home> {
     unawaited(_downloadNoticeSub?.cancel());
     _downloadNoticeSub = null;
     _watchedDownloads = null;
+    _translationNotifications.dispose();
     unawaited(_deepLinkSub?.cancel());
     super.dispose();
   }

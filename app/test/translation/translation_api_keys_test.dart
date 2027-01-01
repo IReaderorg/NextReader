@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omnira/features/platform/domain/operation_progress.dart';
 import 'package:omnira/features/translation/data/translation_key_store.dart';
 import 'package:omnira/features/translation/domain/reading_rules.dart';
 import 'package:omnira/features/translation/domain/translation_keys.dart';
+import 'package:omnira/features/translation/domain/translation_service.dart';
 import 'package:omnira/features/translation/domain/translation_settings.dart';
 import 'package:omnira/features/translation/presentation/editors.dart';
 import 'package:omnira/features/translation/presentation/settings_page.dart';
 import 'package:omnira/features/translation/presentation/translation_credentials.dart';
+import 'package:omnira/features/translation/presentation/translation_notifications.dart';
+import 'package:omnira/features/translation/presentation/translation_sheet.dart';
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/platform/domain/secure_vault.dart';
 
@@ -270,4 +276,263 @@ void main() {
       expect(find.text('Home'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'TranslationSheet resolves saved API key even when Translate is tapped immediately from TTS',
+    (tester) async {
+      final readGate = Completer<void>();
+      final vault = _DelayedVault({
+        'api_key.openAiCompatible': 'sk-tts-live',
+      }, readGate);
+      TranslationKeys.register(PlatformTranslationKeyStore(vault: vault));
+      final repo = _FakeTranslationRepo()
+        ..savedServer = const TranslationServer(
+          'https://proxy.example.com/v1/chat/completions',
+          provider: TranslationProviderKind.openAiCompatible,
+          model: 'gpt-6-luna-free',
+        );
+      final service = _CapturingTranslationService();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: Scaffold(
+            body: TranslationSheet(
+              repository: repo,
+              service: service,
+              bookId: 1,
+              chapterIndices: const [],
+              title: 'Chapter 1',
+              text: 'Hello from TTS',
+            ),
+          ),
+        ),
+      );
+      // Let settings FutureBuilder finish while vault.read is still pending!
+      await tester.pump();
+      await tester.pump();
+      final translateBtn = find.text('Translate');
+      await tester.ensureVisible(translateBtn);
+      await tester.tap(translateBtn);
+      await tester.pump();
+
+      // Now vault resolves; _submit must receive the saved key, never "".
+      readGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(service.submittedKeys, ['sk-tts-live']);
+    },
+  );
+
+  testWidgets(
+    'TranslationNotificationMonitor reports progress, controls, completion, and clears on privacy',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: const SizedBox.shrink(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final port = _MemoryNotificationPort();
+      final tracker = OperationTracker(port, throttle: Duration.zero);
+      final service = _CapturingTranslationService();
+      var allowed = true;
+      final strings = tester.element(find.byType(SizedBox)).l10n;
+
+      service.snapshot = const TranslationSnapshot(
+        tasks: [
+          TranslationTask(
+            id: 'bg-1',
+            bookId: 1,
+            chapterIndex: 0,
+            title: 'Private Title',
+            status: TranslationTaskStatus.running,
+            done: 2,
+            total: 5,
+            foreground: false,
+            saved: false,
+            useGlossary: true,
+            revision: 1,
+          ),
+        ],
+      );
+
+      final monitor = TranslationNotificationMonitor(
+        service: service,
+        strings: () => strings,
+        allowed: () => allowed,
+        notifications: tracker,
+        pollInterval: const Duration(hours: 1),
+      );
+      monitor.attach();
+      await tester.pump();
+
+      expect(port.shown, isNotEmpty);
+      final running = port.shown.last;
+      expect(running.id, 'translation');
+      expect(running.status, OperationStatus.running);
+      expect(running.completed, 2);
+      expect(running.total, 5);
+      expect(running.title, isNot(contains('Private Title')));
+      expect(running.controls?.pause, isNotNull);
+      expect(running.controls?.cancel, isNotNull);
+
+      // Triggering Pause from notification dispatches TranslationAction.pause.
+      final pauseOk = await tracker.handleAction(
+        'translation',
+        running.controls!.id,
+        'pause',
+      );
+      expect(pauseOk, isTrue);
+      expect(service.actions, contains(TranslationAction.pause));
+
+      // Completion posts a completion status.
+      service.snapshot = const TranslationSnapshot(
+        tasks: [
+          TranslationTask(
+            id: 'bg-1',
+            bookId: 1,
+            chapterIndex: 0,
+            title: 'Private Title',
+            status: TranslationTaskStatus.completed,
+            done: 5,
+            total: 5,
+            foreground: false,
+            saved: true,
+            useGlossary: true,
+            revision: 1,
+          ),
+        ],
+      );
+      monitor.sync();
+      await tester.pump();
+      expect(port.shown.last.status, OperationStatus.completed);
+
+      // Privacy lock / incognito clears any active notification immediately.
+      service.snapshot = const TranslationSnapshot(
+        tasks: [
+          TranslationTask(
+            id: 'bg-2',
+            bookId: 1,
+            chapterIndex: 1,
+            title: 'Secret',
+            status: TranslationTaskStatus.running,
+            done: 1,
+            total: 3,
+            foreground: false,
+            saved: false,
+            useGlossary: true,
+            revision: 1,
+          ),
+        ],
+      );
+      monitor.sync();
+      await tester.pump();
+      allowed = false;
+      monitor.sync();
+      await tester.pump();
+      expect(port.cleared, contains('translation'));
+
+      monitor.dispose();
+    },
+  );
+}
+
+class _DelayedVault implements SecureVault {
+  _DelayedVault(this.values, this.gate);
+  final Map<String, String> values;
+  final Completer<void> gate;
+
+  @override
+  Future<String?> read(String key) async {
+    await gate.future;
+    return values[key];
+  }
+
+  @override
+  Future<void> replace(String key, String? value) async {
+    if (value == null) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
+}
+
+class _CapturingTranslationService extends Fake implements TranslationService {
+  final submittedKeys = <String>[];
+  final actions = <TranslationAction>[];
+  TranslationSnapshot snapshot = const TranslationSnapshot();
+
+  @override
+  Future<TranslationSnapshot> submit({
+    required int bookId,
+    required List<int> chapterIndices,
+    required int revision,
+    required bool useGlossary,
+    required String apiKey,
+    String? text,
+  }) async {
+    submittedKeys.add(apiKey);
+    return const TranslationSnapshot(
+      submitted: ['fg-1'],
+      tasks: [
+        TranslationTask(
+          id: 'fg-1',
+          bookId: 1,
+          chapterIndex: null,
+          title: 'Chapter 1',
+          status: TranslationTaskStatus.completed,
+          done: 1,
+          total: 1,
+          foreground: true,
+          saved: false,
+          useGlossary: true,
+          revision: 0,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<String> result(String id) async => 'Translated from TTS';
+
+  @override
+  Future<TranslationSnapshot> state() async => snapshot;
+
+  @override
+  Future<TranslationSnapshot> control(
+    TranslationAction action, {
+    String? id,
+    String? apiKey,
+  }) async {
+    actions.add(action);
+    if (action == TranslationAction.pause) {
+      snapshot = TranslationSnapshot(paused: true, tasks: snapshot.tasks);
+    }
+    return snapshot;
+  }
+}
+
+class _MemoryNotificationPort implements OperationNotificationPort {
+  final shown = <OperationNotice>[];
+  final cleared = <String>[];
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<void> ensurePermission() async {}
+
+  @override
+  Future<void> show(OperationNotice notice) async => shown.add(notice);
+
+  @override
+  Future<void> clear(String id) async => cleared.add(id);
+
+  @override
+  Future<void> clearAll() async => cleared.add('*');
 }

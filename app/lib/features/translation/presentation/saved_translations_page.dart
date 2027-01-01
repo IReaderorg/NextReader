@@ -22,6 +22,7 @@ import 'shared_chapter.dart';
 import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'translation_messages.dart';
+import 'translation_notifications.dart';
 import 'translation_sheet.dart';
 
 part 'saved_chapter_view.dart';
@@ -346,6 +347,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
             ? await widget.service.state()
             : await widget.service.control(action, id: id);
       }
+      if (action != null) TranslationNotificationMonitor.kick();
       if (!mounted || request != _revision) return;
       final previous = _queue.value;
       if (previous != null && _sameQueue(previous, state)) {

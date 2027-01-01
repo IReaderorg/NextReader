@@ -168,6 +168,162 @@ fn live<'a>(shared: &'a Shared, permit: &Permit) -> Result<MutexGuard<'a, Sessio
     Ok(local)
 }
 
+fn sleep_cancellable(permit: &Permit, duration: std::time::Duration) -> Result<(), Issue> {
+    let deadline = std::time::Instant::now() + duration;
+    loop {
+        if permit.cancelled.load(Ordering::Acquire) {
+            return Err(Issue::Cancelled);
+        }
+        let now = std::time::Instant::now();
+        if now >= deadline {
+            return Ok(());
+        }
+        let step = (deadline - now).min(std::time::Duration::from_millis(100));
+        std::thread::sleep(step);
+    }
+}
+
+fn wait_for_slot(
+    conn: &mut Connection,
+    shared: &Shared,
+    job: &Job,
+    inputs: &Inputs,
+    permit: &Permit,
+    device: bool,
+    delay: std::time::Duration,
+) -> Result<Option<Outcome>, Issue> {
+    let id = &job.task.id;
+    loop {
+        let mut local = live(shared, permit)?;
+        let remaining = local
+            .last_request
+            .map_or(std::time::Duration::ZERO, |last| {
+                delay.saturating_sub(last.elapsed())
+            });
+        if !device && !remaining.is_zero() {
+            drop(local);
+            sleep_cancellable(permit, remaining.min(std::time::Duration::from_millis(100)))?;
+            continue;
+        }
+        let tx = conn.transaction()?;
+        if !job.task.foreground && queue::paused(&tx)? {
+            tx.execute(
+                "UPDATE translation_jobs SET status='queued' WHERE id=?1 AND owner=?2 AND status='running'",
+                params![id, job.owner],
+            )?;
+            tx.commit()?;
+            return Ok(Some(Outcome::Paused));
+        }
+        job.current(&tx, inputs)?;
+        tx.commit()?;
+        if !device {
+            local.last_request = Some(std::time::Instant::now());
+        }
+        return Ok(None);
+    }
+}
+
+fn invoke_provider(
+    inputs: &Inputs,
+    texts: &[&str],
+    permit: &Permit,
+    device: bool,
+) -> Result<Vec<String>, Issue> {
+    let trace = permit
+        .trace
+        .as_ref()
+        .filter(|_| !device)
+        .map(|pending| pending.scope.child(Layer::Http, "translation"));
+    let response = provider::translate(&inputs.server, texts, permit.key.trim(), &permit.cancelled);
+    if let Some(trace) = trace {
+        // UTF-8 text bytes only. Provider envelopes can contain credentials.
+        trace.finish(
+            response.as_ref().err().map(trace_error),
+            Metrics {
+                request_bytes: Some(texts.iter().map(|text| text.len() as u64).sum()),
+                response_bytes: response
+                    .as_ref()
+                    .ok()
+                    .map(|parts| parts.iter().map(|part| part.len() as u64).sum()),
+                ..Metrics::default()
+            },
+        );
+    }
+    response
+}
+
+fn retry_backoff(
+    issue: Issue,
+    attempt: u8,
+    min_delay: std::time::Duration,
+) -> Option<std::time::Duration> {
+    let base_ms = match (issue, attempt) {
+        (Issue::Busy, 0) => 2_000,
+        (Issue::Busy, 1) => 5_000,
+        (Issue::Busy, 2) => 10_000,
+        (Issue::Timeout | Issue::Unavailable, 0) => 1_500,
+        (Issue::Timeout | Issue::Unavailable, 1) => 4_000,
+        (Issue::BadResponse, 0) => 1_000,
+        _ => return None,
+    };
+    Some(std::time::Duration::from_millis(base_ms).max(min_delay))
+}
+
+fn translate_model_slice(
+    conn: &mut Connection,
+    shared: &Shared,
+    job: &Job,
+    inputs: &Inputs,
+    texts: &[&str],
+    permit: &Permit,
+    delay: std::time::Duration,
+    depth: u8,
+) -> Result<Result<Vec<String>, Outcome>, Issue> {
+    let mut attempt: u8 = 0;
+    loop {
+        if let Some(paused) = wait_for_slot(conn, shared, job, inputs, permit, false, delay)? {
+            return Ok(Err(paused));
+        }
+        match invoke_provider(inputs, texts, permit, false) {
+            Ok(values) => return Ok(Ok(values)),
+            Err(issue) => {
+                // Adaptive batch halving: if a multi-paragraph AI batch fails
+                // with a count/format mismatch or payload limit, split in half
+                // and translate each half independently so the chapter succeeds.
+                if matches!(issue, Issue::BadResponse | Issue::TooLarge)
+                    && texts.len() > 1
+                    && depth < 5
+                {
+                    let mid = texts.len() / 2;
+                    let mut combined = Vec::with_capacity(texts.len());
+                    for part in [&texts[..mid], &texts[mid..]] {
+                        match translate_model_slice(
+                            conn,
+                            shared,
+                            job,
+                            inputs,
+                            part,
+                            permit,
+                            delay,
+                            depth + 1,
+                        )? {
+                            Ok(values) => combined.extend(values),
+                            Err(paused) => return Ok(Err(paused)),
+                        }
+                    }
+                    return Ok(Ok(combined));
+                }
+                if let Some(wait) = retry_backoff(issue, attempt, delay) {
+                    attempt += 1;
+                    sleep_cancellable(permit, wait)?;
+                    continue;
+                }
+                return Err(issue);
+            }
+        }
+    }
+}
+
 fn execute(
     conn: &mut Connection,
     shared: &Shared,
@@ -201,6 +357,7 @@ fn execute(
     let hash = source_hash(&prepared);
     let mut plan = Plan::for_server(prepared, &inputs.server)?;
     let device = inputs.server.on_device();
+    let smart_model = !device && inputs.server.uses_model();
     let delay = std::time::Duration::from_millis(
         inputs
             .server
@@ -213,58 +370,18 @@ fn execute(
         resume(conn, &local, &job, &mut plan, &hash)?;
     }
     while let Some(texts) = plan.next() {
-        // Both workers share the request clock. Waiting never holds a session
-        // mutex or a SQL transaction. Recheck approval after the wait.
-        loop {
-            let mut local = live(shared, permit)?;
-            let remaining = local
-                .last_request
-                .map_or(std::time::Duration::ZERO, |last| {
-                    delay.saturating_sub(last.elapsed())
-                });
-            if !device && !remaining.is_zero() {
-                drop(local);
-                std::thread::sleep(remaining.min(std::time::Duration::from_millis(100)));
-                continue;
+        let response = if smart_model {
+            match translate_model_slice(conn, shared, &job, &inputs, &texts, permit, delay, 0)? {
+                Ok(values) => values,
+                Err(paused) => return Ok(paused),
             }
-            let tx = conn.transaction()?;
-            if !job.task.foreground && queue::paused(&tx)? {
-                tx.execute(
-                    "UPDATE translation_jobs SET status='queued' WHERE id=?1 AND owner=?2 AND status='running'",
-                    params![id,job.owner],
-                )?;
-                tx.commit()?;
-                return Ok(Outcome::Paused);
+        } else {
+            if let Some(paused) = wait_for_slot(conn, shared, &job, &inputs, permit, device, delay)?
+            {
+                return Ok(paused);
             }
-            job.current(&tx, &inputs)?;
-            tx.commit()?;
-            if !device {
-                local.last_request = Some(std::time::Instant::now());
-            }
-            break;
-        }
-        let trace = permit
-            .trace
-            .as_ref()
-            .filter(|_| !device)
-            .map(|pending| pending.scope.child(Layer::Http, "translation"));
-        let response =
-            provider::translate(&inputs.server, &texts, permit.key.trim(), &permit.cancelled);
-        if let Some(trace) = trace {
-            // UTF-8 text bytes only. Provider envelopes can contain credentials.
-            trace.finish(
-                response.as_ref().err().map(trace_error),
-                Metrics {
-                    request_bytes: Some(texts.iter().map(|text| text.len() as u64).sum()),
-                    response_bytes: response
-                        .as_ref()
-                        .ok()
-                        .map(|parts| parts.iter().map(|part| part.len() as u64).sum()),
-                    ..Metrics::default()
-                },
-            );
-        }
-        let response = response?;
+            invoke_provider(&inputs, &texts, permit, device)?
+        };
         let index = plan.done();
         let fragment = plan.accept(response)?;
         let mut local = live(shared, permit)?;

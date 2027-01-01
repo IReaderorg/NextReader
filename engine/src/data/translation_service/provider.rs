@@ -44,7 +44,7 @@ pub(super) fn translate(
     }
     let (body, auth) = encode(server, texts, api_key)?;
     let mut headers = vec![
-        ("Content-Type", "application/json; charset=utf-8"),
+        ("Content-Type", "application/json"),
         ("Accept", "application/json"),
     ];
     if server.provider != "ollama" {
@@ -347,6 +347,55 @@ enum ChatOutput {
         #[serde(alias = "items")]
         translations: Vec<String>,
     },
+    Single(String),
+}
+
+fn parse_chat_output(candidate: &str, count: usize) -> Option<Vec<String>> {
+    match serde_json::from_str::<ChatOutput>(candidate.trim()).ok()? {
+        ChatOutput::List(values)
+        | ChatOutput::Object {
+            translations: values,
+        } if values.len() == count => Some(values),
+        ChatOutput::Single(value) if count == 1 => Some(vec![value]),
+        _ => None,
+    }
+}
+
+fn extract_fenced(raw: &str) -> Option<&str> {
+    let start = raw.find("```")?;
+    let after = &raw[start + 3..];
+    let (_, body) = after.split_once('\n')?;
+    let end = body.rfind("```")?;
+    Some(body[..end].trim())
+}
+
+fn extract_bracketed(raw: &str, open: char, close: char) -> Option<&str> {
+    let start = raw.find(open)?;
+    let end = raw.rfind(close)?;
+    (end > start).then(|| raw[start..=end].trim())
+}
+
+fn decode_chat_content(message: &str, count: usize) -> Result<Vec<String>, Issue> {
+    let raw = strip_reasoning(message);
+    if let Some(values) = parse_chat_output(raw, count) {
+        return Ok(values);
+    }
+    if let Some(fenced) = extract_fenced(raw)
+        && let Some(values) = parse_chat_output(fenced, count)
+    {
+        return Ok(values);
+    }
+    if let Some(bracketed) = extract_bracketed(raw, '[', ']')
+        && let Some(values) = parse_chat_output(bracketed, count)
+    {
+        return Ok(values);
+    }
+    if let Some(object) = extract_bracketed(raw, '{', '}')
+        && let Some(values) = parse_chat_output(object, count)
+    {
+        return Ok(values);
+    }
+    Err(Issue::BadResponse)
 }
 
 fn decode(provider: &str, data: &[u8], count: usize) -> Result<Vec<String>, Issue> {
@@ -408,21 +457,7 @@ fn decode(provider: &str, data: &[u8], count: usize) -> Result<Vec<String>, Issu
                     .content
                     .into_string(),
             };
-            let raw = strip_reasoning(&message);
-            let content = if raw.starts_with("```") {
-                raw.split_once('\n')
-                    .and_then(|(_, block)| block.trim_end().strip_suffix("```"))
-                    .ok_or(Issue::BadResponse)?
-                    .trim()
-            } else {
-                raw
-            };
-            match serde_json::from_str::<ChatOutput>(content).map_err(invalid)? {
-                ChatOutput::List(values)
-                | ChatOutput::Object {
-                    translations: values,
-                } => values,
-            }
+            decode_chat_content(&message, count)?
         }
         _ => return Err(Issue::Rejected),
     };
@@ -522,6 +557,26 @@ mod tests {
             decode("openAiCompatible", parts.to_string().as_bytes(), 1)
                 .expect("structured parts response"),
             vec!["Part"]
+        );
+        for (content, expected) in [
+            (
+                "Here is the translation:\n```json\n[\"Bonjour\", \"Lune\"]\n```\nDone.",
+                vec!["Bonjour", "Lune"],
+            ),
+            ("Sure! [\"Bonjour\", \"Lune\"]", vec!["Bonjour", "Lune"]),
+        ] {
+            let wrapped = json!({"choices": [{"message": {"content": content}}]});
+            assert_eq!(
+                decode("openAiCompatible", wrapped.to_string().as_bytes(), 2)
+                    .expect("extracted chat array"),
+                expected
+            );
+        }
+        let single_string = json!({"choices": [{"message": {"content": "\"Seul\""}}]});
+        assert_eq!(
+            decode("openAiCompatible", single_string.to_string().as_bytes(), 1)
+                .expect("single JSON string"),
+            vec!["Seul"]
         );
     }
 }

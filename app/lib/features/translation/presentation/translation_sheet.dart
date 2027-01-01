@@ -8,10 +8,13 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
+import '../../platform/domain/operation_progress.dart';
+import '../../platform/platform_services.dart' show operationNotifications;
 import '../../security/security_controller.dart';
 import '../device_translation.dart';
 import '../domain/reading_rules.dart';
 import '../domain/shared_translation.dart';
+import '../domain/translation_keys.dart';
 import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'editors.dart';
@@ -19,6 +22,7 @@ import 'reader_translation_controls.dart';
 import 'shared_settings.dart' show sharingError;
 import 'translation_credentials.dart';
 import 'translation_messages.dart';
+import 'translation_notifications.dart';
 
 part 'approved_publication.dart';
 part 'following_chapter.dart';
@@ -62,6 +66,11 @@ class TranslationSheet extends StatefulWidget {
 class _TranslationSheetState extends State<TranslationSheet>
     with WidgetsBindingObserver {
   final _key = TextEditingController();
+  String _lastKeyText = '';
+  bool _keyClearedByUser = false;
+  bool _staleCleared = false;
+  int _credentialVersion = 0;
+  bool _notifyingForeground = false;
   late Future<TranslationSettings> _settings = widget.repository.load();
   late bool _useGlossary =
       widget.retry?.useGlossary ??
@@ -151,6 +160,7 @@ class _TranslationSheetState extends State<TranslationSheet>
   @override
   void initState() {
     super.initState();
+    _key.addListener(_keyChanged);
     _opened = widget;
     _originalSelection = List<int>.unmodifiable(widget.chapterIndices);
     _options = widget.reading?.sharedTranslation;
@@ -240,14 +250,104 @@ class _TranslationSheetState extends State<TranslationSheet>
     if (id != null) unawaited(_dismiss(_opened.service, id));
   }
 
+  void _keyChanged() {
+    final next = _key.text;
+    if (_lastKeyText.trim().isNotEmpty && next.trim().isEmpty) {
+      _keyClearedByUser = true;
+    } else if (next.trim().isNotEmpty) {
+      _keyClearedByUser = false;
+      _staleCleared = false;
+    }
+    _lastKeyText = next;
+  }
+
+  void _reportForegroundNotice({
+    required OperationStatus status,
+    int? done,
+    int? total,
+    String? detail,
+  }) {
+    if (!mounted || _privateQueue) return;
+    final s = context.l10n;
+    if (status == OperationStatus.running) {
+      _notifyingForeground = true;
+      final jobId = _job;
+      unawaited(
+        operationNotifications.report(
+          OperationNotice(
+            id: 'translation',
+            kind: OperationKind.translation,
+            status: OperationStatus.running,
+            channel: s.translation,
+            title: s.translateChapter,
+            detail:
+                detail ??
+                (total != null && total > 0
+                    ? s.savedTranslationProgress(done ?? 0, total)
+                    : s.savedTranslationPreparing),
+            completed: total != null && total > 0 ? done : null,
+            total: total != null && total > 0 ? total : null,
+            controls: jobId == null
+                ? null
+                : OperationControls(
+                    cancel: (
+                      label: s.cancel,
+                      run: () async {
+                        if (_closed || !mounted || _job != jobId) return false;
+                        _abort();
+                        if (mounted &&
+                            ModalRoute.isCurrentOf(context) == true) {
+                          Navigator.pop(context);
+                        }
+                        return true;
+                      },
+                    ),
+                  ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (!_notifyingForeground) return;
+    _notifyingForeground = false;
+    if (status == OperationStatus.cancelled) {
+      unawaited(operationNotifications.clear('translation'));
+      return;
+    }
+    unawaited(
+      operationNotifications.report(
+        OperationNotice(
+          id: 'translation',
+          kind: OperationKind.translation,
+          status: status,
+          channel: s.translation,
+          title: s.translateChapter,
+          detail:
+              detail ??
+              (status == OperationStatus.completed
+                  ? s.savedTranslationSaved
+                  : s.savedTranslationFailed),
+        ),
+      ),
+    );
+  }
+
+  void _clearForegroundNotice() {
+    if (!_notifyingForeground) return;
+    _notifyingForeground = false;
+    unawaited(operationNotifications.clear('translation'));
+  }
+
   void _abort() {
     if (_closed) return;
     _closed = true;
+    _clearForegroundNotice();
     _forgetJob();
   }
 
   @override
   void dispose() {
+    _key.removeListener(_keyChanged);
     if (_watchConsent) {
       WidgetsBinding.instance.removeObserver(this);
       _opened.reading?.removeListener(_checkPublication);
@@ -258,7 +358,7 @@ class _TranslationSheetState extends State<TranslationSheet>
     super.dispose();
   }
 
-  void _reload() {
+  void _reload({bool fromStale = false}) {
     _submitted = false;
     _alreadyQueued = false;
     _approvalToPublish = null;
@@ -267,7 +367,11 @@ class _TranslationSheetState extends State<TranslationSheet>
     _nextReview = null;
     // An approval and any retries apply only to the server the reader saw.
     _forgetJob();
+    _lastKeyText = '';
     _key.clear();
+    _keyClearedByUser = false;
+    _staleCleared = fromStale;
+    if (!fromStale) _credentialVersion++;
     _settings = widget.repository.load();
   }
 
@@ -324,6 +428,12 @@ class _TranslationSheetState extends State<TranslationSheet>
 
   void _fail(TranslationIssue issue) {
     if (_closed || !mounted) return;
+    _reportForegroundNotice(
+      status: issue == TranslationIssue.cancelled
+          ? OperationStatus.cancelled
+          : OperationStatus.failed,
+      detail: translationIssueMessage(context.l10n, issue),
+    );
     setState(() {
       _approvalToPublish = null;
       _nextApproval = null;
@@ -331,7 +441,7 @@ class _TranslationSheetState extends State<TranslationSheet>
       if (_queueing && issue == TranslationIssue.stale) _replaceRetry = true;
       _busy = _queueing = false;
       _issue = issue;
-      if (issue == TranslationIssue.stale) _reload();
+      if (issue == TranslationIssue.stale) _reload(fromStale: true);
     });
   }
 
@@ -401,8 +511,27 @@ class _TranslationSheetState extends State<TranslationSheet>
     });
     final service = widget.service;
     _chat = settings.server?.provider.usesModel == true;
+    var resolvedKey = _key.text.trim();
+    final provider = settings.server?.provider;
+    if (resolvedKey.isEmpty &&
+        !_keyClearedByUser &&
+        !_staleCleared &&
+        !kIsWeb &&
+        provider != null &&
+        !provider.onDevice &&
+        provider != TranslationProviderKind.googleTranslate) {
+      final saved = await TranslationKeys.load(provider);
+      if (!mounted || _closed) return;
+      if (saved != null && saved.trim().isNotEmpty) {
+        resolvedKey = saved.trim();
+        if (_key.text.trim().isEmpty) {
+          _lastKeyText = resolvedKey;
+          _key.text = resolvedKey;
+        }
+      }
+    }
     if (settings.server?.provider.requiresKey == true &&
-        _key.text.trim().isEmpty &&
+        resolvedKey.isEmpty &&
         (_job == null || _progress?.status == TranslationTaskStatus.failed)) {
       _fail(TranslationIssue.credentials);
       return;
@@ -454,7 +583,7 @@ class _TranslationSheetState extends State<TranslationSheet>
             ? await service.control(
                 TranslationAction.retry,
                 id: id,
-                apiKey: _key.text,
+                apiKey: resolvedKey,
               )
             : await service.state();
         await _observe(state);
@@ -515,8 +644,9 @@ class _TranslationSheetState extends State<TranslationSheet>
         await service.control(
           TranslationAction.retry,
           id: previous.id,
-          apiKey: _key.text,
+          apiKey: resolvedKey,
         );
+        TranslationNotificationMonitor.kick();
         if (mounted && !_closed) {
           _finish((text: null, queued: 1));
         }
@@ -533,13 +663,14 @@ class _TranslationSheetState extends State<TranslationSheet>
         revision: revision,
         text: queue ? null : _opened.text,
         useGlossary: _useGlossary,
-        apiKey: _key.text,
+        apiKey: resolvedKey,
       );
       if (state.submitted.isEmpty || !queue && state.submitted.length != 1) {
         _fail(TranslationIssue.unavailable);
         return;
       }
       if (queue) {
+        TranslationNotificationMonitor.kick();
         if (previous != null && !state.submitted.contains(previous.id)) {
           unawaited(_dismiss(service, previous.id));
         }
@@ -555,6 +686,7 @@ class _TranslationSheetState extends State<TranslationSheet>
       }
       _job = submitted;
       _requestRevision = revision;
+      _reportForegroundNotice(status: OperationStatus.running);
       await _observe(state);
     } on TranslationFailure catch (failure) {
       _fail(failure.issue);
@@ -596,6 +728,11 @@ class _TranslationSheetState extends State<TranslationSheet>
     switch (task.status) {
       case TranslationTaskStatus.queued:
       case TranslationTaskStatus.running:
+        _reportForegroundNotice(
+          status: OperationStatus.running,
+          done: task.done,
+          total: task.total,
+        );
         setState(() {});
         _timer = Timer(const Duration(milliseconds: 350), _poll);
       case TranslationTaskStatus.failed:
@@ -610,6 +747,7 @@ class _TranslationSheetState extends State<TranslationSheet>
           _fail(TranslationIssue.stale);
           return;
         }
+        _reportForegroundNotice(status: OperationStatus.completed);
         if (!task.saved && widget.chapterIndices.isNotEmpty && _save) {
           notify(context, context.l10n.savedTranslationSaveFailed);
         }
@@ -954,6 +1092,7 @@ class _TranslationSheetState extends State<TranslationSheet>
           ),
         const SizedBox(height: Space.md),
         TranslationCredentials(
+          key: ValueKey(('translation-credentials', _credentialVersion)),
           fieldKey: const ValueKey('translation-key'),
           server: server,
           controller: _key,
