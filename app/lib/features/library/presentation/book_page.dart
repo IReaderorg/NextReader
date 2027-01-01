@@ -3511,15 +3511,13 @@ class _BookPageState extends State<BookPage> {
           Expanded(
             flex: 2,
             child: Material(
-              color: Theme.of(
-                context,
-              ).colorScheme.surfaceContainerLow.withValues(alpha: 0.90),
+              color: Theme.of(context).colorScheme.surfaceContainerLow
+                  .withValues(alpha: 0.90),
               shape: RoundedRectangleBorder(
                 borderRadius: Space.card,
                 side: BorderSide(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.outlineVariant.withValues(alpha: 0.28),
+                  color: Theme.of(context).colorScheme.outlineVariant
+                      .withValues(alpha: 0.28),
                 ),
               ),
               clipBehavior: Clip.antiAlias,

@@ -2444,8 +2444,7 @@ class _MxSpeedSheetState extends State<_MxSpeedSheet> {
                   for (final mode in VideoDecoderMode.values) ...[
                     ChoiceChip(
                       label: Text(mode.badge),
-                      selected:
-                          (mode == VideoDecoderMode.hw) == _hwDec,
+                      selected: (mode == VideoDecoderMode.hw) == _hwDec,
                       onSelected: (_) {
                         final next = mode == VideoDecoderMode.hw;
                         setState(() => _hwDec = next);

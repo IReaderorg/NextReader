@@ -222,7 +222,8 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (widget.search != null && state == AppLifecycleState.detached) _dismiss();
+    if (widget.search != null && state == AppLifecycleState.detached)
+      _dismiss();
   }
 
   void _checkPolicy() {

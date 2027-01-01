@@ -43,15 +43,20 @@ class _ProgressiveFake implements ProgressiveCatalog {
   int _page2Attempts = 0;
 
   @override
-  Future<List<RemoteBook>> browse(Source source, String query, int page) async =>
-      const [];
+  Future<List<RemoteBook>> browse(
+    Source source,
+    String query,
+    int page,
+  ) async => const [];
 
   @override
   Future<BookDetails> details(
     Source source,
     RemoteBook book, {
     CatalogSelection? selection,
-  }) => throw StateError('progressive catalog should not call monolithic details');
+  }) => throw StateError(
+    'progressive catalog should not call monolithic details',
+  );
 
   @override
   Future<BookInfoResult> bookInfo(
@@ -224,12 +229,7 @@ void main() {
       final library = PreviewLibrary();
       final registry = SourceRegistry(Store());
       await registry.install([testSource], null);
-      final downloads = SourceLibrary(
-        library,
-        registry,
-        catalog,
-        QueueProbe(),
-      );
+      final downloads = SourceLibrary(library, registry, catalog, QueueProbe());
       addTearDown(downloads.dispose);
 
       final book = (
@@ -520,7 +520,8 @@ void main() {
         expect(
           gates.keys,
           [for (var i = 1; i <= p; i++) i],
-          reason: 'Slow mode must never launch page ${p + 1} before page $p completes',
+          reason:
+              'Slow mode must never launch page ${p + 1} before page $p completes',
         );
         expect(maxConcurrent, 1);
         gates[p]!.complete((
@@ -556,17 +557,13 @@ void main() {
       final prefs = ReadingPreferences(await SharedPreferences.getInstance());
       final gates = <int, Completer<ChapterBatch>>{};
       final catalog = _PipelinedFake(
-        onPage: (page) => gates.putIfAbsent(page, Completer<ChapterBatch>.new).future,
+        onPage: (page) =>
+            gates.putIfAbsent(page, Completer<ChapterBatch>.new).future,
       );
       final library = PreviewLibrary();
       final registry = SourceRegistry(Store());
       await registry.install([testSource], null);
-      final downloads = SourceLibrary(
-        library,
-        registry,
-        catalog,
-        QueueProbe(),
-      );
+      final downloads = SourceLibrary(library, registry, catalog, QueueProbe());
       addTearDown(downloads.dispose);
 
       final book = (
@@ -621,11 +618,7 @@ void main() {
         DownloadScope(
           downloads: downloads,
           child: localizedFeature(
-            BookPage(
-              book: linked.book,
-              library: library,
-              settings: prefs,
-            ),
+            BookPage(book: linked.book, library: library, settings: prefs),
           ),
         ),
       );
@@ -668,10 +661,7 @@ void main() {
         ],
         hasNext: false,
       ));
-      gates[4]!.complete((
-        chapters: const <RemoteChapter>[],
-        hasNext: false,
-      ));
+      gates[4]!.complete((chapters: const <RemoteChapter>[], hasNext: false));
       await tester.pumpAndSettle();
 
       // Library DB and live BookPage both have all 3 chapters and streaming bar disappeared!
@@ -690,83 +680,75 @@ void main() {
     },
   );
 
-  test(
-    'Bulk category refreshAll uses progressive streaming, respects Slow Mode, and emits live chapterStreamUpdates',
-    () async {
-      final inFlight = <int>{};
-      var maxConcurrent = 0;
-      var pageCalls = 0;
-      final catalog = _PipelinedFake(
-        onPage: (page) async {
-          pageCalls++;
-          inFlight.add(page);
-          if (inFlight.length > maxConcurrent) {
-            maxConcurrent = inFlight.length;
-          }
-          await Future<void>.delayed(const Duration(milliseconds: 5));
-          inFlight.remove(page);
-          return (
-            chapters: [
-              (
-                title: 'Bulk Ch $page',
-                url: testSource.base.resolve('/novel/bulk/$page'),
-                uploadedAtMs: null,
-              ),
-            ],
-            hasNext: page < 4,
-          );
-        },
-      );
-      final library = _BulkPreviewLibrary();
-      final saved = (await library.addSource(testSource.id, (
-        book: (
-          title: 'Bulk Novel',
-          author: 'Author',
-          url: testSource.base.resolve('/novel/bulk'),
+  test('Bulk category refreshAll uses progressive streaming, respects Slow Mode, and emits live chapterStreamUpdates', () async {
+    final inFlight = <int>{};
+    var maxConcurrent = 0;
+    var pageCalls = 0;
+    final catalog = _PipelinedFake(
+      onPage: (page) async {
+        pageCalls++;
+        inFlight.add(page);
+        if (inFlight.length > maxConcurrent) {
+          maxConcurrent = inFlight.length;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        inFlight.remove(page);
+        return (
+          chapters: [
+            (
+              title: 'Bulk Ch $page',
+              url: testSource.base.resolve('/novel/bulk/$page'),
+              uploadedAtMs: null,
+            ),
+          ],
+          hasNext: page < 4,
+        );
+      },
+    );
+    final library = _BulkPreviewLibrary();
+    final saved = (await library.addSource(testSource.id, (
+      book: (
+        title: 'Bulk Novel',
+        author: 'Author',
+        url: testSource.base.resolve('/novel/bulk'),
+      ),
+      summary: 'Summary',
+      genres: null,
+      publicationStatus: 1,
+      chapters: [
+        (
+          title: 'Bulk Ch 1',
+          url: testSource.base.resolve('/novel/bulk/1'),
+          uploadedAtMs: null,
         ),
-        summary: 'Summary',
-        genres: null,
-        publicationStatus: 1,
-        chapters: [
-          (
-            title: 'Bulk Ch 1',
-            url: testSource.base.resolve('/novel/bulk/1'),
-            uploadedAtMs: null,
-          ),
-        ],
-      )))!;
+      ],
+    )))!;
 
-      final registry = SourceRegistry(_SlowModeStore(delayMs: 1500));
-      await registry.install([testSource], null);
-      final downloads = SourceLibrary(
-        library,
-        registry,
-        catalog,
-        QueueProbe(),
-      );
-      addTearDown(downloads.dispose);
+    final registry = SourceRegistry(_SlowModeStore(delayMs: 1500));
+    await registry.install([testSource], null);
+    final downloads = SourceLibrary(library, registry, catalog, QueueProbe());
+    addTearDown(downloads.dispose);
 
-      final events = <BookChapterStreamState>[];
-      final sub = downloads.chapterStreamUpdates.listen(events.add);
-      addTearDown(sub.cancel);
+    final events = <BookChapterStreamState>[];
+    final sub = downloads.chapterStreamUpdates.listen(events.add);
+    addTearDown(sub.cancel);
 
-      final report = await downloads.refreshAll(bookIds: [saved.id]);
-      expect(report.checked, 1);
-      expect(report.added, 3);
-      expect(report.failed, 0);
-      expect(maxConcurrent, 1);
-      expect(pageCalls, 4);
-      expect(events.any((e) => e.bookId == saved.id && e.streaming), isTrue);
-      expect(events.last.streaming, isFalse);
-      expect(events.last.chapterCount, 4);
+    final report = await downloads.refreshAll(bookIds: [saved.id]);
+    expect(report.checked, 1);
+    expect(report.added, 3);
+    expect(report.failed, 0);
+    expect(maxConcurrent, 1);
+    expect(pageCalls, 4);
+    expect(events.any((e) => e.bookId == saved.id && e.streaming), isTrue);
+    expect(events.last.streaming, isFalse);
+    expect(events.last.chapterCount, 4);
 
-      final linked = await library.linkedCatalog(
-        testSource.id,
-        testSource.base.resolve('/novel/bulk'),
-      );
-      expect(linked?.book.count, 4);
-    },
-  );
+    final linked = await library.linkedCatalog(
+      testSource.id,
+      testSource.base.resolve('/novel/bulk'),
+    );
+    expect(linked?.book.count, 4);
+  });
 
   testWidgets(
     'DownloadScope.openLinkedBook opens BookPage callback only when book is in library',
@@ -847,12 +829,7 @@ void main() {
       final library = PreviewLibrary();
       final registry = SourceRegistry(Store());
       await registry.install([testSource], null);
-      final downloads = SourceLibrary(
-        library,
-        registry,
-        catalog,
-        QueueProbe(),
-      );
+      final downloads = SourceLibrary(library, registry, catalog, QueueProbe());
       addTearDown(downloads.dispose);
 
       final book = (
@@ -952,12 +929,7 @@ void main() {
       final library = PreviewLibrary();
       final registry = SourceRegistry(Store());
       await registry.install([testSource], null);
-      final downloads = SourceLibrary(
-        library,
-        registry,
-        catalog,
-        QueueProbe(),
-      );
+      final downloads = SourceLibrary(library, registry, catalog, QueueProbe());
       addTearDown(downloads.dispose);
 
       final book = (
@@ -1033,8 +1005,11 @@ class _PipelinedFake implements ProgressiveCatalog {
   final Future<ChapterBatch> Function(int page) onPage;
 
   @override
-  Future<List<RemoteBook>> browse(Source source, String query, int page) async =>
-      const [];
+  Future<List<RemoteBook>> browse(
+    Source source,
+    String query,
+    int page,
+  ) async => const [];
 
   @override
   Future<BookDetails> details(

@@ -1102,7 +1102,9 @@ class _VideoSurfaceState extends State<VideoSurface>
       if (controls._captionInset > 0) controls._syncCaptionInset();
       if (controls._audioBoost != 100) {
         unawaited(
-          controls.setAudioBoost(controls._audioBoost).catchError((Object _) {}),
+          controls
+              .setAudioBoost(controls._audioBoost)
+              .catchError((Object _) {}),
         );
       }
       if (!controls._hardwareDecoding) {

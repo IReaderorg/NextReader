@@ -85,8 +85,8 @@ List<SubtitleCue> parseSubtitleText(String raw) {
   );
   int toMs(String? h, String m, String s, String ms) =>
       ((int.tryParse(h ?? '0') ?? 0) * 3600 +
-          int.parse(m) * 60 +
-          int.parse(s)) *
+              int.parse(m) * 60 +
+              int.parse(s)) *
           1000 +
       int.parse(ms);
   for (final block in blocks) {

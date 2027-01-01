@@ -779,12 +779,10 @@ impl<'a> HttpBroker<'a> {
             current_method.as_str(),
             "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS"
         ) || req.headers.iter().any(|(name, value)| {
-                name.eq_ignore_ascii_case("upgrade")
-                    || name.to_ascii_lowercase().starts_with("sec-websocket-")
-                    || (name.eq_ignore_ascii_case("accept")
-                        && value.split(',').any(is_event_stream))
-            })
-        {
+            name.eq_ignore_ascii_case("upgrade")
+                || name.to_ascii_lowercase().starts_with("sec-websocket-")
+                || (name.eq_ignore_ascii_case("accept") && value.split(',').any(is_event_stream))
+        }) {
             return Err("source.permission".into());
         }
         // Keep private origins out of guest errors, including denied redirects.

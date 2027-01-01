@@ -53,9 +53,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     if (_syncingExtractors || _checking != null) return;
     setState(() => _syncingExtractors = true);
     try {
-      final changed = await ExtractorAutoSync.syncAllNow(
-        active: () => mounted,
-      );
+      final changed = await ExtractorAutoSync.syncAllNow(active: () => mounted);
       if (!mounted) return;
       final s = context.l10n;
       notify(

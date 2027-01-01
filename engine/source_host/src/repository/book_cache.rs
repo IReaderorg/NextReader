@@ -333,7 +333,7 @@ mod tests {
             _timeout: std::time::Duration,
             _max_bytes: usize,
         ) -> Result<RawHttpResponse, String> {
-            *self.0.lock().unwrap() = headers.to_vec();
+            *self.0.lock().expect("capture transport lock") = headers.to_vec();
             Ok(RawHttpResponse {
                 status: 200,
                 headers: vec![],
@@ -348,7 +348,7 @@ mod tests {
 
     #[test]
     fn user_agent_precedence_sanitization_and_restart_persistence() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("tempdir");
         let installer = SourceInstaller::new(dir.path());
         assert_eq!(
             installer.effective_user_agent(Some("novel")),
@@ -365,7 +365,7 @@ mod tests {
 
         installer
             .set_user_agent(None, Some("GlobalAgent/2.0"))
-            .unwrap();
+            .expect("set global user agent");
         // Reload from a fresh installer instance (simulating app restart).
         let reopened = SourceInstaller::new(dir.path());
         assert_eq!(reopened.effective_user_agent(None), "GlobalAgent/2.0");
@@ -376,7 +376,7 @@ mod tests {
 
         reopened
             .set_user_agent(Some("novel"), Some("SourceAgent/3.0"))
-            .unwrap();
+            .expect("set source user agent");
         assert_eq!(
             reopened.effective_user_agent(Some("novel")),
             "SourceAgent/3.0"
@@ -387,14 +387,18 @@ mod tests {
         );
 
         // Clearing per-source falls back to global.
-        reopened.set_user_agent(Some("novel"), Some("")).unwrap();
+        reopened
+            .set_user_agent(Some("novel"), Some(""))
+            .expect("clear source user agent");
         assert_eq!(
             reopened.effective_user_agent(Some("novel")),
             "GlobalAgent/2.0"
         );
 
         // Clearing global falls back to default.
-        reopened.set_user_agent(None, None).unwrap();
+        reopened
+            .set_user_agent(None, None)
+            .expect("clear global user agent");
         assert_eq!(
             reopened.effective_user_agent(Some("novel")),
             DEFAULT_USER_AGENT
@@ -418,8 +422,8 @@ mod tests {
             allow_redirects: true,
             use_cookies: false,
         };
-        broker.execute(&req).unwrap();
-        let sent = transport.0.lock().unwrap();
+        broker.execute(&req).expect("execute request");
+        let sent = transport.0.lock().expect("read captured headers");
         let ua = sent
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("user-agent"))
@@ -429,7 +433,7 @@ mod tests {
 
     #[test]
     fn persistent_book_cache_survives_restart_and_invalidates_on_sha_or_refresh() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("tempdir");
         let installer = SourceInstaller::new(dir.path());
         let entry = CachedBookEntry {
             book_url: "https://example.test/novel/1".into(),
@@ -453,7 +457,7 @@ mod tests {
         };
         installer
             .store_cached_book("novel", "sha-v1", entry)
-            .unwrap();
+            .expect("store cached book");
 
         // Fresh installer simulates app cold start.
         let reopened = SourceInstaller::new(dir.path());
@@ -472,7 +476,9 @@ mod tests {
 
         // Stats report 1 cached book and non-zero bytes, and clear removes it
         // without touching other state files like user_agents.json.
-        reopened.set_user_agent(None, Some("KeepMe/1.0")).unwrap();
+        reopened
+            .set_user_agent(None, Some("KeepMe/1.0"))
+            .expect("set global user agent");
         let (count, bytes) = reopened.book_cache_stats(false);
         assert_eq!(count, 1);
         assert!(bytes > 0);

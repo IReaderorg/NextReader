@@ -282,14 +282,13 @@ impl Grant {
             if self.policy.validate_cached_response(raw, "").is_err() {
                 let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
                 let site = NetworkPolicy::reviewable_origin(&url).map_err(|_| DENIED)?;
-                self.policy = NetworkPolicy::strict(vec![site])
-                    .with_allow_public_https(!cfg!(test));
+                self.policy =
+                    NetworkPolicy::strict(vec![site]).with_allow_public_https(!cfg!(test));
             }
         } else if matches!(&self.playback, Playback::Provider { .. }) {
             let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
             let site = NetworkPolicy::reviewable_origin(&url).map_err(|_| DENIED)?;
-            self.policy = NetworkPolicy::strict(vec![site])
-                .with_allow_public_https(!cfg!(test));
+            self.policy = NetworkPolicy::strict(vec![site]).with_allow_public_https(!cfg!(test));
             self.playback = Playback::Media(self.playback_session().cloned());
         }
         Ok(())

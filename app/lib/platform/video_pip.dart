@@ -1,7 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, ValueListenable, ValueNotifier, defaultTargetPlatform, kIsWeb;
+    show
+        TargetPlatform,
+        ValueListenable,
+        ValueNotifier,
+        defaultTargetPlatform,
+        kIsWeb;
 import 'package:flutter/services.dart';
 
 /// Platform bridge for Android Picture-in-Picture (PiP) video playback,

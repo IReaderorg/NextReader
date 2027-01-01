@@ -190,70 +190,70 @@ void main() {
     },
   );
 
-  testWidgets('keyboard activation searches enabled sources immediately without consent sheet', (
+  testWidgets(
+    'keyboard activation searches enabled sources immediately without consent sheet',
+    (tester) async {
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource, _source('second')], null);
+      final catalog = _Catalog();
+      final s = await _open(tester, registry, catalog);
+
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tabTo(String label) async {
+        final target = find.text(label);
+        for (var i = 0; i < 12; i++) {
+          if (Focus.of(tester.element(target)).hasPrimaryFocus) return;
+          await press(LogicalKeyboardKey.tab);
+        }
+        fail('Tab did not reach the search control');
+      }
+
+      await tabTo(s.globalSearchOnline);
+      await press(LogicalKeyboardKey.enter);
+      expect(find.text(s.globalSearchConsent), findsNothing);
+      expect(catalog.requests, [
+        (testSource.id, 'Atlas', 1),
+        ('second', 'Atlas', 1),
+      ]);
+      expect(_tile('shelf result 1'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a result refresh targets only its source and expires on edit', (
     tester,
   ) async {
     final registry = SourceRegistry(Store());
     await registry.install([testSource, _source('second')], null);
     final catalog = _Catalog();
     final s = await _open(tester, registry, catalog);
-
-    Future<void> press(LogicalKeyboardKey key) async {
-      await tester.sendKeyEvent(key);
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> tabTo(String label) async {
-      final target = find.text(label);
-      for (var i = 0; i < 12; i++) {
-        if (Focus.of(tester.element(target)).hasPrimaryFocus) return;
-        await press(LogicalKeyboardKey.tab);
-      }
-      fail('Tab did not reach the search control');
-    }
-
-    await tabTo(s.globalSearchOnline);
-    await press(LogicalKeyboardKey.enter);
-    expect(find.text(s.globalSearchConsent), findsNothing);
-    expect(catalog.requests, [
-      (testSource.id, 'Atlas', 1),
-      ('second', 'Atlas', 1),
-    ]);
+    await _press(tester, find.text(s.globalSearchOnline));
+    await tester.pumpAndSettle();
+    expect(catalog.requests, hasLength(2));
+    final buttons = find.byTooltip(s.refresh);
+    expect(buttons, findsNWidgets(2));
+    final repeat = tester
+        .widget<IconButton>(
+          find.widgetWithIcon(IconButton, Icons.refresh_rounded).last,
+        )
+        .onPressed!;
+    catalog.blocked.add('second');
+    await _press(tester, buttons.last);
+    repeat();
+    expect(catalog.requests, hasLength(3));
+    expect(catalog.requests.last, ('second', 'Atlas', 1));
     expect(_tile('shelf result 1'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Local only');
+    await tester.pump(const Duration(milliseconds: 220));
+    repeat();
+    expect(catalog.cancellations.last(), isTrue);
+    catalog.ready.complete();
+    await tester.pumpAndSettle();
+    expect(catalog.requests, hasLength(3));
   });
-
-  testWidgets(
-    'a result refresh targets only its source and expires on edit',
-    (tester) async {
-      final registry = SourceRegistry(Store());
-      await registry.install([testSource, _source('second')], null);
-      final catalog = _Catalog();
-      final s = await _open(tester, registry, catalog);
-      await _press(tester, find.text(s.globalSearchOnline));
-      await tester.pumpAndSettle();
-      expect(catalog.requests, hasLength(2));
-      final buttons = find.byTooltip(s.refresh);
-      expect(buttons, findsNWidgets(2));
-      final repeat = tester
-          .widget<IconButton>(
-            find.widgetWithIcon(IconButton, Icons.refresh_rounded).last,
-          )
-          .onPressed!;
-      catalog.blocked.add('second');
-      await _press(tester, buttons.last);
-      repeat();
-      expect(catalog.requests, hasLength(3));
-      expect(catalog.requests.last, ('second', 'Atlas', 1));
-      expect(_tile('shelf result 1'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'Local only');
-      await tester.pump(const Duration(milliseconds: 220));
-      repeat();
-      expect(catalog.cancellations.last(), isTrue);
-      catalog.ready.complete();
-      await tester.pumpAndSettle();
-      expect(catalog.requests, hasLength(3));
-    },
-  );
 
   testWidgets(
     'online search filters enabled searchable sources and retries one failed provider',

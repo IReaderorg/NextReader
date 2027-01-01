@@ -220,7 +220,10 @@ fn same_repo_and_higher_version_resolve_extractor_ties() {
     add(&mut registry, "service.local", true);
     registry.sources[1].repository_url = Some("https://other-repo.example.test".into());
     // Same-repo extractor beats foreign-repo extractor on the same host.
-    assert_eq!(selected(&registry).expect("same repo wins"), "service.local");
+    assert_eq!(
+        selected(&registry).expect("same repo wins"),
+        "service.local"
+    );
 
     // When both are from the same repo, higher version wins.
     registry.sources[1].repository_url = Some("https://repo.example.test".into());

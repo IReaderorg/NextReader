@@ -36,90 +36,95 @@ void main() {
     expect(parsed[2], (startMs: 1310500, endMs: 1400000, kind: 'outro'));
 
     // Overlapping same-kind marker is skipped; distinct kind is appended & sorted.
-    final merged = mergePlaybackMarkers(
-      const [(startMs: 40000, endMs: 130000, kind: 'intro')],
-      parsed,
-    );
+    final merged = mergePlaybackMarkers(const [
+      (startMs: 40000, endMs: 130000, kind: 'intro'),
+    ], parsed);
     expect(merged.map((m) => m.kind).toList(), ['recap', 'intro', 'outro']);
     expect(merged[1].startMs, 40000);
   });
 
-  test('SkipMarkersService persists per-series intro skip windows across episodes', () async {
-    SharedPreferences.setMockInitialValues({});
-    const service = SkipMarkersService();
+  test(
+    'SkipMarkersService persists per-series intro skip windows across episodes',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      const service = SkipMarkersService();
 
-    expect(await service.loadSeriesIntro('Attack on Titan'), isNull);
-    await service.saveSeriesIntro(
-      '  Attack   on Titan ',
-      startMs: 12000,
-      endMs: 97000,
-    );
-    final loaded = await service.loadSeriesIntro('attack on titan');
-    expect(loaded, (startMs: 12000, endMs: 97000, kind: 'intro'));
+      expect(await service.loadSeriesIntro('Attack on Titan'), isNull);
+      await service.saveSeriesIntro(
+        '  Attack   on Titan ',
+        startMs: 12000,
+        endMs: 97000,
+      );
+      final loaded = await service.loadSeriesIntro('attack on titan');
+      expect(loaded, (startMs: 12000, endMs: 97000, kind: 'intro'));
 
-    final markers = await service.lookupMarkers(
-      workTitle: 'Attack on Titan',
-      episode: 2,
-      allowNetwork: false,
-    );
-    expect(markers, [(startMs: 12000, endMs: 97000, kind: 'intro')]);
+      final markers = await service.lookupMarkers(
+        workTitle: 'Attack on Titan',
+        episode: 2,
+        allowNetwork: false,
+      );
+      expect(markers, [(startMs: 12000, endMs: 97000, kind: 'intro')]);
 
-    await service.clearSeriesIntro('ATTACK ON TITAN');
-    expect(await service.loadSeriesIntro('Attack on Titan'), isNull);
-  });
+      await service.clearSeriesIntro('ATTACK ON TITAN');
+      expect(await service.loadSeriesIntro('Attack on Titan'), isNull);
+    },
+  );
 
-  test('VideoPip invokes Android channel and updates active notifier', () async {
-    VideoPip.resetForTesting();
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    const channel = MethodChannel('dev.omnira.app/pip');
-    final calls = <String>[];
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          calls.add(call.method);
-          if (call.method == 'isSupported') return true;
-          if (call.method == 'enter') return true;
-          return null;
-        });
-    addTearDown(() {
-      debugDefaultTargetPlatformOverride = null;
+  test(
+    'VideoPip invokes Android channel and updates active notifier',
+    () async {
       VideoPip.resetForTesting();
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      const channel = MethodChannel('dev.omnira.app/pip');
+      final calls = <String>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null);
-    });
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call.method);
+            if (call.method == 'isSupported') return true;
+            if (call.method == 'enter') return true;
+            return null;
+          });
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        VideoPip.resetForTesting();
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
 
-    expect(await VideoPip.isSupported(), isTrue);
-    await VideoPip.updateState(
-      playing: true,
-      autoEnter: true,
-      width: 2560,
-      height: 1080,
-    );
-    await VideoPip.setAudioFocus(true);
-    expect(await VideoPip.enter(width: 2560, height: 1080), isTrue);
-    expect(VideoPip.active.value, isTrue);
-    expect(calls, ['isSupported', 'updateState', 'setAudioFocus', 'enter']);
+      expect(await VideoPip.isSupported(), isTrue);
+      await VideoPip.updateState(
+        playing: true,
+        autoEnter: true,
+        width: 2560,
+        height: 1080,
+      );
+      await VideoPip.setAudioFocus(true);
+      expect(await VideoPip.enter(width: 2560, height: 1080), isTrue);
+      expect(VideoPip.active.value, isTrue);
+      expect(calls, ['isSupported', 'updateState', 'setAudioFocus', 'enter']);
 
-    final received = <String>[];
-    final sub = VideoPip.actions.listen(received.add);
-    addTearDown(sub.cancel);
-    VideoPip.dispatchActionForTesting('rewind');
-    VideoPip.dispatchActionForTesting('toggle');
-    VideoPip.dispatchActionForTesting('forward');
-    await Future<void>.delayed(Duration.zero);
-    expect(received, ['rewind', 'toggle', 'forward']);
+      final received = <String>[];
+      final sub = VideoPip.actions.listen(received.add);
+      addTearDown(sub.cancel);
+      VideoPip.dispatchActionForTesting('rewind');
+      VideoPip.dispatchActionForTesting('toggle');
+      VideoPip.dispatchActionForTesting('forward');
+      await Future<void>.delayed(Duration.zero);
+      expect(received, ['rewind', 'toggle', 'forward']);
 
-    final focusEvents = <String>[];
-    final focusSub = VideoPip.audioFocus.listen(focusEvents.add);
-    addTearDown(focusSub.cancel);
-    VideoPip.dispatchAudioFocusForTesting('transient');
-    VideoPip.dispatchAudioFocusForTesting('gain');
-    VideoPip.dispatchAudioFocusForTesting('loss');
-    await Future<void>.delayed(Duration.zero);
-    expect(focusEvents, ['transient', 'gain', 'loss']);
+      final focusEvents = <String>[];
+      final focusSub = VideoPip.audioFocus.listen(focusEvents.add);
+      addTearDown(focusSub.cancel);
+      VideoPip.dispatchAudioFocusForTesting('transient');
+      VideoPip.dispatchAudioFocusForTesting('gain');
+      VideoPip.dispatchAudioFocusForTesting('loss');
+      await Future<void>.delayed(Duration.zero);
+      expect(focusEvents, ['transient', 'gain', 'loss']);
 
-    VideoPip.setActiveForTesting(false);
-    expect(VideoPip.active.value, isFalse);
-  });
+      VideoPip.setActiveForTesting(false);
+      expect(VideoPip.active.value, isFalse);
+    },
+  );
 
   test('VideoQualityStore persists autoSkipIntro toggle', () async {
     SharedPreferences.setMockInitialValues({});
@@ -131,59 +136,62 @@ void main() {
     expect(await store.loadAutoSkipIntro(), isFalse);
   });
 
-  test('NativeMediaCodec round-trips 4K HEVC/EAC3 multi-track HUD & commands', () {
-    final hud = encodeNativeJson({
-      'p': 95000,
-      'd': 7200000,
-      'b': 180000,
-      'pl': true,
-      'bf': false,
-      'en': false,
-      'lk': true,
-      'lv': false,
-      'v': 100,
-      'm': false,
-      'r': 1.0,
-      'sr': true,
-      'q': '2160p',
-      'qs': [
-        ['1', '2160p'],
-        ['2', '1080p'],
-      ],
-      'cq': '1',
-      'as': [
-        ['1', 'English · EAC3 5.1'],
-        ['2', 'Hindi · AC3 5.1'],
-      ],
-      'ca': '1',
-      'sk': 'intro',
-      'ske': 120000,
-      'er': false,
-      'hm': true,
-      'hv': true,
-      'vw': 2560,
-      'vh': 1080,
-    });
-    final decodedHud = jsonDecode(hud) as Map<String, dynamic>;
-    expect(decodedHud['q'], '2160p');
-    expect(decodedHud['vw'], 2560);
-    expect(decodedHud['vh'], 1080);
-    expect((decodedHud['as'] as List).length, 2);
+  test(
+    'NativeMediaCodec round-trips 4K HEVC/EAC3 multi-track HUD & commands',
+    () {
+      final hud = encodeNativeJson({
+        'p': 95000,
+        'd': 7200000,
+        'b': 180000,
+        'pl': true,
+        'bf': false,
+        'en': false,
+        'lk': true,
+        'lv': false,
+        'v': 100,
+        'm': false,
+        'r': 1.0,
+        'sr': true,
+        'q': '2160p',
+        'qs': [
+          ['1', '2160p'],
+          ['2', '1080p'],
+        ],
+        'cq': '1',
+        'as': [
+          ['1', 'English · EAC3 5.1'],
+          ['2', 'Hindi · AC3 5.1'],
+        ],
+        'ca': '1',
+        'sk': 'intro',
+        'ske': 120000,
+        'er': false,
+        'hm': true,
+        'hv': true,
+        'vw': 2560,
+        'vh': 1080,
+      });
+      final decodedHud = jsonDecode(hud) as Map<String, dynamic>;
+      expect(decodedHud['q'], '2160p');
+      expect(decodedHud['vw'], 2560);
+      expect(decodedHud['vh'], 1080);
+      expect((decodedHud['as'] as List).length, 2);
 
-    final cmd = decodeNativeCommand(
-      encodeNativeJson({
-        'action': 'quality',
-        'value': {
-          'sequence': 2,
-          'ticket': 'https://cdn.example.org/movie.mkv',
-          'headers': {'Referer': 'https://host.example.org/'},
-        },
-      }),
-    );
-    expect(cmd?['action'], 'quality');
-    final value = cmd?['value'] as Map<String, dynamic>;
-    expect((value['headers'] as Map)['Referer'], 'https://host.example.org/');
-  });
+      final cmd = decodeNativeCommand(
+        encodeNativeJson({
+          'action': 'quality',
+          'value': {
+            'sequence': 2,
+            'ticket': 'https://cdn.example.org/movie.mkv',
+            'headers': {'Referer': 'https://host.example.org/'},
+          },
+        }),
+      );
+      expect(cmd?['action'], 'quality');
+      final value = cmd?['value'] as Map<String, dynamic>;
+      expect((value['headers'] as Map)['Referer'], 'https://host.example.org/');
+    },
+  );
 
   testWidgets(
     'MxVideoPlayerShell hides chrome in PiP mode and exposes HW/SW, Audio Boost, PiP, and Remember Intro controls',
@@ -294,118 +302,122 @@ void main() {
     },
   );
 
-  test('resolveNativeMediaUrl appends engine loopback media path per format', () {
-    final ticket = 'http://127.0.0.1:43210/${'a' * 64}';
-    expect(resolveNativeMediaUrl(ticket), '$ticket/video');
-    expect(resolveNativeMediaUrl(ticket, format: 'mp4'), '$ticket/video');
-    expect(resolveNativeMediaUrl(ticket, format: 'mkv'), '$ticket/video');
-    expect(resolveNativeMediaUrl(ticket, format: 'hls'), '$ticket/video.m3u8');
-    expect(resolveNativeMediaUrl(ticket, format: 'HLS'), '$ticket/video.m3u8');
-    expect(resolveNativeMediaUrl(ticket, format: 'dash'), '$ticket/video.mpd');
+  test(
+    'resolveNativeMediaUrl appends engine loopback media path per format',
+    () {
+      final ticket = 'http://127.0.0.1:43210/${'a' * 64}';
+      expect(resolveNativeMediaUrl(ticket), '$ticket/video');
+      expect(resolveNativeMediaUrl(ticket, format: 'mp4'), '$ticket/video');
+      expect(resolveNativeMediaUrl(ticket, format: 'mkv'), '$ticket/video');
+      expect(
+        resolveNativeMediaUrl(ticket, format: 'hls'),
+        '$ticket/video.m3u8',
+      );
+      expect(
+        resolveNativeMediaUrl(ticket, format: 'HLS'),
+        '$ticket/video.m3u8',
+      );
+      expect(
+        resolveNativeMediaUrl(ticket, format: 'dash'),
+        '$ticket/video.mpd',
+      );
 
-    // Already-suffixed tickets and direct URLs are never double-suffixed.
-    expect(resolveNativeMediaUrl('$ticket/video'), '$ticket/video');
-    expect(
-      resolveNativeMediaUrl('https://cdn.example.com/movie.mkv'),
-      'https://cdn.example.com/movie.mkv',
-    );
-  });
+      // Already-suffixed tickets and direct URLs are never double-suffixed.
+      expect(resolveNativeMediaUrl('$ticket/video'), '$ticket/video');
+      expect(
+        resolveNativeMediaUrl('https://cdn.example.com/movie.mkv'),
+        'https://cdn.example.com/movie.mkv',
+      );
+    },
+  );
 
   test('isFatalNativeMediaError distinguishes real failures from hwdec fallback logs', () {
     expect(
-      isFatalNativeMediaError('Failed to open http://127.0.0.1:43210/abc/video'),
+      isFatalNativeMediaError(
+        'Failed to open http://127.0.0.1:43210/abc/video',
+      ),
       isTrue,
     );
     expect(isFatalNativeMediaError('HTTP error 404 Not Found'), isTrue);
     expect(isFatalNativeMediaError('tcp: Connection refused'), isTrue);
+    expect(isFatalNativeMediaError('Failed to recognize file format.'), isTrue);
     expect(
-      isFatalNativeMediaError('Failed to recognize file format.'),
-      isTrue,
-    );
-    expect(
-      isFatalNativeMediaError('Error initializing hardware decoder, falling back'),
+      isFatalNativeMediaError(
+        'Error initializing hardware decoder, falling back',
+      ),
       isFalse,
     );
-    expect(
-      isFatalNativeMediaError('MediaCodec hwdec init failed'),
-      isFalse,
-    );
+    expect(isFatalNativeMediaError('MediaCodec hwdec init failed'), isFalse);
   });
 
-  test(
-    'end-to-end loopback proxy rejects bare ticket (404) and serves /video, /video.m3u8, /video.mpd (200)',
-    () async {
-      final token = 'b' * 64;
-      final basePath = '/$token';
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(() => server.close(force: true));
+  test('end-to-end loopback proxy rejects bare ticket (404) and serves /video, /video.m3u8, /video.mpd (200)', () async {
+    final token = 'b' * 64;
+    final basePath = '/$token';
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
 
-      final requestedPaths = <String>[];
-      server.listen((req) {
-        final path = req.uri.path;
-        requestedPaths.add(path);
-        if (path == '$basePath/video') {
-          req.response
-            ..statusCode = HttpStatus.ok
-            ..headers.contentType = ContentType('video', 'mp4')
-            ..add(const <int>[0, 0, 0, 24, 102, 116, 121, 112]);
-        } else if (path == '$basePath/video.m3u8') {
-          req.response
-            ..statusCode = HttpStatus.ok
-            ..headers.contentType = ContentType(
-              'application',
-              'vnd.apple.mpegurl',
-            )
-            ..write('#EXTM3U\n#EXT-X-VERSION:7\n');
-        } else if (path == '$basePath/video.mpd') {
-          req.response
-            ..statusCode = HttpStatus.ok
-            ..headers.contentType = ContentType('application', 'dash+xml')
-            ..write('<?xml version="1.0"?><MPD/>');
-        } else {
-          req.response.statusCode = HttpStatus.notFound;
-        }
-        req.response.close();
-      });
-
-      final ticket = 'http://127.0.0.1:${server.port}$basePath';
-      final client = HttpOverrides.runWithHttpOverrides(
-        HttpClient.new,
-        _DirectHttpOverrides(),
-      );
-      addTearDown(() => client.close(force: true));
-
-      Future<int> getStatus(String url) async {
-        final req = await client.getUrl(Uri.parse(url));
-        final res = await req.close();
-        await res.drain<void>();
-        return res.statusCode;
+    final requestedPaths = <String>[];
+    server.listen((req) {
+      final path = req.uri.path;
+      requestedPaths.add(path);
+      if (path == '$basePath/video') {
+        req.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType('video', 'mp4')
+          ..add(const <int>[0, 0, 0, 24, 102, 116, 121, 112]);
+      } else if (path == '$basePath/video.m3u8') {
+        req.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType(
+            'application',
+            'vnd.apple.mpegurl',
+          )
+          ..write('#EXTM3U\n#EXT-X-VERSION:7\n');
+      } else if (path == '$basePath/video.mpd') {
+        req.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType('application', 'dash+xml')
+          ..write('<?xml version="1.0"?><MPD/>');
+      } else {
+        req.response.statusCode = HttpStatus.notFound;
       }
+      req.response.close();
+    });
 
-      // Bare ticket mirrors Rust video_playback.rs returning 404.
-      expect(await getStatus(ticket), HttpStatus.notFound);
+    final ticket = 'http://127.0.0.1:${server.port}$basePath';
+    final client = HttpOverrides.runWithHttpOverrides(
+      HttpClient.new,
+      _DirectHttpOverrides(),
+    );
+    addTearDown(() => client.close(force: true));
 
-      // Resolved URLs hit the exact Rust proxy endpoints for each format.
-      expect(
-        await getStatus(resolveNativeMediaUrl(ticket)),
-        HttpStatus.ok,
-      );
-      expect(
-        await getStatus(resolveNativeMediaUrl(ticket, format: 'hls')),
-        HttpStatus.ok,
-      );
-      expect(
-        await getStatus(resolveNativeMediaUrl(ticket, format: 'dash')),
-        HttpStatus.ok,
-      );
-      expect(requestedPaths, [
-        basePath,
-        '$basePath/video',
-        '$basePath/video.m3u8',
-        '$basePath/video.mpd',
-      ]);
-    },
-  );
+    Future<int> getStatus(String url) async {
+      final req = await client.getUrl(Uri.parse(url));
+      final res = await req.close();
+      await res.drain<void>();
+      return res.statusCode;
+    }
+
+    // Bare ticket mirrors Rust video_playback.rs returning 404.
+    expect(await getStatus(ticket), HttpStatus.notFound);
+
+    // Resolved URLs hit the exact Rust proxy endpoints for each format.
+    expect(await getStatus(resolveNativeMediaUrl(ticket)), HttpStatus.ok);
+    expect(
+      await getStatus(resolveNativeMediaUrl(ticket, format: 'hls')),
+      HttpStatus.ok,
+    );
+    expect(
+      await getStatus(resolveNativeMediaUrl(ticket, format: 'dash')),
+      HttpStatus.ok,
+    );
+    expect(requestedPaths, [
+      basePath,
+      '$basePath/video',
+      '$basePath/video.m3u8',
+      '$basePath/video.mpd',
+    ]);
+  });
 
   testWidgets(
     'VideoQualityStore persists Native/WebView backend and settings sheet toggles between them',

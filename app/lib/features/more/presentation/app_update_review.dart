@@ -527,9 +527,8 @@ class _UpdateReviewState extends State<_UpdateReview>
                   liveRegion: true,
                   child: Text(
                     message,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: fg),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: fg),
                   ),
                 ),
               ),
@@ -830,7 +829,9 @@ class _ReleaseNotesMarkdown extends StatelessWidget {
         );
       } else if (token.startsWith('[')) {
         final closeBracket = token.indexOf(']');
-        final label = closeBracket > 1 ? token.substring(1, closeBracket) : token;
+        final label = closeBracket > 1
+            ? token.substring(1, closeBracket)
+            : token;
         spans.add(
           TextSpan(
             text: label,
@@ -908,10 +909,11 @@ class _ReleaseNotesMarkdown extends StatelessWidget {
       if (_headingRe.firstMatch(line) case final heading?) {
         flushParagraph();
         final level = heading.group(1)!.length;
-        final headingStyle = (level <= 2
-                ? theme.textTheme.titleSmall
-                : theme.textTheme.labelLarge)
-            ?.copyWith(fontWeight: FontWeight.w700) ??
+        final headingStyle =
+            (level <= 2
+                    ? theme.textTheme.titleSmall
+                    : theme.textTheme.labelLarge)
+                ?.copyWith(fontWeight: FontWeight.w700) ??
             bodyStyle.copyWith(fontWeight: FontWeight.w700);
         blocks.add(
           Padding(
@@ -934,10 +936,7 @@ class _ReleaseNotesMarkdown extends StatelessWidget {
         final indent = ((bullet.group(1)?.length ?? 0) ~/ 2) * 12.0;
         blocks.add(
           Padding(
-            padding: EdgeInsetsDirectional.only(
-              start: indent,
-              bottom: 4,
-            ),
+            padding: EdgeInsetsDirectional.only(start: indent, bottom: 4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -968,10 +967,7 @@ class _ReleaseNotesMarkdown extends StatelessWidget {
         final indent = ((ordered.group(1)?.length ?? 0) ~/ 2) * 12.0;
         blocks.add(
           Padding(
-            padding: EdgeInsetsDirectional.only(
-              start: indent,
-              bottom: 4,
-            ),
+            padding: EdgeInsetsDirectional.only(start: indent, bottom: 4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1006,9 +1002,7 @@ class _ReleaseNotesMarkdown extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: Space.xs),
             padding: const EdgeInsetsDirectional.only(start: Space.sm),
             decoration: BoxDecoration(
-              border: Border(
-                left: BorderSide(color: colors.outline, width: 2),
-              ),
+              border: Border(left: BorderSide(color: colors.outline, width: 2)),
             ),
             child: Text.rich(
               TextSpan(

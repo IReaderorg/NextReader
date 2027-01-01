@@ -22,6 +22,7 @@ use std::{fs, io::Write, path::Path};
 pub const VERSION: u32 = 1;
 const DAMAGED_BYTES: &[u8] = b"Omnira synthetic recovery fixture\n";
 const MAX_BOOKS: u32 = 10_000;
+const MAX_BOOK_CHAPTERS: u32 = 10_000;
 const MAX_TOTAL_CHAPTERS: u32 = 100_000;
 const MAX_CATEGORIES: u32 = 10_000;
 const EPOCH: i64 = 1_700_000_000;
@@ -94,7 +95,7 @@ impl Recipe {
         let valid = if self.preset == Preset::Custom {
             (1..=MAX_BOOKS).contains(&self.books)
                 && (self.books..=MAX_TOTAL_CHAPTERS).contains(&self.chapters)
-                && self.chapters.div_ceil(self.books) <= MAX_CHAPTERS as u32
+                && self.chapters.div_ceil(self.books) <= MAX_BOOK_CHAPTERS.min(MAX_CHAPTERS as u32)
                 && self.categories <= MAX_CATEGORIES
         } else {
             self == Self::preset(self.preset, self.seed)

@@ -399,6 +399,7 @@ impl HttpTransport for Playback {
         let mut reply = {
             #[cfg(not(test))]
             let mut hops = 0u8;
+            #[cfg_attr(test, allow(clippy::never_loop))]
             loop {
                 let headers;
                 let hop_reply = if let Some(session) = &self.session {

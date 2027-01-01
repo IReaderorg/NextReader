@@ -499,8 +499,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     if (!_pipSupported) return;
     final hud = _controls.hudState.value;
     final audioOnly = _edition?.audioOnly ?? widget.offlineAudioOnly;
-    final allow =
-        !forceOff && !_leaving && !_retired && !_sealed && !audioOnly;
+    final allow = !forceOff && !_leaving && !_retired && !_sealed && !audioOnly;
     final playing = allow && hud.playing;
     final autoEnter = playing && _selected;
     final w = hud.videoWidth > 0 && hud.videoHeight > 0 ? hud.videoWidth : 16;
@@ -580,7 +579,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   }
 
   void _checkAutoSkipIntro() {
-    if (!_autoSkipIntro || _leaving || _retired || _sealed || !_controls.ready) {
+    if (!_autoSkipIntro ||
+        _leaving ||
+        _retired ||
+        _sealed ||
+        !_controls.ready) {
       return;
     }
     final hud = _controls.hudState.value;
@@ -696,9 +699,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       }
     });
     if (_controls.ready) {
-      unawaited(
-        _controls.setHardwareDecoding(hwDec).catchError((Object _) {}),
-      );
+      unawaited(_controls.setHardwareDecoding(hwDec).catchError((Object _) {}));
       unawaited(_controls.setAudioBoost(boost).catchError((Object _) {}));
     }
     _autoUpdates.value++;
@@ -737,9 +738,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   void _setHardwareDecoding(bool enabled) {
     if (_hardwareDecoding == enabled) return;
     setState(() => _hardwareDecoding = enabled);
-    unawaited(
-      _controls.setHardwareDecoding(enabled).catchError((Object _) {}),
-    );
+    unawaited(_controls.setHardwareDecoding(enabled).catchError((Object _) {}));
     unawaited(videoQualityStore.saveHardwareDecoding(enabled));
   }
 
@@ -879,7 +878,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   }
 
   Future<void> _activateAutoStream(PlaybackEdition choice) async {
-    if (!mounted || _leaving || _retired || widget.switchEdition == null) return;
+    if (!mounted || _leaving || _retired || widget.switchEdition == null)
+      return;
     if (_lease != null) {
       await _switch(
         choice,
@@ -920,45 +920,46 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       context.l10n,
       currentEdition?.subtitles ?? const <String>[],
     );
-    final result = await showModalBottomSheet<
-      ({
-        PlaybackEdition? edition,
-        int? subtitleTrack,
-        OnlineSubtitleHit? onlineSubtitle,
-        bool openFullSubtitles,
-        bool saveOffline,
-      })
-    >(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF0E1015),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (sheetCtx) => _CloudStreamSourcesSheet(
-        updates: _autoUpdates,
-        sources: () => _editions.where((e) => !e.deferred).toList(),
-        resolving: () => _autoResolving,
-        resolvedCount: () => _autoResolvedProviders,
-        totalCount: () => _autoTotalProviders,
-        activeEdition: () => _edition,
-        subtitleTracks: tracks,
-        initialSubtitleTrack: _preferredSubtitleTrack,
-        qualityCap: () => _qualityCap,
-        onQualityCapChanged: _setQualityCap,
-        preferredSubtitleLang: () => _preferredSubtitleLang,
-        onPreferredSubtitleLangChanged: _setPreferredSubtitleLang,
-        searchQuery: widget.episode?.workTitle ?? widget.title ?? '',
-        season: widget.episode?.season,
-        episodeNumber: widget.episode?.episode,
-        canSaveOffline:
-            _lease != null &&
-            currentEdition != null &&
-            !currentEdition.live &&
-            !currentEdition.adaptive &&
-            currentEdition.downloadAllowed,
-      ),
-    );
+    final result =
+        await showModalBottomSheet<
+          ({
+            PlaybackEdition? edition,
+            int? subtitleTrack,
+            OnlineSubtitleHit? onlineSubtitle,
+            bool openFullSubtitles,
+            bool saveOffline,
+          })
+        >(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: const Color(0xFF0E1015),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+          ),
+          builder: (sheetCtx) => _CloudStreamSourcesSheet(
+            updates: _autoUpdates,
+            sources: () => _editions.where((e) => !e.deferred).toList(),
+            resolving: () => _autoResolving,
+            resolvedCount: () => _autoResolvedProviders,
+            totalCount: () => _autoTotalProviders,
+            activeEdition: () => _edition,
+            subtitleTracks: tracks,
+            initialSubtitleTrack: _preferredSubtitleTrack,
+            qualityCap: () => _qualityCap,
+            onQualityCapChanged: _setQualityCap,
+            preferredSubtitleLang: () => _preferredSubtitleLang,
+            onPreferredSubtitleLangChanged: _setPreferredSubtitleLang,
+            searchQuery: widget.episode?.workTitle ?? widget.title ?? '',
+            season: widget.episode?.season,
+            episodeNumber: widget.episode?.episode,
+            canSaveOffline:
+                _lease != null &&
+                currentEdition != null &&
+                !currentEdition.live &&
+                !currentEdition.adaptive &&
+                currentEdition.downloadAllowed,
+          ),
+        );
     if (!mounted || result == null || _leaving || _retired) return;
     if (result.saveOffline) {
       unawaited(_downloads(save: true));
@@ -1003,8 +1004,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
               strings: context.l10n,
               lease: lease,
               languages: edition.subtitles,
-              current: () =>
-                  mounted && !_leaving && identical(lease, _lease),
+              current: () => mounted && !_leaving && identical(lease, _lease),
             ),
           );
         }
@@ -1400,9 +1400,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     if (!current()) return;
     final reading = ReadingScope.maybeOf(context);
     final languages =
-        edition?.subtitles ??
-        widget.offlineTracks ??
-        [?widget.offlineSubtitle];
+        edition?.subtitles ?? widget.offlineTracks ?? [?widget.offlineSubtitle];
     final prefLang = _preferredSubtitleLang;
     final matchedPref = explicitTrack == null
         ? matchPreferredSubtitleTrack(languages, prefLang)
@@ -1411,8 +1409,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     if (reading != null || effectiveInitial != null) {
       unawaited(
         _captions.autoSelect(
-          preferred:
-              (prefLang != null && prefLang != 'off')
+          preferred: (prefLang != null && prefLang != 'off')
               ? prefLang
               : (reading?.captionLanguage ?? ''),
           initialTrack: effectiveInitial,
@@ -1450,11 +1447,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       if (!mounted || req != _autoSubtitleRequest || !current()) return;
       final hit = hits
           .where(
-            (h) => matchesOnlineSubtitleLanguage(
-              h.language,
-              h.display,
-              langCode,
-            ),
+            (h) =>
+                matchesOnlineSubtitleLanguage(h.language, h.display, langCode),
           )
           .firstOrNull;
       if (hit == null) return;
@@ -3696,13 +3690,11 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
                 PopupMenuButton<VideoQualityCap>(
                   tooltip: currentCap.shortLabel,
                   initialValue: currentCap,
-                  onSelected: (cap) => unawaited(widget.onQualityCapChanged(cap)),
+                  onSelected: (cap) =>
+                      unawaited(widget.onQualityCapChanged(cap)),
                   itemBuilder: (_) => [
                     for (final cap in VideoQualityCap.values)
-                      PopupMenuItem(
-                        value: cap,
-                        child: Text(cap.shortLabel),
-                      ),
+                      PopupMenuItem(value: cap, child: Text(cap.shortLabel)),
                   ],
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -4151,8 +4143,7 @@ class _CloudStreamSourcesSheetState extends State<_CloudStreamSourcesSheet> {
   }
 
   Widget _subtitleRow(String label, int? track) {
-    final selected =
-        _pickedOnlineSubtitle == null && _pickedSubtitle == track;
+    final selected = _pickedOnlineSubtitle == null && _pickedSubtitle == track;
     return InkWell(
       onTap: () => setState(() {
         _pickedOnlineSubtitle = null;

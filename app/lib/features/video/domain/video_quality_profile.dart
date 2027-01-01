@@ -35,8 +35,9 @@ final class VideoHostHealth {
     if (k.isEmpty) return;
     final now = DateTime.now();
     final prev = _failures[k];
-    final count =
-        prev != null && now.difference(prev.at) < _cooldown ? prev.count + 1 : 1;
+    final count = prev != null && now.difference(prev.at) < _cooldown
+        ? prev.count + 1
+        : 1;
     _failures[k] = (count: count, at: now);
   }
 
@@ -160,15 +161,31 @@ const List<SubtitleLanguagePreset> preferredSubtitleLanguages = [
   ),
   (code: 'ar', label: 'Arabic', aliases: ['ar', 'ara', 'arabic', 'العربية']),
   (code: 'es', label: 'Spanish', aliases: ['es', 'spa', 'spanish', 'español']),
-  (code: 'fr', label: 'French', aliases: ['fr', 'fre', 'fra', 'french', 'français']),
-  (code: 'de', label: 'German', aliases: ['de', 'ger', 'deu', 'german', 'deutsch']),
+  (
+    code: 'fr',
+    label: 'French',
+    aliases: ['fr', 'fre', 'fra', 'french', 'français'],
+  ),
+  (
+    code: 'de',
+    label: 'German',
+    aliases: ['de', 'ger', 'deu', 'german', 'deutsch'],
+  ),
   (code: 'ru', label: 'Russian', aliases: ['ru', 'rus', 'russian', 'русский']),
   (code: 'tr', label: 'Turkish', aliases: ['tr', 'tur', 'turkish', 'türkçe']),
   (code: 'hi', label: 'Hindi', aliases: ['hi', 'hin', 'hindi', 'हिन्दी']),
   (code: 'ja', label: 'Japanese', aliases: ['ja', 'jpn', 'japanese', '日本語']),
   (code: 'ko', label: 'Korean', aliases: ['ko', 'kor', 'korean', '한국어']),
-  (code: 'zh', label: 'Chinese', aliases: ['zh', 'chi', 'zho', 'chinese', '中文']),
-  (code: 'pt', label: 'Portuguese', aliases: ['pt', 'por', 'portuguese', 'português']),
+  (
+    code: 'zh',
+    label: 'Chinese',
+    aliases: ['zh', 'chi', 'zho', 'chinese', '中文'],
+  ),
+  (
+    code: 'pt',
+    label: 'Portuguese',
+    aliases: ['pt', 'por', 'portuguese', 'português'],
+  ),
   (code: 'it', label: 'Italian', aliases: ['it', 'ita', 'italian', 'italiano']),
 ];
 

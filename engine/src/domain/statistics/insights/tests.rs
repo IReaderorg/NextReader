@@ -171,12 +171,8 @@ fn each_milestone_unlocks_exactly_at_its_threshold() {
                 }
                 BadgeUnit::Word => stats.words = amount,
             }
-            let actual = &super::summarize(
-                &stats,
-                &history,
-                &CloudReadingTotals::default(),
-            )
-            .badges[index];
+            let actual =
+                &super::summarize(&stats, &history, &CloudReadingTotals::default()).badges[index];
             assert_eq!(
                 actual.unlocked,
                 amount >= badge.target * scale,

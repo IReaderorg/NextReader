@@ -23,41 +23,42 @@ void main() {
   const first = 'https://media.example.test';
   const second = 'https://captions.example.test:8443';
 
-  testWidgets('one review per failure auto-approves valid HTTPS redirects without dialog', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 720));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final owner = await _owner(tester);
-    final review = VideoRedirectReview();
-    final decisions = <(String, bool)>[];
-    var reads = 0;
-    final lease = PlaybackLease(
-      'private-ticket',
-      () async {},
-      redirectOrigin: () async => ++reads == 1 ? first : second,
-      redirectDecision: (origin, {required approved}) async {
-        decisions.add((origin, approved));
-      },
-    );
-    Future<bool?> failed() =>
-        review.review(owner, lease, current: () => true, expiresAt: null);
-    expect(reads, 0);
-    final initial = failed();
-    expect(await failed(), isFalse);
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(await initial, isTrue);
-    expect(decisions, [(first, true)]);
-    expect(reads, 1);
+  testWidgets(
+    'one review per failure auto-approves valid HTTPS redirects without dialog',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final owner = await _owner(tester);
+      final review = VideoRedirectReview();
+      final decisions = <(String, bool)>[];
+      var reads = 0;
+      final lease = PlaybackLease(
+        'private-ticket',
+        () async {},
+        redirectOrigin: () async => ++reads == 1 ? first : second,
+        redirectDecision: (origin, {required approved}) async {
+          decisions.add((origin, approved));
+        },
+      );
+      Future<bool?> failed() =>
+          review.review(owner, lease, current: () => true, expiresAt: null);
+      expect(reads, 0);
+      final initial = failed();
+      expect(await failed(), isFalse);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(await initial, isTrue);
+      expect(decisions, [(first, true)]);
+      expect(reads, 1);
 
-    final another = failed();
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(await another, isTrue);
-    expect(decisions, [(first, true), (second, true)]);
-    expect(reads, 2);
-  });
+      final another = failed();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(await another, isTrue);
+      expect(decisions, [(first, true), (second, true)]);
+      expect(reads, 2);
+    },
+  );
 
   testWidgets('stale lookup, cancelled review and late approval cannot retry', (
     tester,

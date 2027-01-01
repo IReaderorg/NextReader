@@ -77,7 +77,9 @@ void main() {
       // Push a route (e.g. Community / Profile), fire sync while covered, then pop.
       final navigator = Navigator.of(tester.element(find.byType(ReadingHub)));
       navigator.push<void>(
-        MaterialPageRoute(builder: (_) => const Scaffold(body: Text('Profile'))),
+        MaterialPageRoute(
+          builder: (_) => const Scaffold(body: Text('Profile')),
+        ),
       );
       await tester.pumpAndSettle();
       notifyStatisticsSynced();
@@ -128,10 +130,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(backend.settings['__omnira_request_delay_ms'], '1500');
-      expect(
-        backend.writes.last,
-        ('strict.site', '__omnira_request_delay_ms', '1500'),
-      );
+      expect(backend.writes.last, (
+        'strict.site',
+        '__omnira_request_delay_ms',
+        '1500',
+      ));
       expect(find.text('Slow (1.5 s delay)'), findsOneWidget);
     },
   );

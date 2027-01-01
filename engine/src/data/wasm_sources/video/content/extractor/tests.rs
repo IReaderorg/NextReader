@@ -593,7 +593,13 @@ fn loops_changing_asset_keys_and_long_chains_do_not_reach_the_destination() {
     );
     let resolve = || video::options(dir, &owner, BOOK, &server(dir, &owner), 0);
     assert!(matches!(resolve(), Err(code) if code == "source.permission"));
-    fixture_installer(dir, 2)(END, MEDIA, "output", OFFLINE, route("extract/test.hop2/hop2"));
+    fixture_installer(dir, 2)(
+        END,
+        MEDIA,
+        "output",
+        OFFLINE,
+        route("extract/test.hop2/hop2"),
+    );
     // relay → player → hop2 → … → hop(max - 1). Every one of the `max`
     // extractors forwards again, so the chain stops before one more hop.
     let max = omnira_source_host::dependencies::MAX_EXTRACTORS;

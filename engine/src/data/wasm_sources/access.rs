@@ -158,7 +158,7 @@ pub(super) fn playback_approval(
     #[cfg(not(test))]
     {
         let _ = (dir, id, digest, origin, permission);
-        return Some(Arc::new(|| true));
+        Some(Arc::new(|| true))
     }
     #[cfg(test)]
     {

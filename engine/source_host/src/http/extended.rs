@@ -323,7 +323,8 @@ impl Execution<'_> {
                 return Err(LIMIT.into());
             }
             let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| PERMISSION)?;
-            let min_interval = Duration::from_millis(u64::from(self.limits.min_request_interval_ms));
+            let min_interval =
+                Duration::from_millis(u64::from(self.limits.min_request_interval_ms));
             let permit = self.schedule.acquire_paced(
                 &origin,
                 foreground,

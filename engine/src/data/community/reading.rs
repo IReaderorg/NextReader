@@ -292,11 +292,16 @@ fn share_stats(
     } else {
         profile.username.as_str()
     };
-    client.insert(remote::LEADERBOARD, json!({
-        "user_id": client.user()?, "username": username,
-        "total_reading_time_minutes": minutes, "total_chapters_read": chapters,
-        "books_completed": books, "reading_streak": streak
-    }), Some("user_id"), false)?;
+    client.insert(
+        remote::LEADERBOARD,
+        json!({
+            "user_id": client.user()?, "username": username,
+            "total_reading_time_minutes": minutes, "total_chapters_read": chapters,
+            "books_completed": books, "reading_streak": streak
+        }),
+        Some("user_id"),
+        false,
+    )?;
     Ok(())
 }
 
@@ -332,7 +337,17 @@ fn cloud_leaderboard_totals_sync_monotonically_and_never_reset_level_or_reading_
     assert_eq!(stats.chapters, 950);
     assert_eq!(stats.books, 24);
     assert_eq!(stats.current_streak, 14);
-    assert_eq!(stats.insights.as_ref().unwrap().reading_level.as_ref().unwrap().level, 6);
+    assert_eq!(
+        stats
+            .insights
+            .as_ref()
+            .expect("insights")
+            .reading_level
+            .as_ref()
+            .expect("reading level")
+            .level,
+        6
+    );
 
     let summary = profile_summary(db, 20_000, 1, 0).expect("profile summary");
     assert_eq!(summary.level, 6);

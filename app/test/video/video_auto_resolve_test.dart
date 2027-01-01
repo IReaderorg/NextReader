@@ -159,10 +159,12 @@ void main() {
 
     // 1080p cap puts 1080p first, then 720p, 480p, and 4K as last-resort fallback.
     expect(
-      rankVideoStreams(
-        [s4k, s480, s1080, s720],
-        cap: VideoQualityCap.fhd1080,
-      ).map((e) => e.id).toList(),
+      rankVideoStreams([
+        s4k,
+        s480,
+        s1080,
+        s720,
+      ], cap: VideoQualityCap.fhd1080).map((e) => e.id).toList(),
       ['1080', '720', '480', '4k'],
     );
 
@@ -194,8 +196,10 @@ void main() {
     expect(VideoHostHealth.penalty(flaky.host), 0);
   });
 
-  test('parseSubtitleText parses both SRT and WebVTT with HTML tag stripping', () {
-    const srt = '''
+  test(
+    'parseSubtitleText parses both SRT and WebVTT with HTML tag stripping',
+    () {
+      const srt = '''
 1
 00:00:01,000 --> 00:00:03,500
 Hello <i>world</i>!
@@ -205,26 +209,27 @@ Hello <i>world</i>!
 Second line
 continues here
 ''';
-    final srtCues = parseSubtitleText(srt);
-    expect(srtCues.length, 2);
-    expect(srtCues[0].startMs, 1000);
-    expect(srtCues[0].endMs, 3500);
-    expect(srtCues[0].text, 'Hello world!');
-    expect(srtCues[1].startMs, 62250);
-    expect(srtCues[1].text, 'Second line\ncontinues here');
+      final srtCues = parseSubtitleText(srt);
+      expect(srtCues.length, 2);
+      expect(srtCues[0].startMs, 1000);
+      expect(srtCues[0].endMs, 3500);
+      expect(srtCues[0].text, 'Hello world!');
+      expect(srtCues[1].startMs, 62250);
+      expect(srtCues[1].text, 'Second line\ncontinues here');
 
-    const vtt = '''
+      const vtt = '''
 WEBVTT
 
 00:02.000 --> 00:04.750 align:middle
 <b>Cue one</b>
 ''';
-    final vttCues = parseSubtitleText(vtt);
-    expect(vttCues.length, 1);
-    expect(vttCues[0].startMs, 2000);
-    expect(vttCues[0].endMs, 4750);
-    expect(vttCues[0].text, 'Cue one');
-  });
+      final vttCues = parseSubtitleText(vtt);
+      expect(vttCues.length, 1);
+      expect(vttCues[0].startMs, 2000);
+      expect(vttCues[0].endMs, 4750);
+      expect(vttCues[0].text, 'Cue one');
+    },
+  );
 
   test('matchPreferredSubtitleTrack and matchesOnlineSubtitleLanguage match aliases and Off', () {
     const tracks = ['Spanish (ES)', 'Farsi / Persian', 'English (CC)'];

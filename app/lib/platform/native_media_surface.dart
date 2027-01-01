@@ -108,9 +108,7 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
     _activeFormat = widget.format;
     _activeHeaders = widget.httpHeaders;
     _player = Player(
-      configuration: const PlayerConfiguration(
-        bufferSize: 64 * 1024 * 1024,
-      ),
+      configuration: const PlayerConfiguration(bufferSize: 64 * 1024 * 1024),
     );
     _controller = VideoController(
       _player,
@@ -187,70 +185,94 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
         }
       }),
     );
-    _subs.add(_player.stream.duration.listen((dur) {
-      if (!mounted) return;
-      if (!_seekedResume && widget.resumeMs > 0 && dur.inMilliseconds > 0) {
-        _seekedResume = true;
-        unawaited(_player.seek(Duration(milliseconds: widget.resumeMs)));
-      }
-      if (dur.inMilliseconds > 0) {
-        _markMediaReady();
-      }
-      _emitHud();
-    }));
-    _subs.add(_player.stream.playing.listen((playing) {
-      if (!mounted) return;
-      if (playing &&
-          (_player.state.duration.inMilliseconds > 0 ||
-              (_player.state.width ?? 0) > 0)) {
-        _markMediaReady();
-      }
-      _emitHud();
-    }));
-    _subs.add(_player.stream.buffering.listen((_) {
-      if (mounted) _emitHud();
-    }));
-    _subs.add(_player.stream.buffer.listen((_) {
-      if (mounted) _emitHud();
-    }));
-    _subs.add(_player.stream.completed.listen((ended) {
-      if (!mounted) return;
-      if (ended && _trackProgress) _emitProgress(force: true);
-      _emitHud();
-    }));
-    _subs.add(_player.stream.rate.listen((_) {
-      if (mounted) _emitHud();
-    }));
-    _subs.add(_player.stream.volume.listen((_) {
-      if (mounted) _emitHud();
-    }));
-    _subs.add(_player.stream.tracks.listen((_) {
-      if (!mounted) return;
-      widget.onText('tracks:0:$_playingSequence');
-      _emitHud();
-    }));
-    _subs.add(_player.stream.track.listen((_) {
-      if (mounted) _emitHud();
-    }));
-    _subs.add(_player.stream.width.listen((w) {
-      if (!mounted) return;
-      if ((w ?? 0) > 0) _markMediaReady();
-      _emitHud();
-    }));
-    _subs.add(_player.stream.height.listen((_) {
-      if (mounted) _emitHud();
-    }));
-    _subs.add(_player.stream.error.listen((err) {
-      if (!mounted || err.isEmpty) return;
-      // Ignore recoverable libmpv log errors while playback is already running.
-      if (_hasMedia && _player.state.playing) return;
-      final gen = _openGeneration;
-      final delay = isFatalNativeMediaError(err)
-          ? const Duration(milliseconds: 250)
-          : const Duration(milliseconds: 2500);
-      _errorTimer?.cancel();
-      _errorTimer = Timer(delay, () => _reportFailure(gen));
-    }));
+    _subs.add(
+      _player.stream.duration.listen((dur) {
+        if (!mounted) return;
+        if (!_seekedResume && widget.resumeMs > 0 && dur.inMilliseconds > 0) {
+          _seekedResume = true;
+          unawaited(_player.seek(Duration(milliseconds: widget.resumeMs)));
+        }
+        if (dur.inMilliseconds > 0) {
+          _markMediaReady();
+        }
+        _emitHud();
+      }),
+    );
+    _subs.add(
+      _player.stream.playing.listen((playing) {
+        if (!mounted) return;
+        if (playing &&
+            (_player.state.duration.inMilliseconds > 0 ||
+                (_player.state.width ?? 0) > 0)) {
+          _markMediaReady();
+        }
+        _emitHud();
+      }),
+    );
+    _subs.add(
+      _player.stream.buffering.listen((_) {
+        if (mounted) _emitHud();
+      }),
+    );
+    _subs.add(
+      _player.stream.buffer.listen((_) {
+        if (mounted) _emitHud();
+      }),
+    );
+    _subs.add(
+      _player.stream.completed.listen((ended) {
+        if (!mounted) return;
+        if (ended && _trackProgress) _emitProgress(force: true);
+        _emitHud();
+      }),
+    );
+    _subs.add(
+      _player.stream.rate.listen((_) {
+        if (mounted) _emitHud();
+      }),
+    );
+    _subs.add(
+      _player.stream.volume.listen((_) {
+        if (mounted) _emitHud();
+      }),
+    );
+    _subs.add(
+      _player.stream.tracks.listen((_) {
+        if (!mounted) return;
+        widget.onText('tracks:0:$_playingSequence');
+        _emitHud();
+      }),
+    );
+    _subs.add(
+      _player.stream.track.listen((_) {
+        if (mounted) _emitHud();
+      }),
+    );
+    _subs.add(
+      _player.stream.width.listen((w) {
+        if (!mounted) return;
+        if ((w ?? 0) > 0) _markMediaReady();
+        _emitHud();
+      }),
+    );
+    _subs.add(
+      _player.stream.height.listen((_) {
+        if (mounted) _emitHud();
+      }),
+    );
+    _subs.add(
+      _player.stream.error.listen((err) {
+        if (!mounted || err.isEmpty) return;
+        // Ignore recoverable libmpv log errors while playback is already running.
+        if (_hasMedia && _player.state.playing) return;
+        final gen = _openGeneration;
+        final delay = isFatalNativeMediaError(err)
+            ? const Duration(milliseconds: 250)
+            : const Duration(milliseconds: 2500);
+        _errorTimer?.cancel();
+        _errorTimer = Timer(delay, () => _reportFailure(gen));
+      }),
+    );
   }
 
   void _completePendingQuality(bool ok) {
@@ -426,9 +448,11 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
         }
       case 'seekBy':
         if (value is num) {
-          final target =
-              (_player.state.position.inMilliseconds + value.round())
-                  .clamp(0, _player.state.duration.inMilliseconds.clamp(0, 0x7fffffff));
+          final target = (_player.state.position.inMilliseconds + value.round())
+              .clamp(
+                0,
+                _player.state.duration.inMilliseconds.clamp(0, 0x7fffffff),
+              );
           await _player.seek(Duration(milliseconds: target));
         }
       case 'setVolume':
@@ -725,11 +749,7 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
           children: [
             ColoredBox(
               color: Colors.black,
-              child: Video(
-                controller: _controller,
-                fit: _fit,
-                controls: null,
-              ),
+              child: Video(controller: _controller, fit: _fit, controls: null),
             ),
             if (_brightness < 0.99)
               ColoredBox(

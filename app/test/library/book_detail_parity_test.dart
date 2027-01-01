@@ -335,9 +335,7 @@ void main() {
       final saved = await library.saveBook(
         'Starlight Chronicle of the Distant Northern Reach',
         'Author A',
-        [
-          for (var i = 1; i <= 30; i++) (title: 'Chapter $i', text: 'Page $i.'),
-        ],
+        [for (var i = 1; i <= 30; i++) (title: 'Chapter $i', text: 'Page $i.')],
       );
       final book = Book(
         id: saved.id,

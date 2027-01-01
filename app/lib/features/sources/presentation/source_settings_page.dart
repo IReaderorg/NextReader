@@ -476,7 +476,8 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
                     ActionTile(
                       icon: Icons.devices_other_rounded,
                       title: s.networkAgentSource,
-                      subtitle: _userAgent!.sourceUserAgent ??
+                      subtitle:
+                          _userAgent!.sourceUserAgent ??
                           (_userAgent!.globalUserAgent != null
                               ? '${s.networkAgentInherited}\n${_userAgent!.effectiveUserAgent}'
                               : '${s.networkAgentDefault}\n${_userAgent!.defaultUserAgent}'),
@@ -487,7 +488,8 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
                     ActionTile(
                       icon: Icons.public_rounded,
                       title: s.networkAgentGlobal,
-                      subtitle: _userAgent!.globalUserAgent ??
+                      subtitle:
+                          _userAgent!.globalUserAgent ??
                           '${s.networkAgentDefault}\n${_userAgent!.defaultUserAgent}',
                       onTap: _saving
                           ? null

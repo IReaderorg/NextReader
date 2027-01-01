@@ -1,9 +1,7 @@
 //! One read snapshot for tab counts and ordered IDs, then bounded metadata
 //! pages in the caller's captured order. No connection-local snapshot cache.
 use super::categories;
-use super::sqlite::{
-    SqliteLibrary, db_error, shelf_fields_with_legacy, shelf_values, summary,
-};
+use super::sqlite::{SqliteLibrary, db_error, shelf_fields_with_legacy, shelf_values, summary};
 use crate::domain::{
     BookSummary,
     category_rules::CategoryEntry,

@@ -323,22 +323,28 @@ fn sleep_for_retry(
     }
 }
 
+struct ModelSliceContext<'a> {
+    shared: &'a Shared,
+    job: &'a Job,
+    inputs: &'a Inputs,
+    permit: &'a Permit,
+    delay: std::time::Duration,
+}
+
 fn translate_model_slice(
     conn: &mut Connection,
-    shared: &Shared,
-    job: &Job,
-    inputs: &Inputs,
+    ctx: &ModelSliceContext<'_>,
     texts: &[&str],
-    permit: &Permit,
-    delay: std::time::Duration,
     depth: u8,
 ) -> Result<Result<Vec<String>, Outcome>, provider::ProviderError> {
     let mut attempt: u8 = 0;
     loop {
-        if let Some(paused) = wait_for_slot(conn, shared, job, inputs, permit, false, delay)? {
+        if let Some(paused) = wait_for_slot(
+            conn, ctx.shared, ctx.job, ctx.inputs, ctx.permit, false, ctx.delay,
+        )? {
             return Ok(Err(paused));
         }
-        match invoke_provider(inputs, texts, permit, false) {
+        match invoke_provider(ctx.inputs, texts, ctx.permit, false) {
             Ok(values) => return Ok(Ok(values)),
             Err(error) => {
                 // Adaptive batch halving: if a multi-paragraph AI batch fails
@@ -351,25 +357,18 @@ fn translate_model_slice(
                     let mid = texts.len() / 2;
                     let mut combined = Vec::with_capacity(texts.len());
                     for part in [&texts[..mid], &texts[mid..]] {
-                        match translate_model_slice(
-                            conn,
-                            shared,
-                            job,
-                            inputs,
-                            part,
-                            permit,
-                            delay,
-                            depth + 1,
-                        )? {
+                        match translate_model_slice(conn, ctx, part, depth + 1)? {
                             Ok(values) => combined.extend(values),
                             Err(paused) => return Ok(Err(paused)),
                         }
                     }
                     return Ok(Ok(combined));
                 }
-                if let Some(wait) = retry_backoff(&error, attempt, delay) {
+                if let Some(wait) = retry_backoff(&error, attempt, ctx.delay) {
                     attempt += 1;
-                    if let Some(paused) = sleep_for_retry(conn, shared, job, permit, wait)? {
+                    if let Some(paused) =
+                        sleep_for_retry(conn, ctx.shared, ctx.job, ctx.permit, wait)?
+                    {
                         return Ok(Err(paused));
                     }
                     continue;
@@ -425,9 +424,16 @@ fn execute(
         let local = live(shared, permit)?;
         resume(conn, &local, &job, &mut plan, &hash)?;
     }
+    let slice_ctx = ModelSliceContext {
+        shared,
+        job: &job,
+        inputs: &inputs,
+        permit,
+        delay,
+    };
     while let Some(texts) = plan.next() {
         let response = if smart_model {
-            match translate_model_slice(conn, shared, &job, &inputs, &texts, permit, delay, 0)? {
+            match translate_model_slice(conn, &slice_ctx, &texts, 0)? {
                 Ok(values) => values,
                 Err(paused) => return Ok(paused),
             }

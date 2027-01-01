@@ -253,7 +253,9 @@ mod tests {
             project(&fragment(
                 "<p hidden>Preview</p><img src='https://elsewhere.example.test/drawing'>"
             )),
-            Ok(json!([{"kind": "image_url", "url": "https://elsewhere.example.test/drawing", "alt": null}]))
+            Ok(
+                json!([{"kind": "image_url", "url": "https://elsewhere.example.test/drawing", "alt": null}])
+            )
         );
     }
 

@@ -53,10 +53,9 @@ pub(super) fn normalize_legacy_cover_url(
         let key = book_key?.trim();
         let base_str = if key.starts_with("https://") {
             key.to_owned()
-        } else if let Some(rest) = key.strip_prefix("http://") {
-            format!("https://{rest}")
         } else {
-            return None;
+            let rest = key.strip_prefix("http://")?;
+            format!("https://{rest}")
         };
         let base = Url::parse(&base_str).ok()?;
         base.join(trimmed).ok()?.to_string()
@@ -104,19 +103,16 @@ fn download_legacy_cover_once(start_url: &str, with_referer: bool) -> Result<Vec
         };
         let mut headers = vec![
             ("User-Agent", LEGACY_COVER_UA),
-            ("Accept", "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8"),
+            (
+                "Accept",
+                "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8",
+            ),
         ];
         if let Some(ref value) = referer {
             headers.push(("Referer", value.as_str()));
         }
-        let response = super::service_http::send(
-            "GET",
-            &current,
-            &headers,
-            None,
-            MAX_RASTER_BYTES,
-        )
-        .map_err(|_| 0u16)?;
+        let response = super::service_http::send("GET", &current, &headers, None, MAX_RASTER_BYTES)
+            .map_err(|_| 0u16)?;
         match response.status {
             301 | 302 | 303 | 307 | 308 => {
                 let Some(location) = response.location else {
@@ -763,9 +759,15 @@ mod tests {
             .as_deref(),
             Some("https://freewebnovel.com/files/image/123.jpg")
         );
-        assert_eq!(normalize_legacy_cover_url("http://127.0.0.1/a.jpg", None), None);
+        assert_eq!(
+            normalize_legacy_cover_url("http://127.0.0.1/a.jpg", None),
+            None
+        );
         assert_eq!(normalize_legacy_cover_url("file:///etc/passwd", None), None);
-        assert_eq!(normalize_legacy_cover_url("/relative/no-base.jpg", None), None);
+        assert_eq!(
+            normalize_legacy_cover_url("/relative/no-base.jpg", None),
+            None
+        );
     }
 
     #[test]
@@ -804,7 +806,9 @@ mod tests {
                 let line = std::str::from_utf8(&req[..n]).unwrap_or("");
                 hits_bg.fetch_add(1, Ordering::SeqCst);
                 if line.starts_with("GET /missing.png ") {
-                    let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    );
                 } else {
                     let header = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",

@@ -55,6 +55,7 @@ struct Page {
     ordinal: u32,
     key: String,
     track: Track,
+    #[cfg_attr(not(test), allow(dead_code))]
     review_origin: Option<String>,
     extractor: Option<String>,
 }
@@ -343,9 +344,7 @@ fn supported(track: &Track) -> bool {
             .width
             .zip(track.height)
             .is_none_or(|(w, h)| crate::data::cover::page_dimensions(w, h))
-        && track
-            .size
-            .is_none_or(|n| n <= MAX_PAGE_BYTES as u64)
+        && track.size.is_none_or(|n| n <= MAX_PAGE_BYTES as u64)
         && track.format.as_ref().is_none_or(|s| {
             matches!(
                 s.to_ascii_lowercase().as_str(),

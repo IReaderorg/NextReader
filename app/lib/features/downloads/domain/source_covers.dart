@@ -118,7 +118,8 @@ final class SourceCovers {
       final key = (source, book);
       final safe = sourceCover(source, image.toString());
       _candidates.remove(key);
-      if (_candidates.length >= 1024) _candidates.remove(_candidates.keys.first);
+      if (_candidates.length >= 1024)
+        _candidates.remove(_candidates.keys.first);
       _candidates[key] = safe;
     } on FormatException {
       return;

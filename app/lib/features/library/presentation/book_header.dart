@@ -619,10 +619,7 @@ class BookHeader extends StatelessWidget {
                     minimumSize: const Size(0, Space.target),
                   ),
                   onPressed: onOrganize,
-                  icon: const Icon(
-                    Icons.library_add_check_outlined,
-                    size: 19,
-                  ),
+                  icon: const Icon(Icons.library_add_check_outlined, size: 19),
                   label: Text(strings.inLibrary),
                 ),
               ),
@@ -635,9 +632,7 @@ class BookHeader extends StatelessWidget {
                   ),
                   onPressed: onTrack,
                   icon: Icon(
-                    tracked
-                        ? Icons.sync_rounded
-                        : Icons.sync_disabled_rounded,
+                    tracked ? Icons.sync_rounded : Icons.sync_disabled_rounded,
                     size: 19,
                   ),
                   label: Text(tracked ? strings.tracked : strings.notTracked),

@@ -177,7 +177,10 @@ class _SourceSiteButtonState extends State<SourceSiteButton> {
               ),
             )
           : visit == SiteVisit.completed;
-      if (mounted && accepted == true && current() && route?.isCurrent == true) {
+      if (mounted &&
+          accepted == true &&
+          current() &&
+          route?.isCurrent == true) {
         context
             .getInheritedWidgetOfExactType<DownloadScope>()
             ?.downloads

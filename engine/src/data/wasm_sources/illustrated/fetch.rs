@@ -1,8 +1,8 @@
 //! Resolve one page and sanitize its pixels. The caller cannot supply a URL,
 //! headers, credentials, a different asset handle or an extractor identity.
 use super::{
-    DENIED, EXPIRED, Extraction, Grant, INVALID, LIMIT, MAX_PAGE_BYTES, Page,
-    Request, STALE, Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen, freshness,
+    DENIED, EXPIRED, Extraction, Grant, INVALID, LIMIT, MAX_PAGE_BYTES, Page, Request, STALE,
+    Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen, freshness,
     normalize_image_url, origin, preview::Preview, supported,
 };
 use crate::data::{
@@ -218,14 +218,11 @@ pub(super) fn page(
     if cancelled.load(Ordering::Acquire) {
         return Err(CANCELLED.into());
     }
-    let png =
-        cover::reader_preview(&bytes, MAX_PAGE_BYTES).map_err(
-            |failure| match failure {
-                cover::ImageFailure::Limit => LIMIT,
-                cover::ImageFailure::Unavailable => "source.unavailable",
-                cover::ImageFailure::Invalid | cover::ImageFailure::Input => INVALID,
-            },
-        )?;
+    let png = cover::reader_preview(&bytes, MAX_PAGE_BYTES).map_err(|failure| match failure {
+        cover::ImageFailure::Limit => LIMIT,
+        cover::ImageFailure::Unavailable => "source.unavailable",
+        cover::ImageFailure::Invalid | cover::ImageFailure::Input => INVALID,
+    })?;
     if cancelled.load(Ordering::Acquire) {
         return Err(CANCELLED.into());
     }
@@ -393,9 +390,7 @@ fn load(
         .fetch_cover(&normalized)
         .map_err(map_err);
     let bytes = match attempt {
-        Err(ref code)
-            if code == "source.authentication" && !policy.approved_origins.is_empty() =>
-        {
+        Err(ref code) if code == "source.authentication" && !policy.approved_origins.is_empty() => {
             // Some image CDNs reject a foreign Referer header with 401/403;
             // retry once without Referer before surfacing an error.
             let mut no_referer = policy.clone();

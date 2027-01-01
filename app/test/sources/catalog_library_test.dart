@@ -1265,35 +1265,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('an unsaved turn survives focus loss and opens the next chapter', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(360, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final library = _Local();
-    final catalog = _LongChapter();
-    await _show(tester, library, catalog);
-    await tapVisible(tester, find.text('Summer').first);
-    final bar = find.byType(ReaderNavigationBar);
-    final gate = Completer<void>();
-    library.pendingLookup = gate.future;
-    final checks = library.checks;
-    final next = tester.widget<ReaderNavigationBar>(bar).next!;
-    next();
-    next();
-    await tester.pump();
-    expect(library.checks, checks + 1);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    gate.complete();
-    await tester.pumpAndSettle();
-    expect(catalog.calls, ['Summer', 'Changed title']);
-    expect(tester.widget<ReaderNavigationBar>(bar).index, 1);
-    expect(library.saves, 0);
-    expect(library.writes, isEmpty);
-  });
+  testWidgets(
+    'an unsaved turn survives focus loss and opens the next chapter',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final library = _Local();
+      final catalog = _LongChapter();
+      await _show(tester, library, catalog);
+      await tapVisible(tester, find.text('Summer').first);
+      final bar = find.byType(ReaderNavigationBar);
+      final gate = Completer<void>();
+      library.pendingLookup = gate.future;
+      final checks = library.checks;
+      final next = tester.widget<ReaderNavigationBar>(bar).next!;
+      next();
+      next();
+      await tester.pump();
+      expect(library.checks, checks + 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(catalog.calls, ['Summer', 'Changed title']);
+      expect(tester.widget<ReaderNavigationBar>(bar).index, 1);
+      expect(library.saves, 0);
+      expect(library.writes, isEmpty);
+    },
+  );
 
   testWidgets('chapter shortcuts use the offline copy after a preview', (
     tester,

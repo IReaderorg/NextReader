@@ -67,10 +67,8 @@ final class SkipMarkersService {
   static const _maxStoredSeries = 120;
   static final Map<String, int?> _malIdCache = <String, int?>{};
 
-  static String _normalizeSeriesKey(String title) => title
-      .trim()
-      .toLowerCase()
-      .replaceAll(RegExp(r'\s+'), ' ');
+  static String _normalizeSeriesKey(String title) =>
+      title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
   Future<Map<String, List<int>>> _loadMap() async {
     try {

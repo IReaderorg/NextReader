@@ -3,8 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/controls.dart'
-    show ActionTile, MetadataLabel, notify;
+import '../../../design/controls.dart' show ActionTile, MetadataLabel, notify;
 import '../../../design/motion.dart' show LoadingSpinner;
 import '../../community/presentation/stories_gallery_page.dart';
 import '../../translation/translation.dart'
@@ -385,10 +384,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       // A transient failure can leave the last reviewed rows on screen, but
       // those rows cannot approve a save, download or new remote read.
       failure = SourceFailure.reason(error);
-      _failureDetails = SourceRecovery.safeDetails(
-        error,
-        source: visit.source,
-      );
+      _failureDetails = SourceRecovery.safeDetails(error, source: visit.source);
       details = switch (failure) {
         SourceIssue.network ||
         SourceIssue.timeout ||
@@ -455,7 +451,10 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       libraryIssue: libraryIssue,
       link: link,
     );
-    if (progressive && failure == null && details != null && chaptersKey != null) {
+    if (progressive &&
+        failure == null &&
+        details != null &&
+        chaptersKey != null) {
       _chaptersKey = chaptersKey;
       _nextChapterPage = 1;
       _chaptersFailure = null;
@@ -491,7 +490,10 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         selection.whilePresented() &&
         identical(registry.find(base.visit.source.id), base.installation);
 
-    final existing = _shown?.details?.chapters ?? base.details?.chapters ?? const <RemoteChapter>[];
+    final existing =
+        _shown?.details?.chapters ??
+        base.details?.chapters ??
+        const <RemoteChapter>[];
     final chapters = List<RemoteChapter>.of(existing);
     final seen = <Uri>{for (final c in chapters) c.url};
     var stalePages = 0;
@@ -512,8 +514,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     var sequentialOnly = slowMode;
     var rateLimitRetries = 0;
     var batchesSinceLibrarySync = 0;
-    var lastLibrarySyncedCount =
-        (_shown?.link ?? base.link)?.book.count ?? 0;
+    var lastLibrarySyncedCount = (_shown?.link ?? base.link)?.book.count ?? 0;
     while (active()) {
       final startPage = _nextChapterPage;
       // Keep pages 1-2 sequential so short books never over-fetch, and stay
@@ -1145,10 +1146,8 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
             extendBodyBehindAppBar: true,
             floatingActionButton: showMobileStartFab
                 ? FloatingActionButton.extended(
-                    onPressed: () => _act(
-                      view,
-                      chapter: view.selectedChapter ?? 0,
-                    ),
+                    onPressed: () =>
+                        _act(view, chapter: view.selectedChapter ?? 0),
                     icon: const Icon(Icons.auto_stories_rounded),
                     label: Text(context.l10n.bookStart),
                   )
@@ -1171,7 +1170,10 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                   BookFavoriteButton(
                     book: link.book,
                     onPressed:
-                        !ready || view.libraryIssue != null || _busy || _selecting
+                        !ready ||
+                            view.libraryIssue != null ||
+                            _busy ||
+                            _selecting
                         ? null
                         : () => _act(view, edit: _LibraryEdit.favorite),
                   ),
@@ -1206,9 +1208,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                       !MediaQuery.disableAnimationsOf(context) &&
                       !MediaQuery.highContrastOf(context) &&
                       SecurityScope.maybeOf(context)?.hideArtwork != true &&
-                      DownloadScope.of(
-                            context,
-                          ).covers?.imageFor(
+                      DownloadScope.of(context).covers?.imageFor(
                             widget.match.source,
                             backdropBook.url,
                           ) !=
@@ -1295,15 +1295,13 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         Expanded(
           flex: 2,
           child: Material(
-            color: Theme.of(
-              context,
-            ).colorScheme.surfaceContainerLow.withValues(alpha: 0.90),
+            color: Theme.of(context).colorScheme.surfaceContainerLow
+                .withValues(alpha: 0.90),
             shape: RoundedRectangleBorder(
               borderRadius: Space.card,
               side: BorderSide(
-                color: Theme.of(
-                  context,
-                ).colorScheme.outlineVariant.withValues(alpha: 0.28),
+                color: Theme.of(context).colorScheme.outlineVariant
+                    .withValues(alpha: 0.28),
               ),
             ),
             clipBehavior: Clip.antiAlias,
@@ -1490,8 +1488,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     final batch = _selecting
         ? chapters.where((c) => _selected.contains(c.url)).toList()
         : chapters;
-    final hasChaptersFooter =
-        _chaptersFailure != null && !_loadingMoreChapters;
+    final hasChaptersFooter = _chaptersFailure != null && !_loadingMoreChapters;
     final media = MediaQuery.of(context);
     final useWide = wide && (chapters.isNotEmpty || _loadingMoreChapters);
     Widget? startReadingButton() {
@@ -1510,6 +1507,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         ),
       );
     }
+
     Widget metadataSection() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1876,9 +1874,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         trailing: IconButton(
           tooltip: s.download,
           icon: const Icon(Icons.download_outlined, size: 20),
-          onPressed: chapterBlocked
-              ? null
-              : () => _act(view, save: [chapter]),
+          onPressed: chapterBlocked ? null : () => _act(view, save: [chapter]),
         ),
         onTap: chapterBlocked ? null : () => _act(view, chapter: realIndex),
       );
@@ -1897,9 +1893,8 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
               ),
               itemCount:
                   visibleChapters.length + 1 + (hasChaptersFooter ? 1 : 0),
-              itemBuilder: (context, index) => index == 0
-                  ? chapterToolsSection()
-                  : chapterRow(index - 1),
+              itemBuilder: (context, index) =>
+                  index == 0 ? chapterToolsSection() : chapterRow(index - 1),
             ),
             primaryAction: startReadingButton(),
           )

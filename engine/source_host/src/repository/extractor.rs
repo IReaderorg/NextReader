@@ -203,8 +203,8 @@ impl RegistryFile {
             else {
                 continue;
             };
-            let same_repo = owner_repo.is_some()
-                && candidate.repository_url.as_deref() == owner_repo;
+            let same_repo =
+                owner_repo.is_some() && candidate.repository_url.as_deref() == owner_repo;
             for (index, origin) in candidate.approved_origins.iter().enumerate() {
                 if site.is_some_and(|s| s != origin) {
                     continue;

@@ -377,8 +377,9 @@ class SourceLibrary {
       final parsed = Uri.tryParse(origin);
       if (parsed == null) continue;
       final candidate = parsed.host.toLowerCase();
-      final candidateNorm =
-          candidate.startsWith('www.') ? candidate.substring(4) : candidate;
+      final candidateNorm = candidate.startsWith('www.')
+          ? candidate.substring(4)
+          : candidate;
       if (parsed.scheme == url.scheme &&
           parsed.port == url.port &&
           candidateNorm == norm) {
@@ -1227,9 +1228,12 @@ class SourceLibrary {
         final results =
             await Future.wait<({ChapterBatch? batch, Object? error})>([
               for (final p in pages)
-                _chapterPage(entry, chaptersKey, p, selection).then<
-                  ({ChapterBatch? batch, Object? error})
-                >(
+                _chapterPage(
+                  entry,
+                  chaptersKey,
+                  p,
+                  selection,
+                ).then<({ChapterBatch? batch, Object? error})>(
                   (b) => (batch: b, error: null),
                   onError: (Object err) => (batch: null, error: err),
                 ),

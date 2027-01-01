@@ -24,9 +24,7 @@ final _directory = RepositoryDirectory(
     try {
       await sourceRegistry.load();
       final orphans = sourceRegistry.entries
-          .where(
-            (item) => item.source.extractorOnly && item.repository == url,
-          )
+          .where((item) => item.source.extractorOnly && item.repository == url)
           .toList(growable: false);
       for (final item in orphans) {
         try {

@@ -134,32 +134,6 @@ impl Schedule {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn acquire_paced_enforces_minimum_delay_between_requests() {
-        let schedule = Schedule::default();
-        let cancelled = AtomicBool::new(false);
-        let interval = Duration::from_millis(60);
-        let deadline = Instant::now() + Duration::from_secs(2);
-
-        let started = Instant::now();
-        {
-            let _first = schedule
-                .acquire_paced("https://slow.example.test", true, interval, deadline, &cancelled)
-                .expect("first permit");
-        }
-        {
-            let _second = schedule
-                .acquire_paced("https://slow.example.test", true, interval, deadline, &cancelled)
-                .expect("second permit");
-        }
-        assert!(started.elapsed() >= Duration::from_millis(45));
-    }
-}
-
 impl Permit<'_> {
     pub(super) fn cooldown(&self, seconds: u64) {
         if let Ok(mut origins) = self.schedule.origins.lock()
@@ -182,5 +156,43 @@ impl Drop for Permit<'_> {
         {
             entry.in_flight = entry.in_flight.saturating_sub(1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acquire_paced_enforces_minimum_delay_between_requests() {
+        let schedule = Schedule::default();
+        let cancelled = AtomicBool::new(false);
+        let interval = Duration::from_millis(60);
+        let deadline = Instant::now() + Duration::from_secs(2);
+
+        let started = Instant::now();
+        {
+            let _first = schedule
+                .acquire_paced(
+                    "https://slow.example.test",
+                    true,
+                    interval,
+                    deadline,
+                    &cancelled,
+                )
+                .expect("first permit");
+        }
+        {
+            let _second = schedule
+                .acquire_paced(
+                    "https://slow.example.test",
+                    true,
+                    interval,
+                    deadline,
+                    &cancelled,
+                )
+                .expect("second permit");
+        }
+        assert!(started.elapsed() >= Duration::from_millis(45));
     }
 }

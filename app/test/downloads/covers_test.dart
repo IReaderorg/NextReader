@@ -393,11 +393,7 @@ void main() {
     addTearDown(linked.dispose);
     final url = catalog.book.url;
     final cover = url.resolve('/wave.jpg');
-    covers.remember(
-      source,
-      url,
-      Uri.parse('http://127.0.0.1/cover.jpg'),
-    );
+    covers.remember(source, url, Uri.parse('http://127.0.0.1/cover.jpg'));
     final linkedBook = await linked.save(source, catalog.current, []);
     expect(requested, isEmpty);
     covers.remember(source, url, cover);
@@ -420,63 +416,60 @@ void main() {
     expect(requested, [cover, cover]);
   });
 
-  test(
-    'previously loaded covers bypass busy network queue via RAM LRU and LIFO prioritizes newly visible cards',
-    () async {
-      final registry = SourceRegistry(Store());
-      final source = testSource;
-      await registry.install([source], null);
-      final slowGates = <String, Completer<Uint8List?>>{};
-      final previews = _Previews((uri) {
-        final name = uri.pathSegments.last;
-        if (name == 'warm') return Future.value(Uint8List.fromList([99]));
-        return slowGates.putIfAbsent(name, Completer<Uint8List?>.new).future;
-      });
-      final covers = SourceCovers((_, _) async => fail('unexpected full image'));
-      final service = SourceLibrary(
-        PreviewLibrary(),
-        registry,
-        TestCatalog(),
-        previews,
-        covers: covers,
-      );
-      addTearDown(service.dispose);
+  test('previously loaded covers bypass busy network queue via RAM LRU and LIFO prioritizes newly visible cards', () async {
+    final registry = SourceRegistry(Store());
+    final source = testSource;
+    await registry.install([source], null);
+    final slowGates = <String, Completer<Uint8List?>>{};
+    final previews = _Previews((uri) {
+      final name = uri.pathSegments.last;
+      if (name == 'warm') return Future.value(Uint8List.fromList([99]));
+      return slowGates.putIfAbsent(name, Completer<Uint8List?>.new).future;
+    });
+    final covers = SourceCovers((_, _) async => fail('unexpected full image'));
+    final service = SourceLibrary(
+      PreviewLibrary(),
+      registry,
+      TestCatalog(),
+      previews,
+      covers: covers,
+    );
+    addTearDown(service.dispose);
 
-      final warmBook = source.base.resolve('books/warm');
-      covers.remember(source, warmBook, source.base.resolve('art/warm'));
-      expect(await service.previewCover(source, warmBook), [99]);
-      expect(service.cachedCover(source, warmBook), [99]);
+    final warmBook = source.base.resolve('books/warm');
+    covers.remember(source, warmBook, source.base.resolve('art/warm'));
+    expect(await service.previewCover(source, warmBook), [99]);
+    expect(service.cachedCover(source, warmBook), [99]);
 
-      // Saturate all 8 active download slots + queue 2 more slow cards.
-      for (var i = 0; i < 10; i++) {
-        final b = source.base.resolve('books/slow-$i');
-        covers.remember(source, b, source.base.resolve('art/slow-$i'));
-        unawaited(service.previewCover(source, b));
-      }
-      await Future<void>.delayed(Duration.zero);
-      expect(previews.calls, hasLength(9)); // warm + 8 active slow slots
+    // Saturate all 8 active download slots + queue 2 more slow cards.
+    for (var i = 0; i < 10; i++) {
+      final b = source.base.resolve('books/slow-$i');
+      covers.remember(source, b, source.base.resolve('art/slow-$i'));
+      unawaited(service.previewCover(source, b));
+    }
+    await Future<void>.delayed(Duration.zero);
+    expect(previews.calls, hasLength(9)); // warm + 8 active slow slots
 
-      // Scrolling back to the already-loaded cover returns IMMEDIATELY without
-      // waiting for any of the 8 slow network downloads!
-      expect(service.cachedCover(source, warmBook), [99]);
-      expect(await service.previewCover(source, warmBook), [99]);
-      expect(previews.calls, hasLength(9));
+    // Scrolling back to the already-loaded cover returns IMMEDIATELY without
+    // waiting for any of the 8 slow network downloads!
+    expect(service.cachedCover(source, warmBook), [99]);
+    expect(await service.previewCover(source, warmBook), [99]);
+    expect(previews.calls, hasLength(9));
 
-      // A brand-new visible card queued while scrolling jumps ahead (LIFO) as
-      // soon as one slot finishes!
-      final newestBook = source.base.resolve('books/newest');
-      covers.remember(source, newestBook, source.base.resolve('art/newest'));
-      final newestFuture = service.previewCover(source, newestBook);
-      slowGates['slow-0']!.complete(Uint8List.fromList([0]));
-      await Future<void>.delayed(Duration.zero);
-      expect(previews.calls.last.pathSegments.last, 'newest');
-      slowGates['newest']!.complete(Uint8List.fromList([77]));
-      expect(await newestFuture, [77]);
+    // A brand-new visible card queued while scrolling jumps ahead (LIFO) as
+    // soon as one slot finishes!
+    final newestBook = source.base.resolve('books/newest');
+    covers.remember(source, newestBook, source.base.resolve('art/newest'));
+    final newestFuture = service.previewCover(source, newestBook);
+    slowGates['slow-0']!.complete(Uint8List.fromList([0]));
+    await Future<void>.delayed(Duration.zero);
+    expect(previews.calls.last.pathSegments.last, 'newest');
+    slowGates['newest']!.complete(Uint8List.fromList([77]));
+    expect(await newestFuture, [77]);
 
-      // Clean up remaining slow gates.
-      for (final g in slowGates.values) {
-        if (!g.isCompleted) g.complete(null);
-      }
-    },
-  );
+    // Clean up remaining slow gates.
+    for (final g in slowGates.values) {
+      if (!g.isCompleted) g.complete(null);
+    }
+  });
 }

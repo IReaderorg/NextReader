@@ -457,23 +457,19 @@ final class EngineCommunityRepository
   Future<List<LeaderboardEntry>> fetchReadingLeaderboard({
     int limit = 50,
     int offset = 0,
-  }) => _run(
-    'reading_leaderboard',
-    (db) async {
-      final rows = List<LeaderboardEntry>.unmodifiable(
-        (await api.communityReadingLeaderboard(
-          db: db,
-          limit: limit,
-          offset: offset,
-        )).map(_leaderboardEntry),
-      );
-      if (rows.any((entry) => entry.isCurrentUser)) {
-        onStatsSynced?.call();
-      }
-      return rows;
-    },
-    access: _Access.optional,
-  );
+  }) => _run('reading_leaderboard', (db) async {
+    final rows = List<LeaderboardEntry>.unmodifiable(
+      (await api.communityReadingLeaderboard(
+        db: db,
+        limit: limit,
+        offset: offset,
+      )).map(_leaderboardEntry),
+    );
+    if (rows.any((entry) => entry.isCurrentUser)) {
+      onStatsSynced?.call();
+    }
+    return rows;
+  }, access: _Access.optional);
 
   @override
   Future<List<DonationLeaderboardEntry>> fetchDonationLeaderboard({

@@ -90,7 +90,11 @@ fn nominating_an_origin_never_expands_catalog_or_cover_permissions() {
     assert!(policy.validate_cached_response(media, "").is_err());
     // Any public HTTPS image/cover URL is allowed, while private hosts stay blocked.
     assert!(policy.validate_cached_url(media, true).is_ok());
-    assert!(policy.validate_cached_url("https://127.0.0.1/art.jpg", true).is_err());
+    assert!(
+        policy
+            .validate_cached_url("https://127.0.0.1/art.jpg", true)
+            .is_err()
+    );
     assert_eq!(policy.approved_origins, [catalog]);
     assert_eq!(policy.cover_origins, [cover]);
     assert!(!policy.allow_loopback);
