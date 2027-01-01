@@ -5,6 +5,7 @@ import 'package:omnira/features/translation/domain/reading_rules.dart';
 import 'package:omnira/features/translation/domain/translation_keys.dart';
 import 'package:omnira/features/translation/domain/translation_settings.dart';
 import 'package:omnira/features/translation/presentation/editors.dart';
+import 'package:omnira/features/translation/presentation/settings_page.dart';
 import 'package:omnira/features/translation/presentation/translation_credentials.dart';
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/platform/domain/secure_vault.dart';
@@ -186,6 +187,87 @@ void main() {
           .l10n;
       expect(s.translationSavedKeyHint, contains('bóveda segura'));
       expect(find.text(s.translationSavedKeyHint), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Back after saving translation settings with an API key does not show discard dialog',
+    (tester) async {
+      final vault = _FakeVault();
+      TranslationKeys.register(PlatformTranslationKeyStore(vault: vault));
+      final repo = _FakeTranslationRepo()
+        ..savedServer = TranslationServer(
+          'https://proxy.example.com/v1/chat/completions',
+          provider: TranslationProviderKind.openAiCompatible,
+          model: 'gpt-6-luna-free',
+        );
+      final nav = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: nav,
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: const Scaffold(body: Text('Home')),
+        ),
+      );
+
+      // 1. Open TranslationSettingsPage, enter API key, tap Save, then press Back.
+      final route1 = nav.currentState!.push<void>(
+        MaterialPageRoute(
+          builder: (_) => TranslationSettingsPage(repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final keyField = find.byKey(const ValueKey('server-api-key'));
+      await tester.ensureVisible(keyField);
+      await tester.enterText(keyField, 'sk-saved-123');
+      await tester.pump();
+      final s = tester.element(keyField).l10n;
+      final saveBtn = find.text(s.save);
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await route1;
+      expect(find.text(s.providerDiscard), findsNothing);
+      expect(find.text('Home'), findsOneWidget);
+
+      // 2. Re-open with saved API key loaded asynchronously; Back must still pop cleanly.
+      final route2 = nav.currentState!.push<void>(
+        MaterialPageRoute(
+          builder: (_) => TranslationSettingsPage(repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(keyField).controller!.text,
+        'sk-saved-123',
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await route2;
+      expect(find.text(s.providerDiscard), findsNothing);
+      expect(find.text('Home'), findsOneWidget);
+
+      // 3. Re-open, edit API key without saving -> Back MUST ask to discard.
+      final route3 = nav.currentState!.push<void>(
+        MaterialPageRoute(
+          builder: (_) => TranslationSettingsPage(repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(keyField);
+      await tester.enterText(keyField, 'sk-unsaved-edit');
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text(s.providerDiscard), findsOneWidget);
+      await tester.tap(find.text(s.readerLeaveUnsaved));
+      await tester.pumpAndSettle();
+      await route3;
+      expect(find.text('Home'), findsOneWidget);
     },
   );
 }

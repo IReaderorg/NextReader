@@ -406,7 +406,9 @@ class _ServerEditorState extends State<TranslationServerEditor> {
       snapshot: () => (
         _draftKey,
         address.text,
-        apiKey.text,
+        apiKey.text.trim() == (_loadedKeys[provider] ?? '')
+            ? null
+            : apiKey.text,
         model.text,
         prompt.text,
         source.text,
@@ -1399,7 +1401,7 @@ class _EditorFrameState extends State<_EditorFrame> {
   RuleIssue? issue;
   Object? _duplicateDraft;
   bool get conflict => widget.stale || issue == RuleIssue.stale;
-  late final Object _opened;
+  late Object _opened;
   late final Listenable _inputs;
   bool _dirty = false;
   bool _confirming = false;
@@ -1544,7 +1546,11 @@ class _EditorFrameState extends State<_EditorFrame> {
     });
     try {
       await (remove ? widget.remove!() : widget.save());
-      if (mounted) _done(saved: true);
+      if (mounted) {
+        _opened = widget.snapshot();
+        _dirty = false;
+        _done(saved: true);
+      }
     } on RuleFailure catch (failure) {
       issue = failure.issue;
       if (issue == RuleIssue.duplicate) _duplicateDraft = widget.snapshot();
