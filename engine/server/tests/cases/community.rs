@@ -70,6 +70,7 @@ fn community_uses_the_library_project_and_keeps_login_tokens_private() {
                     assert!(first.contains("is_active=eq.true"));
                     json!([{"user_id":"reader-7","title_id":"title_wanderer","title_name":"Wanderer","rarity":"rare","is_active":true}])
                 }
+                "/rest/v1/leaderboard"=>json!([]),
                 "/rest/v1/community_books"=>json!([{"id":"story","title":"A Winter Passage"}]),
                 "/auth/v1/logout"=>json!({}),
                 _=>panic!("unexpected project route {path}"),

@@ -84,16 +84,25 @@ impl NetworkPolicy {
     }
 
     // Persisted pages can outlive their installation's original permissions.
-    // Validate both URLs against the current policy without contacting DNS.
+    // Validate both URLs strictly against approved origins without contacting DNS.
     pub fn validate_cached_response(&self, requested: &str, final_url: &str) -> Result<(), String> {
-        self.validate_cached_url(requested, false)?;
+        self.validate_url_against_policy(requested, false, false)?;
         if !final_url.is_empty() && requested != final_url {
-            self.validate_cached_url(final_url, false)?;
+            self.validate_url_against_policy(final_url, false, false)?;
         }
         Ok(())
     }
 
     pub fn validate_cached_url(&self, raw: &str, is_cover: bool) -> Result<Url, String> {
+        self.validate_url_against_policy(raw, is_cover, self.allow_public_https)
+    }
+
+    fn validate_url_against_policy(
+        &self,
+        raw: &str,
+        is_cover: bool,
+        allow_public_https: bool,
+    ) -> Result<Url, String> {
         if raw.is_empty() || raw.len() > 4096 {
             return Err("invalid URL length".into());
         }
@@ -113,7 +122,7 @@ impl NetworkPolicy {
             validate_public_host(&url)?;
         }
 
-        if (self.allow_public_https || is_cover) && !self.allow_loopback {
+        if (allow_public_https || is_cover) && !self.allow_loopback {
             return Ok(url);
         }
 

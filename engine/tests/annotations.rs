@@ -324,7 +324,7 @@ fn batch_read_bookmark_and_eviction_are_atomic_and_preserve_independent_state() 
     assert!(chapters().iter().all(|c| c.bookmarked));
     assert!(batch_chapters(&mut repo, id, &[], None, Some(true)).is_err());
     assert!(batch_chapters(&mut repo, id, &[0], None, None).is_err());
-    assert!(batch_chapters(&mut repo, id, &[0; 10001], Some(true), None).is_err());
+    assert!(batch_chapters(&mut repo, id, &[0; 200_001], Some(true), None).is_err());
     assert!(
         evict_chapters(
             &mut repo,

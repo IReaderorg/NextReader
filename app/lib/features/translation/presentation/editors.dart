@@ -436,43 +436,39 @@ class _ServerEditorState extends State<TranslationServerEditor> {
           : () => _saveServer(null),
       children: [
         if (widget.panels != null)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final kind in const [
-                  TranslationProviderKind.mlKit,
-                  TranslationProviderKind.geminiNano,
-                  TranslationProviderKind.googleTranslate,
-                  TranslationProviderKind.gemini,
-                  TranslationProviderKind.claude,
-                  TranslationProviderKind.openAi,
-                  TranslationProviderKind.deepSeek,
-                  TranslationProviderKind.openRouter,
-                  TranslationProviderKind.nvidia,
-                  TranslationProviderKind.ollama,
-                  TranslationProviderKind.libreTranslate,
-                  TranslationProviderKind.huggingFace,
-                  TranslationProviderKind.openAiCompatible,
-                  TranslationProviderKind.deepL,
-                ])
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: Space.sm),
-                    child: ChoiceChip(
-                      key: ValueKey(kind),
-                      label: Text(kind.localizedLabel(s)),
-                      selected: provider == kind,
-                      onSelected: (_) {
-                        if (kind.onDevice && !DeviceTranslation.supported) {
-                          notify(context, s.deviceUnsupported);
-                        } else {
-                          _switch(kind);
-                        }
-                      },
-                    ),
-                  ),
-              ],
-            ),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            children: [
+              for (final kind in const [
+                TranslationProviderKind.mlKit,
+                TranslationProviderKind.geminiNano,
+                TranslationProviderKind.googleTranslate,
+                TranslationProviderKind.gemini,
+                TranslationProviderKind.claude,
+                TranslationProviderKind.openAi,
+                TranslationProviderKind.deepSeek,
+                TranslationProviderKind.openRouter,
+                TranslationProviderKind.nvidia,
+                TranslationProviderKind.ollama,
+                TranslationProviderKind.libreTranslate,
+                TranslationProviderKind.huggingFace,
+                TranslationProviderKind.openAiCompatible,
+                TranslationProviderKind.deepL,
+              ])
+                ChoiceChip(
+                  key: ValueKey(kind),
+                  label: Text(kind.localizedLabel(s)),
+                  selected: provider == kind,
+                  onSelected: (_) {
+                    if (kind.onDevice && !DeviceTranslation.supported) {
+                      notify(context, s.deviceUnsupported);
+                    } else {
+                      _switch(kind);
+                    }
+                  },
+                ),
+            ],
           )
         else
           DropdownButtonFormField<TranslationProviderKind>(

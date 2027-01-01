@@ -280,7 +280,7 @@ fn rejects_invalid_urls_malformed_metadata_and_unbounded_inputs() {
     invalid.source_id = String::new();
     assert!(link_book(&mut library, invalid).is_err());
     assert!(link_book(&mut library, book(&[])).is_err());
-    assert!(link_book(&mut library, book(&vec![2; 10001])).is_err());
+    assert!(link_book(&mut library, book(&vec![2; 200_001])).is_err());
     let mut long = book(&[1]);
     long.synopsis = "x".repeat(65537);
     assert!(link_book(&mut library, long).is_err());
@@ -548,7 +548,7 @@ fn refresh_cannot_accumulate_more_than_the_per_book_limit() {
     let (_tmp, db) = fixture();
     let mut repo = open(&db).expect("open");
     let first = link_book(&mut repo, book(&[0])).expect("initial");
-    let incoming = book(&(1..=10_000).collect::<Vec<_>>());
+    let incoming = book(&(1..=200_000).collect::<Vec<_>>());
     assert!(
         link_book(&mut repo, incoming)
             .expect_err("combined limit")
