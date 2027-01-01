@@ -97,11 +97,22 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
   String? _translatedSummary;
   bool _replacedWithBookPage = false;
   final _chapterScroll = ScrollController();
+  final _scrollOffset = ValueNotifier<double>(0.0);
+
+  void _syncBarOpacity() {
+    if (_chapterScroll.hasClients && _chapterScroll.positions.length == 1) {
+      final clampedOffset = _chapterScroll.offset.clamp(0.0, 260.0);
+      if ((clampedOffset - _scrollOffset.value).abs() > 0.5) {
+        _scrollOffset.value = clampedOffset;
+      }
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _chapterScroll.addListener(_syncBarOpacity);
     if (widget.initialVisit case final visit?) _catalog = Future.value(visit);
     catalogSession.addListener(_permissionChanged);
   }
@@ -113,7 +124,9 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     catalogSession.removeListener(_permissionChanged);
     _preferences?.removeListener(_privacyChanged);
     _chapterFilter.dispose();
+    _chapterScroll.removeListener(_syncBarOpacity);
     _chapterScroll.dispose();
+    _scrollOffset.dispose();
     super.dispose();
   }
 
@@ -1116,6 +1129,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
               view.failure == null &&
               view.libraryIssue == null;
           return Scaffold(
+            extendBodyBehindAppBar: !wide,
             floatingActionButton: showMobileStartFab
                 ? FloatingActionButton.extended(
                     onPressed: () => _act(
@@ -1126,22 +1140,19 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                     label: Text(context.l10n.bookStart),
                   )
                 : null,
-            appBar: AppBar(
+            appBar: DetailAppBar(
+              scrollOffset: _scrollOffset,
+              transparent: !wide,
+              showTitleWhenTransparent: wide,
               leadingWidth: kToolbarHeight + inset,
-              leading: const Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: BackButton(),
+              leading: const BackButton(),
+              trailingInset: inset,
+              title: MetadataLabel(
+                displayTitle,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-              centerTitle: false,
-              titleSpacing: Space.sm,
-              title: wide
-                  ? MetadataLabel(
-                      displayTitle,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    )
-                  : const SizedBox.shrink(),
               actions: [
                 if (link != null && view != null)
                   BookFavoriteButton(
@@ -1166,33 +1177,83 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                     icon: const Icon(Icons.outlined_flag_rounded),
                     onPressed: _busy ? null : _report,
                   ),
-                SizedBox(width: inset + Space.xs),
               ],
             ),
             // The pending operation stays guarded while a confirmation is open.
             // Do not keep animating its progress underneath the modal route.
             body: TickerMode(
               enabled: ModalRoute.isCurrentOf(context) == true,
-              child: SafeArea(
-                top: false,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: maxWidth),
-                    child: view == null
-                        ? ready
-                              ? _initialShell(
-                                  context,
-                                  wide: wide,
-                                  error: SourceFailure.reason(snapshot.error),
-                                  details: SourceRecovery.safeDetails(
-                                    snapshot.error,
-                                    source: widget.match.source,
-                                  ),
-                                )
-                              : _initialShell(context, wide: wide)
-                        : _result(context, view, loading: !ready, wide: wide),
-                  ),
-                ),
+              child: Builder(
+                builder: (context) {
+                  final topInset = !wide
+                      ? MediaQuery.paddingOf(context).top + kToolbarHeight
+                      : 0.0;
+                  final backdropBook = view?.details?.book ?? widget.match.book;
+                  final settings = ReadingScope.maybeOf(context);
+                  final showHeroBackdrop =
+                      !wide &&
+                      settings?.hideNovelBackdrop != true &&
+                      settings?.reduceMotion != true &&
+                      !MediaQuery.disableAnimationsOf(context) &&
+                      !MediaQuery.highContrastOf(context) &&
+                      SecurityScope.maybeOf(context)?.hideArtwork != true &&
+                      DownloadScope.of(
+                            context,
+                          ).covers?.imageFor(
+                            widget.match.source,
+                            backdropBook.url,
+                          ) !=
+                          null;
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (showHeroBackdrop)
+                        DetailBackdropLayer(
+                          scrollOffset: _scrollOffset,
+                          height: topInset + 224.0,
+                          cover: SizedBox(
+                            width: 200,
+                            height: 300,
+                            child: CatalogCover(
+                              source: widget.match.source,
+                              book: backdropBook.url,
+                            ),
+                          ),
+                        ),
+                      SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: EdgeInsets.only(top: topInset),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: maxWidth),
+                              child: view == null
+                                  ? ready
+                                        ? _initialShell(
+                                            context,
+                                            wide: wide,
+                                            error: SourceFailure.reason(
+                                              snapshot.error,
+                                            ),
+                                            details: SourceRecovery.safeDetails(
+                                              snapshot.error,
+                                              source: widget.match.source,
+                                            ),
+                                          )
+                                        : _initialShell(context, wide: wide)
+                                  : _result(
+                                      context,
+                                      view,
+                                      loading: !ready,
+                                      wide: wide,
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           );
@@ -1235,7 +1296,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                     primary: false,
                     padding: const EdgeInsets.symmetric(horizontal: Space.lg),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: Space.md),
+                      padding: const EdgeInsets.only(bottom: Space.md),
                       child: details,
                     ),
                   ),
@@ -1269,7 +1330,8 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
       source: widget.match.source.name,
       chapters: 0,
       read: 0,
-      showBackdrop: covers?.imageFor(widget.match.source, book.url) != null,
+      showBackdrop:
+          wide && covers?.imageFor(widget.match.source, book.url) != null,
       cover: (width) => SizedBox(
         width: width,
         height: width * 1.5,
@@ -1291,7 +1353,10 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     }
     return ListView(
       key: PageStorageKey(_page),
-      padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.lg,
+        vertical: Space.sm,
+      ),
       children: [
         header,
         const SizedBox(height: Space.md),
@@ -1441,10 +1506,11 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           savedPublicationStatus: link?.book.publicationStatus,
           inLibrary: link != null,
           showBackdrop:
+              useWide &&
               DownloadScope.of(
-                context,
-              ).covers?.imageFor(widget.match.source, book.url) !=
-              null,
+                    context,
+                  ).covers?.imageFor(widget.match.source, book.url) !=
+                  null,
           offlineStatus: link == null ? null : s.inLibrary,
           onRemove: localBlocked || _selecting
               ? null
@@ -1826,9 +1892,10 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         : ListView.builder(
             key: PageStorageKey(_page),
             controller: _chapterScroll,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(600),
             padding: const EdgeInsets.fromLTRB(
               Space.lg,
-              Space.sm,
+              0,
               Space.lg,
               Space.target + 2 * Space.lg,
             ),

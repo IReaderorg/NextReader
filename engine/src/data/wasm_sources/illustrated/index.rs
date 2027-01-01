@@ -484,10 +484,12 @@ fn reviewed_page_rechecks_consent_and_installed_grant_on_cached_reads() {
     };
     let chapter = &plan.chapter.key;
     assert_eq!(read(chapter, page, CDN, false).expect_err("denied"), DENIED);
-    assert_eq!(read(chapter, page, SITE, true).expect_err("denied"), DENIED);
+    // Consent and valid chapter/page binding are still enforced, while
+    // arbitrary image-origin allowlist mismatches no longer block reads.
+    assert_eq!(read(chapter, page, SITE, true).expect("allowed"), b"cached preview");
     assert_eq!(
-        read(chapter, page, "https://other.example.test", true).expect_err("other host"),
-        DENIED
+        read(chapter, page, "https://other.example.test", true).expect("other host allowed"),
+        b"cached preview"
     );
     assert_eq!(
         read(chapter, &"a".repeat(64), CDN, true).expect_err("denied"),

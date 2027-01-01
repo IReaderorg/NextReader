@@ -211,14 +211,11 @@ impl Request<'_> {
             current,
             deadline: Instant::now() + budget,
         };
-        #[cfg(not(test))]
-        const ALLOW_PUBLIC_COVER_CDNS: bool = true;
-        #[cfg(test)]
-        const ALLOW_PUBLIC_COVER_CDNS: bool = false;
+        let allow_public_cdns = !context.policy.allow_loopback;
         let result = HttpBroker::new(&checked, &context.policy, &mut context.cookies)
             .with_limits(budget, limits.max_response_bytes, limits.max_redirects)
             .with_user_agent(context.user_agent.as_deref())
-            .with_public_cover_redirects(ALLOW_PUBLIC_COVER_CDNS)
+            .with_public_cover_redirects(allow_public_cdns)
             .fetch_cover(self.image)
             .map_err(|_err| {
                 #[cfg(not(test))]

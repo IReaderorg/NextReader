@@ -556,21 +556,13 @@ mod illustrated_origin {
         assert_eq!(segments.len(), 2);
         assert_eq!(segments[0].tracks[0].url.as_deref(), Some(PAGE));
 
+        // Image tracks on any public HTTPS CDN are allowed without an explicit
+        // image-origin review marker, while private/loopback hosts stay blocked.
         let mut unmarked = pages.clone();
         unmarked[1]["metadata"] = json!({});
-        assert_eq!(
-            check(&unmarked[1..], &req, Lookup::Standard)
-                .err()
-                .as_deref(),
-            Some("source.permission")
-        );
-        assert_eq!(
-            check(&unmarked[1..], &req, Lookup::ResolveIllustrated)
-                .err()
-                .as_deref(),
-            Some("source.permission")
-        );
-        rejected(check(&unmarked, &req, Lookup::ResolveIllustrated));
+        assert!(check(&unmarked[1..], &req, Lookup::Standard).is_ok());
+        assert!(check(&unmarked[1..], &req, Lookup::ResolveIllustrated).is_ok());
+        assert!(check(&unmarked, &req, Lookup::ResolveIllustrated).is_ok());
         let offline = Lookup::Offline {
             illustrated: true,
             playback: false,
@@ -599,10 +591,18 @@ mod illustrated_origin {
                 Some("source.invalid_response")
             );
         };
-        invalid(&[
-            image("p1", PAGE),
-            image("p2", "https://other.pages.example.test/two.jpg"),
-        ]);
+        // Multiple public CDN hosts in one chapter are allowed.
+        assert!(
+            check(
+                &[
+                    image("p1", PAGE),
+                    image("p2", "https://other.pages.example.test/two.jpg"),
+                ],
+                &selected(),
+                Lookup::ResolveIllustrated,
+            )
+            .is_ok()
+        );
         let mut page = image("p1", PAGE);
         page["tracks"] = json!([page["tracks"][0], image("p2", PAGE)["tracks"][0]]);
         invalid(&[page]);

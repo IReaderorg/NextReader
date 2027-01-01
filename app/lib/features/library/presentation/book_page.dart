@@ -588,6 +588,7 @@ class _BookPageState extends State<BookPage> {
     _searchFocus.dispose();
     _scroll.dispose();
     _compactResume.dispose();
+    _scrollOffset.dispose();
     _imported.dispose();
     _download.dispose();
     trackingChanges.removeListener(_checkTracking);
@@ -622,11 +623,19 @@ class _BookPageState extends State<BookPage> {
   final _toolsKey = GlobalKey();
   final _scroll = ScrollController(keepScrollOffset: false);
   final _compactResume = ValueNotifier(false);
+  late final _scrollOffset = ValueNotifier<double>(
+    _anchor != null ? 240.0 : 0.0,
+  );
 
   void _sizeResumeButton() {
     if (_scroll.hasClients && _scroll.positions.length == 1) {
-      _compactResume.value = _scroll.position.extentBefore > 220;
-      if (_deferImported && _scroll.position.extentBefore == 0) {
+      final extent = _scroll.position.extentBefore;
+      _compactResume.value = extent > 220;
+      final clampedOffset = extent.clamp(0.0, 260.0);
+      if ((clampedOffset - _scrollOffset.value).abs() > 0.5) {
+        _scrollOffset.value = clampedOffset;
+      }
+      if (_deferImported && extent == 0) {
         setState(() => _deferImported = false);
       }
     }
@@ -3090,6 +3099,7 @@ class _BookPageState extends State<BookPage> {
                     }
                   },
                   child: Scaffold(
+                    extendBodyBehindAppBar: !wide,
                     appBar: selecting
                         ? chapterSelectionBar(
                             context,
@@ -3160,14 +3170,36 @@ class _BookPageState extends State<BookPage> {
                                   },
                           )
                         : null,
-                    body: SafeArea(
-                      top: false,
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: maxWidth),
-                          child: content,
+                    body: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (!wide && !selecting && _showBackdrop(context))
+                          DetailBackdropLayer(
+                            scrollOffset: _scrollOffset,
+                            height:
+                                MediaQuery.paddingOf(context).top +
+                                kToolbarHeight +
+                                224.0,
+                            cover: _cover(200),
+                          ),
+                        SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              top: !wide
+                                  ? MediaQuery.paddingOf(context).top +
+                                        kToolbarHeight
+                                  : 0,
+                            ),
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(maxWidth: maxWidth),
+                                child: content,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -3179,7 +3211,7 @@ class _BookPageState extends State<BookPage> {
     },
   );
 
-  AppBar _appBar(
+  PreferredSizeWidget _appBar(
     BuildContext context,
     _BookData? current,
     bool wide,
@@ -3203,28 +3235,19 @@ class _BookPageState extends State<BookPage> {
         kToolbarHeight +
             Space.target * (sync ? 4 : 3) +
             MediaQuery.textScalerOf(context).scale(96);
-    return AppBar(
+    return DetailAppBar(
+      scrollOffset: _scrollOffset,
+      transparent: !wide,
+      showTitleWhenTransparent:
+          wide || _anchor != null || (current == null && !_loading),
       leadingWidth: kToolbarHeight + inset,
-      leading: const Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: BackButton(),
-      ),
-      centerTitle: false,
-      titleSpacing: Space.sm,
-      title: ValueListenableBuilder<bool>(
-        valueListenable: _compactResume,
-        builder: (context, compact, _) =>
-            !wide &&
-                !compact &&
-                _anchor == null &&
-                (current != null || _loading)
-            ? const SizedBox.shrink()
-            : MetadataLabel(
-                book.title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+      leading: const BackButton(),
+      trailingInset: inset,
+      title: MetadataLabel(
+        book.title,
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
       ),
       actions: [
         if (!pinTools && !chaptersInMenu && current != null)
@@ -3287,7 +3310,6 @@ class _BookPageState extends State<BookPage> {
                   includeChapters: chaptersInMenu,
                 ),
         ),
-        SizedBox(width: inset + Space.xs),
       ],
     );
   }
@@ -3341,26 +3363,23 @@ class _BookPageState extends State<BookPage> {
     final s = context.l10n;
     final unread = book.unread;
     final downloaded = book.downloaded;
-    final header = Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.md),
-      child: IgnorePointer(
-        child: ExcludeFocus(
-          child: BookHeader(
-            key: _headerKey,
-            inLibrary: true,
-            loading: true,
-            title: book.title,
-            author: book.author,
-            savedPublicationStatus: book.publicationStatus,
-            chapters: book.count,
-            chapterLabel: unread == null ? s.appHomeChapters(book.count) : null,
-            read: book.count - (unread ?? book.count),
-            offlineStatus: downloaded == null
-                ? null
-                : s.bookOfflineStatus(downloaded, book.count),
-            showBackdrop: _showBackdrop(context),
-            cover: _cover,
-          ),
+    final header = IgnorePointer(
+      child: ExcludeFocus(
+        child: BookHeader(
+          key: _headerKey,
+          inLibrary: true,
+          loading: true,
+          title: book.title,
+          author: book.author,
+          savedPublicationStatus: book.publicationStatus,
+          chapters: book.count,
+          chapterLabel: unread == null ? s.appHomeChapters(book.count) : null,
+          read: book.count - (unread ?? book.count),
+          offlineStatus: downloaded == null
+              ? null
+              : s.bookOfflineStatus(downloaded, book.count),
+          showBackdrop: wide && _showBackdrop(context),
+          cover: _cover,
         ),
       ),
     );
@@ -3695,12 +3714,89 @@ class _BookPageState extends State<BookPage> {
       enabled: !busy && !selecting,
       onReturn: _refresh,
     );
+    final belowHeader = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!wide && !widget.settings.novelInfoFab && start >= 0)
+          _readButton(context, current),
+        ValueListenableBuilder<_BookDownload?>(
+          valueListenable: _download,
+          builder: (context, status, _) => status == null
+              ? const SizedBox.shrink()
+              : _downloadStatus(context, status),
+        ),
+        if (link != null) ...[
+          SourceVideoAction.inline(
+            key: ValueKey((book.id, link.sourceId, link.revision)),
+            link: link,
+            bookId: book.id,
+          ),
+          BookSynopsis(text: link.summary),
+        ],
+        if (link?.genres case final genres?)
+          BookTagChips(title: s.genres, tags: genres),
+        if (link == null)
+          ValueListenableBuilder<ImportedBookDetails?>(
+            valueListenable: _imported,
+            builder: (context, details, _) {
+              if (details == null || !wide && _deferImported) {
+                return const SizedBox.shrink();
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  BookSynopsis(text: details.synopsis),
+                  BookTagChips(
+                    title: context.l10n.genres,
+                    tags: details.genres,
+                  ),
+                ],
+              );
+            },
+          ),
+        if (current.categories.isNotEmpty)
+          BookTagChips(
+            title: s.categories,
+            tags: current.categories,
+            isCategoryList: true,
+            onManage: busy || selecting ? null : _organizeBook,
+          ),
+        BookReviewStrip(bookId: book.id, bookTitle: book.title),
+        if (widget.settings.showCharacterArtInDetails)
+          ActionTile(
+            icon: Icons.palette_outlined,
+            title: s.characterArtGallery,
+            onTap: busy || selecting
+                ? null
+                : () => showCharacterArtGalleryPage(
+                    context,
+                    bookTitle: book.title,
+                    bookAuthor: book.author,
+                  ),
+          ),
+        if (localGenres && _importRead != null)
+          // Wait for the existing header read before reporting missing
+          // genres. Keep its list identity stable for the local query.
+          FutureBuilder<void>(
+            future: _importRead,
+            builder: (_, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done ||
+                  !wide && _deferImported) {
+                return const SizedBox.shrink();
+              }
+              return suggestions(_imported.value?.genres);
+            },
+          )
+        else
+          suggestions(link?.genres),
+      ],
+    );
     return IgnorePointer(
       ignoring: selecting,
       child: ExcludeFocus(
         excluding: selecting,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Space.md),
+          padding: const EdgeInsets.only(bottom: Space.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -3753,84 +3849,13 @@ class _BookPageState extends State<BookPage> {
                       parts.length,
                     ),
                     updatedLabel: _updatedLabel(),
-                    showBackdrop: _showBackdrop(context),
+                    showBackdrop: wide && _showBackdrop(context),
                     cover: _cover,
                   ),
                 ),
               ),
               const SizedBox(height: Space.md),
-              if (!wide && !widget.settings.novelInfoFab && start >= 0)
-                _readButton(context, current),
-              ValueListenableBuilder<_BookDownload?>(
-                valueListenable: _download,
-                builder: (context, status, _) => status == null
-                    ? const SizedBox.shrink()
-                    : _downloadStatus(context, status),
-              ),
-              if (link != null) ...[
-                SourceVideoAction.inline(
-                  key: ValueKey((book.id, link.sourceId, link.revision)),
-                  link: link,
-                  bookId: book.id,
-                ),
-                BookSynopsis(text: link.summary),
-              ],
-              if (link?.genres case final genres?)
-                BookTagChips(title: s.genres, tags: genres),
-              if (link == null)
-                ValueListenableBuilder<ImportedBookDetails?>(
-                  valueListenable: _imported,
-                  builder: (context, details, _) {
-                    if (details == null || !wide && _deferImported) {
-                      return const SizedBox.shrink();
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        BookSynopsis(text: details.synopsis),
-                        BookTagChips(
-                          title: context.l10n.genres,
-                          tags: details.genres,
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              if (current.categories.isNotEmpty)
-                BookTagChips(
-                  title: s.categories,
-                  tags: current.categories,
-                  isCategoryList: true,
-                  onManage: busy || selecting ? null : _organizeBook,
-                ),
-              BookReviewStrip(bookId: book.id, bookTitle: book.title),
-              if (widget.settings.showCharacterArtInDetails)
-                ActionTile(
-                  icon: Icons.palette_outlined,
-                  title: s.characterArtGallery,
-                  onTap: busy || selecting
-                      ? null
-                      : () => showCharacterArtGalleryPage(
-                          context,
-                          bookTitle: book.title,
-                          bookAuthor: book.author,
-                        ),
-                ),
-              if (localGenres && _importRead != null)
-                // Wait for the existing header read before reporting missing
-                // genres. Keep its list identity stable for the local query.
-                FutureBuilder<void>(
-                  future: _importRead,
-                  builder: (_, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done ||
-                        !wide && _deferImported) {
-                      return const SizedBox.shrink();
-                    }
-                    return suggestions(_imported.value?.genres);
-                  },
-                )
-              else
-                suggestions(link?.genres),
+              belowHeader,
             ],
           ),
         ),

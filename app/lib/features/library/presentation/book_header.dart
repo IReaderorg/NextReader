@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
@@ -8,6 +9,214 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import 'book_cover.dart' show BookCoverBackdrop;
+
+/// Full-bleed atmospheric cover backdrop painted behind a transparent
+/// [DetailAppBar] and status bar. Glides upward with subtle parallax and fades
+/// smoothly as the detail list scrolls, while keeping the scrollable viewport
+/// cleanly positioned below the app bar.
+class DetailBackdropLayer extends StatelessWidget {
+  const DetailBackdropLayer({
+    super.key,
+    required this.scrollOffset,
+    required this.height,
+    required this.cover,
+  });
+
+  final ValueListenable<double> scrollOffset;
+  final double height;
+  final Widget cover;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final backdrop = SizedBox(
+      height: height,
+      child: ClipRect(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            FittedBox(
+              fit: BoxFit.cover,
+              alignment: const Alignment(0, -.32),
+              child: ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: 4.5, sigmaY: 4.5),
+                child: BookCoverBackdrop(child: cover),
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.28, 0.62, 0.86, 1.0],
+                  colors: [
+                    colors.surface.withValues(alpha: isDark ? 0.28 : 0.20),
+                    colors.surface.withValues(alpha: isDark ? 0.12 : 0.10),
+                    colors.surface.withValues(alpha: isDark ? 0.72 : 0.78),
+                    colors.surface.withValues(alpha: 0.96),
+                    colors.surface,
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      height: height,
+      child: ExcludeSemantics(
+        child: IgnorePointer(
+          child: RepaintBoundary(
+            child: ValueListenableBuilder<double>(
+              valueListenable: scrollOffset,
+              child: backdrop,
+              builder: (context, rawOffset, child) {
+                final offset = rawOffset.clamp(0.0, height);
+                final opacity = (1.0 - (offset / 220.0)).clamp(0.0, 1.0);
+                if (opacity <= 0.01) return const SizedBox.shrink();
+                return Opacity(
+                  opacity: opacity,
+                  child: Transform.translate(
+                    offset: Offset(0, -offset * 0.42),
+                    child: child,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Transparent scroll-reactive top bar for book & catalog detail screens.
+/// Lets the atmospheric cover backdrop bleed behind the status bar and controls
+/// at rest, then smoothly transitions into a solid surface bar as you scroll.
+class DetailAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const DetailAppBar({
+    super.key,
+    required this.scrollOffset,
+    required this.leadingWidth,
+    required this.leading,
+    required this.title,
+    required this.actions,
+    this.transparent = true,
+    this.showTitleWhenTransparent = false,
+    this.trailingInset = 0,
+  });
+
+  final ValueListenable<double> scrollOffset;
+  final double leadingWidth;
+  final Widget leading;
+  final Widget title;
+  final List<Widget> actions;
+  final bool transparent;
+  final bool showTitleWhenTransparent;
+  final double trailingInset;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  Widget _scrimPill(
+    BuildContext context,
+    double t,
+    Widget child, {
+    bool circular = false,
+  }) {
+    final pillAlpha = (1.0 - t).clamp(0.0, 1.0);
+    if (!transparent || pillAlpha <= 0.01) return child;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(
+          alpha: pillAlpha * (isDark ? 0.46 : 0.72),
+        ),
+        borderRadius: circular ? null : BorderRadius.circular(999),
+        shape: circular ? BoxShape.circle : BoxShape.rectangle,
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: pillAlpha * 0.32),
+          width: 0.75,
+        ),
+      ),
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ValueListenableBuilder<double>(
+      valueListenable: scrollOffset,
+      builder: (context, rawOffset, _) {
+        final offset = rawOffset.clamp(0.0, 260.0);
+        final t = transparent ? (offset / 140.0).clamp(0.0, 1.0) : 1.0;
+        final bg = transparent
+            ? Color.lerp(
+                Colors.transparent,
+                colors.surface.withValues(alpha: 0.95),
+                t,
+              )!
+            : Colors.transparent;
+        final borderAlpha = transparent
+            ? (((t - 0.72) / 0.28).clamp(0.0, 1.0) * 0.40)
+            : 0.0;
+        // Fade the AppBar title in only after the hero title scrolls out of view.
+        final titleAlpha = !transparent || showTitleWhenTransparent
+            ? 1.0
+            : ((offset - 175.0) / 45.0).clamp(0.0, 1.0);
+        return AppBar(
+          backgroundColor: bg,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          leadingWidth: leadingWidth,
+          leading: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: _scrimPill(context, t, leading, circular: true),
+            ),
+          ),
+          centerTitle: false,
+          titleSpacing: Space.sm,
+          title: titleAlpha <= 0.01
+              ? const SizedBox.shrink()
+              : Opacity(opacity: titleAlpha, child: title),
+          bottom: borderAlpha > 0.01
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(1),
+                  child: Container(
+                    height: 1,
+                    color: colors.outlineVariant.withValues(alpha: borderAlpha),
+                  ),
+                )
+              : null,
+          actions: [
+            if (actions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: _scrimPill(
+                  context,
+                  t,
+                  Row(mainAxisSize: MainAxisSize.min, children: actions),
+                ),
+              ),
+            SizedBox(width: trailingInset + Space.xs),
+          ],
+        );
+      },
+    );
+  }
+}
 
 class RemoveFromLibraryButton extends StatelessWidget {
   const RemoveFromLibraryButton({super.key, required this.onPressed});
@@ -303,69 +512,154 @@ class BookHeader extends StatelessWidget {
     final showStatus =
         !loading || strings.bookPublication(savedPublicationStatus) != null;
     final secondary = type.bodySmall?.copyWith(color: colors.onSurfaceVariant);
+    final isDark = theme.brightness == Brightness.dark;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final heroTopPadding = backdrop ? Space.target + Space.xs : 0.0;
+    final backdropHeight = Space.target * 3.4;
+
+    Widget heroBanner() => Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      height: backdropHeight,
+      child: ExcludeSemantics(
+        child: IgnorePointer(
+          child: RepaintBoundary(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(16),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Sample the actual cover jacket softly across the card hero
+                  // canvas so its color palette grounds the cover and metadata.
+                  FittedBox(
+                    fit: BoxFit.cover,
+                    alignment: const Alignment(0, -.32),
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5),
+                      child: BookCoverBackdrop(child: cover(200)),
+                    ),
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.0, 0.28, 0.62, 0.86, 1.0],
+                        colors: [
+                          colors.surface.withValues(
+                            alpha: isDark ? 0.28 : 0.20,
+                          ),
+                          colors.surface.withValues(
+                            alpha: isDark ? 0.12 : 0.10,
+                          ),
+                          colors.surface.withValues(
+                            alpha: isDark ? 0.72 : 0.78,
+                          ),
+                          colors.surface.withValues(alpha: 0.96),
+                          colors.surface,
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final belowHero = <Widget>[
+      const SizedBox(height: Space.xs),
+      if (!loading)
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Space.sm,
+          runSpacing: Space.xs,
+          children: [
+            if (libraryAction case final action?)
+              action
+            else if (inLibrary)
+              Tooltip(
+                message: strings.categoryRuleOrganize,
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, Space.target),
+                  ),
+                  onPressed: onOrganize,
+                  icon: const Icon(
+                    Icons.library_add_check_outlined,
+                    size: 19,
+                  ),
+                  label: Text(strings.inLibrary),
+                ),
+              ),
+            if (onTrack != null || tracked)
+              Tooltip(
+                message: strings.tracking,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, Space.target),
+                  ),
+                  onPressed: onTrack,
+                  icon: Icon(
+                    tracked
+                        ? Icons.sync_rounded
+                        : Icons.sync_disabled_rounded,
+                    size: 19,
+                  ),
+                  label: Text(tracked ? strings.tracked : strings.notTracked),
+                ),
+              ),
+            if (inLibrary) RemoveFromLibraryButton(onPressed: onRemove),
+            ?sourceAction,
+          ],
+        ),
+      if (inLibrary || loading) ...[
+        const SizedBox(height: Space.sm),
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.xs,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ExcludeSemantics(
+              excluding: !loading,
+              child: Text(readLabel, style: type.labelLarge),
+            ),
+            if (offlineStatus case final offline?)
+              Text(offline, style: secondary),
+          ],
+        ),
+        const SizedBox(height: Space.sm),
+        if (!loading)
+          LinearProgressIndicator(
+            semanticsLabel: readLabel,
+            value: progress,
+            minHeight: 6,
+            borderRadius: Space.pill,
+            color: colors.primary,
+            backgroundColor: colors.surfaceContainerHighest,
+          ),
+      ],
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Stack(
           children: [
-            if (backdrop)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: Space.target * 2.5,
-                child: ExcludeSemantics(
-                  child: IgnorePointer(
-                    child: RepaintBoundary(
-                      child: ClipRRect(
-                        borderRadius: Space.card,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            // Sample the top of the actual jacket. Only the
-                            // bounded thumbnail is softened, never the text.
-                            FittedBox(
-                              fit: BoxFit.cover,
-                              alignment: const Alignment(0, -.55),
-                              child: ImageFiltered(
-                                imageFilter: ImageFilter.blur(
-                                  sigmaX: 1,
-                                  sigmaY: 1,
-                                ),
-                                child: BookCoverBackdrop(child: cover(160)),
-                              ),
-                            ),
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  stops: const [0, .18, .5, 1],
-                                  colors: [
-                                    colors.surface.withValues(alpha: .04),
-                                    colors.surface.withValues(alpha: .20),
-                                    colors.surface.withValues(alpha: .97),
-                                    colors.surface,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            if (backdrop) heroBanner(),
             Padding(
-              padding: backdrop
-                  ? const EdgeInsets.fromLTRB(
-                      Space.md,
-                      Space.target + Space.md,
-                      Space.md,
-                      Space.sm,
-                    )
-                  : const EdgeInsets.symmetric(vertical: Space.sm),
+              padding: EdgeInsets.fromLTRB(
+                backdrop ? Space.md : 0,
+                heroTopPadding,
+                backdrop ? Space.md : 0,
+                Space.sm,
+              ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
@@ -378,31 +672,86 @@ class BookHeader extends StatelessWidget {
                   final coverWidth = (width * .31)
                       .clamp(72.0, wide ? 160.0 : 128.0)
                       .clamp(0.0, width);
-                  final art = Material(
-                    color: colors.surfaceContainerHigh,
-                    borderRadius: Space.control,
-                    elevation: MediaQuery.highContrastOf(context) ? 0 : 2,
-                    child: _artwork(context, coverWidth),
+                  final art = DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: highContrast
+                          ? null
+                          : Border.all(
+                              color: Colors.white.withValues(
+                                alpha: isDark ? 0.16 : 0.55,
+                              ),
+                              width: 1,
+                            ),
+                      boxShadow: highContrast
+                          ? const []
+                          : [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isDark ? 0.48 : 0.22,
+                                ),
+                                blurRadius: 20,
+                                offset: const Offset(0, 10),
+                              ),
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isDark ? 0.26 : 0.10,
+                                ),
+                                blurRadius: 6,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                    ),
+                    child: Material(
+                      color: colors.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(12),
+                      clipBehavior: Clip.antiAlias,
+                      elevation: 0,
+                      child: _artwork(context, coverWidth),
+                    ),
                   );
                   final heading = _title(
                     context,
                     (width < 340 || compact
                             ? type.titleLarge
                             : type.headlineSmall)
-                        ?.copyWith(fontWeight: FontWeight.w700, height: 1.18),
+                        ?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.25,
+                          height: 1.16,
+                        ),
                   );
                   final publication = Wrap(
-                    spacing: Space.lg,
+                    spacing: Space.md,
                     runSpacing: Space.xs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(statusIcon, size: 16, color: colors.primary),
-                          const SizedBox(width: Space.xs),
-                          Flexible(child: Text(status, style: type.labelLarge)),
-                        ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerHighest.withValues(
+                            alpha: 0.72,
+                          ),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(statusIcon, size: 14, color: colors.primary),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                status,
+                                style: type.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       if (updatedLabel case final updated?)
                         Text(updated, style: secondary),
@@ -413,12 +762,28 @@ class BookHeader extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (source?.isNotEmpty == true)
-                        Text(
-                          source!,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: type.labelLarge?.copyWith(
-                            color: colors.primary,
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.primaryContainer.withValues(
+                                alpha: isDark ? 0.78 : 0.88,
+                              ),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              source!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: type.labelMedium?.copyWith(
+                                color: colors.onPrimaryContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
                       if (!compact) heading,
@@ -427,7 +792,7 @@ class BookHeader extends StatelessWidget {
                       if (hasAuthor) _byline(context),
                       if (showStatus && !separateStatus) ...[
                         if (!compact && !hasAuthor)
-                          const SizedBox(height: Space.md),
+                          const SizedBox(height: Space.sm),
                         publication,
                       ],
                     ],
@@ -445,6 +810,7 @@ class BookHeader extends StatelessWidget {
                           ],
                         )
                       : Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             art,
                             SizedBox(width: gap),
@@ -469,78 +835,7 @@ class BookHeader extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: Space.xs),
-        if (!loading)
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.sm,
-            runSpacing: Space.xs,
-            children: [
-              if (libraryAction case final action?)
-                action
-              else if (inLibrary)
-                Tooltip(
-                  message: strings.categoryRuleOrganize,
-                  child: FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, Space.target),
-                    ),
-                    onPressed: onOrganize,
-                    icon: const Icon(
-                      Icons.library_add_check_outlined,
-                      size: 19,
-                    ),
-                    label: Text(strings.inLibrary),
-                  ),
-                ),
-              if (onTrack != null || tracked)
-                Tooltip(
-                  message: strings.tracking,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, Space.target),
-                    ),
-                    onPressed: onTrack,
-                    icon: Icon(
-                      tracked
-                          ? Icons.sync_rounded
-                          : Icons.sync_disabled_rounded,
-                      size: 19,
-                    ),
-                    label: Text(tracked ? strings.tracked : strings.notTracked),
-                  ),
-                ),
-              if (inLibrary) RemoveFromLibraryButton(onPressed: onRemove),
-              ?sourceAction,
-            ],
-          ),
-        if (inLibrary || loading) ...[
-          const SizedBox(height: Space.sm),
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.xs,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              ExcludeSemantics(
-                excluding: !loading,
-                child: Text(readLabel, style: type.labelLarge),
-              ),
-              if (offlineStatus case final offline?)
-                Text(offline, style: secondary),
-            ],
-          ),
-          const SizedBox(height: Space.sm),
-          if (!loading)
-            LinearProgressIndicator(
-              semanticsLabel: readLabel,
-              value: progress,
-              minHeight: 6,
-              borderRadius: Space.pill,
-              color: colors.primary,
-              backgroundColor: colors.surfaceContainerHighest,
-            ),
-        ],
+        ...belowHero,
       ],
     );
   }

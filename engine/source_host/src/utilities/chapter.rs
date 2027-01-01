@@ -51,16 +51,13 @@ impl Chapter {
         Ok(())
     }
 
-    fn image(&mut self, tag: &Element, base: &Url, origins: &[&str]) -> Result<(), String> {
+    fn image(&mut self, tag: &Element, base: &Url, _origins: &[&str]) -> Result<(), String> {
         let href = ["data-src", "data-original", "data-lazy-src", "src"]
             .iter()
             .filter_map(|attr| tag.attr(attr).map(str::trim))
             .filter(|s| !s.is_empty() && s.len() <= 4096)
             .filter_map(|s| base.join(s).ok())
-            .find(|url| {
-                public_reference(url)
-                    && origins.contains(&url.origin().ascii_serialization().as_str())
-            });
+            .find(public_reference);
         let Some(mut url) = href else { return Ok(()) };
         self.end()?;
         self.images += 1;
@@ -242,15 +239,22 @@ mod tests {
     }
 
     #[test]
-    fn a_filtered_fragment_can_be_empty_without_exposing_hidden_or_foreign_parts() {
+    fn a_filtered_fragment_can_be_empty_without_exposing_hidden_parts() {
         for html in [
             "<p><br></p>",
             "<p>&nbsp;</p>",
             "<div class='notes'><p>Afterword</p></div>",
-            "<p hidden>Preview</p><img src='https://elsewhere.example.test/drawing'>",
+            "<p hidden>Preview</p>",
         ] {
             assert_eq!(project(&fragment(html)), Ok(json!([])));
         }
+        // Public HTTPS images from external CDNs are preserved.
+        assert_eq!(
+            project(&fragment(
+                "<p hidden>Preview</p><img src='https://elsewhere.example.test/drawing'>"
+            )),
+            Ok(json!([{"kind": "image_url", "url": "https://elsewhere.example.test/drawing", "alt": null}]))
+        );
     }
 
     #[test]

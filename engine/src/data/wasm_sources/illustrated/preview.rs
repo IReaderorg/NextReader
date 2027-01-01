@@ -128,11 +128,10 @@ impl Preview {
     pub(super) fn eligible(page: &Page) -> bool {
         page.track.expires_at.is_none()
             && page.track.deferred_key.is_none()
-            && page.review_origin.is_none()
             && page.extractor.is_none()
             && page.track.url.as_deref().is_some_and(|value| {
                 // Query strings can be short-lived read tokens. Never derive
-                // offline access from a signed or separately reviewed URL.
+                // offline access from a signed URL.
                 !value.contains(['?', '#'])
             })
     }
