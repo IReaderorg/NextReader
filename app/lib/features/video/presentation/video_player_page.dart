@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show listEquals, mapEquals;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals, mapEquals;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -386,8 +386,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   int? _preferredSubtitleTrack;
   String? _preferredSubtitleLang;
   bool _hardwareDecoding = true;
+  VideoPlayerBackend _playerBackend = VideoPlayerBackend.native;
   int _audioBoost = 100;
   bool _autoSkipIntro = false;
+  bool _autoFallbackActive = false;
   int _autoSubtitleRequest = 0;
   bool _pipSupported = false;
   bool _inPipMode = VideoPip.active.value;
@@ -665,6 +667,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       videoQualityStore.loadHardwareDecoding(),
       videoQualityStore.loadAudioBoost(),
       videoQualityStore.loadAutoSkipIntro(),
+      videoQualityStore.loadPlayerBackend(),
     ]);
     if (!mounted) return;
     final cap = results[0] as VideoQualityCap;
@@ -672,12 +675,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     final hwDec = results[2] as bool;
     final boost = results[3] as int;
     final autoSkip = results[4] as bool;
+    final backend = results[5] as VideoPlayerBackend;
     final changed =
         cap != _qualityCap ||
         subLang != _preferredSubtitleLang ||
         hwDec != _hardwareDecoding ||
         boost != _audioBoost ||
-        autoSkip != _autoSkipIntro;
+        autoSkip != _autoSkipIntro ||
+        backend != _playerBackend;
     if (!changed) return;
     setState(() {
       _qualityCap = cap;
@@ -685,6 +690,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       _hardwareDecoding = hwDec;
       _audioBoost = boost;
       _autoSkipIntro = autoSkip;
+      _playerBackend = backend;
       if (_autoStreams.isNotEmpty) {
         _autoStreams = rankVideoStreams(_autoStreams, cap: _qualityCap);
       }
@@ -737,6 +743,16 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     unawaited(videoQualityStore.saveHardwareDecoding(enabled));
   }
 
+  void _setPlayerBackend(VideoPlayerBackend next) {
+    if (_playerBackend == next) return;
+    final pos = _controls.hudState.value.positionMs;
+    setState(() {
+      if (pos > 0) _resumeMs = pos;
+      _playerBackend = next;
+    });
+    unawaited(videoQualityStore.savePlayerBackend(next));
+  }
+
   void _setAudioBoost(int percent) {
     final clamped = percent.clamp(100, 200);
     if (_audioBoost == clamped) return;
@@ -773,6 +789,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         _autoUpdates.value++;
         if (_lease == null && !_autoStarting && _autoStreams.isNotEmpty) {
           unawaited(_tryNextAutoStream(gen));
+        } else if (_lease != null &&
+            !_autoFallbackActive &&
+            !_switching &&
+            _controls.hudState.value.hasError &&
+            _nextUntestedAutoStream() != null) {
+          unawaited(_autoAdvanceAfterFailure());
         }
       },
       onError: (Object _) {
@@ -2533,15 +2555,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     if (_backups.isEmpty || expired() && edition.lookup != null) {
       VideoHostHealth.recordFailure(edition.host);
       if (widget.autoResolve != null && !expired()) {
-        final next = _nextUntestedAutoStream();
-        if (next != null) {
-          _autoTriedIds.add(next.id);
-          try {
-            await _switch(next, fallback: true);
-            return;
-          } catch (_) {}
-          if (!mounted) return;
-        }
+        final recovered = await _autoAdvanceAfterFailure();
+        if (!mounted || recovered) return;
       }
       final s = context.l10n;
       final stale = expired();
@@ -2569,6 +2584,91 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       }
     }
     if (mounted && active()) _recovery(edition, message, preferSwitch: true);
+  }
+
+  Future<bool> _autoAdvanceAfterFailure() async {
+    if (_autoFallbackActive ||
+        widget.autoResolve == null ||
+        widget.switchEdition == null) {
+      return false;
+    }
+    _autoFallbackActive = true;
+    final gen = _autoGeneration;
+    try {
+      while (mounted &&
+          gen == _autoGeneration &&
+          !_leaving &&
+          !_retired &&
+          _foreground &&
+          _authorized) {
+        final next = _nextUntestedAutoStream();
+        if (next == null) return false;
+        _autoTriedIds.add(next.id);
+        if (widget.previewEdition != null) {
+          try {
+            await _switch(next, fallback: true);
+            if (mounted && _edition?.id == next.id) {
+              VideoHostHealth.recordSuccess(next.host);
+              return true;
+            }
+          } catch (_) {}
+          VideoHostHealth.recordFailure(next.host);
+          continue;
+        }
+        PlaybackLease? pending;
+        try {
+          final lease = await widget.switchEdition!(next);
+          pending = lease;
+          if (!mounted ||
+              gen != _autoGeneration ||
+              _leaving ||
+              _retired ||
+              lease.closing) {
+            unawaited(lease.close().catchError((Object _) {}));
+            return false;
+          }
+          final changed = await _controls.changeQuality(
+            lease.address,
+            next.format,
+            next.seekable,
+            live: next.live,
+            fallback: true,
+            current: () =>
+                mounted &&
+                gen == _autoGeneration &&
+                !_leaving &&
+                !_retired &&
+                !lease.closing,
+          );
+          if (!changed || !mounted || gen != _autoGeneration) {
+            unawaited(lease.close().catchError((Object _) {}));
+            VideoHostHealth.recordFailure(next.host);
+            continue;
+          }
+          final previous = _lease;
+          pending = null;
+          VideoHostHealth.recordSuccess(next.host);
+          _clearRecovery();
+          setState(() {
+            _lease = lease;
+            _edition = next;
+            _playingOffer = next;
+            _selected = true;
+          });
+          notify(context, context.l10n.videoFallbackStarted);
+          if (previous != null && !identical(previous, lease)) {
+            unawaited(previous.close().catchError((Object _) {}));
+          }
+          return true;
+        } catch (_) {
+          unawaited(pending?.close().catchError((Object _) {}));
+          VideoHostHealth.recordFailure(next.host);
+        }
+      }
+      return false;
+    } finally {
+      _autoFallbackActive = false;
+    }
   }
 
   void _clearRecovery() {
@@ -3380,6 +3480,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                           : null,
                       hardwareDecoding: _hardwareDecoding,
                       onHardwareDecodingChanged: _setHardwareDecoding,
+                      playerBackend: _playerBackend,
+                      onPlayerBackendChanged: !kIsWeb
+                          ? _setPlayerBackend
+                          : null,
                       audioBoost: _audioBoost,
                       onAudioBoostChanged: _setAudioBoost,
                       autoSkipIntro: _autoSkipIntro,
@@ -3396,8 +3500,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                           ? () => unawaited(_rememberIntroAtCurrentPosition())
                           : null,
                       surface: VideoSurface(
+                        key: ValueKey<VideoPlayerBackend>(_playerBackend),
                         address: _lease?.address,
                         hardwareDecoding: _hardwareDecoding,
+                        preferWebView:
+                            _playerBackend == VideoPlayerBackend.webView,
                         markers: markers,
                         nextEpisodeLabel: nextEpisodeLabel,
                         theater: wide,

@@ -732,6 +732,7 @@ class VideoSurface extends StatefulWidget {
     this.resumeMs = 0,
     this.httpHeaders = const <String, String>{},
     this.hardwareDecoding = true,
+    this.preferWebView = false,
     this.progressPending = false,
     this.onProgress,
     this.theater = false,
@@ -757,6 +758,7 @@ class VideoSurface extends StatefulWidget {
   final int resumeMs;
   final Map<String, String> httpHeaders;
   final bool hardwareDecoding;
+  final bool preferWebView;
   final bool progressPending;
   final void Function(int positionMs, int durationMs, bool ended)? onProgress;
   final bool theater;
@@ -1067,9 +1069,11 @@ class _VideoSurfaceState extends State<VideoSurface>
   PlatformVideoSurface _createSurface(String label) => PlatformVideoSurface(
     document: _document!,
     address: _documentAddress,
+    format: widget.format,
     resumeMs: _canResume ? widget.resumeMs : 0,
     httpHeaders: widget.httpHeaders,
     hardwareDecoding: widget.hardwareDecoding,
+    preferWebView: widget.preferWebView,
     label: label,
     passThroughPointers: widget.passThroughPointers,
     onReady: (send) {

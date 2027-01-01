@@ -25,6 +25,7 @@ class NativeMediaSurface extends StatefulWidget {
     required this.onText,
     required this.onStatus,
     required this.onUnavailable,
+    this.format,
     this.resumeMs = 0,
     this.httpHeaders = const <String, String>{},
     this.hardwareDecoding = true,
@@ -32,6 +33,7 @@ class NativeMediaSurface extends StatefulWidget {
   });
 
   final String address;
+  final String? format;
   final String label;
   final int resumeMs;
   final Map<String, String> httpHeaders;
@@ -65,16 +67,25 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
   bool _hasMedia = false;
   bool _hasError = false;
   bool _seekedResume = false;
+  bool _failureReported = false;
+  int _openGeneration = 0;
   int _playingSequence = 0;
   int _pendingSequence = 0;
   int _lastProgressSentAt = 0;
   int _lastHudSentAt = 0;
+  Timer? _errorTimer;
   String _currentAddress = '';
+  String? _currentFormat;
   Map<String, String> _currentHeaders = const <String, String>{};
+  String _activeAddress = '';
+  String? _activeFormat;
+  Map<String, String> _activeHeaders = const <String, String>{};
 
   // Custom subtitle overlay cues (for provider tracks & live translations).
   final List<_Cue> _cues = [];
   final Map<int, String> _translated = {};
+  int? _stagedSwapId;
+  final Map<int, String> _stagedTranslated = {};
   bool _bilingual = false;
   int _captionDelayMs = 0;
   double _captionInset = 0.0;
@@ -91,7 +102,11 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
   void initState() {
     super.initState();
     _currentAddress = widget.address;
+    _currentFormat = widget.format;
     _currentHeaders = widget.httpHeaders;
+    _activeAddress = widget.address;
+    _activeFormat = widget.format;
+    _activeHeaders = widget.httpHeaders;
     _player = Player(
       configuration: const PlayerConfiguration(
         bufferSize: 64 * 1024 * 1024,
@@ -111,6 +126,7 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
       unawaited(
         _openMedia(
           _currentAddress,
+          format: _currentFormat,
           resumeMs: widget.resumeMs,
           headers: _currentHeaders,
         ),
@@ -130,11 +146,35 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
   double _effectiveVolume() =>
       _muted ? 0.0 : (_lastVolume * (_audioBoost / 100.0)).clamp(0.0, 200.0);
 
+  void _markMediaReady() {
+    _errorTimer?.cancel();
+    _errorTimer = null;
+    if (_hasMedia && !_hasError && _pendingSequence == 0) return;
+    _hasMedia = true;
+    _hasError = false;
+    _failureReported = false;
+    _completePendingQuality(true);
+  }
+
+  void _reportFailure(int generation) {
+    if (!mounted || generation != _openGeneration) return;
+    if (_hasMedia && _player.state.playing) return;
+    _hasError = true;
+    if (_pendingSequence != 0) {
+      _completePendingQuality(false);
+    } else if (!_failureReported) {
+      _failureReported = true;
+      widget.onText('failure:$_playingSequence');
+    }
+    _emitHud();
+  }
+
   void _attachStreams() {
     _subs.add(
       _player.stream.position.listen((pos) {
         if (!mounted) return;
         final posMs = pos.inMilliseconds;
+        if (posMs > 0) _markMediaReady();
         _updateCaptionFor(posMs);
         final now = DateTime.now().millisecondsSinceEpoch;
         if (now - _lastHudSentAt >= 250) {
@@ -153,19 +193,17 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
         _seekedResume = true;
         unawaited(_player.seek(Duration(milliseconds: widget.resumeMs)));
       }
-      if (dur.inMilliseconds > 0 && !_hasMedia) {
-        _hasMedia = true;
-        _hasError = false;
-        _completePendingQuality(true);
+      if (dur.inMilliseconds > 0) {
+        _markMediaReady();
       }
       _emitHud();
     }));
     _subs.add(_player.stream.playing.listen((playing) {
       if (!mounted) return;
-      if (playing && !_hasMedia) {
-        _hasMedia = true;
-        _hasError = false;
-        _completePendingQuality(true);
+      if (playing &&
+          (_player.state.duration.inMilliseconds > 0 ||
+              (_player.state.width ?? 0) > 0)) {
+        _markMediaReady();
       }
       _emitHud();
     }));
@@ -194,22 +232,24 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
     _subs.add(_player.stream.track.listen((_) {
       if (mounted) _emitHud();
     }));
-    _subs.add(_player.stream.width.listen((_) {
-      if (mounted) _emitHud();
+    _subs.add(_player.stream.width.listen((w) {
+      if (!mounted) return;
+      if ((w ?? 0) > 0) _markMediaReady();
+      _emitHud();
     }));
     _subs.add(_player.stream.height.listen((_) {
       if (mounted) _emitHud();
     }));
     _subs.add(_player.stream.error.listen((err) {
       if (!mounted || err.isEmpty) return;
-      _hasError = true;
-      if (_pendingSequence != 0) {
-        _completePendingQuality(false);
-      } else {
-        widget.onText('failure:$_playingSequence');
-        widget.onStatus(0);
-      }
-      _emitHud();
+      // Ignore recoverable libmpv log errors while playback is already running.
+      if (_hasMedia && _player.state.playing) return;
+      final gen = _openGeneration;
+      final delay = isFatalNativeMediaError(err)
+          ? const Duration(milliseconds: 250)
+          : const Duration(milliseconds: 2500);
+      _errorTimer?.cancel();
+      _errorTimer = Timer(delay, () => _reportFailure(gen));
     }));
   }
 
@@ -221,34 +261,43 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
   }
 
   Future<void> _openMedia(
-    String url, {
+    String rawAddress, {
+    String? format,
     int resumeMs = 0,
     Map<String, String> headers = const <String, String>{},
   }) async {
+    final gen = ++_openGeneration;
+    _errorTimer?.cancel();
+    _errorTimer = null;
     _hasMedia = false;
     _hasError = false;
+    _failureReported = false;
     _seekedResume = resumeMs <= 0;
+    final resolvedUrl = resolveNativeMediaUrl(rawAddress, format: format);
     try {
       await _player.open(
-        Media(url, httpHeaders: headers.isEmpty ? null : headers),
+        Media(resolvedUrl, httpHeaders: headers.isEmpty ? null : headers),
         play: true,
       );
     } catch (_) {
-      if (!mounted) return;
-      _hasError = true;
-      if (_pendingSequence != 0) {
-        _completePendingQuality(false);
-      } else {
-        widget.onStatus(0);
-      }
+      _reportFailure(gen);
     }
   }
 
-  void _emitProgress({bool force = false}) {
-    final pos = _player.state.position.inMilliseconds;
-    final dur = _player.state.duration.inMilliseconds;
-    if (!force && (dur <= 0 || pos < 0)) return;
-    widget.onProgress('$_playingSequence:$pos:$dur');
+  void _emitProgress({bool force = false, int requestId = 0}) {
+    final dur = _player.state.duration.inMilliseconds.clamp(0, 0xffffffff);
+    final pos = _player.state.position.inMilliseconds.clamp(0, dur);
+    if (!force && requestId == 0 && dur <= 0) return;
+    final ended = _player.state.completed ? 1 : 0;
+    widget.onProgress(
+      encodeNativeJson([
+        _playingSequence,
+        dur == 0 ? 0 : pos,
+        dur,
+        ended,
+        requestId,
+      ]),
+    );
   }
 
   void _emitHud() {
@@ -431,8 +480,10 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
           if (match != null) await _player.setVideoTrack(match);
         }
       case 'retry':
+      case 'retryRedirect':
         await _openMedia(
           _currentAddress,
+          format: _currentFormat,
           resumeMs: _player.state.position.inMilliseconds,
           headers: _currentHeaders,
         );
@@ -440,6 +491,8 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
         if (value is Map<String, dynamic>) {
           final seq = value['sequence'] as int? ?? 0;
           final ticket = value['ticket'] as String? ?? '';
+          final format = value['format'] as String?;
+          final seekable = value['seekable'] != false;
           final rawHeaders = value['headers'];
           final nextHeaders = <String, String>{
             if (rawHeaders is Map)
@@ -448,12 +501,16 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
                   entry.key as String: entry.value as String,
           };
           if (ticket.isNotEmpty) {
-            final resumePos = _player.state.position.inMilliseconds;
+            final resumePos = seekable
+                ? _player.state.position.inMilliseconds
+                : 0;
             _pendingSequence = seq;
             _currentAddress = ticket;
+            _currentFormat = format;
             _currentHeaders = nextHeaders;
             await _openMedia(
               ticket,
+              format: format,
               resumeMs: resumePos,
               headers: nextHeaders,
             );
@@ -462,9 +519,19 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
           }
         }
       case 'commitQuality':
-        if (value is int) _playingSequence = value;
+        if (value is int) {
+          _playingSequence = value;
+          _activeAddress = _currentAddress;
+          _activeFormat = _currentFormat;
+          _activeHeaders = _currentHeaders;
+        }
       case 'cancelQuality':
         _pendingSequence = 0;
+        _currentAddress = _activeAddress;
+        _currentFormat = _activeFormat;
+        _currentHeaders = _activeHeaders;
+      case 'flush':
+        _emitProgress(force: true, requestId: value is int ? value : 0);
       case 'flushProgress':
         _emitProgress(force: true);
       case 'view':
@@ -472,7 +539,7 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
           _trackProgress = value['progress'] == true;
           final sections = value['sections'];
           if (sections is Map<String, dynamic>) {
-            final rows = sections['rows'];
+            final rows = sections['spans'] ?? sections['rows'];
             if (rows is List) {
               _sections = [
                 for (final row in rows)
@@ -564,6 +631,43 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
             _updateCaptionFor(_player.state.position.inMilliseconds);
           }
         }
+      case 'beginTranslation':
+        if (value is Map<String, dynamic> && value['id'] is int) {
+          _stagedSwapId = value['id'] as int;
+          _stagedTranslated.clear();
+        }
+      case 'stageTranslation':
+        if (value is List &&
+            value.length >= 3 &&
+            value[0] == _stagedSwapId &&
+            value[1] is int &&
+            value[2] is List) {
+          final start = value[1] as int;
+          final lines = value[2] as List;
+          for (var i = 0; i < lines.length; i++) {
+            _stagedTranslated[start + i] = '${lines[i]}';
+          }
+        }
+      case 'commitTranslation':
+        if (value is Map<String, dynamic> && value['id'] is int) {
+          final id = value['id'] as int;
+          if (_stagedSwapId == id) {
+            _translated
+              ..clear()
+              ..addAll(_stagedTranslated);
+            _stagedTranslated.clear();
+            _bilingual = value['bilingual'] == true;
+            _activeCueIndex = -1;
+            _updateCaptionFor(_player.state.position.inMilliseconds);
+            widget.onText('swap:$id:ok');
+          } else {
+            widget.onText('swap:$id:failed');
+          }
+        }
+      case 'confirmTranslation':
+      case 'abortTranslation':
+        _stagedSwapId = null;
+        _stagedTranslated.clear();
       case 'clearTranslations':
         _translated.clear();
         _activeCueIndex = -1;
@@ -592,6 +696,7 @@ class _NativeMediaSurfaceState extends State<NativeMediaSurface> {
 
   @override
   void dispose() {
+    _errorTimer?.cancel();
     for (final sub in _subs) {
       unawaited(sub.cancel());
     }
