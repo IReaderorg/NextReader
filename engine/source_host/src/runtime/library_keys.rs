@@ -4,16 +4,39 @@ use super::{SourceRequest, SourceResponse};
 // guest sees the original relative path. These identities are not image URLs.
 const PREFIX: &str = ".omnira/illustrated/v1/";
 
+fn safe_segment(segment: &str) -> bool {
+    if matches!(segment, "" | "." | "..") {
+        return false;
+    }
+    let mut bytes = segment.as_bytes();
+    while !bytes.is_empty() {
+        bytes = match bytes {
+            [byte, rest @ ..] if byte.is_ascii_alphanumeric() || b"-._~".contains(byte) => rest,
+            // Preserve canonical escapes for spaces and title punctuation:
+            // ! ' ( ) , :. Never decode the segment or admit escapes that
+            // can introduce a separator, authority, query, or fragment.
+            [
+                b'%',
+                b'2',
+                b'0' | b'1' | b'7' | b'8' | b'9' | b'C',
+                rest @ ..,
+            ]
+            | [b'%', b'3', b'A', rest @ ..] => rest,
+            _ => return false,
+        };
+    }
+    true
+}
+
 fn safe(key: &str) -> bool {
     // Archive readers may include the trailing slash in a chapter's identity.
     // Ignore it only for segment validation, so both directions keep its bytes.
     key.len() <= 256
-        && key.strip_suffix('/').unwrap_or(key).split('/').all(|part| {
-            !matches!(part, "" | "." | "..")
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b))
-        })
+        && key
+            .strip_suffix('/')
+            .unwrap_or(key)
+            .split('/')
+            .all(safe_segment)
 }
 
 pub fn illustrated_path<'a>(url: &'a str, origin: &str) -> Option<&'a str> {
@@ -194,6 +217,102 @@ mod tests {
             assert_eq!(
                 illustrated_path(&format!("{origin}/{PREFIX}{key}"), origin),
                 None,
+            );
+        }
+    }
+
+    #[test]
+    fn illustrated_percent_escaped_title_and_chapter_keep_their_guest_keys() {
+        let origin = "https://arknights.global";
+        let book = "Wandering%20Records%3A%20Generalissimo%2C%20Forward%21";
+        let chapter = format!("{book}/chapter/1");
+        let mut catalog = SourceResponse::BookPage {
+            page: BookPage {
+                books: vec![BookItem {
+                    key: book.into(),
+                    title: "Wandering Records: Generalissimo, Forward!".into(),
+                    author: None,
+                    cover_url: None,
+                }],
+                has_next_page: false,
+            },
+        };
+        project(&mut catalog, origin).expect("project escaped book key");
+        let SourceResponse::BookPage { page } = catalog else {
+            unreachable!();
+        };
+        let url = &page.books[0].key;
+        assert_eq!(url, &format!("{origin}/{PREFIX}{book}"));
+        assert_eq!(
+            guest(
+                &SourceRequest::BookDetails {
+                    book_key: url.clone(),
+                },
+                origin,
+            ),
+            Some(SourceRequest::BookDetails {
+                book_key: book.into()
+            }),
+        );
+
+        let mut response = SourceResponse::ChapterPage {
+            page: ChapterPage {
+                chapters: vec![ChapterItem {
+                    key: chapter.clone(),
+                    title: "Generalissimo, Forward!".into(),
+                    number: Some(1.0),
+                    date_upload: None,
+                }],
+                has_next_page: false,
+            },
+        };
+        project(&mut response, origin).expect("project escaped chapter key");
+        let SourceResponse::ChapterPage { page } = response else {
+            unreachable!();
+        };
+        let url = &page.chapters[0].key;
+        assert_eq!(url, &format!("{origin}/{PREFIX}{chapter}"));
+        assert_eq!(
+            guest(
+                &SourceRequest::ChapterContent {
+                    chapter_key: url.clone(),
+                },
+                origin,
+            ),
+            Some(SourceRequest::ChapterContent {
+                chapter_key: chapter
+            }),
+        );
+    }
+
+    #[test]
+    fn illustrated_percent_escapes_do_not_create_new_path_forms() {
+        let origin = "https://reader.example.org";
+        for key in [
+            "a/%2E",
+            "a/.%2E/b",
+            "a/%2Fb",
+            "a/%5Cb",
+            "https%3A%2F%2Fother.example.org/a",
+            "a%40other.example.org",
+            "a%3Fb",
+            "a%26b",
+            "a%3Db",
+            "a%23b",
+            "a%25b",
+            "a%00b",
+            "a%0Ab",
+            "a%7Fb",
+            "a%41b",
+            "a%2cb",
+            "a%2",
+            "a%XXb",
+        ] {
+            assert!(!safe(key), "{key} accepted for projection");
+            assert_eq!(
+                illustrated_path(&format!("{origin}/{PREFIX}{key}"), origin),
+                None,
+                "{key}"
             );
         }
     }
