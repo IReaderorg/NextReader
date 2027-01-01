@@ -6,7 +6,7 @@ use reqwest::{
     blocking::{Client, Request, Response},
     header::{
         ACCEPT, ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE,
-        ETAG, HeaderMap, HeaderName, LOCATION, RANGE, TRANSFER_ENCODING, USER_AGENT,
+        ETAG, HeaderMap, HeaderName, LOCATION, RANGE, REFERER, TRANSFER_ENCODING, USER_AGENT,
     },
 };
 use std::io::{self, Cursor, Read};
@@ -27,6 +27,9 @@ type Redirect<'a> = dyn Fn(&Url) -> Result<(), String> + 'a;
 pub(super) struct MediaClient {
     inner: Client,
     scope: Option<PlaybackSession>,
+    /// Public origin of the source that produced this media, sent as the
+    /// browser-style cross-origin Referer. None in synthetic tests.
+    referer: Option<String>,
 }
 
 impl MediaClient {
@@ -34,7 +37,13 @@ impl MediaClient {
         Self {
             inner,
             scope: session.cloned(),
+            referer: None,
         }
+    }
+
+    pub(super) fn with_referer(mut self, referer: Option<String>) -> Self {
+        self.referer = referer;
+        self
     }
 }
 
@@ -270,6 +279,7 @@ pub(super) fn open(
         )
     };
     let redirect = |target: &Url| route.follow(target);
+    let referer = route.referer();
     if live && !subtitle {
         return broadcast(
             url.clone(),
@@ -277,6 +287,7 @@ pub(super) fn open(
             range,
             &redirect,
             route.playback_session(),
+            referer.as_deref(),
         );
     }
     let accept = if subtitle {
@@ -287,7 +298,7 @@ pub(super) fn open(
     if let Some(value) = range {
         Requested::parse(value, limit)?;
     }
-    let client = MediaClient::new(client()?, route.playback_session());
+    let client = MediaClient::new(client()?, route.playback_session()).with_referer(referer);
     // Progressive playback and downloads can keep a single response open
     // for hours. The blocking client still bounds connection and idle reads.
     let deadline = subtitle.then_some(Duration::from_secs(45));
@@ -334,6 +345,7 @@ fn broadcast(
     range: Option<&str>,
     redirect: &Redirect<'_>,
     scope: Option<&PlaybackSession>,
+    referer: Option<&str>,
 ) -> Result<VideoStream, String> {
     // Some HTML media decoders probe a stream with bytes=0-. A 200 reply
     // without Accept-Ranges never expands this into arbitrary upstream seeks.
@@ -348,7 +360,8 @@ fn broadcast(
     };
     // The blocking transport's timeout bounds connection and individual
     // reads. A whole-request deadline would cut every healthy station short.
-    let client = MediaClient::new(transport(Duration::from_secs(12))?, scope);
+    let client = MediaClient::new(transport(Duration::from_secs(12))?, scope)
+        .with_referer(referer.map(str::to_owned));
     let response = get(&client, url, accept, None, None, redirect)?;
     let headers = response.headers();
     let supplied = content_type(headers)?;
@@ -455,10 +468,21 @@ fn request_chain(
         if let Some(value) = range {
             request = request.header(RANGE, value);
         }
+        let mut scoped_referer = false;
         if let Some(context) = scope {
             for (name, value) in context.media_headers(&url).map_err(|_| super::EXPIRED)? {
+                if name.eq_ignore_ascii_case("referer") {
+                    scoped_referer = true;
+                }
                 request = request.header(name, value);
             }
+        }
+        // Browsers send the page origin as Referer on cross-origin media
+        // requests. Some CDNs refuse hotlinked playback without it, so a
+        // direct ticket sends the source's public origin unless an approved
+        // session already supplied its own referrer.
+        if !scoped_referer && let Some(referer) = client.referer.as_deref() {
+            request = request.header(REFERER, referer);
         }
         let response = send(request.build().map_err(|_| NETWORK)?).map_err(|_| NETWORK)?;
         #[cfg(feature = "cli-dev")]
@@ -1184,3 +1208,4 @@ fn media_range_failures_keep_distinct_recovery_codes() {
         assert_eq!(response.err().as_deref(), Some(expected), "{status}");
     }
 }
+
