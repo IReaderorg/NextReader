@@ -204,4 +204,17 @@ class SpeechProtocolTest {
         assertEquals(null, privateChapter.mediaCover)
         assertEquals("Omnira", notificationSubtitle(privateChapter, 25, 50))
     }
+
+    @Test
+    fun notificationSessionUriTargetsTheTtsScreenAndRedactsPrivateChapters() {
+        val base = Chapter("ch-1", "One", "Read this.")
+        assertEquals("omnira://tts", ttsSessionUri(null))
+        assertEquals("omnira://tts", ttsSessionUri(base))
+        assertEquals("omnira://tts/42/0", ttsSessionUri(base.copy(bookId = 42)))
+        assertEquals("omnira://tts/42/7", ttsSessionUri(base.copy(bookId = 42, chapterIndex = 7)))
+        assertEquals(
+            "omnira://tts",
+            ttsSessionUri(base.copy(bookId = 42, chapterIndex = 7, remember = false)),
+        )
+    }
 }

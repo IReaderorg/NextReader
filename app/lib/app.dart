@@ -28,10 +28,19 @@ import 'features/preferences/presentation/preference_pages.dart'
     show showAppearancePreferences, showReaderPreferences;
 import 'features/preferences/settings_page.dart';
 import 'features/reader/domain/reader_backdrop.dart';
+import 'features/reader/presentation/reader_page.dart'
+    show openListeningOnActiveReader;
 import 'features/speech/domain/speech.dart' show SpeechAction;
 import 'features/speech/speech_services.dart'
-    show speechRepository, speechSupported;
+    show
+        listeningPreferences,
+        speechRepository,
+        speechSequence,
+        speechSupported,
+        voiceRepository;
 import 'features/speech/presentation/audio_studio_page.dart';
+import 'features/speech/presentation/speech_sheet.dart'
+    show SpeechSheet, isListeningPlayerOpen;
 import 'features/translation/translation.dart';
 import 'features/video/video_services.dart' show mediaDownloads;
 import 'features/video/presentation/video_player_page.dart'
@@ -866,6 +875,71 @@ class _HomeState extends State<_Home> {
     super.dispose();
   }
 
+  Future<bool> _waitForForeground(bool Function() current) async {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) return current();
+    final resumed = Completer<bool>();
+    final observer = _ResumeObserver(() {
+      if (!resumed.isCompleted) resumed.complete(true);
+    });
+    WidgetsBinding.instance.addObserver(observer);
+    final timeout = Timer(const Duration(seconds: 2), () {
+      if (!resumed.isCompleted) resumed.complete(false);
+    });
+    try {
+      await resumed.future;
+    } finally {
+      timeout.cancel();
+      WidgetsBinding.instance.removeObserver(observer);
+    }
+    return current();
+  }
+
+  Future<void> _openTtsFromDeepLink(AppDeepLink link, int request) async {
+    if (!speechSupported || isListeningPlayerOpen) return;
+    bool current() =>
+        mounted &&
+        request == _linkRequest &&
+        SecurityScope.maybeOf(context)?.sealed != true;
+    if (!await _waitForForeground(current)) return;
+    if (isListeningPlayerOpen) return;
+    final playing = speechSequence.playing(speechSequence.latest?.chapterId);
+    final bookId = link.bookId ?? playing?.bookId;
+    final chapterIndex = link.chapterIndex ?? playing?.chapterIndex ?? 0;
+    if (openListeningOnActiveReader(bookId: bookId)) return;
+    if (bookId != null) {
+      if (!mounted) return;
+      if (ModalRoute.of(context)?.isCurrent != true) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || !current() || isListeningPlayerOpen) return;
+      }
+      if (!mounted) return;
+      await openBookById(
+        context,
+        library: widget.library,
+        id: bookId,
+        current: current,
+        open: (book, active) => _open(book, chapterIndex, active, true),
+      );
+      return;
+    }
+    if (playing != null && mounted) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => SpeechSheet(
+            chapter: playing,
+            repository: speechRepository,
+            sequence: speechSequence,
+            voiceManager: voiceRepository,
+            preferences: listeningPreferences,
+            settings: widget.settings,
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> _handleDeepLink(AppDeepLink link) async {
     if (!mounted || !link.isValid) return;
     final security = SecurityScope.maybeOf(context);
@@ -883,6 +957,8 @@ class _HomeState extends State<_Home> {
           current: () => request == _linkRequest,
           open: (book, current) => _open(book, link.chapterIndex, current),
         );
+      case DeepLinkKind.tts:
+        await _openTtsFromDeepLink(link, request);
       case DeepLinkKind.settings:
         await showSettings(
           context,
@@ -1442,6 +1518,7 @@ class _HomeState extends State<_Home> {
     Book book, [
     int? chapter,
     bool Function()? stillCurrent,
+    bool openSpeech = false,
   ]) async {
     if (!mounted) return;
     final owner = SecurityScope.maybeOf(context);
@@ -1461,6 +1538,7 @@ class _HomeState extends State<_Home> {
       library: widget.library,
       settings: widget.settings,
       chapter: chapter,
+      openSpeech: openSpeech,
       stillCurrent: current,
     );
     if (current()) _refresh();
@@ -2433,5 +2511,16 @@ class _SourcesHubState extends State<_SourcesHub> {
         );
       },
     );
+  }
+}
+
+class _ResumeObserver with WidgetsBindingObserver {
+  _ResumeObserver(this.onResumed);
+
+  final VoidCallback onResumed;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) onResumed();
   }
 }

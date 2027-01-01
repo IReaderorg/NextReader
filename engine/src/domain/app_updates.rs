@@ -28,7 +28,30 @@ pub(crate) fn version(value: &str) -> Option<Version> {
     if value.len() > 128 {
         return None;
     }
-    Version::parse(value.strip_prefix(['v', 'V']).unwrap_or(value)).ok()
+    let normalized = value.strip_prefix(['v', 'V']).unwrap_or(value);
+    if let Ok(parsed) = Version::parse(normalized) {
+        return Some(parsed);
+    }
+    // Accept 4-part platform versions such as Windows FileVersion (1.0.3.5)
+    // as semver with build metadata (1.0.3+5).
+    let mut parts = normalized.split('.');
+    let (Some(major), Some(minor), Some(patch), Some(build), None) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return None;
+    };
+    if [major, minor, patch, build]
+        .iter()
+        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    {
+        Version::parse(&format!("{major}.{minor}.{patch}+{build}")).ok()
+    } else {
+        None
+    }
 }
 
 impl ReleaseCheck {

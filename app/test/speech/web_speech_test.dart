@@ -707,7 +707,7 @@ void main() {
         SharedPreferences.setMockInitialValues({});
         final preferences = ListeningPreferences(LocalListeningStore());
         await preferences.load();
-        if (!pauseOnExit) await preferences.update(pauseOnExit: false);
+        await preferences.update(pauseOnExit: pauseOnExit);
         final ready = Completer<void>();
         final driver = _FakeDriver(voices: sampleVoices)..ready = ready.future;
         final controller = WebSpeechController(driver);

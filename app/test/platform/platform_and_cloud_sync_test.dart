@@ -84,6 +84,24 @@ void main() {
     expect(reader.bookId, 42);
     expect(reader.chapterIndex, 5);
 
+    final tts = AppDeepLink.parse('omnira://tts');
+    expect(tts.kind, DeepLinkKind.tts);
+    expect(tts.bookId, isNull);
+    expect(tts.chapterIndex, isNull);
+
+    final ttsChapter = AppDeepLink.parse('omnira://tts/42/5');
+    expect(ttsChapter.kind, DeepLinkKind.tts);
+    expect(ttsChapter.bookId, 42);
+    expect(ttsChapter.chapterIndex, 5);
+
+    final ttsDefaultChapter = AppDeepLink.parse('omnira://tts/42');
+    expect(ttsDefaultChapter.kind, DeepLinkKind.tts);
+    expect(ttsDefaultChapter.bookId, 42);
+    expect(ttsDefaultChapter.chapterIndex, 0);
+
+    expect(AppDeepLink.parse('omnira://tts/0/0').isValid, isFalse);
+    expect(AppDeepLink.parse('omnira://tts/42/5/extra').isValid, isFalse);
+
     final oauth = AppDeepLink.parse(
       'omnira://oauth/callback?provider=gdrive&code=xyz&state=abc',
     );

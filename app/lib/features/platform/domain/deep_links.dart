@@ -4,6 +4,7 @@
 enum DeepLinkKind {
   book,
   reader,
+  tts,
   oauthCallback,
   addRepository,
   settings,
@@ -132,6 +133,28 @@ final class AppDeepLink {
           return const AppDeepLink(kind: DeepLinkKind.unknown);
         }
         return _destination(ids.singleOrNull, chapters.firstOrNull ?? '0');
+      case 'tts':
+        final ids = [
+          if (segments.isNotEmpty) segments.first,
+          ...?uri.queryParametersAll['book'],
+        ];
+        final chapters = [
+          ...segments.skip(1),
+          ...?uri.queryParametersAll['chapter'],
+        ];
+        if (ids.isEmpty && chapters.isEmpty) {
+          return const AppDeepLink(kind: DeepLinkKind.tts);
+        }
+        if (ids.length != 1 || chapters.length > 1) {
+          return const AppDeepLink(kind: DeepLinkKind.unknown);
+        }
+        final target = _destination(ids.single, chapters.firstOrNull ?? '0');
+        if (!target.isValid) return target;
+        return AppDeepLink(
+          kind: DeepLinkKind.tts,
+          bookId: target.bookId,
+          chapterIndex: target.chapterIndex,
+        );
       case 'oauth':
         // Recognize legacy callbacks so the shell can explain how to sign in.
         // Never keep the URL, its error fields, or authorization credentials.

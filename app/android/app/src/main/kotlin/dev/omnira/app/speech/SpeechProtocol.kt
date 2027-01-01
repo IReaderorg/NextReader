@@ -151,6 +151,16 @@ internal data class Chapter(
     }
 }
 
+internal fun ttsSessionUri(chapter: Chapter?): String {
+    val bookId = chapter?.takeIf { it.remember }?.bookId
+    return if (bookId != null && bookId > 0) {
+        val chapterIdx = chapter.chapterIndex ?: 0
+        "omnira://tts/$bookId/$chapterIdx"
+    } else {
+        "omnira://tts"
+    }
+}
+
 internal fun notificationSubtitle(
     chapter: Chapter,
     currentParagraph: Int,
