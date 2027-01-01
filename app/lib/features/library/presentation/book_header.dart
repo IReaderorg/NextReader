@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
@@ -11,9 +12,9 @@ import '../../security/security_controller.dart';
 import 'book_cover.dart' show BookCoverBackdrop;
 
 /// Full-bleed atmospheric cover backdrop painted behind a transparent
-/// [DetailAppBar] and status bar. Glides upward with subtle parallax and fades
-/// smoothly as the detail list scrolls, while keeping the scrollable viewport
-/// cleanly positioned below the app bar.
+/// [DetailAppBar] and status bar. Uses a [ShaderMask] alpha dissolve so the
+/// bottom edge reaches full transparency before the container boundary with
+/// zero visible seam on any theme or scroll offset.
 class DetailBackdropLayer extends StatelessWidget {
   const DetailBackdropLayer({
     super.key,
@@ -30,38 +31,59 @@ class DetailBackdropLayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final surface = theme.scaffoldBackgroundColor;
     final isDark = theme.brightness == Brightness.dark;
     final backdrop = SizedBox(
       height: height,
-      child: ClipRect(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            FittedBox(
-              fit: BoxFit.cover,
-              alignment: const Alignment(0, -.32),
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 4.5, sigmaY: 4.5),
-                child: BookCoverBackdrop(child: cover),
-              ),
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.28, 0.62, 0.86, 1.0],
-                  colors: [
-                    colors.surface.withValues(alpha: isDark ? 0.28 : 0.20),
-                    colors.surface.withValues(alpha: isDark ? 0.12 : 0.10),
-                    colors.surface.withValues(alpha: isDark ? 0.72 : 0.78),
-                    colors.surface.withValues(alpha: 0.96),
-                    colors.surface,
-                  ],
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (rect) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: [0.0, 0.42, 0.74, 0.92, 1.0],
+          colors: [
+            Color(0xFFFFFFFF),
+            Color(0xCCFFFFFF),
+            Color(0x40FFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x00FFFFFF),
+          ],
+        ).createShader(rect),
+        child: ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              FittedBox(
+                fit: BoxFit.cover,
+                alignment: const Alignment(0, -.25),
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                  child: BookCoverBackdrop(child: cover),
                 ),
               ),
-            ),
-          ],
+              // Uniform veil so status bar icons and hero typography read
+              // cleanly from the top edge with zero banded step under the bar.
+              ColoredBox(
+                color: surface.withValues(alpha: isDark ? 0.44 : 0.38),
+              ),
+              // Soft tonal accent wash so dark, monochrome, or muted covers
+              // still carry atmospheric warmth and depth against the surface.
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.35, -0.45),
+                    radius: 1.25,
+                    colors: [
+                      colors.primary.withValues(alpha: isDark ? 0.22 : 0.14),
+                      colors.tertiary.withValues(alpha: isDark ? 0.10 : 0.06),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.52, 1.0],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -78,12 +100,12 @@ class DetailBackdropLayer extends StatelessWidget {
               child: backdrop,
               builder: (context, rawOffset, child) {
                 final offset = rawOffset.clamp(0.0, height);
-                final opacity = (1.0 - (offset / 220.0)).clamp(0.0, 1.0);
+                final opacity = (1.0 - (offset / 180.0)).clamp(0.0, 1.0);
                 if (opacity <= 0.01) return const SizedBox.shrink();
                 return Opacity(
                   opacity: opacity,
                   child: Transform.translate(
-                    offset: Offset(0, -offset * 0.42),
+                    offset: Offset(0, -(offset * 0.35).roundToDouble()),
                     child: child,
                   ),
                 );
@@ -134,16 +156,15 @@ class DetailAppBar extends StatelessWidget implements PreferredSizeWidget {
     if (!transparent || pillAlpha <= 0.01) return child;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final surface = theme.scaffoldBackgroundColor;
     final isDark = theme.brightness == Brightness.dark;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surface.withValues(
-          alpha: pillAlpha * (isDark ? 0.46 : 0.72),
-        ),
+        color: surface.withValues(alpha: pillAlpha * (isDark ? 0.50 : 0.78)),
         borderRadius: circular ? null : BorderRadius.circular(999),
         shape: circular ? BoxShape.circle : BoxShape.rectangle,
         border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: pillAlpha * 0.32),
+          color: colors.outlineVariant.withValues(alpha: pillAlpha * 0.30),
           width: 0.75,
         ),
       ),
@@ -153,27 +174,35 @@ class DetailAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surface = theme.scaffoldBackgroundColor;
+    final isDark = theme.brightness == Brightness.dark;
+    final overlayStyle = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+    );
     return ValueListenableBuilder<double>(
       valueListenable: scrollOffset,
       builder: (context, rawOffset, _) {
         final offset = rawOffset.clamp(0.0, 260.0);
-        final t = transparent ? (offset / 140.0).clamp(0.0, 1.0) : 1.0;
+        final t = transparent
+            ? Curves.easeOut.transform((offset / 32.0).clamp(0.0, 1.0))
+            : 1.0;
         final bg = transparent
-            ? Color.lerp(
-                Colors.transparent,
-                colors.surface.withValues(alpha: 0.95),
-                t,
-              )!
+            ? Color.lerp(Colors.transparent, surface, t)!
             : Colors.transparent;
         final borderAlpha = transparent
-            ? (((t - 0.72) / 0.28).clamp(0.0, 1.0) * 0.40)
+            ? (((t - 0.80) / 0.20).clamp(0.0, 1.0) * 0.35)
             : 0.0;
         // Fade the AppBar title in only after the hero title scrolls out of view.
         final titleAlpha = !transparent || showTitleWhenTransparent
             ? 1.0
-            : ((offset - 175.0) / 45.0).clamp(0.0, 1.0);
+            : ((offset - 135.0) / 45.0).clamp(0.0, 1.0);
         return AppBar(
+          toolbarHeight: kToolbarHeight,
+          systemOverlayStyle: overlayStyle,
           backgroundColor: bg,
           surfaceTintColor: Colors.transparent,
           elevation: 0,

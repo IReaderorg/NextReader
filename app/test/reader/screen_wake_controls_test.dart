@@ -147,7 +147,17 @@ void main() {
       await tester.pumpAndSettle();
       await page;
       expect(calls, [true, false, true]);
+      // Transient focus loss does not release the wake lock; only detached does.
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      expect(calls, [true, false, true]);
+      for (final state in const [
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.detached,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
       await tester.pumpAndSettle();
       denied = true;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

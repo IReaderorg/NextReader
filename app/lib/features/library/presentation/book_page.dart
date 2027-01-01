@@ -518,6 +518,7 @@ class _BookPageState extends State<BookPage> {
     _flagPrivate = widget.settings.incognito;
     widget.settings.addListener(_flagPrivacyChanged);
     _scroll.addListener(_sizeResumeButton);
+    _wideDetailsScroll.addListener(_sizeResumeButton);
     _tracked = ValueNotifier(isTracked(book.id));
     trackingChanges.addListener(_checkTracking);
     _download.value = _currentDownload;
@@ -587,6 +588,8 @@ class _BookPageState extends State<BookPage> {
     _search.dispose();
     _searchFocus.dispose();
     _scroll.dispose();
+    _wideDetailsScroll.removeListener(_sizeResumeButton);
+    _wideDetailsScroll.dispose();
     _compactResume.dispose();
     _scrollOffset.dispose();
     _imported.dispose();
@@ -622,22 +625,32 @@ class _BookPageState extends State<BookPage> {
   final _searchFocus = FocusNode();
   final _toolsKey = GlobalKey();
   final _scroll = ScrollController(keepScrollOffset: false);
+  final _wideDetailsScroll = ScrollController();
   final _compactResume = ValueNotifier(false);
   late final _scrollOffset = ValueNotifier<double>(
     _anchor != null ? 240.0 : 0.0,
   );
 
   void _sizeResumeButton() {
+    var chapterExtent = 0.0;
     if (_scroll.hasClients && _scroll.positions.length == 1) {
-      final extent = _scroll.position.extentBefore;
-      _compactResume.value = extent > 220;
-      final clampedOffset = extent.clamp(0.0, 260.0);
-      if ((clampedOffset - _scrollOffset.value).abs() > 0.5) {
-        _scrollOffset.value = clampedOffset;
-      }
-      if (_deferImported && extent == 0) {
+      chapterExtent = _scroll.position.extentBefore;
+      _compactResume.value = chapterExtent > 220;
+      if (_deferImported && chapterExtent == 0) {
         setState(() => _deferImported = false);
       }
+    }
+    final detailsExtent =
+        _wideDetailsScroll.hasClients &&
+            _wideDetailsScroll.positions.length == 1
+        ? _wideDetailsScroll.position.extentBefore
+        : 0.0;
+    final maxExtent = chapterExtent > detailsExtent
+        ? chapterExtent
+        : detailsExtent;
+    final clampedOffset = maxExtent.clamp(0.0, 260.0);
+    if ((clampedOffset - _scrollOffset.value).abs() > 0.5) {
+      _scrollOffset.value = clampedOffset;
     }
   }
 
@@ -3099,7 +3112,7 @@ class _BookPageState extends State<BookPage> {
                     }
                   },
                   child: Scaffold(
-                    extendBodyBehindAppBar: !wide,
+                    extendBodyBehindAppBar: !selecting,
                     appBar: selecting
                         ? chapterSelectionBar(
                             context,
@@ -3173,23 +3186,23 @@ class _BookPageState extends State<BookPage> {
                     body: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (!wide && !selecting && _showBackdrop(context))
+                        if (!selecting && _showBackdrop(context))
                           DetailBackdropLayer(
                             scrollOffset: _scrollOffset,
                             height:
                                 MediaQuery.paddingOf(context).top +
                                 kToolbarHeight +
-                                224.0,
+                                (wide ? 160.0 : 216.0),
                             cover: _cover(200),
                           ),
                         SafeArea(
                           top: false,
                           child: Padding(
                             padding: EdgeInsets.only(
-                              top: !wide
-                                  ? MediaQuery.paddingOf(context).top +
-                                        kToolbarHeight
-                                  : 0,
+                              top: selecting
+                                  ? 0.0
+                                  : MediaQuery.paddingOf(context).top +
+                                        kToolbarHeight,
                             ),
                             child: Center(
                               child: ConstrainedBox(
@@ -3237,7 +3250,7 @@ class _BookPageState extends State<BookPage> {
             MediaQuery.textScalerOf(context).scale(96);
     return DetailAppBar(
       scrollOffset: _scrollOffset,
-      transparent: !wide,
+      transparent: true,
       showTitleWhenTransparent:
           wide || _anchor != null || (current == null && !_loading),
       leadingWidth: kToolbarHeight + inset,
@@ -3378,7 +3391,7 @@ class _BookPageState extends State<BookPage> {
           offlineStatus: downloaded == null
               ? null
               : s.bookOfflineStatus(downloaded, book.count),
-          showBackdrop: wide && _showBackdrop(context),
+          showBackdrop: false,
           cover: _cover,
         ),
       ),
@@ -3408,7 +3421,7 @@ class _BookPageState extends State<BookPage> {
       alignment: AlignmentDirectional.topCenter,
       child: SingleChildScrollView(
         primary: false,
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
         child: details,
       ),
     );
@@ -3452,6 +3465,7 @@ class _BookPageState extends State<BookPage> {
         header: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const SizedBox(height: Space.sm),
             details,
             const Divider(height: Space.xl),
             tools,
@@ -3497,15 +3511,30 @@ class _BookPageState extends State<BookPage> {
           Expanded(
             flex: 2,
             child: Material(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              borderRadius: Space.card,
+              color: Theme.of(
+                context,
+              ).colorScheme.surfaceContainerLow.withValues(alpha: 0.90),
+              shape: RoundedRectangleBorder(
+                borderRadius: Space.card,
+                side: BorderSide(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.outlineVariant.withValues(alpha: 0.28),
+                ),
+              ),
               clipBehavior: Clip.antiAlias,
               child: Column(
                 children: [
                   Expanded(
                     child: SingleChildScrollView(
+                      controller: _wideDetailsScroll,
                       primary: false,
-                      padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+                      padding: const EdgeInsets.fromLTRB(
+                        Space.lg,
+                        Space.md,
+                        Space.lg,
+                        Space.md,
+                      ),
                       child: details,
                     ),
                   ),
@@ -3849,7 +3878,7 @@ class _BookPageState extends State<BookPage> {
                       parts.length,
                     ),
                     updatedLabel: _updatedLabel(),
-                    showBackdrop: wide && _showBackdrop(context),
+                    showBackdrop: false,
                     cover: _cover,
                   ),
                 ),

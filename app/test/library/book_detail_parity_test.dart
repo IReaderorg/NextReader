@@ -7,6 +7,7 @@ import 'package:omnira/design/chapter_body.dart';
 import 'package:omnira/features/downloads/download_services.dart';
 import 'package:omnira/features/library/domain/library.dart';
 import 'package:omnira/features/library/presentation/activity_page.dart';
+import 'package:omnira/features/library/presentation/book_header.dart';
 import 'package:omnira/features/library/presentation/book_page.dart';
 import 'package:omnira/features/library/presentation/chapter_actions/chapter_view.dart';
 import 'package:omnira/features/preferences/presentation/preference_pages.dart';
@@ -314,6 +315,93 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text(s.optionsHideBackdrop), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'BookPage transparent DetailAppBar aligns cleanly with status bar and responds to wide-card scroll',
+    (tester) async {
+      tester.view.physicalSize = const Size(1100, 520);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final store = await SharedPreferences.getInstance();
+      final prefs = ReadingPreferences(store);
+      addTearDown(prefs.dispose);
+      final library = _BookWithCover();
+      final saved = await library.saveBook(
+        'Starlight Chronicle of the Distant Northern Reach',
+        'Author A',
+        [
+          for (var i = 1; i <= 30; i++) (title: 'Chapter $i', text: 'Page $i.'),
+        ],
+      );
+      final book = Book(
+        id: saved.id,
+        title: saved.title,
+        author: saved.author,
+        count: saved.count,
+        downloaded: saved.count,
+        hasCover: true,
+      );
+      final downloads = createDownloads(library);
+      addTearDown(downloads.dispose);
+
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: downloads,
+          child: ReadingScope(
+            preferences: prefs,
+            child: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(1100, 520),
+                padding: EdgeInsets.only(top: 32),
+              ),
+              child: MaterialApp(
+                supportedLocales: AppStrings.supportedLocales,
+                localizationsDelegates: AppStrings.delegates,
+                home: BookPage(book: book, library: library, settings: prefs),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Backdrop uses ShaderMask dstIn dissolve so no bottom seam can appear.
+      final mask = tester.widget<ShaderMask>(
+        find.descendant(
+          of: find.byType(DetailBackdropLayer),
+          matching: find.byType(ShaderMask),
+        ),
+      );
+      expect(mask.blendMode, BlendMode.dstIn);
+
+      // DetailAppBar pins toolbarHeight to kToolbarHeight and transparent bar.
+      final barAtRest = tester.widget<AppBar>(
+        find.descendant(
+          of: find.byType(DetailAppBar),
+          matching: find.byType(AppBar),
+        ),
+      );
+      expect(barAtRest.toolbarHeight, kToolbarHeight);
+      expect(barAtRest.backgroundColor, Colors.transparent);
+      expect(barAtRest.systemOverlayStyle?.statusBarColor, Colors.transparent);
+
+      // Wide left card scroll drives DetailAppBar to become opaque.
+      final detailsCardScroll = find.byType(SingleChildScrollView).first;
+      await tester.drag(detailsCardScroll, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      final barAfterScroll = tester.widget<AppBar>(
+        find.descendant(
+          of: find.byType(DetailAppBar),
+          matching: find.byType(AppBar),
+        ),
+      );
+      expect(barAfterScroll.backgroundColor, isNot(Colors.transparent));
       expect(tester.takeException(), isNull);
     },
   );

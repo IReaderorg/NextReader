@@ -422,7 +422,6 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     }
     final origins = _owner.index.origins;
     final private = _private != false || _security == null;
-    if (online) visit.metadata = origins;
     try {
       final request = backend.openIllustratedChapter(
         _owner.source,
@@ -455,11 +454,10 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         await _openSelected(online: true);
         return;
       }
-      if (plan.pages.isEmpty || plan.origins.isEmpty) {
+      if (plan.pages.isEmpty) {
         _owner.close(plan);
         throw const SourceFailure(SourceIssue.invalidResponse);
       }
-      visit.images = plan.origins;
       final progress = result.progress;
       final saved = progress?.resume;
       final resume = old != null
@@ -551,7 +549,6 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       if (result.token == null ||
           result.token!.isEmpty ||
           result.token == review.token ||
-          !listEquals(result.origins, review.origins) ||
           result.chapters.isEmpty) {
         selection.closeIndex(result);
         throw SourceFailure(
@@ -901,9 +898,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         return;
       }
       _cancelLookup = null;
-      if (plan.chapter.key != chapter.key ||
-          plan.origins.isEmpty ||
-          plan.pages.isEmpty) {
+      if (plan.chapter.key != chapter.key || plan.pages.isEmpty) {
         selection.close(plan);
         throw const SourceFailure(SourceIssue.invalidResponse);
       }

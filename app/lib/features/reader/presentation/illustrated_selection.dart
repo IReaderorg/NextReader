@@ -4,8 +4,6 @@ part of 'source_illustrated_action.dart';
 /// It is never written to preferences, the book or the installed source.
 final class IllustratedVisit {
   Object? _owner;
-  List<String>? metadata;
-  List<String>? images;
   bool? chrome;
   Future<bool>? checkpoint;
   String? _position;
@@ -49,8 +47,6 @@ final class IllustratedVisit {
     final owner = (source, book, security, security?.coverSession, private);
     if (_owner == owner) return;
     _owner = owner;
-    metadata = null;
-    images = null;
     chrome = null;
     checkpoint = null;
     _position = null;

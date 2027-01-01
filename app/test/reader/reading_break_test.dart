@@ -318,7 +318,7 @@ void main() {
   });
 
   testWidgets(
-    'inactive reader, drawer, lock and covered dialog suspend timers',
+    'detached reader, drawer, lock and covered dialog suspend timers',
     (tester) async {
       final gate = SecurityController(
         AppLock(TestVault(), TestVerifier()),
@@ -342,7 +342,14 @@ void main() {
         expect(dialog, findsNothing);
       }
 
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      for (final state in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.detached,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
       await stillHidden();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final scaffold = tester.state<ScaffoldState>(find.byType(Scaffold).first);

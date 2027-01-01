@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
@@ -194,8 +193,7 @@ Future<_IllustratedBook?> _loadIllustrations(
   }
   final token = index.token;
   if (token == null && index.chapters.isEmpty) return null;
-  if (token != null &&
-      (token.isEmpty || index.origins.isEmpty || index.chapters.isNotEmpty)) {
+  if (token != null && (token.isEmpty || index.chapters.isNotEmpty)) {
     throw const SourceFailure(SourceIssue.invalidResponse);
   }
   return _IllustratedBook(

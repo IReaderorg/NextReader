@@ -444,7 +444,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, [20, 35]);
       expect(find.byType(SnackBar), findsNothing);
+      // Transient focus loss keeps custom brightness; only detached releases it.
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      expect(calls, [20, 35]);
+      for (final state in const [
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.detached,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
       await tester.pumpAndSettle();
       expect(calls, [20, 35, null]);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

@@ -97,14 +97,23 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
   String? _translatedSummary;
   bool _replacedWithBookPage = false;
   final _chapterScroll = ScrollController();
+  final _wideDetailsScroll = ScrollController();
   final _scrollOffset = ValueNotifier<double>(0.0);
 
   void _syncBarOpacity() {
-    if (_chapterScroll.hasClients && _chapterScroll.positions.length == 1) {
-      final clampedOffset = _chapterScroll.offset.clamp(0.0, 260.0);
-      if ((clampedOffset - _scrollOffset.value).abs() > 0.5) {
-        _scrollOffset.value = clampedOffset;
-      }
+    final chapterExtent =
+        _chapterScroll.hasClients && _chapterScroll.positions.length == 1
+        ? _chapterScroll.offset
+        : 0.0;
+    final detailsExtent =
+        _wideDetailsScroll.hasClients &&
+            _wideDetailsScroll.positions.length == 1
+        ? _wideDetailsScroll.offset
+        : 0.0;
+    final raw = chapterExtent > detailsExtent ? chapterExtent : detailsExtent;
+    final clampedOffset = raw.clamp(0.0, 260.0);
+    if ((clampedOffset - _scrollOffset.value).abs() > 0.5) {
+      _scrollOffset.value = clampedOffset;
     }
   }
 
@@ -113,6 +122,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _chapterScroll.addListener(_syncBarOpacity);
+    _wideDetailsScroll.addListener(_syncBarOpacity);
     if (widget.initialVisit case final visit?) _catalog = Future.value(visit);
     catalogSession.addListener(_permissionChanged);
   }
@@ -126,6 +136,8 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     _chapterFilter.dispose();
     _chapterScroll.removeListener(_syncBarOpacity);
     _chapterScroll.dispose();
+    _wideDetailsScroll.removeListener(_syncBarOpacity);
+    _wideDetailsScroll.dispose();
     _scrollOffset.dispose();
     super.dispose();
   }
@@ -1118,6 +1130,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           final inset = constraints.maxWidth > maxWidth
               ? (constraints.maxWidth - maxWidth) / 2
               : 0.0;
+          final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
           final showMobileStartFab =
               !wide &&
               view != null &&
@@ -1129,7 +1142,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
               view.failure == null &&
               view.libraryIssue == null;
           return Scaffold(
-            extendBodyBehindAppBar: !wide,
+            extendBodyBehindAppBar: true,
             floatingActionButton: showMobileStartFab
                 ? FloatingActionButton.extended(
                     onPressed: () => _act(
@@ -1142,7 +1155,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                 : null,
             appBar: DetailAppBar(
               scrollOffset: _scrollOffset,
-              transparent: !wide,
+              transparent: true,
               showTitleWhenTransparent: wide,
               leadingWidth: kToolbarHeight + inset,
               leading: const BackButton(),
@@ -1185,13 +1198,9 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
               enabled: ModalRoute.isCurrentOf(context) == true,
               child: Builder(
                 builder: (context) {
-                  final topInset = !wide
-                      ? MediaQuery.paddingOf(context).top + kToolbarHeight
-                      : 0.0;
                   final backdropBook = view?.details?.book ?? widget.match.book;
                   final settings = ReadingScope.maybeOf(context);
                   final showHeroBackdrop =
-                      !wide &&
                       settings?.hideNovelBackdrop != true &&
                       settings?.reduceMotion != true &&
                       !MediaQuery.disableAnimationsOf(context) &&
@@ -1210,7 +1219,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
                       if (showHeroBackdrop)
                         DetailBackdropLayer(
                           scrollOffset: _scrollOffset,
-                          height: topInset + 224.0,
+                          height: topInset + (wide ? 160.0 : 216.0),
                           cover: SizedBox(
                             width: 200,
                             height: 300,
@@ -1286,19 +1295,31 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
         Expanded(
           flex: 2,
           child: Material(
-            color: Theme.of(context).colorScheme.surfaceContainerLow,
-            borderRadius: Space.card,
+            color: Theme.of(
+              context,
+            ).colorScheme.surfaceContainerLow.withValues(alpha: 0.90),
+            shape: RoundedRectangleBorder(
+              borderRadius: Space.card,
+              side: BorderSide(
+                color: Theme.of(
+                  context,
+                ).colorScheme.outlineVariant.withValues(alpha: 0.28),
+              ),
+            ),
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
                 Expanded(
                   child: SingleChildScrollView(
+                    controller: _wideDetailsScroll,
                     primary: false,
-                    padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: Space.md),
-                      child: details,
+                    padding: const EdgeInsets.fromLTRB(
+                      Space.lg,
+                      Space.md,
+                      Space.lg,
+                      Space.md,
                     ),
+                    child: details,
                   ),
                 ),
                 if (primaryAction != null)
@@ -1323,15 +1344,13 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
     String? details,
   }) {
     final book = widget.match.book;
-    final covers = DownloadScope.of(context).covers;
     final header = BookHeader(
       title: book.title,
       author: book.author,
       source: widget.match.source.name,
       chapters: 0,
       read: 0,
-      showBackdrop:
-          wide && covers?.imageFor(widget.match.source, book.url) != null,
+      showBackdrop: false,
       cover: (width) => SizedBox(
         width: width,
         height: width * 1.5,
@@ -1505,12 +1524,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
           publicationStatus: detail.publicationStatus,
           savedPublicationStatus: link?.book.publicationStatus,
           inLibrary: link != null,
-          showBackdrop:
-              useWide &&
-              DownloadScope.of(
-                    context,
-                  ).covers?.imageFor(widget.match.source, book.url) !=
-                  null,
+          showBackdrop: false,
           offlineStatus: link == null ? null : s.inLibrary,
           onRemove: localBlocked || _selecting
               ? null
@@ -1895,7 +1909,7 @@ class _DetailsPageState extends State<DetailsPage> with WidgetsBindingObserver {
             scrollCacheExtent: const ScrollCacheExtent.pixels(600),
             padding: const EdgeInsets.fromLTRB(
               Space.lg,
-              0,
+              Space.sm,
               Space.lg,
               Space.target + 2 * Space.lg,
             ),
