@@ -136,6 +136,7 @@ class _DeepLinkTesterSectionState extends State<DeepLinkTesterSection> {
           link.bookId!,
           (link.chapterIndex ?? 0) + 1,
         ),
+        DeepLinkKind.tts => strings.textToSpeech,
         DeepLinkKind.addRepository => strings.cloudLinkRepo(link.repoUrl!.host),
         DeepLinkKind.settings => strings.settings,
         DeepLinkKind.community => strings.community,

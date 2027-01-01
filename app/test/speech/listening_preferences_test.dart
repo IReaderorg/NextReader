@@ -38,19 +38,29 @@ void main() {
       final settings = ListeningPreferences(LocalListeningStore());
       await settings.load();
       expect(settings.value.autoNext, isFalse);
-      expect(settings.value.pauseOnExit, isTrue);
+      expect(settings.value.pauseOnExit, isFalse);
       expect(settings.value.highlight, isTrue);
       expect(settings.value.sentences, isFalse);
-      await settings.update(autoNext: true, pauseOnExit: false);
+      await settings.update(autoNext: true, pauseOnExit: true);
       await settings.update(sentences: true);
       final second = ListeningPreferences(LocalListeningStore());
       await second.load();
       expect(second.value.autoNext, isTrue);
-      expect(second.value.pauseOnExit, isFalse);
+      expect(second.value.pauseOnExit, isTrue);
       expect(second.value.sentences, isTrue);
       expect(second.value.highlight, isTrue);
     },
   );
+
+  test('legacy default pauseOnExit migrates to background playback', () async {
+    SharedPreferences.setMockInitialValues({
+      'speech.playback.v1': '{"pauseOnExit":true,"autoNext":true}',
+    });
+    final migrated = ListeningPreferences(LocalListeningStore());
+    await migrated.load();
+    expect(migrated.value.pauseOnExit, isFalse);
+    expect(migrated.value.autoNext, isTrue);
+  });
 
   test('the IReader listening palette, immersive mode, size and alignment persist independently', () async {
     final prefs = ListeningPreferences(LocalListeningStore());
@@ -92,6 +102,10 @@ void main() {
     final settings = ListeningPreferences(LocalListeningStore());
     await settings.load();
     final speech = TestSpeech();
+    // Default keeps TTS playing in the background when pressing Back.
+    await settings.leave(speech, state, matches: true);
+    expect(speech.actions, isEmpty);
+    await settings.update(pauseOnExit: true);
     await settings.leave(speech, state, matches: false);
     await settings.leave(speech, const SpeechState(), matches: true);
     await settings.leave(

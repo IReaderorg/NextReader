@@ -93,6 +93,17 @@ List<ChapterInfo> _withStoredChapter(List<ChapterInfo> rows, int index) =>
     List<ChapterInfo>.of(rows, growable: false)
       ..[index] = _storedHeading(rows[index]);
 
+final _activeReaders = <_ReaderPageState>[];
+
+/// If a visible [ReaderPage] is currently on top for [bookId] (or any book
+/// when [bookId] is null), opens its TTS listening screen directly.
+bool openListeningOnActiveReader({int? bookId}) {
+  for (final reader in _activeReaders.reversed) {
+    if (reader._openListeningIfActive(bookId: bookId)) return true;
+  }
+  return false;
+}
+
 /// Opens only readable chapters and keeps all callers on one navigation path.
 Future<void> openChapter(
   BuildContext context, {
@@ -103,6 +114,7 @@ Future<void> openChapter(
   List<ChapterInfo>? chapters,
   String? bookmarkRevision,
   NotebookTarget? focus,
+  bool openSpeech = false,
   bool Function()? stillCurrent,
 }) async {
   if (!context.mounted) return;
@@ -193,6 +205,7 @@ Future<void> openChapter(
               start: index,
               initialHeading: heading,
               focus: focus,
+              openSpeech: openSpeech,
               settings: settings,
             ),
           ),
@@ -262,6 +275,7 @@ Future<void> openChapter(
           bookmarkRevision: catalog?.bookmarkRevision ?? bookmarkRevision,
           start: index,
           focus: focus,
+          openSpeech: openSpeech,
           settings: settings,
         ),
       ),
@@ -292,6 +306,7 @@ class ReaderPage extends StatefulWidget {
     this.bookmarkRevision,
     required this.start,
     this.focus,
+    this.openSpeech = false,
     required this.settings,
   }) : initialHeading = null;
 
@@ -301,6 +316,7 @@ class ReaderPage extends StatefulWidget {
     required this.start,
     required this.initialHeading,
     required this.focus,
+    this.openSpeech = false,
     required this.settings,
   }) : chapters = const [],
        bookmarkRevision = null;
@@ -312,6 +328,7 @@ class ReaderPage extends StatefulWidget {
   final String? bookmarkRevision;
   final int start;
   final NotebookTarget? focus;
+  final bool openSpeech;
   final ReadingPreferences settings;
 
   @override
@@ -385,6 +402,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ({double pixels, (Size, TextScaler)? viewport})? _findOrigin;
   TextRange? _match;
   int _listeningRequest = 0;
+  late bool _pendingOpenSpeech = widget.openSpeech;
   ({int? offset, bool Function() current})? _openingListen;
   int _selectionSettings = 0;
   TextRange? _speechFocus;
@@ -2290,6 +2308,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _activeReaders.add(this);
     WidgetsBinding.instance.addObserver(this);
     _privateReading = widget.settings.incognito;
     // The initial open starts before didChangeDependencies subscribes.
@@ -2775,6 +2794,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         );
       });
       _syncActivity();
+      if (_pendingOpenSpeech) {
+        _pendingOpenSpeech = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _openListeningIfActive(bookId: widget.book.id);
+        });
+      }
       final next = target + 1;
       if (_singleHeading == null &&
           !_infinite &&
@@ -3471,8 +3496,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return !changed;
   }
 
+  bool _openListeningIfActive({int? bookId}) {
+    if (!mounted ||
+        !_displayActive ||
+        _readerRoute?.isCurrent != true ||
+        (bookId != null && widget.book.id != bookId)) {
+      return false;
+    }
+    final part = displayed;
+    if (part == null || part.text.isEmpty || !speechSupported) return false;
+    unawaited(_listen(part));
+    return true;
+  }
+
   @override
   void dispose() {
+    _activeReaders.remove(this);
     WidgetsBinding.instance.removeObserver(this);
     _visible = false;
     unawaited(_keys.dispose());

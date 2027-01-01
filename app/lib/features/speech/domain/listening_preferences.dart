@@ -10,7 +10,7 @@ class ListeningOptions {
     this.remoteMerge = 0,
     this.autoPlay = false,
     this.autoNext = false,
-    this.pauseOnExit = true,
+    this.pauseOnExit = false,
     this.followSpeech = true,
     this.paged = false,
     this.highlight = true,

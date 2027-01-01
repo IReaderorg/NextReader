@@ -1,8 +1,15 @@
 package dev.omnira.app.speech
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -13,6 +20,7 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.UUID
 
 /** In-process only. Avoids Android's Intent size limit and never puts book text in a notification. */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -129,7 +137,10 @@ internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamH
     private lateinit var commands: MethodChannel
     private lateinit var changes: EventChannel
     private val prefs by lazy { context.getSharedPreferences("narration", Context.MODE_PRIVATE) }
+    private var activity: ComponentActivity? = null
     private var lifecycle: Lifecycle? = null
+    private var requestedNotifications = false
+    private var notificationLauncher: ActivityResultLauncher<String>? = null
     private val observer = LifecycleEventObserver { _, event ->
         if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_DESTROY) {
             cancelPreview()
@@ -140,14 +151,58 @@ internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamH
         if (SpeechHost.synthesis === commands) SpeechHost.preview?.cancel()
     }
 
+    private fun unregisterNotificationLauncher() {
+        val launcher = notificationLauncher ?: return
+        notificationLauncher = null
+        runCatching { launcher.unregister() }
+    }
+
+    private fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        if (requestedNotifications || notificationLauncher != null) return
+        val host = activity ?: return
+        if (lifecycle?.currentState != Lifecycle.State.RESUMED ||
+            !host.hasWindowFocus() ||
+            host.isFinishing ||
+            host.isDestroyed
+        ) {
+            return
+        }
+        requestedNotifications = true
+        val key = "speech_notifications:${UUID.randomUUID()}"
+        var launcher: ActivityResultLauncher<String>? = null
+        launcher = host.activityResultRegistry.register(
+            key,
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (notificationLauncher === launcher) notificationLauncher = null
+            runCatching { launcher?.unregister() }
+            if (granted) SpeechHost.service?.refreshNotification()
+        }
+        notificationLauncher = launcher
+        runCatching {
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }.onFailure {
+            unregisterNotificationLauncher()
+        }
+    }
+
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+        activity = binding.activity as? ComponentActivity
         lifecycle = (binding.activity as? LifecycleOwner)?.lifecycle
         lifecycle?.addObserver(observer)
     }
 
     override fun onDetachedFromActivity() {
+        unregisterNotificationLauncher()
         lifecycle?.removeObserver(observer)
         lifecycle = null
+        activity = null
         cancelPreview()
     }
 
@@ -231,6 +286,7 @@ internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamH
                 "installVoices" -> voiceCatalog().install(requireNotNull(args["engine"] as? String))
                 "start" -> {
                     val chapter = Chapter.from(args)
+                    ensureNotificationPermission()
                     // Invoked by a foreground activity. Media3 promotes playback to a foreground service.
                     SpeechHost.starts.submit(chapter) { requestId ->
                         val start = Intent(context, SpeechService::class.java)
@@ -273,7 +329,10 @@ internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamH
                 "previous" -> service?.seek(false)
                 "next" -> service?.seek(true)
                 "pause" -> SpeechHost.setPlaying(false)
-                "resume" -> SpeechHost.setPlaying(true)
+                "resume" -> {
+                    ensureNotificationPermission()
+                    SpeechHost.setPlaying(true)
+                }
                 "clearResume" -> {
                     SpeechHost.erasePosition(prefs)
                     SpeechHost.publish()

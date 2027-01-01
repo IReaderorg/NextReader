@@ -13,6 +13,7 @@ import 'package:omnira/features/platform/presentation/platform_controls.dart';
 import 'package:omnira/features/reader/presentation/reader_page.dart';
 import 'package:omnira/features/security/domain/app_lock.dart';
 import 'package:omnira/features/security/security_controller.dart';
+import 'package:omnira/features/speech/presentation/speech_sheet.dart';
 import 'package:omnira/l10n/app_strings.dart';
 import 'package:omnira/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -366,4 +367,65 @@ void main() {
     expect(find.byType(BookPage), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'omnira://tts opens SpeechSheet after resume without duplicating it',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      const speechChannel = MethodChannel('dev.omnira.app/speech');
+      const speechStateChannel = MethodChannel('dev.omnira.app/speech/state');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(speechChannel, (call) async {
+        if (call.method == 'hasBookPosition' ||
+            call.method == 'hasPreviousPosition') {
+          return false;
+        }
+        return null;
+      });
+      messenger.setMockMethodCallHandler(speechStateChannel, (_) async => null);
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(speechChannel, null);
+        messenger.setMockMethodCallHandler(speechStateChannel, null);
+      });
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final books = _Books();
+      await tester.pumpWidget(Omnira(library: books));
+      await tester.pumpAndSettle();
+
+      // Simulate tapping the Android notification button while backgrounded:
+      // onNewIntent arrives before onResume.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      deepLinkChannel.dispatchRaw('omnira://tts/1/0');
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SpeechSheet), findsOneWidget);
+      expect(isListeningPlayerOpen, isTrue);
+
+      // Tapping again while SpeechSheet is already open must not push a copy.
+      deepLinkChannel.dispatchRaw('omnira://tts/1/0');
+      await tester.pumpAndSettle();
+      expect(find.byType(SpeechSheet), findsOneWidget);
+
+      // Pressing Back returns to ReaderPage; tapping again reopens SpeechSheet
+      // on the existing ReaderPage without duplicating the reader route.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(SpeechSheet), findsNothing);
+      expect(find.byType(ReaderPage), findsOneWidget);
+
+      deepLinkChannel.dispatchRaw('omnira://tts/1/0');
+      await tester.pumpAndSettle();
+      expect(find.byType(SpeechSheet), findsOneWidget);
+      expect(find.byType(ReaderPage, skipOffstage: false), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+    skip: kIsWeb,
+  );
 }

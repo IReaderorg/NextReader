@@ -15,6 +15,7 @@ Future<void> openLibraryBook(
   required ReadingPreferences settings,
   int? chapter,
   int? initialChapter,
+  bool openSpeech = false,
   bool Function()? stillCurrent,
   bool replace = false,
 }) async {
@@ -25,6 +26,7 @@ Future<void> openLibraryBook(
       library: library,
       settings: settings,
       index: chapter,
+      openSpeech: openSpeech,
       stillCurrent: stillCurrent,
     );
     return;

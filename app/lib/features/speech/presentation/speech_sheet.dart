@@ -51,6 +51,11 @@ part 'spoken_find.dart';
 
 typedef _ReadPoint = ({Narration narration, int offset});
 
+int _openListeningPlayers = 0;
+
+/// True while a [SpeechSheet] screen is currently mounted.
+bool get isListeningPlayerOpen => _openListeningPlayers > 0;
+
 Future<void> showListeningPlayer(
   BuildContext context, {
   required Book book,
@@ -817,6 +822,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _openListeningPlayers++;
     // A native session may have appeared while the new route was mounting.
     final device = widget.repository;
     _cancelledStart =
@@ -860,6 +866,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (_openListeningPlayers > 0) _openListeningPlayers--;
     _leaving = true;
     _forgetFind();
     _cacheRevision.value++;

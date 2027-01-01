@@ -1,0 +1,5 @@
+<resources>
+    <string name="speech_notification_channel">Read Aloud</string>
+    <string name="speech_open_player">Open TTS</string>
+    <string name="speech_stop_player">Stop</string>
+</resources>

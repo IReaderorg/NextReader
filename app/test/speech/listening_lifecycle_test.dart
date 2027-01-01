@@ -39,6 +39,10 @@ void main() {
         const other = Narration(title: 'Second', text: 'Other.');
         final sequence = NarrationSequence(speech);
         if (held) await sequence.enable(other.id, (_) async => chapter);
+        SharedPreferences.setMockInitialValues({});
+        final prefs = ListeningPreferences(LocalListeningStore());
+        await prefs.load();
+        await prefs.update(pauseOnExit: true);
         final navigation = GlobalKey<NavigatorState>();
         await tester.pumpWidget(
           MaterialApp(navigatorKey: navigation, home: const SizedBox.shrink()),
@@ -50,7 +54,7 @@ void main() {
               listenFrom: 5,
               repository: speech,
               sequence: sequence,
-              preferences: ListeningPreferences(LocalListeningStore()),
+              preferences: prefs,
             ),
           ),
         );
@@ -115,6 +119,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = ListeningPreferences(LocalListeningStore());
     await prefs.load();
+    await prefs.update(pauseOnExit: true);
     final events = StreamController<SpeechState>.broadcast(sync: true);
     addTearDown(events.close);
     final speech = TestSpeech(stream: events.stream);
@@ -147,6 +152,41 @@ void main() {
     await tester.pumpAndSettle();
     await route;
     expect(speech.actions, [SpeechAction.pause]);
+  });
+
+  testWidgets('Back keeps TTS playing in the background by default', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = ListeningPreferences(LocalListeningStore());
+    await prefs.load();
+    final events = StreamController<SpeechState>.broadcast(sync: true);
+    addTearDown(events.close);
+    final speech = TestSpeech(stream: events.stream);
+    const chapter = Narration(title: 'First', text: 'Keep reading aloud.');
+    final navigation = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: navigation, home: const SizedBox.shrink()),
+    );
+    final route = navigation.currentState!.push<void>(
+      MaterialPageRoute(
+        builder: (_) => SpeechSheet(
+          chapter: chapter,
+          repository: speech,
+          preferences: prefs,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    events.add(SpeechState(chapterId: chapter.id, phase: SpeechPhase.speaking));
+    await tester.pumpAndSettle();
+    expect(isListeningPlayerOpen, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await route;
+    expect(isListeningPlayerOpen, isFalse);
+    expect(speech.actions, isEmpty);
   });
 
   testWidgets('Back ignores a switch to another book before the next frame', (

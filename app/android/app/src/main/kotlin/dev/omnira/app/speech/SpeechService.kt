@@ -1,5 +1,6 @@
 package dev.omnira.app.speech
 
+import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,28 +8,87 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.omnira.app.MainActivity
+import dev.omnira.app.R
 
 internal const val START_SPEECH = "dev.omnira.app.speech.START"
 internal const val START_REQUEST = "dev.omnira.app.speech.REQUEST"
+private const val ACTION_OPEN_TTS = "dev.omnira.app.speech.OPEN_TTS"
 private const val ACTION_STOP_SPEECH = "dev.omnira.app.speech.STOP"
+private val OPEN_TTS_COMMAND = SessionCommand(ACTION_OPEN_TTS, Bundle.EMPTY)
 private val STOP_SPEECH_COMMAND = SessionCommand(ACTION_STOP_SPEECH, Bundle.EMPTY)
+private const val SPEECH_CHANNEL_ID = "omnira_speech"
+private const val SPEECH_NOTIFICATION_ID = 1001
+
+/** Keeps Media3 playback controls while wiring the Open TTS button directly to
+ * an Activity PendingIntent so Android 12+ never blocks it as a trampoline. */
+@UnstableApi
+private class SpeechNotificationProvider(
+    context: Context,
+) : DefaultMediaNotificationProvider(
+    context,
+    NotificationIdProvider { SPEECH_NOTIFICATION_ID },
+    SPEECH_CHANNEL_ID,
+    R.string.speech_notification_channel,
+) {
+    init {
+        setSmallIcon(R.drawable.ic_notification_tts)
+    }
+
+    override fun addNotificationActions(
+        mediaSession: MediaSession,
+        mediaButtons: ImmutableList<CommandButton>,
+        builder: NotificationCompat.Builder,
+        actionFactory: MediaNotification.ActionFactory,
+    ): IntArray {
+        val openButton = mediaButtons.firstOrNull {
+            it.sessionCommand?.customAction == ACTION_OPEN_TTS
+        }
+        val standardButtons = if (openButton == null) {
+            mediaButtons
+        } else {
+            ImmutableList.copyOf(mediaButtons.filter { it !== openButton })
+        }
+        val compact = super.addNotificationActions(
+            mediaSession,
+            standardButtons,
+            builder,
+            actionFactory,
+        )
+        if (openButton == null) return compact
+        val sessionActivity = mediaSession.sessionActivity ?: return compact
+        val openIndex = standardButtons.size
+        builder.addAction(
+            NotificationCompat.Action.Builder(
+                openButton.iconResId,
+                openButton.displayName,
+                sessionActivity,
+            ).build(),
+        )
+        return if (compact.size < 3) compact + openIndex else compact
+    }
+}
 
 /** Speech and media controls outlive Flutter's activity and method channels. */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -117,26 +177,57 @@ class SpeechService : MediaSessionService() {
         }
     }
 
-    private fun buildSessionActivity(chapter: Chapter?): PendingIntent {
-        val bookId = chapter?.takeIf { it.remember }?.bookId
-        val intent = if (bookId != null && bookId > 0) {
-            val chapterIdx = chapter.chapterIndex ?: 0
-            Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse("omnira://reader/$bookId/$chapterIdx"),
-                this,
-                MainActivity::class.java,
-            ).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        } else {
-            Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-        return PendingIntent.getActivity(
+    private fun buildSessionIntent(chapter: Chapter?): Intent =
+        Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse(ttsSessionUri(chapter)),
+            this,
+            MainActivity::class.java,
+        ).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+    private fun buildSessionActivity(chapter: Chapter?): PendingIntent =
+        PendingIntent.getActivity(
             this,
             0,
-            intent,
+            buildSessionIntent(chapter),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+
+    private fun openTtsScreen() {
+        val pending = buildSessionActivity(playback?.chapter)
+        val launched = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                @Suppress("DEPRECATION")
+                val mode = if (Build.VERSION.SDK_INT >= 36) {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
+                } else {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }
+                val options = ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(mode)
+                    .toBundle()
+                pending.send(this, 0, null, null, null, null, options)
+            } else {
+                pending.send()
+            }
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            runCatching {
+                startActivity(
+                    buildSessionIntent(playback?.chapter)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
+    }
+
+    internal fun refreshNotification() {
+        if (!ownsSession || !::media.isInitialized) return
+        val active = playback ?: return
+        runCatching {
+            onUpdateNotification(media, active.playWhenReady)
+        }
     }
 
     private fun updateSessionActivity(chapter: Chapter?) {
@@ -146,6 +237,7 @@ class SpeechService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        setMediaNotificationProvider(SpeechNotificationProvider(this))
         audio = SpeechAudio(this, ::interrupt) {
             if (ownsSession && focus.resumeOnGain() && SpeechHost.pending == null) setPlaying(true)
         }
@@ -154,9 +246,16 @@ class SpeechService : MediaSessionService() {
             ::seek,
             { if (ownsSession) SpeechHost.stop() },
         )
+        val openTtsButton = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+            .setCustomIconResId(R.drawable.ic_notification_tts)
+            .setDisplayName(getString(R.string.speech_open_player))
+            .setSessionCommand(OPEN_TTS_COMMAND)
+            .setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW)
+            .build()
         val stopButton = CommandButton.Builder(CommandButton.ICON_STOP)
-            .setDisplayName("Stop")
+            .setDisplayName(getString(R.string.speech_stop_player))
             .setSessionCommand(STOP_SPEECH_COMMAND)
+            .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
             .build()
         val callback = object : MediaSession.Callback {
             override fun onConnect(
@@ -165,6 +264,7 @@ class SpeechService : MediaSessionService() {
             ): MediaSession.ConnectionResult {
                 val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                     .buildUpon()
+                    .add(OPEN_TTS_COMMAND)
                     .add(STOP_SPEECH_COMMAND)
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -178,6 +278,10 @@ class SpeechService : MediaSessionService() {
                 customCommand: SessionCommand,
                 args: Bundle,
             ): ListenableFuture<SessionResult> {
+                if (customCommand.customAction == ACTION_OPEN_TTS && ownsSession) {
+                    openTtsScreen()
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
                 if (customCommand.customAction == ACTION_STOP_SPEECH && ownsSession) {
                     SpeechHost.stop()
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -188,7 +292,7 @@ class SpeechService : MediaSessionService() {
         media = MediaSession.Builder(this, player)
             .setCallback(callback)
             .setSessionActivity(buildSessionActivity(null))
-            .setCustomLayout(listOf(stopButton))
+            .setCustomLayout(listOf(openTtsButton, stopButton))
             .build()
         addSession(media)
         ContextCompat.registerReceiver(
@@ -226,6 +330,7 @@ class SpeechService : MediaSessionService() {
         playback = pending.open(SpeechHost.saved(chapter), initialized, focus)
         updateSessionActivity(playback?.chapter)
         update()
+        refreshNotification()
         if (timerEnd == 0L) scheduleTimer()
         speak()
         return START_NOT_STICKY
@@ -338,6 +443,7 @@ class SpeechService : MediaSessionService() {
         initialized = true
         playback?.ready = true
         update()
+        refreshNotification()
         speak()
     }
 
@@ -402,6 +508,7 @@ class SpeechService : MediaSessionService() {
         playback = next
         updateSessionActivity(next.chapter)
         update()
+        refreshNotification()
         speak()
         return true
     }
@@ -496,6 +603,7 @@ class SpeechService : MediaSessionService() {
             }
             session.resume()
             update()
+            refreshNotification()
             speak()
         } else {
             pausePlayback(retainFocus = false)
@@ -602,6 +710,10 @@ class SpeechService : MediaSessionService() {
                     SpeechHost.store(prefs, session.chapter, null)
                     playback = PlaybackSession(next).apply { ready = initialized }
                     updateSessionActivity(next)
+                    update()
+                    refreshNotification()
+                    speak()
+                    return@post
                 } else if (SystemClock.elapsedRealtime() - lastSave >= 15_000) {
                     savePosition()
                 }
