@@ -1,4 +1,5 @@
 import 'reading_rules.dart';
+import 'translation_service.dart' show TranslationIssue;
 
 enum TranslationProviderKind {
   libreTranslate,
@@ -160,8 +161,30 @@ final class TranslationModel {
   final String name;
 }
 
+final class TranslationConnectionCheck {
+  const TranslationConnectionCheck({
+    required this.ok,
+    this.statusCode,
+    this.latencyMs = 0,
+    this.issue,
+  });
+
+  final bool ok;
+  final int? statusCode;
+  final int latencyMs;
+  final TranslationIssue? issue;
+}
+
 abstract interface class TranslationModelCatalog {
   Future<List<TranslationModel>> models({
+    required TranslationProviderKind provider,
+    required String endpoint,
+    required String apiKey,
+  });
+}
+
+abstract interface class TranslationConnectionTester {
+  Future<TranslationConnectionCheck> testConnection({
     required TranslationProviderKind provider,
     required String endpoint,
     required String apiKey,

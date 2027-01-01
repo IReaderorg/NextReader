@@ -69,9 +69,12 @@ if (($instrumentation -or $DownloadProbe) -and ($Task -ne 'native' -or !$Device 
 if ($ShowProgress -and $Task -notin @('test','verify')) { throw '-ShowProgress requires test or verify.' }
 if ($Lan -and $Task -ne 'serve') { throw '-Lan requires the serve task.' }
 if ($Watch) {
-    if ($Task -ne 'serve') { throw '-Watch requires the serve task.' }
-    if ($Lan -or $Release -or $Name -or $SkipWebBuild -or $CommunityDefaults) {
+    if ($Task -notin @('serve','android')) { throw '-Watch requires the serve or android task.' }
+    if ($Task -eq 'serve' -and ($Lan -or $Release -or $Name -or $SkipWebBuild -or $CommunityDefaults)) {
         throw '-Watch requires local debug serve without -Lan, -Release, -Name, -SkipWebBuild or -CommunityDefaults.'
+    }
+    if ($Task -eq 'android' -and !$Device) {
+        throw '-Watch requires -Device <id> with the android task.'
     }
 }
 if ($AllowOrigin -and ($Task -ne 'serve' -or $Lan -or $Name)) {
@@ -284,7 +287,7 @@ try {
         try { & python -B $maintenance }
         catch { Write-Verbose 'Build cache maintenance was unavailable.' }
     }
-    if ($Task -notin @('doctor','check') -and !($Task -eq 'serve' -and $Watch)) {
+    if ($Task -notin @('doctor','check') -and !($Watch -and $Task -in @('serve','android'))) {
         Invoke-ReaderTool flutter @('pub','get','--enforce-lockfile')
     }
     if ($Task -in @('serve','app') -and !($Task -eq 'serve' -and $Watch)) {
@@ -361,9 +364,22 @@ try {
         }
         android {
             if (!$Device) { throw 'Choose a device with flutter devices, then pass -Device <id>.' }
-            & "$PSScriptRoot/install-android.ps1" -Device $Device -CommunityDefaults:$useCommunityDefaults
-            Invoke-ReaderTool adb @('-s',$Device,'shell','am','start','-W','-n','dev.omnira.app.debug/dev.omnira.app.MainActivity')
-            Invoke-ReaderTool flutter @('attach','-d',$Device,'--app-id','dev.omnira.app.debug')
+            if ($Watch) {
+                if (!(Get-Command watchexec -ErrorAction SilentlyContinue)) {
+                    throw 'watchexec is required for -Watch. Install it with: winget install watchexec.watchexec'
+                }
+                $shell = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh' } else { 'powershell' }
+                $androidArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $root 'tool/dev.ps1'),'android','-Device',$Device)
+                if ($CommunityDefaults) { $androidArgs += '-CommunityDefaults' }
+                elseif ($NoCommunityDefaults) { $androidArgs += '-NoCommunityDefaults' }
+                $watchArgs = @('-r','-w',(Join-Path $root 'engine'),'-e','rs,toml','--shell=none','--',$shell) + $androidArgs
+                Push-Location $root
+                try { Invoke-ReaderTool watchexec $watchArgs } finally { Pop-Location }
+            } else {
+                & "$PSScriptRoot/install-android.ps1" -Device $Device -CommunityDefaults:$useCommunityDefaults
+                Invoke-ReaderTool adb @('-s',$Device,'shell','am','start','-W','-n','dev.omnira.app.debug/dev.omnira.app.MainActivity')
+                Invoke-ReaderTool flutter @('attach','-d',$Device,'--app-id','dev.omnira.app.debug')
+            }
         }
         test { Invoke-ReaderTool flutter @('test','--no-pub','--concurrency=1','--reporter','expanded',$TestPath) }
         native {

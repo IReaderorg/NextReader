@@ -4788,6 +4788,18 @@ Future<List<TranslationModel>> translationModels({
   apiKey: apiKey,
 );
 
+Future<TranslationConnectionStatus> translationTestConnection({
+  required String db,
+  required String provider,
+  required String endpoint,
+  required String apiKey,
+}) => RustLib.instance.api.crateApiTranslationTestConnection(
+  db: db,
+  provider: provider,
+  endpoint: endpoint,
+  apiKey: apiKey,
+);
+
 /// Approve only the current track's subtitle text at this settings revision.
 Future<String> translationSubtitleApprove({
   required String db,

@@ -29,6 +29,10 @@ extension TranslationServiceStrings on AppStrings {
     'translationService.keyHint',
     'Used only for this chapter and never saved.',
   );
+  String get translationSavedKeyHint => _text(
+    'translationService.savedKeyHint',
+    "Stored in this device's secure vault when you save. Used automatically for this provider.",
+  );
   String get translationBatchKeyHint => _text(
     'translationService.batchKeyHint',
     'Used only for this selection and never saved.',

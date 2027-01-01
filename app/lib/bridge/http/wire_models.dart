@@ -5124,6 +5124,37 @@ class NextTranslation {
   };
 }
 
+class TranslationConnectionStatus {
+  final bool ok;
+  final int? statusCode;
+  final int latencyMs;
+  final TranslationIssue? issue;
+
+  const TranslationConnectionStatus({
+    required this.ok,
+    this.statusCode,
+    required this.latencyMs,
+    this.issue,
+  });
+
+  factory TranslationConnectionStatus.fromJson(Map<String, dynamic> json) =>
+      TranslationConnectionStatus(
+        ok: json['ok'] as bool,
+        statusCode: (json['statusCode'] as num?)?.toInt(),
+        latencyMs: (json['latencyMs'] as num).toInt(),
+        issue: json['issue'] == null
+            ? null
+            : TranslationIssue.values.byName(json['issue'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'ok': ok,
+    'statusCode': statusCode,
+    'latencyMs': latencyMs,
+    'issue': issue?.name,
+  };
+}
+
 class TranslationModel {
   final String id;
   final String name;

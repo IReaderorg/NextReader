@@ -4,6 +4,7 @@ import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
 import '../../../bridge/wire.dart' as wire;
 import '../domain/reading_rules.dart';
+import '../domain/translation_service.dart' show TranslationIssue;
 import '../domain/translation_settings.dart';
 import 'translation_call.dart';
 
@@ -26,7 +27,8 @@ final class SettingsStore
         RuleSetPreview,
         RuleChangeReader,
         ReadingRuleSelection,
-        TranslationModelCatalog {
+        TranslationModelCatalog,
+        TranslationConnectionTester {
   SettingsStore({String? database, this.onChanged})
     : _location = EngineDatabase(database);
 
@@ -47,6 +49,28 @@ final class SettingsStore
       apiKey: translationKey(apiKey),
     );
     return [for (final value in values) TranslationModel(value.id, value.name)];
+  });
+
+  @override
+  Future<TranslationConnectionCheck> testConnection({
+    required TranslationProviderKind provider,
+    required String endpoint,
+    required String apiKey,
+  }) => translationCall('testConnection', () async {
+    final status = await api.translationTestConnection(
+      db: await _location.path,
+      provider: provider.name,
+      endpoint: endpoint,
+      apiKey: translationKey(apiKey),
+    );
+    return TranslationConnectionCheck(
+      ok: status.ok,
+      statusCode: status.statusCode,
+      latencyMs: status.latencyMs,
+      issue: status.issue == null
+          ? null
+          : TranslationIssue.values.byName(status.issue!.name),
+    );
   });
 
   Future<T> _run<T>(Future<T> Function(String db) operation) async {

@@ -46,5 +46,77 @@
     "es": "No se pudieron actualizar los modelos. Puedes escribir un ID manualmente.",
     "fa": "تازه‌سازی مدل‌ها انجام نشد. شناسه مدل را می‌توانید دستی وارد کنید.",
     "ar": "تعذر تحديث النماذج. يمكنك إدخال معرّف النموذج يدويًا."
+  },
+  "translationModels.testConnection": {
+    "en": "Test connection",
+    "es": "Probar conexión",
+    "fa": "آزمایش اتصال",
+    "ar": "اختبار الاتصال"
+  },
+  "translationModels.test": {
+    "en": "Test",
+    "es": "Probar",
+    "fa": "آزمایش",
+    "ar": "اختبار"
+  },
+  "translationModels.testPrivate": {
+    "en": "Send a minimal ping to test this server? Any key you enter is sent for this test only. Your book and prompt stay on this device.",
+    "es": "¿Enviar una comprobación mínima a este servidor? La clave que escribas solo se usará para esta prueba. Tu libro e instrucciones permanecen en este dispositivo.",
+    "fa": "یک درخواست کوتاه برای آزمایش این سرور ارسال شود؟ کلید واردشده فقط برای همین آزمایش استفاده می‌شود. کتاب و دستور شما روی این دستگاه باقی می‌مانند.",
+    "ar": "هل تريد إرسال فحص بسيط لاختبار هذا الخادم؟ يُرسل أي مفتاح تدخله لهذا الاختبار فقط. يبقى كتابك وتعليماتك على هذا الجهاز."
+  },
+  "translationModels.testPublic": {
+    "en": "Send a minimal ping to test this server? Your book, prompt and API key stay on this device.",
+    "es": "¿Enviar una comprobación mínima a este servidor? Tu libro, instrucciones y clave API permanecen en este dispositivo.",
+    "fa": "یک درخواست کوتاه برای آزمایش این سرور ارسال شود؟ کتاب، دستور و کلید API در این دستگاه باقی می‌مانند.",
+    "ar": "هل تريد إرسال فحص بسيط لاختبار هذا الخادم؟ يبقى كتابك وتعليماتك ومفتاح API على هذا الجهاز."
+  },
+  "translationModels.testOk": {
+    "en": "Connected (HTTP {0}, {1} ms).",
+    "es": "Conectado (HTTP {0}, {1} ms).",
+    "fa": "متصل شد (HTTP {0}، {1} میلی‌ثانیه).",
+    "ar": "تم الاتصال (HTTP {0}، {1} مللي ثانية)."
+  },
+  "translationModels.testAuth": {
+    "en": "Authentication failed (HTTP {0}). Check your API key and permissions.",
+    "es": "Error de autenticación (HTTP {0}). Comprueba tu clave API y los permisos.",
+    "fa": "احراز هویت ناموفق بود (HTTP {0}). کلید API و دسترسی‌های آن را بررسی کنید.",
+    "ar": "فشلت المصادقة (HTTP {0}). تحقّق من مفتاح API والأذونات."
+  },
+  "translationModels.testNotFound": {
+    "en": "Endpoint not found (HTTP 404). Check the server URL and base path (for example /v1 or /api/v1).",
+    "es": "Punto de conexión no encontrado (HTTP 404). Comprueba la URL del servidor y la ruta base (por ejemplo /v1 o /api/v1).",
+    "fa": "مسیر سرور پیدا نشد (HTTP 404). نشانی سرور و مسیر پایه (مانند /v1 یا /api/v1) را بررسی کنید.",
+    "ar": "لم يُعثر على نقطة النهاية (HTTP 404). تحقّق من عنوان الخادم والمسار الأساسي (مثل /v1 أو /api/v1)."
+  },
+  "translationModels.testRateLimit": {
+    "en": "Rate limited (HTTP 429). Wait a moment or check your provider quota.",
+    "es": "Límite de solicitudes alcanzado (HTTP 429). Espera un momento o revisa tu cuota.",
+    "fa": "محدودیت نرخ درخواست (HTTP 429). کمی صبر کنید یا سهمیه سرویس خود را بررسی کنید.",
+    "ar": "تم تجاوز حد الطلبات (HTTP 429). انتظر قليلًا أو تحقّق من حصتك."
+  },
+  "translationModels.testRejected": {
+    "en": "Server rejected the request (HTTP {0}). Check the server URL and provider type.",
+    "es": "El servidor rechazó la solicitud (HTTP {0}). Comprueba la URL del servidor y el proveedor.",
+    "fa": "سرور درخواست را رد کرد (HTTP {0}). نشانی سرور و نوع سرویس را بررسی کنید.",
+    "ar": "رفض الخادم الطلب (HTTP {0}). تحقّق من عنوان الخادم ونوع المزوّد."
+  },
+  "translationModels.testHttpError": {
+    "en": "Server returned HTTP {0}. Check the server status or try again later.",
+    "es": "El servidor devolvió HTTP {0}. Comprueba el estado del servidor o inténtalo más tarde.",
+    "fa": "سرور کد HTTP {0} برگرداند. وضعیت سرور را بررسی کنید یا بعداً دوباره تلاش کنید.",
+    "ar": "أرجع الخادم رمز HTTP {0}. تحقّق من حالة الخادم أو أعد المحاولة لاحقًا."
+  },
+  "translationModels.testTimeout": {
+    "en": "Connection timed out. Check your network, VPN, or server address.",
+    "es": "Se agotó el tiempo de conexión. Comprueba tu red, VPN o dirección del servidor.",
+    "fa": "زمان اتصال به پایان رسید. شبکه، VPN یا نشانی سرور را بررسی کنید.",
+    "ar": "انتهت مهلة الاتصال. تحقّق من الشبكة أو VPN أو عنوان الخادم."
+  },
+  "translationModels.testFailed": {
+    "en": "Could not reach the server. Check the URL and your internet connection.",
+    "es": "No se pudo conectar con el servidor. Comprueba la URL y tu conexión a internet.",
+    "fa": "اتصال به سرور ممکن نشد. نشانی و اتصال اینترنت خود را بررسی کنید.",
+    "ar": "تعذّر الوصول إلى الخادم. تحقّق من العنوان واتصالك بالإنترنت."
   }
 }

@@ -2,13 +2,16 @@
 //! or stored credentials are sent to the catalog.
 use super::{Issue, secret};
 use crate::data::{reading_rules::validate_server, service_http};
-use crate::domain::{reading_preferences::ReadingServer, translation_service::TranslationModel};
+use crate::domain::{
+    reading_preferences::ReadingServer,
+    translation_service::{TranslationConnectionStatus, TranslationModel},
+};
 use serde::Deserialize;
 use serde_json::{Value, value::RawValue};
 use std::{
     collections::HashSet,
     sync::{Mutex, atomic::AtomicBool},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
 
@@ -29,6 +32,100 @@ pub fn available(
     drop(super::SqliteLibrary::open(db).map_err(|_| Issue::Storage.public())?);
     let response = fetch(&provider, &url, &key).map_err(Issue::public)?;
     decode(&provider, &response, &key).map_err(Issue::public)
+}
+
+/// Sends a minimal read-only probe to verify server reachability, base path,
+/// and authentication. Returns structured HTTP status codes without leaking
+/// remote bodies or credentials.
+pub fn test_connection(
+    db: &str,
+    provider: String,
+    endpoint: String,
+    api_key: String,
+) -> Result<TranslationConnectionStatus, String> {
+    let key = match secret(api_key) {
+        Ok(value) => value,
+        Err(issue) => {
+            return Ok(TranslationConnectionStatus {
+                ok: false,
+                status_code: None,
+                latency_ms: 0,
+                issue: Some(issue),
+            });
+        }
+    };
+    let url = match ping_destination(&provider, &endpoint, &key) {
+        Ok(value) => value,
+        Err(issue) => {
+            return Ok(TranslationConnectionStatus {
+                ok: false,
+                status_code: None,
+                latency_ms: 0,
+                issue: Some(issue),
+            });
+        }
+    };
+    let _guard = LOOKUP.try_lock().map_err(|_| Issue::Busy.public())?;
+    drop(super::SqliteLibrary::open(db).map_err(|_| Issue::Storage.public())?);
+    let started = Instant::now();
+    let result = send_probe(&provider, &url, &key, Duration::from_secs(12));
+    let latency_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+    Ok(classify_probe(result, latency_ms))
+}
+
+fn classify_probe(
+    result: Result<(u16, Vec<u8>), Issue>,
+    latency_ms: u32,
+) -> TranslationConnectionStatus {
+    match result {
+        Ok((status, _)) => match status {
+            200..=299 => TranslationConnectionStatus {
+                ok: true,
+                status_code: Some(status),
+                latency_ms,
+                issue: None,
+            },
+            401 | 403 => TranslationConnectionStatus {
+                ok: false,
+                status_code: Some(status),
+                latency_ms,
+                issue: Some(Issue::Credentials),
+            },
+            404 | 400 | 422 => TranslationConnectionStatus {
+                ok: false,
+                status_code: Some(status),
+                latency_ms,
+                issue: Some(Issue::Rejected),
+            },
+            429 => TranslationConnectionStatus {
+                ok: false,
+                status_code: Some(status),
+                latency_ms,
+                issue: Some(Issue::Busy),
+            },
+            _ => TranslationConnectionStatus {
+                ok: false,
+                status_code: Some(status),
+                latency_ms,
+                issue: Some(Issue::Unavailable),
+            },
+        },
+        Err(issue) => TranslationConnectionStatus {
+            ok: false,
+            status_code: None,
+            latency_ms,
+            issue: Some(issue),
+        },
+    }
+}
+
+fn ping_destination(provider: &str, endpoint: &str, key: &str) -> Result<String, Issue> {
+    let url = destination(provider, endpoint, key)?;
+    Ok(match provider {
+        "gemini" => url.replace("pageSize=1000", "pageSize=1"),
+        "claude" => url.replace("limit=1000", "limit=1"),
+        _ => url,
+    })
 }
 
 /// Only the fixed Google endpoint and a caller-selected generation method
@@ -94,7 +191,12 @@ fn destination(provider: &str, endpoint: &str, key: &str) -> Result<String, Issu
     Ok(format!("{origin}{list}"))
 }
 
-fn fetch(provider: &str, url: &str, key: &str) -> Result<Zeroizing<Vec<u8>>, Issue> {
+fn send_probe(
+    provider: &str,
+    url: &str,
+    key: &str,
+    timeout: Duration,
+) -> Result<(u16, Vec<u8>), Issue> {
     let mut headers = vec![("Accept", "application/json")];
     if provider != "ollama" {
         headers.push(("User-Agent", concat!("Omnira/", env!("CARGO_PKG_VERSION"))));
@@ -117,13 +219,13 @@ fn fetch(provider: &str, url: &str, key: &str) -> Result<Zeroizing<Vec<u8>>, Iss
     } else {
         service_http::provider_bytes
     };
-    let (status, body) = send(
+    send(
         "GET",
         url,
         &headers,
         None,
         MAX_BYTES,
-        Duration::from_secs(20),
+        timeout,
         &AtomicBool::new(false),
     )
     .map_err(|error| match error.as_str() {
@@ -131,7 +233,11 @@ fn fetch(provider: &str, url: &str, key: &str) -> Result<Zeroizing<Vec<u8>>, Iss
         "service.limit" => Issue::TooLarge,
         "service.invalid" => Issue::Rejected,
         _ => Issue::Unavailable,
-    })?;
+    })
+}
+
+fn fetch(provider: &str, url: &str, key: &str) -> Result<Zeroizing<Vec<u8>>, Issue> {
+    let (status, body) = send_probe(provider, url, key, Duration::from_secs(20))?;
     match status {
         200 => Ok(Zeroizing::new(body)),
         401 | 403 => Err(Issue::Credentials),

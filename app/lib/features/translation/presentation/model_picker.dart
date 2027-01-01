@@ -25,12 +25,17 @@ class _ModelPickerState extends State<_ModelPicker>
   List<TranslationModel> models = const [];
   int revision = 0;
   bool loading = false;
+  bool _testing = false;
+  TranslationConnectionCheck? _testResult;
   bool _dialogOpen = false;
   ModalRoute<dynamic>? _dialog;
   Object? _session;
   bool _previous = false;
   bool _empty = false;
   late String endpoint;
+  late String _lastKey;
+
+  bool get _busy => loading || _testing;
 
   bool get requiresKey => switch (widget.provider) {
     TranslationProviderKind.gemini ||
@@ -45,12 +50,21 @@ class _ModelPickerState extends State<_ModelPicker>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     endpoint = widget.address.text;
+    _lastKey = widget.apiKey?.text ?? '';
     widget.address.addListener(_addressChanged);
+    widget.apiKey?.addListener(_apiKeyChanged);
   }
 
   void _addressChanged() {
     if (endpoint == widget.address.text) return;
     setState(_invalidate);
+  }
+
+  void _apiKeyChanged() {
+    final next = widget.apiKey?.text ?? '';
+    if (_lastKey == next) return;
+    _lastKey = next;
+    if (_testResult != null) setState(() => _testResult = null);
   }
 
   @override
@@ -104,18 +118,22 @@ class _ModelPickerState extends State<_ModelPicker>
     revision++;
     _dismissDialog();
     endpoint = widget.address.text;
+    _lastKey = widget.apiKey?.text ?? '';
     models = const [];
     loading = false;
+    _testing = false;
+    _testResult = null;
     _previous = false;
     _empty = false;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused && mounted && loading) {
+    if (state == AppLifecycleState.paused && mounted && _busy) {
       setState(() {
         revision++;
         loading = false;
+        _testing = false;
       });
     }
   }
@@ -126,6 +144,10 @@ class _ModelPickerState extends State<_ModelPicker>
     if (widget.address != oldWidget.address) {
       oldWidget.address.removeListener(_addressChanged);
       widget.address.addListener(_addressChanged);
+    }
+    if (widget.apiKey != oldWidget.apiKey) {
+      oldWidget.apiKey?.removeListener(_apiKeyChanged);
+      widget.apiKey?.addListener(_apiKeyChanged);
     }
     if (endpoint != widget.address.text ||
         widget.model != oldWidget.model ||
@@ -141,14 +163,11 @@ class _ModelPickerState extends State<_ModelPicker>
     _dismissDialog();
     WidgetsBinding.instance.removeObserver(this);
     widget.address.removeListener(_addressChanged);
+    widget.apiKey?.removeListener(_apiKeyChanged);
     super.dispose();
   }
 
-  Future<void> _refresh() async {
-    if (loading || _dialogOpen || ModalRoute.isCurrentOf(context) != true) {
-      return;
-    }
-    final s = context.l10n;
+  Uri? _validatedDestination() {
     final destination = endpoint.trim();
     final uri = Uri.tryParse(destination);
     if (uri == null ||
@@ -157,9 +176,19 @@ class _ModelPickerState extends State<_ModelPicker>
         uri.hasQuery ||
         uri.hasFragment ||
         (uri.scheme != 'https' && uri.scheme != 'http')) {
-      notify(context, s.modelsAddress);
+      notify(context, context.l10n.modelsAddress);
+      return null;
+    }
+    return uri;
+  }
+
+  Future<void> _refresh() async {
+    if (_busy || _dialogOpen || ModalRoute.isCurrentOf(context) != true) {
       return;
     }
+    final destination = endpoint.trim();
+    final uri = _validatedDestination();
+    if (uri == null) return;
     final request = ++revision;
     final catalog = widget.catalog;
     final provider = widget.provider;
@@ -179,6 +208,7 @@ class _ModelPickerState extends State<_ModelPicker>
     );
     if (key == null || !current()) return;
     setState(() => loading = true);
+    var shouldOpenPicker = false;
     try {
       final result = await catalog.models(
         provider: provider,
@@ -186,10 +216,12 @@ class _ModelPickerState extends State<_ModelPicker>
         apiKey: key,
       );
       if (!mounted || !current()) return;
+      shouldOpenPicker = result.isNotEmpty;
       setState(() {
         models = result;
         _previous = false;
         _empty = result.isEmpty;
+        loading = false;
       });
     } catch (error) {
       if (!mounted || !current()) return;
@@ -204,12 +236,90 @@ class _ModelPickerState extends State<_ModelPicker>
             : context.l10n.modelsFailed,
       );
     } finally {
-      if (mounted && revision == request) setState(() => loading = false);
+      if (mounted && revision == request && loading) {
+        setState(() => loading = false);
+      }
+    }
+    if (shouldOpenPicker && mounted && current()) {
+      await _choose();
     }
   }
 
+  Future<void> _testConnection() async {
+    final Object catalog = widget.catalog;
+    if (catalog is! TranslationConnectionTester ||
+        _busy ||
+        _dialogOpen ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    final tester = catalog;
+    final destination = endpoint.trim();
+    final uri = _validatedDestination();
+    if (uri == null) return;
+    final request = ++revision;
+    final provider = widget.provider;
+    bool current() =>
+        mounted &&
+        request == revision &&
+        identical(catalog, widget.catalog) &&
+        ModalRoute.of(context)?.isCurrent == true;
+    final key = await _show(
+      request,
+      _ModelConsent(
+        destination: uri.origin,
+        provider: provider,
+        requiresKey: requiresKey,
+        initialKey: widget.apiKey?.text.trim() ?? '',
+        isTest: true,
+      ),
+    );
+    if (key == null || !current()) return;
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    try {
+      final status = await tester.testConnection(
+        provider: provider,
+        endpoint: destination,
+        apiKey: key,
+      );
+      if (!mounted || !current()) return;
+      setState(() => _testResult = status);
+    } catch (error) {
+      if (!mounted || !current()) return;
+      final issue = error is TranslationFailure
+          ? error.issue
+          : TranslationIssue.unavailable;
+      setState(
+        () => _testResult = TranslationConnectionCheck(ok: false, issue: issue),
+      );
+    } finally {
+      if (mounted && revision == request) setState(() => _testing = false);
+    }
+  }
+
+  String _connectionMessage(AppStrings s, TranslationConnectionCheck check) {
+    if (check.ok) {
+      return s.modelsTestOk(check.statusCode ?? 200, check.latencyMs);
+    }
+    final code = check.statusCode;
+    if (code == 401 || code == 403) return s.modelsTestAuth(code!);
+    if (code == 404) return s.modelsTestNotFound;
+    if (code == 429) return s.modelsTestRateLimit;
+    if (code == 400 || code == 422) return s.modelsTestRejected(code!);
+    if (code != null) return s.modelsTestHttpError(code);
+    return switch (check.issue) {
+      TranslationIssue.timeout => s.modelsTestTimeout,
+      TranslationIssue.credentials => s.savedTranslationCredentials,
+      TranslationIssue.rejected => s.modelsAddress,
+      _ => s.modelsTestFailed,
+    };
+  }
+
   Future<void> _choose() async {
-    if (loading ||
+    if (_busy ||
         _dialogOpen ||
         models.isEmpty ||
         ModalRoute.isCurrentOf(context) != true) {
@@ -249,34 +359,82 @@ class _ModelPickerState extends State<_ModelPicker>
   Widget build(BuildContext context) {
     final s = context.l10n;
     if (kIsWeb && requiresKey) return Text(s.modelsNative);
-    return Wrap(
-      spacing: Space.sm,
-      runSpacing: Space.xs,
+    final scheme = Theme.of(context).colorScheme;
+    final status = _testResult;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!loading && (_previous || _empty))
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _previous ? s.libraryCarePreviousModels : s.noResultsFound,
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.xs,
+          children: [
+            if (!_busy && (_previous || _empty))
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _previous ? s.libraryCarePreviousModels : s.noResultsFound,
+                ),
+              ),
+            OutlinedButton.icon(
+              key: const Key('models-refresh'),
+              onPressed: _busy ? null : _refresh,
+              icon: loading
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: LoadingSpinner(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+              label: Text(s.modelsRefresh),
             ),
-          ),
-        OutlinedButton.icon(
-          key: const Key('models-refresh'),
-          onPressed: loading ? null : _refresh,
-          icon: loading
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: LoadingSpinner(strokeWidth: 2),
-                )
-              : const Icon(Icons.refresh),
-          label: Text(s.modelsRefresh),
+            if (widget.catalog is TranslationConnectionTester)
+              OutlinedButton.icon(
+                key: const Key('models-test'),
+                onPressed: _busy ? null : _testConnection,
+                icon: _testing
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: LoadingSpinner(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.network_check_rounded),
+                label: Text(s.modelsTestConnection),
+              ),
+            if (models.isNotEmpty)
+              FilledButton.tonalIcon(
+                key: const Key('models-search'),
+                onPressed: _busy ? null : _choose,
+                icon: const Icon(Icons.search),
+                label: Text(s.modelsSearch),
+              ),
+          ],
         ),
-        if (models.isNotEmpty)
-          FilledButton.tonalIcon(
-            key: const Key('models-search'),
-            onPressed: loading ? null : _choose,
-            icon: const Icon(Icons.search),
-            label: Text(s.modelsSearch),
+        if (status != null)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.xs),
+            child: Semantics(
+              liveRegion: true,
+              child: Row(
+                key: const Key('models-test-status'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    status.ok
+                        ? Icons.check_circle_outline_rounded
+                        : Icons.error_outline_rounded,
+                    size: 18,
+                    color: status.ok ? scheme.primary : scheme.error,
+                  ),
+                  const SizedBox(width: Space.xs),
+                  Expanded(
+                    child: Text(
+                      _connectionMessage(s, status),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: status.ok ? scheme.primary : scheme.error,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
       ],
     );
@@ -289,11 +447,13 @@ class _ModelConsent extends StatefulWidget {
     required this.provider,
     required this.requiresKey,
     this.initialKey = '',
+    this.isTest = false,
   });
   final String destination;
   final TranslationProviderKind provider;
   final bool requiresKey;
   final String initialKey;
+  final bool isTest;
 
   @override
   State<_ModelConsent> createState() => _ModelConsentState();
@@ -335,14 +495,18 @@ class _ModelConsentState extends State<_ModelConsent>
             widget.provider == TranslationProviderKind.nvidia);
     return AlertDialog(
       scrollable: true,
-      title: Text(s.modelsRefresh),
+      title: Text(widget.isTest ? s.modelsTestConnection : s.modelsRefresh),
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(widget.provider.localizedLabel(s)),
           Text(widget.destination, textDirection: TextDirection.ltr),
           const SizedBox(height: Space.md),
-          Text(acceptsKey ? s.modelsPrivate : s.modelsPublic),
+          Text(
+            widget.isTest
+                ? (acceptsKey ? s.modelsTestPrivate : s.modelsTestPublic)
+                : (acceptsKey ? s.modelsPrivate : s.modelsPublic),
+          ),
           if (widget.provider.showLocalNetworkWarning(widget.destination))
             Text(s.tuningOllamaHttp),
           if (acceptsKey)
@@ -381,7 +545,7 @@ class _ModelConsentState extends State<_ModelConsent>
                     secret.clear();
                     Navigator.pop(context, key);
                   },
-            child: Text(s.refresh),
+            child: Text(widget.isTest ? s.modelsTest : s.refresh),
           ),
         ),
       ],

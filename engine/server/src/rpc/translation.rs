@@ -45,6 +45,14 @@ pub(super) fn dispatch(
                 .map_err(|_| REJECTED)?
                 .unwrap_or_default(),
         )?),
+        "translation_test_connection" => encode(api::translation_test_connection(
+            db,
+            string(params, "provider").map_err(|_| REJECTED)?,
+            string(params, "endpoint").map_err(|_| REJECTED)?,
+            opt_string(params, "apiKey")
+                .map_err(|_| REJECTED)?
+                .unwrap_or_default(),
+        )?),
         "translation_subtitle_approve"
         | "translation_subtitle_revoke"
         | "translation_subtitle_text"

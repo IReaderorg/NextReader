@@ -3,15 +3,23 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omnira/features/translation/domain/translation_service.dart';
 import 'package:omnira/features/translation/domain/translation_settings.dart';
 import 'package:omnira/features/translation/presentation/editors.dart';
 import 'package:omnira/l10n/app_strings.dart';
 
 import 'test_settings_store.dart';
 
-class _Catalog extends TestSettingsStore implements TranslationModelCatalog {
+class _Catalog extends TestSettingsStore
+    implements TranslationModelCatalog, TranslationConnectionTester {
   final pending = Completer<List<TranslationModel>>();
   final calls = <(TranslationProviderKind, String, String)>[];
+  final testCalls = <(TranslationProviderKind, String, String)>[];
+  TranslationConnectionCheck nextCheck = const TranslationConnectionCheck(
+    ok: true,
+    statusCode: 200,
+    latencyMs: 120,
+  );
 
   @override
   Future<List<TranslationModel>> models({
@@ -21,6 +29,16 @@ class _Catalog extends TestSettingsStore implements TranslationModelCatalog {
   }) {
     calls.add((provider, endpoint, apiKey));
     return pending.future;
+  }
+
+  @override
+  Future<TranslationConnectionCheck> testConnection({
+    required TranslationProviderKind provider,
+    required String endpoint,
+    required String apiKey,
+  }) async {
+    testCalls.add((provider, endpoint, apiKey));
+    return nextCheck;
   }
 }
 
@@ -79,9 +97,9 @@ void main() {
       await _tap(tester, 'models-refresh');
       await _tap(tester, 'models-confirm');
       expect(catalog.calls, [(provider, provider.address, '')]);
-      expect(find.text('manual-model'), findsOneWidget);
-      await _tap(tester, 'models-search');
+      // Search picker opens automatically right after refresh returns results.
       final search = find.byKey(const Key('models-filter'));
+      expect(search, findsOneWidget);
       await tester.enterText(search, 'BEta');
       await tester.pump();
       expect(find.text('First'), findsNothing);
@@ -93,6 +111,12 @@ void main() {
       expect(find.text('Keep my prompt'), findsOneWidget);
       expect(find.text(provider.address), findsWidgets);
       expect(catalog.settings.server, isNull);
+      expect(catalog.calls, hasLength(1));
+      // Search button stays available to reopen without another network call.
+      await _tap(tester, 'models-search');
+      expect(find.byKey(const Key('models-filter')), findsOneWidget);
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
       expect(catalog.calls, hasLength(1));
     },
   );
@@ -138,13 +162,17 @@ void main() {
     await tester.enterText(keyField, 'synthetic');
     await _tap(tester, 'models-confirm');
     expect(catalog.calls, [(provider, provider.address, 'synthetic')]);
+    // Dismiss the auto-opened model search picker before refreshing again.
+    expect(find.byKey(const Key('models-filter')), findsOneWidget);
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
     await _tap(tester, 'models-refresh');
     expect(tester.widget<TextField>(keyField).controller!.text, isEmpty);
     expect(catalog.calls, hasLength(1));
   });
 
   testWidgets(
-    'OpenAI-compatible /v1 base URL prefills form API key and enables model search',
+    'OpenAI-compatible /v1 base URL prefills form API key and auto-opens model search',
     (tester) async {
       if (kIsWeb) return;
       const provider = TranslationProviderKind.openAiCompatible;
@@ -172,12 +200,92 @@ void main() {
       expect(catalog.calls, [
         (provider, 'https://proxy.example.com/api/v1', 'sk-luna-test'),
       ]);
-      await _tap(tester, 'models-search');
       await tester.enterText(find.byKey(const Key('models-filter')), 'luna');
       await tester.pump();
       await tester.tap(find.text('GPT-6 Luna Free'));
       await tester.pumpAndSettle();
       expect(find.text('gpt-6-luna-free'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Test connection surfaces actionable status codes and clears on edit',
+    (tester) async {
+      if (kIsWeb) return;
+      const provider = TranslationProviderKind.openAiCompatible;
+      final catalog = await _open(tester, provider);
+      final urlField = find.byKey(const ValueKey('server-url'));
+      await tester.ensureVisible(urlField);
+      await tester.enterText(urlField, 'https://proxy.example.com/v1');
+      final keyField = find.byKey(const ValueKey('server-api-key'));
+      await tester.ensureVisible(keyField);
+      await tester.enterText(keyField, 'sk-ping');
+      await tester.pump();
+
+      for (final (check, snippet) in const [
+        (
+          TranslationConnectionCheck(ok: true, statusCode: 200, latencyMs: 145),
+          'HTTP 200, 145 ms',
+        ),
+        (
+          TranslationConnectionCheck(
+            ok: false,
+            statusCode: 401,
+            issue: TranslationIssue.credentials,
+          ),
+          'HTTP 401',
+        ),
+        (
+          TranslationConnectionCheck(
+            ok: false,
+            statusCode: 403,
+            issue: TranslationIssue.credentials,
+          ),
+          'HTTP 403',
+        ),
+        (
+          TranslationConnectionCheck(
+            ok: false,
+            statusCode: 404,
+            issue: TranslationIssue.rejected,
+          ),
+          'HTTP 404',
+        ),
+        (
+          TranslationConnectionCheck(
+            ok: false,
+            statusCode: 429,
+            issue: TranslationIssue.busy,
+          ),
+          'HTTP 429',
+        ),
+        (
+          TranslationConnectionCheck(
+            ok: false,
+            issue: TranslationIssue.timeout,
+          ),
+          'timed out',
+        ),
+      ]) {
+        catalog.nextCheck = check;
+        await _tap(tester, 'models-test');
+        await _tap(tester, 'models-confirm');
+        expect(find.byKey(const Key('models-test-status')), findsOneWidget);
+        expect(find.textContaining(snippet), findsOneWidget);
+      }
+
+      expect(catalog.testCalls, hasLength(6));
+      expect(catalog.testCalls.first, (
+        provider,
+        'https://proxy.example.com/v1',
+        'sk-ping',
+      ));
+
+      // Editing the API key clears the stale connection status.
+      await tester.ensureVisible(keyField);
+      await tester.enterText(keyField, 'sk-updated');
+      await tester.pump();
+      expect(find.byKey(const Key('models-test-status')), findsNothing);
     },
   );
 }

@@ -584,7 +584,7 @@ class _ServerEditorState extends State<TranslationServerEditor> {
                 labelText: provider.requiresKey
                     ? s.modelsKey
                     : s.translationApiKey,
-                helperText: s.translationKeyHint,
+                helperText: s.translationSavedKeyHint,
                 helperMaxLines: 4,
                 counterText: '',
                 suffixIcon: Row(

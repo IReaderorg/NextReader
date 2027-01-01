@@ -35,6 +35,36 @@ class NextTranslation {
 
 enum TranslationAction { pause, resume, cancel, retry, clear, dismiss }
 
+/// Result of a minimal connection probe against a translation provider.
+/// Never carries secrets, credentials, or raw remote error bodies.
+class TranslationConnectionStatus {
+  final bool ok;
+  final int? statusCode;
+  final int latencyMs;
+  final TranslationIssue? issue;
+
+  const TranslationConnectionStatus({
+    required this.ok,
+    this.statusCode,
+    required this.latencyMs,
+    this.issue,
+  });
+
+  @override
+  int get hashCode =>
+      ok.hashCode ^ statusCode.hashCode ^ latencyMs.hashCode ^ issue.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TranslationConnectionStatus &&
+          runtimeType == other.runtimeType &&
+          ok == other.ok &&
+          statusCode == other.statusCode &&
+          latencyMs == other.latencyMs &&
+          issue == other.issue;
+}
+
 enum TranslationIssue {
   cancelled,
   timeout,

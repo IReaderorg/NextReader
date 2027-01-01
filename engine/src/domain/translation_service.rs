@@ -11,6 +11,17 @@ pub struct TranslationModel {
     pub name: String,
 }
 
+/// Result of a minimal connection probe against a translation provider.
+/// Never carries secrets, credentials, or raw remote error bodies.
+#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslationConnectionStatus {
+    pub ok: bool,
+    pub status_code: Option<u16>,
+    pub latency_ms: u32,
+    pub issue: Option<TranslationIssue>,
+}
+
 mod columns;
 mod plan;
 pub use columns::bilingual_columns;

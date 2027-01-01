@@ -247,3 +247,61 @@ fn google_images_have_a_single_approved_key_only_catalog_lookup() {
             .all(|row| row.id.starts_with("imagen-3.0-generate-"))
     );
 }
+
+#[test]
+fn test_connection_classifies_http_statuses_and_uses_minimal_ping_urls() {
+    assert_eq!(
+        ping_destination(
+            "gemini",
+            "https://generativelanguage.googleapis.com",
+            "sample"
+        )
+        .expect("gemini ping"),
+        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1"
+    );
+    assert_eq!(
+        ping_destination("claude", "https://api.anthropic.com", "sample").expect("claude ping"),
+        "https://api.anthropic.com/v1/models?limit=1"
+    );
+    assert_eq!(
+        ping_destination("openAiCompatible", "https://proxy.example/api/v1", "sample")
+            .expect("compat ping"),
+        "https://proxy.example/api/v1/models"
+    );
+
+    let ok = classify_probe(Ok((200, Vec::new())), 42);
+    assert_eq!(
+        ok,
+        TranslationConnectionStatus {
+            ok: true,
+            status_code: Some(200),
+            latency_ms: 42,
+            issue: None,
+        }
+    );
+    for status in [401, 403] {
+        let auth = classify_probe(Ok((status, Vec::new())), 15);
+        assert!(!auth.ok);
+        assert_eq!(auth.status_code, Some(status));
+        assert_eq!(auth.issue, Some(Issue::Credentials));
+    }
+    let not_found = classify_probe(Ok((404, Vec::new())), 18);
+    assert!(!not_found.ok);
+    assert_eq!(not_found.status_code, Some(404));
+    assert_eq!(not_found.issue, Some(Issue::Rejected));
+
+    let limited = classify_probe(Ok((429, Vec::new())), 21);
+    assert!(!limited.ok);
+    assert_eq!(limited.status_code, Some(429));
+    assert_eq!(limited.issue, Some(Issue::Busy));
+
+    let server_err = classify_probe(Ok((503, Vec::new())), 30);
+    assert!(!server_err.ok);
+    assert_eq!(server_err.status_code, Some(503));
+    assert_eq!(server_err.issue, Some(Issue::Unavailable));
+
+    let timeout = classify_probe(Err(Issue::Timeout), 12_000);
+    assert!(!timeout.ok);
+    assert_eq!(timeout.status_code, None);
+    assert_eq!(timeout.issue, Some(Issue::Timeout));
+}

@@ -41,28 +41,55 @@ class _FakeTranslationRepo extends Fake implements TranslationRepository {
 void main() {
   tearDown(() => TranslationKeys.resetForTesting());
 
-  test('PlatformTranslationKeyStore persists and clears per-provider API keys', () async {
-    final vault = _FakeVault();
-    final store = PlatformTranslationKeyStore(vault: vault);
-    TranslationKeys.register(store);
+  test(
+    'PlatformTranslationKeyStore persists and clears per-provider API keys',
+    () async {
+      final vault = _FakeVault();
+      final store = PlatformTranslationKeyStore(vault: vault);
+      TranslationKeys.register(store);
 
-    expect(await TranslationKeys.load(TranslationProviderKind.openAi), isNull);
-    await TranslationKeys.save(TranslationProviderKind.openAi, '  sk-test-123  ');
-    await TranslationKeys.save(TranslationProviderKind.gemini, 'AIza-test-999');
+      expect(
+        await TranslationKeys.load(TranslationProviderKind.openAi),
+        isNull,
+      );
+      await TranslationKeys.save(
+        TranslationProviderKind.openAi,
+        '  sk-test-123  ',
+      );
+      await TranslationKeys.save(
+        TranslationProviderKind.gemini,
+        'AIza-test-999',
+      );
 
-    expect(await TranslationKeys.load(TranslationProviderKind.openAi), 'sk-test-123');
-    expect(await TranslationKeys.load(TranslationProviderKind.gemini), 'AIza-test-999');
-    expect(vault.values['api_key.openAi'], 'sk-test-123');
+      expect(
+        await TranslationKeys.load(TranslationProviderKind.openAi),
+        'sk-test-123',
+      );
+      expect(
+        await TranslationKeys.load(TranslationProviderKind.gemini),
+        'AIza-test-999',
+      );
+      expect(vault.values['api_key.openAi'], 'sk-test-123');
 
-    // Google Translate & on-device providers do not store keys.
-    await TranslationKeys.save(TranslationProviderKind.googleTranslate, 'ignored');
-    expect(await TranslationKeys.load(TranslationProviderKind.googleTranslate), isNull);
+      // Google Translate & on-device providers do not store keys.
+      await TranslationKeys.save(
+        TranslationProviderKind.googleTranslate,
+        'ignored',
+      );
+      expect(
+        await TranslationKeys.load(TranslationProviderKind.googleTranslate),
+        isNull,
+      );
 
-    // Clearing removes from vault and cache.
-    await TranslationKeys.save(TranslationProviderKind.openAi, '');
-    expect(await TranslationKeys.load(TranslationProviderKind.openAi), isNull);
-    expect(vault.values.containsKey('api_key.openAi'), isFalse);
-  });
+      // Clearing removes from vault and cache.
+      await TranslationKeys.save(TranslationProviderKind.openAi, '');
+      expect(
+        await TranslationKeys.load(TranslationProviderKind.openAi),
+        isNull,
+      );
+      expect(vault.values.containsKey('api_key.openAi'), isFalse);
+    },
+  );
 
   testWidgets(
     'TranslationServerEditor shows API key field, saves key, and TranslationCredentials auto-fills it',
@@ -94,16 +121,21 @@ void main() {
 
       final apiKeyField = find.byKey(const ValueKey('server-api-key'));
       expect(apiKeyField, findsOneWidget);
+      final s = tester.element(apiKeyField).l10n;
+      expect(find.text(s.translationSavedKeyHint), findsOneWidget);
+      expect(find.text(s.translationKeyHint), findsNothing);
       await tester.enterText(apiKeyField, 'sk-saved-key-42');
       await tester.pump();
 
-      final s = tester.element(apiKeyField).l10n;
       final saveBtn = find.text(s.save);
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
-      expect(await TranslationKeys.load(TranslationProviderKind.openAi), 'sk-saved-key-42');
+      expect(
+        await TranslationKeys.load(TranslationProviderKind.openAi),
+        'sk-saved-key-42',
+      );
 
       // TranslationCredentials automatically pre-fills the saved key!
       final credCtrl = TextEditingController();
@@ -122,6 +154,38 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(credCtrl.text, 'sk-saved-key-42');
+    },
+  );
+
+  testWidgets(
+    'TranslationServerEditor localizes saved API key helper copy in Spanish',
+    (tester) async {
+      final vault = _FakeVault();
+      TranslationKeys.register(PlatformTranslationKeyStore(vault: vault));
+      final repo = _FakeTranslationRepo();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: Scaffold(
+            body: TranslationServerEditor(
+              repository: repo,
+              server: TranslationServer(
+                TranslationProviderKind.openAi.address,
+                provider: TranslationProviderKind.openAi,
+                model: 'gpt-4o-mini',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester
+          .element(find.byKey(const ValueKey('server-api-key')))
+          .l10n;
+      expect(s.translationSavedKeyHint, contains('bóveda segura'));
+      expect(find.text(s.translationSavedKeyHint), findsOneWidget);
     },
   );
 }

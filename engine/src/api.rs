@@ -4319,8 +4319,8 @@ pub fn wasm_compare_cancel(dir: String, token: String) -> Result<(), String> {
 
 use crate::data::translation_service;
 use crate::domain::translation_service::{
-    NextTranslation, TranslationAction, TranslationModel, TranslationRequest, TranslationState,
-    TranslationTaskRecord,
+    NextTranslation, TranslationAction, TranslationConnectionStatus, TranslationModel,
+    TranslationRequest, TranslationState, TranslationTaskRecord,
 };
 
 pub fn translation_models(
@@ -4330,6 +4330,15 @@ pub fn translation_models(
     api_key: String,
 ) -> Result<Vec<TranslationModel>, String> {
     translation_service::models::available(&db, provider, endpoint, api_key)
+}
+
+pub fn translation_test_connection(
+    db: String,
+    provider: String,
+    endpoint: String,
+    api_key: String,
+) -> Result<TranslationConnectionStatus, String> {
+    translation_service::models::test_connection(&db, provider, endpoint, api_key)
 }
 
 /// Approve only the current track's subtitle text at this settings revision.

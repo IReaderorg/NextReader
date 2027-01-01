@@ -196,6 +196,48 @@ class DevEntryPoints(unittest.TestCase):
                 "Validated serve -Watch and -AllowOrigin.",
             ])
 
+    @unittest.skipUnless(SHELL, "requires PowerShell")
+    def test_android_watch_option(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for name in ("app", "engine", "tool"):
+                (root / name).mkdir()
+            shutil.copyfile(TOOL / "dev.ps1", root / "tool" / "dev.ps1")
+            (root / "app/pubspec.lock").write_text("packages: {}\n", encoding="utf-8")
+            probe = r"""
+                $ErrorActionPreference = 'Stop'
+                $global:LASTEXITCODE = 0
+                function flutter { throw "Unexpected flutter invocation: $($args -join ' ')" }
+                function adb { throw "Unexpected adb invocation: $($args -join ' ')" }
+                function watchexec { Write-Output "WATCH: $($args -join ' ')" }
+                & ./tool/dev.ps1 android -Device sample-phone -Watch
+                & ./tool/dev.ps1 android -Device sample-phone -Watch -NoCommunityDefaults
+                try { & ./tool/dev.ps1 android -Watch; exit 8 }
+                catch { if ($_.Exception.Message -notlike '-Watch requires*') { throw } }
+                Remove-Item Function:\watchexec
+                $env:PATH = ''
+                try { & ./tool/dev.ps1 android -Device sample-phone -Watch; exit 9 }
+                catch { if ($_.Exception.Message -notlike 'watchexec is required*') { throw } }
+                Write-Output 'Validated android -Watch.'
+            """
+            result = subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-Command", probe],
+                                    cwd=root, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace")[:400])
+            lines = result.stdout.decode().splitlines()
+            expected_engine = str(root.resolve() / "engine")
+            expected_dev = str(root.resolve() / "tool" / "dev.ps1")
+            expected_shell = "pwsh" if Path(SHELL).stem.lower() == "pwsh" else "powershell"
+            base = (
+                f"WATCH: -r -w {expected_engine} -e rs,toml --shell=none -- "
+                f"{expected_shell} -NoProfile -ExecutionPolicy Bypass -File {expected_dev} "
+                "android -Device sample-phone"
+            )
+            self.assertEqual(lines, [
+                base,
+                f"{base} -NoCommunityDefaults",
+                "Validated android -Watch.",
+            ])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -62,6 +62,12 @@
     "fa": "فقط برای همین فصل استفاده می‌شود و ذخیره نخواهد شد.",
     "ar": "يُستخدم لهذا الفصل فقط ولا يُحفظ."
   },
+  "translationService.savedKeyHint": {
+    "en": "Stored in this device's secure vault when you save. Used automatically for this provider.",
+    "es": "Se guarda en la bóveda segura de este dispositivo al guardar. Se usa automáticamente para este proveedor.",
+    "fa": "هنگام ذخیره در خزانه امن این دستگاه نگهداری می‌شود و به‌طور خودکار برای این سرویس استفاده خواهد شد.",
+    "ar": "يُحفظ في الخزنة الآمنة لهذا الجهاز عند الحفظ، ويُستخدم تلقائيًا لهذا المزوّد."
+  },
   "translationService.batchKeyHint": {
     "en": "Used only for this selection and never saved.",
     "es": "Solo se usará para esta selección y no se guardará.",
