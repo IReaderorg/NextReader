@@ -5,6 +5,11 @@ import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
+
+private val mediaReleaseExecutor = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "omnira-tts-media-release").apply { isDaemon = true }
+}
 
 // Assigning playback parameters can itself start audio. Use the same
 // deadline and utterance check for preparation and live speed/pitch changes.
@@ -136,11 +141,18 @@ internal class ServerAudio(
         started = false
         val previous = player
         player = null
-        runCatching { previous?.release() }
-        // A decoder may fail before taking ownership of its data source.
-        // Drop the buffer even when MediaPlayer never calls close().
-        buffer?.close()
+        val previousBuffer = buffer
         buffer = null
+        if (previous != null) {
+            // MediaPlayer.release() blocks on mediaserver Binder teardown; run
+            // off the main thread so chapter UI stays smooth between utterances.
+            mediaReleaseExecutor.execute {
+                runCatching { previous.release() }
+                previousBuffer?.close()
+            }
+        } else {
+            previousBuffer?.close()
+        }
     }
 
     fun release() {

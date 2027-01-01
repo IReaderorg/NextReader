@@ -34,8 +34,10 @@ internal object SpeechHost {
     private var positionsReady = false
     private var legacy: PlaybackSession.Bookmark? = null
     val hasPosition get() = positions.any || legacy != null
+    @Volatile var uiActive: Boolean = false
     var error: String? = null
     val channels = SpeechChannels<MethodChannel, EventChannel.EventSink> {
+        uiActive = false
         preview?.cancel()
         if (pending?.chapter?.renderer != null) stop()
         // Local narration belongs to Media3 and survives engine replacement.
@@ -338,6 +340,12 @@ internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamH
                     SpeechHost.publish()
                 }
                 "stop" -> SpeechHost.stop()
+                "setUiActive" -> {
+                    val active = args["active"] as? Boolean ?: false
+                    val changed = SpeechHost.uiActive != active
+                    SpeechHost.uiActive = active
+                    if (active && changed) SpeechHost.publish()
+                }
                 "configure" -> {
                     val previous = SpeechHost.options
                     val next = previous.update(args)

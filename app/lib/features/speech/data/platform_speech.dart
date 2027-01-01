@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -19,6 +20,7 @@ final class PlatformSpeech
         OlderListeningPositions,
         BookListeningPositions,
         LocalSpeechQueue,
+        SpeechUiLifecycle,
         VoiceAudition {
   PlatformSpeech({this.servers, this.mergeLimit});
   final int Function(bool remote)? mergeLimit;
@@ -335,17 +337,50 @@ final class PlatformSpeech
     return labels;
   }
 
+  bool? _uiActive;
+
+  @override
+  void setUiActive(bool active) {
+    if (_uiActive == active) return;
+    _uiActive = active;
+    unawaited(
+      _channel
+          .invokeMethod<void>('setUiActive', {'active': active})
+          .catchError((Object _) {}),
+    );
+  }
+
+  static final _phaseByName = SpeechPhase.values.asNameMap();
+  static Map<String, String> _lastVoices = const {};
+
+  static Map<String, String> _cachedVoices(Object? raw) {
+    if (raw is! Map<Object?, Object?> || raw.isEmpty) return const {};
+    if (raw.length == _lastVoices.length) {
+      var same = true;
+      for (final entry in raw.entries) {
+        if (entry.key is! String ||
+            entry.value is! String ||
+            _lastVoices[entry.key] != entry.value) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return _lastVoices;
+    }
+    return _lastVoices = _labels(raw);
+  }
+
   static SpeechState decode(Object? event) {
     if (event is! Map<Object?, Object?>) {
       return const SpeechState(phase: SpeechPhase.failed);
     }
-    final voices = _labels(event['voices']);
+    final voices = _cachedVoices(event['voices']);
     final remaining = event['remainingMs'];
+    final phaseName = event['phase'];
     return SpeechState(
-      phase: SpeechPhase.values.firstWhere(
-        (it) => it.name == event['phase'],
-        orElse: () => SpeechPhase.failed,
-      ),
+      phase: phaseName is String
+          ? (_phaseByName[phaseName] ?? SpeechPhase.failed)
+          : SpeechPhase.failed,
       offset: event['offset'] as int?,
       mergedEnd: switch (event['mergedEnd']) {
         final int end when end > 0 => end,

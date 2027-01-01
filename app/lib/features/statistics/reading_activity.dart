@@ -57,9 +57,10 @@ final class ReadingActivity {
     }
     _speech ??= speechRepository.changes.listen(
       (state) {
-        final current = state.phase == SpeechPhase.speaking
-            ? _chapters[state.chapterId]
-            : null;
+        final active =
+            state.phase == SpeechPhase.speaking ||
+            state.phase == SpeechPhase.preparing;
+        final current = active ? _chapters[state.chapterId] : null;
         clock.listen(current, state.progress);
       },
       onError: (Object _) => clock.listen(null, 0),

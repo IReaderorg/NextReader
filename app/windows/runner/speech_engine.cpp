@@ -686,33 +686,47 @@ class SpeechEngine::Impl {
   void UpdateControls() {
     if (!controls_) return;
     try {
-      if (buttons_) controls_.ButtonPressed(buttons_);
-      buttons_ = controls_.ButtonPressed(
-          [hwnd = window_, tag = generation_](const auto&, const auto& args) {
-            switch (args.Button()) {
-              case SystemMediaTransportControlsButton::Play:
-                PostMessage(hwnd, kSpeechMessage, play, tag);
-                break;
-              case SystemMediaTransportControlsButton::Pause:
-                PostMessage(hwnd, kSpeechMessage, pause, tag);
-                break;
-              case SystemMediaTransportControlsButton::Stop:
-                PostMessage(hwnd, kSpeechMessage, stop, tag);
-                break;
-              case SystemMediaTransportControlsButton::Previous:
-                PostMessage(hwnd, kSpeechMessage, previous, tag);
-                break;
-              case SystemMediaTransportControlsButton::Next:
-                PostMessage(hwnd, kSpeechMessage, next, tag);
-                break;
-              default:
-                break;
-            }
-          });
-      controls_.IsNextEnabled(state_.can_next);
-      controls_.IsPreviousEnabled(state_.can_previous);
-      controls_.PlaybackStatus(paused_ ? MediaPlaybackStatus::Paused :
-                              (pending_ || server_.Pending()) ? MediaPlaybackStatus::Changing : MediaPlaybackStatus::Playing);
+      if (!buttons_ || buttons_tag_ != generation_) {
+        if (buttons_) controls_.ButtonPressed(buttons_);
+        buttons_tag_ = generation_;
+        buttons_ = controls_.ButtonPressed(
+            [hwnd = window_, tag = generation_](const auto&, const auto& args) {
+              switch (args.Button()) {
+                case SystemMediaTransportControlsButton::Play:
+                  PostMessage(hwnd, kSpeechMessage, play, tag);
+                  break;
+                case SystemMediaTransportControlsButton::Pause:
+                  PostMessage(hwnd, kSpeechMessage, pause, tag);
+                  break;
+                case SystemMediaTransportControlsButton::Stop:
+                  PostMessage(hwnd, kSpeechMessage, stop, tag);
+                  break;
+                case SystemMediaTransportControlsButton::Previous:
+                  PostMessage(hwnd, kSpeechMessage, previous, tag);
+                  break;
+                case SystemMediaTransportControlsButton::Next:
+                  PostMessage(hwnd, kSpeechMessage, next, tag);
+                  break;
+                default:
+                  break;
+              }
+            });
+      }
+      const auto status = paused_ ? MediaPlaybackStatus::Paused :
+                          (pending_ || server_.Pending()) ? MediaPlaybackStatus::Changing : MediaPlaybackStatus::Playing;
+      if (!controls_synced_ || controls_next_ != state_.can_next) {
+        controls_.IsNextEnabled(state_.can_next);
+        controls_next_ = state_.can_next;
+      }
+      if (!controls_synced_ || controls_previous_ != state_.can_previous) {
+        controls_.IsPreviousEnabled(state_.can_previous);
+        controls_previous_ = state_.can_previous;
+      }
+      if (!controls_synced_ || controls_status_ != status) {
+        controls_.PlaybackStatus(status);
+        controls_status_ = status;
+      }
+      controls_synced_ = true;
     } catch (const winrt::hresult_error&) {
       CloseControls();
     }
@@ -726,6 +740,8 @@ class SpeechEngine::Impl {
       controls_.IsEnabled(false);
     } catch (const winrt::hresult_error&) {}
     buttons_ = {};
+    buttons_tag_ = 0;
+    controls_synced_ = false;
     controls_ = nullptr;
   }
 
@@ -781,6 +797,11 @@ class SpeechEngine::Impl {
   MediaPlayer player_{nullptr};
   SystemMediaTransportControls controls_{nullptr};
   winrt::event_token buttons_{};
+  LPARAM buttons_tag_ = 0;
+  bool controls_synced_ = false;
+  bool controls_next_ = false;
+  bool controls_previous_ = false;
+  MediaPlaybackStatus controls_status_ = MediaPlaybackStatus::Closed;
 };
 
 SpeechEngine::SpeechEngine(HWND window, Observer observer, bool muted, std::wstring settings_file)

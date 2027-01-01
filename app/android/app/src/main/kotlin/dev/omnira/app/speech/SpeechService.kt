@@ -31,6 +31,8 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.omnira.app.MainActivity
 import dev.omnira.app.R
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal const val START_SPEECH = "dev.omnira.app.speech.START"
 internal const val START_REQUEST = "dev.omnira.app.speech.REQUEST"
@@ -98,6 +100,14 @@ class SpeechService : MediaSessionService() {
     private lateinit var audio: SpeechAudio
     private val focus = FocusPolicy()
     private val main = Handler(Looper.getMainLooper())
+    // Serialized background worker so TextToSpeech Binder IPC (speak/stop/shutdown)
+    // executes in strict FIFO order without blocking Android's main UI thread.
+    private val ttsExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "omnira-tts-ipc").apply { isDaemon = true }
+    }
+    @Volatile private var pendingRangeId: String? = null
+    @Volatile private var pendingRangeStart: Int = -1
+    private val rangeScheduled = AtomicBoolean(false)
     private var engine: TextToSpeech? = null
     private var server: ServerAudio? = null
     private var playback: PlaybackSession? = null
@@ -358,13 +368,18 @@ class SpeechService : MediaSessionService() {
 
     private fun haltAudio() {
         cancelSeek()
+        pendingRangeId = null
         main.removeCallbacks(stalled)
         server?.cancel()
-        runCatching { engine?.stop() }
+        val current = engine
+        if (current != null) {
+            ttsExecutor.execute { runCatching { current.stop() } }
+        }
     }
 
     private fun disconnect(keepVoice: Boolean = false) {
         cancelSeek()
+        pendingRangeId = null
         main.removeCallbacks(releaseIdleEngine)
         server?.release()
         server = null
@@ -375,8 +390,12 @@ class SpeechService : MediaSessionService() {
         if (!keepVoice) voices = emptyMap()
         val previous = engine
         engine = null
-        runCatching { previous?.stop() }
-        runCatching { previous?.shutdown() }
+        if (previous != null) {
+            ttsExecutor.execute {
+                runCatching { previous.stop() }
+                runCatching { previous.shutdown() }
+            }
+        }
     }
 
     private fun restEngine() {
@@ -492,8 +511,12 @@ class SpeechService : MediaSessionService() {
             end("Unable to use this voice. Choose another installed voice.")
             return
         }
-        tts.setSpeechRate(next.rate)
-        tts.setPitch(next.pitch)
+        val rate = next.rate
+        val pitch = next.pitch
+        ttsExecutor.execute {
+            runCatching { tts.setSpeechRate(rate) }
+            runCatching { tts.setPitch(pitch) }
+        }
         if (resume) session.resume()
         update()
         speak()
@@ -640,12 +663,27 @@ class SpeechService : MediaSessionService() {
             it.play(session.chapter.id, part)
             return
         }
-        val result = runCatching {
-            engine?.takeIf { it.matchesEngine(SpeechHost.options.engine) }
-                ?.speak(part.text, TextToSpeech.QUEUE_FLUSH, null, part.id)
-        }.getOrNull()
-        if (result != TextToSpeech.SUCCESS) {
+        val tts = engine
+        if (tts == null) {
             end("Android could not speak this text. Check the selected voice.")
+            return
+        }
+        val expectedEngine = SpeechHost.options.engine
+        val token = generation
+        val utteranceId = part.id
+        val utteranceText = part.text
+        ttsExecutor.execute {
+            val result = runCatching {
+                tts.takeIf { it.matchesEngine(expectedEngine) }
+                    ?.speak(utteranceText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            }.getOrNull()
+            if (result != TextToSpeech.SUCCESS) {
+                main.post {
+                    if (ownsSession && token == generation && playback?.active(utteranceId) == true) {
+                        end("Android could not speak this text. Check the selected voice.")
+                    }
+                }
+            }
         }
     }
 
@@ -666,25 +704,39 @@ class SpeechService : MediaSessionService() {
         }
     }
 
+    private val applyPendingRange = Runnable {
+        rangeScheduled.set(false)
+        val id = pendingRangeId ?: return@Runnable
+        val start = pendingRangeStart
+        if (start < 0 || !ownsSession || SpeechHost.pending != null) return@Runnable
+        val session = playback ?: return@Runnable
+        val window = session.window
+        if (!session.mark(id, start)) return@Runnable
+        val now = SystemClock.elapsedRealtime()
+        if (expireTimer(now)) return@Runnable
+        // A merged utterance can cross paragraphs before onDone.
+        // Keep headset and notification skips aligned with the cursor.
+        if (session.window !== window) player.update(session, focus.pendingResume)
+        // Throttle EventChannel IPC aggressively while TTS runs in the
+        // background (SpeechSheet closed) so reading/browsing stays smooth.
+        val interval = if (SpeechHost.uiActive) 500L else 4_000L
+        if (now - lastRangeUpdate >= interval) {
+            lastRangeUpdate = now
+            if (now - lastSave >= 15_000) savePosition()
+            SpeechHost.publish()
+        }
+    }
+
     private val listener = object : UtteranceProgressListener() {
         override fun onStart(utteranceId: String) = Unit
 
         override fun onRangeStart(id: String, start: Int, end: Int, frame: Int) {
-            main.post {
-                if (!ownsSession || SpeechHost.pending != null) return@post
-                val session = playback ?: return@post
-                val window = session.window
-                if (!session.mark(id, start)) return@post
-                val now = SystemClock.elapsedRealtime()
-                if (expireTimer(now)) return@post
-                // A merged utterance can cross paragraphs before onDone.
-                // Keep headset and notification skips aligned with the cursor.
-                if (session.window !== window) player.update(session, focus.pendingResume)
-                if (now - lastRangeUpdate >= 500) {
-                    lastRangeUpdate = now
-                    if (now - lastSave >= 15_000) savePosition()
-                    SpeechHost.publish()
-                }
+            // Coalesce rapid word callbacks from the TTS Binder thread into a
+            // single main-thread update instead of posting a closure per word.
+            pendingRangeId = id
+            pendingRangeStart = start
+            if (rangeScheduled.compareAndSet(false, true)) {
+                main.post(applyPendingRange)
             }
         }
 
@@ -791,6 +843,7 @@ class SpeechService : MediaSessionService() {
         playback = null
         media.release()
         player.release()
+        ttsExecutor.shutdown()
         if (SpeechHost.service === this) {
             SpeechHost.service = null
             SpeechHost.publish()

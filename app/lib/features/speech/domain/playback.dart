@@ -15,6 +15,12 @@ abstract interface class SpeechRepository {
   });
 }
 
+/// Optional hint telling the native speech service whether a live player
+/// screen is currently visible so background word-offset IPC can be throttled.
+abstract interface class SpeechUiLifecycle implements SpeechRepository {
+  void setUiActive(bool active);
+}
+
 /// Only native playback that can reject a stale chapter and any remote
 /// renderer or network voice at the point of enqueue implements this port.
 abstract interface class LocalSpeechQueue implements SpeechRepository {

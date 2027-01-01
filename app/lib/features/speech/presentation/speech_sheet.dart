@@ -374,6 +374,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _restored = null;
     }
     if (!_canQueueLocal()) _controls.revokeLocal();
+    final repo = widget.repository;
+    if (repo is SpeechUiLifecycle) repo.setUiActive(_present);
     _display.update(
       _visible &&
           !_leaving &&
@@ -868,6 +870,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   void dispose() {
     if (_openListeningPlayers > 0) _openListeningPlayers--;
     _leaving = true;
+    final repo = widget.repository;
+    if (repo is SpeechUiLifecycle) repo.setUiActive(false);
     _forgetFind();
     _cacheRevision.value++;
     _cacheRevision.dispose();
@@ -2334,7 +2338,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                     _present &&
                         (_busy ||
                             (active && state.phase == SpeechPhase.preparing))
-                    ? const LinearProgressIndicator()
+                    ? const LoadingBar()
                     : null,
               ),
               if (issue != null || other)

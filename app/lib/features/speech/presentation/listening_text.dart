@@ -408,7 +408,9 @@ class _ListeningTextState extends State<ListeningText> {
                         // Use the session guard that owned the initial touch.
                         down.toggle();
                       },
-                      child: SizedBox.expand(child: content),
+                      child: RepaintBoundary(
+                        child: SizedBox.expand(child: content),
+                      ),
                     ),
                   ),
                   if (_canReturn)
@@ -673,24 +675,26 @@ class _ListeningProgressState extends State<_ListeningProgress> {
         setState(() => _drag = null);
         _updateThumb();
       },
-      child: ValueListenableBuilder<double>(
-        valueListenable: _thumb,
-        builder: (context, fraction, _) => Slider(
-          key: const Key('listening-progress'),
-          value: _drag ?? fraction,
-          semanticFormatterCallback: (value) =>
-              labels.readerProgressPercent((value * 100).round()),
-          // A rebuild can replace the callback while the pointer
-          // is held. Keep the original chapter and session guards.
-          onChangeStart: widget.seek == null
-              ? null
-              : (_) => _commit = widget.seek,
-          onChanged: widget.seek == null
-              ? null
-              : (value) {
-                  if (_commit != null) setState(() => _drag = value);
-                },
-          onChangeEnd: widget.seek == null ? null : _release,
+      child: RepaintBoundary(
+        child: ValueListenableBuilder<double>(
+          valueListenable: _thumb,
+          builder: (context, fraction, _) => Slider(
+            key: const Key('listening-progress'),
+            value: _drag ?? fraction,
+            semanticFormatterCallback: (value) =>
+                labels.readerProgressPercent((value * 100).round()),
+            // A rebuild can replace the callback while the pointer
+            // is held. Keep the original chapter and session guards.
+            onChangeStart: widget.seek == null
+                ? null
+                : (_) => _commit = widget.seek,
+            onChanged: widget.seek == null
+                ? null
+                : (value) {
+                    if (_commit != null) setState(() => _drag = value);
+                  },
+            onChangeEnd: widget.seek == null ? null : _release,
+          ),
         ),
       ),
     );

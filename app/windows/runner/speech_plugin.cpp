@@ -205,6 +205,9 @@ bool SpeechPlugin::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) noe
 
 bool SpeechPlugin::Dispatch(const flutter::MethodCall<Value>& call) {
   const auto& name = call.method_name();
+  if (name == "setUiActive") {
+    return true;
+  }
   if (name == "clearResume") {
     engine_.ClearResume();
     return true;
