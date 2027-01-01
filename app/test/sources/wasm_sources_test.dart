@@ -261,41 +261,45 @@ void main() {
     },
   );
 
-  test('sourceCover allows public HTTPS CDN covers and blocks unsafe origins', () {
-    final source = Source(
-      id: 'org.example.novels',
-      name: 'Example',
-      base: Uri.parse('https://novels.example.org/'),
-      language: 'en',
-      version: 1,
-      origins: const ['https://novels.example.org'],
-      coverOrigins: const ['https://cdn.example.org'],
-    );
-    expect(
-      sourceCover(source, 'https://cdn.example.org/cover.png').toString(),
-      'https://cdn.example.org/cover.png',
-    );
-    expect(
-      sourceCover(source, 'http://images.example.net/cover.png').toString(),
-      'https://images.example.net/cover.png',
-    );
-    expect(
-      () => sourceCover(source, 'https://router.local/cover.png'),
-      throwsFormatException,
-    );
-    expect(
-      () => sourceCover(source, 'https://127.0.0.1/cover.png'),
-      throwsFormatException,
-    );
-    expect(
-      () => sourceCover(source, 'https://user:pass@cdn.example.org/cover.png'),
-      throwsFormatException,
-    );
-    expect(
-      () => sourceCover(source, 'file:///etc/passwd'),
-      throwsFormatException,
-    );
-  });
+  test(
+    'sourceCover allows HTTP/HTTPS covers on any host and blocks invalid schemes or credentials',
+    () {
+      final source = Source(
+        id: 'org.example.novels',
+        name: 'Example',
+        base: Uri.parse('https://novels.example.org/'),
+        language: 'en',
+        version: 1,
+        origins: const ['https://novels.example.org'],
+        coverOrigins: const ['https://cdn.example.org'],
+      );
+      expect(
+        sourceCover(source, 'https://cdn.example.org/cover.png').toString(),
+        'https://cdn.example.org/cover.png',
+      );
+      expect(
+        sourceCover(source, 'http://images.example.net/cover.png').toString(),
+        'http://images.example.net/cover.png',
+      );
+      expect(
+        sourceCover(source, 'https://router.local/cover.png').toString(),
+        'https://router.local/cover.png',
+      );
+      expect(
+        sourceCover(source, 'https://127.0.0.1/cover.png').toString(),
+        'https://127.0.0.1/cover.png',
+      );
+      expect(
+        () =>
+            sourceCover(source, 'https://user:pass@cdn.example.org/cover.png'),
+        throwsFormatException,
+      );
+      expect(
+        () => sourceCover(source, 'file:///etc/passwd'),
+        throwsFormatException,
+      );
+    },
+  );
 
   test(
     'FindRepositoryUpdates detects only newer compatible ABI v1 entries',

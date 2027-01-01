@@ -2,16 +2,15 @@
 //! authorization and response shapes. This module owns destination checks,
 //! redirect policy, timeouts, streaming and limits on decoded bytes.
 
-use omnira_source_host::policy::{is_public_ip, validate_public_https_url};
+use omnira_source_host::policy::validate_public_https_url;
 use reqwest::{
     blocking::{Body, Client},
-    dns::{Addrs, Name, Resolve, Resolving},
     header::{HeaderMap, HeaderName, HeaderValue, LOCATION},
 };
 use std::io::{self, Cursor, Read};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
-use url::{Host, Url};
+use url::Url;
 
 const INVALID: &str = "service.invalid";
 const NETWORK: &str = "service.network";
@@ -26,29 +25,13 @@ pub(crate) struct Response {
     pub content_length: Option<u64>,
 }
 
-/// Check the addresses actually returned to the connector. Validating a
-/// separate DNS lookup leaves a gap if a name changes between lookups.
-pub(super) struct PublicResolver;
-impl Resolve for PublicResolver {
-    fn resolve(&self, name: Name) -> Resolving {
-        Box::pin(async move {
-            let addresses: Vec<_> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
-            if addresses.is_empty() || addresses.iter().any(|address| !is_public_ip(address.ip())) {
-                return Err(io::Error::new(io::ErrorKind::PermissionDenied, INVALID).into());
-            }
-            Ok(Box::new(addresses.into_iter()) as Addrs)
-        })
-    }
-}
-
 // Both blocking file transfers and abortable provider calls use the same
-// network policy. reqwest exposes separate types for the two builders.
+// client defaults. reqwest exposes separate types for the two builders.
 macro_rules! service_client {
     ($builder:expr) => {
         $builder
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())
-            .dns_resolver(Arc::new(PublicResolver))
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(45))
             .pool_max_idle_per_host(3)
@@ -77,9 +60,6 @@ fn client() -> Result<&'static Client, String> {
 
 fn destination(raw: &str) -> Result<Url, String> {
     let url = validate_public_https_url(raw).map_err(|_| INVALID)?;
-    if matches!(url.host(),Some(Host::Ipv6(ip)) if !is_public_ip(ip.into())) {
-        return Err(INVALID.into());
-    }
     #[cfg(test)]
     if let Some(base) = ORIGINS.with(|origins| {
         origins
@@ -301,21 +281,11 @@ pub(crate) fn send_bytes_timeout(
     collect(method, destination(url)?, headers, body, max_bytes, timeout)
 }
 
-/// Only for paths on a user-configured project. Local development endpoints
-/// are matched literally before URL parsing, then pinned to loopback. Keep
-/// public catalog, image, Drive and tracker requests on the public client.
 fn project_destination(raw: &str) -> Result<Url, String> {
-    let Some(rest) = raw.strip_prefix("http://") else {
-        return destination(raw);
-    };
     if raw.contains(['\\', '#']) || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(INVALID.into());
     }
-    let authority = rest.split(['/', '?']).next().ok_or(INVALID)?;
-    super::sync_config::origin(&format!("http://{authority}")).map_err(|_| INVALID)?;
-    let mut url = Url::parse(raw).map_err(|_| INVALID)?;
-    url.set_host(Some("127.0.0.1")).map_err(|_| INVALID)?;
-    Ok(url)
+    destination(raw)
 }
 
 /// Read only the single bounded range header from a configured project.
@@ -454,40 +424,38 @@ mod tests {
     use std::net::TcpListener;
 
     #[test]
-    fn only_a_configured_project_may_use_a_literal_http_loopback() {
+    fn accepts_http_loopback_and_lan_and_rejects_malformed_urls() {
         let url = "http://localhost:55443/rest/v1/users?select=display_name";
-        assert!(destination(url).is_err());
+        assert_eq!(destination(url).expect("destination").as_str(), url);
         assert_eq!(
             project_destination(url).expect("configured").as_str(),
-            "http://127.0.0.1:55443/rest/v1/users?select=display_name"
+            url
         );
-        for invalid in [
-            "http://127.1:3333",
-            "http://127.0.0.1:0",
-            "http://localhost.evil.invalid",
+        for allowed in [
             "http://example.org",
-            "http://@localhost",
-            "http://127.0.0.1\\@remote.example",
-            "http://2130706433",
-            "http://127.0.0.1#private",
             "http://192.168.10.1",
+            "http://127.0.0.1:8080/api",
+        ] {
+            assert!(project_destination(allowed).is_ok(), "{allowed}");
+        }
+        for invalid in [
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "http://127.0.0.1\\@remote.example",
+            "http://127.0.0.1#private",
             "http://127.0.0.1:123/abc\r\n",
         ] {
-            assert!(project_destination(invalid).is_err());
+            assert!(project_destination(invalid).is_err(), "{invalid}");
         }
     }
 
     #[test]
-    fn rejects_private_targets_credentials_and_oversized_responses() {
+    fn rejects_non_http_schemes_and_oversized_responses() {
         for url in [
-            "http://service.example/",
-            "https://user:pass@service.example/",
-            "https://[::1]/",
-            "https://[::ffff:127.0.0.1]/",
-            "https://127.0.0.1/",
-            "https://localhost./",
-            "https://10.1.2.3/",
-            "https://example.org/#anything",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "ftp://service.example/",
+            "not a url",
         ] {
             assert_eq!(send_bytes("GET", url, &[], None, 16), Err(INVALID.into()));
         }

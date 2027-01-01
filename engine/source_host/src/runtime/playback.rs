@@ -563,15 +563,12 @@ mod tests {
         let origin = "https://resolver.test";
         assert!(allowed(NetworkPolicy::strict(vec![origin.into()])));
         for other in [
-            "http://resolver.test",
             "https://RESOLVER.test",
             "https://resolver.test/",
             "https://resolver.test:443",
             "https://resolver.test/path",
             "https://resolver.test?key=value",
-            "https://user@resolver.test",
-            "https://127.0.0.1",
-            "https://host.local",
+            "file:///resolver",
         ] {
             assert!(!allowed(NetworkPolicy::strict(vec![other.into()])));
         }

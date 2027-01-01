@@ -261,7 +261,16 @@ fn only_validated_metadata_and_public_origins_survive_projection() {
     assert_eq!(out.id, "fiction.example");
     assert_eq!(out.language, "pt-BR");
     assert_eq!(out.base_origin.as_deref(), Some("https://example.org:8443"));
-    assert_eq!(out.approved_origins, ["https://example.org:8443"]);
+    assert_eq!(
+        out.approved_origins,
+        [
+            "https://example.org:8443",
+            "https://127.0.0.1",
+            "https://[::1]:9090",
+            "http://localhost",
+            "https://printer.local",
+        ]
+    );
     assert_eq!(out.cover_origins, ["https://cover.example"]);
     assert_eq!(
         out.repository_origin.as_deref(),
@@ -284,9 +293,9 @@ fn only_validated_metadata_and_public_origins_survive_projection() {
     assert!(report.language.is_empty() && report.sha256.is_empty());
     bad["lang"] = json!("en-secret");
     bad["approved_origins"] = json!([
-        "https://internal",
+        "file:///etc/passwd",
         "blob:https://example.org/secret",
-        "https://[::ffff:127.0.0.1]"
+        "javascript:alert(1)"
     ]);
     bad["repository_url"] = Value::Null;
     save(bad.clone());

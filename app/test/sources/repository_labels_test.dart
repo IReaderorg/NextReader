@@ -62,7 +62,7 @@ void main() {
       expect(find.textContaining('contraseñas'), findsOneWidget);
       await tester.enterText(
         find.byType(TextField).last,
-        'http://invalid.example.test/index.json',
+        'ftp://invalid.example.test/index.json',
       );
       await tapVisible(tester, find.text('Guardar repositorio'));
       expect(find.textContaining('SourceFailure'), findsNothing);

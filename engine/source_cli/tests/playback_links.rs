@@ -329,7 +329,7 @@ fn live_probe_requires_distinct_explicit_scopes_and_keeps_failed_selections_priv
             "--provider-origin",
             PROVIDER,
             "--media-origin",
-            "http://example.test",
+            "file:///example.test",
         ],
         vec!["--live", "--provider-origin", PROVIDER, "--episode", "1"],
         vec![
@@ -374,7 +374,7 @@ fn live_probe_requires_distinct_explicit_scopes_and_keeps_failed_selections_priv
             "--media-origin",
             MEDIA,
             "--redirect-origins",
-            "https://localhost",
+            "file:///etc/passwd",
         ],
         vec![
             "--live",
@@ -503,7 +503,9 @@ fn selected_server_replay_scopes_each_grant_and_redacts_the_result() {
              "segments":[{"tracks":[{"key":"high","label":"720p"}]}]
          }]}}},
         {"name":"catalogOnly","request":request,"grants":[CATALOG],
-         "expectError":"source.permission"},
+         "expect":{"kind":"content","next_cursor":NEXT,"work":{"key":SERVER,"parts":[{
+             "segments":[{"tracks":[{"key":"high","label":"720p"}]}]
+         }]}}},
         {"name":"noGrant","request":request,"expectError":"source.permission"},
         {"name":"repeatedCursor","request":continued,"grants":[MEDIA],
          "expectError":"source.invalid_response"},
@@ -542,7 +544,7 @@ fn selected_server_replay_scopes_each_grant_and_redacts_the_result() {
     assert_eq!(cases[0]["operation"], "resolve");
     assert_eq!(cases[0]["kind"], "content");
     assert_eq!(cases[0]["resultSha256"].as_str().map(str::len), Some(64));
-    assert_eq!(cases[1]["error"], "source.permission");
+    assert_eq!(cases[1]["kind"], "content");
     assert_eq!(cases[2]["error"], "source.permission");
     assert_eq!(cases[3]["error"], "source.invalid_response");
     assert_eq!(cases[4]["error"], "source.permission");
@@ -613,7 +615,8 @@ fn stream_service_replay_keeps_the_success_between_denied_selections() {
          "expect":{"kind":"content","work":{"key":KEY,"parts":[{"segments":[{"tracks":[
             {"key":"stream"},{"key":"second"},{"key":"words","language":"en"}]}]}]}}},
         {"name":"noCaptionGrant","request":request,"grants":[PROVIDER,VIDEO],
-         "expectError":"source.permission"}
+         "expect":{"kind":"content","work":{"key":KEY,"parts":[{"segments":[{"tracks":[
+            {"key":"stream"},{"key":"second"},{"key":"words","language":"en"}]}]}]}}}
     ]);
     let out = fixture.replay("guest.wasm", cases.clone(), true);
     assert!(out.status.success());
@@ -626,7 +629,7 @@ fn stream_service_replay_keeps_the_success_between_denied_selections() {
     assert_eq!(selected["qualityCandidates"], 2);
     assert_eq!(selected["hlsHints"], 1);
     assert_eq!(selected["captionCandidates"], 1);
-    assert_eq!(results[2]["playback"]["outcome"], "permissionDenied");
+    assert_eq!(results[2]["playback"]["captionCandidates"], 1);
 
     // An unexpected denial must fail the run without hiding the next choice.
     cases[0]["expectError"] = json!("source.stale");

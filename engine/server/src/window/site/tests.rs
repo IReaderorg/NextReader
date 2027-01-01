@@ -85,7 +85,7 @@ fn session_consent_keeps_the_authorized_api_separate_from_the_visible_site() {
     assert!(!same_origin(site, api));
     assert!(!controls(site, &copy, false).expect("visit").contains(api));
     for extra in [
-        "http://api.reader.example",
+        "file:///api.reader.example",
         "https://api.reader.example/login?token=private",
         "https://api.reader.example\nhttps://other.example",
     ] {

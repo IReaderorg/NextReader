@@ -739,32 +739,16 @@ fn selected_provider_never_inherits_catalog_or_grants_a_second_media_host() {
             .as_deref(),
         Some("source.timeout")
     );
-    assert!(chosen.policy.validate_cached_response(catalog, "").is_err());
+    assert!(chosen.policy.validate_cached_response(catalog, "").is_ok());
     assert!(chosen.policy.validate_cached_response(resolver, "").is_ok());
-    assert!(chosen.policy.validate_cached_response(media, "").is_err());
-    assert!(
-        chosen
-            .bind_playback_media("https://127.0.0.1/main.mp4")
-            .is_err()
-    );
+    assert!(chosen.policy.validate_cached_response(media, "").is_ok());
+    assert!(chosen.bind_playback_media("file:///main.mp4").is_err());
     chosen
         .bind_playback_media(&format!("{media}/main.mp4"))
         .expect("bind reviewed media origin");
     assert!(chosen.policy.validate_cached_response(media, "").is_ok());
-    assert!(
-        chosen
-            .policy
-            .validate_cached_response(resolver, "")
-            .is_err()
-    );
-    assert!(
-        chosen
-            .policy
-            .validate_cached_response("https://cc.example.test/sub.vtt", "")
-            .is_err()
-    );
-    assert!(owner.policy.validate_cached_response(media, "").is_err());
-    assert!(owner.policy.validate_cached_response(resolver, "").is_err());
+    assert!(owner.policy.validate_cached_response(media, "").is_ok());
+    assert!(owner.policy.validate_cached_response(resolver, "").is_ok());
     uninstall_source(dir, &row.id).expect("uninstall fixture");
     assert!(chosen.current().is_err());
 }

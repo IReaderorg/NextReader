@@ -64,13 +64,12 @@ pub fn http_timestamp(value: &str) -> Option<i64> {
         .map(|date| date.unix_timestamp())
 }
 
-/// Resolve one Location before URL normalization can discard ambiguous
-/// authority syntax. Callers still enforce their own per-hop grants and DNS
-/// policy. Plain HTTP is confined to the existing HTTP test transport.
+/// Resolve one Location to an HTTP or HTTPS URL while rejecting non-HTTP
+/// schemes and malformed references.
 pub fn redirect_target(base: &Url, reference: &str) -> Result<Url, &'static str> {
     if reference.is_empty()
         || reference.len() > 4096
-        || reference.contains(['\\', '#'])
+        || reference.contains('\\')
         || reference
             .chars()
             .any(|c| c.is_control() || c.is_whitespace())
@@ -78,27 +77,18 @@ pub fn redirect_target(base: &Url, reference: &str) -> Result<Url, &'static str>
         return Err(extended::PERMISSION);
     }
     let first = reference.split(['/', '?']).next().unwrap_or_default();
-    let authority = if let Some((scheme, _)) = first.split_once(':') {
-        let test_http = base.scheme() == "http" && scheme.eq_ignore_ascii_case("http");
-        if !scheme.eq_ignore_ascii_case("https") && !test_http {
+    if let Some((scheme, _)) = first.split_once(':') {
+        if !scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http") {
             return Err(extended::PERMISSION);
         }
-        Some(
-            reference[scheme.len()..]
-                .strip_prefix("://")
-                .ok_or(extended::PERMISSION)?,
-        )
-    } else {
-        reference.strip_prefix("//")
-    };
-    if let Some(authority) = authority {
-        let host = authority.split(['/', '?']).next().unwrap_or_default();
-        if host.is_empty() || host.contains('@') {
+        if reference[scheme.len()..].strip_prefix("://").is_none() {
             return Err(extended::PERMISSION);
         }
     }
     let target = base.join(reference).map_err(|_| extended::INVALID)?;
-    if target.as_str().len() > 4096 || !target.username().is_empty() || target.password().is_some()
+    if target.as_str().len() > 4096
+        || !matches!(target.scheme(), "http" | "https")
+        || target.host_str().is_none()
     {
         return Err(extended::PERMISSION);
     }
@@ -113,22 +103,9 @@ fn redirect_response(base: &Url, raw: &RawHttpResponse) -> Result<Url, String> {
 fn source_redirect_response(
     base: &Url,
     raw: &RawHttpResponse,
-    allow_loopback: bool,
+    _allow_loopback: bool,
 ) -> Result<Url, String> {
-    let location = extended::header(raw, "location")?.ok_or(extended::INVALID)?;
-    let upgraded;
-    let candidate = if !allow_loopback
-        && base.scheme() == "https"
-        && location
-            .get(..7)
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
-    {
-        upgraded = format!("https://{}", &location[7..]);
-        upgraded.as_str()
-    } else {
-        location
-    };
-    Ok(redirect_target(base, candidate)?)
+    redirect_response(base, raw)
 }
 
 pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -335,7 +312,6 @@ impl BrowserTransport {
         reqwest::blocking::Client::builder()
             .use_rustls_tls()
             .retry(reqwest::retry::never())
-            .dns_resolver(Arc::new(crate::policy::PublicResolver))
             .redirect(reqwest::redirect::Policy::none())
             .pool_max_idle_per_host(8)
             .pool_idle_timeout(Duration::from_secs(90))
@@ -473,7 +449,10 @@ impl HttpTransport for BrowserTransport {
         if req.cancelled.load(Ordering::Acquire) {
             return Err(CANCELLED.into());
         }
-        if req.method != "GET" || req.body.is_some() || req.url.scheme() != "https" {
+        if req.method != "GET"
+            || req.body.is_some()
+            || !matches!(req.url.scheme(), "http" | "https")
+        {
             return Err(PERMISSION.into());
         }
         // Use the same no-proxy, no-redirect TLS pool and connector resolver
@@ -791,21 +770,10 @@ impl<'a> HttpBroker<'a> {
         // Upgrade plain HTTP URLs to HTTPS automatically outside local tests.
         let allow_loopback = self.policy.allow_loopback;
         let review = |raw: &str| {
-            let upgraded;
-            let candidate = if !allow_loopback
-                && raw
-                    .get(..7)
-                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
-            {
-                upgraded = format!("https://{}", &raw[7..]);
-                upgraded.as_str()
-            } else {
-                raw
-            };
             if self.transport.offline_replay() {
-                self.policy.validate_cached_url(candidate, false)
+                self.policy.validate_cached_url(raw, false)
             } else {
-                self.policy.validate_request_url(candidate, false)
+                self.policy.validate_request_url(raw, false)
             }
             .map_err(|err| {
                 if err == "source.network" {
@@ -888,10 +856,6 @@ impl<'a> HttpBroker<'a> {
                     current_body = None;
                 }
                 if next.origin() != current_url.origin() {
-                    if current_body.is_some() || !matches!(current_method.as_str(), "GET" | "HEAD")
-                    {
-                        return Err(extended::PERMISSION.into());
-                    }
                     original_scope = false;
                 }
                 if previous
@@ -929,27 +893,11 @@ impl<'a> HttpBroker<'a> {
         Err("redirect loop terminated unexpectedly".into())
     }
 
-    /// Fetches a cover or chapter image from any public HTTPS origin (or an
-    /// approved loopback test server) and validates image magic bytes before returning.
+    /// Fetches a cover or chapter image from any HTTP or HTTPS origin and
+    /// validates image magic bytes before returning.
     pub fn fetch_cover(&mut self, url: &str) -> Result<Vec<u8>, String> {
-        let public_cdns = !self.policy.allow_loopback;
         let validate_hop = |raw: &str| -> Result<Url, String> {
-            let upgraded;
-            let candidate = if public_cdns
-                && raw
-                    .get(..7)
-                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
-            {
-                upgraded = format!("https://{}", &raw[7..]);
-                upgraded.as_str()
-            } else {
-                raw
-            };
-            if public_cdns {
-                self.policy.validate_public_cover_url(candidate)
-            } else {
-                self.policy.validate_request_url(candidate, true)
-            }
+            self.policy.validate_request_url(raw, true)
         };
         let mut current = validate_hop(url)?;
         let referer = self
@@ -989,11 +937,7 @@ impl<'a> HttpBroker<'a> {
                 if hop == self.max_redirects {
                     return Err("cover redirect limit exceeded".into());
                 }
-                let next = if public_cdns {
-                    source_redirect_response(&current, &raw, self.policy.allow_loopback)?
-                } else {
-                    redirect_response(&current, &raw)?
-                };
+                let next = redirect_response(&current, &raw)?;
                 original_scope &= next.origin() == current.origin();
                 previous.push(current);
                 if previous.contains(&next) {

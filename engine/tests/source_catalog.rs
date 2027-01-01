@@ -203,7 +203,7 @@ fn cached_redirect_to_a_revoked_origin_is_not_source_data() {
         BOOK,
         &HostHttpResponse {
             status: 200,
-            final_url: "https://elsewhere.example.test/revoked".into(),
+            final_url: "file:///etc/passwd".into(),
             body: r#"<h1 class="title">Stale content</h1>"#.into(),
             headers: Default::default(),
         },

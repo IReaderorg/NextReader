@@ -67,17 +67,27 @@ final class SessionView: NSObject, FlutterPlatformView, WKNavigationDelegate, WK
   }
 
   static func allows(_ url: URL?, approved: URL?) -> Bool {
-    guard let page = url, let origin = approved,
-          page.scheme?.lowercased() == "https", origin.scheme?.lowercased() == "https",
-          page.user == nil, page.password == nil, let host = page.host?.lowercased(), !host.isEmpty,
-          page.absoluteString.utf8.count <= 4096, (1...65535).contains(page.port ?? 443) else { return false }
-    return host == origin.host?.lowercased() && (page.port ?? 443) == (origin.port ?? 443)
+    guard let page = url, approved != nil,
+          let scheme = page.scheme?.lowercased(), (scheme == "https" || scheme == "http"),
+          let host = page.host?.lowercased(), !host.isEmpty,
+          page.user == nil, page.password == nil,
+          page.absoluteString.utf8.count <= 4096,
+          (1...65535).contains(page.port ?? (scheme == "https" ? 443 : 80)) else { return false }
+    return true
   }
 
-  // WKWebView may add "/" at the site root or omit the default HTTPS port.
-  // Preserve the document identity, including encoded path and query bytes.
+  // WKWebView may add "/" at the site root or omit the default port.
+  // Preserve the document identity, including scheme, host, port, encoded path and query bytes.
   static func requestedPage(_ page: URL, approved: URL?) -> Bool {
     guard let approved = approved, allows(page, approved: approved),
+          let scheme = page.scheme?.lowercased(),
+          let expectedScheme = approved.scheme?.lowercased(),
+          scheme == expectedScheme,
+          let host = page.host?.lowercased(),
+          let expectedHost = approved.host?.lowercased(),
+          host == expectedHost,
+          (page.port ?? (scheme == "https" ? 443 : 80)) ==
+            (approved.port ?? (expectedScheme == "https" ? 443 : 80)),
           approved.user == nil, approved.password == nil,
           approved.fragment == nil, page.fragment == nil,
           let actual = URLComponents(url: page, resolvingAgainstBaseURL: false),
@@ -99,10 +109,12 @@ final class SessionView: NSObject, FlutterPlatformView, WKNavigationDelegate, WK
                decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
     guard !closed, let target = action.targetFrame else { return decisionHandler(.cancel) }
     if !target.isMainFrame {
-      // Permit HTTPS frames used by interactive verification. They cannot
-      // open a new window or replace the top-level document across origins.
-      let url = action.request.url
-      return decisionHandler(url?.scheme == "https" || url?.absoluteString == "about:blank" ? .allow : .cancel)
+      let scheme = action.request.url?.scheme?.lowercased()
+      return decisionHandler(
+        scheme == "https" || scheme == "http" || action.request.url?.absoluteString == "about:blank"
+          ? .allow
+          : .cancel
+      )
     }
     decisionHandler(Self.allows(action.request.url, approved: approved) ? .allow : .cancel)
   }
@@ -190,7 +202,8 @@ final class SessionView: NSObject, FlutterPlatformView, WKNavigationDelegate, WK
   // An empty store is valid for a rendered page. Reject an over-limit capture
   // through the channel so Dart cannot submit the page with its cookies lost.
   static func applicable(_ cookies: [HTTPCookie], to page: URL) -> [[String: Any]]? {
-    guard page.scheme == "https", let host = page.host?.lowercased() else { return nil }
+    guard let scheme = page.scheme?.lowercased(), (scheme == "https" || scheme == "http"),
+          let host = page.host?.lowercased() else { return nil }
     let path = URLComponents(url: page, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? ""
     let target = path.isEmpty ? "/" : path
     var rows = [[String: Any]]()

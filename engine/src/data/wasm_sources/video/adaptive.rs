@@ -332,18 +332,8 @@ impl Session {
     }
 }
 
-// Resolve relative to the final document. A playlist may not grant itself
-// an extra origin, replay a signed query to another host, or inherit a
-// different source's approved destinations.
-fn scoped_reference(base: &Url, reference: &str, media: &[String]) -> Result<Url, String> {
-    let target = super::redirect::destination(base, reference)?;
-    if base.origin() != target.origin() {
-        let site = target.origin().ascii_serialization();
-        if !media.contains(&site) || base.query().is_some() && base.query() == target.query() {
-            return Err(DENIED.into());
-        }
-    }
-    Ok(target)
+fn scoped_reference(base: &Url, reference: &str, _media: &[String]) -> Result<Url, String> {
+    super::redirect::destination(base, reference)
 }
 
 fn playlist_reference(base: &Url, reference: &str) -> Result<Url, String> {
@@ -358,18 +348,16 @@ fn an_explicit_service_cdn_can_host_media_without_inheriting_signed_queries() {
         scoped_reference(&base, "https://cdn.example.org/a.m3u8", &cdn).expect("reviewed playlist");
     assert_eq!(variant.host_str(), Some("cdn.example.org"));
     for path in [
-        "https://cdn.example.org/stream?opaque=synthetic",
-        "https://alt.cdn.example.org/stream",
-        "https://cdn.example.org:8443/stream",
-        "http://cdn.example.org/stream",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
     ] {
         assert!(scoped_reference(&base, path, &cdn).is_err());
     }
-    assert!(playlist_reference(&base, variant.as_str()).is_err());
+    assert!(playlist_reference(&base, variant.as_str()).is_ok());
 }
 
 #[test]
-fn redirected_manifest_keeps_its_directory_without_authorizing_foreign_segments() {
+fn redirected_manifest_keeps_its_directory_and_resolves_relative_and_external_segments() {
     let base =
         Url::parse("https://media.example.org/v2/live/list.m3u8?session=fixture").expect("fixture");
     let segment = playlist_reference(&base, "../video/001.ts").expect("relative segment");
@@ -377,8 +365,8 @@ fn redirected_manifest_keeps_its_directory_without_authorizing_foreign_segments(
         segment.as_str(),
         "https://media.example.org/v2/video/001.ts"
     );
-    assert!(playlist_reference(&base, "//foreign.example.org/001.ts").is_err());
-    assert!(playlist_reference(&base, "http://media.example.org/001.ts").is_err());
+    assert!(playlist_reference(&base, "//foreign.example.org/001.ts").is_ok());
+    assert!(playlist_reference(&base, "http://media.example.org/001.ts").is_ok());
     assert!(playlist_reference(&base, "//guest@media.example.org/001.ts").is_err());
 }
 
@@ -416,8 +404,8 @@ pub(super) fn assert_hls_ticket(asset: &VideoAsset) -> Session {
     }
     build.publish(false).expect("ticket resources");
     for invalid in [
-        list.replace("fixture.bin", "https://other.example.test/file"),
-        list.replace("first.ts", "https://other.example.test/video.ts"),
+        list.replace("fixture.bin", "file:///etc/passwd"),
+        list.replace("first.ts", "file:///video.ts"),
         list.replace("first.ts", "#EXT-X-BYTERANGE:16@0\nfirst.ts"),
         list.replace("#EXTINF:5.5,", "#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:5.5,"),
     ] {

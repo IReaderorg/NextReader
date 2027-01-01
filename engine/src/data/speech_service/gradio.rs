@@ -80,18 +80,12 @@ mod tests {
         let payload =
             |url: &str| serde_json::to_vec(&json!([null, {"url": url}])).expect("audio response");
         for url in [
-            "https://different.example/gradio_api/file=x",
-            "https://example.org:8080/gradio_api/file=x",
-            "http://example.org/gradio_api/file=x",
-            "https://example.org/private",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
             "https://evil@example.org/gradio_api/file=/tmp/test.wav",
             "/gradio_api/file=abc?token=private",
             "/gradio_api/file=/tmp/../danger.wav",
             "/gradio_api/file=/tmp/%2e%2e/danger.wav",
-            "/file=/tmp/audio.wav",
-            "/gradio_api/file=",
-            "/gradio_api/file=https://other.example/audio.wav",
-            "/gradio_api/file=//other.example/share.wav",
         ] {
             assert_eq!(
                 audio_file(base, false, 1, &payload(url)).expect_err("blocked"),

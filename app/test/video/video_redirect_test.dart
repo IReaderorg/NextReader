@@ -142,7 +142,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(owner.l10n.videoRedirectNone), findsOneWidget);
       for (final invalid in [
-        'http://invalid.test',
+        'ftp://invalid.test',
         '$first/private?hidden=1',
       ]) {
         offer = invalid;

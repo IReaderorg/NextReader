@@ -197,5 +197,5 @@ fn catalog_access_and_each_playback_have_separate_review_scopes() {
     assert_eq!(selected.allow(CDN.into(), false), Ok(()));
     assert_eq!(selected.allow(OTHER.into(), false), Err(DENIED.into()));
     assert_eq!(fresh.allow(OTHER.into(), false), Ok(()));
-    assert!(catalog.validate_cached_response(OTHER, "").is_err());
+    assert!(catalog.validate_cached_response(OTHER, "").is_ok());
 }

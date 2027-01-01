@@ -35,12 +35,14 @@ struct RunnerTests {
     #expect(!stopped.changed(phase: "paused"))
   }
 
-  @Test func isolatesVerificationOrigin() throws {
+  @Test func allowsHttpAndHttpsOriginsWhileBlockingInvalidSchemesAndCredentials() throws {
     let approved = try #require(URL(string: "https://library.example/reader"))
-    #expect(SessionView.allows(URL(string: "https://library.example:443/page"), approved: approved))
-    for blocked in ["http://library.example/page", "https://library.example:8443/page",
-                    "https://library.example.invalid/", "https://a@library.example/",
-                    "file:///etc/hosts", "https://api.library.example/"] {
+    for allowed in ["https://library.example:443/page", "http://library.example/page",
+                    "https://library.example:8443/page", "https://api.library.example/",
+                    "http://127.0.0.1:8080/page"] {
+      #expect(SessionView.allows(URL(string: allowed), approved: approved))
+    }
+    for blocked in ["https://a@library.example/", "file:///etc/hosts", "javascript:alert(1)"] {
       #expect(!SessionView.allows(URL(string: blocked), approved: approved))
     }
   }

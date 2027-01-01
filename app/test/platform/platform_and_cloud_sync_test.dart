@@ -123,10 +123,16 @@ void main() {
     expect(repoOk.kind, DeepLinkKind.addRepository);
     expect(repoOk.repoUrl?.host, 'sources.example.org');
 
-    final repoInsecure = AppDeepLink.parse(
+    final repoHttp = AppDeepLink.parse(
       'omnira://source/add?repo=http://sources.example.org/index.json',
     );
-    expect(repoInsecure.isValid, isFalse);
+    expect(repoHttp.kind, DeepLinkKind.addRepository);
+    expect(repoHttp.repoUrl?.host, 'sources.example.org');
+
+    final repoInvalid = AppDeepLink.parse(
+      'omnira://source/add?repo=ftp://sources.example.org/index.json',
+    );
+    expect(repoInvalid.isValid, isFalse);
 
     final webUri = AppDeepLink.buildWebWindowUri(
       Uri.parse(

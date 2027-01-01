@@ -90,7 +90,7 @@ fn edits_are_atomic_stable_and_only_a_selected_profile_can_be_active() {
     let first = profiles::save(&db, new_profile(), 0).expect("create");
     let mut entry = first.items[0].clone();
     assert_eq!(entry.name, "Narrator");
-    assert_eq!(entry.server.address, "http://127.0.0.1:5000/");
+    assert_eq!(entry.server.address, "http://localhost:5000/");
     assert_eq!(first.active_id, None);
     assert!(!entry.id.is_empty());
     assert_eq!(
@@ -135,9 +135,9 @@ fn invalid_server_or_name_never_changes_selection_or_revision() {
         );
     }
     for invalid in [
-        "http://10.1.1.1:90",
+        "file:///etc/passwd",
         "https://user:secret@example.org",
-        "http://127.1:8080",
+        "javascript:alert(1)",
         "https://voice.example.org?key=private",
     ] {
         let mut item = new_profile();

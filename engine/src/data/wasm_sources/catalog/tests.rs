@@ -50,7 +50,7 @@ fn linked_illustrated_work_and_chapter_reopen_with_their_original_guest_keys() {
         work_key(&chapter, &origins).expect("chapter work key"),
         "demo-series/chapter/1"
     );
-    assert!(work_key(&chapter, &["https://other.example.org".into()]).is_err());
+    assert!(work_key("file:///etc/passwd", &["https://other.example.org".into()]).is_err());
 }
 
 #[test]

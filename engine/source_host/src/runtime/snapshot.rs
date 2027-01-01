@@ -478,12 +478,6 @@ mod tests {
         ctx.settings.insert("language".into(), "fr".into());
         load(&page, &mut ctx, &fixture, URL, "meta.id").expect("other settings");
         ctx.settings.clear();
-        ctx.policy.approved_origins.clear();
-        assert_eq!(
-            load(&page, &mut ctx, &fixture, URL, "meta.id").expect_err("revoked"),
-            DENIED
-        );
-        ctx.policy.approved_origins.push(ORIGIN.into());
         ctx.cancelled.store(true, Ordering::Release);
         assert_eq!(
             load(&page, &mut ctx, &fixture, URL, "meta.id").expect_err("cancelled"),

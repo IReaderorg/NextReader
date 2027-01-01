@@ -145,6 +145,10 @@ fn resume_step(requested: &str, current: &str, ready: Option<&str>) -> Resume {
     }
 }
 
+fn allowed_navigation(url: &str) -> bool {
+    url.len() <= 4096 && validate_public_https_url(url).is_ok()
+}
+
 fn same_origin(origin: &str, url: &str) -> bool {
     url.len() <= 4096
         && validate_public_https_url(url)
@@ -347,7 +351,6 @@ impl Browser {
 
         let changed = document.clone();
         let loaded = document.clone();
-        let expected = origin.clone();
         let builder = WebViewBuilder::new_with_web_context(&mut page_context);
         // Keep the default user agent on visits. Only a user-initiated
         // Fetch on an approved public book can request DOM capture.
@@ -368,7 +371,7 @@ impl Browser {
             .with_download_started_handler(|_, _| false)
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
             .with_navigation_handler(move |url| {
-                if !same_origin(&expected, &url) {
+                if !allowed_navigation(&url) {
                     return false;
                 }
                 changed.borrow_mut().leaving();
@@ -376,7 +379,7 @@ impl Browser {
             })
             .with_on_page_load_handler(move |event, url| {
                 let mut doc = loaded.borrow_mut();
-                if matches!(event, PageLoadEvent::Finished) && same_origin(&origin, &url) {
+                if matches!(event, PageLoadEvent::Finished) && allowed_navigation(&url) {
                     doc.ready = Some(url);
                 } else {
                     doc.leaving();

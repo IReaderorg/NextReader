@@ -2,8 +2,7 @@ import 'package:flutter/services.dart';
 
 import '../../domain/webview_handoff.dart';
 
-/// The host approves a clean start URL. A site may navigate within that
-/// HTTPS origin, but its query and fragment never leave the browser bridge.
+/// Validates any HTTP or HTTPS navigation URL for the browser session.
 Uri? sessionLocation(String? value, {Uri? approved}) {
   if (value == null ||
       value.length > 4096 ||
@@ -12,28 +11,22 @@ Uri? sessionLocation(String? value, {Uri? approved}) {
   }
   final uri = Uri.tryParse(value);
   if (uri == null ||
-      !uri.isScheme('https') ||
+      (!uri.isScheme('https') && !uri.isScheme('http')) ||
       uri.host.isEmpty ||
-      uri.host.contains('%') ||
       uri.userInfo.isNotEmpty ||
-      uri.authority.contains('@') ||
       uri.port < 1 ||
       uri.port > 65535) {
-    return null;
-  }
-  if (approved == null
-      ? uri.hasQuery || uri.hasFragment
-      : uri.origin != approved.origin) {
     return null;
   }
   return uri;
 }
 
-/// A verification may navigate within one origin, but rendered content
-/// belongs only to the requested document, including its complete query.
+/// Rendered content belongs only to the requested document, including its
+/// origin, path and complete query.
 bool requestedContentPage(Uri approved, String location) {
   final page = sessionLocation(location, approved: approved);
   return page != null &&
+      page.origin == approved.origin &&
       !page.hasFragment &&
       (page.path.isEmpty ? '/' : page.path) ==
           (approved.path.isEmpty ? '/' : approved.path) &&

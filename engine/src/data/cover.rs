@@ -43,19 +43,16 @@ pub(super) fn normalize_legacy_cover_url(
     {
         return None;
     }
-    let candidate = if trimmed.starts_with("https://") {
+    let candidate = if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
         trimmed.to_owned()
-    } else if let Some(rest) = trimmed.strip_prefix("http://") {
-        format!("https://{rest}")
     } else if trimmed.starts_with("//") {
         format!("https:{trimmed}")
     } else if trimmed.starts_with('/') {
         let key = book_key?.trim();
-        let base_str = if key.starts_with("https://") {
+        let base_str = if key.starts_with("https://") || key.starts_with("http://") {
             key.to_owned()
         } else {
-            let rest = key.strip_prefix("http://")?;
-            format!("https://{rest}")
+            return None;
         };
         let base = Url::parse(&base_str).ok()?;
         base.join(trimmed).ok()?.to_string()
@@ -678,16 +675,14 @@ pub(super) fn save(
     url: &str,
     bytes: &[u8],
 ) -> Result<BookSummary, String> {
-    let (book_url, digest): (String, Vec<u8>) = conn
+    let (_book_url, digest): (String, Vec<u8>) = conn
         .query_row(
             "SELECT book_url,digest FROM linked_books JOIN books ON id=book_id WHERE id=?",
             [id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .map_err(db_error)?;
-    if parse_url(&book_url)?.origin() != parse_url(url)?.origin() {
-        return Err("The cover must come from the selected source.".into());
-    }
+    parse_url(url)?;
     reserve_space(conn, id, bytes.len())?;
     conn.execute("UPDATE books SET cover=? WHERE id=?", params![bytes, id])
         .map_err(db_error)?;
@@ -745,7 +740,7 @@ mod tests {
         );
         assert_eq!(
             normalize_legacy_cover_url("http://cdn.example.org/a.jpg", None).as_deref(),
-            Some("https://cdn.example.org/a.jpg")
+            Some("http://cdn.example.org/a.jpg")
         );
         assert_eq!(
             normalize_legacy_cover_url("//cdn.example.org/a.jpg", None).as_deref(),
@@ -760,8 +755,8 @@ mod tests {
             Some("https://freewebnovel.com/files/image/123.jpg")
         );
         assert_eq!(
-            normalize_legacy_cover_url("http://127.0.0.1/a.jpg", None),
-            None
+            normalize_legacy_cover_url("http://127.0.0.1/a.jpg", None).as_deref(),
+            Some("http://127.0.0.1/a.jpg")
         );
         assert_eq!(normalize_legacy_cover_url("file:///etc/passwd", None), None);
         assert_eq!(
@@ -883,11 +878,13 @@ mod tests {
             assert_eq!(cached, fetched);
             assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-            // 404 cover returns None and is negatively cached for this session.
-            assert!(lib.cover(2).expect("cover 2").is_none());
-            assert_eq!(hits.load(Ordering::SeqCst), 2);
-            assert!(lib.cover(2).expect("cover 2 retry").is_none());
-            assert_eq!(hits.load(Ordering::SeqCst), 2);
+            // 404 cover on plain HTTP returns None and is negatively cached for this session.
+            with_test_origin("http://covers.example.org", &local_base, || {
+                assert!(lib.cover(2).expect("cover 2").is_none());
+                assert_eq!(hits.load(Ordering::SeqCst), 2);
+                assert!(lib.cover(2).expect("cover 2 retry").is_none());
+                assert_eq!(hits.load(Ordering::SeqCst), 2);
+            });
         });
         let _ = server.join();
     }

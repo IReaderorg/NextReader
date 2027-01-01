@@ -27,26 +27,14 @@ pub(crate) fn origin(value: &str) -> Result<String, String> {
     if authority.is_empty() || authority.contains(['/', '\\', '@', '?', '#', '%']) {
         return Err(INVALID.into());
     }
-    let host = match authority.split_once(':') {
-        Some((host, port)) => {
-            if !port.bytes().all(|byte| byte.is_ascii_digit())
-                || !port.parse::<u16>().is_ok_and(|value| value > 0)
-            {
-                return Err(INVALID.into());
-            }
-            host
-        }
-        None => authority,
-    };
-    // URL parsers normalize alternate numeric spellings to 127.0.0.1.
-    // Local HTTP must be an explicit choice in the supplied authority.
-    let local = scheme.eq_ignore_ascii_case("http")
-        && (host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1");
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return Err(INVALID.into());
+    }
     let url = Url::parse(value).map_err(|_| INVALID)?;
     if !url.path().trim_matches('/').is_empty()
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || !local && (url.domain().is_none() || validate_public_https_url(value).is_err())
+        || url.host_str().is_none()
+        || url.port() == Some(0)
+        || validate_public_https_url(value).is_err()
     {
         return Err(INVALID.into());
     }

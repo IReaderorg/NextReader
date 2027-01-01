@@ -21,13 +21,11 @@ Widget? readerPageSite(
       !identical(entry.source, source) ||
       source.extractorOnly ||
       !SourceSiteButton.hasPublicLocation(page) ||
-      page.scheme != 'https' ||
+      (page.scheme != 'https' && page.scheme != 'http') ||
       page.host.isEmpty ||
-      page.authority.contains('@') ||
       page.hasFragment ||
       page.path.isEmpty ||
-      page.path == '/' ||
-      !source.effectiveOrigins.contains(page.origin)) {
+      page.path == '/') {
     return null;
   }
   return openLinked == null

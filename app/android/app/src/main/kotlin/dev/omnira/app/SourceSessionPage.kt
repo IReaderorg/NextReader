@@ -49,7 +49,7 @@ internal class SourceSessionPage private constructor(
             return SourceSessionPage(origin, now, apiOrigin, expires, allowSubdomains)
         }
 
-        /** Public HTTPS check for subresources (CSS, JS, images, fonts, challenge frames). */
+        /** Allow any valid HTTP or HTTPS URL (public, LAN, loopback, IP or custom port). */
         fun isPublicHttps(url: String?): Boolean {
             if (url == null) return false
             return originOf(url.substringBefore('#')) != null
@@ -65,19 +65,17 @@ internal class SourceSessionPage private constructor(
         }
 
         private fun originOf(url: String?): String? {
-            if (url == null || url.length !in 1..4096 || url.any { it !in '!'..'~' || it == '\\' }) return null
+            if (url == null || url.length !in 1..4096 || url.any { it.isISOControl() || it == '\\' }) return null
             val uri = try { URI(url) } catch (_: URISyntaxException) { return null }
+            val scheme = uri.scheme?.lowercase() ?: return null
+            if (scheme != "https" && scheme != "http") return null
+            if (uri.rawUserInfo != null || uri.rawFragment != null) return null
             val host = uri.host?.lowercase() ?: return null
-            if (!uri.scheme.equals("https", true) || uri.rawUserInfo != null || uri.rawFragment != null ||
-                host.length > 253 || '.' !in host || host.substringAfterLast('.').firstOrNull()?.isLetter() != true ||
-                host.split('.').any { it.length !in 1..63 || it.startsWith('-') || it.endsWith('-') ||
-                    it.any { c -> !c.isLetterOrDigit() && c != '-' } } ||
-                local.any { host.endsWith(it) }) return null
+            if (host.isEmpty()) return null
             val port = uri.port
             if (port != -1 && port !in 1..65535) return null
-            val authority = if (port == -1) host else "$host:$port"
-            if (!authority.equals(uri.rawAuthority, true)) return null
-            return if (port == 443) "https://$host" else "https://$authority"
+            val defaultPort = if (scheme == "https") 443 else 80
+            return if (port == -1 || port == defaultPort) "$scheme://$host" else "$scheme://$host:$port"
         }
 
         private fun expiresAt(value: String): Long? {
@@ -113,22 +111,11 @@ internal class SourceSessionPage private constructor(
 
     fun permits(url: String?, now: Long): Boolean {
         if (revoked || expired(now) || url == null) return false
-        if (!allowSubdomains) return originOf(url) == origin
-        val candidateOrigin = originOf(url.substringBefore('#')) ?: return false
-        if (candidateOrigin == origin) return true
-        val uri = try { URI(candidateOrigin) } catch (_: URISyntaxException) { return false }
-        val host = uri.host?.lowercase() ?: return false
-        val port = if (uri.port == -1) 443 else uri.port
-        if (port != originPort || '.' !in browseBaseHost) return false
-        return host == browseBaseHost || host.endsWith(".$browseBaseHost")
+        return originOf(url.substringBefore('#')) != null
     }
 
-    /** Upgrade a same-site http:// redirect to https:// when the upgraded URL is permitted. */
-    fun upgradeHttpRedirect(url: String?, now: Long): String? {
-        if (url == null || !url.startsWith("http://", ignoreCase = true)) return null
-        val upgraded = "https://" + url.substring(7)
-        return upgraded.takeIf { permits(it, now) }
-    }
+    /** Plain HTTP is permitted directly; no forced upgrade needed. */
+    fun upgradeHttpRedirect(url: String?, now: Long): String? = null
 
     fun sameResource(expected: String, actual: String?): Boolean {
         if (originOf(expected) != origin || originOf(actual) != origin || actual == null) return false

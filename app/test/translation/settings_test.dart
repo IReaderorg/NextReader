@@ -13,13 +13,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('server accepts only HTTPS origins or explicit loopback, without credentials', () async {
+  test('server accepts HTTP and HTTPS origins without credentials', () async {
     final store = await openRuleStore();
     final invalid = throwsA(
       isA<RuleFailure>().having((e) => e.issue, 'issue', RuleIssue.invalid),
     );
     for (final endpoint in [
-      'http://example.org',
       'https://ex ample.org',
       'https://example.org/%2e%2e/',
       'https://example.org/api/tts',
@@ -28,11 +27,8 @@ void main() {
       'https://service.test?api_key=hidden',
       'https://service.test#hidden',
       'https://service.test/private/key',
-      'http://127.0.0.1.evil',
-      'http://localhost.evil',
       'https://service.test:65536',
       'ftp://127.0.0.1',
-      'http://[::2]',
       '',
     ]) {
       await expectLater(
@@ -59,9 +55,11 @@ void main() {
     expect((await store.load()).server, isNull);
     for (final entry in {
       'https://example.org/': 'https://example.org/translate',
+      'http://example.org/': 'http://example.org/translate',
       'http://127.0.0.1:5000/translate': 'http://127.0.0.1:5000/translate',
-      'http://localhost:5000': 'http://127.0.0.1:5000/translate',
+      'http://localhost:5000': 'http://localhost:5000/translate',
       'http://[::1]:5000': 'http://[::1]:5000/translate',
+      'http://[::2]': 'http://[::2]/translate',
     }.entries) {
       await store.setServer(TranslationServer(entry.key));
       expect((await store.load()).server?.endpoint, entry.value);

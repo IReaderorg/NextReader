@@ -302,7 +302,11 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
         ...item.aliases,
       ]) {
         final uri = Uri.tryParse(address);
-        if (uri == null || uri.scheme != 'https' || !uri.hasAuthority) continue;
+        if (uri == null ||
+            (uri.scheme != 'https' && uri.scheme != 'http') ||
+            !uri.hasAuthority) {
+          continue;
+        }
         final existing = await widget.library.linkedCatalog(id, uri);
         if (!current()) return;
         if (existing != null) {
@@ -340,9 +344,8 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
         entry.source.adult ||
         entry.source.sha256.isEmpty ||
         uri == null ||
-        uri.scheme != 'https' ||
-        !uri.hasAuthority ||
-        !entry.source.effectiveOrigins.contains(uri.origin)) {
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        !uri.hasAuthority) {
       notify(context, context.l10n.providerRecoverUnavailable);
       return;
     }

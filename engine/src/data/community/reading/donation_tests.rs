@@ -129,7 +129,7 @@ fn public_donor_refresh_fetches_only_one_page_without_badge_calls() {
     let lib = signed();
     let rows = value!([
         {"user_id":USER,"total_donation_amount":"3.5","rank":325,"badge_count":1,
-         "badges":[{"badge_id":"not-public"}],"avatar_url":"https://127.0.0.1/x"},
+         "badges":[{"badge_id":"not-public"}],"avatar_url":"file:///etc/passwd"},
         {"user_id":"malformed","total_donation_amount":"NaN"},
     ]);
     let (result, requests) = provider(AUTH, vec![json(&rows.to_string())], || {

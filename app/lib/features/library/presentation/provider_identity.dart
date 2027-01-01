@@ -83,7 +83,7 @@ class _ProviderHintsState extends State<_ProviderHints> {
     if (url.hasQuery ||
         url.hasFragment ||
         url.toString() != raw ||
-        url.scheme != 'https') {
+        (url.scheme != 'https' && url.scheme != 'http')) {
       return;
     }
     _timer = Timer(const Duration(milliseconds: 450), () async {

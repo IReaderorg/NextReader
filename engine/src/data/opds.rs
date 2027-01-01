@@ -101,7 +101,6 @@ fn fetch(
             200 => return Ok((url, response)),
             301 | 302 | 303 | 307 | 308 => {
                 url = resolve(&url, response.location.as_deref().ok_or(INVALID)?)
-                    .filter(|target| target.origin() == url.origin())
                     .ok_or(INVALID)?;
             }
             _ => return Err(NETWORK.into()),

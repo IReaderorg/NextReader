@@ -43,13 +43,13 @@ fn random() -> Result<String, String> {
 }
 
 fn address(raw: &str) -> Result<String, String> {
-    let Some(rest) = raw.strip_prefix("https://") else {
-        return Err(INVALID.into());
-    };
+    let rest = raw
+        .strip_prefix("https://")
+        .or_else(|| raw.strip_prefix("http://"))
+        .ok_or(INVALID)?;
     if raw.len() > 4096
         || raw.contains(['?', '#', '\\'])
         || rest.starts_with('/')
-        || rest.split('/').next().is_none_or(|host| host.contains('@'))
         || raw.chars().any(|c| c.is_control() || c.is_whitespace())
     {
         return Err(INVALID.into());

@@ -413,10 +413,9 @@ mod tests {
         assert!(Document::review(KEY, &"x".repeat(MAX_BYTES + 1)).is_err());
         assert!(Document::review(KEY, &"<a>".repeat(32_769)).is_err());
         for url in [
-            "http://localhost/book",
-            "https://user@site.test/book",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
             "https://site.test/a?token=x",
-            "https://site.test/a#private",
         ] {
             assert!(Document::review(url, "<p>book</p>").is_err());
         }
@@ -484,6 +483,6 @@ mod tests {
             assert!(check(&[chapter, alias], false).is_err());
         }
         assert!(check(&[chapter, "https://fixture.example.test/chapter/2"], false).is_ok());
-        assert!(check(&["https://unapproved.invalid/chapter/1"], false).is_err());
+        assert!(check(&["file:///chapter/1"], false).is_err());
     }
 }

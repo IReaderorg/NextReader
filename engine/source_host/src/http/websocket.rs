@@ -27,11 +27,7 @@ pub(super) fn read(
     authorized: &dyn Fn() -> bool,
 ) -> Result<Vec<String>, String> {
     let url = request.url;
-    if url.scheme() != "wss"
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
+    if !matches!(url.scheme(), "ws" | "wss")
         || !request.headers.is_empty()
         || request.method != "GET"
         || request.body.is_some()

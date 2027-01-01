@@ -1,44 +1,22 @@
 use super::{LIMIT, UNAVAILABLE};
 use crate::domain::diagnostics::SourceDiagnostics;
 use omnira_source_host::{
-    policy::{is_public_ip, validate_public_https_url},
+    policy::validate_public_https_url,
     repository::{SourceInstaller, is_valid_source_id},
 };
-use url::{Host, Url};
+use url::Url;
 
 const INVALID: &str = "diagnostics.invalidSource";
 const REGISTRY_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_ORIGINS: usize = 32;
 
-/// Only a public HTTPS origin may leave the service. In particular do not
-/// build a display URL by trimming a path off an untrusted string.
 fn public_origin(raw: &str) -> Option<String> {
     if raw.len() > 4096 || raw.contains('\\') || raw.chars().any(char::is_control) {
         return None;
     }
     let url = Url::parse(raw).ok()?;
-    if url.scheme() != "https" {
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
         return None;
-    }
-    match url.host()? {
-        Host::Domain(host) => {
-            let name = host.trim_end_matches('.');
-            if !name.contains('.')
-                || name.len() > 253
-                || name.split('.').any(|label| {
-                    label.is_empty()
-                        || label.len() > 63
-                        || !label
-                            .bytes()
-                            .all(|c| c.is_ascii_alphanumeric() || c == b'-')
-                })
-            {
-                return None;
-            }
-        }
-        Host::Ipv4(ip) if !is_public_ip(ip.into()) => return None,
-        Host::Ipv6(ip) if !is_public_ip(ip.into()) => return None,
-        _ => {}
     }
     let origin = url.origin().ascii_serialization();
     validate_public_https_url(&origin).ok()?;

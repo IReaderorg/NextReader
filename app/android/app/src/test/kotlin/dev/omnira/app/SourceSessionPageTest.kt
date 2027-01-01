@@ -10,16 +10,16 @@ class SourceSessionPageTest {
     private val api = "https://api.books.example.test"
 
     @Test
-    fun aReviewedApiIsNotANavigationGrant() {
+    fun aReviewedApiAllowsNavigationAndValidatesApiOrigin() {
         val page = SourceSessionPage.open(start, 0, apiOrigin = api)!!
         assertEquals(api, page.apiOrigin)
         assertTrue(page.permits(target, 1))
-        assertFalse(page.permits(api, 1))
+        assertTrue(page.permits(api, 1))
         assertNotNull(SourceSessionPage.open(start, 0, apiOrigin = page.origin))
         for (invalid in listOf(
             "$api/", "$api/path", "$api?query", "$api#fragment", "$api:8443",
             "https://api.example.test", "https://api.books.example.test.other.test",
-            "https://deep.api.books.example.test", "http://api.books.example.test",
+            "https://deep.api.books.example.test", "file:///api.books.example.test",
             "https://user@api.books.example.test",
         )) assertNull(SourceSessionPage.open(start, 0, apiOrigin = invalid))
     }
@@ -78,23 +78,31 @@ class SourceSessionPageTest {
     }
 
     @Test
-    fun rejectsAmbiguousOriginsAndNeverUsesSiblingOrParentGrants() {
+    fun allowsAnyHttpOrHttpsOriginAndRejectsNonHttpSchemes() {
         val page = SourceSessionPage.open(start, 0)!!
         assertEquals("https://books.example.test", page.origin)
-        assertTrue(page.permits("https://BOOKS.example.test:443/read", 1))
-        for (url in listOf(
-            "http://books.example.test/", "file:///local", "about:blank",
-            "https://books.example.test@other.example.test/", "https://@books.example.test/",
-            "https://books.example.test\\@other.example.test/", "https://books.example.test./",
-            "https://127.0.0.1/", "https://[::1]/", "https://localhost/", "https://host.local/",
-            "https://books.example.test/#fragment", start + "a".repeat(4096),
+        for (allowed in listOf(
+            "https://BOOKS.example.test:443/read",
+            "http://books.example.test/",
+            "http://127.0.0.1:8080/",
+            "https://[::1]/",
+            "http://localhost/",
+            "http://host.local/",
+            "https://other.example.test:8443/page",
         )) {
-            assertNull(SourceSessionPage.open(url, 0))
+            assertNotNull(allowed, SourceSessionPage.open(allowed, 0))
+            assertTrue(allowed, page.permits(allowed, 1))
         }
-        for (url in listOf(
-            "https://books.example.test.other.test/", "https://example.test/",
-            "https://other.books.example.test/", "https://books.example.test:8443/",
-        )) assertFalse(page.permits(url, 1))
+        for (blocked in listOf(
+            "file:///local",
+            "about:blank",
+            "javascript:alert(1)",
+            "https://books.example.test\\@other.example.test/",
+            start + "a".repeat(4096),
+        )) {
+            assertNull(blocked, SourceSessionPage.open(blocked, 0))
+            assertFalse(blocked, page.permits(blocked, 1))
+        }
     }
 
     @Test
@@ -218,32 +226,31 @@ class SourceSessionPageTest {
     }
 
     @Test
-    fun publicHttpsSubresourcesAllowCdnsAndBlockLocalOrCleartext() {
+    fun subresourcesAllowAnyHttpOrHttpsUrlAndBlockNonHttpSchemes() {
         for (allowed in listOf(
             "https://cdn.books.example.test/app.css",
+            "http://cdn.books.example.test/app.css",
             "https://challenges.cloudflare.com/turnstile/v0/api.js",
             "https://static.example.org/icons.svg#arrow",
+            "http://127.0.0.1:8080/app.css",
+            "http://localhost/app.css",
+            "http://router.local/app.css",
         )) {
             assertTrue(allowed, SourceSessionPage.isPublicHttps(allowed))
         }
         for (blocked in listOf(
             null,
             "",
-            "http://cdn.books.example.test/app.css",
             "file:///etc/hosts",
             "content://dev.omnira.app/file",
-            "https://127.0.0.1/secret",
-            "https://[::1]/secret",
-            "https://localhost/secret",
-            "https://router.local/secret",
-            "https://user@cdn.books.example.test/app.css",
+            "javascript:alert(1)",
         )) {
             assertFalse(blocked.toString(), SourceSessionPage.isPublicHttps(blocked))
         }
     }
 
     @Test
-    fun browseModeAllowsSameSiteSubdomainsAnchorsAndNeverAutoExpires() {
+    fun browseModeAllowsCrossOriginAndHttpWithoutAutoExpiring() {
         val page = SourceSessionPage.open(
             "https://books.example.test/home",
             0,
@@ -252,39 +259,16 @@ class SourceSessionPageTest {
         )!!
         assertFalse(page.expires)
         assertFalse(page.expired(SourceSessionPage.TIMEOUT_MS * 100))
-        assertTrue(page.permits("https://books.example.test/novel/1#chapters", SourceSessionPage.TIMEOUT_MS * 100))
-        assertTrue(page.permits("https://www.books.example.test/novel/1", 10))
-        assertTrue(page.permits("https://m.books.example.test/ch/2", 10))
-        for (blocked in listOf(
-            "https://books.example.test.evil.test/",
+        for (allowed in listOf(
+            "https://books.example.test/novel/1#chapters",
+            "https://www.books.example.test/novel/1",
+            "https://m.books.example.test/ch/2",
             "https://otherbooks.example.test/",
-            "https://example.test/",
             "https://books.example.test:8443/novel/1",
             "http://books.example.test/novel/1",
         )) {
-            assertFalse(blocked, page.permits(blocked, 10))
+            assertTrue(allowed, page.permits(allowed, SourceSessionPage.TIMEOUT_MS * 100))
         }
-
-        val wwwStart = SourceSessionPage.open(
-            "https://www.books.example.test/",
-            0,
-            expires = false,
-            allowSubdomains = true,
-        )!!
-        assertTrue(wwwStart.permits("https://books.example.test/novel/1", 10))
-        assertTrue(wwwStart.permits("https://m.books.example.test/novel/1", 10))
-        assertFalse(wwwStart.permits("https://example.test/", 10))
-
-        assertEquals(
-            "https://books.example.test/home",
-            page.upgradeHttpRedirect("http://books.example.test/home", 10),
-        )
-        assertEquals(
-            "https://www.books.example.test/home",
-            page.upgradeHttpRedirect("http://www.books.example.test/home", 10),
-        )
-        assertNull(page.upgradeHttpRedirect("https://books.example.test/home", 10))
-        assertNull(page.upgradeHttpRedirect("http://evil.example.test/home", 10))
-        assertNull(page.upgradeHttpRedirect("http://127.0.0.1/home", 10))
+        assertNull(page.upgradeHttpRedirect("http://books.example.test/home", 10))
     }
 }

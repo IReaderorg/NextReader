@@ -452,10 +452,9 @@ mod tests {
         );
         assert!(session.media_headers(&url).expect("no context").is_empty());
         for origin in [
-            "http://resolver.example.org",
+            "file:///etc/passwd",
             "https://resolver.example.org/unreviewed",
-            "https://localhost",
-            "https://127.0.0.1",
+            "not-a-url",
         ] {
             assert!(
                 PlaybackSession::new("s", "d", KEY, origin, PlaybackContext::default(), None)

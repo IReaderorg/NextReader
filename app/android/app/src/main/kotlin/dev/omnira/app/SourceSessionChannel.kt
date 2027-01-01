@@ -761,25 +761,10 @@ internal class SourceSessionChannel(
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val targetUrl = request.url.toString()
-            val method = request.method
-            if (request.isForMainFrame) {
-                if ((method == "GET" || method == "POST") &&
-                    page.permits(targetUrl, elapsedRealtime())) return null
-                debugLog("blocked mainFrame method=$method host=${request.url.host}")
-                if (browsing || publicCapture) {
-                    showErrorOverlay("Redirected outside ${page.origin} (${request.url.host ?: "unknown"})")
-                } else {
-                    abort()
-                }
-                return WebResourceResponse(
-                    "text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(byteArrayOf()),
-                )
-            }
-            // Allow public HTTPS subresources (CSS, JS, images, fonts, challenge scripts)
-            // while blocking cleartext HTTP, file/content schemes and local/private hosts.
-            if ((method == "GET" || method == "POST" || method == "HEAD" || method == "OPTIONS") &&
-                SourceSessionPage.isPublicHttps(targetUrl)) return null
-            debugLog("blocked subresource method=$method scheme=${request.url.scheme} host=${request.url.host}")
+            if (SourceSessionPage.isPublicHttps(targetUrl)) return null
+            val scheme = request.url.scheme?.lowercase()
+            if (scheme == "blob" || scheme == "data" || scheme == "about") return null
+            debugLog("blocked non-http request scheme=$scheme host=${request.url.host}")
             return WebResourceResponse(
                 "text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(byteArrayOf()),
             )

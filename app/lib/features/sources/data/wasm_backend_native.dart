@@ -575,16 +575,6 @@ final class NativeWasmBackend
     required bool Function() current,
     required Stream<void> changes,
   }) async {
-    bool originAllowed(String candidate) {
-      if (source.effectiveOrigins.contains(candidate)) return true;
-      final parsed = Uri.tryParse(candidate);
-      if (parsed == null) return false;
-      final host = parsed.host.toLowerCase();
-      final altHost = host.startsWith('www.') ? host.substring(4) : 'www.$host';
-      final alt = parsed.replace(host: altHost).origin;
-      return source.effectiveOrigins.contains(alt);
-    }
-
     if ((book != null &&
             (source.id != book.sourceId ||
                 chapterIndex == null && url != book.bookUrl)) ||
@@ -592,13 +582,11 @@ final class NativeWasmBackend
         (fetch != null && (book == null || chapterIndex != null)) ||
         (chapterFetch != null &&
             (chapterIndex == null || source.illustratedOnly || source.adult)) ||
-        url.scheme != 'https' ||
+        (url.scheme != 'https' && url.scheme != 'http') ||
         url.host.isEmpty ||
-        url.userInfo.isNotEmpty ||
         url.hasFragment ||
         url.path.isEmpty ||
-        url.path == '/' ||
-        !originAllowed(url.origin)) {
+        url.path == '/') {
       throw const SourceFailure(
         SourceIssue.permissionDenied,
         operation: SourceOperation.verify,

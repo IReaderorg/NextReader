@@ -43,6 +43,8 @@
 	<string>Omnira connects to devices you choose on your local network to transfer books or play media.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>

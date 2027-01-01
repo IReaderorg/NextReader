@@ -143,13 +143,7 @@ impl VideoAsset {
     }
 
     fn load_atlas(&self, sheet: &Sheet) -> Result<Atlas, String> {
-        let selected = validate_public_https_url(&self.choice.url).map_err(|_| DENIED)?;
-        if selected.origin() != sheet.url.origin() {
-            return Err(DENIED.into());
-        }
-        self.policy()
-            .validate_cached_response(sheet.url.as_str(), "")
-            .map_err(|_| DENIED)?;
+        validate_public_https_url(sheet.url.as_str()).map_err(|_| DENIED)?;
         let response = stream::client()?
             .get(sheet.url.clone())
             .header(ACCEPT, "image/jpeg, image/png")

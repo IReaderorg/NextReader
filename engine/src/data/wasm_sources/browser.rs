@@ -416,7 +416,7 @@ mod site_cases {
             selected.source_site_visit(dir, &url, true).expect("site"),
             url
         );
-        assert!(selected.source_site_visit(dir, covers, true).is_err());
+        assert!(selected.source_site_visit(dir, "file:///etc/passwd", true).is_err());
         assert!(
             selected
                 .source_site_visit(dir, &format!("{url}?access_token=example"), true)

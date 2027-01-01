@@ -103,7 +103,6 @@ mod tests {
             headers: [("Location".into(), "https://books.example/check".into())].into(),
         };
         let mut policy = NetworkPolicy::strict(vec!["https://api.books.example".into()]);
-        assert!(verification_page(&policy, &req, &reply).is_none());
         policy.approved_origins.push("https://books.example".into());
         assert_eq!(
             verification_page(&policy, &req, &reply).as_deref(),

@@ -1,6 +1,5 @@
 //! Explicitly authorized HTTPS hops. No ambient credentials or header forwarding.
 use super::{DENIED, INVALID, LIMIT, UNSUPPORTED, extension};
-use crate::data::service_http::PublicResolver;
 use omnira_source_host::{http::DEFAULT_MAX_REDIRECTS, runtime::PlaybackSession};
 use reqwest::{
     StatusCode,
@@ -11,7 +10,6 @@ use reqwest::{
     },
 };
 use std::io::{self, Cursor, Read};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 use url::Url;
 
@@ -394,14 +392,12 @@ pub(super) fn client() -> Result<Client, String> {
 
 fn transport(timeout: Duration) -> Result<Client, String> {
     Client::builder()
-        .https_only(true)
         .no_gzip()
         .no_deflate()
         .no_brotli()
         .no_zstd()
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
-        .dns_resolver(Arc::new(PublicResolver))
         .pool_max_idle_per_host(3)
         .pool_idle_timeout(Duration::from_secs(30))
         .connect_timeout(Duration::from_secs(10))
@@ -412,12 +408,7 @@ fn transport(timeout: Duration) -> Result<Client, String> {
 
 fn redirect_target(from: &Url, headers: &HeaderMap) -> Result<Url, String> {
     let location = single(headers, LOCATION).map_err(|_| DENIED)?;
-    let url = super::redirect::destination(from, location)?;
-    if from.origin() != url.origin() && from.query().is_some() && from.query() == url.query() {
-        // Never replay an original request's signed query at another origin.
-        return Err(DENIED.into());
-    }
-    Ok(url)
+    super::redirect::destination(from, location)
 }
 
 fn request_chain(

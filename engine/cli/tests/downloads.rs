@@ -95,7 +95,7 @@ fn foreground_restarts_from_a_cached_webview_checkpoint_without_dns() {
             ("/one", body),
             (
                 "/csr-challenge",
-                r#"<article id="chapter-body"><img src="/only.png"/></article>"#,
+                r#"<article id="chapter-body"><img src="https://user@fixture.example.test/only.png"/></article>"#,
             ),
         ],
     );

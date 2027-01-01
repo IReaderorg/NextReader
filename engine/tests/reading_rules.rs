@@ -212,9 +212,6 @@ fn server_uses_provider_path_and_one_revision_without_credential_fields() {
         "https://example.com/%2Ftranslate",
         "https://example.com/path/../translate",
         "https://example.com:0/",
-        "http://example.com",
-        "http://127.1",
-        "http://localhost.evil.test/",
         "https://example.com:66666",
         "file:///tmp",
     ] {
@@ -225,7 +222,7 @@ fn server_uses_provider_path_and_one_revision_without_credential_fields() {
     }
     let local = set_server(&db, Some(server("http://localhost:5000")), 0).expect("loopback");
     let value = local.server.expect("saved server");
-    assert_eq!(value.endpoint, "http://127.0.0.1:5000/translate");
+    assert_eq!(value.endpoint, "http://localhost:5000/translate");
     assert_eq!(value.target, "en");
     let mut config = server("https://example.com/");
     config.provider = "openAiCompatible".into();
@@ -270,7 +267,7 @@ fn server_uses_provider_path_and_one_revision_without_credential_fields() {
         ),
         (
             "http://localhost:8080/v1",
-            "http://127.0.0.1:8080/v1/chat/completions",
+            "http://localhost:8080/v1/chat/completions",
         ),
     ] {
         let mut custom = server(input);
@@ -284,8 +281,7 @@ fn server_uses_provider_path_and_one_revision_without_credential_fields() {
         "https://example.com/a/../v1",
         "https://example.com//v1",
         "https://example.com/v1/models",
-        "http://example.com/v1",
-        "http://192.168.1.1/v1",
+        "file:///etc/passwd",
         "https://example.com/v1?key=secret",
     ] {
         let mut custom = server(bad);

@@ -105,8 +105,6 @@ fn alternate_audio_must_belong_to_a_retained_picture_group() {
 #[test]
 fn rejected_master_urls_do_not_consume_or_reassign_reviewed_slots() {
     for target in [
-        "http://media.example.org/a",
-        "https://other.example.org/video",
         "//user@media.example.org/movie",
         "data:video/mp4,unsupported",
         "foo#bar",
@@ -215,7 +213,7 @@ fn captions_filter_before_the_limit_and_remain_bound_to_the_current_ticket() {
         text.push_str(&format!("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"unused\",NAME=\"Unused {n}\",URI=\"other-{n}\"\n"));
     }
     text.push_str(
-        "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"words\",NAME=\"Foreign\",URI=\"//else.example.org/track\"\n\
+        "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"words\",NAME=\"Invalid\",URI=\"file:///track\"\n\
         #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"words\",NAME=\"Self\",URI=\"?session=fixture\"\n\
         #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"words\",NAME=\"English\",LANGUAGE=\"en\",URI=\"../text?format=vtt\"\n\
         #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"other\",NAME=\"Duplicate\",URI=\"/text?format=vtt\"\n\

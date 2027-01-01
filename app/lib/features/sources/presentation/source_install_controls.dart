@@ -258,7 +258,8 @@ String _rollbackDetails(AppStrings s, InstalledSource item, bool enabled) {
     s.sourceReportRepository(
       repo == null
           ? s.sourceReportLocal
-          : repo.scheme == 'https' && repo.host.isNotEmpty
+          : (repo.scheme == 'https' || repo.scheme == 'http') &&
+                repo.host.isNotEmpty
           ? repo.origin
           : s.sourceReportOmitted,
     ),

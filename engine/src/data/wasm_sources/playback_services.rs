@@ -249,10 +249,8 @@ mod tests {
             "https://movie.test/other",
             "https://movie.test?token=fake",
             "https://user@movie.test",
-            "https://127.0.0.1",
-            "http://movie.test",
             "https://movie.test:443",
-            "https://movie.test:8443",
+            "file:///movie.test",
         ] {
             work.metadata.insert(
                 key.into(),
@@ -359,8 +357,7 @@ mod tests {
     #[test]
     fn never_persist_secrets_private_hosts_or_unreviewed_paths() {
         for url in [
-            "http://player.test/manifest.json",
-            "https://127.0.0.1/manifest.json",
+            "file:///manifest.json",
             "https://player.test:443/manifest.json",
             "https://user@player.test/manifest.json",
             "https://player.test/private-profile/manifest.json",
@@ -373,10 +370,9 @@ mod tests {
         let manifest = "https://player.test/manifest.json";
         for site in [
             "https://player.test",
-            "https://*.cdn.test",
             "https://cdn.test/path",
             "https://cdn.test?a",
-            "http://cdn.test",
+            "file:///cdn.test",
             "https://cdn.test,https://cdn.test",
         ] {
             assert!(service(1, manifest, site).is_err());

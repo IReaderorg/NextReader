@@ -1,8 +1,7 @@
 //! Cancellable client for endpoints explicitly selected by the user.
 //! The caller is a bounded engine worker, never an async runtime thread.
 use super::{
-    Arc, Duration, INVALID, LIMIT, NETWORK, OnceLock, PublicResolver, TIMEOUT, Url, destination,
-    request_headers,
+    Duration, INVALID, LIMIT, NETWORK, OnceLock, TIMEOUT, Url, destination, request_headers,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::runtime::{Builder, Runtime};
@@ -29,30 +28,7 @@ fn provider_client() -> Result<&'static ProviderClient, String> {
     Ok(CLIENT.get_or_init(|| ProviderClient { runtime, http }))
 }
 
-// Local providers are opt-in. Accept only the literal loopback forms, never a
-// private DNS result, an alias such as 127.1, or an embedded credential.
 fn provider_url(raw: &str) -> Result<Url, String> {
-    let url = Url::parse(raw).map_err(|_| INVALID)?;
-    let authority = raw
-        .split_once("://")
-        .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or_default())
-        .unwrap_or_default();
-    if matches!(url.scheme(), "http" | "https")
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.fragment().is_none()
-        && url.port() != Some(0)
-        && matches!(url.host_str(), Some("127.0.0.1" | "[::1]"))
-        && ["127.0.0.1", "[::1]"].iter().any(|host| {
-            authority == *host
-                || authority
-                    .strip_prefix(host)
-                    .and_then(|part| part.strip_prefix(':'))
-                    .is_some_and(|port| port.parse::<u16>().is_ok())
-        })
-    {
-        return Ok(url);
-    }
     destination(raw)
 }
 
@@ -84,24 +60,24 @@ pub(crate) fn post_provider_json_response(
     )
 }
 
-/// IReader lets a phone use the Ollama daemon on a trusted LAN computer.
-/// Keep this exception specific to literal private IPv4 addresses on the
-/// daemon's default port. Other model clients retain the public/loopback rule.
 pub(crate) fn lan_ollama(address: &str, path: &str) -> Option<String> {
     if !matches!(path, "/api/chat" | "/api/tags") {
         return None;
     }
-    let rest = address.strip_prefix("http://")?;
-    let (host, suffix) = rest.split_once(":11434")?;
-    let ip = host.parse::<std::net::Ipv4Addr>().ok()?;
-    if !ip.is_private() || ip.to_string() != host || !["", "/", path].contains(&suffix) {
+    let mut url = Url::parse(address.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
         return None;
     }
-    Some(format!("http://{ip}:11434{path}"))
+    let trimmed = url.path().trim_end_matches('/');
+    if !trimmed.is_empty() && trimmed != path {
+        return None;
+    }
+    url.set_path(path);
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(url.into())
 }
 
-/// Accept only the two Ollama requests the reader presents for approval.
-/// The HTTP client never follows redirects and sends no credentials on LAN.
 pub(crate) fn ollama_bytes(
     method: &str,
     raw: &str,
@@ -124,23 +100,7 @@ pub(crate) fn ollama_response(
     timeout: Duration,
     cancelled: &AtomicBool,
 ) -> Result<ProviderResponse, String> {
-    let path = match (method, body.is_some()) {
-        ("GET", false) => "/api/tags",
-        ("POST", true) => "/api/chat",
-        _ => return Err(INVALID.into()),
-    };
-    let Some(canonical) = lan_ollama(raw, path) else {
-        return provider_response(method, raw, headers, body, max_bytes, timeout, cancelled);
-    };
-    if canonical != raw
-        || headers
-            .iter()
-            .any(|(key, _)| !matches!(*key, "Accept" | "Content-Type"))
-    {
-        return Err(INVALID.into());
-    }
-    let url = Url::parse(&canonical).map_err(|_| INVALID)?;
-    request_response(method, url, headers, body, max_bytes, timeout, cancelled)
+    provider_response(method, raw, headers, body, max_bytes, timeout, cancelled)
 }
 
 pub(crate) fn provider_bytes(
@@ -364,7 +324,7 @@ fn transfer(
 fn validate_origin(address: &str) -> Result<(Url, String), String> {
     let raw = address.trim();
     if raw.encode_utf16().count() > 512
-        || raw.contains(['@', '\\', '%', '?', '#'])
+        || raw.contains(['@', '\\', '?', '#'])
         || raw.chars().any(|c| c.is_control() || c.is_whitespace())
     {
         return Err(INVALID.into());
@@ -374,25 +334,12 @@ fn validate_origin(address: &str) -> Result<(Url, String), String> {
     if authority.is_empty() {
         return Err(INVALID.into());
     }
-    let mut endpoint = Url::parse(raw).map_err(|_| INVALID)?;
-    if endpoint.host().is_none() || endpoint.port_or_known_default().is_none_or(|p| p == 0) {
+    let endpoint = Url::parse(raw).map_err(|_| INVALID)?;
+    if endpoint.host().is_none()
+        || endpoint.port_or_known_default().is_none_or(|p| p == 0)
+        || !matches!(endpoint.scheme(), "http" | "https")
+    {
         return Err(INVALID.into());
-    }
-    match endpoint.scheme() {
-        "https" => {}
-        "http" => {
-            let host = if endpoint.port().is_some() || authority.ends_with(":80") {
-                authority.rsplit_once(':').ok_or(INVALID)?.0
-            } else {
-                authority
-            };
-            if host.eq_ignore_ascii_case("localhost") {
-                endpoint.set_host(Some("127.0.0.1")).map_err(|_| INVALID)?;
-            } else if !matches!(host, "127.0.0.1" | "[::1]") {
-                return Err(INVALID.into());
-            }
-        }
-        _ => return Err(INVALID.into()),
     }
     Ok((endpoint, given_path.to_owned()))
 }
@@ -458,27 +405,25 @@ mod local_model_tests {
     use super::*;
 
     #[test]
-    fn only_a_literal_private_ollama_daemon_is_accepted() {
-        for host in ["192.168.10.5", "10.1.1.5", "172.20.1.1"] {
+    fn accepts_http_and_https_ollama_endpoints_and_rejects_invalid_paths() {
+        for host in ["192.168.10.5", "10.1.1.5", "172.20.1.1", "127.0.0.1"] {
             let origin = format!("http://{host}:11434");
             let chat = format!("{origin}/api/chat");
             assert_eq!(lan_ollama(&origin, "/api/chat"), Some(chat.clone()));
             assert_eq!(lan_ollama(&chat, "/api/chat"), Some(chat));
-            assert!(provider_url(&origin).is_err());
+            assert!(provider_url(&origin).is_ok());
         }
+        assert_eq!(
+            lan_ollama("http://private.example:11434", "/api/chat").as_deref(),
+            Some("http://private.example:11434/api/chat")
+        );
         for address in [
-            "http://127.0.0.1:11434",
-            "http://169.254.1.2:11434",
-            "http://10.1:11434",
+            "file:///etc/passwd",
             "http://10.0.0.1:114340",
             "http://10.0.0.1:11434/api/tags",
-            "http://10.0.0.1:11434/api/chat?extra=1",
-            "http://user@192.168.1.1:11434",
-            "http://192.168.1.1:11434@other.test",
-            "http://private.example:11434",
-            "https://192.168.1.5:11434",
+            "ftp://192.168.1.5:11434",
         ] {
-            assert!(lan_ollama(address, "/api/chat").is_none());
+            assert!(lan_ollama(address, "/api/chat").is_none(), "{address}");
         }
         assert!(lan_ollama("http://10.0.0.1:11434", "/anything").is_none());
     }

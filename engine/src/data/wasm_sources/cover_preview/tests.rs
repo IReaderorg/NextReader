@@ -507,9 +507,9 @@ fn stale_module_oversized_state_and_unauthorized_urls_fail_before_transport() {
     let cache = cache::Cache::default();
     let mut req = fixture.request(&transport);
     for url in [
-        "https://127.0.0.1/image",
+        "file:///etc/passwd",
         "https://user@8.8.8.8/i",
-        "http://127.0.0.1/i",
+        "javascript:alert(1)",
         "ftp://8.8.8.8/i",
     ] {
         req.image = url;

@@ -165,9 +165,8 @@ final class AppDeepLink {
         final repoRaw = uri.queryParameters['repo']?.trim() ?? '';
         final repoUri = Uri.tryParse(repoRaw);
         if (repoUri == null ||
-            repoUri.scheme != 'https' ||
-            repoUri.host.isEmpty ||
-            repoUri.userInfo.isNotEmpty) {
+            (repoUri.scheme != 'https' && repoUri.scheme != 'http') ||
+            repoUri.host.isEmpty) {
           return const AppDeepLink(kind: DeepLinkKind.unknown);
         }
         return AppDeepLink(kind: DeepLinkKind.addRepository, repoUrl: repoUri);

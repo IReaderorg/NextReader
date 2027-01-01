@@ -669,8 +669,8 @@ fn remote_covers_are_limited_to_checked_still_images_on_the_current_source() {
         );
     }
     for invalid in [
-        "https://not-first.example/cover",
-        "http://first.example/cover",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
         "https://first.example/cover#hidden",
     ] {
         assert!(save_linked_cover(&mut repo, id, revision, invalid, &jpg).is_err());

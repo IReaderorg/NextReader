@@ -69,11 +69,8 @@ extension SavedMediaLookup on SavedMediaAccess {
   Source? sourceFor(String id, Uri url) {
     final source = installationFor(id);
     if (source == null ||
-        url.scheme != 'https' ||
-        url.host.isEmpty ||
-        url.userInfo.isNotEmpty ||
-        source.base.origin != url.origin ||
-        !source.effectiveOrigins.contains(url.origin)) {
+        (url.scheme != 'https' && url.scheme != 'http') ||
+        url.host.isEmpty) {
       return null;
     }
     return source;

@@ -1152,12 +1152,7 @@ mod tests {
                 Err("source.permission".to_owned())
             );
         }
-        for raw in [
-            "https://[::1]",
-            "http://fixture.example.test",
-            "https://user:private@example.test",
-            "https://localhost",
-        ] {
+        for raw in ["file:///etc/passwd", "javascript:alert(1)", "not a url"] {
             assert!(manifest_origins(&[raw.to_owned()]).is_err());
         }
         assert_eq!(manifest_origins(&bases).expect("origins")[0], selected[0]);

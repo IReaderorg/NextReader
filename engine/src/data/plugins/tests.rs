@@ -180,7 +180,7 @@ fn manifests_are_data_only_and_reuse_provider_validation() {
     for (field, value) in [
         ("parameters", json!(["no text"])),
         ("parameters", json!(["{text}", "{text}"])),
-        ("address", json!("http://127.0.0.1")),
+        ("address", json!("file:///etc/passwd")),
         ("apiName", json!("../../out")),
     ] {
         let mut bad: Value = serde_json::from_slice(&voice(1)).expect("valid fixture");

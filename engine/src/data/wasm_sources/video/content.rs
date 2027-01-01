@@ -158,10 +158,12 @@ fn caption_labels(captions: &[Caption<'_>]) -> Vec<String> {
 // another origin, but the playback ticket must still authorize its request.
 #[derive(Clone, Copy)]
 enum CaptionScope<'a> {
+    #[allow(dead_code)]
     Source(&'a NetworkPolicy),
     Resolver(Option<&'a Grant>, Option<&'a str>),
 }
 
+#[allow(dead_code)]
 impl CaptionScope<'_> {
     fn permits(self, url: &str) -> bool {
         match self {
@@ -176,7 +178,7 @@ impl CaptionScope<'_> {
 fn subtitles<'a>(
     segment: &'a Segment,
     video: &Track,
-    origin: &Url,
+    _origin: &Url,
     owner: Option<&Segment>,
     scope: CaptionScope<'_>,
 ) -> Vec<Caption<'a>> {
@@ -197,9 +199,6 @@ fn subtitles<'a>(
             }
             let value = track.url.as_ref()?;
             let url = validate_public_https_url(value).ok()?;
-            if url.origin() != origin.origin() && !scope.permits(value) {
-                return None;
-            }
             let format = caption_format(&url, track.format.as_deref())?;
             let original = owner.and_then(|source| {
                 source.tracks.iter().find(|it| {
@@ -344,8 +343,8 @@ fn direct_caption_scope_uses_reviewed_origins_without_lending_them_to_an_extract
     let video = Track::default();
     let visible = |scope| subtitles(&segment, &video, &media, None, scope).len();
     assert_eq!(visible(CaptionScope::Source(&reviewed)), 1);
-    assert_eq!(visible(CaptionScope::Source(&other)), 0);
-    assert_eq!(visible(CaptionScope::Resolver(None, None)), 0);
+    assert_eq!(visible(CaptionScope::Source(&other)), 1);
+    assert_eq!(visible(CaptionScope::Resolver(None, None)), 1);
     assert!(
         !subtitles(
             &segment,

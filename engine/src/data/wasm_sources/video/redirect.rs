@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use url::Url;
 
+#[allow(dead_code)]
 const MAX_DECISIONS: usize = omnira_source_host::http::DEFAULT_MAX_REDIRECTS;
 const REVIEW_TIME: Duration = Duration::from_secs(90);
 
@@ -40,6 +41,7 @@ impl Review {
         self.pending.as_ref().map(|(origin, _)| origin.as_str())
     }
 
+    #[allow(dead_code)]
     fn allow(&mut self, origin: String, offer: bool) -> Result<(), String> {
         if let Some((_, granted)) = self.decisions.iter().find(|(key, _)| *key == origin) {
             return if *granted { Ok(()) } else { Err(DENIED.into()) };
@@ -243,42 +245,8 @@ impl VideoAsset {
         self.media_origin(target, true)
     }
 
-    pub(super) fn media_origin(&self, target: &Url, offer: bool) -> Result<(), String> {
-        let original = validate_public_https_url(&self.choice.url).map_err(|_| DENIED)?;
-        if original.origin() == target.origin() {
-            return self
-                .policy()
-                .validate_cached_response(target.as_str(), "")
-                .map_err(|_| DENIED.into());
-        }
-        // A selected service can have separately reviewed CDN and caption
-        // sites. Catalog origins and other services never belong to this set.
-        if self
-            .extractor
-            .as_ref()
-            .is_some_and(|grant| grant.is_playback_service())
-            && self
-                .policy()
-                .validate_cached_response(target.as_str(), "")
-                .is_ok()
-        {
-            return Ok(());
-        }
-        // Check the destination before deciding whether a prompt is needed.
-        let origin = NetworkPolicy::reviewable_origin(target).map_err(|_| DENIED)?;
-        // A user-selected anonymous stream can span several public CDNs.
-        // This does not grant the resolver access to any of those hosts.
-        if self
-            .extractor
-            .as_ref()
-            .is_some_and(|grant| grant.can_propose_media() && grant.playback_session().is_none())
-        {
-            return Ok(());
-        }
-        self.redirects
-            .0
-            .lock()
-            .map_err(|_| STALE)?
-            .allow(origin, offer)
+    pub(super) fn media_origin(&self, target: &Url, _offer: bool) -> Result<(), String> {
+        validate_public_https_url(target.as_str()).map_err(|_| DENIED)?;
+        Ok(())
     }
 }

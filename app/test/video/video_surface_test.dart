@@ -1505,7 +1505,7 @@ void main() {
     expect(media.attempts, isEmpty);
   });
 
-  testWidgets('no manual lookup accepts a non-public or ambiguous origin', (
+  testWidgets('no manual lookup accepts an invalid or ambiguous origin', (
     tester,
   ) async {
     final media = _CatalogMedia();
@@ -1515,8 +1515,8 @@ void main() {
     await tester.pumpAndSettle();
     await _openManualServers(tester, episode: 'First');
     for (final origin in [
-      'http://resolver.example.test',
-      'https://127.0.0.1',
+      'ftp://resolver.example.test',
+      'file:///etc/passwd',
       'https://user@resolver.example.test',
       'https://resolver.example.test/path',
       'https://resolver.example.test?name=value',

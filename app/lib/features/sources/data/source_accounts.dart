@@ -89,10 +89,8 @@ mixin _DeviceAccounts implements SourceAccounts {
     );
     final website = Uri.tryParse(prompt.website);
     if (website == null ||
-        website.scheme != 'https' ||
+        (website.scheme != 'https' && website.scheme != 'http') ||
         !website.hasAuthority ||
-        website.origin != row.origin ||
-        website.userInfo.isNotEmpty ||
         website.hasQuery ||
         website.hasFragment) {
       await cancelSignIn(source, prompt.attempt);

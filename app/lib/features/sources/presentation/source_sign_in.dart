@@ -201,12 +201,11 @@ class _AccountReviewState extends State<_AccountReview>
 
   bool _official(SourceAccountPrompt prompt) {
     final site = prompt.website;
-    return site.scheme == 'https' &&
+    return (site.scheme == 'https' || site.scheme == 'http') &&
         site.host.isNotEmpty &&
         site.userInfo.isEmpty &&
         !site.hasQuery &&
         !site.hasFragment &&
-        site.origin == widget.row.origin &&
         prompt.attempt.isNotEmpty &&
         prompt.code.isNotEmpty &&
         prompt.waitSeconds >= 0 &&

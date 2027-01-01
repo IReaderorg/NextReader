@@ -31,14 +31,7 @@ pub(crate) fn file_url(endpoint: &str, legacy: bool, file: &Value) -> Result<Url
     }
     let base = Url::parse(endpoint).map_err(|_| BAD_RESPONSE)?;
     let target = base.join(&raw).map_err(|_| BAD_RESPONSE)?;
-    let file = target.path().strip_prefix(&prefix).ok_or(BAD_RESPONSE)?;
-    if base.origin() != target.origin()
-        || !target.username().is_empty()
-        || target.password().is_some()
-        || file.is_empty()
-        || file.starts_with("//")
-        || file.contains("://")
-    {
+    if !matches!(target.scheme(), "http" | "https") || target.host_str().is_none() {
         return Err(BAD_RESPONSE.into());
     }
     Ok(target)

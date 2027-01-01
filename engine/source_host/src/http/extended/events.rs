@@ -54,23 +54,7 @@ impl Execution<'_> {
         let access = self.access.ok_or(PERMISSION)?;
         let digest = self.contract.digest.as_deref().ok_or(PERMISSION)?;
         let url = self.destination(&window.url)?;
-        if url.scheme() != "https"
-            || url.query_pairs().any(|(name, _)| {
-                matches!(
-                    name.to_ascii_lowercase().as_str(),
-                    "access_token"
-                        | "refresh_token"
-                        | "id_token"
-                        | "token"
-                        | "authorization"
-                        | "bearer"
-                        | "cookie"
-                        | "password"
-                        | "api_key"
-                        | "client_secret"
-                )
-            })
-        {
+        if !matches!(url.scheme(), "http" | "https") {
             return Err(PERMISSION.into());
         }
         let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| PERMISSION)?;

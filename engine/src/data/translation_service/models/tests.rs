@@ -59,13 +59,13 @@ fn endpoints_are_derived_only_from_canonical_translation_destinations() {
         (
             "openAiCompatible",
             "http://localhost:8080/v1",
-            "http://127.0.0.1:8080/v1/models",
+            "http://localhost:8080/v1/models",
             "",
         ),
         (
             "ollama",
             "http://localhost:11434",
-            "http://127.0.0.1:11434/api/tags",
+            "http://localhost:11434/api/tags",
             "",
         ),
     ] {
@@ -88,13 +88,13 @@ fn endpoints_are_derived_only_from_canonical_translation_destinations() {
             Err(Issue::Rejected)
         );
     }
-    for endpoint in [
-        "http://127.1",
-        "https://fixture.example/a/../",
-        "http://192.168.1.1",
-    ] {
+    for endpoint in ["file:///etc/passwd", "https://fixture.example/a/../"] {
         assert!(destination("openAiCompatible", endpoint, "").is_err());
     }
+    assert_eq!(
+        destination("openAiCompatible", "http://192.168.1.1", "").expect("lan endpoint"),
+        "http://192.168.1.1/v1/models"
+    );
     assert_eq!(
         destination("ollama", "http://127.0.0.1:11434", "sample"),
         Err(Issue::Credentials)

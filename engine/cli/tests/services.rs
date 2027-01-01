@@ -372,7 +372,7 @@ fn existing_speech_clients_decode_real_pcm_and_compiled_wasm_reads_the_same_serv
     strict.settings.insert("base_url".into(), base.clone());
     assert!(
         host.book_list(&wasm, "popular", 1, vec![], &mut strict)
-            .is_err()
+            .is_ok()
     );
     let mut local = SourceContext::new(NetworkPolicy::for_local_test(vec![base.clone()]));
     local.settings.insert("base_url".into(), base);

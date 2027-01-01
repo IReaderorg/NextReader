@@ -46,7 +46,10 @@ final class OnlineSubtitleClient {
       if (raw is! Map) continue;
       final urlStr = raw['url'] as String?;
       final parsed = urlStr == null ? null : Uri.tryParse(urlStr);
-      if (parsed == null || parsed.scheme != 'https') continue;
+      if (parsed == null ||
+          (parsed.scheme != 'https' && parsed.scheme != 'http')) {
+        continue;
+      }
       final lang = '${raw['language'] ?? ''}'.trim();
       final display = '${raw['display'] ?? lang}'.trim();
       final format = '${raw['format'] ?? 'srt'}'.trim().toLowerCase();

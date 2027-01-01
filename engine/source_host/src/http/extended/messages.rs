@@ -44,23 +44,21 @@ impl Execution<'_> {
         }
         let access = self.access.ok_or(PERMISSION)?;
         let digest = self.contract.digest.as_deref().ok_or(PERMISSION)?;
-        let target = window.url.strip_prefix("wss://").ok_or(PERMISSION)?;
-        if target.starts_with('/')
-            || target.contains(['?', '#', '@'])
-            || (self.policy.allow_loopback && !self.transport.offline_replay())
-        {
+        let (ws_scheme, http_scheme, target) =
+            if let Some(target) = window.url.strip_prefix("wss://") {
+                ("wss", "https", target)
+            } else if let Some(target) = window.url.strip_prefix("ws://") {
+                ("ws", "http", target)
+            } else {
+                return Err(PERMISSION.into());
+            };
+        if target.starts_with('/') {
             return Err(PERMISSION.into());
         }
-        // Check the normal HTTPS grant without an extra DNS lookup. The live
-        // transport resolves once and connects directly to that public address.
-        let raw = format!("https://{target}");
+        let raw = format!("{http_scheme}://{target}");
         let mut url = self.destination(&raw)?;
-        if self.policy.allow_loopback {
-            // Synthetic fixtures skip DNS only, never URL or origin rules.
-            crate::policy::validate_public_https_url(&raw).map_err(|_| PERMISSION)?;
-        }
         let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| PERMISSION)?;
-        url.set_scheme("wss").map_err(|_| PERMISSION)?;
+        url.set_scheme(ws_scheme).map_err(|_| PERMISSION)?;
         let source = &self.contract.source;
         let allowed = || access.foreground() && access.allow_websocket(source, digest, &origin);
         if !allowed() {

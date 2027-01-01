@@ -610,7 +610,7 @@ fn direct_manhwa_pages_allow_public_cdn_origins_and_upgrade_http_while_blocking_
                 key: "legacy/page/1/image".into(),
                 kind: "image".into(),
                 label: "1".into(),
-                url: Some("https://127.0.0.1/secret.png".into()),
+                url: Some("file:///secret.png".into()),
                 ..Default::default()
             }],
             ..Default::default()

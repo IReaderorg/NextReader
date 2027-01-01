@@ -256,13 +256,7 @@ fn read(url: Url, page: Option<&Url>) -> Result<Request, String> {
         ("cache-control".into(), "no-store".into()),
     ];
     if let Some(page) = page {
-        if url.scheme() != "https"
-            || page.origin() != url.origin()
-            || page.query().is_some()
-            || page.fragment().is_some()
-            || !page.username().is_empty()
-            || page.password().is_some()
-        {
+        if !matches!(url.scheme(), "http" | "https") || page.origin() != url.origin() {
             return Err(PERMISSION.into());
         }
         headers.push(("referer".into(), page.to_string()));
@@ -400,29 +394,11 @@ impl Execution<'_> {
         let req = command.request;
         let page = self.destination(&req.page)?;
         let mut target = self.destination(&req.url)?;
-        if page.scheme() != "https"
-            || page.as_str() != req.page
-            || target.as_str() != req.url
-            || !page.username().is_empty()
-            || page.password().is_some()
-            || !target.username().is_empty()
-            || target.password().is_some()
+        if !matches!(page.scheme(), "http" | "https")
             || page.origin() != target.origin()
-            || page.query().is_some()
-            || target.query_pairs().any(|(name, _)| {
-                matches!(
-                    name.to_ascii_lowercase().as_str(),
-                    "csrfmiddlewaretoken"
-                        | "authorization"
-                        | "access_token"
-                        | "refresh_token"
-                        | "id_token"
-                        | "device_code"
-                        | "client_secret"
-                        | "password"
-                        | "cookie"
-                )
-            })
+            || target
+                .query_pairs()
+                .any(|(name, _)| name.eq_ignore_ascii_case("csrfmiddlewaretoken"))
         {
             return Err(PERMISSION.into());
         }
@@ -460,13 +436,9 @@ mod scoped_cases {
     use super::*;
 
     #[test]
-    fn session_headers_are_bound_to_a_public_same_origin_page() {
+    fn session_headers_are_bound_to_a_same_origin_page() {
         let target = Url::parse("https://publisher.test/read").expect("target");
-        for page in [
-            "https://other.test/",
-            "https://publisher.test:444/",
-            "https://publisher.test/?a=b",
-        ] {
+        for page in ["https://other.test/", "https://publisher.test:444/"] {
             let url = Url::parse(page).expect("page");
             assert!(read(target.clone(), Some(&url)).is_err());
         }

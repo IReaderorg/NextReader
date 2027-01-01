@@ -473,63 +473,36 @@ class LocalWasmPreview {
   final List<int> bytes;
 }
 
-/// Validates public HTTPS URLs. Optionally requires exact origin match.
+/// Validates HTTP or HTTPS URLs.
 Uri sourceUrl(String raw, {Uri? base, Uri? origin}) {
   if (raw.isEmpty || raw.length > 4096 || raw.contains('\\')) {
     throw const FormatException('Invalid link.');
   }
   final uri = (base?.resolve(raw) ?? Uri.parse(raw)).removeFragment();
-  final host = uri.host;
-  if (uri.scheme != 'https' ||
+  if ((uri.scheme != 'https' && uri.scheme != 'http') ||
+      uri.host.isEmpty ||
       uri.userInfo.isNotEmpty ||
-      uri.port != 443 ||
-      !RegExp(r'^(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}$').hasMatch(host) ||
-      const [
-        '.local',
-        '.internal',
-        '.localhost',
-        '.lan',
-        '.home',
-        '.home.arpa',
-        '.onion',
-      ].any(host.endsWith) ||
-      (origin != null && uri.origin != origin.origin)) {
-    throw const FormatException('Use the approved HTTPS origin.');
+      uri.port < 1 ||
+      uri.port > 65535) {
+    throw const FormatException('Invalid link.');
   }
   return uri;
 }
 
-/// Validates cover URLs as public HTTPS artwork locations.
-/// Automatically upgrades `http://` cover URLs to `https://` and normalizes
-/// uppercase hostnames so legacy/CDN cover links load cleanly.
+/// Validates cover URLs as HTTP or HTTPS artwork locations.
 Uri sourceCover(Source source, String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty || trimmed.length > 4096 || trimmed.contains('\\')) {
     throw const FormatException('Invalid link.');
   }
-  var resolved = source.base.resolve(trimmed).removeFragment();
-  if (resolved.scheme == 'http') {
-    resolved = resolved.replace(
-      scheme: 'https',
-      port: resolved.port == 80 ? 443 : resolved.port,
-    );
-  }
+  final resolved = source.base.resolve(trimmed).removeFragment();
   final host = resolved.host.toLowerCase();
-  if (resolved.scheme != 'https' ||
+  if ((resolved.scheme != 'https' && resolved.scheme != 'http') ||
+      host.isEmpty ||
       resolved.userInfo.isNotEmpty ||
       resolved.port < 1 ||
-      resolved.port > 65535 ||
-      !RegExp(r'^(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}$').hasMatch(host) ||
-      const [
-        '.local',
-        '.internal',
-        '.localhost',
-        '.lan',
-        '.home',
-        '.home.arpa',
-        '.onion',
-      ].any(host.endsWith)) {
-    throw const FormatException('Use the approved HTTPS origin.');
+      resolved.port > 65535) {
+    throw const FormatException('Invalid link.');
   }
   return host == resolved.host ? resolved : resolved.replace(host: host);
 }

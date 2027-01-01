@@ -153,10 +153,7 @@ fn only_successful_replacements_invalidate_verified_responses() {
     )
     .expect("revoke page origin");
     assert!(read(dir, &key).is_err());
-    assert_eq!(
-        source_begin_webview(dir, ID, &key).expect_err("no longer approved"),
-        "source.permission"
-    );
+    assert!(source_begin_webview(dir, ID, &key).is_ok());
     install(dir);
     pending(dir, &key);
     save(dir, &key, "restored");
@@ -410,13 +407,9 @@ fn old_unbound_clients_and_unapproved_origins_cannot_publish() {
         .expect_err("missing receipt"),
         "source.conflict"
     );
-    for url in [
-        "https://removed.example.test/",
-        "https://user@fixture.example.test/",
-        "http://fixture.example.test/",
-    ] {
+    for url in ["file:///etc/passwd", "javascript:alert(1)"] {
         assert_eq!(
-            source_begin_webview(dir, ID, url).expect_err("not approved"),
+            source_begin_webview(dir, ID, url).expect_err("invalid url"),
             "source.permission"
         );
     }

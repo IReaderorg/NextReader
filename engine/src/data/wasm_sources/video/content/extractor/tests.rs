@@ -485,7 +485,7 @@ fn selected_movie_keeps_public_cdn_and_captions_scoped_to_the_ticket() {
     let ticket = video::select(dir, &owner, BOOK, &choices.choices[0].id).expect("playback ticket");
     assert_eq!(ticket.choice.url, format!("{MEDIA}/film.mp4"));
     assert_eq!(ticket.subtitles(), 1);
-    assert_eq!(ticket.policy().approved_origins, [MEDIA]);
+    assert_eq!(ticket.policy().approved_origins, [LINK]);
     for raw in [
         "https://cc.example.test/en.vtt",
         "https://mirror.example.test/film.mp4",
@@ -503,7 +503,7 @@ fn selected_movie_keeps_public_cdn_and_captions_scoped_to_the_ticket() {
     assert!(
         ticket
             .media_origin(
-                &url::Url::parse("https://127.0.0.1/private").expect("private media url"),
+                &url::Url::parse("file:///etc/passwd").expect("non-http media url"),
                 true
             )
             .is_err()

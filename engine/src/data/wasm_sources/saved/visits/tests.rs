@@ -684,7 +684,7 @@ fn visit_locator_never_accepts_unrelated_hosts_queries_or_signed_page_links() {
     ));
     assert!(public_chapter(WORK, &format!("{CHAPTER}?work=library/one")));
     for bad in [
-        "https://elsewhere.example.org/chapter",
+        "file:///etc/passwd",
         "https://works.example.org/chapter?work=library/two",
         "https://works.example.org/chapter?token=sample",
         "https://works.example.org/chapter#fragment",

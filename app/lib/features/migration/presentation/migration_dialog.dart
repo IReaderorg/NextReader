@@ -44,11 +44,9 @@ Future<bool> showMigration(
   if (!permitted() || owner?.isCurrent != true) return false;
   if (target != null) {
     final url = target.book.url;
-    if (url.scheme != 'https' ||
+    if ((url.scheme != 'https' && url.scheme != 'http') ||
         url.host.isEmpty ||
-        url.userInfo.isNotEmpty ||
         url.hasFragment ||
-        url.origin != target.source.base.origin ||
         target.source.adult ||
         active == null ||
         confirmTarget == null) {

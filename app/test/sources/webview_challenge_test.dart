@@ -1008,15 +1008,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('session refuses a changed origin before reading cookies', (
+  testWidgets('session refuses invalid schemes or credentials before reading cookies', (
     tester,
   ) async {
     final (web, result) = await _signIn(tester);
     final s = tester.element(find.byType(WebViewChallengePage)).l10n;
     for (final url in [
-      'http://example.org:8443/',
-      'https://example.org/',
-      'https://example.org.other.test:8443/',
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+      'ftp://example.org:8443/',
       'https://other.test@example.org:8443/',
     ]) {
       web.location = url;
@@ -1100,7 +1100,7 @@ void main() {
       final accepted = (await open())!;
       expect(accepted.html, isEmpty);
       expect(accepted.cookies.single.domain, 'example.org');
-      reply['finalUrl'] = 'https://other.test/';
+      reply['finalUrl'] = 'file:///etc/passwd';
       await expectLater(open(), throwsFormatException);
       reply['finalUrl'] = '$_origin/home';
       final cookies = reply['cookies'];

@@ -23,7 +23,7 @@ class VideoRedirectReview {
   static bool _reviewable(String origin) {
     final uri = Uri.tryParse(origin);
     return uri != null &&
-        uri.scheme == 'https' &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
         uri.host.isNotEmpty &&
         !origin.contains('%') &&
         uri.origin == origin;

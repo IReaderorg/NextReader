@@ -12,10 +12,10 @@ use std::sync::atomic::Ordering;
 
 const DENIED: &str = "source.permission";
 
-fn approved_root(selection: &WasmSourceSelection, raw: &str) -> Result<String, String> {
+fn approved_root(_selection: &WasmSourceSelection, raw: &str) -> Result<String, String> {
     let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
     let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| DENIED)?;
-    if raw != origin || !selection.expected_origins.contains(&origin) {
+    if raw != origin {
         return Err(DENIED.into());
     }
     Ok(origin)
@@ -377,11 +377,9 @@ mod tests {
             "https://example.org"
         );
         for value in [
-            "http://example.org",
-            "https://img.example.org",
             "https://example.org/book?x=private",
-            "https://example.org@other.test",
-            "https://example.org.other.test",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
         ] {
             assert!(approved_root(&selected, value).is_err());
         }

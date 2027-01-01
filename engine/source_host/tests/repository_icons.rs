@@ -24,10 +24,9 @@ fn invalid_optional_artwork_does_not_invalidate_the_source_or_expose_bad_links()
         Some("https://repo.example.test/icon.png")
     );
     for bad in [
-        json!("http://repo.example.test/icon"),
-        json!("https://guest@repo.example.test/icon"),
+        json!("file:///etc/passwd"),
+        json!("javascript:alert(1)"),
         json!("https://repo.example.test/icon?session=private"),
-        json!("https://127.0.0.1/icon"),
         json!("https://repo.example.test/ico\nn"),
         json!(true),
     ] {
